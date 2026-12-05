@@ -8,9 +8,11 @@ namespace IntoChat.OS.Modules.Behaviors;
 /// returns structured compiler diagnostics for instant self-repair, and registers a
 /// pending <c>[PersonOnly]</c> mount plan so unapproved code is never mounted automatically.
 /// </summary>
-[NeuronAlias("behavior.authoring"), DefaultNeuronType("behavior.authoring")]
+[NeuronAlias("behavior.authoring"), DefaultNeuronType("behavior.authoring"), DefaultNeuronKey(DefaultKey)]
 public interface IBehaviorAuthoring
 {
+    const string DefaultKey = "main";
+
     static string Key(string brainId) => $"{brainId}/main";
 
     [Interleaves]

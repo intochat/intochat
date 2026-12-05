@@ -23,6 +23,7 @@ using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Calls.Presentation;
+using IntoChat.OS.Modules.Infrastructure.Qdrant;
 using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -31,6 +32,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Surface;
@@ -68,7 +70,16 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         var vectorRoot = Path.Combine(
             configuration["IntoChat:Home"] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
             "vectors");
-        services.TryAddSingleton<IVectorMemoryIndex>(_ => new LocalHybridVectorMemoryIndex(vectorRoot));
+        services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
+        services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
+            new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));
+        services.TryAddSingleton<IVectorMemoryIndex>(sp =>
+            new QdrantHybridVectorMemoryIndex(
+                sp.GetRequiredService<LocalHybridVectorMemoryIndex>(),
+                sp.GetRequiredService<IMemoryEmbedder>(),
+                sp.GetService<IQdrant>(),
+                sp.GetService<IConfiguration>() ?? configuration,
+                sp.GetService<ILoggerFactory>()?.CreateLogger<QdrantHybridVectorMemoryIndex>()));
 
         var options = AIOptionsRuntime.Read(configuration);
 
@@ -106,7 +117,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IRealtimeWebRtcTokenPort, OpenAiRealtimeWebRtcAdapter>();
         services.TryAddSingleton<JoinCallHandler>();
         services.TryAddSingleton<StartCallHandler>();
-        services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
         services.TryAddSingleton<Conversations.IConversationMigrationService, Conversations.ConversationMigrationService>();
     }
 

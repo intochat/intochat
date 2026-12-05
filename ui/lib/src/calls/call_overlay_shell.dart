@@ -94,6 +94,13 @@ class MinimizedCallPill extends StatelessWidget {
   );
 }
 
+String? _formatOverlayDuration(Duration elapsed) {
+  if (elapsed <= Duration.zero) return null;
+  final m = elapsed.inMinutes.remainder(60).toString().padLeft(2, '0');
+  final s = elapsed.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return elapsed.inHours > 0 ? '${elapsed.inHours}:$m:$s' : '$m:$s';
+}
+
 /// Launches a LiveKit voice or video call inside the root [Overlay] so the user can
 /// minimize it into [MinimizedCallPill] and keep using Chat, Memory, or Studios.
 void showLiveKitCallOverlay({
@@ -105,6 +112,7 @@ void showLiveKitCallOverlay({
   bool initialVideoEnabled = false,
   String? roomId,
   String? displayName,
+  VoidCallback? onClosed,
 }) {
   final overlay = Overlay.of(context, rootOverlay: true);
   final callController = LiveKitCallController(
@@ -133,38 +141,58 @@ void showLiveKitCallOverlay({
     }
     callController.dispose();
     presentation.dispose();
+    onClosed?.call();
   }
+
+  // Keep VideoCallView mounted across expanded <-> minimizedPip transitions
+  // so MediaDeviceController selections and call timer state are never lost.
+  final videoCallView = VideoCallView(
+    api: api,
+    conversationId: conversationId,
+    callTitle: callTitle,
+    roomId: roomId,
+    includeIno: includeIno,
+    initialVideoEnabled: initialVideoEnabled,
+    displayName: displayName,
+    controller: callController,
+    onMinimize: presentation.minimize,
+    onClose: closeCall,
+  );
 
   entry = OverlayEntry(
     builder: (ctx) => ListenableBuilder(
       listenable: Listenable.merge([presentation, callController]),
       builder: (ctx, _) {
-        if (presentation.presentation == CallPresentation.minimizedPip) {
-          return Positioned(
-            right: 20,
-            bottom: 48,
-            child: MinimizedCallPill(
-              title: callTitle,
-              micEnabled: callController.isMicEnabled,
-              onToggleMic: callController.toggleMic,
-              onExpand: presentation.expand,
-              onHangUp: closeCall,
+        final isMinimized =
+            presentation.presentation == CallPresentation.minimizedPip;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              child: Offstage(
+                offstage: isMinimized,
+                child: IgnorePointer(
+                  ignoring: isMinimized,
+                  child: videoCallView,
+                ),
+              ),
             ),
-          );
-        }
-        return Positioned.fill(
-          child: VideoCallView(
-            api: api,
-            conversationId: conversationId,
-            callTitle: callTitle,
-            roomId: roomId,
-            includeIno: includeIno,
-            initialVideoEnabled: initialVideoEnabled,
-            displayName: displayName,
-            controller: callController,
-            onMinimize: presentation.minimize,
-            onClose: closeCall,
-          ),
+            if (isMinimized)
+              Positioned(
+                right: 20,
+                bottom: 48,
+                child: MinimizedCallPill(
+                  title: callTitle,
+                  durationLabel: callController.isConnected
+                      ? _formatOverlayDuration(callController.elapsed)
+                      : null,
+                  micEnabled: callController.isMicEnabled,
+                  onToggleMic: callController.toggleMic,
+                  onExpand: presentation.expand,
+                  onHangUp: closeCall,
+                ),
+              ),
+          ],
         );
       },
     ),

@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Voice;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -65,7 +66,9 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
         }
 
         var model = configuration["OpenAI:RealtimeModel"] ?? DefaultModel;
-        var chosenVoice = string.IsNullOrWhiteSpace(voice) ? (configuration["OpenAI:RealtimeVoice"] ?? DefaultVoice) : voice.Trim();
+        var chosenVoice = VoiceSettings.ResolveOpenAiRealtimeVoice(
+            string.IsNullOrWhiteSpace(voice) ? configuration["OpenAI:RealtimeVoice"] : voice,
+            DefaultVoice);
         var baseUrl = (configuration["OpenAI:BaseUrl"] ?? DefaultBaseUrl).TrimEnd('/');
 
         // OpenAI GA Realtime API: POST /v1/realtime/client_secrets

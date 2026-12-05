@@ -14,6 +14,47 @@ import 'package:intochat_os_flutter_shell/src/nodes/node_context.dart';
 import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/talk_socket.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/voice_mode_view.dart';
+import 'package:livekit_client/livekit_client.dart';
+
+class _StubRemoteParticipant implements RemoteParticipant {
+  _StubRemoteParticipant({
+    required this.identity,
+    required this.name,
+    required this.micEnabled,
+    required this.audioTrackPublications,
+  });
+
+  @override
+  final String identity;
+
+  @override
+  final String name;
+
+  final bool micEnabled;
+
+  @override
+  final List<RemoteTrackPublication<RemoteAudioTrack>> audioTrackPublications;
+
+  @override
+  bool isMicrophoneEnabled() => micEnabled;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubRemoteAudioPublication
+    implements RemoteTrackPublication<RemoteAudioTrack> {
+  _StubRemoteAudioPublication({required this.muted, required this.subscribed});
+
+  @override
+  final bool muted;
+
+  @override
+  final bool subscribed;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('CallApi & RoomJoinTicket wire contracts', () {
@@ -458,5 +499,189 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    test('ingests lk.transcription text chunks and surfaces TrackSubscriptionExceptionEvent', () {
+      final api = CallApi(
+        baseUri: Uri.parse('http://localhost:5000'),
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      final controller = LiveKitCallController(
+        api: api,
+        conversationId: 'main',
+        initialVideoEnabled: true,
+      );
+      addTearDown(controller.dispose);
+
+      controller.handleTranscriptionTextChunk(
+        segmentId: 'seg-42',
+        participantIdentity: 'agent-AJ_123',
+        text: 'Hello there',
+        isFinal: false,
+      );
+      expect(controller.captions.length, 1);
+      expect(controller.captions.first.speaker, 'Ino');
+      expect(controller.captions.first.isFinal, isFalse);
+
+      controller.handleTranscriptionTextChunk(
+        segmentId: 'seg-42',
+        participantIdentity: 'agent-AJ_123',
+        text: 'Hello there, how can I help?',
+        isFinal: true,
+      );
+      expect(controller.captions.length, 1);
+      expect(controller.captions.first.text, 'Hello there, how can I help?');
+      expect(controller.captions.first.isFinal, isTrue);
+
+      final ino = _StubRemoteParticipant(
+        identity: 'agent-AJ_123',
+        name: 'Ino',
+        micEnabled: false,
+        audioTrackPublications: const [],
+      );
+      controller.handleTrackSubscriptionException(
+        TrackSubscriptionExceptionEvent(
+          participant: ino,
+          sid: 'TR_audio_1',
+          reason: TrackSubscribeFailReason.notTrackMetadataFound,
+        ),
+      );
+      expect(controller.inoError, contains('Ino'));
+      expect(controller.inoError, contains('notTrackMetadataFound'));
+
+      final human = _StubRemoteParticipant(
+        identity: 'user-alice',
+        name: 'Alice',
+        micEnabled: true,
+        audioTrackPublications: const [],
+      );
+      controller.handleTrackSubscriptionException(
+        TrackSubscriptionExceptionEvent(
+          participant: human,
+          sid: 'TR_video_1',
+          reason: TrackSubscribeFailReason.unsupportedTrackType,
+        ),
+      );
+      expect(controller.error, contains('Alice'));
+      expect(controller.error, contains('unsupportedTrackType'));
+    });
+
+    test('isParticipantAudioMuted treats unmuted subscribed TrackSource.unknown agent audio as unmuted', () {
+      final speakingAgent = _StubRemoteParticipant(
+        identity: 'agent-AJ_999',
+        name: 'Ino',
+        micEnabled: false, // TrackSource.unknown -> isMicrophoneEnabled() is false
+        audioTrackPublications: [
+          _StubRemoteAudioPublication(muted: false, subscribed: true),
+        ],
+      );
+      expect(isParticipantAudioMuted(speakingAgent), isFalse);
+
+      final mutedAgent = _StubRemoteParticipant(
+        identity: 'agent-AJ_999',
+        name: 'Ino',
+        micEnabled: false,
+        audioTrackPublications: [
+          _StubRemoteAudioPublication(muted: true, subscribed: true),
+        ],
+      );
+      expect(isParticipantAudioMuted(mutedAgent), isTrue);
+
+      final silentAgent = _StubRemoteParticipant(
+        identity: 'agent-AJ_999',
+        name: 'Ino',
+        micEnabled: false,
+        audioTrackPublications: const [],
+      );
+      expect(isParticipantAudioMuted(silentAgent), isTrue);
+    });
+
+    testWidgets('shows Waiting for Ino banner and readable multi-line dispatch error with zero overflow at compact sizes', (tester) async {
+      for (final size in [const Size(360, 300), const Size(640, 420)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+
+        final api = CallApi(
+          baseUri: Uri.parse('http://localhost:5000'),
+          client: MockClient((_) async => http.Response('{}', 200)),
+        );
+        final controller = LiveKitCallController(
+          api: api,
+          conversationId: 'main',
+          initialVideoEnabled: true,
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: VideoCallView(
+              api: api,
+              conversationId: 'main',
+              callTitle: 'Ino Video Call With Very Long Title For Overflow Testing',
+              includeIno: true,
+              initialVideoEnabled: true,
+              controller: controller,
+              onMinimize: () {},
+              onClose: () {},
+            ),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const ValueKey('ino-waiting-banner')), findsOneWidget);
+        expect(find.text('Waiting for Ino to join…'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        controller.dispose();
+        await tester.pumpWidget(const SizedBox.shrink());
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      }
+    });
+
+    testWidgets('renders full multi-line Ino dispatch error banner without clipping or overflow', (tester) async {
+      tester.view.physicalSize = const Size(420, 320);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const dispatchErr =
+          'LiveKit agent dispatch returned 503: ino-voice worker is offline or unreachable';
+      final api = CallApi(
+        baseUri: Uri.parse('http://localhost:5000'),
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      final controller = LiveKitCallController(
+        api: api,
+        conversationId: 'main',
+        initialVideoEnabled: true,
+      );
+      addTearDown(controller.dispose);
+
+      controller.handleAgentDispatchResult(
+        dispatched: false,
+        error: dispatchErr,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: VideoCallView(
+            api: api,
+            conversationId: 'main',
+            callTitle: 'Ino',
+            roomId: 'call-main',
+            includeIno: true,
+            initialVideoEnabled: true,
+            controller: controller,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(controller.agentDispatched, isFalse);
+      expect(controller.agentDispatchError, dispatchErr);
+      expect(find.byKey(const ValueKey('ino-warning-pill')), findsOneWidget);
+      expect(find.text('Ino failed to join: $dispatchErr'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

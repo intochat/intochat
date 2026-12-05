@@ -21,7 +21,7 @@ public sealed class SqliteImportOrchestrationFacts
             await CreateFixtureSqliteAsync(dbPath, threeMonthsAgoIso, ct);
 
             var relate = new RecordingRelateGraph();
-            var qdrant = new QdrantNeuron();
+            var qdrant = new QdrantStore();
             var request = new SqliteImportRequested("brain-test", "personal", dbPath, "brain_memory");
 
             // 1. Import via the universal orchestrator used by sqlite-importer.cs

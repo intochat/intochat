@@ -3,16 +3,29 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 
+/// Callback seam for switching the active microphone on a live [Room].
+typedef RoomAudioInputSwitcher = Future<void> Function(
+  Room room,
+  MediaDevice device,
+);
+
 /// Live media device controller backed by `livekit_client` 2.15+ `Room` and `Hardware` APIs.
 /// Properly switches active audio input, audio output, and video input devices on Desktop & Web.
 class MediaDeviceController extends ChangeNotifier {
-  MediaDeviceController({this.room}) {
-    _deviceSub = Hardware.instance.onDeviceChange.stream.listen((_) {
-      unawaited(refreshDevices());
-    });
+  MediaDeviceController({
+    this.room,
+    this.audioInputSwitcher,
+    bool listenDeviceChanges = true,
+  }) {
+    if (listenDeviceChanges) {
+      _deviceSub = Hardware.instance.onDeviceChange.stream.listen((_) {
+        unawaited(refreshDevices());
+      });
+    }
   }
 
   Room? room;
+  final RoomAudioInputSwitcher? audioInputSwitcher;
   StreamSubscription<List<MediaDevice>>? _deviceSub;
 
   List<MediaDevice> _audioInputs = const [];
@@ -67,17 +80,8 @@ class MediaDeviceController extends ChangeNotifier {
     try {
       final activeRoom = room;
       if (activeRoom != null) {
-        await activeRoom.setAudioInputDevice(device);
-        // On Windows/Desktop, restart the published mic track with the new deviceId
-        // so WebRTC re-opens the newly selected WASAPI capture device immediately.
-        final local = activeRoom.localParticipant;
-        if (local != null && local.isMicrophoneEnabled()) {
-          await local.setMicrophoneEnabled(false);
-          await local.setMicrophoneEnabled(
-            true,
-            audioCaptureOptions: AudioCaptureOptions(deviceId: device.deviceId),
-          );
-        }
+        final switcher = audioInputSwitcher ?? _switchRoomAudioInput;
+        await switcher(activeRoom, device);
       } else {
         await Hardware.instance.selectAudioInput(device);
       }
@@ -87,6 +91,42 @@ class MediaDeviceController extends ChangeNotifier {
       _lastError = 'Could not switch microphone: $e';
     }
     notifyListeners();
+  }
+
+  /// Switches the active microphone on [activeRoom] and restarts/replaces the
+  /// published [LocalAudioTrack] on desktop so WebRTC re-opens the newly selected
+  /// WASAPI/CoreAudio capture device instead of reusing the prior track's options.
+  static Future<void> _switchRoomAudioInput(
+    Room activeRoom,
+    MediaDevice device,
+  ) async {
+    await activeRoom.setAudioInputDevice(device);
+    if (kIsWeb) {
+      // On Web, Room.setAudioInputDevice already invokes track.setDeviceId(...).
+      return;
+    }
+
+    final local = activeRoom.localParticipant;
+    if (local == null) return;
+    final pub = local.getTrackPublicationBySource(TrackSource.microphone);
+    if (pub == null || pub.muted) return;
+
+    final track = pub.track;
+    final nextOptions = (track is LocalAudioTrack)
+        ? track.currentOptions.copyWith(deviceId: device.deviceId)
+        : AudioCaptureOptions(deviceId: device.deviceId);
+
+    if (track is LocalAudioTrack) {
+      try {
+        await track.restartTrack(nextOptions);
+        return;
+      } catch (_) {
+        // Fall back to unpublishing and republishing when in-place restart fails.
+      }
+    }
+
+    await local.removePublishedTrack(pub.sid);
+    await local.setMicrophoneEnabled(true, audioCaptureOptions: nextOptions);
   }
 
   Future<void> selectAudioOutput(MediaDevice device) async {

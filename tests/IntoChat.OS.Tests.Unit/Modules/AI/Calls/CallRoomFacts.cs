@@ -425,7 +425,7 @@ public sealed class CallRoomFacts
             CallId.From("room-video"),
             "owner",
             "conv-video",
-            new CallAgentDispatchOptions(ModelId: "claude-sonnet-5", Voice: "nova", VideoEnabled: true),
+            new CallAgentDispatchOptions(ModelId: "claude-sonnet-5", Voice: "coral", VideoEnabled: true),
             Ct);
 
         Assert.True(result.Dispatched);
@@ -438,7 +438,7 @@ public sealed class CallRoomFacts
         Assert.True(meta.RootElement.GetProperty("videoEnabled").GetBoolean());
         Assert.Equal("claude-sonnet-5", meta.RootElement.GetProperty("modelId").GetString());
         Assert.Equal("gpt-realtime-custom", meta.RootElement.GetProperty("realtimeModel").GetString());
-        Assert.Equal("nova", meta.RootElement.GetProperty("voice").GetString());
+        Assert.Equal("coral", meta.RootElement.GetProperty("voice").GetString());
     }
 
     [Fact]

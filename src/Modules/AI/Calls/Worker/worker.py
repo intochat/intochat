@@ -1,7 +1,7 @@
 """LiveKit `ino-voice` agent worker for IntoChat.OS.
 
-Handles 1:1 (OpenAI Realtime S2S + run_brain_turn tool) and Group (VAD+STT ->
-Kernel wake-word/Push-to-Ask policy -> TTS reply) voice & video calls.
+Handles 1:1 (OpenAI Realtime S2S + run_brain_turn & curated direct tools) and Group
+(VAD+STT -> Kernel wake-word/Push-to-Ask policy -> TTS reply) voice & video calls.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ logger = logging.getLogger("ino-voice")
 
 EVENT_TOPIC = "ino.call.events"
 CONTROL_TOPIC = "ino.call.control"
+HUMAN_JOIN_TIMEOUT_SECONDS = 30.0
 DEFAULT_REALTIME_MODEL = os.environ.get("OPENAI_REALTIME_MODEL", "gpt-realtime")
 DEFAULT_VOICE = os.environ.get("OPENAI_REALTIME_VOICE", "alloy")
 DEFAULT_STT_MODEL = os.environ.get("OPENAI_STT_MODEL", "gpt-4o-transcribe")
@@ -41,8 +42,13 @@ DEFAULT_TTS_MODEL = os.environ.get("OPENAI_TTS_MODEL", "gpt-4o-mini-tts")
 INO_INSTRUCTIONS = (
     "You are Ino, a helpful voice assistant in IntoChat.OS. "
     "Keep spoken answers clear, natural, and concise. "
-    "When the user asks to inspect memory, search the web, check files, "
-    "or open/build apps, call the run_brain_turn tool."
+    "For personal memory lookups (meetings, Plaud recordings, transcripts), call personal_memory_search directly; "
+    "for collaborator briefs and open commitments, call personal_memory_person_brief; "
+    "to import Calendar or Plaud SQLite exports, call personal_memory_import_exports; "
+    "to create a task on the task board, call tasks_create; "
+    "to propose a sandboxed C# reactive behavior script, call behavior_authoring_propose. "
+    "For all other OS tools (web search, files, code graph, GitHub, RelateDB queries, MCP tools, or opening/building apps), "
+    "call run_brain_turn."
 )
 
 
@@ -65,6 +71,11 @@ class KernelClient:
 
     async def post_brain_turn(self, payload: dict[str, Any]) -> dict[str, Any]:
         resp = await self._client.post("/ai/calls/worker/brain-turn", json=payload)
+        resp.raise_for_status()
+        return resp.json()
+
+    async def post_tool(self, payload: dict[str, Any]) -> dict[str, Any]:
+        resp = await self._client.post("/ai/calls/worker/tool", json=payload)
         resp.raise_for_status()
         return resp.json()
 
@@ -121,6 +132,98 @@ def parse_metadata(ctx: JobContext) -> dict[str, Any]:
         return {}
 
 
+async def _wait_for_human_or_disconnect(
+    room: rtc.Room,
+    disconnected: asyncio.Event,
+    timeout_seconds: float = HUMAN_JOIN_TIMEOUT_SECONDS,
+) -> bool:
+    """Wait until at least one non-agent participant is in the room, or disconnect/timeout."""
+    if count_humans(room) > 0:
+        return True
+    if disconnected.is_set() or room.connection_state == rtc.ConnectionState.CONN_DISCONNECTED:
+        return False
+
+    human_joined = asyncio.Event()
+
+    @room.on("participant_connected")
+    def on_participant_connected(participant: Any) -> None:
+        identity = (getattr(participant, "identity", "") or "").lower()
+        if not identity.startswith("agent-"):
+            human_joined.set()
+
+    # Re-check after attaching handler in case a participant joined concurrently.
+    if count_humans(room) > 0:
+        return True
+
+    join_task = asyncio.create_task(human_joined.wait())
+    disconnect_task = asyncio.create_task(disconnected.wait())
+    try:
+        done, pending = await asyncio.wait(
+            {join_task, disconnect_task},
+            timeout=timeout_seconds,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in pending:
+            task.cancel()
+        if disconnect_task in done or disconnected.is_set() or room.connection_state == rtc.ConnectionState.CONN_DISCONNECTED:
+            return False
+        return count_humans(room) > 0 or join_task in done
+    finally:
+        for task in (join_task, disconnect_task):
+            if not task.done():
+                task.cancel()
+
+
+async def _invoke_kernel_tool(
+    *,
+    room: rtc.Room,
+    kernel: KernelClient,
+    brain_id: str,
+    conversation_id: str,
+    room_id: str,
+    tool_name: str,
+    arguments: dict[str, Any],
+    label: str,
+) -> str:
+    """Execute a curated Kernel tool via POST /ai/calls/worker/tool and emit tool/state DataPackets."""
+    call_id = uuid.uuid4().hex[:12]
+    clean_label = label.strip()[:80] or tool_name
+    await publish_event(
+        room,
+        {"type": "tool", "callId": call_id, "name": tool_name, "status": "running", "label": clean_label},
+    )
+    await publish_event(room, {"type": "state", "state": "thinking"})
+    try:
+        payload: dict[str, Any] = {
+            "brainId": brain_id,
+            "conversationId": conversation_id,
+            "roomId": room_id,
+            "toolName": tool_name,
+            "arguments": arguments,
+            "callId": call_id,
+        }
+        res = await kernel.post_tool(payload)
+        if not res.get("succeeded", True):
+            err_msg = str(res.get("error") or f"Tool '{tool_name}' failed.")
+            await publish_event(
+                room,
+                {"type": "tool", "callId": call_id, "name": tool_name, "status": "failed", "label": err_msg[:80]},
+            )
+            return err_msg
+        result_text = str(res.get("result") or "Done.")
+        await publish_event(
+            room,
+            {"type": "tool", "callId": call_id, "name": tool_name, "status": "done", "label": clean_label},
+        )
+        return result_text
+    except Exception as exc:  # noqa: BLE001
+        await publish_event(
+            room,
+            {"type": "tool", "callId": call_id, "name": tool_name, "status": "failed", "label": str(exc)[:80]},
+        )
+        return f"Tool '{tool_name}' failed: {exc}"
+
+
 async def entrypoint(ctx: JobContext) -> None:
     meta = parse_metadata(ctx)
     brain_id = str(meta.get("brainId") or "owner")
@@ -150,6 +253,7 @@ async def entrypoint(ctx: JobContext) -> None:
     push_to_ask_active = False
     last_heard_text = ""
     active_session: AgentSession | None = None
+    is_one_to_one = True
 
     @room.on("disconnected")
     def on_disconnected(*_args: Any) -> None:
@@ -166,8 +270,25 @@ async def entrypoint(ctx: JobContext) -> None:
             return
         msg_type = msg.get("type")
         if msg_type == "push_to_ask":
-            push_to_ask_active = bool(msg.get("active", True))
+            active = bool(msg.get("active", True))
+            push_to_ask_active = active
             logger.info("push_to_ask=%s in room %s", push_to_ask_active, room_id)
+            if active_session is not None:
+                if active:
+                    try:
+                        active_session.interrupt()
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("push_to_ask interrupt failed: %s", exc)
+                elif is_one_to_one:
+                    try:
+                        if hasattr(active_session, "commit_user_turn"):
+                            maybe_coro = active_session.commit_user_turn()
+                            if inspect.isawaitable(maybe_coro):
+                                asyncio.create_task(maybe_coro)
+                        else:
+                            asyncio.create_task(active_session.generate_reply())
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("push_to_ask turn commit failed: %s", exc)
         elif msg_type == "interrupt" and active_session is not None:
             logger.info("interrupt requested in room %s", room_id)
             try:
@@ -175,35 +296,41 @@ async def entrypoint(ctx: JobContext) -> None:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("interrupt failed: %s", exc)
 
-    human_count = count_humans(room)
-    logger.info(
-        "Joined room=%s brain=%s conversation=%s humanCount=%d video=%s model=%s realtime=%s voice=%s",
-        room_id,
-        brain_id,
-        conversation_id,
-        human_count,
-        video_enabled,
-        chat_model_id,
-        realtime_model,
-        voice,
-    )
-
-    def _assign_session(session: AgentSession) -> None:
-        nonlocal active_session
-        active_session = session
-
-    def _reset_pta() -> None:
-        nonlocal push_to_ask_active
-        push_to_ask_active = False
-
-    def _set_heard(text: str) -> None:
-        nonlocal last_heard_text
-        last_heard_text = text
-
-    await publish_event(room, {"type": "state", "state": "listening"})
-
     try:
-        if human_count <= 1:
+        joined = await _wait_for_human_or_disconnect(room, disconnected)
+        if disconnected.is_set() or room.connection_state == rtc.ConnectionState.CONN_DISCONNECTED:
+            logger.info("Room %s disconnected before any human joined; exiting cleanly.", room_id)
+            return
+        if not joined:
+            logger.info("Timed out waiting for human participant in room %s; continuing startup.", room_id)
+
+        human_count = count_humans(room)
+        is_one_to_one = human_count <= 1
+        logger.info(
+            "Joined room=%s brain=%s conversation=%s humanCount=%d video=%s model=%s realtime=%s voice=%s",
+            room_id,
+            brain_id,
+            conversation_id,
+            human_count,
+            video_enabled,
+            chat_model_id,
+            realtime_model,
+            voice,
+        )
+
+        def _assign_session(session: AgentSession) -> None:
+            nonlocal active_session
+            active_session = session
+
+        def _reset_pta() -> None:
+            nonlocal push_to_ask_active
+            push_to_ask_active = False
+
+        def _set_heard(text: str) -> None:
+            nonlocal last_heard_text
+            last_heard_text = text
+
+        if is_one_to_one:
             await _run_one_to_one_mode(
                 ctx=ctx,
                 room=room,
@@ -239,7 +366,7 @@ async def entrypoint(ctx: JobContext) -> None:
                 reset_push_to_ask=_reset_pta,
             )
         # Keep the worker and KernelClient open until the LiveKit room disconnects.
-        if room.connection_state != rtc.ConnectionState.CONN_DISCONNECTED:
+        if room.connection_state != rtc.ConnectionState.CONN_DISCONNECTED and not disconnected.is_set():
             await disconnected.wait()
     except Exception as exc:  # noqa: BLE001
         logger.exception("ino-voice worker error in room %s", room_id)
@@ -267,7 +394,8 @@ async def _run_one_to_one_mode(
     get_last_heard: Any,
     set_last_heard: Any,
 ) -> None:
-    """1:1 mode: OpenAI Realtime S2S with `run_brain_turn` function tool."""
+    """1:1 mode: OpenAI Realtime S2S (audio-only) with `run_brain_turn` and 5 curated tools."""
+    _ = (ctx, video_enabled)
 
     @function_tool()
     async def run_brain_turn(request: str) -> str:
@@ -303,7 +431,98 @@ async def _run_one_to_one_mode(
             )
             return f"Brain turn failed: {exc}"
 
-    agent = Agent(instructions=INO_INSTRUCTIONS, tools=[run_brain_turn])
+    @function_tool()
+    async def personal_memory_search(query: str, person: str | None = None, limit: int = 8) -> str:
+        """Search the owner's bilingual personal memory (Calendar meetings, Plaud recordings, summaries, and transcripts)."""
+        args: dict[str, Any] = {"query": query, "limit": limit}
+        if person:
+            args["person"] = person
+        return await _invoke_kernel_tool(
+            room=room,
+            kernel=kernel,
+            brain_id=brain_id,
+            conversation_id=conversation_id,
+            room_id=room_id,
+            tool_name="personal_memory_search",
+            arguments=args,
+            label=f"Searching memory: {query}",
+        )
+
+    @function_tool()
+    async def personal_memory_person_brief(name_or_email: str) -> str:
+        """Fetch a collaborator brief (organization, shared meetings, and open commitments) from RelateDB and personal memory."""
+        return await _invoke_kernel_tool(
+            room=room,
+            kernel=kernel,
+            brain_id=brain_id,
+            conversation_id=conversation_id,
+            room_id=room_id,
+            tool_name="personal_memory_person_brief",
+            arguments={"nameOrEmail": name_or_email},
+            label=f"Person brief: {name_or_email}",
+        )
+
+    @function_tool()
+    async def personal_memory_import_exports(
+        calendar_path: str | None = None,
+        plaud_path: str | None = None,
+    ) -> str:
+        """Import Calendar and/or Plaud SQLite exports into RelateDB, vector memory, standing context, and tasks."""
+        args: dict[str, Any] = {}
+        if calendar_path:
+            args["calendarPath"] = calendar_path
+        if plaud_path:
+            args["plaudPath"] = plaud_path
+        return await _invoke_kernel_tool(
+            room=room,
+            kernel=kernel,
+            brain_id=brain_id,
+            conversation_id=conversation_id,
+            room_id=room_id,
+            tool_name="personal_memory_import_exports",
+            arguments=args,
+            label="Importing personal memory exports",
+        )
+
+    @function_tool()
+    async def behavior_authoring_propose(script_id: str, title: str, csharp_source: str) -> str:
+        """Compile and propose a sandboxed C# reactive behavior script for owner approval."""
+        return await _invoke_kernel_tool(
+            room=room,
+            kernel=kernel,
+            brain_id=brain_id,
+            conversation_id=conversation_id,
+            room_id=room_id,
+            tool_name="behavior_authoring_propose",
+            arguments={"scriptId": script_id, "title": title, "csharpSource": csharp_source},
+            label=f"Proposing behavior: {title}",
+        )
+
+    @function_tool()
+    async def tasks_create(title: str, description: str = "") -> str:
+        """Create a durable task on the owner's task board."""
+        return await _invoke_kernel_tool(
+            room=room,
+            kernel=kernel,
+            brain_id=brain_id,
+            conversation_id=conversation_id,
+            room_id=room_id,
+            tool_name="tasks_create",
+            arguments={"title": title, "description": description},
+            label=f"Creating task: {title}",
+        )
+
+    agent = Agent(
+        instructions=INO_INSTRUCTIONS,
+        tools=[
+            run_brain_turn,
+            personal_memory_search,
+            personal_memory_person_brief,
+            personal_memory_import_exports,
+            behavior_authoring_propose,
+            tasks_create,
+        ],
+    )
     session = AgentSession(
         llm=openai.realtime.RealtimeModel(
             model=realtime_model,
@@ -311,6 +530,12 @@ async def _run_one_to_one_mode(
         ),
     )
     set_session(session)
+
+    @session.on("error")
+    def on_session_error(ev: Any) -> None:
+        err = getattr(ev, "error", ev)
+        logger.error("1:1 realtime session error in room %s: %s", room_id, err)
+        asyncio.create_task(publish_event(room, {"type": "error", "message": str(err)}))
 
     @session.on("agent_state_changed")
     def on_state_changed(ev: Any) -> None:
@@ -381,11 +606,21 @@ async def _run_one_to_one_mode(
             )
         )
 
+    # OpenAI RealtimeModel is audio-only; keep video_enabled for diagnostics/logging only.
     await session.start(
         room=room,
         agent=agent,
-        room_input_options=build_room_input_options(video_enabled=video_enabled),
+        room_input_options=build_room_input_options(video_enabled=False),
     )
+    await publish_event(room, {"type": "state", "state": "listening"})
+
+    try:
+        await session.generate_reply(
+            instructions="Greet the user in one brief natural sentence and confirm you can hear them."
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Initial greeting failed in room %s: %s", room_id, exc)
+        await publish_event(room, {"type": "error", "message": str(exc)})
 
 
 async def _run_group_mode(
@@ -406,6 +641,7 @@ async def _run_group_mode(
     reset_push_to_ask: Any,
 ) -> None:
     """Group mode (>= 2 humans): VAD+STT -> Kernel policy -> speak only when shouldRespond == true."""
+    _ = ctx
 
     agent = Agent(instructions=INO_INSTRUCTIONS)
     session = AgentSession(
@@ -414,6 +650,12 @@ async def _run_group_mode(
         tts=openai.TTS(model=tts_model, voice=voice),
     )
     set_session(session)
+
+    @session.on("error")
+    def on_session_error(ev: Any) -> None:
+        err = getattr(ev, "error", ev)
+        logger.error("Group session error in room %s: %s", room_id, err)
+        asyncio.create_task(publish_event(room, {"type": "error", "message": str(err)}))
 
     @session.on("user_input_transcribed")
     def on_user_transcribed(ev: Any) -> None:
@@ -470,6 +712,7 @@ async def _run_group_mode(
         agent=agent,
         room_input_options=build_room_input_options(video_enabled=video_enabled),
     )
+    await publish_event(room, {"type": "state", "state": "listening"})
 
 
 if __name__ == "__main__":

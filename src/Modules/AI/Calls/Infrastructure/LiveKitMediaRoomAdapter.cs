@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
+using IntoChat.OS.Modules.AI.Voice;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -125,7 +126,8 @@ internal sealed class LiveKitMediaRoomAdapter(
             exp: now.AddMinutes(5).ToUnixTimeSeconds());
 
         var realtimeModel = configuration["OpenAI:RealtimeModel"];
-        var voice = string.IsNullOrWhiteSpace(options?.Voice) ? configuration["OpenAI:RealtimeVoice"] : options!.Voice!.Trim();
+        var rawVoice = string.IsNullOrWhiteSpace(options?.Voice) ? configuration["OpenAI:RealtimeVoice"] : options!.Voice;
+        var voice = VoiceSettings.ResolveOpenAiRealtimeVoice(rawVoice);
         var modelId = string.IsNullOrWhiteSpace(options?.ModelId) ? null : options!.ModelId!.Trim();
         var videoEnabled = options?.VideoEnabled ?? false;
 

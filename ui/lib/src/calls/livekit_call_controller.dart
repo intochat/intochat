@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 import 'call_api.dart';
@@ -11,6 +12,9 @@ const String kInoCallEventsTopic = 'ino.call.events';
 
 /// DataChannel topic used by the client to send control commands to `ino-voice`.
 const String kInoCallControlTopic = 'ino.call.control';
+
+/// LiveKit Agents 1.x text stream topic for live user and agent transcriptions.
+const String kLiveKitTranscriptionTopic = 'lk.transcription';
 
 /// Returns true when [participant] is the Ino voice agent participant.
 bool isInoParticipant(Participant participant) =>
@@ -106,6 +110,7 @@ class LiveKitCallController extends ChangeNotifier {
   Room? _room;
   EventsListener<RoomEvent>? _listener;
   String? _roomId;
+  DateTime? _connectedAt;
   bool _disposed = false;
   bool _connecting = false;
   bool _reconnecting = false;
@@ -127,6 +132,9 @@ class LiveKitCallController extends ChangeNotifier {
 
   Room? get room => _room;
   String? get roomId => _roomId;
+  DateTime? get connectedAt => _connectedAt;
+  Duration get elapsed =>
+      _connectedAt == null ? Duration.zero : DateTime.now().difference(_connectedAt!);
   bool get isDisposed => _disposed;
   bool get isConnecting => _connecting;
   bool get isReconnecting => _reconnecting;
@@ -221,15 +229,17 @@ class LiveKitCallController extends ChangeNotifier {
       );
       if (_disposed) return;
 
-      _agentDispatched = ticket.agentDispatched;
-      _agentDispatchError = ticket.agentDispatchError;
+      handleAgentDispatchResult(
+        dispatched: ticket.agentDispatched,
+        error: ticket.agentDispatchError,
+      );
 
       final room = Room(
         roomOptions: const RoomOptions(
           adaptiveStream: true,
           dynacast: true,
           defaultAudioPublishOptions: AudioPublishOptions(
-            dtx: true,
+            dtx: false,
           ),
           defaultCameraCaptureOptions: CameraCaptureOptions(
             cameraPosition: CameraPosition.front,
@@ -241,23 +251,27 @@ class LiveKitCallController extends ChangeNotifier {
       final listener = room.createListener();
       _listener = listener;
       _attachRoomListeners(listener);
+      room.registerTextStreamHandler(
+        kLiveKitTranscriptionTopic,
+        _handleTranscriptionTextStream,
+      );
 
       await room.connect(ticket.serverUrl, ticket.token);
       if (_disposed) {
-        await listener.dispose();
-        await room.disconnect();
-        await room.dispose();
+        await _teardownRoomResources(room: room, listener: listener);
         return;
       }
       _room = room;
+      _connectedAt = DateTime.now();
 
       try {
         await room.startAudio();
+        _canPlaybackAudio = room.canPlaybackAudio;
       } catch (_) {
         // Browser autoplay policies may block startAudio until a user gesture;
         // surface via canPlaybackAudio without failing the call.
+        _canPlaybackAudio = false;
       }
-      _canPlaybackAudio = room.canPlaybackAudio;
 
       await room.localParticipant?.setMicrophoneEnabled(_micEnabled);
       if (_cameraEnabled) {
@@ -282,6 +296,7 @@ class LiveKitCallController extends ChangeNotifier {
     listener
       ..on<RoomDisconnectedEvent>((_) {
         _reconnecting = false;
+        _connectedAt = null;
         _safeNotify();
       })
       ..on<RoomReconnectingEvent>((_) {
@@ -305,6 +320,9 @@ class LiveKitCallController extends ChangeNotifier {
       ..on<TranscriptionEvent>((event) {
         handleTranscription(event);
       })
+      ..on<TrackSubscriptionExceptionEvent>((event) {
+        handleTrackSubscriptionException(event);
+      })
       ..on<ParticipantConnectedEvent>((_) => _safeNotify())
       ..on<ParticipantDisconnectedEvent>((event) {
         if (isInoParticipant(event.participant)) {
@@ -314,7 +332,12 @@ class LiveKitCallController extends ChangeNotifier {
       })
       ..on<TrackPublishedEvent>((_) => _safeNotify())
       ..on<TrackUnpublishedEvent>((_) => _safeNotify())
-      ..on<TrackSubscribedEvent>((_) => _safeNotify())
+      ..on<TrackSubscribedEvent>((event) {
+        if (event.track is RemoteAudioTrack) {
+          unawaited(_ensureRemoteAudioPlayback(event.track as RemoteAudioTrack));
+        }
+        _safeNotify();
+      })
       ..on<TrackUnsubscribedEvent>((_) => _safeNotify())
       ..on<TrackMutedEvent>((_) => _safeNotify())
       ..on<TrackUnmutedEvent>((_) => _safeNotify())
@@ -331,6 +354,47 @@ class LiveKitCallController extends ChangeNotifier {
       });
   }
 
+  Future<void> _ensureRemoteAudioPlayback(RemoteAudioTrack track) async {
+    if (_disposed) return;
+    final room = _room;
+    if (room == null) return;
+    if (kIsWeb) {
+      try {
+        await room.startAudio();
+        _canPlaybackAudio = room.canPlaybackAudio;
+      } catch (_) {
+        _canPlaybackAudio = false;
+      }
+      _safeNotify();
+    } else if (!track.isActive) {
+      try {
+        await track.start();
+      } catch (_) {
+        // Best-effort ensure remote audio track is enabled on desktop/mobile.
+      }
+    }
+  }
+
+  /// Surfaces remote track subscription failures instead of silently dropping them.
+  void handleTrackSubscriptionException(TrackSubscriptionExceptionEvent event) {
+    if (_disposed) return;
+    final participant = event.participant;
+    final who = participant == null
+        ? 'participant'
+        : (isInoParticipant(participant)
+            ? 'Ino'
+            : (participant.name.isNotEmpty
+                ? participant.name
+                : participant.identity));
+    final message = 'Audio/video subscription failed for $who (${event.reason.name}).';
+    if (participant != null && isInoParticipant(participant)) {
+      _inoError = message;
+    } else {
+      _error = message;
+    }
+    _safeNotify();
+  }
+
   /// Updates audio playback status from LiveKit's [AudioPlaybackStatusChanged] event.
   void handleAudioPlaybackStatusChanged(bool isPlaying) {
     if (_disposed) return;
@@ -338,16 +402,40 @@ class LiveKitCallController extends ChangeNotifier {
     _safeNotify();
   }
 
-  /// Unlocks browser audio playback on a user gesture.
+  /// Records the server's LiveKit agent dispatch status from `/ai/calls/join`.
+  void handleAgentDispatchResult({
+    required bool dispatched,
+    String? error,
+  }) {
+    if (_disposed) return;
+    _agentDispatched = dispatched;
+    _agentDispatchError = error;
+    _safeNotify();
+  }
+
+  /// Unlocks browser audio playback on a user gesture and retries subscribed remote audio tracks.
   Future<void> enableAudioPlayback() async {
     if (_disposed) return;
     final room = _room;
     if (room == null) return;
     try {
       await room.startAudio();
+      for (final participant in room.remoteParticipants.values) {
+        for (final pub in participant.audioTrackPublications) {
+          final track = pub.track;
+          if (track != null) {
+            try {
+              await track.start();
+            } catch (_) {
+              // Individual track retry is best-effort.
+            }
+          }
+        }
+      }
       _canPlaybackAudio = room.canPlaybackAudio;
       _safeNotify();
     } catch (error) {
+      _canPlaybackAudio = false;
       _error = 'Audio playback error: $error';
       _safeNotify();
     }
@@ -427,6 +515,104 @@ class LiveKitCallController extends ChangeNotifier {
     } catch (_) {
       // Ignore malformed data payloads from unknown senders.
     }
+  }
+
+  /// Handles incoming LiveKit Agents 1.x `lk.transcription` text streams.
+  void _handleTranscriptionTextStream(
+    TextStreamReader reader,
+    String participantIdentity,
+  ) {
+    if (_disposed) return;
+    final info = reader.info;
+    final attributes = info?.attributes ?? const <String, String>{};
+    final segmentId =
+        (attributes['lk.segment_id']?.trim().isNotEmpty == true)
+            ? attributes['lk.segment_id']!.trim()
+            : (info?.id.isNotEmpty == true
+                ? info!.id
+                : 'stream-${_captions.length + 1}');
+    final isAgentStream = isInoIdentity(participantIdentity);
+    final buffer = StringBuffer();
+
+    reader.listen(
+      (chunk) {
+        if (_disposed || chunk.content.isEmpty) return;
+        final String decoded;
+        try {
+          decoded = utf8.decode(chunk.content);
+        } catch (_) {
+          return;
+        }
+        if (decoded.isEmpty) return;
+        if (isAgentStream) {
+          buffer.write(decoded);
+        } else {
+          buffer
+            ..clear()
+            ..write(decoded);
+        }
+        final attrFinal =
+            reader.info?.attributes['lk.transcription_final']?.toLowerCase();
+        final isFinal = attrFinal == 'true';
+        handleTranscriptionTextChunk(
+          segmentId: segmentId,
+          participantIdentity: participantIdentity,
+          text: buffer.toString(),
+          isFinal: isFinal,
+        );
+      },
+      onDone: () {
+        if (_disposed) return;
+        final finalText = buffer.toString().trim();
+        if (finalText.isEmpty) return;
+        final attrFinal =
+            reader.info?.attributes['lk.transcription_final']?.toLowerCase();
+        final isFinal = attrFinal == null ? true : attrFinal == 'true';
+        handleTranscriptionTextChunk(
+          segmentId: segmentId,
+          participantIdentity: participantIdentity,
+          text: finalText,
+          isFinal: isFinal,
+        );
+      },
+      onError: (_) {
+        // Ignore transient text stream read failures during reconnect/disconnect.
+      },
+      cancelOnError: true,
+    );
+  }
+
+  /// Upserts a LiveKit Agents 1.x `lk.transcription` text segment into live captions.
+  void handleTranscriptionTextChunk({
+    required String segmentId,
+    required String participantIdentity,
+    required String text,
+    required bool isFinal,
+  }) {
+    if (_disposed) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    final speaker = _resolveSpeakerLabel(participantIdentity);
+    _upsertCaption(
+      CallCaptionEntry(
+        turnId: segmentId.trim().isNotEmpty
+            ? segmentId.trim()
+            : 'seg-${_captions.length + 1}',
+        speaker: speaker,
+        text: trimmed,
+        isFinal: isFinal,
+      ),
+    );
+    _safeNotify();
+  }
+
+  String _resolveSpeakerLabel(String participantIdentity) {
+    if (isInoIdentity(participantIdentity)) return 'Ino';
+    final local = _room?.localParticipant;
+    if (local != null && local.identity == participantIdentity) return 'You';
+    final remote = _room?.remoteParticipants[participantIdentity];
+    if (remote != null && remote.name.isNotEmpty) return remote.name;
+    return participantIdentity.isNotEmpty ? participantIdentity : 'Participant';
   }
 
   /// Handles LiveKit [TranscriptionEvent] segments into the live caption list.
@@ -592,15 +778,53 @@ class LiveKitCallController extends ChangeNotifier {
   }
 
   Future<void> _cleanupRoom() async {
-    await _listener?.dispose();
+    final listener = _listener;
     _listener = null;
     final room = _room;
     _room = null;
-    if (room != null) {
-      await room.disconnect();
-      await room.dispose();
-    }
+    await _teardownRoomResources(room: room, listener: listener);
+    _connectedAt = null;
     _reconnecting = false;
+  }
+
+  Future<void> _teardownRoomResources({
+    Room? room,
+    EventsListener<RoomEvent>? listener,
+  }) async {
+    if (listener != null) {
+      try {
+        await listener.dispose();
+      } catch (_) {
+        // Best-effort listener cleanup.
+      }
+    }
+    if (room != null) {
+      try {
+        room.unregisterTextStreamHandler(kLiveKitTranscriptionTopic);
+      } catch (_) {
+        // Handler may not be registered or room already torn down.
+      }
+      try {
+        await room.disconnect();
+      } on PlatformException catch (e) {
+        // flutter_webrtc on Windows can raise PlatformException(dataChannelCloseFailed)
+        // when tearing down already-closed SCTP data channels.
+        if (e.code != 'dataChannelCloseFailed') {
+          debugPrint('LiveKit disconnect PlatformException: ${e.code} ${e.message}');
+        }
+      } catch (_) {
+        // Best-effort disconnect on teardown.
+      }
+      try {
+        await room.dispose();
+      } on PlatformException catch (e) {
+        if (e.code != 'dataChannelCloseFailed') {
+          debugPrint('LiveKit dispose PlatformException: ${e.code} ${e.message}');
+        }
+      } catch (_) {
+        // Best-effort dispose on teardown.
+      }
+    }
   }
 
   @override

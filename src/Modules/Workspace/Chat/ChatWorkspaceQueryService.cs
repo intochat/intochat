@@ -166,7 +166,9 @@ internal static class ChatWorkspaceQueryService
                     HostBrainId: convId.Brain.Value,
                     CanCall: true,
                     ActiveCallRoomId: activeCallRoomId,
-                    IsMain: false));
+                    IsMain: false,
+                    IncludeIno: view.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad
+                        || view.SeatedAgents.Any(static a => string.Equals(a.AgentId, ChatAssistantDefinition.DefaultAgentId, StringComparison.OrdinalIgnoreCase))));
 
         var messages = ChatWorkspaceDomain.ProjectMessages(view);
         var presence = ChatWorkspaceDomain.ProjectPresence(view, getTypingMap(cleanId), now);

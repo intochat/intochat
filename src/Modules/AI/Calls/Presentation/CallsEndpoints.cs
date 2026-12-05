@@ -11,6 +11,7 @@ using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.AspNetCore.Builder;
@@ -78,6 +79,19 @@ public sealed record WorkerExchangeRequest(
     string Reply,
     string ModelId,
     string TurnId);
+
+public sealed record WorkerToolCallRequest(
+    string BrainId,
+    string ToolName,
+    JsonElement? Arguments = null,
+    string? CallId = null,
+    string? RoomId = null,
+    string? ConversationId = null);
+
+public sealed record WorkerToolCallResponse(
+    bool Succeeded,
+    string? Result = null,
+    string? Error = null);
 
 internal static class CallsEndpoints
 {
@@ -338,7 +352,7 @@ internal static class CallsEndpoints
             }
 
             var brainId = new BrainId(string.IsNullOrWhiteSpace(req.BrainId) ? IntoChatOSNames.DefaultOwnerBrainId : req.BrainId.Trim());
-            var convKey = NormalizeConversationKey(req.ConversationId);
+            var convKey = NormalizeConversationKey(req.ConversationId, brainId.Value);
             var turnId = string.IsNullOrWhiteSpace(req.TurnId) ? Guid.NewGuid().ToString("N")[..12] : req.TurnId.Trim();
 
             using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
@@ -397,7 +411,7 @@ internal static class CallsEndpoints
             }
 
             var brainId = new BrainId(string.IsNullOrWhiteSpace(req.BrainId) ? IntoChatOSNames.DefaultOwnerBrainId : req.BrainId.Trim());
-            var convKey = NormalizeConversationKey(req.ConversationId);
+            var convKey = NormalizeConversationKey(req.ConversationId, brainId.Value);
             var callId = string.IsNullOrWhiteSpace(req.CallId) ? Guid.NewGuid().ToString("N")[..12] : req.CallId.Trim();
 
             using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
@@ -437,7 +451,7 @@ internal static class CallsEndpoints
             }
 
             var brainId = new BrainId(string.IsNullOrWhiteSpace(req.BrainId) ? IntoChatOSNames.DefaultOwnerBrainId : req.BrainId.Trim());
-            var convKey = NormalizeConversationKey(req.ConversationId);
+            var convKey = NormalizeConversationKey(req.ConversationId, brainId.Value);
 
             using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
 
@@ -445,6 +459,54 @@ internal static class CallsEndpoints
             var model = new ModelId(string.IsNullOrWhiteSpace(req.ModelId) ? "gpt-realtime" : req.ModelId.Trim());
             await conv.Voiced(req.Heard ?? string.Empty, req.Reply ?? string.Empty, model, req.TurnId.Trim()).ConfigureAwait(false);
             return Results.Ok(new { recorded = true });
+        }).AllowAnonymous();
+
+        endpoints.MapPost("/ai/calls/worker/tool", async (
+            HttpContext http,
+            IConfiguration configuration,
+            INeuronProxies brains,
+            EdgeAuthority edge,
+            CancellationToken ct) =>
+        {
+            if (!IsValidWorkerKey(http, configuration)) { return Results.Unauthorized(); }
+
+            WorkerToolCallRequest? req;
+            try
+            {
+                req = await http.Request.ReadFromJsonAsync<WorkerToolCallRequest>(ct).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest(new { error = "Invalid JSON body." });
+            }
+
+            if (req is null || string.IsNullOrWhiteSpace(req.ToolName))
+            {
+                return Results.BadRequest(new { error = "toolName is required." });
+            }
+
+            var brainId = new BrainId(string.IsNullOrWhiteSpace(req.BrainId) ? IntoChatOSNames.DefaultOwnerBrainId : req.BrainId.Trim());
+            using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
+
+            try
+            {
+                var (found, result) = await TalkToolDispatcher.TryExecuteCuratedToolAsync(
+                    brains,
+                    brainId,
+                    req.ToolName,
+                    req.Arguments,
+                    ct).ConfigureAwait(false);
+                if (!found)
+                {
+                    return Results.BadRequest(new { error = $"Unknown worker tool '{req.ToolName.Trim()}'." });
+                }
+
+                return Results.Ok(new WorkerToolCallResponse(Succeeded: true, Result: result));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return Results.Ok(new WorkerToolCallResponse(Succeeded: false, Error: ex.Message));
+            }
         }).AllowAnonymous();
     }
 
@@ -503,8 +565,9 @@ internal static class CallsEndpoints
         {
             var settings = await brains.Get<IUserSettings>(new NeuronId(brainId, "os.settings", "settings")).Read().ConfigureAwait(false);
             var model = settings.RoleOf(ModelRole.Chat)?.Value;
-            var voice = settings.Variables?.FirstOrDefault(static v => string.Equals(v.Key, "ai.voice.persona", StringComparison.Ordinal))?.Value;
-            return (string.IsNullOrWhiteSpace(model) ? null : model.Trim(), string.IsNullOrWhiteSpace(voice) ? null : voice.Trim());
+            var rawVoice = settings.Variables?.FirstOrDefault(static v => string.Equals(v.Key, "ai.voice.persona", StringComparison.Ordinal))?.Value;
+            var voice = VoiceSettings.NormalizeVoicePersona(rawVoice);
+            return (string.IsNullOrWhiteSpace(model) ? null : model.Trim(), voice);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -523,11 +586,29 @@ internal static class CallsEndpoints
     private static string SanitizeRunSegment(string value)
         => value.Trim().Replace('/', '-');
 
-    private static string NormalizeConversationKey(string conversationId)
+    internal static string NormalizeConversationKey(string conversationId, string brainId)
     {
-        var trimmed = conversationId.Trim();
-        return trimmed.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase)
-            ? trimmed
-            : $"conversations/{trimmed}";
+        var clean = (conversationId ?? string.Empty).Trim().TrimStart('/');
+        if (!string.IsNullOrWhiteSpace(brainId))
+        {
+            var brainPrefix = brainId.Trim() + "/";
+            if (clean.StartsWith(brainPrefix, StringComparison.Ordinal))
+            {
+                clean = clean[brainPrefix.Length..].TrimStart('/');
+            }
+        }
+
+        const string conversationsPrefix = "conversations/";
+        while (clean.StartsWith(conversationsPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            clean = clean[conversationsPrefix.Length..].TrimStart('/');
+        }
+
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            clean = "main";
+        }
+
+        return $"{conversationsPrefix}{clean}";
     }
 }

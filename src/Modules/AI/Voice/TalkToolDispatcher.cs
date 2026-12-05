@@ -72,53 +72,191 @@ internal sealed class TalkToolDispatcher(
         [
             CreateBrainTurnTool(),
             AIFunctionFactory.Create(
-                async (string query, string? person, int limit, CancellationToken ct) =>
-                {
-                    var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.Key(brainId.Value)));
-                    var hits = await memory.Search(new PersonalMemorySearchRequest(query, Person: person, Limit: limit <= 0 ? 8 : Math.Min(limit, 20)), ct).ConfigureAwait(false);
-                    return JsonSerializer.Serialize(hits);
-                },
+                (string query, string? person, int limit, CancellationToken ct) =>
+                    ExecutePersonalMemorySearchAsync(brain, brainId, query, person, limit, ct),
                 name: "personal_memory_search",
                 description: "Search the owner's bilingual personal memory (Calendar meetings, Plaud recordings, summaries, and transcripts)."),
             AIFunctionFactory.Create(
-                async (string nameOrEmail, CancellationToken ct) =>
-                {
-                    var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.Key(brainId.Value)));
-                    var brief = await memory.PersonBrief(nameOrEmail, ct).ConfigureAwait(false);
-                    return brief is null ? "No collaborator brief found." : JsonSerializer.Serialize(brief);
-                },
+                (string nameOrEmail, CancellationToken ct) =>
+                    ExecutePersonalMemoryPersonBriefAsync(brain, brainId, nameOrEmail, ct),
                 name: "personal_memory_person_brief",
                 description: "Fetch a collaborator brief (organization, shared meetings, and open commitments) from RelateDB and personal memory."),
             AIFunctionFactory.Create(
-                async (string? calendarPath, string? plaudPath) =>
-                {
-                    var resolvedCalendar = ResolveSqliteExportPath(calendarPath, "calendar.sqlite");
-                    var resolvedPlaud = ResolveSqliteExportPath(plaudPath, "plaud.sqlite");
-                    var ingestor = brain.Get<IMemoryIngestor>(new NeuronId(brainId, "ai.memory-ingestor", "default"));
-                    var report = await ingestor.ImportSqliteExports(resolvedCalendar, resolvedPlaud).ConfigureAwait(false);
-                    return JsonSerializer.Serialize(report);
-                },
+                (string? calendarPath, string? plaudPath) =>
+                    ExecutePersonalMemoryImportExportsAsync(brain, brainId, calendarPath, plaudPath),
                 name: "personal_memory_import_exports",
                 description: "Import Calendar and/or Plaud SQLite exports (folder or .sqlite file path, e.g. E:\\intochat\\exports\\calendar and E:\\intochat\\exports\\plaud) into RelateDB, vector memory, standing context, and tasks."),
             AIFunctionFactory.Create(
-                async (string scriptId, string title, string csharpSource, CancellationToken ct) =>
-                {
-                    var authoring = brain.Get<IBehaviorAuthoring>(new NeuronId(brainId, "behavior.authoring", IBehaviorAuthoring.Key(brainId.Value)));
-                    var outcome = await authoring.ProposeScript(new BehaviorScriptProposal(scriptId, title, title, "voice-authored", csharpSource), ct).ConfigureAwait(false);
-                    return JsonSerializer.Serialize(outcome);
-                },
+                (string scriptId, string title, string csharpSource, CancellationToken ct) =>
+                    ExecuteBehaviorAuthoringProposeAsync(brain, brainId, scriptId, title, csharpSource, ct),
                 name: "behavior_authoring_propose",
                 description: "Compile and propose a sandboxed C# reactive behavior script for owner approval."),
             AIFunctionFactory.Create(
-                async (string title, string description) =>
-                {
-                    var tasks = brain.Get<ITasks>(ITasks.Key(brainId));
-                    var created = await tasks.Create(title, description ?? string.Empty).ConfigureAwait(false);
-                    return JsonSerializer.Serialize(created);
-                },
+                (string title, string description) =>
+                    ExecuteTasksCreateAsync(brain, brainId, title, description),
                 name: "tasks_create",
                 description: "Create a durable task on the owner's task board."),
         ];
+    }
+
+    internal static async Task<(bool Found, string Result)> TryExecuteCuratedToolAsync(
+        INeuronProxies brain,
+        BrainId brainId,
+        string toolName,
+        JsonElement? arguments,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(brain);
+        if (string.IsNullOrWhiteSpace(toolName))
+        {
+            return (false, string.Empty);
+        }
+
+        switch (toolName.Trim().ToLowerInvariant())
+        {
+            case "personal_memory_search":
+            {
+                var query = ReadStringArg(arguments, "query") ?? string.Empty;
+                var person = ReadStringArg(arguments, "person");
+                var limit = ReadIntArg(arguments, "limit", defaultValue: 8);
+                return (true, await ExecutePersonalMemorySearchAsync(brain, brainId, query, person, limit, ct).ConfigureAwait(false));
+            }
+            case "personal_memory_person_brief":
+            {
+                var nameOrEmail = ReadStringArg(arguments, "nameOrEmail", "name_or_email") ?? string.Empty;
+                return (true, await ExecutePersonalMemoryPersonBriefAsync(brain, brainId, nameOrEmail, ct).ConfigureAwait(false));
+            }
+            case "personal_memory_import_exports":
+            {
+                var calendarPath = ReadStringArg(arguments, "calendarPath", "calendar_path");
+                var plaudPath = ReadStringArg(arguments, "plaudPath", "plaud_path");
+                return (true, await ExecutePersonalMemoryImportExportsAsync(brain, brainId, calendarPath, plaudPath).ConfigureAwait(false));
+            }
+            case "behavior_authoring_propose":
+            {
+                var scriptId = ReadStringArg(arguments, "scriptId", "script_id") ?? string.Empty;
+                var title = ReadStringArg(arguments, "title") ?? string.Empty;
+                var csharpSource = ReadStringArg(arguments, "csharpSource", "csharp_source") ?? string.Empty;
+                return (true, await ExecuteBehaviorAuthoringProposeAsync(brain, brainId, scriptId, title, csharpSource, ct).ConfigureAwait(false));
+            }
+            case "tasks_create":
+            {
+                var title = ReadStringArg(arguments, "title") ?? string.Empty;
+                var description = ReadStringArg(arguments, "description") ?? string.Empty;
+                return (true, await ExecuteTasksCreateAsync(brain, brainId, title, description).ConfigureAwait(false));
+            }
+            default:
+                return (false, string.Empty);
+        }
+    }
+
+    private static async Task<string> ExecutePersonalMemorySearchAsync(
+        INeuronProxies brain,
+        BrainId brainId,
+        string query,
+        string? person,
+        int limit,
+        CancellationToken ct)
+    {
+        var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.DefaultKey));
+        var hits = await memory.Search(
+            new PersonalMemorySearchRequest(query, Person: person, Limit: limit <= 0 ? 8 : Math.Min(limit, 20)),
+            ct).ConfigureAwait(false);
+        return JsonSerializer.Serialize(hits);
+    }
+
+    private static async Task<string> ExecutePersonalMemoryPersonBriefAsync(
+        INeuronProxies brain,
+        BrainId brainId,
+        string nameOrEmail,
+        CancellationToken ct)
+    {
+        var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.DefaultKey));
+        var brief = await memory.PersonBrief(nameOrEmail, ct).ConfigureAwait(false);
+        return brief is null ? "No collaborator brief found." : JsonSerializer.Serialize(brief);
+    }
+
+    private static async Task<string> ExecutePersonalMemoryImportExportsAsync(
+        INeuronProxies brain,
+        BrainId brainId,
+        string? calendarPath,
+        string? plaudPath)
+    {
+        var resolvedCalendar = ResolveSqliteExportPath(calendarPath, "calendar.sqlite");
+        var resolvedPlaud = ResolveSqliteExportPath(plaudPath, "plaud.sqlite");
+        var ingestor = brain.Get<IMemoryIngestor>(new NeuronId(brainId, "ai.memory-ingestor", IMemoryIngestor.DefaultKey));
+        var report = await ingestor.ImportSqliteExports(resolvedCalendar, resolvedPlaud).ConfigureAwait(false);
+        return JsonSerializer.Serialize(report);
+    }
+
+    private static async Task<string> ExecuteBehaviorAuthoringProposeAsync(
+        INeuronProxies brain,
+        BrainId brainId,
+        string scriptId,
+        string title,
+        string csharpSource,
+        CancellationToken ct)
+    {
+        var authoring = brain.Get<IBehaviorAuthoring>(new NeuronId(brainId, "behavior.authoring", IBehaviorAuthoring.DefaultKey));
+        var outcome = await authoring.ProposeScript(
+            new BehaviorScriptProposal(scriptId, title, title, "voice-authored", csharpSource),
+            ct).ConfigureAwait(false);
+        return JsonSerializer.Serialize(outcome);
+    }
+
+    private static async Task<string> ExecuteTasksCreateAsync(
+        INeuronProxies brain,
+        BrainId brainId,
+        string title,
+        string? description)
+    {
+        var tasks = brain.Get<ITasks>(ITasks.Key(brainId));
+        var created = await tasks.Create(title, description ?? string.Empty).ConfigureAwait(false);
+        return JsonSerializer.Serialize(created);
+    }
+
+    private static string? ReadStringArg(JsonElement? arguments, params string[] names)
+    {
+        if (arguments is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            return null;
+        }
+
+        foreach (var name in names)
+        {
+            if (obj.TryGetProperty(name, out var prop))
+            {
+                return prop.ValueKind switch
+                {
+                    JsonValueKind.String => prop.GetString(),
+                    JsonValueKind.Null or JsonValueKind.Undefined => null,
+                    _ => prop.ToString(),
+                };
+            }
+        }
+
+        return null;
+    }
+
+    private static int ReadIntArg(JsonElement? arguments, string name, int defaultValue)
+    {
+        if (arguments is not { ValueKind: JsonValueKind.Object } obj
+            || !obj.TryGetProperty(name, out var prop))
+        {
+            return defaultValue;
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var value))
+        {
+            return value;
+        }
+
+        if (prop.ValueKind == JsonValueKind.String && int.TryParse(prop.GetString(), out var parsed))
+        {
+            return parsed;
+        }
+
+        return defaultValue;
     }
 
     private static string? ResolveSqliteExportPath(string? pathOrDir, string defaultFileName)

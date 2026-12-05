@@ -744,7 +744,7 @@ class _ConversationViewState extends State<ConversationView> {
             callTitle: _title,
             roomId: plan.roomId,
             includeIno: plan.includeIno,
-            initialVideoEnabled: plan.videoEnabled,
+            initialVideoEnabled: videoEnabled || plan.videoEnabled,
           );
         case CallLaunchKind.directWebRtc:
           final talk = _talkConversation;

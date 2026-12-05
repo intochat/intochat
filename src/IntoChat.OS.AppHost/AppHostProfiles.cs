@@ -39,6 +39,7 @@ internal static class AppHostProfiles
     {
         var qdrant = os.ApplicationBuilder.AddQdrant();
         os.RequireHealthyBeforeStart(qdrant.Resource);
+        os.AddProjection(new QdrantHostingProjection(qdrant));
         return os;
     }
 
@@ -63,17 +64,39 @@ internal static class AppHostProfiles
             ?? throw new InvalidOperationException("LiveKit must be registered via WithLiveKit() before calling WithLiveKitWorker().");
         var livekit = builder.CreateResourceBuilder(livekitResource);
         var openAiApiKey = builder.AddOptionalParameter("openai-api-key", secret: true);
+        var configuredParamKey = builder.Configuration["Parameters:openai-api-key"];
+        var fallbackOpenAiKey = string.IsNullOrWhiteSpace(configuredParamKey)
+            ? builder.Configuration["OpenAI:ApiKey"]
+                ?? builder.Configuration["OPENAI_API_KEY"]
+                ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY")
+            : null;
         var workerContext = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "Modules", "AI", "Calls", "Worker"));
 
-        return builder.AddDockerfile("ino-voice", workerContext)
+        var worker = builder.AddDockerfile("ino-voice", workerContext)
             .WithEnvironment("LIVEKIT_URL", ReferenceExpression.Create($"ws://{livekit.GetEndpoint("ws").Property(EndpointProperty.HostAndPort)}"))
             .WithEnvironment("LIVEKIT_API_KEY", "devkey")
             .WithEnvironment("LIVEKIT_API_SECRET", "secret")
             .WithEnvironment("INTOCHAT_KERNEL_URL", kernel.GetEndpoint("http"))
             .WithEnvironment("INTOCHAT_CALL_WORKER_KEY", "dev-call-worker-key")
-            .WithEnvironment("OPENAI_API_KEY", openAiApiKey)
             .WaitFor(livekit)
             .WaitFor(kernel);
+
+        if (!string.IsNullOrWhiteSpace(configuredParamKey))
+        {
+            worker = worker.WithEnvironment("OPENAI_API_KEY", openAiApiKey);
+        }
+        else if (!string.IsNullOrWhiteSpace(fallbackOpenAiKey))
+        {
+            worker = worker.WithEnvironment("OPENAI_API_KEY", fallbackOpenAiKey.Trim());
+        }
+
+        return worker;
+    }
+
+    private sealed class QdrantHostingProjection(IResourceBuilder<ContainerResource> qdrant) : IntoChatOSModuleProjection
+    {
+        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+            => builder.WithEnvironment("Qdrant__Endpoint", qdrant.GetEndpoint("http"));
     }
 
     private sealed class LiveKitHostingProjection(IResourceBuilder<ContainerResource> livekit) : IntoChatOSModuleProjection
@@ -101,7 +124,17 @@ internal static class AppHostProfiles
     public static IResourceBuilder<ContainerResource> AddLiveKit(this IDistributedApplicationBuilder builder) =>
         builder.AddContainer("livekit", "livekit/livekit-server", "latest")
             .WithArgs("--dev", "--bind", "0.0.0.0")
+            .WithEnvironment("LIVEKIT_CONFIG", """
+                port: 7880
+                rtc:
+                  tcp_port: 7881
+                  udp_port: 7882
+                  use_external_ip: false
+                  enable_loopback_candidate: true
+                keys:
+                  devkey: secret
+                """)
             .WithHttpEndpoint(port: 7880, targetPort: 7880, name: "ws")
-            .WithEndpoint(port: 7881, targetPort: 7881, name: "rtc-tcp")
-            .WithEndpoint(port: 7882, targetPort: 7882, protocol: ProtocolType.Udp, name: "rtc-udp");
+            .WithEndpoint(port: 7881, targetPort: 7881, isProxied: false, name: "rtc-tcp")
+            .WithEndpoint(port: 7882, targetPort: 7882, protocol: ProtocolType.Udp, isProxied: false, name: "rtc-udp");
 }

@@ -92,7 +92,7 @@ class ChatCallCoordinator extends ChangeNotifier {
     _notify();
 
     final actionLabel = video ? 'start the video call' : 'start the voice call';
-    final includeIno = thread.kind == ChatThreadKind.ino;
+    final includeIno = thread.includeIno;
     final api = _resolvedCallApi;
 
     try {
@@ -118,15 +118,22 @@ class ChatCallCoordinator extends ChangeNotifier {
 
       switch (plan.launchKind) {
         case CallLaunchKind.peerRoom:
-          _activeCallThreadId = thread.threadId;
+          final threadId = thread.threadId;
+          _activeCallThreadId = threadId;
           showLiveKitCallOverlay(
             context: context,
             api: api,
-            conversationId: thread.threadId,
+            conversationId: threadId,
             callTitle: thread.title,
             includeIno: plan.includeIno,
             initialVideoEnabled: video || plan.videoEnabled,
             roomId: plan.roomId,
+            onClosed: () {
+              if (_activeCallThreadId == threadId) {
+                _activeCallThreadId = null;
+                _notify();
+              }
+            },
           );
           return;
 

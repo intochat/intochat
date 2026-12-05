@@ -106,7 +106,7 @@ internal sealed class ThreadDirectoryNeuron(
         return entry;
     }
 
-    public async Task<NeuronId> CreateShared(string title, ThreadKind kind = ThreadKind.SharedRoom, string? threadKey = null)
+    public async Task<NeuronId> CreateShared(string title, ThreadKind kind = ThreadKind.SharedRoom, string? threadKey = null, bool? includeIno = null)
     {
         _ = RequireSameBrain(FriendRelay.Refused);
         var cleanTitle = Threads.ValidTitle(title);
@@ -129,7 +129,15 @@ internal sealed class ThreadDirectoryNeuron(
                 $"Thread '{entryId}' already exists with immutable TrustPosture '{existing.TrustPosture}' and cannot be converted to '{ThreadTrustPosture.CrossBrainShared}'.");
         }
         var entry = existing is not null
-            ? existing with { Title = cleanTitle, Kind = kind, TrustPosture = ThreadTrustPosture.CrossBrainShared, UpdatedAt = Now(), Archived = false }
+            ? existing with
+            {
+                Title = cleanTitle,
+                Kind = kind,
+                TrustPosture = ThreadTrustPosture.CrossBrainShared,
+                UpdatedAt = Now(),
+                Archived = false,
+                IncludeIno = includeIno ?? existing.IncludeIno,
+            }
             : new ThreadEntry(
                 Id: entryId,
                 Title: cleanTitle,
@@ -138,7 +146,8 @@ internal sealed class ThreadDirectoryNeuron(
                 Thread: threadId,
                 TrustPosture: ThreadTrustPosture.CrossBrainShared,
                 Kind: kind,
-                IsHost: true);
+                IsHost: true,
+                IncludeIno: includeIno);
         var next = Snapshot.Entries.Where(e => e.Id != entry.Id).Append(entry).ToArray();
         await Write(next, Snapshot.Current, threadId, "created");
         return threadId;

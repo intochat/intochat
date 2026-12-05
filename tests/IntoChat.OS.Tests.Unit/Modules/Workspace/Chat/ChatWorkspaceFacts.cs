@@ -211,6 +211,7 @@ public sealed class ChatWorkspaceFacts
         Assert.Contains("\"trustPosture\":\"OwnerTrusted\"", summaryJson, StringComparison.Ordinal);
         Assert.Contains("\"canCall\":true", summaryJson, StringComparison.Ordinal);
         Assert.Contains("\"isMain\":true", summaryJson, StringComparison.Ordinal);
+        Assert.Contains("\"includeIno\":false", summaryJson, StringComparison.Ordinal);
 
         var msgJson = JsonSerializer.Serialize(msg, ChatWorkspaceJsonContext.Default.ChatMessageDto);
         Assert.Contains("\"entryId\":\"r1/said\"", msgJson, StringComparison.Ordinal);
@@ -392,5 +393,49 @@ public sealed class ChatWorkspaceFacts
         var url = ThreadDirectoryNeuron.OpenThreadActionUrl(created.Id);
         Assert.StartsWith("os://window/open?app=ino&args=", url, StringComparison.Ordinal);
         Assert.DoesNotContain("os://app/ino", url, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Domain_ToSummary_And_SynthesizeMainSummary_Propagate_IncludeIno()
+    {
+        var mainSummary = ChatWorkspaceDomain.SynthesizeMainSummary(OwnerBrain, T0);
+        Assert.True(mainSummary.IncludeIno);
+
+        var directAssistant = new ThreadEntry("s1", "Assistant", T0, Archived: false, Kind: ThreadKind.DirectAssistant);
+        var squad = new ThreadEntry("s2", "Squad", T0, Archived: false, Kind: ThreadKind.Squad);
+        var dm = new ThreadEntry("dm-1", "Bob", T0, Archived: false, Kind: ThreadKind.DirectPerson, TrustPosture: ThreadTrustPosture.CrossBrainShared);
+        var roomDefault = new ThreadEntry("r1", "Room Default", T0, Archived: false, Kind: ThreadKind.SharedRoom, TrustPosture: ThreadTrustPosture.CrossBrainShared);
+        var roomWithIno = new ThreadEntry("r2", "Room With Ino", T0, Archived: false, Kind: ThreadKind.SharedRoom, TrustPosture: ThreadTrustPosture.CrossBrainShared, IncludeIno: true);
+        var roomWithoutIno = new ThreadEntry("r3", "Room Without Ino", T0, Archived: false, Kind: ThreadKind.SharedRoom, TrustPosture: ThreadTrustPosture.CrossBrainShared, IncludeIno: false);
+
+        Assert.True(ChatWorkspaceDomain.ToSummary(OwnerBrain, directAssistant).IncludeIno);
+        Assert.True(ChatWorkspaceDomain.ToSummary(OwnerBrain, squad).IncludeIno);
+        Assert.False(ChatWorkspaceDomain.ToSummary(OwnerBrain, dm).IncludeIno);
+        Assert.False(ChatWorkspaceDomain.ToSummary(OwnerBrain, roomDefault).IncludeIno);
+        Assert.True(ChatWorkspaceDomain.ToSummary(OwnerBrain, roomWithIno).IncludeIno);
+        Assert.False(ChatWorkspaceDomain.ToSummary(OwnerBrain, roomWithoutIno).IncludeIno);
+
+        var jsonWithIno = JsonSerializer.Serialize(
+            ChatWorkspaceDomain.ToSummary(OwnerBrain, roomWithIno),
+            ChatWorkspaceJsonContext.Default.ChatThreadSummaryDto);
+        Assert.Contains("\"includeIno\":true", jsonWithIno, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ChatWorkspaceNeuron_CreateRoom_Persists_IncludeIno_On_Summary()
+    {
+        await using var os = CreateChatTestOs();
+        using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", OwnerBrain), Standing.Owner));
+        var chat = os.Get<IChatWorkspace>(ChatWorkspaceDefaults.Id(OwnerBrain));
+
+        var withIno = await chat.CreateRoom("Design Room", [], includeAssistant: true, Ct);
+        var withoutIno = await chat.CreateRoom("Human Room", [], includeAssistant: false, Ct);
+
+        Assert.True(withIno.IncludeIno);
+        Assert.False(withoutIno.IncludeIno);
+
+        var shelf = await chat.GetShelf(ct: Ct);
+        Assert.Contains(shelf.FriendsAndRooms, r => r.Id == withIno.Id && r.IncludeIno);
+        Assert.Contains(shelf.FriendsAndRooms, r => r.Id == withoutIno.Id && !r.IncludeIno);
     }
 }

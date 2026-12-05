@@ -38,8 +38,10 @@ public sealed record AgentRequestRouted(
 /// Reactive chart-mutation contract allowing C# behavior scripts to append live data points
 /// to a named chart widget at 0 LLM tokens per event.
 /// </summary>
-[NeuronAlias("chart.live"), DefaultNeuronType("chart.live")]
+[NeuronAlias("chart.live"), DefaultNeuronType("chart.live"), DefaultNeuronKey(DefaultKey)]
 public interface ILiveChartWriter
 {
+    const string DefaultKey = "default";
+
     Task AppendPoint(string series, string label, double value, string? annotation = null, CancellationToken ct = default);
 }

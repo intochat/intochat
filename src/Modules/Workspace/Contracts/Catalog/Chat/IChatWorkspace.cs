@@ -35,7 +35,8 @@ public sealed record ChatThreadSummaryDto(
     [property: Id(13)] string? HostBrainId,
     [property: Id(14)] bool CanCall,
     [property: Id(15)] string? ActiveCallRoomId,
-    [property: Id(16)] bool IsMain);
+    [property: Id(16)] bool IsMain,
+    [property: Id(17)] bool IncludeIno = false);
 
 [GenerateSerializer, Alias("chat.model-option")]
 public sealed record ChatModelOptionDto(

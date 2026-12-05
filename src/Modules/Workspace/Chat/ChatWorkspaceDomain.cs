@@ -78,7 +78,8 @@ internal static class ChatWorkspaceDomain
             HostBrainId: hostBrain,
             CanCall: ComputeCanCall(entry),
             ActiveCallRoomId: activeCallRoomId,
-            IsMain: isMain);
+            IsMain: isMain,
+            IncludeIno: entry.IncludeIno ?? (entry.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad));
     }
 
     public static ChatThreadSummaryDto SynthesizeMainSummary(
@@ -102,7 +103,8 @@ internal static class ChatWorkspaceDomain
             HostBrainId: ownBrain.Value,
             CanCall: true,
             ActiveCallRoomId: activeCallRoomId,
-            IsMain: true);
+            IsMain: true,
+            IncludeIno: true);
 
     public static ChatShelfDto BuildShelf(
         BrainId ownBrain,

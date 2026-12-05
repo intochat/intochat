@@ -8,7 +8,41 @@ namespace IntoChat.OS.Modules.AI.Voice;
 internal static class VoiceSettings
 {
     internal const string VoicePersonaVariable = "ai.voice.persona";
+    internal const string DefaultOpenAiRealtimeVoice = "alloy";
     private const int MaxVoiceChars = 128;
+
+    private static readonly HashSet<string> OpenAiRealtimeVoices = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "alloy",
+        "ash",
+        "ballad",
+        "coral",
+        "echo",
+        "sage",
+        "shimmer",
+        "verse",
+        "marin",
+        "cedar",
+    };
+
+    public static string ResolveOpenAiRealtimeVoice(string? raw, string fallback = DefaultOpenAiRealtimeVoice)
+    {
+        var safeFallback = TryNormalizeOpenAiRealtimeVoice(fallback) ?? DefaultOpenAiRealtimeVoice;
+        return TryNormalizeOpenAiRealtimeVoice(raw) ?? safeFallback;
+    }
+
+    private static string? TryNormalizeOpenAiRealtimeVoice(string? raw)
+    {
+        var normalized = NormalizeVoicePersona(raw);
+        if (normalized is null)
+        {
+            return null;
+        }
+
+        return OpenAiRealtimeVoices.Contains(normalized)
+            ? normalized.ToLowerInvariant()
+            : null;
+    }
 
     public static async Task<string?> ReadVoicePersonaAsync(
         INeuronProxies? proxies,

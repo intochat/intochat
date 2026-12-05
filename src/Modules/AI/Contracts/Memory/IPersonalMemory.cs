@@ -6,10 +6,16 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// Unified voice-optimized personal memory facade (&lt;250ms) combining bilingual EN/RU hybrid vector search
 /// (no 14-day decay penalty on historical queries) with RelateDB graph enrichment.
 /// </summary>
-[NeuronAlias("ai.personal-memory"), DefaultNeuronType("ai.personal-memory")]
+[NeuronAlias("ai.personal-memory"), DefaultNeuronType("ai.personal-memory"), DefaultNeuronKey(DefaultKey)]
 public interface IPersonalMemory
 {
-    static string Key(string brainId) => $"{brainId}/main";
+    const string DefaultKey = "main";
+
+    static string Key(string brainId)
+    {
+        _ = brainId;
+        return DefaultKey;
+    }
 
     [ReadOnlyCall, Interleaves]
     Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default);

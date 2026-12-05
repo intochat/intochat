@@ -64,6 +64,9 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
             ConversationId = conversationId.Trim(),
             IncludeIno = includeIno,
             Media = media,
+            AgentDispatched = false,
+            AgentDispatchError = null,
+            Participants = [],
         };
         await Store(next).ConfigureAwait(true);
         return ToSnapshot(next, includeInvites: true);
@@ -112,11 +115,15 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         {
             await AuthorizeForeignLeaveAsync(participantId).ConfigureAwait(true);
         }
+        var nextParticipants = State.Participants
+            .Where(p => !string.Equals(p.Id, participantId, StringComparison.Ordinal))
+            .ToArray();
+        var resetDispatch = nextParticipants.All(static p => !p.IsHuman);
         var next = State with
         {
-            Participants = State.Participants
-                .Where(p => !string.Equals(p.Id, participantId, StringComparison.Ordinal))
-                .ToArray(),
+            Participants = nextParticipants,
+            AgentDispatched = !resetDispatch && State.AgentDispatched,
+            AgentDispatchError = resetDispatch ? null : State.AgentDispatchError,
         };
         await Store(next).ConfigureAwait(true);
     }

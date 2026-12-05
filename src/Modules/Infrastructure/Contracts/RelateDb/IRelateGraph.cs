@@ -185,3 +185,29 @@ public interface IRelateGraph
         int maxRelationships = 500,
         CancellationToken ct = default);
 }
+
+/// <summary>
+/// Read-only neuron contract for a brain's embedded Cypher 25 graph database, safe for agent tool exposure.
+/// Strictly refuses writes, mutations, and schema DDL.
+/// </summary>
+[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
+public interface IRelateGraphRead
+{
+    const string TypeName = "relate.graph.read";
+    const string DefaultKey = "default";
+
+    /// <summary>Executes a read-only parameterized Cypher 25 query (MATCH / RETURN) with clamped bounds and timeout.</summary>
+    [ReadOnlyCall, Interleaves]
+    Task<RelateQueryResult> QueryRead(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters = null,
+        int maxRows = 100,
+        CancellationToken ct = default);
+
+    /// <summary>Reads a bounded read-only snapshot of nodes, relationships, and label counts in this brain's graph.</summary>
+    [ReadOnlyCall, Interleaves]
+    Task<RelateGraphSnapshot> Snapshot(
+        int maxNodes = 100,
+        int maxRelationships = 200,
+        CancellationToken ct = default);
+}

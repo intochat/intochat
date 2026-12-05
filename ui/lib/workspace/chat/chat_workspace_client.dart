@@ -310,7 +310,8 @@ final class ChatShelfThreadDto {
     this.activeModel,
     this.activeModelLabel,
     this.memberCount = 0,
-  });
+    bool? includeIno,
+  }) : includeIno = includeIno ?? (kind == ChatThreadKind.ino);
 
   factory ChatShelfThreadDto.fromJson(Map<String, dynamic> json) {
     final id =
@@ -368,6 +369,11 @@ final class ChatShelfThreadDto {
           _strOrNull(json, 'model'),
       activeModelLabel: _strOrNull(json, 'activeModelLabel'),
       memberCount: _int(json, 'memberCount'),
+      includeIno: _bool(
+        json,
+        'includeIno',
+        fallback: kind == ChatThreadKind.ino,
+      ),
     );
   }
 
@@ -396,6 +402,7 @@ final class ChatShelfThreadDto {
   final String? activeModel;
   final String? activeModelLabel;
   final int memberCount;
+  final bool includeIno;
 
   ChatShelfThreadDto copyWith({
     String? title,
@@ -412,6 +419,7 @@ final class ChatShelfThreadDto {
     String? folder,
     String? activeModel,
     String? activeModelLabel,
+    bool? includeIno,
   }) => ChatShelfThreadDto(
     threadId: threadId,
     kind: kind,
@@ -438,6 +446,7 @@ final class ChatShelfThreadDto {
     activeModel: activeModel ?? this.activeModel,
     activeModelLabel: activeModelLabel ?? this.activeModelLabel,
     memberCount: memberCount,
+    includeIno: includeIno ?? this.includeIno,
   );
 }
 

@@ -190,7 +190,7 @@ internal static class ChatWorkspaceCommandService
         ct.ThrowIfCancellationRequested();
         var cleanTitle = Threads.ValidTitle(title);
         var dir = host.Threads();
-        var roomId = await dir.CreateShared(cleanTitle, ThreadKind.SharedRoom).ConfigureAwait(true);
+        var roomId = await dir.CreateShared(cleanTitle, ThreadKind.SharedRoom, includeIno: includeAssistant).ConfigureAwait(true);
         var conv = host.Conversation(roomId);
         await conv.Configure(
             ThreadTrustPosture.CrossBrainShared,
