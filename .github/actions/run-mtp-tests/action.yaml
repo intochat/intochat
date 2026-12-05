@@ -24,7 +24,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@v7
     - uses: ./.github/actions/free-disk
     - if: inputs.azurite == 'true'
       uses: ./.github/actions/start-azurite
