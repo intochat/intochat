@@ -12,7 +12,9 @@ Directory _wireDir() {
     if (candidate.existsSync()) return candidate;
     final parent = dir.parent;
     if (parent.path == dir.path) {
-      throw StateError('tests/fixtures/wire not found above ${Directory.current}');
+      throw StateError(
+        'tests/fixtures/wire not found above ${Directory.current}',
+      );
     }
     dir = parent;
   }

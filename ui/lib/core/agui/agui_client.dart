@@ -42,10 +42,8 @@ final class AguiEvent {
   Map<String, dynamic>? get snapshot =>
       raw['snapshot'] as Map<String, dynamic>?;
 
-  factory AguiEvent.fromJson(Map<String, dynamic> json) => AguiEvent(
-    type: AguiEventType.parse(json['type'] as String?),
-    raw: json,
-  );
+  factory AguiEvent.fromJson(Map<String, dynamic> json) =>
+      AguiEvent(type: AguiEventType.parse(json['type'] as String?), raw: json);
 }
 
 /// Parses an AG-UI Server-Sent Events (SSE) byte/line stream into [AguiEvent]s.

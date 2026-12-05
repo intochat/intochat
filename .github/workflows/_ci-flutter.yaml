@@ -34,8 +34,8 @@ jobs:
           dart analyze --fatal-infos
           flutter test --no-pub --exclude-tags golden --concurrency=4
 
-  test-architecture:
-    name: test-architecture
+  ui-only-architecture-guard:
+    name: architecture-guard (ui-only PR)
     if: inputs.run-architecture
     runs-on: ubuntu-latest
     timeout-minutes: 10
