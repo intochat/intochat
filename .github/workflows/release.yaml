@@ -1,0 +1,74 @@
+name: release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      rollback_tag:
+        description: 'Tag of the prior release to roll back to (e.g. v0.14.1)'
+        required: false
+        type: string
+      release_tag:
+        description: 'Existing release tag whose container/package jobs failed, to re-run from that tag''s source (e.g. v0.25.3); client builds skip'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  checks: read
+  actions: read
+
+jobs:
+  gate:
+    name: release-gate
+    if: inputs.rollback_tag == '' || inputs.rollback_tag == null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.gate.outputs.version }}
+      tag: ${{ steps.gate.outputs.tag }}
+      commit: ${{ steps.gate.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
+          fetch-depth: 0
+
+      - id: gate
+        uses: ./.github/actions/release-gate
+        with:
+          release_tag: ${{ inputs.release_tag }}
+
+  containers:
+    name: release-containers
+    needs: [gate]
+    uses: ./.github/workflows/_release-containers.yaml
+    with:
+      version: ${{ needs.gate.outputs.version }}
+      tag: ${{ needs.gate.outputs.tag }}
+      commit: ${{ needs.gate.outputs.commit }}
+    secrets: inherit
+
+  packages:
+    name: release-packages
+    needs: [gate]
+    uses: ./.github/workflows/_release-packages.yaml
+    with:
+      version: ${{ needs.gate.outputs.version }}
+      tag: ${{ needs.gate.outputs.tag }}
+      commit: ${{ needs.gate.outputs.commit }}
+    secrets: inherit
+
+  clients:
+    name: release-clients
+    needs: [gate]
+    if: ${{ !inputs.release_tag }}
+    uses: ./.github/workflows/_release-clients.yaml
+    with:
+      version: ${{ needs.gate.outputs.version }}
+      tag: ${{ needs.gate.outputs.tag }}
+      commit: ${{ needs.gate.outputs.commit }}
+    secrets: inherit

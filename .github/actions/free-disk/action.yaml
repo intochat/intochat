@@ -1,0 +1,12 @@
+name: Free Runner Disk
+description: Reclaim root disk space in the background on Ubuntu GitHub-hosted runners
+
+runs:
+  using: composite
+  steps:
+    - name: Free root disk in the background
+      shell: bash
+      run: |
+        mkdir -p ~/.nuget/packages
+        df -h /
+        sudo nohup rm -rf /usr/local/lib/android /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &

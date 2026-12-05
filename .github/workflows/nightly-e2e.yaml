@@ -1,0 +1,48 @@
+name: nightly-e2e
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'tests/IntoChat.OS.Tests.Browser/**'
+      - '.github/workflows/nightly-e2e.yaml'
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: nightly-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  item-350-browser-e2e:
+    name: Item #350 Playwright E2E Journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/free-disk
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          flutter: 'true'
+
+      - name: Build IntoChat.OS.Tests.Browser
+        run: dotnet build tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj -c Release -p:CodeGraphRefresh=false -p:TreatWarningsAsErrors=true
+
+      - name: Install Playwright Chromium
+        run: pwsh artifacts/bin/IntoChat.OS.Tests.Browser/release/playwright.ps1 install --with-deps chromium
+
+      - name: Run Playwright Browser E2E Suites (MTP)
+        # Executes the full browser test assembly (including Item350UnifiedProductResetBrowserFacts, MasterPlanBrowserGauntletFacts, FirstReleaseAdversarialGauntletFacts, and WeatherNewsZeroTouchMcpBenchmarkFacts) so no *Facts suite is orphaned.
+        run: dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj

@@ -1,0 +1,109 @@
+name: _release-clients
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      tag:
+        required: false
+        type: string
+        default: ''
+      commit:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  package-client:
+    name: package-${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: win-x64,   os: windows-latest, flutter_flag: '',                       java: false }
+          - { platform: linux-x64, os: ubuntu-latest, flutter_flag: '--enable-linux-desktop', java: false }
+          - { platform: osx-arm64, os: macos-latest,     flutter_flag: '--enable-macos-desktop', java: false }
+          - { platform: android,   os: ubuntu-latest, flutter_flag: '',                       java: true  }
+          - { platform: ios,       os: macos-latest,     flutter_flag: '',                       java: false }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+
+      - if: matrix.platform == 'linux-x64'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          flutter: 'true'
+          flutter-flag: ${{ matrix.flutter_flag }}
+          java: ${{ matrix.java }}
+
+      - if: matrix.platform == 'win-x64'
+        uses: microsoft/setup-WinAppCli@v0.3
+
+      - name: Package ${{ matrix.platform }}
+        run: dotnet run eng/package.cs --platform ${{ matrix.platform }} --version ${{ inputs.version }} --output artifacts/release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.platform }}-bundle
+          path: artifacts/release
+          compression-level: 0
+          retention-days: 30
+
+  publish:
+    name: publish-client-assets
+    needs: [package-client]
+    if: always() && inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: bundles
+          pattern: '*-bundle'
+          merge-multiple: true
+
+      - name: Merge SHA256SUMS and upload release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          cat bundles/SHA256SUMS* 2>/dev/null | sort -u > SHA256SUMS
+          assets=(
+            bundles/*.zip
+            bundles/*.exe
+            bundles/*.msix
+            bundles/*.appinstaller
+            bundles/*.cer
+            bundles/*.tar.gz
+            bundles/*.deb
+            bundles/*.dmg
+            bundles/*.apk
+            bundles/*.ipa
+            bundles/latest.json
+            bundles/winget/IntoChat.OS.yaml
+            bundles/homebrew/intochat.rb
+            eng/install/install.ps1
+            eng/install/trust-dev-cert.ps1
+            eng/install/install.sh
+          )
+          [ -s SHA256SUMS ] && assets+=(SHA256SUMS)
+          [ "${#assets[@]}" -gt 0 ] && gh release upload "${{ inputs.tag }}" "${assets[@]}" --repo "${{ github.repository }}" --clobber

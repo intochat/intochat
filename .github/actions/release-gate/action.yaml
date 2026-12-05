@@ -1,0 +1,56 @@
+name: Release Gate
+description: Verify CI check-run succeeded for HEAD and tag matches VERSION
+
+inputs:
+  release_tag:
+    description: Existing release tag for workflow_dispatch re-runs
+    required: false
+    default: ''
+
+outputs:
+  version:
+    description: Version string from VERSION file
+    value: ${{ steps.gate.outputs.version }}
+  tag:
+    description: Release tag (empty on plain workflow_dispatch)
+    value: ${{ steps.gate.outputs.tag }}
+  commit:
+    description: Resolved commit SHA
+    value: ${{ steps.gate.outputs.commit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Guard tag matches VERSION and verify CI check-run
+      id: gate
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ inputs.release_tag }}
+      run: |
+        set -euo pipefail
+        version="$(tr -d '[:space:]' < VERSION)"
+        commit="$(git rev-parse HEAD)"
+        tag=""
+
+        if [ "${{ github.event_name }}" = "release" ]; then
+          tag="${GITHUB_REF_NAME}"
+        elif [ -n "${RELEASE_TAG}" ]; then
+          # Only master's workflow may publish a release_tag run; a feature-branch dispatch stops here.
+          [ "${GITHUB_REF}" = "refs/heads/master" ] || { echo "::error::release_tag runs are dispatched from master only, not ${GITHUB_REF}"; exit 1; }
+          tag="${RELEASE_TAG}"
+          gh release view "${tag}" --repo "${{ github.repository }}" > /dev/null || { echo "::error::${tag} is not a release"; exit 1; }
+        fi
+
+        if [ -n "${tag}" ]; then
+          [ "v${version}" = "${tag}" ] || { echo "::error::tag ${tag} does not match VERSION ${version}"; exit 1; }
+        fi
+
+        ok="$(gh api "repos/${{ github.repository }}/commits/${commit}/check-runs" --jq '[.check_runs[]|select(.name=="ci" or .name=="ci / ci")|.conclusion]|index("success")')"
+        [ "${ok}" != "null" ] && [ -n "${ok}" ] || { echo "::error::ci has not succeeded for commit ${commit}"; exit 1; }
+
+        {
+          echo "version=${version}"
+          echo "tag=${tag}"
+          echo "commit=${commit}"
+        } >> "$GITHUB_OUTPUT"

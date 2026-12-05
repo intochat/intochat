@@ -18,9 +18,11 @@ public sealed partial class ChildVocabularyFacts
             Path.Combine(Repository.FrameworkRoot, ModuleFolderFacts.SourceFolder),
             Path.Combine(Repository.Root, "ui", "lib"),
         };
+        var generatedApi = Path.GetFullPath(Path.Combine(Repository.Root, "ui", "lib", "src", "generated", "api"));
         return roots
             .SelectMany(root => new[] { "*.cs", "*.dart", "*.json" }.SelectMany(pattern => Repository.SourceFiles(root, pattern)))
-            .Where(path => !string.Equals(Path.GetFullPath(path), Path.GetFullPath(LegacyReader), StringComparison.OrdinalIgnoreCase));
+            .Where(path => !string.Equals(Path.GetFullPath(path), Path.GetFullPath(LegacyReader), StringComparison.OrdinalIgnoreCase))
+            .Where(path => !Path.GetFullPath(path).StartsWith(generatedApi, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

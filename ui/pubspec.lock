@@ -669,6 +669,62 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.0"
+  microsoft_kiota_abstractions:
+    dependency: transitive
+    description:
+      name: microsoft_kiota_abstractions
+      sha256: f05c3af782c7cf5cc1b1ac4a8a0ae7be8fbb082e9bc95b9e295756c649201ce9
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.4"
+  microsoft_kiota_bundle:
+    dependency: "direct main"
+    description:
+      name: microsoft_kiota_bundle
+      sha256: "7205fda455611b0c53834080999c68cae6b94c9a7894822043272f7b2f135db0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.2"
+  microsoft_kiota_http:
+    dependency: transitive
+    description:
+      name: microsoft_kiota_http
+      sha256: "90a51bb9bff89e69067c8a086955e94c304f3ad4ae8aa9235e5a212086348396"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
+  microsoft_kiota_serialization_form:
+    dependency: transitive
+    description:
+      name: microsoft_kiota_serialization_form
+      sha256: "300af45213882a35403c1dbb356642ac6e853e6cc90ebece83aa8fd5367a25cd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.8"
+  microsoft_kiota_serialization_json:
+    dependency: transitive
+    description:
+      name: microsoft_kiota_serialization_json
+      sha256: "9570b9b45acc22d77b984fe703d2c1b4a42ecdaa035fc871be9a0d124e24be9d"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.13"
+  microsoft_kiota_serialization_multipart:
+    dependency: transitive
+    description:
+      name: microsoft_kiota_serialization_multipart
+      sha256: "50b9aa3b9113c8f5e1063281d7ef2feb9afeda692a1e6e112c9a5270589fa15e"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.6"
+  microsoft_kiota_serialization_text:
+    dependency: transitive
+    description:
+      name: microsoft_kiota_serialization_text
+      sha256: "000e584ff0ca2aba971e25679997e8077302b9789da46eebc4087cd43f0ab737"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.0.7"
   mime:
     dependency: transitive
     description:
@@ -1082,6 +1138,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.12.2"
+  std_uritemplate:
+    dependency: transitive
+    description:
+      name: std_uritemplate
+      sha256: aece4b433c6f943abd0772167af5531424647ce63150db8e7ac81db4a7152f3f
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.0.13"
   stream_channel:
     dependency: "direct dev"
     description:
