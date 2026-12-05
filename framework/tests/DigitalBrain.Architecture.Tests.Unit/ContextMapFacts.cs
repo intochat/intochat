@@ -17,7 +17,7 @@ public sealed class ContextMapFacts
         new("UI", ["DigitalBrain.UI", "DigitalBrain.UI.Confirmation", "DigitalBrain.UI.Controls"], []),
         new("Cryptography", ["DigitalBrain.Cryptography"], []),
         new("Authoring", ["DigitalBrain", "DigitalBrain.Rules", "DigitalBrain.Time", "DigitalBrain.Capabilities", "DigitalBrain.Contracts", "DigitalBrain.Access", "DigitalBrain.Components"], ["UI"]),
-        new("Kernel", ["DigitalBrain.Kernel", "DigitalBrain.Invocation", "DigitalBrain.Signals", "DigitalBrain.Brains", "DigitalBrain.Identity", "DigitalBrain.Caching"], ["Authoring", "UI"]),
+        new("Kernel", ["DigitalBrain.Kernel", "DigitalBrain.Invocation", "DigitalBrain.Signals", "DigitalBrain.Synapses", "DigitalBrain.Brains", "DigitalBrain.Identity", "DigitalBrain.Caching"], ["Authoring", "UI"]),
         new("Neurons", ["DigitalBrain.Neurons", "DigitalBrain.State", "DigitalBrain.Errors", "DigitalBrain.Log"], ["Authoring", "Kernel", "UI"]),
         new("Connections", ["DigitalBrain.Connections"], ["Authoring"]),
         new("Work", ["DigitalBrain.Operations", "DigitalBrain.Confirmation", "DigitalBrain.Flows", "DigitalBrain.Scheduling"], ["Authoring", "Kernel", "Neurons", "UI"]),

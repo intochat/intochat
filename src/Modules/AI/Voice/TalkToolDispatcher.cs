@@ -115,36 +115,36 @@ internal sealed class TalkToolDispatcher(
         switch (toolName.Trim().ToLowerInvariant())
         {
             case "personal_memory_search":
-            {
-                var query = ReadStringArg(arguments, "query") ?? string.Empty;
-                var person = ReadStringArg(arguments, "person");
-                var limit = ReadIntArg(arguments, "limit", defaultValue: 8);
-                return (true, await ExecutePersonalMemorySearchAsync(brain, brainId, query, person, limit, ct).ConfigureAwait(false));
-            }
+                {
+                    var query = ReadStringArg(arguments, "query") ?? string.Empty;
+                    var person = ReadStringArg(arguments, "person");
+                    var limit = ReadIntArg(arguments, "limit", defaultValue: 8);
+                    return (true, await ExecutePersonalMemorySearchAsync(brain, brainId, query, person, limit, ct).ConfigureAwait(false));
+                }
             case "personal_memory_person_brief":
-            {
-                var nameOrEmail = ReadStringArg(arguments, "nameOrEmail", "name_or_email") ?? string.Empty;
-                return (true, await ExecutePersonalMemoryPersonBriefAsync(brain, brainId, nameOrEmail, ct).ConfigureAwait(false));
-            }
+                {
+                    var nameOrEmail = ReadStringArg(arguments, "nameOrEmail", "name_or_email") ?? string.Empty;
+                    return (true, await ExecutePersonalMemoryPersonBriefAsync(brain, brainId, nameOrEmail, ct).ConfigureAwait(false));
+                }
             case "personal_memory_import_exports":
-            {
-                var calendarPath = ReadStringArg(arguments, "calendarPath", "calendar_path");
-                var plaudPath = ReadStringArg(arguments, "plaudPath", "plaud_path");
-                return (true, await ExecutePersonalMemoryImportExportsAsync(brain, brainId, calendarPath, plaudPath).ConfigureAwait(false));
-            }
+                {
+                    var calendarPath = ReadStringArg(arguments, "calendarPath", "calendar_path");
+                    var plaudPath = ReadStringArg(arguments, "plaudPath", "plaud_path");
+                    return (true, await ExecutePersonalMemoryImportExportsAsync(brain, brainId, calendarPath, plaudPath).ConfigureAwait(false));
+                }
             case "behavior_authoring_propose":
-            {
-                var scriptId = ReadStringArg(arguments, "scriptId", "script_id") ?? string.Empty;
-                var title = ReadStringArg(arguments, "title") ?? string.Empty;
-                var csharpSource = ReadStringArg(arguments, "csharpSource", "csharp_source") ?? string.Empty;
-                return (true, await ExecuteBehaviorAuthoringProposeAsync(brain, brainId, scriptId, title, csharpSource, ct).ConfigureAwait(false));
-            }
+                {
+                    var scriptId = ReadStringArg(arguments, "scriptId", "script_id") ?? string.Empty;
+                    var title = ReadStringArg(arguments, "title") ?? string.Empty;
+                    var csharpSource = ReadStringArg(arguments, "csharpSource", "csharp_source") ?? string.Empty;
+                    return (true, await ExecuteBehaviorAuthoringProposeAsync(brain, brainId, scriptId, title, csharpSource, ct).ConfigureAwait(false));
+                }
             case "tasks_create":
-            {
-                var title = ReadStringArg(arguments, "title") ?? string.Empty;
-                var description = ReadStringArg(arguments, "description") ?? string.Empty;
-                return (true, await ExecuteTasksCreateAsync(brain, brainId, title, description).ConfigureAwait(false));
-            }
+                {
+                    var title = ReadStringArg(arguments, "title") ?? string.Empty;
+                    var description = ReadStringArg(arguments, "description") ?? string.Empty;
+                    return (true, await ExecuteTasksCreateAsync(brain, brainId, title, description).ConfigureAwait(false));
+                }
             default:
                 return (false, string.Empty);
         }

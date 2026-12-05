@@ -15,11 +15,7 @@ import 'chat_workspace_client.dart';
 /// collapsible `"Transcript (N lines)"` accordion, and `"Call again"` CTA.
 /// Zero emoji, zero raw hex, zero italics.
 class CallSummaryCard extends StatefulWidget {
-  const CallSummaryCard({
-    super.key,
-    required this.summary,
-    this.onCallAgain,
-  });
+  const CallSummaryCard({super.key, required this.summary, this.onCallAgain});
 
   final CallSummaryDto summary;
   final VoidCallback? onCallAgain;
@@ -134,14 +130,13 @@ class _CallSummaryCardState extends State<CallSummaryCard> {
                 onTap: () => setState(() => _expanded = !_expanded),
                 borderRadius: BorderRadius.circular(UiRadius.sm),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 2,
+                  ),
                   child: Row(
                     children: [
-                      Icon(
-                        LucideIcons.fileText,
-                        size: 14,
-                        color: c.textMuted,
-                      ),
+                      Icon(LucideIcons.fileText, size: 14, color: c.textMuted),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(

@@ -117,6 +117,122 @@
         }
       }
     },
+    "/ai/calls/join": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/join-by-invite": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/leave": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/readiness": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/realtime-session": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/start": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/{roomId}": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/ai/calls/{roomId}/invite": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "roomId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/ai/models": {
       "get": {
         "tags": [

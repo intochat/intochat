@@ -140,7 +140,7 @@ public sealed class FriendsForkConsentFacts
         var (_, caps) = await ForkAndInspectAsync(runtime, "post-source");
         Assert.True(caps.IsValid, string.Join("; ", caps.ValidationErrors));
         Assert.False(string.IsNullOrWhiteSpace(caps.Sha256));
-        Assert.Contains(caps.ScopedContracts, static c => c.Contains("IMemory", StringComparison.Ordinal));
+        Assert.Contains(caps.ScopedContracts, static c => c.Contains("ai.memory", StringComparison.Ordinal) || c.Contains("IMemory", StringComparison.Ordinal));
         Assert.NotEmpty(caps.SubscribedSignals);
     }
 

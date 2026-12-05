@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// Brain-partitioned hybrid vector + bilingual lexical memory index port
 /// (backed by Qdrant when configured, with a durable disk-backed local hybrid implementation for zero-Docker runs).
 /// </summary>
-public interface IVectorMemoryIndex
+internal interface IVectorMemoryIndex
 {
     const string EpisodicSummariesCollection = "brain_episodic_summaries";
     const string TranscriptChunksCollection = "brain_transcript_chunks";
@@ -21,7 +21,7 @@ public interface IVectorMemoryIndex
     Task<PersonalMemoryHit[]> SearchAsync(string brainId, PersonalMemorySearchRequest request, CancellationToken ct = default);
 }
 
-public sealed record VectorMemoryDocument(
+internal sealed record VectorMemoryDocument(
     string Id,
     string Kind,
     string Title,
@@ -45,7 +45,7 @@ internal sealed record PersistedVectorRecord(
 /// When <paramref name="rootDirectory"/> is provided, documents are persisted as JSONL under
 /// <c>{rootDirectory}/{brainId}/vectors.jsonl</c> and reloaded automatically across restarts.
 /// </summary>
-public sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
+internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 {
     internal const double DenseWeight = 0.65;
     internal const double LexicalWeight = 0.35;

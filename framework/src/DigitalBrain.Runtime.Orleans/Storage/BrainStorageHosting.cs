@@ -50,9 +50,6 @@ public static class BrainStorageHosting
                 .Concat(Capabilities.CapabilityHosting.RegisteredPortModules(sp))
                 .Distinct()));
         services.TryAddSingleton<JournalPayloads>();
-        services.TryAddSingleton<BrainSignalHistories>();
-        // The brain history the HTTP journal tail (DigitalBrain.Runtime.Http) resolves.
-        services.TryAddSingleton<Func<BrainId, DigitalBrain.Kernel.ISignalHistory>>(sp => sp.GetRequiredService<BrainSignalHistories>().For);
         return services;
     }
 
@@ -123,6 +120,9 @@ public static class BrainStorageHosting
             return logs;
         });
         services.TryAddSingleton<DigitalBrain.Brains.IBrainResidencyStorage>(sp => sp.GetRequiredService<BrainLogs>());
+        services.TryAddSingleton<BrainSignalHistories>();
+        // The brain history the HTTP journal tail (DigitalBrain.Runtime.Http) resolves.
+        services.TryAddSingleton<Func<BrainId, DigitalBrain.Kernel.ISignalHistory>>(sp => sp.GetRequiredService<BrainSignalHistories>().For);
         // The adapters' write path shares the per-brain BrainLog (and its writer claim) with the cluster store: one writer per brain.
         services.TryAddSingleton<IBrainJournalWriter>(sp => new BrainJournalWriter(sp.GetRequiredService<BrainLogs>()));
         foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IGrainStorage) && Equals(d.ServiceKey, runtime.ClusterGrainStorage)).ToArray())

@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -34,6 +34,7 @@ internal sealed partial class AppPackageCompiler
         "System.IO.MemoryMappedFiles",
         "Microsoft.Orleans",
         "Orleans",
+        "DigitalBrain.Runtime.Orleans",
         "Microsoft.Win32",
         "Microsoft.CSharp.RuntimeBinder",
         "System.Linq.Expressions",
@@ -72,6 +73,7 @@ internal sealed partial class AppPackageCompiler
         "System.Linq.Expressions.",
         "Microsoft.Orleans",
         "Orleans.",
+        "DigitalBrain.Runtime.Orleans",
         "Microsoft.CSharp.RuntimeBinder.",
     ];
 
@@ -120,6 +122,7 @@ internal sealed partial class AppPackageCompiler
         "IGrainFactory",
         "IClusterClient",
         "SiloHost",
+        "SiloNeurons",
         "GrainId",
     };
 

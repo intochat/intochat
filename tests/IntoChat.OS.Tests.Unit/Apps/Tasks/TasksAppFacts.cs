@@ -418,7 +418,7 @@ public sealed class TasksAppFacts
         var os = TestOS.Local();
         os.Register<FakeApprovals>();
         os.Register<IntoChat.OS.Modules.Apps.Tasks.TasksNeuron>();
-        os.Register(typeof(UiModule).Assembly);
+        os.Register(typeof(UiModule).Assembly, [typeof(UiModule)]);
         return os;
     }
 

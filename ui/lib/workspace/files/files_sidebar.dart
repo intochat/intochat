@@ -64,7 +64,7 @@ class FilesSidebar extends StatelessWidget {
                   child: Text(
                     'LOCATIONS',
                     style: UiType.textStyle(
-                      11,
+                      11.5,
                       weight: FontWeight.w600,
                       color: c.textMuted,
                     ),
@@ -99,7 +99,7 @@ class FilesSidebar extends StatelessWidget {
                     child: Text(
                       'FOLDERS',
                       style: UiType.textStyle(
-                        11,
+                        11.5,
                         weight: FontWeight.w600,
                         color: c.textMuted,
                       ),
@@ -215,11 +215,7 @@ class _StorageRow extends StatelessWidget {
                       ),
                     ),
                     if (storage.error != null)
-                      Icon(
-                        LucideIcons.triangleAlert,
-                        size: 13,
-                        color: c.error,
-                      ),
+                      Icon(LucideIcons.triangleAlert, size: 13, color: c.error),
                   ],
                 ),
                 if (fraction != null) ...[
@@ -265,7 +261,9 @@ class _FolderTreeBranch extends StatelessWidget {
     final selected =
         controller.activeConnection == folder.connection &&
         controller.activeFolderId == folder.id;
-    final children = expanded ? controller.childrenOf(key) : const <FileItemDto>[];
+    final children = expanded
+        ? controller.childrenOf(key)
+        : const <FileItemDto>[];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

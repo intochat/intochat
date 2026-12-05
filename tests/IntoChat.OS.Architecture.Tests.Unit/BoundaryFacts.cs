@@ -13,7 +13,7 @@ public sealed class BoundaryFacts
     // configuration names with no dependencies, which deployments share.
     private static readonly string[] KernelLayers =
     [
-        "DigitalBrain", "IntoChat.OS", "IntoChat.OS.Host", "IntoChat.OS.Modules.Identity.Contracts", "IntoChat.OS.Modules.Identity"
+        "DigitalBrain", "IntoChat.OS.ServiceDefaults", "IntoChat.OS", "IntoChat.OS.Host", "IntoChat.OS.Modules.Identity.Contracts", "IntoChat.OS.Modules.Identity"
     ];
 
     [Theory]

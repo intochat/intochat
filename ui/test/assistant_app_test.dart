@@ -1,15 +1,14 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_window.dart';
 
 import 'application_fixture.dart';
 
 void main() {
-  testWidgets('Ino opens its typed surface and requests target Ino', (
+  testWidgets('Ino opens its native chat workspace and requests target Ino', (
     tester,
   ) async {
     final f = await ApplicationFixture.start(tester);
-    expect(f.renderedSurface, '${f.brainId}/apps/ino/surface');
-    expect(find.widgetWithText(TextField, 'Message'), findsWidgets);
+    expect(find.byType(ChatWorkspaceWindow), findsOneWidget);
     await f.appState.activateAction({
       'kind': 'workspace',
       'application': 'ino',

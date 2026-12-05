@@ -66,7 +66,7 @@ public sealed record DesktopNetworkSettings(bool AllowLanMobile = false)
             return JsonSerializer.Deserialize(json, KernelBootManifestJsonContext.Default.DesktopNetworkSettings)
                 ?? new DesktopNetworkSettings();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             return new DesktopNetworkSettings();
         }

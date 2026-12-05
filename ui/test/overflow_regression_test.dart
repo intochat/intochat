@@ -9,19 +9,13 @@ Widget _wrap(Widget child, {Size size = const Size(720, 540)}) {
   return MaterialApp(
     theme: ThemeData.dark(),
     home: Scaffold(
-      body: SizedBox(
-        width: size.width,
-        height: size.height,
-        child: child,
-      ),
+      body: SizedBox(width: size.width, height: size.height, child: child),
     ),
   );
 }
 
-NodeContext _testContext() => NodeContext(
-      view: 'local/apps/settings/view',
-      send: (_) async => null,
-    );
+NodeContext _testContext() =>
+    NodeContext(view: 'local/apps/settings/view', send: (_) async => null);
 
 SettingsPageNode _buildApiKeysPage() {
   const providers = [
@@ -36,8 +30,7 @@ SettingsPageNode _buildApiKeysPage() {
   return SettingsPageNode(
     key: 'keys',
     title: 'API keys',
-    line:
-        'Use your own provider keys in your encrypted vault, or rely on workspace-managed credentials.',
+    line: 'Use your own provider keys in your encrypted vault, or rely on workspace-managed credentials.',
     backLabel: null,
     back: null,
     meta: null,

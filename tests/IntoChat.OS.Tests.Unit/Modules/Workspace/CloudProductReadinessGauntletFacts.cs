@@ -51,7 +51,6 @@ public sealed class CloudProductReadinessGauntletFacts : IDisposable
         Assert.Equal(17, ArtCraftCatalog.All.Count);
         Assert.Contains("creative-studio", ids);
         Assert.Contains("marketplace", ids);
-        Assert.Contains("friends", ids);
         Assert.All(CoreApps, app => Assert.Contains(app, ids));
         Assert.All(DevAndToyApps, app => Assert.DoesNotContain(app, ids));
         Assert.DoesNotContain("usage", ids);

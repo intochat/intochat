@@ -256,12 +256,12 @@ public sealed class SettingsAppFacts
 
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var initialKeysJson = await settings.ReadChildJsonAsync("models", Brain);
-        Assert.DoesNotContain("\"status\":\"saved\"", initialKeysJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Saved in vault", initialKeysJson, StringComparison.OrdinalIgnoreCase);
 
         await settings.Request("set-variable", new SettingsSetVariable("OPENAI_API_KEY", "vault://OPENAI_API_KEY"));
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var updatedKeysJson = await settings.ReadChildJsonAsync("models", Brain);
-        Assert.Contains("\"status\":\"saved\"", updatedKeysJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Saved in vault", updatedKeysJson, StringComparison.OrdinalIgnoreCase);
 
         await settings.Request("refresh-connections", new SettingsRefreshConnections("google-drive"));
         await settings.Request("navigate", new SettingsNavigate("files"));
@@ -352,13 +352,12 @@ public sealed class SettingsAppFacts
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var initialJson = await settings.ReadChildJsonAsync("models", Brain);
         Assert.Contains("Not set", initialJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"status\":\"saved\"", initialJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Saved in vault", initialJson, StringComparison.OrdinalIgnoreCase);
 
         keys.Seal("anthropic");
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var updatedJson = await settings.ReadChildJsonAsync("models", Brain);
-        Assert.Contains("Configured", updatedJson, StringComparison.Ordinal);
-        Assert.Contains("\"status\":\"saved\"", updatedJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Saved in vault", updatedJson, StringComparison.Ordinal);
 
         await settings.Request("set-variable", new SettingsSetVariable("SERVICE_SECRET_KEY", "sensitive-secret-token"));
         var varJson = await settings.ReadChildJsonAsync("workspace", Brain);
@@ -847,12 +846,12 @@ public sealed class SettingsAppFacts
         Assert.Contains("BRAVE_API_KEY", json, StringComparison.Ordinal);
         Assert.Contains("Tavily", json, StringComparison.Ordinal);
         Assert.Contains("TAVILY_API_KEY", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"status\":\"saved\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Saved in vault", json, StringComparison.OrdinalIgnoreCase);
 
         keys.Seal("brave");
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var updated = await settings.ReadChildJsonAsync("models", Brain);
-        Assert.Contains("\"status\":\"saved\"", updated, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Saved in vault", updated, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

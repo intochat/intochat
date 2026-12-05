@@ -13,7 +13,7 @@ namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
 /// (<c>ConnectionStrings:qdrant</c> / <c>Qdrant:Endpoint</c> / <c>QDRANT_URL</c>),
 /// and falls back to an in-memory cosine-similarity store for isolated unit tests and zero-Docker runs.
 /// </summary>
-public sealed class QdrantStore : IQdrant
+internal sealed class QdrantStore : IQdrant
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

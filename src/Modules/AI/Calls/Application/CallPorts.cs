@@ -4,20 +4,20 @@ using IntoChat.OS.Modules.AI.Calls.Domain;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
 
-public sealed record AgentDispatchResult(bool Dispatched, string? Error = null);
+internal sealed record AgentDispatchResult(bool Dispatched, string? Error = null);
 
-public sealed record CallVoicePreferences(string? ModelId = null, string? Voice = null);
+internal sealed record CallVoicePreferences(string? ModelId = null, string? Voice = null);
 
-public sealed record CallAgentDispatchOptions(
+internal sealed record CallAgentDispatchOptions(
     string? ModelId = null,
     string? Voice = null,
     bool VideoEnabled = false);
 
 /// <summary>
-/// In-process pure-C# LiveKit agent participant host that joins call rooms as Ino
+/// In-process pure-C# LiveKit agent participant host that joins call rooms as the default assistant
 /// using <see cref="VoiceClients"/>, per-brain Vault credentials, and curated tools directly inside the Kernel.
 /// </summary>
-public interface IInoCallAgentHost
+internal interface IInoCallAgentHost
 {
     Task<AgentDispatchResult> EnsureJoinedAsync(
         BrainId hostBrain,
@@ -30,7 +30,7 @@ public interface IInoCallAgentHost
     Task LeaveAsync(CallId roomId, CancellationToken ct = default);
 }
 
-public sealed record RoomJoinToken(
+internal sealed record RoomJoinToken(
     string ServerUrl,
     string Token,
     string RoomName,
@@ -38,13 +38,13 @@ public sealed record RoomJoinToken(
     bool AgentDispatched = false,
     string? AgentDispatchError = null);
 
-public sealed record CallInviteTicket(
+internal sealed record CallInviteTicket(
     string RoomId,
     string InviteCode,
     string JoinPath,
     DateTimeOffset ExpiresAtUtc);
 
-public sealed record CallRoomStatus(
+internal sealed record CallRoomStatus(
     string RoomId,
     string ConversationId,
     int HumanCount,
@@ -54,7 +54,7 @@ public sealed record CallRoomStatus(
     bool AgentDispatched = false,
     string? AgentDispatchError = null);
 
-public interface ICallRoomRepository
+internal interface ICallRoomRepository
 {
     Task<CallRoom> GetOrCreateAsync(CallId callId, string conversationId, CancellationToken ct);
     Task<CallRoom?> FindAsync(CallId callId, CancellationToken ct);
@@ -166,7 +166,7 @@ public interface ICallRoomRepository
 /// <summary>
 /// Transport-agnostic port for connecting a participant to a call (LiveKit SFU, Cloud, or future P2P).
 /// </summary>
-public interface ICallTransport
+internal interface ICallTransport
 {
     Task<RoomJoinToken> ConnectAsync(CallRoom room, Participant participant, CancellationToken ct);
     Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct);
@@ -180,7 +180,7 @@ public interface ICallTransport
         => DispatchAgentAsync(roomId, brainId, conversationId, ct);
 }
 
-public interface IMediaRoomPort : ICallTransport
+internal interface IMediaRoomPort : ICallTransport
 {
     bool IsConfigured => true;
     Task<RoomJoinToken> IssueJoinTokenAsync(CallId roomId, Participant participant, CancellationToken ct);
@@ -189,7 +189,7 @@ public interface IMediaRoomPort : ICallTransport
         => IssueJoinTokenAsync(room.Id, participant, ct);
 }
 
-public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport transport, IInoCallAgentHost? agentHost = null)
+internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport transport, IInoCallAgentHost? agentHost = null)
 {
     public async Task<RoomJoinToken> HandleAsync(
         CallId callId,

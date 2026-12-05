@@ -17,9 +17,12 @@ public interface IAgentTurnEngine
     [Interleaves]
     Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default);
 
-    [OneWayCall]
+    [Interleaves, OneWayCall]
     Task TriggerWatchdogTurnAsync(AgentTurnRequest request)
         => ExecuteTurnAsync(request);
+
+    [Interleaves, OneWayCall]
+    Task CancelTurnAsync(string replyId) => Task.CompletedTask;
 }
 
 public sealed record AgentTurnRequest(
@@ -28,7 +31,8 @@ public sealed record AgentTurnRequest(
     string UserMessage,
     string? MessageId = null,
     bool IsWatchdogFallback = false,
-    string? ModelId = null);
+    string? ModelId = null,
+    string? OriginPersonAccount = null);
 
 public sealed record AgentTurnOutcome(
     bool Succeeded,

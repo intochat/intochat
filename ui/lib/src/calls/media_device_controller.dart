@@ -60,9 +60,18 @@ class MediaDeviceController extends ChangeNotifier {
       _audioOutputs = await Hardware.instance.audioOutputs();
       _videoInputs = await Hardware.instance.videoInputs();
 
-      _selectedAudioInput = _resolveSelection(_audioInputs, _selectedAudioInput ?? Hardware.instance.selectedAudioInput);
-      _selectedAudioOutput = _resolveSelection(_audioOutputs, _selectedAudioOutput ?? Hardware.instance.selectedAudioOutput);
-      _selectedVideoInput = _resolveSelection(_videoInputs, _selectedVideoInput ?? Hardware.instance.selectedVideoInput);
+      _selectedAudioInput = _resolveSelection(
+        _audioInputs,
+        _selectedAudioInput ?? Hardware.instance.selectedAudioInput,
+      );
+      _selectedAudioOutput = _resolveSelection(
+        _audioOutputs,
+        _selectedAudioOutput ?? Hardware.instance.selectedAudioOutput,
+      );
+      _selectedVideoInput = _resolveSelection(
+        _videoInputs,
+        _selectedVideoInput ?? Hardware.instance.selectedVideoInput,
+      );
       _lastError = null;
       notifyListeners();
     } catch (e) {
@@ -74,7 +83,9 @@ class MediaDeviceController extends ChangeNotifier {
   MediaDevice? _resolveSelection(List<MediaDevice> list, MediaDevice? current) {
     if (list.isEmpty) return null;
     if (current != null) {
-      final match = list.where((d) => d.deviceId == current.deviceId).firstOrNull;
+      final match = list
+          .where((d) => d.deviceId == current.deviceId)
+          .firstOrNull;
       if (match != null) return match;
     }
     return list.first;

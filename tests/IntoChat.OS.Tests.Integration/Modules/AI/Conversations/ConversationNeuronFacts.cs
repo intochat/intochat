@@ -796,6 +796,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         await conversation.Seat("ino", new AgentDefinition { Instructions = "x" });
         await conversation.Say("go");
         await held.Task.WaitAsync(Within, ct);
+        await WaitUntil(async () => (await conversation.Read()).Active?.Reply == "a b ", ct);
 
         await conversation.Stop();
         await observed.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);

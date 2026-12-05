@@ -37,6 +37,7 @@ internal sealed class ConversationSupport(
     public ISecretRedactor Redactor { get; } = redactor ?? (services is not null ? new SecretRedactor(services) : NoOpRedactor.Instance);
     public ConversationDefaults Defaults => services?.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic;
     public string DefaultAgentId => Defaults.DefaultAgentId;
+    public bool IsVirtualClock => !ReferenceEquals(context.Time, TimeProvider.System);
     public string Scope => BrainKey.ScopeOf(id.FullKey()) ?? id.Brain.Value;
     public IConversationMigrationService? MigrationService => services?.GetService<IConversationMigrationService>();
 
@@ -299,9 +300,13 @@ internal sealed class ConversationSupport(
         var hasAttachments = attachments is { Length: > 0 };
         var normalized = isShared ? (text?.Trim() ?? string.Empty) : (text ?? string.Empty);
         if (hasAttachments) { AttachmentValidator.ValidateTurnAttachments(attachments); }
-        if ((!hasAttachments && string.IsNullOrWhiteSpace(normalized)) || normalized.Length > maxSayChars)
+        if (!hasAttachments && string.IsNullOrWhiteSpace(normalized))
         {
             throw new ArgumentException($"Message text must contain 1 to {maxSayChars} characters.", nameof(text));
+        }
+        if (normalized.Length > maxSayChars)
+        {
+            throw new ArgumentOutOfRangeException(nameof(text), $"Message text must contain 1 to {maxSayChars} characters.");
         }
         var speaker = new Participant.Human(new AccountId(author));
         var cleanMsgId = string.IsNullOrWhiteSpace(clientMessageId) ? null : clientMessageId.Trim();
@@ -338,7 +343,8 @@ internal sealed class ConversationSupport(
     {
         var now = clock.GetUtcNow();
         var seated = state.Agents.FirstOrDefault(a => string.Equals(a.AgentId, agentHandle, StringComparison.OrdinalIgnoreCase));
-        var displayName = seated?.Definition.DisplayName ?? agentHandle;
+        var displayName = seated?.Definition.DisplayName
+            ?? (state.TrustPosture == ThreadTrustPosture.CrossBrainShared ? SharedRoomAgentPolicy.DefaultRoomDisplayName : agentHandle);
         var assistant = new Participant.Assistant(agentHandle);
         var entry = new Said(entryId, assistant, now, maskedText, model, replaces, new SenderIdentity(agentHandle, displayName, SenderKind.Agent, state.TrustPosture == ThreadTrustPosture.CrossBrainShared), Visible: visibility);
         var cardEntries = BuildCardEntries(cards, replyId, assistant, now);
@@ -460,12 +466,23 @@ internal sealed class ConversationSupport(
         return (next, migrated.Status == ConversationMigrationStatus.Migrated);
     }
 
+    internal static NeuronId NormalizeContextNeuronId(BrainId brainId, string key)
+    {
+        var trimmed = key.Trim().TrimStart('/');
+        var prefix = brainId.Value + "/";
+        if (trimmed.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            trimmed = trimmed[prefix.Length..];
+        }
+        return new NeuronId(brainId, "agent-context", trimmed);
+    }
+
     public async Task<string?> ActiveInterruptReasonAsync(ConversationState state)
     {
         if (state.TrustPosture == ThreadTrustPosture.CrossBrainShared || context.ClassOf("agent-context") is null) { return null; }
         foreach (var key in state.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal))
         {
-            var snap = await brain.Get<Agents.Context.IAgentContext>(new NeuronId(id.Brain, "agent-context", key)).Read();
+            var snap = await brain.Get<Agents.Context.IAgentContext>(NormalizeContextNeuronId(id.Brain, key)).Read();
             var hit = snap.Entries.FirstOrDefault(static e => e.EffectiveTags.Contains(Agents.Context.ContextTags.Interrupt, StringComparer.Ordinal) && e.Provenance?.Trust is Agents.Context.ContextTrust.User or Agents.Context.ContextTrust.Platform);
             if (hit is not null) { return hit.Text; }
         }

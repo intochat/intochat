@@ -134,6 +134,20 @@ public sealed class StorageContentRouteFacts(StorageContentRouteFacts.Kernel ker
         var edge = Host.Services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>();
         var files = Host.Services.GetRequiredService<DigitalBrain.Neurons.INeuronProxies>().Get<IntoChat.OS.Modules.Apps.IWorkspaceFiles>(IntoChat.OS.Modules.Apps.WorkspaceFilesDefaults.Id(brain));
         IntoChat.OS.Modules.Apps.WorkspaceFile written;
+        // Grant the studio app access to workspace.files explicitly (least-privilege AccessGate).
+        var grant = DigitalBrain.Capabilities.Identity.Grant.Tuple(
+            $"brain:{Host.Scope}",
+            $"app:{IntoChat.OS.Host.Primitives.AppRef.Of(brain, "data").Key}",
+            $"workspace.files/{Host.Scope}/*",
+            DigitalBrain.Capabilities.Identity.GrantRelations.Run) with
+        { Id = "grant-storage-route-data-" + Guid.NewGuid().ToString("N")[..8] };
+        using (var grantReq = new HttpRequestMessage(HttpMethod.Post, $"/brains/{Host.Scope}/grants") { Content = JsonContent.Create(grant) })
+        {
+            grantReq.Headers.Add(PresenceProof.HeaderName, Host.PresenceToken);
+            using var grantRes = await Host.Client.SendAsync(grantReq, Ct);
+            Assert.Equal(HttpStatusCode.OK, grantRes.StatusCode);
+        }
+
         // As a studio screen calls it: the app, for the person who uses it.
         var owner = new DigitalBrain.Access.Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin);
         using (edge.Enter(edge.App(IntoChat.OS.Host.Primitives.AppRef.Of(brain, "data").Key, owner, brain)))

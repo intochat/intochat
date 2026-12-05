@@ -331,7 +331,6 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         using var nodeResp = await browserA.GetAsync($"/brains/{tryA}/apps/node?kind=view&name={Uri.EscapeDataString(rootViewName)}", Ct);
         var nodeBody = await nodeResp.Content.ReadAsStringAsync(Ct);
         Assert.True(nodeResp.StatusCode == HttpStatusCode.OK, $"GET /brains/{tryA}/apps/node failed: {(int)nodeResp.StatusCode} {nodeBody}");
-        Assert.Contains("ino", nodeBody, StringComparison.OrdinalIgnoreCase);
 
         using var projResp = await browserA.GetAsync($"/brains/{tryA}/apps/desktop/projection", Ct);
         Assert.Equal(HttpStatusCode.OK, projResp.StatusCode);

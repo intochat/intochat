@@ -3,7 +3,7 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Workspace;
 
-[NeuronAlias("ui.workspace"), DefaultNeuronType("ui.workspace"), DefaultNeuronKey("main")]
+[NeuronAlias("ui.workspace"), DefaultNeuronType("ui.workspace"), DefaultNeuronKey(DefaultKey)]
 public interface IWorkspace
 {
     const string Type = "ui.workspace";

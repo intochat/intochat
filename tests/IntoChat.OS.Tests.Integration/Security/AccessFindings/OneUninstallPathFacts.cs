@@ -148,7 +148,7 @@ public sealed class OneUninstallPathFacts(OneUninstallPathFacts.Kernel kernel) :
     {
         var name = NewName();
         var app = SiloNeurons.Get<IApp>(Host.Services, IntoChat.OS.Host.Primitives.AppRef.Of(Brain, name).Key);
-        var marketplace = SiloNeurons.Get<IMarketplace>(Host.Services, IMarketplace.Key);
+        var marketplace = Host.Services.GetRequiredService<Orleans.IGrainFactory>().GetGrain<IMarketplace>(IMarketplace.Key);
         var publisher = Owner.Principal;
         using (Edge.Enter(Edge.Person(Owner.Principal, Owner.Account, Brain)))
         {

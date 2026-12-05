@@ -90,6 +90,9 @@ public sealed class NeuronSurface
         return new(_proxies, _observer, _search, _assemblies, _callers, _dispatcher, resolved);
     }
 
+    /// <summary>Whether this surface has an <see cref="IBrainObserver"/> for neuron discovery and contract listing.</summary>
+    public bool CanObserve => _observer is not null;
+
     /// <summary>Whether <paramref name="contract"/> is permitted by this surface's restriction set.</summary>
     public bool Allowed(string contract)
         => _allowed is null || _allowed.Contains(contract);

@@ -577,8 +577,7 @@ class _ConversationViewState extends State<ConversationView> {
       color: c.surfacePage,
       child: LayoutBuilder(
         builder: (context, box) {
-          final tightHeight =
-              box.hasBoundedHeight && box.maxHeight < 220;
+          final tightHeight = box.hasBoundedHeight && box.maxHeight < 220;
           if (tightHeight) {
             return SingleChildScrollView(
               child: Column(
@@ -783,10 +782,12 @@ class _ConversationViewState extends State<ConversationView> {
     final inCall = _conversation.voiceSession != null;
     final avatar = parseAvatarKind(widget.avatarKind);
     final effectiveModelId = _optimisticModelId ?? widget.activeModelId;
-    final effectiveModelLabel =
-        _optimisticModelId != null ? null : composer.activeModelLabel;
-    final effectiveProviderIcon =
-        _optimisticModelId != null ? null : composer.activeProviderIcon;
+    final effectiveModelLabel = _optimisticModelId != null
+        ? null
+        : composer.activeModelLabel;
+    final effectiveProviderIcon = _optimisticModelId != null
+        ? null
+        : composer.activeProviderIcon;
 
     return Column(
       mainAxisSize: MainAxisSize.min,

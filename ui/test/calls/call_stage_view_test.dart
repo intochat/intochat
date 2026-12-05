@@ -81,7 +81,8 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
   @override
   bool get isReconnecting => false;
   @override
-  DateTime? get connectedAt => DateTime.now().subtract(const Duration(seconds: 42));
+  DateTime? get connectedAt =>
+      DateTime.now().subtract(const Duration(seconds: 42));
   @override
   Duration get elapsed => const Duration(seconds: 42);
   @override
@@ -95,7 +96,8 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
   @override
   double get localAudioLevel => 0.35;
   @override
-  double get remoteAudioLevel => inoPhase == CallAgentPhase.speaking ? 0.6 : 0.0;
+  double get remoteAudioLevel =>
+      inoPhase == CallAgentPhase.speaking ? 0.6 : 0.0;
   @override
   bool get includeIno => true;
   @override
@@ -131,8 +133,9 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
   @override
   bool get hasAnyActiveVideo => _cameraEnabled;
   @override
-  CallSurfaceMode get preferredSurfaceMode =>
-      hasAnyActiveVideo ? CallSurfaceMode.videoStage : CallSurfaceMode.audioStage;
+  CallSurfaceMode get preferredSurfaceMode => hasAnyActiveVideo
+      ? CallSurfaceMode.videoStage
+      : CallSurfaceMode.audioStage;
 
   @override
   Future<void> toggleMic() async {
@@ -243,7 +246,8 @@ class _FakeWebSocketChannel extends StreamChannelMixin<dynamic>
     _sink = _FakeWebSocketSink(outbound);
   }
 
-  final StreamController<dynamic> inbound = StreamController<dynamic>.broadcast();
+  final StreamController<dynamic> inbound =
+      StreamController<dynamic>.broadcast();
   final List<dynamic> outbound = <dynamic>[];
   late final _FakeWebSocketSink _sink;
 
@@ -291,103 +295,30 @@ class _FakeWebSocketSink implements WebSocketSink {
 }
 
 void main() {
-  test('call_stage_view.dart obeys DESIGN.md §13.5 Warm Ink & Lucide hygiene', () {
-    final source = File('lib/src/calls/call_stage_view.dart').readAsStringSync();
-    expect(source.contains('Color(0x'), isFalse);
-    expect(RegExp(r'\bColors\.').hasMatch(source), isFalse);
-    expect(RegExp(r'\bIcons\.').hasMatch(source), isFalse);
-    expect(source.contains('FontStyle.italic'), isFalse);
-  });
+  test(
+    'call_stage_view.dart obeys DESIGN.md §13.5 Warm Ink & Lucide hygiene',
+    () {
+      final source = File('lib/src/calls/call_stage_view.dart')
+          .readAsStringSync();
+      expect(source.contains('Color(0x'), isFalse);
+      expect(RegExp(r'\bColors\.').hasMatch(source), isFalse);
+      expect(RegExp(r'\bIcons\.').hasMatch(source), isFalse);
+      expect(source.contains('FontStyle.italic'), isFalse);
+    },
+  );
 
-  testWidgets('CallStageView switches live between audioStage and videoStage on toggleCamera with split device pickers', (tester) async {
-    tester.view.physicalSize = const Size(1000, 700);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    final session = _FakeCallSession(initialVideoEnabled: false);
-    addTearDown(session.dispose);
-    final devices = MediaDeviceController(listenDeviceChanges: false);
-    addTearDown(devices.dispose);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: UiTheme.intochat(Brightness.dark),
-        home: CallStageView(
-          session: session,
-          devices: devices,
-          onMinimize: () {},
-          onClose: () {},
-        ),
-      ),
-    );
-    await tester.pump();
-
-    // Starts in audio-only orb stage with split-button Mic, Speaker, and Camera controls.
-    expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
-    expect(find.byKey(const ValueKey('call-video-stage')), findsNothing);
-    expect(find.byTooltip('Switch Microphone'), findsOneWidget);
-    expect(find.byTooltip('Switch Speaker'), findsOneWidget);
-    expect(find.byTooltip('Switch Camera'), findsOneWidget);
-
-    // Open mic device picker while in audio-only voice call, then close it.
-    await tester.tap(find.byTooltip('Switch Microphone'));
-    await tester.pump();
-    expect(find.text('MICROPHONE'), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pump();
-    expect(find.text('MICROPHONE'), findsNothing);
-
-    // Turn camera on mid-call -> switches to videoStage without reconnect.
-    await tester.tap(find.text('Cam Off'));
-    await tester.pump();
-    expect(session.toggleCameraCalls, 1);
-    expect(find.byKey(const ValueKey('call-video-stage')), findsOneWidget);
-    expect(find.byKey(const ValueKey('call-audio-stage')), findsNothing);
-
-    // Turn camera back off -> returns to audioStage seamlessly.
-    await tester.tap(find.text('Camera'));
-    await tester.pump();
-    expect(session.toggleCameraCalls, 2);
-    expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('CallStageView supports transcript rail toggle, Ask Ino, Interrupt when speaking, and zero overflow at compact sizes', (tester) async {
-    for (final size in [const Size(360, 300), const Size(640, 420), const Size(1000, 700)]) {
-      tester.view.physicalSize = size;
+  testWidgets(
+    'CallStageView switches live between audioStage and videoStage on toggleCamera with split device pickers',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 700);
       tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-      final session = _FakeCallSession(
-        callTitle: 'Ino Studio Huddle With Very Long Title',
-        initialVideoEnabled: false,
-        inoPhase: CallAgentPhase.speaking,
-      );
-      session.addCaption(
-        const CallCaptionEntry(
-          turnId: 't1',
-          speaker: 'You',
-          text: 'Can you check my calendar?',
-          isFinal: true,
-        ),
-      );
-      session.addCaption(
-        const CallCaptionEntry(
-          turnId: 't2',
-          speaker: 'Ino',
-          text: 'Sure, checking your calendar for today.',
-          isFinal: true,
-        ),
-      );
-      session.addTool(
-        const CallToolActivity(
-          callId: 'c1',
-          name: 'calendar_read',
-          status: 'done',
-          label: 'Checked calendar',
-        ),
-      );
+      final session = _FakeCallSession(initialVideoEnabled: false);
+      addTearDown(session.dispose);
       final devices = MediaDeviceController(listenDeviceChanges: false);
+      addTearDown(devices.dispose);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -402,85 +333,190 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.byKey(const ValueKey('ask-ino-button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('interrupt-ino-button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('call-transcript-rail')), findsNothing);
+      // Starts in audio-only orb stage with split-button Mic, Speaker, and Camera controls.
+      expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
+      expect(find.byKey(const ValueKey('call-video-stage')), findsNothing);
+      expect(find.byTooltip('Switch Microphone'), findsOneWidget);
+      expect(find.byTooltip('Switch Speaker'), findsOneWidget);
+      expect(find.byTooltip('Switch Camera'), findsOneWidget);
 
-      // Toggle transcript rail open and verify zero overflow.
-      await tester.tap(find.byKey(const ValueKey('call-transcript-toggle')));
+      // Open mic device picker while in audio-only voice call, then close it.
+      await tester.tap(find.byTooltip('Switch Microphone'));
       await tester.pump();
-      expect(find.byKey(const ValueKey('call-transcript-rail')), findsOneWidget);
-      expect(find.text('Can you check my calendar?'), findsOneWidget);
+      expect(find.text('MICROPHONE'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump();
+      expect(find.text('MICROPHONE'), findsNothing);
+
+      // Turn camera on mid-call -> switches to videoStage without reconnect.
+      await tester.tap(find.text('Cam Off'));
+      await tester.pump();
+      expect(session.toggleCameraCalls, 1);
+      expect(find.byKey(const ValueKey('call-video-stage')), findsOneWidget);
+      expect(find.byKey(const ValueKey('call-audio-stage')), findsNothing);
+
+      // Turn camera back off -> returns to audioStage seamlessly.
+      await tester.tap(find.text('Camera'));
+      await tester.pump();
+      expect(session.toggleCameraCalls, 2);
+      expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
 
-      // Trigger Ask Ino and Interrupt controls (scroll into view on compact 360x300).
-      final askBtn = find.byKey(const ValueKey('ask-ino-button'));
-      await tester.ensureVisible(askBtn);
-      await tester.tap(askBtn);
-      await tester.pump();
-      expect(session.pushToAskCalls, 1);
+  testWidgets(
+    'CallStageView supports transcript rail toggle, Ask Ino, Interrupt when speaking, and zero overflow at compact sizes',
+    (tester) async {
+      for (final size in [
+        const Size(360, 300),
+        const Size(640, 420),
+        const Size(1000, 700),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
 
-      final interruptBtn = find.byKey(const ValueKey('interrupt-ino-button'));
-      await tester.ensureVisible(interruptBtn);
-      await tester.tap(interruptBtn);
-      await tester.pump();
-      expect(session.interruptCalls, 1);
-      expect(find.byKey(const ValueKey('interrupt-ino-button')), findsNothing);
-      expect(tester.takeException(), isNull);
+        final session = _FakeCallSession(
+          callTitle: 'Ino Studio Huddle With Very Long Title',
+          initialVideoEnabled: false,
+          inoPhase: CallAgentPhase.speaking,
+        );
+        session.addCaption(
+          const CallCaptionEntry(
+            turnId: 't1',
+            speaker: 'You',
+            text: 'Can you check my calendar?',
+            isFinal: true,
+          ),
+        );
+        session.addCaption(
+          const CallCaptionEntry(
+            turnId: 't2',
+            speaker: 'Ino',
+            text: 'Sure, checking your calendar for today.',
+            isFinal: true,
+          ),
+        );
+        session.addTool(
+          const CallToolActivity(
+            callId: 'c1',
+            name: 'calendar_read',
+            status: 'done',
+            label: 'Checked calendar',
+          ),
+        );
+        final devices = MediaDeviceController(listenDeviceChanges: false);
 
-      session.dispose();
-      devices.dispose();
-      await tester.pumpWidget(const SizedBox.shrink());
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    }
-  });
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: UiTheme.intochat(Brightness.dark),
+            home: CallStageView(
+              session: session,
+              devices: devices,
+              onMinimize: () {},
+              onClose: () {},
+            ),
+          ),
+        );
+        await tester.pump();
 
-  testWidgets('showCallOverlay preserves CallStageView state across PiP minimize/expand and calls onClosed', (tester) async {
-    tester.view.physicalSize = const Size(900, 640);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+        expect(find.byKey(const ValueKey('ask-ino-button')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('interrupt-ino-button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('call-transcript-rail')),
+          findsNothing,
+        );
 
-    final session = _FakeCallSession(initialVideoEnabled: false);
+        // Toggle transcript rail open and verify zero overflow.
+        await tester.tap(find.byKey(const ValueKey('call-transcript-toggle')));
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('call-transcript-rail')),
+          findsOneWidget,
+        );
+        expect(find.text('Can you check my calendar?'), findsOneWidget);
+        expect(tester.takeException(), isNull);
 
-    late BuildContext hostContext;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: UiTheme.intochat(Brightness.dark),
-        home: Builder(
-          builder: (ctx) {
-            hostContext = ctx;
-            return const Scaffold(body: SizedBox.expand());
-          },
+        // Trigger Ask Ino and Interrupt controls (scroll into view on compact 360x300).
+        final askBtn = find.byKey(const ValueKey('ask-ino-button'));
+        await tester.ensureVisible(askBtn);
+        await tester.tap(askBtn);
+        await tester.pump();
+        expect(session.pushToAskCalls, 1);
+
+        final interruptBtn = find.byKey(const ValueKey('interrupt-ino-button'));
+        await tester.ensureVisible(interruptBtn);
+        await tester.tap(interruptBtn);
+        await tester.pump();
+        expect(session.interruptCalls, 1);
+        expect(
+          find.byKey(const ValueKey('interrupt-ino-button')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+
+        session.dispose();
+        devices.dispose();
+        await tester.pumpWidget(const SizedBox.shrink());
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      }
+    },
+  );
+
+  testWidgets(
+    'showCallOverlay preserves CallStageView state across PiP minimize/expand and calls onClosed',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final session = _FakeCallSession(initialVideoEnabled: false);
+
+      late BuildContext hostContext;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: UiTheme.intochat(Brightness.dark),
+          home: Builder(
+            builder: (ctx) {
+              hostContext = ctx;
+              return const Scaffold(body: SizedBox.expand());
+            },
+          ),
         ),
-      ),
-    );
+      );
 
-    var closed = false;
-    showCallOverlay(
-      context: hostContext,
-      session: session,
-      onClosed: () => closed = true,
-    );
-    await tester.pumpAndSettle();
+      var closed = false;
+      showCallOverlay(
+        context: hostContext,
+        session: session,
+        onClosed: () => closed = true,
+      );
+      await tester.pumpAndSettle();
 
-    final stateBefore = tester.state(find.byType(CallStageView));
-    await tester.tap(find.text('Minimize'));
-    await tester.pumpAndSettle();
+      final stateBefore = tester.state(find.byType(CallStageView));
+      await tester.tap(find.text('Minimize'));
+      await tester.pumpAndSettle();
 
-    expect(find.byType(MinimizedCallPill), findsOneWidget);
-    expect(find.text('00:42'), findsOneWidget);
+      expect(find.byType(MinimizedCallPill), findsOneWidget);
+      expect(find.text('00:42'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Expand call'));
-    await tester.pumpAndSettle();
-    expect(identical(stateBefore, tester.state(find.byType(CallStageView))), isTrue);
+      await tester.tap(find.byTooltip('Expand call'));
+      await tester.pumpAndSettle();
+      expect(
+        identical(stateBefore, tester.state(find.byType(CallStageView))),
+        isTrue,
+      );
 
-    await tester.tap(find.text('Leave'));
-    await tester.pumpAndSettle();
-    expect(closed, isTrue);
-    expect(session.disconnectCalls, 1);
-  });
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
+      expect(session.disconnectCalls, 1);
+    },
+  );
 
   test('TalkCallSessionController adapts /ai/talk WebSocket events, mute, speaker mute, interrupt, and teardown', () async {
     final channel = _FakeWebSocketChannel();
@@ -517,13 +553,15 @@ void main() {
     channel.inbound.add(jsonEncode({'type': 'heard', 'text': 'Hello Ino'}));
     channel.inbound.add(jsonEncode({'type': 'state', 'state': 'speaking'}));
     channel.inbound.add(jsonEncode({'type': 'reply', 'text': 'Hi there!'}));
-    channel.inbound.add(jsonEncode({
-      'type': 'tool',
-      'callId': 't1',
-      'name': 'memory_recall',
-      'status': 'done',
-      'label': 'Checked memory',
-    }));
+    channel.inbound.add(
+      jsonEncode({
+        'type': 'tool',
+        'callId': 't1',
+        'name': 'memory_recall',
+        'status': 'done',
+        'label': 'Checked memory',
+      }),
+    );
     channel.inbound.add(pcmFrame);
     await Future<void>.delayed(Duration.zero);
 

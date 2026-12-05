@@ -37,7 +37,12 @@ public sealed class UniversalAgentCapabilityFacts
         Assert.Equal(UniversalAgentCapabilities.Contracts, specialist.Contracts);
         Assert.Subset(ino.Contracts.ToHashSet(StringComparer.Ordinal), specialist.Contracts.ToHashSet(StringComparer.Ordinal));
         Assert.Equal(
-            [typeof(IUserSettings).FullName!, typeof(IntoChat.OS.Modules.Devices.IRemotePcResource).FullName!],
+            [
+                typeof(IUserSettings).FullName!,
+                typeof(IntoChat.OS.Modules.Devices.IRemotePcResource).FullName!,
+                typeof(IntoChat.OS.Modules.RelateDb.IRelateGraphRead).FullName!,
+                typeof(IntoChat.OS.Modules.AI.Memory.IMemoryIngestor).FullName!,
+            ],
             ino.Contracts.Except(specialist.Contracts, StringComparer.Ordinal));
         Assert.True(ino.IncludeComponentOperations);
         Assert.True(specialist.IncludeComponentOperations);

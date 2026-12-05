@@ -483,9 +483,8 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
                     onPressed: () {
                       final title = _titleCtrl.text.trim();
                       if (title.isEmpty) return;
-                      Navigator.of(context).pop(
-                        (title: title, includeIno: _includeIno),
-                      );
+                      Navigator.of(context)
+                          .pop((title: title, includeIno: _includeIno));
                     },
                   ),
                 ],
@@ -567,7 +566,8 @@ class _RenameThreadDialogState extends State<_RenameThreadDialog> {
                     key: const ValueKey('rename-chat-submit-btn'),
                     label: 'Save',
                     style: UiMixButtonStyle.primary,
-                    onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
+                    onPressed: () =>
+                        Navigator.of(context).pop(_ctrl.text.trim()),
                   ),
                 ],
               ),

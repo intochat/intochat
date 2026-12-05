@@ -1,6 +1,6 @@
 namespace IntoChat.OS.Modules.AI.Calls.Domain;
 
-public readonly record struct CallId(string Value)
+internal readonly record struct CallId(string Value)
 {
     public static CallId From(string value)
     {
@@ -9,7 +9,7 @@ public readonly record struct CallId(string Value)
     }
 }
 
-public readonly record struct ParticipantId(string Value)
+internal readonly record struct ParticipantId(string Value)
 {
     public static ParticipantId From(string value)
     {
@@ -18,33 +18,33 @@ public readonly record struct ParticipantId(string Value)
     }
 }
 
-public enum ParticipantKind
+internal enum ParticipantKind
 {
     Human,
     Agent,
 }
 
-public enum CallMedia
+internal enum CallMedia
 {
     Audio,
     Video,
 }
 
-public enum CallState
+internal enum CallState
 {
     Ringing,
     Active,
     Ended,
 }
 
-public sealed record Participant(ParticipantId Id, string DisplayName, ParticipantKind Kind);
+internal sealed record Participant(ParticipantId Id, string DisplayName, ParticipantKind Kind);
 
-public sealed record CallInvite(string Code, DateTimeOffset ExpiresAtUtc);
+internal sealed record CallInvite(string Code, DateTimeOffset ExpiresAtUtc);
 
 /// <summary>
 /// Encodes and parses host-brain-addressed call invite codes (<c>{hostBrain}~{roomId}.{secret}</c>).
 /// </summary>
-public static class CallInviteCode
+internal static class CallInviteCode
 {
     public const char BrainSeparator = '~';
 
@@ -95,7 +95,7 @@ public static class CallInviteCode
 /// Aggregate root for a voice/video call room (both 1:1 You + Assistant and multi-party You + Friends + Assistant).
 /// Pure domain model: zero WebSocket, PCM, LiveKit, or AI provider dependencies.
 /// </summary>
-public sealed class CallRoom
+internal sealed class CallRoom
 {
     private readonly Dictionary<ParticipantId, Participant> _participants = [];
     private readonly Dictionary<string, CallInvite> _invites = new(StringComparer.Ordinal);

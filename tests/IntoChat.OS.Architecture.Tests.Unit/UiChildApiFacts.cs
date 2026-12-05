@@ -29,6 +29,11 @@ public sealed class UiChildApiFacts
         foreach (var src in SyntaxCache.GetAll(files))
         {
             var rel = Path.GetRelativePath(Repository.Root, src.FullPath).Replace('\\', '/');
+            // Embedded C# behavior scripts (Compile Remove'd) dispatch commands to remote IScreen control proxies rather than building Screen UI trees.
+            if (rel.Contains("/Scripts/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
             var tree = src.Tree;
             var root = src.Root;
 
@@ -72,6 +77,11 @@ public sealed class UiChildApiFacts
         foreach (var src in SyntaxCache.GetAll(files))
         {
             var rel = Path.GetRelativePath(Repository.Root, src.FullPath).Replace('\\', '/');
+            // Embedded C# behavior scripts (Compile Remove'd) dispatch commands to remote IScreen control proxies rather than building Screen UI trees.
+            if (rel.Contains("/Scripts/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
             var tree = src.Tree;
             var root = src.Root;
 

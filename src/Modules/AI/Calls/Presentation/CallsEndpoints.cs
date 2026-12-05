@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Calls.Presentation;
 
-public sealed record JoinCallRequest(
+internal sealed record JoinCallRequest(
     string RoomId,
     string ConversationId,
     string? DisplayName = null,
@@ -25,11 +25,11 @@ public sealed record JoinCallRequest(
     string? HostBrain = null,
     string? ModelId = null,
     string? Voice = null);
-public sealed record LeaveCallRequest(string RoomId, string? HostBrain = null);
-public sealed record CreateInviteRequest(string ConversationId, int? TtlMinutes = null, string? HostBrain = null);
-public sealed record JoinByInviteRequest(string InviteCode, string? DisplayName = null);
-public sealed record RealtimeSessionRequest(string? Voice = null, string? Instructions = null);
-public sealed record StartCallRequest(
+internal sealed record LeaveCallRequest(string RoomId, string? HostBrain = null);
+internal sealed record CreateInviteRequest(string ConversationId, int? TtlMinutes = null, string? HostBrain = null);
+internal sealed record JoinByInviteRequest(string InviteCode, string? DisplayName = null);
+internal sealed record RealtimeSessionRequest(string? Voice = null, string? Instructions = null);
+internal sealed record StartCallRequest(
     string ConversationId,
     string? Mode = null,
     bool IncludeIno = true,

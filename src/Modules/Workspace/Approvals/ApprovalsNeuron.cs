@@ -2,6 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using DigitalBrain.Units;
 
 namespace IntoChat.OS.Modules.Apps.Approvals;
 
@@ -9,7 +10,7 @@ namespace IntoChat.OS.Modules.Apps.Approvals;
 // plan (a staged synapse, a storage action, a grant or other). It never answers a plan: the trusted edge does, and the raiser
 // reacts to ConfirmationResolved itself.
 [Neuron("approvals"), StatelessNeuron]
-public sealed class ApprovalsNeuron : Neuron, IApprovals
+public sealed class ApprovalsNeuron(ISynapseHost? synapseHost = null) : Neuron, IApprovals
 {
     private NeuronId InboxId => new(Id.Brain, "runtime.confirmations", IConfirmations.ConfirmationsNeuronKey);
 
@@ -18,10 +19,15 @@ public sealed class ApprovalsNeuron : Neuron, IApprovals
         RequireSameBrain(() => new UnauthorizedAccessException("Only signed-in callers within the same brain can read pending approvals."));
         var inbox = await Context.Get<IConfirmationInbox>(InboxId).Read().WaitAsync(ct);
         if (inbox.Pending.Length == 0) { return []; }
+        DeployedSource[] staged = [];
+        if (synapseHost is not null)
+        {
+            staged = (await synapseHost.List(Id.Brain, ct)).Where(static source => source.Status == DeployStatus.Staged).ToArray();
+        }
         var now = Context.Time.GetUtcNow();
         var classified = inbox.Pending
             .Where(request => request.ExpiresAt > now)
-            .Select(Classify)
+            .Select(request => Classify(request, staged))
             .OfType<Approval>();
         return [.. classified.DistinctBy(approval => approval.PlanId).OrderBy(approval => approval.Requested)];
     }
@@ -29,18 +35,25 @@ public sealed class ApprovalsNeuron : Neuron, IApprovals
     // DigitalBrain.InstallsNeuron names each install ask's plan "install:{alias}:{id}".
     private const string InstallPlanPrefix = "install:";
 
-    private static Approval? Classify(ConfirmationRequested request)
+    private static Approval? Classify(ConfirmationRequested request, DeployedSource[] staged)
     {
         var plan = request.Plan;
         var requested = request.ExpiresAt - plan.Expiry;
         Approval Of(ApprovalKind kind, string subject, string title, string detail, string traceId)
             => new(request.PlanId, kind, subject, title, detail, requested, request.ExpiresAt, traceId);
 
-        // Any install ask the framework's installs neuron raises (plan "install:{alias}:{id}", its body the needs sentence) is consent
-        // to a synapse unit's needs, also when no staged source is behind it: a shipped unit's install reads so too.
-        if (request.PlanId.StartsWith(InstallPlanPrefix, StringComparison.Ordinal))
+        if (staged.FirstOrDefault(source => source.SourceKey == plan.TargetLabel || source.Aliases.Contains(plan.TargetLabel, StringComparer.Ordinal)) is { } unit)
         {
-            return Of(ApprovalKind.SynapseStaged, plan.TargetLabel, plan.Title, plan.Body, "");
+            return Of(ApprovalKind.SynapseStaged, unit.SourceKey, plan.Title, plan.Body, "");
+        }
+
+        // Any install ask the framework's installs neuron raises (plan "install:{alias}:{id}", its body the needs sentence)
+        // or an explicit SynapseInstallKind plan is consent to a synapse/behavior unit's needs.
+        if (request.PlanId.StartsWith(InstallPlanPrefix, StringComparison.Ordinal)
+            || string.Equals(plan.Kind, ConfirmationPlan.SynapseInstallKind, StringComparison.Ordinal))
+        {
+            var subject = !string.IsNullOrWhiteSpace(plan.Subject) ? plan.Subject : plan.TargetLabel;
+            return Of(ApprovalKind.SynapseStaged, subject, plan.Title, plan.Body, "");
         }
 
         if (plan.Action is ConfirmationAction.Delete or ConfirmationAction.Move or ConfirmationAction.Copy or ConfirmationAction.Rename or ConfirmationAction.Overwrite)

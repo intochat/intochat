@@ -61,8 +61,10 @@ public sealed class UiVerticalSliceFacts
     [Fact]
     public void TheModuleHasNoNonControlNeurons()
     {
+        var uiPrefix = typeof(UiModule).Namespace!;
         var others = typeof(UiModule).Assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false } && type.GetCustomAttribute<NeuronAttribute>() is not null
+                && (type.Namespace == uiPrefix || type.Namespace?.StartsWith(uiPrefix + ".", StringComparison.Ordinal) == true)
                 && type.Namespace != typeof(ControlNeuron<,>).Namespace)
             .ToArray();
         Assert.Empty(others);

@@ -158,12 +158,16 @@ final class UiMixButton extends StatelessWidget {
             colorOverride: fg,
           );
 
-          final labelWidget = Text(
+          final labelText = Text(
             label,
             style: textStyle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           );
+          final labelWidget =
+              (semanticsLabel != null && semanticsLabel!.isNotEmpty)
+              ? ExcludeSemantics(child: labelText)
+              : labelText;
 
           final content = resolvedIcon == null
               ? labelWidget
@@ -286,17 +290,31 @@ final class UiMixButton extends StatelessWidget {
                   const SizedBox(width: 6),
                 ],
                 Flexible(
-                  child: Text(
-                    label,
-                    style: UiType.textStyle(
-                      13,
-                      weight: FontWeight.w600,
-                      color: ink,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                  ),
+                  child: (semanticsLabel != null && semanticsLabel!.isNotEmpty)
+                      ? ExcludeSemantics(
+                          child: Text(
+                            label,
+                            style: UiType.textStyle(
+                              13,
+                              weight: FontWeight.w600,
+                              color: ink,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                          ),
+                        )
+                      : Text(
+                          label,
+                          style: UiType.textStyle(
+                            13,
+                            weight: FontWeight.w600,
+                            color: ink,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
                 ),
               ],
             );

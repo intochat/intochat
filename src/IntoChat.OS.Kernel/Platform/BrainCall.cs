@@ -79,14 +79,14 @@ internal static class BrainCall
 
         var resolved = surface is not null
             ? await surface.TryResolveContract(contract ?? string.Empty, ct).ConfigureAwait(false)
-            : null;
+            : TryResolveContractFromLoadedAssemblies(contract);
 
-        if (isGuest && IsAdminContract(resolved))
+        if (isGuest && IsAdminContract(resolved, contract))
         {
             throw new UnauthorizedAccessException("An ephemeral guest session cannot access administrative identity neurons.");
         }
 
-        var match = ClassifyCapability(key, resolved);
+        var match = ClassifyCapability(key, resolved, contract);
         if (match is null)
         {
             return;
@@ -112,7 +112,8 @@ internal static class BrainCall
 
     internal static (BrainCapability Capability, string? Resource)? ClassifyCapability(
         string? key,
-        Type? resolvedContract)
+        Type? resolvedContract,
+        string? contractName = null)
     {
         var keyText = key?.Trim() ?? string.Empty;
         if (ConnectionKeys.TryParse(keyText, out var parsedConn))
@@ -122,7 +123,7 @@ internal static class BrainCall
 
         if (resolvedContract is null)
         {
-            return null;
+            return ClassifyByNameFallback(contractName, keyText);
         }
 
         var capability = CapabilityCache.GetOrAdd(resolvedContract, static t =>
@@ -136,14 +137,88 @@ internal static class BrainCall
                 ? BrainCapability.ExternalConnector
                 : null));
 
-        return capability is { } cap ? (cap, resolvedContract.Name) : null;
+        return capability is { } cap ? (cap, resolvedContract.Name) : ClassifyByNameFallback(contractName ?? resolvedContract.FullName, keyText);
     }
 
-    internal static bool IsAdminContract(Type? resolvedContract)
-        => resolvedContract is not null
+    private static (BrainCapability Capability, string? Resource)? ClassifyByNameFallback(string? contractName, string keyText)
+    {
+        var text = contractName?.Trim() ?? string.Empty;
+        if (text.Length == 0 && keyText.Length == 0) { return null; }
+        var shortName = text.Contains('.', StringComparison.Ordinal) ? text[(text.LastIndexOf('.') + 1)..] : text;
+
+        if (shortName is "IOsVault" or "IVault" or "ISecretVault"
+            || text.Contains(".Secrets.", StringComparison.OrdinalIgnoreCase)
+            || keyText.EndsWith("/vault", StringComparison.OrdinalIgnoreCase))
+        {
+            return (BrainCapability.DurableSecrets, shortName.Length > 0 ? shortName : "vault");
+        }
+
+        if (shortName is "IReminder" or "ITimer"
+            || text.Contains(".Time.", StringComparison.OrdinalIgnoreCase))
+        {
+            return (BrainCapability.BackgroundAutomation, shortName);
+        }
+
+        if (shortName is "IDeviceEnrollment" or "IDeviceLink"
+            || text.Contains(".Devices.", StringComparison.OrdinalIgnoreCase))
+        {
+            return (BrainCapability.DeviceEnrollment, shortName);
+        }
+
+        if (shortName is "IConnection" or "IRepository" or "ILinearIssue" or "IIntegration")
+        {
+            return (BrainCapability.ExternalConnector, shortName);
+        }
+
+        return null;
+    }
+
+    internal static bool IsAdminContract(Type? resolvedContract, string? contractName = null)
+        => (resolvedContract is not null
             && GuestDeniedCache.GetOrAdd(resolvedContract, static t =>
                 t.IsDefined(typeof(InternalAttribute), inherit: false)
-                || t.IsDefined(typeof(GuestDeniedAttribute), inherit: true));
+                || t.IsDefined(typeof(GuestDeniedAttribute), inherit: true)))
+            || (contractName?.Trim() is { Length: > 0 } name
+                && (string.Equals(name, "IDirectory", StringComparison.Ordinal)
+                    || name.EndsWith(".IDirectory", StringComparison.Ordinal)));
+
+    private static Type? TryResolveContractFromLoadedAssemblies(string? contract)
+    {
+        if (string.IsNullOrWhiteSpace(contract))
+        {
+            return null;
+        }
+
+        var trimmed = contract.Trim();
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (assembly.IsDynamic) { continue; }
+            if (assembly.GetType(trimmed, throwOnError: false, ignoreCase: false) is { IsInterface: true } exact)
+            {
+                return exact;
+            }
+        }
+
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (assembly.IsDynamic) { continue; }
+            Type[] types;
+            try { types = assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException ex)
+            {
+                types = [.. ex.Types.Where(static t => t is not null).Cast<Type>()];
+            }
+            foreach (var type in types)
+            {
+                if (type.IsInterface && string.Equals(type.Name, trimmed, StringComparison.Ordinal))
+                {
+                    return type;
+                }
+            }
+        }
+
+        return null;
+    }
 
     // Only the exact shipped cli key, minted from the person's own session on this request (BrainCall.Enter's first arm), from this
     // machine, and proven by the presence token or the cli's saved session cookie (owner decision N5: an accepted risk). This machine

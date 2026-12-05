@@ -9,11 +9,7 @@ import 'livekit_call_controller.dart';
 
 /// Presentation state for an active call so users can minimize to a floating PiP bar
 /// while continuing to browse Chat, Memory, or Studios.
-enum CallPresentation {
-  hidden,
-  expanded,
-  minimizedPip,
-}
+enum CallPresentation { hidden, expanded, minimizedPip }
 
 /// Shell-level controller tracking whether a call is expanded or minimized.
 class CallOverlayController extends ChangeNotifier {
@@ -166,10 +162,7 @@ VoidCallback showCallOverlay({
             Positioned.fill(
               child: Offstage(
                 offstage: isMinimized,
-                child: IgnorePointer(
-                  ignoring: isMinimized,
-                  child: stageView,
-                ),
+                child: IgnorePointer(ignoring: isMinimized, child: stageView),
               ),
             ),
             if (isMinimized)

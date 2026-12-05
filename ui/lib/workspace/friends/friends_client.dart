@@ -42,7 +42,11 @@ bool _bool(Map<String, dynamic> map, String camel, [String? pascal]) {
   return false;
 }
 
-DateTime? _dateOrNull(Map<String, dynamic> map, String camel, [String? pascal]) {
+DateTime? _dateOrNull(
+  Map<String, dynamic> map,
+  String camel, [
+  String? pascal,
+]) {
   final v = _pick(map, camel, pascal);
   if (v is DateTime) return v.toUtc();
   if (v is String && v.trim().isNotEmpty) {
@@ -209,8 +213,7 @@ final class ActiveFriendCodeDto {
         _dateOrNull(json, 'expiresAt') ??
         _dateOrNull(json, 'expiresAtUtc') ??
         fallbackExpiresAt;
-    final hasIsShortCode =
-        _pick(json, 'isShortCode') != null;
+    final hasIsShortCode = _pick(json, 'isShortCode') != null;
     return ActiveFriendCodeDto(
       code: code,
       expiresAt: expiresAt,
@@ -303,10 +306,7 @@ final class FriendsDirectoryDto {
   });
 
   factory FriendsDirectoryDto.fromJson(Map<String, dynamic> json) {
-    final ownHandle = _str(
-      json,
-      'ownHandle',
-    ).replaceFirst(RegExp(r'^@+'), '');
+    final ownHandle = _str(json, 'ownHandle').replaceFirst(RegExp(r'^@+'), '');
     final ownDisplayName =
         _strOrNull(json, 'ownDisplayName') ??
         (ownHandle.isNotEmpty ? ownHandle : '');
@@ -400,10 +400,7 @@ final class BrainFriendsClient implements FriendsClient {
     final fallbackExpiry = DateTime.now().toUtc().add(
       const Duration(minutes: 15),
     );
-    return ActiveFriendCodeDto.fromRaw(
-      raw,
-      fallbackExpiresAt: fallbackExpiry,
-    );
+    return ActiveFriendCodeDto.fromRaw(raw, fallbackExpiresAt: fallbackExpiry);
   }
 
   @override
@@ -449,7 +446,10 @@ final class BrainFriendsClient implements FriendsClient {
       neuronContract,
       neuronKey,
       'SendFriendRequest',
-      [handle.trim(), (cleanNote == null || cleanNote.isEmpty) ? null : cleanNote],
+      [
+        handle.trim(),
+        (cleanNote == null || cleanNote.isEmpty) ? null : cleanNote,
+      ],
     );
     return FriendRequestDto.fromJson(_unwrapPayload(raw));
   }
@@ -477,12 +477,9 @@ final class BrainFriendsClient implements FriendsClient {
 
   @override
   Future<void> cancelFriendRequest(String requestId) async {
-    await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'CancelFriendRequest',
-      [requestId.trim()],
-    );
+    await session.callNeuron(neuronContract, neuronKey, 'CancelFriendRequest', [
+      requestId.trim(),
+    ]);
   }
 
   @override

@@ -59,7 +59,8 @@ internal static class AppUiEndpoints
             => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
         var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
         brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain, CancellationToken ct)
-            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)))
+            .WithMetadata(IntoChat.OS.Modules.Identity.Contracts.Accounts.GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
             => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)

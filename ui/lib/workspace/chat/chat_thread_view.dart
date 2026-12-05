@@ -117,7 +117,9 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               key: const ValueKey('chat-thread-error-banner'),
               error: activeError,
               margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              detailsTitle: isCallError ? 'Call diagnostics' : 'Chat diagnostics',
+              detailsTitle: isCallError
+                  ? 'Call diagnostics'
+                  : 'Chat diagnostics',
               onRetry: isCallError
                   ? null
                   : () => unawaited(ctrl.refreshActiveThread(silent: false)),
@@ -126,13 +128,8 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                   : ctrl.dismissError,
             ),
           if (ctrl.notice != null)
-            _NoticeBar(
-              message: ctrl.notice!,
-              onDismiss: ctrl.dismissNotice,
-            ),
-          Expanded(
-            child: _buildTimeline(context, c, page, thread),
-          ),
+            _NoticeBar(message: ctrl.notice!, onDismiss: ctrl.dismissNotice),
+          Expanded(child: _buildTimeline(context, c, page, thread)),
           _buildComposerDock(context, c, page, thread),
         ],
       ),
@@ -146,7 +143,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     ChatShelfThreadDto? thread,
   ) {
     final title = thread?.title ?? 'Ino';
-    final (statusIcon, statusColor, statusLabel) = _headerStatus(c, page, thread);
+    final (statusIcon, statusColor, statusLabel) = _headerStatus(
+      c,
+      page,
+      thread,
+    );
     final canCall = page?.canCall ?? thread?.canCall ?? false;
 
     return Container(
@@ -350,11 +351,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     final status =
         page?.presence?.statusText ??
         (thread.online ? 'Online · Encrypted' : 'Encrypted');
-    return (
-      LucideIcons.lock,
-      thread.online ? c.done : c.textMuted,
-      status,
-    );
+    return (LucideIcons.lock, thread.online ? c.done : c.textMuted, status);
   }
 
   Widget _buildTimeline(
@@ -488,7 +485,9 @@ class _ChatThreadViewState extends State<ChatThreadView> {
         alignment: Alignment.centerLeft,
         child: CallSummaryCard(
           summary: entry.callSummary!,
-          onCallAgain: (thread != null && (widget.controller.activeThread?.canCall ?? thread.canCall))
+          onCallAgain:
+              (thread != null &&
+                  (widget.controller.activeThread?.canCall ?? thread.canCall))
               ? () => unawaited(
                   widget.callCoordinator.startCall(
                     context,
@@ -537,11 +536,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
             ),
             child: SelectableText(
               entry.text,
-              style: UiType.textStyle(
-                14,
-                color: c.onBubbleMine,
-                height: 1.45,
-              ),
+              style: UiType.textStyle(14, color: c.onBubbleMine, height: 1.45),
             ),
           ),
         ),
@@ -656,11 +651,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               ),
               boxShadow: _composerFocused
                   ? [
-                      BoxShadow(
-                        color: c.focus,
-                        blurRadius: 0,
-                        spreadRadius: 3,
-                      ),
+                      BoxShadow(color: c.focus, blurRadius: 0, spreadRadius: 3),
                       ...UiShadows.sm(c),
                     ]
                   : UiShadows.sm(c),
@@ -696,7 +687,8 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                         horizontal: 4,
                         vertical: 6,
                       ),
-                      hintText: thread == null || thread.kind == ChatThreadKind.ino
+                      hintText:
+                          thread == null || thread.kind == ChatThreadKind.ino
                           ? 'Message Ino…'
                           : 'Message ${thread.title}…',
                       hintStyle: UiType.textStyle(14, color: c.textMuted),

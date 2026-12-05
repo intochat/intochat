@@ -35,7 +35,10 @@ class _FakeChatClient implements ChatWorkspaceClient {
   }
 
   @override
-  Future<ChatThreadPageDto> getThread(String threadId, {int sinceRevision = 0}) async {
+  Future<ChatThreadPageDto> getThread(
+    String threadId, {
+    int sinceRevision = 0,
+  }) async {
     log.add('GetThread:$threadId');
     if (throwOnThread != null) throw throwOnThread!;
     return pages[threadId] ??
@@ -72,17 +75,27 @@ class _FakeChatClient implements ChatWorkspaceClient {
     );
     final existing = pages[threadId];
     if (existing != null) {
-      pages[threadId] = existing.copyWith(entries: [...existing.entries, entry]);
+      pages[threadId] = existing.copyWith(
+        entries: [...existing.entries, entry],
+      );
     }
     return entry;
   }
 
   @override
-  Future<void> editMessage(String threadId, String entryId, String text) async {}
+  Future<void> editMessage(
+    String threadId,
+    String entryId,
+    String text,
+  ) async {}
   @override
   Future<void> deleteMessage(String threadId, String entryId) async {}
   @override
-  Future<void> reactMessage(String threadId, String entryId, String reaction) async {}
+  Future<void> reactMessage(
+    String threadId,
+    String entryId,
+    String reaction,
+  ) async {}
   @override
   Future<void> stopRun(String threadId) async {
     log.add('StopRun:$threadId');
@@ -94,7 +107,10 @@ class _FakeChatClient implements ChatWorkspaceClient {
   }
 
   @override
-  Future<ChatShelfThreadDto> createInoSession({String? title, String? model}) async {
+  Future<ChatShelfThreadDto> createInoSession({
+    String? title,
+    String? model,
+  }) async {
     log.add('CreateInoSession:${title ?? ''}');
     const created = ChatShelfThreadDto(
       threadId: 'ino-created',
@@ -173,6 +189,7 @@ class _FakeChatClient implements ChatWorkspaceClient {
   Future<void> markRead(String threadId, int revision) async {
     log.add('MarkRead:$threadId:$revision');
   }
+
   @override
   Future<void> leaveThread(String threadId) async {}
   @override
@@ -250,17 +267,19 @@ class _FakeFriendsClient implements FriendsClient {
   Future<FriendHandleLookupDto> lookupHandle(String handle) async =>
       FriendHandleLookupDto(handle: handle, found: false);
   @override
-  Future<FriendRequestDto> sendFriendRequest(String handle, {String? note}) async =>
-      const FriendRequestDto(
-        requestId: 'r',
-        fromAccount: 'a',
-        fromBrain: 'b',
-        fromHandle: 'a',
-        fromName: 'A',
-        toAccount: 'c',
-        toBrain: 'd',
-        toHandle: 'c',
-      );
+  Future<FriendRequestDto> sendFriendRequest(
+    String handle, {
+    String? note,
+  }) async => const FriendRequestDto(
+    requestId: 'r',
+    fromAccount: 'a',
+    fromBrain: 'b',
+    fromHandle: 'a',
+    fromName: 'A',
+    toAccount: 'c',
+    toBrain: 'd',
+    toHandle: 'c',
+  );
   @override
   Future<FriendEntryDto> acceptFriendRequest(String requestId) async =>
       const FriendEntryDto(account: 'a', handle: 'a', displayName: 'A');
@@ -374,7 +393,8 @@ _FakeChatClient _buildSampleClient({Object? throwOnThread}) {
             kind: ChatEntryKind.message,
             role: 'assistant',
             isIno: true,
-            text: 'Warm Ink & Paper parity is complete across Chat and Friends.',
+            text:
+                'Warm Ink & Paper parity is complete across Chat and Friends.',
             modelLabel: 'Claude Sonnet 4',
           ),
           ChatEntryDto(
@@ -388,8 +408,14 @@ _FakeChatClient _buildSampleClient({Object? throwOnThread}) {
               durationSeconds: 7,
               participantCount: 2,
               transcript: [
-                CallTranscriptLineDto(speaker: 'You', text: 'Hi, can you hear me?'),
-                CallTranscriptLineDto(speaker: 'Ino', text: 'Yes, loud and clear.'),
+                CallTranscriptLineDto(
+                  speaker: 'You',
+                  text: 'Hi, can you hear me?',
+                ),
+                CallTranscriptLineDto(
+                  speaker: 'Ino',
+                  text: 'Yes, loud and clear.',
+                ),
               ],
             ),
           ),
@@ -471,10 +497,16 @@ void main() {
 
           expect(tester.takeException(), isNull);
           // Visible composer Model Pill (not hidden behind ellipsis)
-          expect(find.byKey(const ValueKey('chat-composer-model-pill')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('chat-composer-model-pill')),
+            findsOneWidget,
+          );
           expect(find.text('Claude Sonnet 4'), findsAtLeastNWidgets(1));
           // Single unified voice control in composer (no twin mics)
-          expect(find.byKey(const ValueKey('chat-composer-voice-btn')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('chat-composer-voice-btn')),
+            findsOneWidget,
+          );
         },
       );
     }
@@ -513,36 +545,66 @@ void main() {
         await tester.pumpAndSettle();
 
         // Sidebar shows main Ino ONCE (never duplicated in Today)
-        expect(find.byKey(const ValueKey('sidebar-thread:main')), findsOneWidget);
-        expect(find.byKey(const ValueKey('sidebar-thread:ino-today')), findsOneWidget);
-        expect(find.byKey(const ValueKey('sidebar-thread:dm-sam')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('sidebar-thread:main')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('sidebar-thread:ino-today')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('sidebar-thread:dm-sam')),
+          findsOneWidget,
+        );
 
         // CallSummaryCard renders tabular duration & collapsible transcript (zero emoji)
         expect(find.byType(CallSummaryCard), findsOneWidget);
         expect(find.textContaining('7s · 2 participants'), findsOneWidget);
         expect(find.text('Transcript (2 lines)'), findsOneWidget);
         expect(find.text('Hi, can you hear me?'), findsNothing);
-        await tester.tap(find.byKey(const ValueKey('call-transcript-toggle:call-1')));
+        await tester.tap(
+          find.byKey(const ValueKey('call-transcript-toggle:call-1')),
+        );
         await tester.pumpAndSettle();
         expect(find.text('Hi, can you hear me?'), findsOneWidget);
 
         // CanCall-gated header buttons: visible on Ino, hidden on Quiet announcements room
-        expect(find.byKey(const ValueKey('chat-header-voice-call-btn')), findsOneWidget);
-        expect(find.byKey(const ValueKey('chat-header-video-call-btn')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('chat-header-voice-call-btn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('chat-header-video-call-btn')),
+          findsOneWidget,
+        );
 
-        await tester.tap(find.byKey(const ValueKey('sidebar-thread:room-quiet')));
+        await tester.tap(
+          find.byKey(const ValueKey('sidebar-thread:room-quiet')),
+        );
         await tester.pumpAndSettle();
         expect(
-          tester.widget<Text>(find.byKey(const ValueKey('chat-header-title'))).data,
+          tester
+              .widget<Text>(find.byKey(const ValueKey('chat-header-title')))
+              .data,
           'Quiet announcements',
         );
-        expect(find.byKey(const ValueKey('chat-header-voice-call-btn')), findsNothing);
-        expect(find.byKey(const ValueKey('chat-header-video-call-btn')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('chat-header-voice-call-btn')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('chat-header-video-call-btn')),
+          findsNothing,
+        );
 
         // Switch to integrated People & Friends and open DM from friend row
         await tester.tap(find.byKey(const ValueKey('sidebar-footer-people')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const ValueKey('chat-integrated-friends-panel')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('chat-integrated-friends-panel')),
+          findsOneWidget,
+        );
         expect(find.text('Friends'), findsOneWidget);
 
         await tester.tap(find.text('Message').first);
@@ -601,7 +663,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
-        expect(find.byKey(const ValueKey('chat-thread-error-banner')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('chat-thread-error-banner')),
+          findsOneWidget,
+        );
         expect(find.textContaining('HEADERS ===='), findsNothing);
         expect(find.textContaining('ChatWorkspace.GetThread'), findsNothing);
       },

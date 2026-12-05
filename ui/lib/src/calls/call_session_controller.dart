@@ -2,11 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 /// Presentation mode of the unified IntoChat call surface.
-enum CallSurfaceMode {
-  audioStage,
-  videoStage,
-  minimizedPip,
-}
+enum CallSurfaceMode { audioStage, videoStage, minimizedPip }
 
 /// Unified Ino agent lifecycle phase surfaced across LiveKit and `/ai/talk` calls.
 enum CallAgentPhase {

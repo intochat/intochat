@@ -5,6 +5,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
+using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Presentation;
@@ -24,7 +25,7 @@ namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 /// Optional RGBA-to-JPEG video frame encoder seam for forwarding sampled live camera frames
 /// from LiveKit video tracks into multimodal realtime providers (such as Gemini Live).
 /// </summary>
-public interface IVideoFrameEncoder
+internal interface IVideoFrameEncoder
 {
     byte[]? EncodeRgbaToJpeg(ReadOnlySpan<byte> rgba, int width, int height);
 }
@@ -39,10 +40,10 @@ internal enum CallControlCommandKind
 internal readonly record struct CallControlCommand(CallControlCommandKind Kind, bool Active = false);
 
 /// <summary>
-/// In-process pure-C# LiveKit agent participant host (<c>agent-ino</c>) running inside <c>IntoChat.OS.Kernel</c>.
+/// In-process pure-C# LiveKit agent participant host running inside <c>IntoChat.OS.Kernel</c>.
 /// Connects directly to LiveKit via <c>Livekit.Rtc.Dotnet</c>, resolves per-brain <see cref="IVoiceClients.Talk"/>
 /// (OpenAI Realtime, Gemini Live, Azure AI Foundry, or LocalTalk), streams audio/video frames, executes curated
-/// tools &amp; <c>run_brain_turn</c> in-process, and publishes <c>ino.call.events</c> DataPackets to Flutter clients.
+/// tools &amp; <c>run_brain_turn</c> in-process, and publishes call event DataPackets to Flutter clients.
 /// </summary>
 internal sealed class InoLiveKitSessionHost(
     IConfiguration configuration,
@@ -53,12 +54,16 @@ internal sealed class InoLiveKitSessionHost(
     EdgeAuthority edge,
     TimeProvider clock,
     ILogger<InoLiveKitSessionHost> logger,
-    IVideoFrameEncoder? videoFrameEncoder = null) : IInoCallAgentHost, IAsyncDisposable
+    IVideoFrameEncoder? videoFrameEncoder = null,
+    ConversationDefaults? defaults = null) : IInoCallAgentHost, IAsyncDisposable
 {
-    internal const string EventTopic = "ino.call.events";
-    internal const string ControlTopic = "ino.call.control";
-    internal const string AgentIdentity = "agent-ino";
-    internal const string AgentDisplayName = "Ino";
+    private string DefaultAgentId => (defaults ?? ConversationDefaults.Generic).DefaultAgentId;
+    internal string EventTopic => $"{DefaultAgentId}.call.events";
+    internal string ControlTopic => $"{DefaultAgentId}.call.control";
+    internal string AgentIdentity => $"agent-{DefaultAgentId}";
+    internal string AgentDisplayName => DefaultAgentId.Length > 0
+        ? string.Concat(char.ToUpperInvariant(DefaultAgentId[0]), DefaultAgentId[1..])
+        : "Assistant";
     internal const int OutputSampleRate = 24_000;
     private static readonly TimeSpan HumanJoinTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan VideoSampleInterval = TimeSpan.FromSeconds(1);
@@ -107,7 +112,7 @@ internal sealed class InoLiveKitSessionHost(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Ino LiveKit participant failed to connect to {Url} for room {RoomId}.", connectUrl, roomId.Value);
+            logger.LogWarning(ex, "LiveKit assistant participant failed to connect to {Url} for room {RoomId}.", connectUrl, roomId.Value);
             SafeDisposeRoom(room);
             return new AgentDispatchResult(Dispatched: false, Error: ex.Message);
         }
@@ -283,7 +288,7 @@ internal sealed class InoLiveKitSessionHost(
         {
             if (!IsAgentIdentity(participant.Identity) && CountHumans(room) == 0)
             {
-                logger.LogInformation("Last human participant left LiveKit room {RoomId}; stopping Ino session.", roomId.Value);
+                logger.LogInformation("Last human participant left LiveKit room {RoomId}; stopping assistant session.", roomId.Value);
                 active.Cts.Cancel();
             }
         }
@@ -326,7 +331,7 @@ internal sealed class InoLiveKitSessionHost(
             if (talk.Client is null)
             {
                 var reason = talk.Unavailable ?? "No configured voice provider is ready for this brain.";
-                logger.LogWarning("Ino LiveKit session for room {RoomId} cannot start: {Reason}", roomId.Value, reason);
+                logger.LogWarning("Assistant LiveKit session for room {RoomId} cannot start: {Reason}", roomId.Value, reason);
                 await PublishEventAsync(room, BuildErrorEventJson(reason), CancellationToken.None).ConfigureAwait(false);
                 return;
             }
@@ -342,7 +347,7 @@ internal sealed class InoLiveKitSessionHost(
 
             realtimeSession = await realtimeClient.CreateSessionAsync(sessionOptions, ct).ConfigureAwait(false);
             audioSource = new AudioSource(OutputSampleRate, 1, queueSizeMs: 0);
-            localAudioTrack = LocalAudioTrack.Create("ino-audio", audioSource);
+            localAudioTrack = LocalAudioTrack.Create($"{DefaultAgentId}-audio", audioSource);
             if (room.LocalParticipant is { } localParticipant)
             {
                 await localParticipant.PublishTrackAsync(localAudioTrack, new TrackPublishOptions(), ct).ConfigureAwait(false);
@@ -464,11 +469,11 @@ internal sealed class InoLiveKitSessionHost(
         }
         catch (OperationCanceledException)
         {
-            logger.LogDebug("Ino LiveKit session cancelled for room {RoomId}.", roomId.Value);
+            logger.LogDebug("Assistant LiveKit session cancelled for room {RoomId}.", roomId.Value);
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Ino LiveKit session error in room {RoomId}.", roomId.Value);
+            logger.LogError(ex, "Assistant LiveKit session error in room {RoomId}.", roomId.Value);
             await PublishEventAsync(room, BuildErrorEventJson(ex.Message), CancellationToken.None).ConfigureAwait(false);
         }
         finally

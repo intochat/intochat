@@ -610,8 +610,16 @@ class ShellActivationRouter {
       desktop.onChatNavigate?.call(mode: 'people', section: section);
     } else if (isChatApp) {
       final threadId =
-          _extractRouteField(input, const ['threadId', 'conversationId', 'args']) ??
-          _extractRouteField(argsJson, const ['threadId', 'conversationId', 'args']);
+          _extractRouteField(input, const [
+            'threadId',
+            'conversationId',
+            'args',
+          ]) ??
+          _extractRouteField(argsJson, const [
+            'threadId',
+            'conversationId',
+            'args',
+          ]);
       if (threadId != null) {
         desktop.onChatNavigate?.call(mode: 'thread', threadId: threadId);
       }

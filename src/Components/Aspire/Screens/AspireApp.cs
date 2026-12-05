@@ -196,7 +196,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
         {
-            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+            Log.LogInformation("Aspire dashboard external URL requested: {DashboardUrl}", uri.AbsoluteUri);
         }
         return Task.CompletedTask;
     }

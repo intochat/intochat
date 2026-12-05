@@ -172,7 +172,8 @@ void main() {
     });
 
     test('ingests ino.call.events (state, transcript, tool, error), audio status, and publishes control', () async {
-      final published = <({String? topic, Map<String, dynamic> json, bool? reliable})>[];
+      final published =
+          <({String? topic, Map<String, dynamic> json, bool? reliable})>[];
       final api = CallApi(
         baseUri: Uri.parse('http://localhost:5000'),
         client: MockClient((_) async => http.Response('{}', 200)),
@@ -207,26 +208,30 @@ void main() {
       // Transcript streaming + final update on same turnId
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
-        data: utf8.encode(jsonEncode({
-          'type': 'transcript',
-          'speaker': 'Ino',
-          'text': 'Checking your',
-          'isFinal': false,
-          'turnId': 'turn-1',
-        })),
+        data: utf8.encode(
+          jsonEncode({
+            'type': 'transcript',
+            'speaker': 'Ino',
+            'text': 'Checking your',
+            'isFinal': false,
+            'turnId': 'turn-1',
+          }),
+        ),
       );
       expect(controller.captions.length, 1);
       expect(controller.captions.first.isFinal, isFalse);
 
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
-        data: utf8.encode(jsonEncode({
-          'type': 'transcript',
-          'speaker': 'Ino',
-          'text': 'Checking your calendar now.',
-          'isFinal': true,
-          'turnId': 'turn-1',
-        })),
+        data: utf8.encode(
+          jsonEncode({
+            'type': 'transcript',
+            'speaker': 'Ino',
+            'text': 'Checking your calendar now.',
+            'isFinal': true,
+            'turnId': 'turn-1',
+          }),
+        ),
       );
       expect(controller.captions.length, 1);
       expect(controller.captions.first.text, 'Checking your calendar now.');
@@ -235,26 +240,30 @@ void main() {
       // Tool event running -> done
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
-        data: utf8.encode(jsonEncode({
-          'type': 'tool',
-          'callId': 'tool-1',
-          'name': 'run_brain_turn',
-          'status': 'running',
-          'label': 'Thinking with brain…',
-        })),
+        data: utf8.encode(
+          jsonEncode({
+            'type': 'tool',
+            'callId': 'tool-1',
+            'name': 'run_brain_turn',
+            'status': 'running',
+            'label': 'Thinking with brain…',
+          }),
+        ),
       );
       expect(controller.activeTools.length, 1);
       expect(controller.activeTools.first.status, 'running');
 
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
-        data: utf8.encode(jsonEncode({
-          'type': 'tool',
-          'callId': 'tool-1',
-          'name': 'run_brain_turn',
-          'status': 'done',
-          'label': 'Brain turn complete',
-        })),
+        data: utf8.encode(
+          jsonEncode({
+            'type': 'tool',
+            'callId': 'tool-1',
+            'name': 'run_brain_turn',
+            'status': 'done',
+            'label': 'Brain turn complete',
+          }),
+        ),
       );
       expect(controller.activeTools.length, 1);
       expect(controller.activeTools.first.status, 'done');
@@ -262,10 +271,9 @@ void main() {
       // Error event
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
-        data: utf8.encode(jsonEncode({
-          'type': 'error',
-          'message': 'STT timeout',
-        })),
+        data: utf8.encode(
+          jsonEncode({'type': 'error', 'message': 'STT timeout'}),
+        ),
       );
       expect(controller.inoError, 'STT timeout');
 
@@ -325,181 +333,199 @@ void main() {
       );
     }
 
-    testWidgets('uses canonical conversationId (not title) and derives includeIno from avatarKind', (tester) async {
-      final startRequests = <Map<String, dynamic>>[];
-      final client = MockClient((request) async {
-        if (request.url.path == '/ai/calls/start') {
+    testWidgets(
+      'uses canonical conversationId (not title) and derives includeIno from avatarKind',
+      (tester) async {
+        final startRequests = <Map<String, dynamic>>[];
+        final client = MockClient((request) async {
+          if (request.url.path == '/ai/calls/start') {
+            startRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
+            return http.Response(
+              jsonEncode({
+                'kind': 'unavailable',
+                'unavailableReason': 'LiveKit offline',
+              }),
+              200,
+            );
+          }
+          return http.Response('{}', 200);
+        });
+        final api = CallApi(
+          baseUri: Uri.parse('http://localhost:5000'),
+          client: client,
+        );
+
+        // 1:1 person DM -> includeIno == false, strips conversations/ prefix
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: UiTheme.light(null),
+            home: Scaffold(
+              body: ConversationView(
+                node: buildNode(),
+                ctx: buildCtx(),
+                title: 'Alice Display Name',
+                avatarKind: 'person',
+                conversationKey: 'conversations/dm-alice',
+                callApi: api,
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byKey(const ValueKey('thread-header-call')));
+        await tester.pumpAndSettle();
+
+        expect(startRequests.length, 1);
+        expect(startRequests.first['conversationId'], 'dm-alice');
+        expect(startRequests.first['mode'], 'auto');
+        expect(startRequests.first['includeIno'], isFalse);
+        expect(startRequests.first['videoEnabled'], isFalse);
+        expect(find.text('LiveKit offline'), findsWidgets);
+
+        // Agent thread -> includeIno == true, websocket_talk routes through unified CallStageView overlay
+        final talkClient = MockClient((request) async {
           startRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
           return http.Response(
             jsonEncode({
-              'kind': 'unavailable',
-              'unavailableReason': 'LiveKit offline',
+              'kind': 'websocket_talk',
+              'webSocketUrl': 'ws://localhost:5000/ai/talk?conversation=main',
+              'includeIno': true,
+              'videoEnabled': false,
             }),
             200,
           );
-        }
-        return http.Response('{}', 200);
-      });
-      final api = CallApi(
-        baseUri: Uri.parse('http://localhost:5000'),
-        client: client,
-      );
-
-      // 1:1 person DM -> includeIno == false, strips conversations/ prefix
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: UiTheme.light(null),
-          home: Scaffold(
-            body: ConversationView(
-              node: buildNode(),
-              ctx: buildCtx(),
-              title: 'Alice Display Name',
-              avatarKind: 'person',
-              conversationKey: 'conversations/dm-alice',
-              callApi: api,
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.byKey(const ValueKey('thread-header-call')));
-      await tester.pumpAndSettle();
-
-      expect(startRequests.length, 1);
-      expect(startRequests.first['conversationId'], 'dm-alice');
-      expect(startRequests.first['mode'], 'auto');
-      expect(startRequests.first['includeIno'], isFalse);
-      expect(startRequests.first['videoEnabled'], isFalse);
-      expect(find.text('LiveKit offline'), findsWidgets);
-
-      // Agent thread -> includeIno == true, websocket_talk routes through unified CallStageView overlay
-      final talkClient = MockClient((request) async {
-        startRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
-        return http.Response(
-          jsonEncode({
-            'kind': 'websocket_talk',
-            'webSocketUrl': 'ws://localhost:5000/ai/talk?conversation=main',
-            'includeIno': true,
-            'videoEnabled': false,
-          }),
-          200,
-        );
-      });
-      final talkApi = CallApi(
-        baseUri: Uri.parse('http://localhost:5000'),
-        client: talkClient,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: UiTheme.light(null),
-          home: Scaffold(
-            body: ConversationView(
-              node: buildNode(),
-              ctx: buildCtx(
-                talk: (conv) => Completer<TalkSocket>().future,
-              ),
-              title: 'Ino',
-              avatarKind: 'agent',
-              conversationKey: 'conversations/main',
-              callApi: talkApi,
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.byKey(const ValueKey('thread-header-call')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(startRequests.last['conversationId'], 'main');
-      expect(startRequests.last['includeIno'], isTrue);
-      expect(find.byType(CallStageView), findsOneWidget);
-      expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
-
-      await tester.tap(find.text('Leave'));
-      await tester.pumpAndSettle();
-    });
-  });
-
-  group('VideoCallView overflow-free rendering', () {
-    for (final size in [const Size(360, 640), const Size(1280, 800)]) {
-      testWidgets('renders Ino badge, captions, tool chips, warning, audio CTA, and Ask Ino without overflow at ${size.width}x${size.height}', (tester) async {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
-        final api = CallApi(
+        });
+        final talkApi = CallApi(
           baseUri: Uri.parse('http://localhost:5000'),
-          client: MockClient((_) async => http.Response('{}', 200)),
-        );
-        final controller = LiveKitCallController(
-          api: api,
-          conversationId: 'main',
-          initialVideoEnabled: false,
-          dataPublisher: (_, {topic, reliable}) async {},
-        );
-        addTearDown(controller.dispose);
-
-        controller.handleAudioPlaybackStatusChanged(false);
-        controller.handleDataReceived(
-          topic: kInoCallEventsTopic,
-          data: utf8.encode(jsonEncode({'type': 'state', 'state': 'speaking'})),
-        );
-        controller.handleDataReceived(
-          topic: kInoCallEventsTopic,
-          data: utf8.encode(jsonEncode({
-            'type': 'transcript',
-            'speaker': 'Ino',
-            'text': 'Hello! I am live in the room and ready to help.',
-            'isFinal': true,
-            'turnId': 't1',
-          })),
-        );
-        controller.handleDataReceived(
-          topic: kInoCallEventsTopic,
-          data: utf8.encode(jsonEncode({
-            'type': 'tool',
-            'callId': 'c1',
-            'name': 'run_brain_turn',
-            'status': 'running',
-            'label': 'Running brain turn',
-          })),
-        );
-        controller.handleDataReceived(
-          topic: kInoCallEventsTopic,
-          data: utf8.encode(jsonEncode({
-            'type': 'error',
-            'message': 'Fallback voice active',
-          })),
+          client: talkClient,
         );
 
         await tester.pumpWidget(
           MaterialApp(
-            home: VideoCallView(
-              api: api,
-              conversationId: 'main',
-              callTitle: 'Ino Studio Huddle With Very Long Title',
-              includeIno: true,
-              initialVideoEnabled: false,
-              controller: controller,
-              onMinimize: () {},
-              onClose: () {},
+            theme: UiTheme.light(null),
+            home: Scaffold(
+              body: ConversationView(
+                node: buildNode(),
+                ctx: buildCtx(talk: (conv) => Completer<TalkSocket>().future),
+                title: 'Ino',
+                avatarKind: 'agent',
+                conversationKey: 'conversations/main',
+                callApi: talkApi,
+              ),
             ),
           ),
         );
-        await tester.pump();
 
-        expect(find.byKey(const ValueKey('ino-state-badge')), findsOneWidget);
-        expect(find.text('Ino · Speaking'), findsOneWidget);
-        expect(find.byKey(const ValueKey('audio-unlock-cta')), findsOneWidget);
-        expect(find.byKey(const ValueKey('ino-warning-pill')), findsOneWidget);
-        expect(find.byKey(const ValueKey('ino-tool-chips')), findsOneWidget);
-        expect(find.byKey(const ValueKey('live-caption-bar')), findsOneWidget);
-        expect(find.byKey(const ValueKey('ask-ino-button')), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      });
+        await tester.tap(find.byKey(const ValueKey('thread-header-call')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(startRequests.last['conversationId'], 'main');
+        expect(startRequests.last['includeIno'], isTrue);
+        expect(find.byType(CallStageView), findsOneWidget);
+        expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
+
+        await tester.tap(find.text('Leave'));
+        await tester.pumpAndSettle();
+      },
+    );
+  });
+
+  group('VideoCallView overflow-free rendering', () {
+    for (final size in [const Size(360, 640), const Size(1280, 800)]) {
+      testWidgets(
+        'renders Ino badge, captions, tool chips, warning, audio CTA, and Ask Ino without overflow at ${size.width}x${size.height}',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final api = CallApi(
+            baseUri: Uri.parse('http://localhost:5000'),
+            client: MockClient((_) async => http.Response('{}', 200)),
+          );
+          final controller = LiveKitCallController(
+            api: api,
+            conversationId: 'main',
+            initialVideoEnabled: false,
+            dataPublisher: (_, {topic, reliable}) async {},
+          );
+          addTearDown(controller.dispose);
+
+          controller.handleAudioPlaybackStatusChanged(false);
+          controller.handleDataReceived(
+            topic: kInoCallEventsTopic,
+            data: utf8.encode(
+              jsonEncode({'type': 'state', 'state': 'speaking'}),
+            ),
+          );
+          controller.handleDataReceived(
+            topic: kInoCallEventsTopic,
+            data: utf8.encode(
+              jsonEncode({
+                'type': 'transcript',
+                'speaker': 'Ino',
+                'text': 'Hello! I am live in the room and ready to help.',
+                'isFinal': true,
+                'turnId': 't1',
+              }),
+            ),
+          );
+          controller.handleDataReceived(
+            topic: kInoCallEventsTopic,
+            data: utf8.encode(
+              jsonEncode({
+                'type': 'tool',
+                'callId': 'c1',
+                'name': 'run_brain_turn',
+                'status': 'running',
+                'label': 'Running brain turn',
+              }),
+            ),
+          );
+          controller.handleDataReceived(
+            topic: kInoCallEventsTopic,
+            data: utf8.encode(
+              jsonEncode({'type': 'error', 'message': 'Fallback voice active'}),
+            ),
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: VideoCallView(
+                api: api,
+                conversationId: 'main',
+                callTitle: 'Ino Studio Huddle With Very Long Title',
+                includeIno: true,
+                initialVideoEnabled: false,
+                controller: controller,
+                onMinimize: () {},
+                onClose: () {},
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(find.byKey(const ValueKey('ino-state-badge')), findsOneWidget);
+          expect(find.text('Ino · Speaking'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('audio-unlock-cta')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('ino-warning-pill')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('ino-tool-chips')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('live-caption-bar')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('ask-ino-button')), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
 
     test('ingests lk.transcription text chunks and surfaces TrackSubscriptionExceptionEvent', () {
@@ -571,7 +597,8 @@ void main() {
       final speakingAgent = _StubRemoteParticipant(
         identity: 'agent-AJ_999',
         name: 'Ino',
-        micEnabled: false, // TrackSource.unknown -> isMicrophoneEnabled() is false
+        micEnabled:
+            false, // TrackSource.unknown -> isMicrophoneEnabled() is false
         audioTrackPublications: [
           _StubRemoteAudioPublication(muted: false, subscribed: true),
         ],
@@ -597,11 +624,65 @@ void main() {
       expect(isParticipantAudioMuted(silentAgent), isTrue);
     });
 
-    testWidgets('shows Waiting for Ino banner and readable multi-line dispatch error with zero overflow at compact sizes', (tester) async {
-      for (final size in [const Size(360, 300), const Size(640, 420)]) {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1.0;
+    testWidgets(
+      'shows Waiting for Ino banner and readable multi-line dispatch error with zero overflow at compact sizes',
+      (tester) async {
+        for (final size in [const Size(360, 300), const Size(640, 420)]) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1.0;
 
+          final api = CallApi(
+            baseUri: Uri.parse('http://localhost:5000'),
+            client: MockClient((_) async => http.Response('{}', 200)),
+          );
+          final controller = LiveKitCallController(
+            api: api,
+            conversationId: 'main',
+            initialVideoEnabled: true,
+          );
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: VideoCallView(
+                api: api,
+                conversationId: 'main',
+                callTitle:
+                    'Ino Video Call With Very Long Title For Overflow Testing',
+                includeIno: true,
+                initialVideoEnabled: true,
+                controller: controller,
+                onMinimize: () {},
+                onClose: () {},
+              ),
+            ),
+          );
+          await tester.pump();
+
+          expect(
+            find.byKey(const ValueKey('ino-waiting-banner')),
+            findsOneWidget,
+          );
+          expect(find.text('Waiting for Ino to join…'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          controller.dispose();
+          await tester.pumpWidget(const SizedBox.shrink());
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        }
+      },
+    );
+
+    testWidgets(
+      'renders full multi-line Ino dispatch error banner without clipping or overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(420, 320);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        const dispatchErr =
+            'LiveKit agent dispatch returned 503: ino-voice worker is offline or unreachable';
         final api = CallApi(
           baseUri: Uri.parse('http://localhost:5000'),
           client: MockClient((_) async => http.Response('{}', 200)),
@@ -611,79 +692,35 @@ void main() {
           conversationId: 'main',
           initialVideoEnabled: true,
         );
+        addTearDown(controller.dispose);
+
+        controller.handleAgentDispatchResult(
+          dispatched: false,
+          error: dispatchErr,
+        );
 
         await tester.pumpWidget(
           MaterialApp(
             home: VideoCallView(
               api: api,
               conversationId: 'main',
-              callTitle: 'Ino Video Call With Very Long Title For Overflow Testing',
+              callTitle: 'Ino',
+              roomId: 'call-main',
               includeIno: true,
               initialVideoEnabled: true,
               controller: controller,
-              onMinimize: () {},
               onClose: () {},
             ),
           ),
         );
         await tester.pump();
 
-        expect(find.byKey(const ValueKey('ino-waiting-banner')), findsOneWidget);
-        expect(find.text('Waiting for Ino to join…'), findsOneWidget);
+        expect(controller.agentDispatched, isFalse);
+        expect(controller.agentDispatchError, dispatchErr);
+        expect(find.byKey(const ValueKey('ino-warning-pill')), findsOneWidget);
+        expect(find.text('Ino failed to join: $dispatchErr'), findsOneWidget);
         expect(tester.takeException(), isNull);
-
-        controller.dispose();
-        await tester.pumpWidget(const SizedBox.shrink());
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      }
-    });
-
-    testWidgets('renders full multi-line Ino dispatch error banner without clipping or overflow', (tester) async {
-      tester.view.physicalSize = const Size(420, 320);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      const dispatchErr =
-          'LiveKit agent dispatch returned 503: ino-voice worker is offline or unreachable';
-      final api = CallApi(
-        baseUri: Uri.parse('http://localhost:5000'),
-        client: MockClient((_) async => http.Response('{}', 200)),
-      );
-      final controller = LiveKitCallController(
-        api: api,
-        conversationId: 'main',
-        initialVideoEnabled: true,
-      );
-      addTearDown(controller.dispose);
-
-      controller.handleAgentDispatchResult(
-        dispatched: false,
-        error: dispatchErr,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: VideoCallView(
-            api: api,
-            conversationId: 'main',
-            callTitle: 'Ino',
-            roomId: 'call-main',
-            includeIno: true,
-            initialVideoEnabled: true,
-            controller: controller,
-            onClose: () {},
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(controller.agentDispatched, isFalse);
-      expect(controller.agentDispatchError, dispatchErr);
-      expect(find.byKey(const ValueKey('ino-warning-pill')), findsOneWidget);
-      expect(find.text('Ino failed to join: $dispatchErr'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+      },
+    );
   });
 }

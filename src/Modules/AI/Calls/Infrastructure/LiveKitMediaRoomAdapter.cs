@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Voice;
@@ -64,11 +65,13 @@ internal sealed class InMemoryCallRoomRepository : ICallRoomRepository
 /// </summary>
 internal sealed class LiveKitMediaRoomAdapter(
     IConfiguration configuration,
-    IHttpClientFactory httpClientFactory,
+    IEgress egress,
     TimeProvider clock,
     ILogger<LiveKitMediaRoomAdapter> logger,
     IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null) : IMediaRoomPort
 {
+    internal const string HttpClientName = "ai.calls.livekit";
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]);
 
     private LiveKitOptions ReadOptions()
@@ -164,7 +167,7 @@ internal sealed class LiveKitMediaRoomAdapter(
 
         try
         {
-            using var client = httpClientFactory.CreateClient();
+            using var client = egress.Client(HttpClientName);
             using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {

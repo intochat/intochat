@@ -26,7 +26,6 @@ public static class ToolSchemas
     private static readonly char[] AliasSeparators = ['.', '-'];
     private static readonly ConcurrentDictionary<string, ToolSchema[]> ByContract = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<Type, IReadOnlyList<ToolSchema>> Cache = new();
-    private static readonly NullabilityInfoContext NullabilityContext = new();
     private static readonly JsonSchemaExporterOptions ExporterOptions = new()
     {
         TreatNullObliviousAsNonNullable = true,
@@ -274,7 +273,7 @@ public static class ToolSchemas
 
         if (!param.ParameterType.IsValueType)
         {
-            return NullabilityContext.Create(param).ReadState == NullabilityState.Nullable;
+            return new NullabilityInfoContext().Create(param).ReadState == NullabilityState.Nullable;
         }
 
         return false;
@@ -290,9 +289,15 @@ public static class ToolSchemas
     private static string BuildToolName(string alias, string methodName)
     {
         var rawSegments = alias.Split(AliasSeparators, StringSplitOptions.RemoveEmptyEntries);
-        var snakeSegments = rawSegments.Select(ToSnakeCase).Where(static s => s.Length > 0);
+        var snakeSegments = rawSegments.Select(ToSnakeCase).Where(static s => s.Length > 0).ToList();
         var methodSnake = ToSnakeCase(methodName);
-        return string.Join("_", snakeSegments.Append(methodSnake));
+        if (methodSnake.Length > 0
+            && (snakeSegments.Count == 0 || !string.Equals(snakeSegments[^1], methodSnake, StringComparison.Ordinal)))
+        {
+            snakeSegments.Add(methodSnake);
+        }
+
+        return string.Join("_", snakeSegments);
     }
 
     private static string ToSnakeCase(string input)

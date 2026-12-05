@@ -10,7 +10,7 @@ using Microsoft.Data.Sqlite;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-public sealed record CalendarEventExport(
+internal sealed record CalendarEventExport(
     string EventId,
     string CalendarId,
     string Title,
@@ -19,7 +19,7 @@ public sealed record CalendarEventExport(
     DateTimeOffset EndAt,
     string[] Attendees);
 
-public sealed record PlaudRecordingExport(
+internal sealed record PlaudRecordingExport(
     string FileId,
     string Title,
     long StartAtMs,
@@ -28,20 +28,20 @@ public sealed record PlaudRecordingExport(
     string? Language,
     PlaudSegmentExport[] Segments);
 
-public sealed record PlaudSegmentExport(
+internal sealed record PlaudSegmentExport(
     string SegmentType,
     string? Speaker,
     string? Text,
     long StartMs,
     long EndMs);
 
-public sealed record ExtractedActionItem(
+internal sealed record ExtractedActionItem(
     string Owner,
     string Text,
     string SourceRecordingFileId,
     string? MatchedMeetingEventId);
 
-public sealed record PersonalExportsImportReport(
+internal sealed record PersonalExportsImportReport(
     int MeetingsProcessed,
     int RecordingsProcessed,
     int MatchedRecordings,
@@ -61,7 +61,7 @@ public sealed record PersonalExportsImportReport(
 /// - Populates <c>context/personal.standing</c> and recent (&lt;= 21d) <c>@Jeff</c> open items in <see cref="ITasks"/>.
 /// - Uses deterministic SHA-256 document IDs so re-running produces 0 duplicates.
 /// </summary>
-public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorIndex)
+internal sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorIndex)
 {
     private static readonly TimeSpan MatchTolerance = TimeSpan.FromMinutes(10);
     private const int MaxChunkChars = 1800;
@@ -221,7 +221,7 @@ public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorInd
         if (string.IsNullOrEmpty(cell) || cell == "null") { return null; }
         if (cell.StartsWith('"'))
         {
-            try { return JsonSerializer.Deserialize<string>(cell); } catch { return cell.Trim('"'); }
+            try { return JsonSerializer.Deserialize<string>(cell); } catch (JsonException) { return cell.Trim('"'); }
         }
         return cell;
     }

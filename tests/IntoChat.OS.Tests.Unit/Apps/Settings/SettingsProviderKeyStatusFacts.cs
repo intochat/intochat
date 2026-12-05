@@ -35,14 +35,14 @@ public sealed class SettingsProviderKeyStatusFacts
         var settings = await os.Install<SettingsApp>();
         await settings.Request("navigate", new SettingsNavigate("keys", null));
 
-        await settings.SendChildCommandAsync($"models/{SettingsControls.ApiKeys}", new Submit(
+        await settings.SendChildCommandAsync($"models/{SettingsControls.ProviderKeyFormKey("openai")}", new Submit(
             new Dictionary<string, string>(),
             new Dictionary<string, string> { ["OPENAI_API_KEY"] = reference }), Brain);
 
         var view = System.Text.RegularExpressions.Regex.Unescape(await settings.ReadChildJsonAsync("models", Brain));
-        Assert.Contains("reasoning models · Configured", view, StringComparison.Ordinal);
+        Assert.Contains("Saved in vault", view, StringComparison.Ordinal);
         Assert.DoesNotContain("sk-live-openai-never-in-state", view, StringComparison.Ordinal);
-        Assert.Contains("Grok models · Not set", view, StringComparison.Ordinal);
+        Assert.Contains("Not set", view, StringComparison.Ordinal);
     }
 
     // Stands in for the AI module's catalog: SaveProviderCredential seals the key into Identity and leaves no user variable.

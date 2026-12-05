@@ -45,14 +45,31 @@ public sealed class VocabularyRingFacts
         [typeof(NeuronKeys)] = "Canonical '{brain}/{key}' neuron key formatting across OS modules (phase 3 Task 6).",
         [typeof(IConnectionHosts)] = "The http@1 allow-list port the kernel serves and the build flow matches slot hosts by (units Task 15); a host service, not vocabulary.",
         [typeof(ConversationId)] = "Canonical conversation identifier carried by IConversation (Shell.Contracts) and IFriends/GroupInvite (Catalog.Contracts), which reference Identity.Contracts.",
-
+        [typeof(IntoChat.OS.Host.Brains.IBrainMembership)] = "Shared kernel brain membership port moved from IntoChat.OS.Host into IntoChat.OS so modules can reference it without depending on Host.",
+        [typeof(IntoChat.OS.Host.Brains.IIntoChatOSBrains)] = "Shared kernel brain directory port moved from IntoChat.OS.Host into IntoChat.OS.",
+        [typeof(IntoChat.OS.Host.Conversations.ConversationDefaults)] = "Shared default assistant identity configuration moved from IntoChat.OS.Host into IntoChat.OS.",
+        [typeof(IntoChat.OS.Host.Primitives.AppGrainType)] = "Shared app grain type helper moved from IntoChat.OS.Host into IntoChat.OS.",
+        [typeof(IntoChat.OS.Host.Primitives.AppRef)] = "Canonical app neuron key primitive moved from IntoChat.OS.Host into IntoChat.OS.",
+        [typeof(IntoChat.OS.Host.Primitives.SafeRelativePath)] = "Confined relative path primitive moved from IntoChat.OS.Host into IntoChat.OS.",
+        [typeof(IntoChat.OS.Host.Primitives.UnitAlias)] = "Canonical unit alias primitive moved from IntoChat.OS.Host into IntoChat.OS.",
+        [typeof(IntoChat.OS.Host.Visuals.VisualCatalog)] = "Shared visual catalog helper moved from IntoChat.OS.Host into IntoChat.OS.",
+        [typeof(IntoChat.OS.Host.Visuals.VisualDescriptor)] = "Shared visual descriptor primitive moved from IntoChat.OS.Host into IntoChat.OS.",
     };
 
     // IntoChat.OS.Runtime is the runtime SPI (clean-core 2.3): what a runtime implements and a neuron is handed.
     // It is not vocabulary a contract carries, so it is judged by clause (g) instead of reachability.
     private const string RuntimeNamespace = "IntoChat.OS.Runtime";
 
-    private static readonly string[] Namespaces = ["IntoChat.OS", RuntimeNamespace, "IntoChat.Sdk"];
+    private static readonly string[] Namespaces =
+    [
+        "IntoChat.OS",
+        RuntimeNamespace,
+        "IntoChat.Sdk",
+        "IntoChat.OS.Host.Brains",
+        "IntoChat.OS.Host.Conversations",
+        "IntoChat.OS.Host.Primitives",
+        "IntoChat.OS.Host.Visuals",
+    ];
 
     [Fact]
     public void EveryPublicVocabularyTypeIsANeuronContractASignalOrAShapeTheyCarry()

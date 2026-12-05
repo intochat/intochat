@@ -22,7 +22,7 @@ public sealed class ShippedPresentationFacts
         (string App, string Title, string Icon)[] expected =
         [
             ("creative-studio", "Creative Studio", "artcraft:artcraft"), ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"),
-            ("files", "Files", "folder"), ("friends", "Friends", "users"),
+            ("files", "Files", "folder"),
             ("gallery", "UI Gallery", "layout-grid"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
             ("marketplace", "Marketplace", "store"), ("post", "Post", "grid"), ("settings", "Settings", "settings"),
             ("swe-arch", "SWE Architect", "compass"), ("swe-board", "SWE Scrum Board", "kanban"),
@@ -54,7 +54,7 @@ public sealed class ShippedPresentationFacts
     {
         var catalog = CreateCatalog();
         var manifests = await ShippedManifests.Of(catalog);
-        Assert.Equal(["ino", "files", "marketplace", "friends", "settings"], manifests.DockApps());
+        Assert.Equal(["ino", "files", "marketplace", "settings"], manifests.DockApps());
         Assert.Equal(["creative-studio", "data", "markdraw"], manifests.Studios().Select(studio => studio.App));
         // A routed prompt goes to a studio that declares edit, and only with the dot after the app.
         Assert.Equal("creative-studio", manifests.StudioFor("routed:creative-studio.edit"));

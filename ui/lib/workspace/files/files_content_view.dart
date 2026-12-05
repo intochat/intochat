@@ -13,8 +13,14 @@ IconData iconForFileItem(FileItemDto item) {
   if (item.isFolder) return LucideIcons.folder;
   return switch (item.extension) {
     'md' || 'txt' || 'rtf' => LucideIcons.fileText,
-    'dart' || 'cs' || 'ts' || 'js' || 'json' || 'yaml' || 'yml' || 'py' =>
-      LucideIcons.fileCode,
+    'dart' ||
+    'cs' ||
+    'ts' ||
+    'js' ||
+    'json' ||
+    'yaml' ||
+    'yml' ||
+    'py' => LucideIcons.fileCode,
     'png' || 'jpg' || 'jpeg' || 'gif' || 'webp' || 'svg' => LucideIcons.image,
     'mp3' || 'wav' || 'ogg' || 'm4a' => LucideIcons.music,
     'mp4' || 'mov' || 'webm' => LucideIcons.video,
@@ -116,10 +122,7 @@ class FilesContentView extends StatelessWidget {
         onSecondaryTapDown: (details) {
           bgMenuCtrl.open(position: details.localPosition);
         },
-        child: Container(
-          color: c.surface,
-          child: _buildBody(context),
-        ),
+        child: Container(color: c.surface, child: _buildBody(context)),
       ),
     );
   }
@@ -417,7 +420,12 @@ class _ListHeaderDelegate extends SliverPersistentHeaderDelegate {
               col('Name', FilesSortField.name, flex: 4),
               if (showType) col('Type', FilesSortField.type, width: 78),
               if (showSize)
-                col('Size', FilesSortField.size, width: 84, align: TextAlign.right),
+                col(
+                  'Size',
+                  FilesSortField.size,
+                  width: 84,
+                  align: TextAlign.right,
+                ),
               if (showModified) ...[
                 const SizedBox(width: 14),
                 col('Modified', FilesSortField.modified, width: 96),
@@ -451,8 +459,8 @@ class _FileListRow extends StatelessWidget {
     final bg = selected
         ? c.accent
         : index.isOdd
-            ? c.surfaceSunk.withValues(alpha: 0.45)
-            : Colors.transparent;
+        ? c.surfaceSunk.withValues(alpha: 0.45)
+        : Colors.transparent;
     final fg = selected ? c.onAccent : c.textStrong;
     final metaFg = selected ? c.onAccent.withValues(alpha: 0.85) : c.textMuted;
 
@@ -738,7 +746,7 @@ class _EmptyState extends StatelessWidget {
                 title,
                 textAlign: TextAlign.center,
                 style: UiType.textStyle(
-                  16,
+                  15,
                   weight: FontWeight.w600,
                   color: c.textStrong,
                 ),

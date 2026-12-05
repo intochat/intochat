@@ -206,9 +206,9 @@ internal sealed class SqliteProvider : ISqliteProvider
                         approxRows = count;
                     }
                 }
-                catch (SqliteException)
+                catch (SqliteException ex)
                 {
-                    // Ignore count failures on virtual tables.
+                    Trace.TraceWarning($"Ignoring row count failure on SQLite table '{name}': {ex.Message}");
                 }
             }
 
@@ -236,8 +236,9 @@ internal sealed class SqliteProvider : ISqliteProvider
             long? fileSize = File.Exists(databasePath) ? new FileInfo(databasePath).Length : null;
             return new SqliteConnectionInfo(true, dbName, version, !allowWrite, fileSize, walMode);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Trace.TraceWarning($"SQLite ping failed for '{dbName}': {ex.Message}");
             return new SqliteConnectionInfo(false, dbName, null, !allowWrite, null, false);
         }
     }

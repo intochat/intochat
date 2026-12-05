@@ -178,7 +178,9 @@ class FakeFilesBrowserClient implements FilesBrowserClient {
     required bool isMove,
     String conflict = 'fail',
   }) async {
-    calls.add('Transfer:$sourceItemId->$destConnection:${isMove ? 'move' : 'copy'}');
+    calls.add(
+      'Transfer:$sourceItemId->$destConnection:${isMove ? 'move' : 'copy'}',
+    );
   }
 
   @override

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Components;
 using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Creator;
@@ -41,7 +42,11 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
         var recording = new RecordingChatClient("Got it! Weekend trip to Lisbon, departing Friday.");
         await using var os = await Journey.Start(
             NeuronRuntimeKind.TestOS,
-            fakes => fakes.Llm(LlmScript.New()).Configure(services => services.AddSingleton<IChatClient>(recording)),
+            fakes => fakes.Llm(LlmScript.New()).Configure(services =>
+            {
+                services.AddSingleton<IChatClient>(recording);
+                services.AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults("ino"));
+            }),
             Ct);
 
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
@@ -75,7 +80,7 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
         var rooms = new InMemoryCallRoomRepository();
         var livekit = new LiveKitMediaRoomAdapter(
             config,
-            new StubHttpClientFactory(),
+            new StubEgress(),
             TimeProvider.System,
             NullLogger<LiveKitMediaRoomAdapter>.Instance);
         var joinHandler = new JoinCallHandler(rooms, livekit);
@@ -166,9 +171,9 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
         Assert.True(await predicate(), "Condition was not satisfied before timeout.");
     }
 
-    private sealed class StubHttpClientFactory : IHttpClientFactory
+    private sealed class StubEgress : IEgress
     {
-        public HttpClient CreateClient(string name) => new(new OkHandler());
+        public HttpClient Client(string name) => new(new OkHandler());
 
         private sealed class OkHandler : HttpMessageHandler
         {

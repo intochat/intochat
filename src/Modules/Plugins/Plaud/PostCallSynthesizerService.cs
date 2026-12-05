@@ -2,7 +2,7 @@ using IntoChat.OS.Modules.Plugins.Connectors;
 
 namespace IntoChat.OS.Modules.Plugins.Plaud;
 
-public sealed record PostCallSynthesisResult(
+internal sealed record PostCallSynthesisResult(
     string RecordingId,
     string? MatchedMeetingEventId,
     string? MatchedMeetingTitle,
@@ -18,7 +18,7 @@ public sealed record PostCallSynthesisResult(
 /// extracts follow-up tasks and Gmail draft previews (never auto-sending external email),
 /// and builds the proactive Ino approval prompt.
 /// </summary>
-public sealed class PostCallSynthesizerService
+internal sealed class PostCallSynthesizerService
 {
     private static readonly TimeSpan OverlapTolerance = TimeSpan.FromMinutes(30);
     private readonly HashSet<string> _processedRecordingIds = new(StringComparer.OrdinalIgnoreCase);

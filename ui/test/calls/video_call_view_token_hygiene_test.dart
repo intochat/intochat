@@ -9,7 +9,8 @@ import 'package:intochat_os_flutter_shell/src/calls/video_call_view.dart';
 
 void main() {
   test('video_call_view.dart uses Warm Ink tokens only (no raw hex, no Colors.*, no italics, no status dots)', () {
-    final source = File('lib/src/calls/video_call_view.dart').readAsStringSync();
+    final source = File('lib/src/calls/video_call_view.dart')
+        .readAsStringSync();
 
     expect(
       source.contains('Color(0x'),
@@ -39,42 +40,45 @@ void main() {
     );
   });
 
-  testWidgets('VideoCallView renders tokenized Warm Ink studio stage at 640x420 with zero overflow', (tester) async {
-    tester.view.physicalSize = const Size(640, 420);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'VideoCallView renders tokenized Warm Ink studio stage at 640x420 with zero overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(640, 420);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
-    final api = CallApi(baseUri: Uri.parse('http://localhost:5000'));
-    final ctrl = LiveKitCallController(
-      api: api,
-      conversationId: 'conv-1',
-      initialVideoEnabled: false,
-    );
-    addTearDown(ctrl.dispose);
+      final api = CallApi(baseUri: Uri.parse('http://localhost:5000'));
+      final ctrl = LiveKitCallController(
+        api: api,
+        conversationId: 'conv-1',
+        initialVideoEnabled: false,
+      );
+      addTearDown(ctrl.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: UiTheme.intochat(Brightness.light),
-        home: MediaQuery(
-          data: const MediaQueryData(size: Size(640, 420)),
-          child: VideoCallView(
-            api: api,
-            conversationId: 'conv-1',
-            callTitle: 'Ino Huddle',
-            includeIno: true,
-            initialVideoEnabled: false,
-            controller: ctrl,
-            onMinimize: () {},
-            onClose: () {},
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: UiTheme.intochat(Brightness.light),
+          home: MediaQuery(
+            data: const MediaQueryData(size: Size(640, 420)),
+            child: VideoCallView(
+              api: api,
+              conversationId: 'conv-1',
+              callTitle: 'Ino Huddle',
+              includeIno: true,
+              initialVideoEnabled: false,
+              controller: ctrl,
+              onMinimize: () {},
+              onClose: () {},
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(tester.takeException(), isNull);
-    expect(find.text('Ino Huddle'), findsOneWidget);
-    expect(find.text('Leave'), findsOneWidget);
-    expect(find.text('Minimize'), findsOneWidget);
-  });
+      expect(tester.takeException(), isNull);
+      expect(find.text('Ino Huddle'), findsOneWidget);
+      expect(find.text('Leave'), findsOneWidget);
+      expect(find.text('Minimize'), findsOneWidget);
+    },
+  );
 }

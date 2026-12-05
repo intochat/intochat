@@ -32,7 +32,9 @@ String _build4KbServer500StackTrace() {
     ..writeln('Host: localhost:5310')
     ..writeln('User-Agent: Dart/3.13 (dart:io)')
     ..writeln('Content-Type: application/json')
-    ..writeln('x-intochat-presence: A-48pJSkHemtcgho26XU3z2cG22X0hWOpknOiqUMMC0');
+    ..writeln(
+      'x-intochat-presence: A-48pJSkHemtcgho26XU3z2cG22X0hWOpknOiqUMMC0',
+    );
   return buffer.toString();
 }
 
@@ -147,10 +149,15 @@ void main() {
       expect(banner, findsOneWidget);
       expect(tester.getSize(banner).height, lessThanOrEqualTo(108));
       expect(
-        find.text("Couldn't start the video call. The server ran into an error."),
+        find.text(
+          "Couldn't start the video call. The server ran into an error.",
+        ),
         findsOneWidget,
       );
-      expect(find.textContaining('System.UnauthorizedAccessException'), findsNothing);
+      expect(
+        find.textContaining('System.UnauthorizedAccessException'),
+        findsNothing,
+      );
       expect(find.textContaining('HEADERS'), findsNothing);
       // No duplicate raw SnackBar dump.
       expect(find.byType(SnackBar), findsNothing);
@@ -159,19 +166,34 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('friendly-error-details')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.byKey(const ValueKey('error-diagnostics-dialog')), findsOneWidget);
-      expect(find.textContaining('Cross-brain security violation'), findsOneWidget);
-      expect(find.byKey(const ValueKey('error-diagnostics-copy')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('error-diagnostics-dialog')),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Cross-brain security violation'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('error-diagnostics-copy')),
+        findsOneWidget,
+      );
 
       // Close diagnostics modal.
       await tester.tap(find.byKey(const ValueKey('error-diagnostics-close')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('error-diagnostics-dialog')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('error-diagnostics-dialog')),
+        findsNothing,
+      );
 
       // Dismiss banner cleanly.
       await tester.tap(find.byKey(const ValueKey('friendly-error-dismiss')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('call-plan-error-banner')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('call-plan-error-banner')),
+        findsNothing,
+      );
     },
   );
 
@@ -216,7 +238,10 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.textContaining('Unsupported call launch plan'), findsNothing);
-      expect(find.byKey(const ValueKey('call-plan-error-banner')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('call-plan-error-banner')),
+        findsOneWidget,
+      );
     },
   );
 
@@ -263,7 +288,10 @@ void main() {
       final banner = find.byKey(const ValueKey('video-call-error-banner'));
       expect(banner, findsOneWidget);
       expect(tester.getSize(banner).height, lessThanOrEqualTo(108));
-      expect(find.textContaining('System.UnauthorizedAccessException'), findsNothing);
+      expect(
+        find.textContaining('System.UnauthorizedAccessException'),
+        findsNothing,
+      );
       expect(find.textContaining('HEADERS'), findsNothing);
     },
   );
@@ -278,7 +306,9 @@ void main() {
 
       final api = CallApi(
         baseUri: Uri.parse('http://localhost:5310'),
-        client: MockClient((_) async => http.Response('{"detail":"offline"}', 503)),
+        client: MockClient(
+          (_) async => http.Response('{"detail":"offline"}', 503),
+        ),
       );
 
       late BuildContext hostContext;

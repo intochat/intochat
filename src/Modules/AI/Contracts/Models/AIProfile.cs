@@ -29,20 +29,20 @@ public sealed record AIProfile
 
     public static AIProfile Local { get; } = new(new Dictionary<(Where, ModelRole), ModelCard>
     {
-        [(Where.Device, ModelRole.Chat)]  = KnownModels.Gemma412B,
+        [(Where.Device, ModelRole.Chat)] = KnownModels.Gemma412B,
         [(Where.Device, ModelRole.Embed)] = KnownModels.EmbeddingGemma,
-        [(Where.Device, ModelRole.Hear)]  = KnownModels.WhisperLargeV3Turbo,
+        [(Where.Device, ModelRole.Hear)] = KnownModels.WhisperLargeV3Turbo,
         [(Where.Device, ModelRole.Speak)] = KnownModels.Kokoro82M,
     });
 
     public static AIProfile Cloud { get; } = new(new Dictionary<(Where, ModelRole), ModelCard>
     {
-        [(Where.Cloud, ModelRole.Chat)]  = KnownModels.DeepSeekV41Flash,
-        [(Where.Cloud, ModelRole.Fast)]  = KnownModels.Gpt54Nano,
+        [(Where.Cloud, ModelRole.Chat)] = KnownModels.DeepSeekV41Flash,
+        [(Where.Cloud, ModelRole.Fast)] = KnownModels.Gpt54Nano,
         [(Where.Cloud, ModelRole.Think)] = KnownModels.Gpt56Sol,
-        [(Where.Cloud, ModelRole.Hear)]  = KnownModels.Gpt4oTranscribe,
+        [(Where.Cloud, ModelRole.Hear)] = KnownModels.Gpt4oTranscribe,
         [(Where.Cloud, ModelRole.Speak)] = KnownModels.Gpt4oMiniTts,
-        [(Where.Cloud, ModelRole.Talk)]  = KnownModels.GptRealtime,
+        [(Where.Cloud, ModelRole.Talk)] = KnownModels.GptRealtime,
         [(Where.Cloud, ModelRole.Embed)] = KnownModels.TextEmbedding3Small,
         [(Where.Cloud, ModelRole.Image)] = KnownModels.GptImage1,
     });

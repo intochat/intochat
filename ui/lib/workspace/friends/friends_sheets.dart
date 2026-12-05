@@ -124,17 +124,12 @@ Future<void> showAddFriendSheet(
 }) => showNakedDialog<void>(
   context: context,
   barrierColor: Colors.black.withValues(alpha: 0.36),
-  builder: (_) => _AddFriendSheet(
-    controller: controller,
-    startOnRedeem: startOnRedeem,
-  ),
+  builder: (_) =>
+      _AddFriendSheet(controller: controller, startOnRedeem: startOnRedeem),
 );
 
 class _AddFriendSheet extends StatefulWidget {
-  const _AddFriendSheet({
-    required this.controller,
-    this.startOnRedeem = false,
-  });
+  const _AddFriendSheet({required this.controller, this.startOnRedeem = false});
 
   final FriendsController controller;
   final bool startOnRedeem;
@@ -219,8 +214,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
           context,
           sheetKey: const ValueKey('add-friend-sheet'),
           title: 'Add a friend',
-          subtitle:
-              'Search by @handle to send a mutual request, or redeem a 15-minute Friend Code.',
+          subtitle: 'Search by @handle to send a mutual request, or redeem a 15-minute Friend Code.',
           body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -300,7 +294,9 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                       label: ctrl.lookingUp ? 'Looking up…' : 'Look up',
                       iconData: LucideIcons.search,
                       style: UiMixButtonStyle.secondary,
-                      onPressed: ctrl.lookingUp ? null : () => unawaited(_lookup()),
+                      onPressed: ctrl.lookingUp
+                          ? null
+                          : () => unawaited(_lookup()),
                     ),
                   ],
                 ),
@@ -336,7 +332,11 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                 const SizedBox(height: 6),
                 Text(
                   'Paste the 12-character code your friend shared. Codes expire after 15 minutes.',
-                  style: UiType.textStyle(12.5, color: c.textMuted, height: 1.4),
+                  style: UiType.textStyle(
+                    12.5,
+                    color: c.textMuted,
+                    height: 1.4,
+                  ),
                 ),
               ],
               if (_fieldError != null) ...[
@@ -364,7 +364,9 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                 label: ctrl.mutating ? 'Sending…' : 'Send request',
                 iconData: LucideIcons.send,
                 style: UiMixButtonStyle.primary,
-                onPressed: ctrl.mutating ? null : () => unawaited(_sendRequest()),
+                onPressed: ctrl.mutating
+                    ? null
+                    : () => unawaited(_sendRequest()),
               )
             else
               UiMixButton.preset(
@@ -449,7 +451,9 @@ class _LookupPreviewCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  lookup.found ? '${lookup.atHandle} · $statusText' : statusText,
+                  lookup.found
+                      ? '${lookup.atHandle} · $statusText'
+                      : statusText,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: UiType.textStyle(12.5, color: c.textMuted),
@@ -532,8 +536,7 @@ class _ShareFriendCodeSheetState extends State<_ShareFriendCodeSheet> {
           context,
           sheetKey: const ValueKey('share-friend-code-sheet'),
           title: '15-minute Friend Code',
-          subtitle:
-              'Share this single-use code with someone you trust to link your brains.',
+          subtitle: 'Share this single-use code with someone you trust to link your brains.',
           body: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

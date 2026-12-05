@@ -14,7 +14,7 @@ namespace IntoChat.OS.Host.ServiceDefaults;
 // host) would otherwise stop first while Kestrel still accepts, and a straggler would hang instead of being
 // refused. StoppingAsync of every hosted lifecycle service runs before any StopAsync, so awaiting here holds the
 // whole shutdown. Without the setting the host stops at once.
-internal sealed class Drain(IConfiguration configuration, IServiceProvider services) : IHostedLifecycleService, IHealthCheck
+public sealed class Drain(IConfiguration configuration, IServiceProvider services) : IHostedLifecycleService, IHealthCheck
 {
     private volatile bool draining;
     // Begun from outside (POST /drain): the roll waited until the front stopped routing this instance before it

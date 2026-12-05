@@ -421,7 +421,7 @@ class _CallStageViewState extends State<CallStageView> {
                                   detailsTitle: 'Call diagnostics',
                                   onDismiss: _inviteError != null
                                       ? () =>
-                                          setState(() => _inviteError = null)
+                                            setState(() => _inviteError = null)
                                       : null,
                                 ),
                               Expanded(child: stageArea),
@@ -825,7 +825,11 @@ class _CallStageViewState extends State<CallStageView> {
       icon: Icon(LucideIcons.volume2, size: 14, color: c.accent),
       label: Text(
         'Enable Audio',
-        style: UiType.textStyle(12, weight: FontWeight.w600, color: c.textStrong),
+        style: UiType.textStyle(
+          12,
+          weight: FontWeight.w600,
+          color: c.textStrong,
+        ),
       ),
     );
   }
@@ -1257,7 +1261,9 @@ class _AudioOrbStage extends StatelessWidget {
   String get _phaseCaption {
     if (isConnecting) return 'Connecting…';
     if (!includeIno) {
-      return isConnected ? 'Voice call connected' : 'Waiting for others to join';
+      return isConnected
+          ? 'Voice call connected'
+          : 'Waiting for others to join';
     }
     return switch (phase) {
       CallAgentPhase.connecting => 'Connecting…',
@@ -1352,9 +1358,7 @@ class _AudioOrbStage extends StatelessWidget {
                                 (0.12 + level) *
                                 (0.5 +
                                         0.5 *
-                                            math.sin(
-                                              elapsedMs / 140 + i * 0.9,
-                                            ))
+                                            math.sin(elapsedMs / 140 + i * 0.9))
                                     .abs(),
                         decoration: BoxDecoration(
                           color: phaseColor,
@@ -1648,7 +1652,10 @@ class _SplitDeviceControl extends StatelessWidget {
                 right: Radius.circular(UiRadius.card),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
                 child: Icon(
                   menuOpen ? LucideIcons.chevronDown : LucideIcons.chevronUp,
                   size: 14,

@@ -323,9 +323,16 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     /// functions into <see cref="Catalog"/>, and hosts each state alias as a <see cref="UnitNeuron{TState}"/>.
     /// </summary>
     /// <exception cref="SynapseShapeException">A synapse of unsupported shape, or a state alias already in <see cref="Catalog"/>.</exception>
-    public TestOS Register(Assembly assembly)
+    public TestOS Register(Assembly assembly) => Register(assembly, []);
+
+    /// <summary>
+    /// Registers the concrete <c>[Neuron("type")]</c> classes of <paramref name="assembly"/> owned by <paramref name="selectedModules"/>
+    /// (matching <c>NeuronTypeRegistry</c> disjoint-namespace module scoping when an assembly hosts multiple modules).
+    /// </summary>
+    public TestOS Register(Assembly assembly, IEnumerable<Type> selectedModules)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(selectedModules);
         ScanModuleActions(assembly);
         var scanned = IsCacheable(assembly)
             ? AssemblyCatalogs.GetOrAdd(assembly, static a => SynapseCatalog.Scan(a))
@@ -341,11 +348,81 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         var neuronTypes = IsCacheable(assembly)
             ? AssemblyNeuronTypes.GetOrAdd(assembly, static a => [.. a.GetTypes().Where(static type => type is { IsAbstract: false, IsClass: true } && typeof(Neuron).IsAssignableFrom(type) && type.IsDefined(typeof(NeuronAttribute), false))])
             : assembly.GetTypes().Where(static type => type is { IsAbstract: false, IsClass: true } && typeof(Neuron).IsAssignableFrom(type) && type.IsDefined(typeof(NeuronAttribute), false));
+
+        var selected = selectedModules.Where(m => m.Assembly == assembly).ToHashSet();
+        if (selected.Count > 0)
+        {
+            var declaredModules = assembly.GetTypes()
+                .Where(static t => t is { IsClass: true, IsAbstract: false }
+                    && typeof(DigitalBrain.Modules.Module).IsAssignableFrom(t)
+                    && t.IsDefined(typeof(ModuleAttribute), inherit: false))
+                .ToArray();
+            if (HasDisjointModuleNamespaces(declaredModules))
+            {
+                neuronTypes = neuronTypes.Where(t =>
+                {
+                    var owners = OwningModules(t, declaredModules);
+                    return owners.Count == 0 || owners.Any(selected.Contains);
+                });
+            }
+        }
+
         foreach (var type in neuronTypes)
         {
             Register(type);
         }
         return this;
+    }
+
+    private static bool HasDisjointModuleNamespaces(Type[] declaredModules)
+    {
+        var namespaces = declaredModules
+            .Select(static m => m.Namespace)
+            .Where(static ns => !string.IsNullOrEmpty(ns))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (namespaces.Length <= 1) { return false; }
+        for (var i = 0; i < namespaces.Length; i++)
+        {
+            var a = namespaces[i]!;
+            for (var j = 0; j < namespaces.Length; j++)
+            {
+                if (i == j) { continue; }
+                var b = namespaces[j]!;
+                if (b.Length > a.Length && b[a.Length] == '.' && b.StartsWith(a, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static List<Type> OwningModules(Type type, Type[] declaredModules)
+    {
+        if (declaredModules.Length <= 1 || string.IsNullOrEmpty(type.Namespace)) { return []; }
+        var ns = type.Namespace;
+        var bestLength = -1;
+        var best = new List<Type>();
+        foreach (var module in declaredModules)
+        {
+            var modNs = module.Namespace;
+            if (string.IsNullOrEmpty(modNs)) { continue; }
+            var matches = string.Equals(ns, modNs, StringComparison.Ordinal)
+                || (ns.Length > modNs.Length && ns[modNs.Length] == '.' && ns.StartsWith(modNs, StringComparison.Ordinal));
+            if (!matches) { continue; }
+            if (modNs.Length > bestLength)
+            {
+                bestLength = modNs.Length;
+                best.Clear();
+                best.Add(module);
+            }
+            else if (modNs.Length == bestLength)
+            {
+                best.Add(module);
+            }
+        }
+        return best;
     }
 
     /// <summary>

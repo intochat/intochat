@@ -11,7 +11,7 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 /// Unified application service for starting any IntoChat voice or video call:
 /// - When LiveKit is configured: ALL calls (1:1 audio, 1:1 video, peer, and group) use LiveKit PeerRoom
 ///   with the in-process pure-C# <see cref="IInoCallAgentHost"/>.
-/// - Offline / standalone fallback (when LiveKit is not configured): 1:1 audio calls with Ino fall back to
+/// - Offline / standalone fallback (when LiveKit is not configured): 1:1 audio calls with the assistant fall back to
 ///   <c>/ai/talk</c> WebSocket voice mode.
 /// </summary>
 internal sealed class StartCallHandler(

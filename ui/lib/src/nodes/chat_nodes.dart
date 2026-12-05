@@ -110,7 +110,9 @@ class _ChatThreadSurfaceState extends State<_ChatThreadSurface> {
     return ConversationView(
       dockedPrompt: dockedPrompt,
       huddleStrip: huddleStrip,
-      callApi: ctx.enabled && client != null ? CallApi.fromUiClient(client) : null,
+      callApi: ctx.enabled && client != null
+          ? CallApi.fromUiClient(client)
+          : null,
       stagePane: stage?.pane,
       stageTitle: stage?.title,
       stageAgentHandle: stage?.agentHandle,

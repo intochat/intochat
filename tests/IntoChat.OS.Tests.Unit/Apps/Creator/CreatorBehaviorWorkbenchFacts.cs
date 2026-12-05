@@ -36,7 +36,7 @@ public sealed class CreatorBehaviorWorkbenchFacts
             o.Services = provider;
         })
         .RegisterCatalog()
-        .Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
+        .Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly, [typeof(IntoChat.OS.Modules.UI.UiModule)]);
     }
 
     private static async Task DispatchAsync<TSignal>(InstalledApp<CreatorApp> creator, TSignal signal) where TSignal : Signal

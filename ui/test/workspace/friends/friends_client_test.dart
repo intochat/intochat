@@ -8,7 +8,8 @@ void main() {
   group('BrainFriendsClient', () {
     test('routes all 10 RPCs to friends / friends and parses C# Web camelCase payloads', () async {
       final calls = <(String, String, String, List<Object?>)>[];
-      final signalController = StreamController<Map<String, dynamic>>.broadcast();
+      final signalController =
+          StreamController<Map<String, dynamic>>.broadcast();
       addTearDown(signalController.close);
 
       final watched = <(String, String, String)>[];
@@ -189,21 +190,18 @@ void main() {
       expect(events.single['subjectId'], 'req-in-1');
 
       // Verify all 10 calls targeted contract 'friends' and key 'friends'
-      expect(
-        calls.map((c) => c.$3).toList(),
-        [
-          'GetDirectory',
-          'MintShortCode',
-          'Revoke',
-          'Redeem',
-          'LookupHandle',
-          'SendFriendRequest',
-          'AcceptFriendRequest',
-          'DeclineFriendRequest',
-          'CancelFriendRequest',
-          'Unfriend',
-        ],
-      );
+      expect(calls.map((c) => c.$3).toList(), [
+        'GetDirectory',
+        'MintShortCode',
+        'Revoke',
+        'Redeem',
+        'LookupHandle',
+        'SendFriendRequest',
+        'AcceptFriendRequest',
+        'DeclineFriendRequest',
+        'CancelFriendRequest',
+        'Unfriend',
+      ]);
       for (final call in calls) {
         expect(call.$1, 'friends');
         expect(call.$2, 'friends');
@@ -221,17 +219,15 @@ void main() {
       expect(bare.expiresAt, fallback);
       expect(bare.isShortCode, isTrue);
 
-      final wrapped = ActiveFriendCodeDto.fromRaw(
-        {'value': 'W8N2-X5R9-T4V6'},
-        fallbackExpiresAt: fallback,
-      );
+      final wrapped = ActiveFriendCodeDto.fromRaw({
+        'value': 'W8N2-X5R9-T4V6',
+      }, fallbackExpiresAt: fallback);
       expect(wrapped.code, 'W8N2-X5R9-T4V6');
       expect(wrapped.expiresAt, fallback);
 
-      final nestedValueObject = ActiveFriendCodeDto.fromRaw(
-        {'value': {'value': 'P2Q3-R4S5-T6U7'}},
-        fallbackExpiresAt: fallback,
-      );
+      final nestedValueObject = ActiveFriendCodeDto.fromRaw({
+        'value': {'value': 'P2Q3-R4S5-T6U7'},
+      }, fallbackExpiresAt: fallback);
       expect(nestedValueObject.code, 'P2Q3-R4S5-T6U7');
       expect(nestedValueObject.expiresAt, fallback);
 
@@ -245,66 +241,69 @@ void main() {
       expect(obj.isShortCode, isFalse);
     });
 
-    test('parses PascalCase JSON and nested value wrappers defensively', () async {
-      final session = BrainSessionController(
-        brainId: 'brain-pascal',
-        callNeuron: (contract, key, method, args) async {
-          return {
-            'Value': {
-              'OwnHandle': 'nina',
-              'OwnDisplayName': 'Nina Patel',
-              'Friends': [
-                {
-                  'Account': {'Value': 'acct-omar'},
-                  'Handle': 'omar',
-                  'DisplayName': 'Omar Aziz',
-                  'Brain': {'Value': 'brain-omar'},
-                  'DirectThreadId': 'dm-nina-omar',
-                  'HasPublicKeys': true,
-                  'Online': false,
-                },
-              ],
-              'IncomingRequests': [
-                {
-                  'RequestId': 'req-p1',
-                  'FromAccount': {'Value': 'acct-zoe'},
-                  'FromBrain': {'Value': 'brain-zoe'},
-                  'FromHandle': 'zoe',
-                  'FromName': 'Zoe',
-                  'ToAccount': {'Value': 'acct-nina'},
-                  'ToBrain': {'Value': 'brain-pascal'},
-                  'ToHandle': 'nina',
-                  'Status': 'Pending',
-                },
-              ],
-              'OutgoingRequests': const [],
-              'ActiveCodes': [
-                {
-                  'Code': {'Value': 'P2Q3-R4S5'},
-                  'ExpiresAtUtc': '2026-12-06T00:00:00Z',
-                  'IsShortCode': true,
-                },
-              ],
-            },
-          };
-        },
-      );
-      addTearDown(session.dispose);
+    test(
+      'parses PascalCase JSON and nested value wrappers defensively',
+      () async {
+        final session = BrainSessionController(
+          brainId: 'brain-pascal',
+          callNeuron: (contract, key, method, args) async {
+            return {
+              'Value': {
+                'OwnHandle': 'nina',
+                'OwnDisplayName': 'Nina Patel',
+                'Friends': [
+                  {
+                    'Account': {'Value': 'acct-omar'},
+                    'Handle': 'omar',
+                    'DisplayName': 'Omar Aziz',
+                    'Brain': {'Value': 'brain-omar'},
+                    'DirectThreadId': 'dm-nina-omar',
+                    'HasPublicKeys': true,
+                    'Online': false,
+                  },
+                ],
+                'IncomingRequests': [
+                  {
+                    'RequestId': 'req-p1',
+                    'FromAccount': {'Value': 'acct-zoe'},
+                    'FromBrain': {'Value': 'brain-zoe'},
+                    'FromHandle': 'zoe',
+                    'FromName': 'Zoe',
+                    'ToAccount': {'Value': 'acct-nina'},
+                    'ToBrain': {'Value': 'brain-pascal'},
+                    'ToHandle': 'nina',
+                    'Status': 'Pending',
+                  },
+                ],
+                'OutgoingRequests': const [],
+                'ActiveCodes': [
+                  {
+                    'Code': {'Value': 'P2Q3-R4S5'},
+                    'ExpiresAtUtc': '2026-12-06T00:00:00Z',
+                    'IsShortCode': true,
+                  },
+                ],
+              },
+            };
+          },
+        );
+        addTearDown(session.dispose);
 
-      final client = BrainFriendsClient(session: session);
-      final dir = await client.getDirectory();
+        final client = BrainFriendsClient(session: session);
+        final dir = await client.getDirectory();
 
-      expect(dir.ownHandle, 'nina');
-      expect(dir.ownDisplayName, 'Nina Patel');
-      expect(dir.friends.single.account, 'acct-omar');
-      expect(dir.friends.single.displayName, 'Omar Aziz');
-      expect(dir.friends.single.brainId, 'brain-omar');
-      expect(dir.friends.single.directThreadId, 'dm-nina-omar');
-      expect(dir.friends.single.hasPublicKeys, isTrue);
-      expect(dir.pendingIncoming.single.requestId, 'req-p1');
-      expect(dir.activeCodes.single.code, 'P2Q3-R4S5');
-      expect(dir.activeCodes.single.expiresAt, isNotNull);
-      expect(dir.activeCodes.single.isShortCode, isTrue);
-    });
+        expect(dir.ownHandle, 'nina');
+        expect(dir.ownDisplayName, 'Nina Patel');
+        expect(dir.friends.single.account, 'acct-omar');
+        expect(dir.friends.single.displayName, 'Omar Aziz');
+        expect(dir.friends.single.brainId, 'brain-omar');
+        expect(dir.friends.single.directThreadId, 'dm-nina-omar');
+        expect(dir.friends.single.hasPublicKeys, isTrue);
+        expect(dir.pendingIncoming.single.requestId, 'req-p1');
+        expect(dir.activeCodes.single.code, 'P2Q3-R4S5');
+        expect(dir.activeCodes.single.expiresAt, isNotNull);
+        expect(dir.activeCodes.single.isShortCode, isTrue);
+      },
+    );
   });
 }

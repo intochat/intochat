@@ -115,8 +115,8 @@ final class CallApi {
     http.Client? client,
     Map<String, String>? headers,
     this._uiClient,
-  })  : _client = client ?? http.Client(),
-        _headers = headers ?? const {};
+  }) : _client = client ?? http.Client(),
+       _headers = headers ?? const {};
 
   /// Preferred constructor: reuses [IntoChatOSUiClient]'s authenticated `_request` pipeline.
   factory CallApi.fromUiClient(IntoChatOSUiClient uiClient) =>
@@ -243,7 +243,9 @@ final class CallApi {
       return CallInviteTicket.fromJson(json);
     }
 
-    final uri = baseUri.resolve('/ai/calls/${Uri.encodeComponent(roomId)}/invite');
+    final uri = baseUri.resolve(
+      '/ai/calls/${Uri.encodeComponent(roomId)}/invite',
+    );
     final resp = await _client.post(
       uri,
       headers: {'Content-Type': 'application/json', ..._headers},

@@ -175,7 +175,10 @@ class FilesWorkspaceController extends ChangeNotifier {
               ...g.items,
           ]
         : sortedItems;
-    return [for (final item in all) if (_selectedIds.contains(item.id)) item];
+    return [
+      for (final item in all)
+        if (_selectedIds.contains(item.id)) item,
+    ];
   }
 
   FileItemDto? get primarySelectedItem {
@@ -365,7 +368,8 @@ class FilesWorkspaceController extends ChangeNotifier {
 
   // ── Sidebar Folder Tree ────────────────────────────────────────────────────
 
-  String treeKey(String connection, String folderId) => '$connection::$folderId';
+  String treeKey(String connection, String folderId) =>
+      '$connection::$folderId';
 
   Future<void> toggleTreeFolder(String connection, String folderId) async {
     final key = treeKey(connection, folderId);
@@ -708,7 +712,11 @@ class FilesWorkspaceController extends ChangeNotifier {
     await refresh();
   }
 
-  Future<void> uploadFile(String name, Uint8List bytes, {String? mimeType}) async {
+  Future<void> uploadFile(
+    String name,
+    Uint8List bytes, {
+    String? mimeType,
+  }) async {
     if (!canCreateInCurrentFolder) {
       _statusMessage = 'Open a folder first to upload files.';
       _notify();

@@ -3,7 +3,7 @@ namespace IntoChat.OS.Modules.UI.Legacy;
 // The state the old ui.chat neuron stored, unchanged so a stored thread still loads.
 
 [GenerateSerializer, Alias("ui.chat.tool-call")]
-public sealed record ChatToolCall(
+internal sealed record ChatToolCall(
     [property: Id(0)] string CallId,
     [property: Id(1)] string Name,
     [property: Id(2)] string ArgumentsJson,
@@ -15,7 +15,7 @@ public sealed record ChatToolCall(
 }
 
 [GenerateSerializer, Alias("ui.chat.attachment")]
-public sealed record ChatAttachment(
+internal sealed record ChatAttachment(
     [property: Id(0)] string Name,
     [property: Id(1)] string ContentType,
     [property: Id(2)] string? NeuronUri = null)
@@ -24,7 +24,7 @@ public sealed record ChatAttachment(
 }
 
 [GenerateSerializer, Alias("ui.chat.slot")]
-public sealed record ChatInlineSlot(
+internal sealed record ChatInlineSlot(
     [property: Id(0)] string Kind,
     [property: Id(1)] string NeuronKey)
 {
@@ -32,7 +32,7 @@ public sealed record ChatInlineSlot(
 }
 
 [GenerateSerializer, Alias("ui.chat.message")]
-public sealed record ChatMessage(
+internal sealed record ChatMessage(
     [property: Id(0)] string Id,
     [property: Id(1)] string Role,
     [property: Id(2)] string Text,
@@ -49,7 +49,7 @@ public sealed record ChatMessage(
 }
 
 [GenerateSerializer, Alias("ui.chat.context-item")]
-public sealed record ChatContextItem(
+internal sealed record ChatContextItem(
     [property: Id(0)] string Name,
     [property: Id(1)] string Summary,
     [property: Id(2)] string Trust = "platform",
@@ -59,7 +59,7 @@ public sealed record ChatContextItem(
 }
 
 [GenerateSerializer, Alias("ui.chat.model-option")]
-public sealed record ChatModelOption(
+internal sealed record ChatModelOption(
     [property: Id(0)] string Id,
     [property: Id(1)] string Label,
     [property: Id(2)] string Provider = "")
@@ -68,7 +68,7 @@ public sealed record ChatModelOption(
 }
 
 [GenerateSerializer, Alias("ui.chat.state")]
-public sealed record UiChatThreadState(
+internal sealed record UiChatThreadState(
     [property: Id(0)] int Version,
     [property: Id(1)] string ConversationId,
     [property: Id(2)] string Title,

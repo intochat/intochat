@@ -95,6 +95,8 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         // The System One endpoint is the person's integration setting: guarded like every other provider endpoint.
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(HttpSystemOne.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.AddEgressClient(OpenAiRealtimeWebRtcAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();

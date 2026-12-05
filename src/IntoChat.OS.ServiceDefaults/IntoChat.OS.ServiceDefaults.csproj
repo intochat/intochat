@@ -18,9 +18,6 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="IntoChat.OS.Host" />
-    <InternalsVisibleTo Include="IntoChat.OS.Kernel" />
-    <InternalsVisibleTo Include="IntoChat.OS.AppHost" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Integration" />
     <InternalsVisibleTo Include="IntoChat.OS.Tests.E2E" />

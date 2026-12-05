@@ -63,15 +63,20 @@ public sealed class ShellAppsScreenBaselineFacts
     public void All29ShellApps_DiscoveredAndMatchExpectedInventory()
     {
         // The shell apps assembly plus the components whose Screens left it (Aspire, Markdraw, CreativeStudio).
-        var concreteScreens = typeof(SettingsApp).Assembly.GetTypes()
-            .Concat(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.GetTypes())
-            .Concat(typeof(MarkdrawApp).Assembly.GetTypes())
-            .Concat(typeof(CreativeStudioApp).Assembly.GetTypes())
+        var concreteScreens = new[]
+            {
+                typeof(SettingsApp).Assembly,
+                typeof(IntoChat.Aspire.Screens.AspireApp).Assembly,
+                typeof(MarkdrawApp).Assembly,
+                typeof(CreativeStudioApp).Assembly,
+            }
+            .Distinct()
+            .SelectMany(a => a.GetTypes())
             .Where(t => t is { IsClass: true, IsAbstract: false } && IsScreenType(t))
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(19, concreteScreens.Count);
+        Assert.Equal(23, concreteScreens.Count);
         foreach (var expected in AllShellApps)
         {
             Assert.Contains(expected, concreteScreens);
@@ -137,10 +142,8 @@ public sealed class ShellAppsScreenBaselineFacts
             os.RegisterCatalog();
             os.Register(typeof(SettingsApp).Assembly);
             // The shell apps mount the control neurons of the UI module.
-            os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
+            os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly, [typeof(IntoChat.OS.Modules.UI.UiModule)]);
             os.Register(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly);
-            os.Register(typeof(MarkdrawApp).Assembly);
-            os.Register(typeof(CreativeStudioApp).Assembly);
 
             var neuronType = appType.GetCustomAttribute<NeuronAttribute>()?.Type ?? appType.Name;
             var screenId = new NeuronId(new BrainId("local"), neuronType, "default");

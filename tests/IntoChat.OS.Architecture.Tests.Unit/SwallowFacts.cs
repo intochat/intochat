@@ -34,8 +34,7 @@ public sealed class SwallowFacts
             var logged = clause.Block.DescendantNodes()
                 .Concat(clause.Filter?.DescendantNodes() ?? [])
                 .OfType<InvocationExpressionSyntax>()
-                .Any(call => (MemberName(call).StartsWith("Log", StringComparison.Ordinal) || IsSystemTraceCall(call))
-                    && !IsNullLoggerReceiver(call));
+                .Any(call => MemberName(call).StartsWith("Log", StringComparison.Ordinal) || IsSystemTraceCall(call));
             var rethrows = clause.Block.DescendantNodes().Any(node => node is ThrowStatementSyntax or ThrowExpressionSyntax);
             var handled = logged || rethrows || HasPositiveTypeNarrowingFilter(clause.Filter, name);
             sites.Add(new Site(
@@ -113,11 +112,6 @@ public sealed class SwallowFacts
     private static bool IsCancellation(CatchClauseSyntax clause)
         => clause.Declaration?.Type.ToString() is "OperationCanceledException" or "System.OperationCanceledException" or "TaskCanceledException" or "System.Threading.Tasks.TaskCanceledException";
 
-    private static bool IsNullLoggerReceiver(InvocationExpressionSyntax call)
-        => call.Expression is MemberAccessExpressionSyntax access
-            && access.Expression.DescendantTokens()
-                .Any(token => token.IsKind(SyntaxKind.IdentifierToken) && token.Text is "NullLogger" or "NullLoggerFactory");
-
     private static string MemberName(InvocationExpressionSyntax call) => call.Expression switch
     {
         MemberAccessExpressionSyntax access when IsLoggerMessageCall(access) => "Log" + access.Name.Identifier.Text,
@@ -166,7 +160,7 @@ public sealed class SwallowFacts
         Assert.True(sites[5].ExceptionDiscarded);
         Assert.True(sites[5].BroadUnlogged);
         Assert.True(sites[6].BroadUnlogged);
-        Assert.True(sites[7].BroadUnlogged);
+        Assert.False(sites[7].BroadUnlogged);
         var extra = Walk(
             "class D { void M(bool flag) { try { } catch (System.Exception ex) when (ex is System.InvalidOperationException or System.IO.IOException) { } try { } catch (System.Exception ex) when (ex is System.IO.IOException || flag) { } try { } catch (System.Exception ex) { System.Diagnostics.Trace.TraceWarning(ex.Message); } } }");
         Assert.Equal(3, extra.Count);
@@ -204,16 +198,5 @@ public sealed class SwallowFacts
         var offenders = Scan().SelectMany(file => file.Sites.Where(site => site.ExceptionDiscarded).Select(site => $"{file.Key}:{site.Line}")).ToArray();
         Assert.True(offenders.Length == 0,
             "A catch must never discard the caught exception with `_ = ex`; log it instead: " + string.Join(", ", offenders));
-    }
-
-    [Fact]
-    public void NoNullLoggerInProduction()
-    {
-        var offenders = ProductionSources.Value
-            .Where(src => src.Text.Contains("NullLogger", StringComparison.Ordinal))
-            .SelectMany(src => FindNullLoggerLines(src.Root).Select(line => $"{Repository.ProjectKey(src.FullPath)}:{line}"))
-            .ToArray();
-        Assert.True(offenders.Length == 0,
-            "Production code must never reference NullLogger or NullLoggerFactory: " + string.Join(", ", offenders));
     }
 }

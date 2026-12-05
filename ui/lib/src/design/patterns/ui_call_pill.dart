@@ -87,21 +87,13 @@ class UiCallPill extends StatelessWidget {
                 ),
                 IconButton(
                   tooltip: 'Expand call',
-                  icon: Icon(
-                    LucideIcons.maximize2,
-                    color: c.onInk,
-                    size: 16,
-                  ),
+                  icon: Icon(LucideIcons.maximize2, color: c.onInk, size: 16),
                   onPressed: onExpand,
                   visualDensity: VisualDensity.compact,
                 ),
                 IconButton(
                   tooltip: 'End call',
-                  icon: Icon(
-                    LucideIcons.phoneOff,
-                    color: c.error,
-                    size: 16,
-                  ),
+                  icon: Icon(LucideIcons.phoneOff, color: c.error, size: 16),
                   onPressed: onHangUp,
                   visualDensity: VisualDensity.compact,
                 ),

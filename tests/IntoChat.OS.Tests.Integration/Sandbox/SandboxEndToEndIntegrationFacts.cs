@@ -49,14 +49,14 @@ public sealed class SandboxEndToEndIntegrationFacts
         const string behaviorCode = """
             using IntoChat.OS.Modules.AI.Memory;
 
-            [Signal("memory.capture.requested")]
-            public sealed record MemoryCaptureRequested(string Agent, string Summary) : Signal;
-
             var memory = Brain.Get<IMemory>();
             await foreach (var ev in Brain.On<MemoryCaptureRequested>(ct: ct))
             {
                 await memory.CaptureEpisode(ev.Signal.Agent, ev.Signal.Summary, importance: 8);
             }
+
+            [Signal("memory.capture.requested")]
+            public sealed record MemoryCaptureRequested(string Agent, string Summary) : Signal;
             """;
 
         var compiled = AppPackageCompiler.Shared.CompileBehaviorScript("memory-capture", behaviorCode);
@@ -206,9 +206,6 @@ public sealed class SandboxEndToEndIntegrationFacts
         const string behaviorCode = """
             using IntoChat.OS.Modules.AI.Memory;
 
-            [Signal("memory.guard.check")]
-            public sealed record MemoryGuardCheck(string Tag) : Signal;
-
             var memory = Brain.Get<IMemory>();
             await foreach (var ev in Brain.On<MemoryGuardCheck>(ct: ct))
             {
@@ -216,6 +213,9 @@ public sealed class SandboxEndToEndIntegrationFacts
                 var snapshot = await memory.Read();
                 await memory.RememberFact($"count-{ev.Signal.Tag}", $"episodes={snapshot.Episodes.Length}");
             }
+
+            [Signal("memory.guard.check")]
+            public sealed record MemoryGuardCheck(string Tag) : Signal;
             """;
 
         var compiled = AppPackageCompiler.Shared.CompileBehaviorScript("memory.guard", behaviorCode);

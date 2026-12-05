@@ -360,8 +360,7 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
         key: const ValueKey('friends-empty-connected'),
         icon: LucideIcons.users,
         title: 'No connected friends yet',
-        body:
-            'Add a friend by their @handle or share a 15-minute Friend Code to start an encrypted conversation.',
+        body: 'Add a friend by their @handle or share a 15-minute Friend Code to start an encrypted conversation.',
         actions: [
           UiMixButton.preset(
             label: 'Generate 15-min code',
@@ -377,9 +376,8 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
             iconData: LucideIcons.userPlus,
             style: UiMixButtonStyle.primary,
             compact: true,
-            onPressed: () => unawaited(
-              showAddFriendSheet(context, controller: _controller),
-            ),
+            onPressed: () =>
+                unawaited(showAddFriendSheet(context, controller: _controller)),
           ),
         ],
       );
@@ -425,17 +423,15 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
         key: const ValueKey('friends-empty-requests'),
         icon: LucideIcons.mail,
         title: 'No pending requests',
-        body:
-            'Incoming and outgoing @handle friend requests appear here until accepted or declined.',
+        body: 'Incoming and outgoing @handle friend requests appear here until accepted or declined.',
         actions: [
           UiMixButton.preset(
             label: 'Add friend',
             iconData: LucideIcons.userPlus,
             style: UiMixButtonStyle.primary,
             compact: true,
-            onPressed: () => unawaited(
-              showAddFriendSheet(context, controller: _controller),
-            ),
+            onPressed: () =>
+                unawaited(showAddFriendSheet(context, controller: _controller)),
           ),
         ],
       );

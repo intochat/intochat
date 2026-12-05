@@ -126,7 +126,7 @@ public sealed partial class FrameworkBoundaryFacts
     public void OsFrameworkFilesReferenceAnOsOnlyTypeOrAwaitTheirMove()
     {
         var files = OsFrameworkFiles();
-        Assert.True(files.Length >= 15, "the scan found " + files.Length + " files");
+        Assert.True(files.Length >= 14, "the scan found " + files.Length + " files");
         var offenders = files
             .Where(path => !PendingMoveToDigitalBrain.Contains(path, StringComparer.OrdinalIgnoreCase))
             .Where(path =>

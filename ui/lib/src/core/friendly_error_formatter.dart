@@ -57,7 +57,9 @@ abstract final class FriendlyErrorFormatter {
   }) {
     if (error is FriendlyError) return error;
 
-    final cleanAction = action.trim().isEmpty ? 'complete that request' : action.trim();
+    final cleanAction = action.trim().isEmpty
+        ? 'complete that request'
+        : action.trim();
 
     if (error is TimeoutException) {
       return FriendlyError(
@@ -125,7 +127,9 @@ abstract final class FriendlyErrorFormatter {
     // Never expose raw stack traces, headers, or huge multi-line dumps inline.
     if (_looksLikeTechnicalDump(unwrapped)) {
       return FriendlyError(
-        summary: fallbackSummary ?? "Couldn't $cleanAction. Something went wrong on the server.",
+        summary:
+            fallbackSummary ??
+            "Couldn't $cleanAction. Something went wrong on the server.",
         technicalDetails: _capDiagnostics(raw),
         retryable: true,
       );
@@ -166,13 +170,15 @@ abstract final class FriendlyErrorFormatter {
         problem?.detail,
         problem?.title,
       ]);
-      if (safeStructuredDetail != null && !_isGenericHttpTitle(safeStructuredDetail)) {
+      if (safeStructuredDetail != null &&
+          !_isGenericHttpTitle(safeStructuredDetail)) {
         summary = "Couldn't $action. $safeStructuredDetail";
       } else {
         summary = fallbackSummary ?? _statusSummary(action, effectiveStatus);
       }
     } else if (candidate != null && !_isGenericHttpTitle(candidate)) {
-      summary = candidate.toLowerCase().startsWith("couldn't") ||
+      summary =
+          candidate.toLowerCase().startsWith("couldn't") ||
               candidate.toLowerCase().startsWith('unable to')
           ? candidate
           : "Couldn't $action. $candidate";
@@ -180,7 +186,8 @@ abstract final class FriendlyErrorFormatter {
       summary = fallbackSummary ?? _statusSummary(action, effectiveStatus);
     }
 
-    final retryable = effectiveStatus == null ||
+    final retryable =
+        effectiveStatus == null ||
         effectiveStatus == 408 ||
         effectiveStatus == 429 ||
         effectiveStatus >= 500;
@@ -193,17 +200,20 @@ abstract final class FriendlyErrorFormatter {
     );
   }
 
-  static String _statusSummary(String action, int? statusCode) =>
-      switch (statusCode) {
-        401 => "Couldn't $action. Sign in again and try once more.",
-        403 => "Couldn't $action. You don't have permission for this right now.",
-        404 => "Couldn't $action. This service isn't available right now.",
-        408 => "Couldn't $action. The request timed out. Try again.",
-        429 => "Couldn't $action. Too many requests — wait a moment and try again.",
-        503 => "Couldn't $action. The service is temporarily unavailable.",
-        final code? when code >= 500 => "Couldn't $action. The server ran into an error.",
-        _ => "Couldn't $action. Try again.",
-      };
+  static String _statusSummary(
+    String action,
+    int? statusCode,
+  ) => switch (statusCode) {
+    401 => "Couldn't $action. Sign in again and try once more.",
+    403 => "Couldn't $action. You don't have permission for this right now.",
+    404 => "Couldn't $action. This service isn't available right now.",
+    408 => "Couldn't $action. The request timed out. Try again.",
+    429 => "Couldn't $action. Too many requests — wait a moment and try again.",
+    503 => "Couldn't $action. The service is temporarily unavailable.",
+    final code? when code >= 500 =>
+      "Couldn't $action. The server ran into an error.",
+    _ => "Couldn't $action. Try again.",
+  };
 
   static String _stripDartErrorPrefixes(String raw) {
     var current = raw.trim();
@@ -227,16 +237,16 @@ abstract final class FriendlyErrorFormatter {
     return current;
   }
 
-  static ({String? title, String? detail, int? status})? _tryParseProblemDetails(
-    String raw,
-  ) {
+  static ({String? title, String? detail, int? status})?
+  _tryParseProblemDetails(String raw) {
     final trimmed = raw.trim();
     if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
     try {
       final decoded = jsonDecode(trimmed);
       if (decoded is! Map) return null;
       final title = _nonEmptyString(decoded['title']);
-      final detail = _nonEmptyString(decoded['detail']) ??
+      final detail =
+          _nonEmptyString(decoded['detail']) ??
           _nonEmptyString(decoded['error']) ??
           _nonEmptyString(decoded['message']);
       final rawStatus = decoded['status'];

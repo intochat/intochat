@@ -577,20 +577,21 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
         await SendEventAsync(ws, new TalkEnd(), Ct);
         await ReadUntilClosedAsync(ws, Ct);
 
-        // The call's summary lands in the Ino thread with its transcript.
+        // The call's summary lands in the Ino thread with its structured transcript.
         Assert.NotNull(brain);
         ConversationView view = null!;
         for (var attempt = 0; attempt < 50; attempt++)
         {
             view = await ReadOwnerConversationAsync(host, brain!, conversation);
-            if (view.Entries.OfType<Said>().Any(static s => s.Text.StartsWith("📞 Voice call", StringComparison.Ordinal))) { break; }
+            if (view.Entries.OfType<Said>().Any(static s => s.CallSummary is not null)) { break; }
             await Task.Delay(100, Ct);
         }
 
-        var summary = Assert.Single(view.Entries.OfType<Said>(), static s => s.Text.StartsWith("📞 Voice call", StringComparison.Ordinal));
+        var summary = Assert.Single(view.Entries.OfType<Said>(), static s => s.CallSummary is not null);
         Assert.IsType<Participant.Assistant>(summary.By);
-        Assert.Contains("- **You**: Which of my leads are still open?", summary.Text, StringComparison.Ordinal);
-        Assert.Contains("four open leads", summary.Text, StringComparison.Ordinal);
+        Assert.Equal("voice", summary.CallSummary!.Mode);
+        Assert.Contains(summary.CallSummary.Transcript, static line => line.Text.Contains("Which of my leads are still open?", StringComparison.Ordinal));
+        Assert.Contains(summary.CallSummary.Transcript, static line => line.Text.Contains("four open leads", StringComparison.Ordinal));
     }
 
     // Records the tool names a turn offers the model.

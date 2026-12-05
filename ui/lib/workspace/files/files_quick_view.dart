@@ -309,10 +309,7 @@ class _MetaRow extends StatelessWidget {
         children: [
           SizedBox(
             width: 56,
-            child: Text(
-              label,
-              style: UiType.textStyle(12, color: c.textMuted),
-            ),
+            child: Text(label, style: UiType.textStyle(12, color: c.textMuted)),
           ),
           Expanded(
             child: Text(

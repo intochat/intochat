@@ -2,10 +2,10 @@ using DigitalBrain;
 using DigitalBrain.Scripting;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
+using IntoChat.OS.Modules.Apps.Behaviors;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.Modules.Workspace.Behaviors;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 

@@ -494,7 +494,7 @@ public sealed class HouseRules22Facts
 
         foreach (var src in ProductionSources.Value)
         {
-            if (src.ProjectName == "IntoChat.OS.Host" && src.FileName == "AppRef.cs")
+            if (src.ProjectName is "IntoChat.OS" or "IntoChat.OS.Host" && src.FileName == "AppRef.cs")
             {
                 continue;
             }
@@ -510,7 +510,7 @@ public sealed class HouseRules22Facts
                     settingsOffenders.Add($"{DisplayPath(src)}:{line}");
                 }
             }
-            if (!(src.ProjectName == "IntoChat.OS.Host" && src.FileName == "UnitAlias.cs"))
+            if (!(src.ProjectName is "IntoChat.OS" or "IntoChat.OS.Host" && src.FileName == "UnitAlias.cs"))
             {
                 foreach (var line in FindUnitDefaultKeyInterpolations(src.Root))
                 {
@@ -715,6 +715,7 @@ public sealed class HouseRules22Facts
         // Closed set of non-OS-filesystem single-segment identifier/blob/unit-token guards:
         var nonRelativePathTokenGuards = new HashSet<(string Project, string File)>
         {
+            ("IntoChat.OS", "AppRef.cs"),
             ("IntoChat.OS.Host", "AppRef.cs"),
             ("IntoChat.OS.Modules.Roslyn", "CodeGraphService.cs"),
             ("IntoChat.OS.Modules.Workspace", "ViewportNeuron.cs"),
@@ -801,7 +802,7 @@ public sealed class HouseRules22Facts
     {
         var primitiveSources = new[]
         {
-            (Dir: Path.Combine(ProjectDirs.Value["IntoChat.OS.Host"], "Primitives"), typeof(AppRef).Assembly, Pattern: "*.cs"),
+            (Dir: Path.Combine(ProjectDirs.Value["IntoChat.OS"], "Primitives"), typeof(AppRef).Assembly, Pattern: "*.cs"),
             (Dir: ProjectDirs.Value["IntoChat.OS"], typeof(ConversationId).Assembly, Pattern: "ConversationId.cs"),
         };
         var discoveredTypes = new List<Type>();
@@ -1185,6 +1186,21 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Linear.Screens.LinearAppState",
             "IntoChat.Treg.SkillImport",
             "IntoChat.Treg.TregPreset",
+            // Script-callable SQLite importer helper (depends on Microsoft.Data.Sqlite, so it cannot live in Contracts).
+            "IntoChat.OS.Modules.AI.Memory.SqliteImportOrchestrator",
+            // Webhooks infrastructure folded from IntoChat.OS.Host into IntoChat.OS.Modules.Plugins.
+            "IntoChat.OS.Host.Webhooks.CloudflaredBinary",
+            "IntoChat.OS.Host.Webhooks.CloudflaredPidFile",
+            "IntoChat.OS.Host.Webhooks.CloudflaredTunnel",
+            "IntoChat.OS.Host.Webhooks.HooksListener",
+            "IntoChat.OS.Host.Webhooks.PublicIngress",
+            "IntoChat.OS.Host.Webhooks.TunnelSwitch",
+            "IntoChat.OS.Host.Webhooks.WebhookEndpoint",
+            "IntoChat.OS.Host.Webhooks.WebhookHosting",
+            "IntoChat.OS.Host.Webhooks.TunnelMode",
+            "IntoChat.OS.Host.Webhooks.WebhookDelivery",
+            "IntoChat.OS.Host.Webhooks.WebhookOutcome",
+            "IntoChat.OS.Host.Webhooks.IWebhookReceiver",
         };
 
         var compiledModulePublicTypes = ProductionArchitecture.Types
@@ -1235,7 +1251,8 @@ public sealed class HouseRules22Facts
             foreach (var t in asm.GetTypes())
             {
                 if (!t.IsPublic || t.Namespace is null
-                    || t.Namespace.StartsWith("OrleansCodeGen.", StringComparison.Ordinal))
+                    || t.Namespace.StartsWith("OrleansCodeGen.", StringComparison.Ordinal)
+                    || t.Namespace == "IntoChat.OS.Modules.UI.Controls")
                 {
                     continue;
                 }
@@ -1283,7 +1300,9 @@ public sealed class HouseRules22Facts
             foreach (var file in Repository.SourceFiles(dir, "*.cs"))
             {
                 var segments = Path.GetRelativePath(dir, Path.GetDirectoryName(file)!).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (projectName == "IntoChat.OS.Apps" && segments.Contains("Units", StringComparer.OrdinalIgnoreCase))
+                if (projectName == "IntoChat.OS.Apps"
+                    && (segments.Contains("Units", StringComparer.OrdinalIgnoreCase)
+                        || segments[0] is "CreativeStudio" or "Markdraw" or "SoftwareEngineering"))
                 {
                     continue;
                 }
@@ -1427,7 +1446,6 @@ public sealed class HouseRules22Facts
             "IKernel",
             "IHostedAppTypes",
             "IModuleTypeSource",
-            "ITopologyModule",
             "IRuntimeBuilder",
             "INeuronState",
             "INeuronStateStore",
@@ -1519,6 +1537,18 @@ public sealed class HouseRules22Facts
             "ILinearFormControl",
             "INavigatedTo",
             "INavigatedFrom",
+            // Module-internal host, call-pipeline, memory, and storage seams
+            "IAppModule",
+            "IOsModule",
+            "IInfraProvider",
+            "IVectorMemoryIndex",
+            "IInoCallAgentHost",
+            "ICallRoomRepository",
+            "ICallTransport",
+            "IMediaRoomPort",
+            "IVideoFrameEncoder",
+            "IRealtimeWebRtcTokenPort",
+            "ISqliteProvider",
         };
 
         var compiledInterfaces = ProductionArchitecture.Types

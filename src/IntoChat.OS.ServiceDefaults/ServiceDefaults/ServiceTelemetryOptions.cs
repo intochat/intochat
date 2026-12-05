@@ -10,7 +10,7 @@ public sealed class ServiceTelemetryOptions
 
 // Standard OpenTelemetry keys and the module-specific privacy override stay at this
 // composition boundary. The SDK still reads its own exporter configuration.
-internal sealed class TelemetryIntegrationOptions
+public sealed class TelemetryIntegrationOptions
 {
     [ConfigurationKeyName("OTEL_EXPORTER_OTLP_ENDPOINT")]
     public string? ExporterEndpoint { get; set; }

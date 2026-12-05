@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using IntoChat.OS.Contracts.Infra;
+using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Kernel.Infra;
@@ -131,33 +132,15 @@ public sealed class DockerInfraProvider : IInfraProvider
     {
         try
         {
-            using var process = new Process
-            {
-                StartInfo = new ProcessStartInfo("docker")
-                {
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                }
-            };
-            foreach (var arg in args)
-            {
-                process.StartInfo.ArgumentList.Add(arg);
-            }
-
-            if (!process.Start())
-            {
-                return (-1, "Unable to start docker process.");
-            }
-
-            var stdout = await process.StandardOutput.ReadToEndAsync(ct);
-            var stderr = await process.StandardError.ReadToEndAsync(ct);
-            await process.WaitForExitAsync(ct);
-            return (process.ExitCode, string.IsNullOrWhiteSpace(stderr) ? stdout : $"{stdout}\n{stderr}".Trim());
+            var result = await HostProcess.RunAsync(new HostProcessRequest("docker", args), ct).ConfigureAwait(false);
+            var combined = string.IsNullOrWhiteSpace(result.Error)
+                ? result.Output
+                : $"{result.Output}\n{result.Error}".Trim();
+            return (result.ExitCode, combined);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            Trace.TraceWarning($"Docker infrastructure probe failed: {ex.Message}");
             return (-1, ex.Message);
         }
     }

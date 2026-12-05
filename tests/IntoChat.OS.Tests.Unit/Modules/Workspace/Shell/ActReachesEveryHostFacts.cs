@@ -45,6 +45,7 @@ public sealed class ActReachesEveryHostFacts
                 "GET /brains/{brainId}/compute/recent",
                 "POST /brains/{brainId}/act",
                 "POST /brains/{brainId}/apps/connect",
+                "POST /brains/{brainId}/workspace/command",
             ],
             routes);
     }

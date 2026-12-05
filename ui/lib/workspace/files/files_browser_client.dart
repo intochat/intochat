@@ -9,7 +9,9 @@ import '../../src/composition/brain_session_controller.dart';
 /// Reads a field from a JSON map accepting either camelCase or PascalCase keys.
 Object? _pick(Map<String, dynamic> map, String camel, [String? pascal]) {
   if (map.containsKey(camel)) return map[camel];
-  final p = pascal ?? (camel.isEmpty ? camel : camel[0].toUpperCase() + camel.substring(1));
+  final p =
+      pascal ??
+      (camel.isEmpty ? camel : camel[0].toUpperCase() + camel.substring(1));
   if (map.containsKey(p)) return map[p];
   return null;
 }
@@ -78,8 +80,8 @@ String formatByteSize(int? bytes) {
   final formatted = value >= 100
       ? value.toStringAsFixed(0)
       : value >= 10
-          ? value.toStringAsFixed(1)
-          : value.toStringAsFixed(2);
+      ? value.toStringAsFixed(1)
+      : value.toStringAsFixed(2);
   return '$formatted ${units[unitIndex]}';
 }
 
@@ -180,7 +182,8 @@ final class FileItemDto {
     Map<String, dynamic> json, {
     String fallbackConnection = '',
   }) {
-    final rawMod = _strOrNull(json, 'modifiedAt') ?? _strOrNull(json, 'modified');
+    final rawMod =
+        _strOrNull(json, 'modifiedAt') ?? _strOrNull(json, 'modified');
     final rawFlags = _pick(json, 'flags');
     final flags = <String>[];
     if (rawFlags is List) {
@@ -255,7 +258,8 @@ final class DirectoryPageDto {
       connection: connection,
       folderId: _strOrNull(json, 'folderId'),
       breadcrumbs: [
-        for (final b in _mapList(json, 'breadcrumbs')) BreadcrumbDto.fromJson(b),
+        for (final b in _mapList(json, 'breadcrumbs'))
+          BreadcrumbDto.fromJson(b),
       ],
       items: [
         for (final item in _mapList(json, 'items'))
@@ -455,10 +459,7 @@ abstract interface class FilesBrowserClient {
     String conflict = 'fail',
   });
 
-  Future<void> trash({
-    required String connection,
-    required String itemId,
-  });
+  Future<void> trash({required String connection, required String itemId});
 
   Future<void> cancelOperation(String operationId);
 
@@ -476,10 +477,7 @@ abstract interface class FilesBrowserClient {
 
 /// Live [FilesBrowserClient] backed by [BrainSessionController].
 final class BrainFilesBrowserClient implements FilesBrowserClient {
-  BrainFilesBrowserClient({
-    required this.session,
-    this.httpClient,
-  });
+  BrainFilesBrowserClient({required this.session, this.httpClient});
 
   static const String neuronContract = 'files.browser';
   static const String neuronKey = 'default';
@@ -518,12 +516,12 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? cursor,
     int pageSize = 100,
   }) async {
-    final res = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'Browse',
-      [connection, folderId, cursor, pageSize],
-    );
+    final res = await session.callNeuron(neuronContract, neuronKey, 'Browse', [
+      connection,
+      folderId,
+      cursor,
+      pageSize,
+    ]);
     if (res == null) {
       return DirectoryPageDto(connection: connection, folderId: folderId);
     }
@@ -537,12 +535,12 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? withinFolderId,
     bool everywhere = false,
   }) async {
-    final res = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'Search',
-      [query, connection, withinFolderId, everywhere],
-    );
+    final res = await session.callNeuron(neuronContract, neuronKey, 'Search', [
+      query,
+      connection,
+      withinFolderId,
+      everywhere,
+    ]);
     if (res == null) return SearchResultsDto(query: query);
     return SearchResultsDto.fromJson(res);
   }
@@ -552,12 +550,10 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     required String connection,
     required String itemId,
   }) async {
-    final res = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'Preview',
-      [connection, itemId],
-    );
+    final res = await session.callNeuron(neuronContract, neuronKey, 'Preview', [
+      connection,
+      itemId,
+    ]);
     if (res == null) {
       return FilePreviewDto(
         connection: connection,
@@ -594,11 +590,12 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     return const [];
   }
 
-  static int _conflictPolicyCode(String conflict) => switch (conflict.toLowerCase()) {
-    'rename' => 1,
-    'overwrite' => 2,
-    _ => 0,
-  };
+  static int _conflictPolicyCode(String conflict) =>
+      switch (conflict.toLowerCase()) {
+        'rename' => 1,
+        'overwrite' => 2,
+        _ => 0,
+      };
 
   @override
   Future<void> createFolder({
@@ -715,8 +712,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     try {
       // Step 1: Request an authenticated upload ticket.
       final ticketResponse = await client.post(ticketUri);
-      if (ticketResponse.statusCode < 200 ||
-          ticketResponse.statusCode >= 300) {
+      if (ticketResponse.statusCode < 200 || ticketResponse.statusCode >= 300) {
         final detail = ticketResponse.body.trim();
         throw StateError(
           detail.isEmpty
@@ -733,7 +729,9 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
         throw StateError('Invalid upload ticket response: ${e.message}');
       }
       if (decoded is! Map) {
-        throw StateError('Invalid upload ticket response: expected JSON object.');
+        throw StateError(
+          'Invalid upload ticket response: expected JSON object.',
+        );
       }
       final ticketMap = Map<String, dynamic>.from(decoded);
       final rawUploadUrl = _strOrNull(ticketMap, 'url');
@@ -749,10 +747,9 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
       final putResponse = await client.put(
         uploadUri,
         headers: {
-          'content-type':
-              (mimeType != null && mimeType.isNotEmpty)
-                  ? mimeType
-                  : 'application/octet-stream',
+          'content-type': (mimeType != null && mimeType.isNotEmpty)
+              ? mimeType
+              : 'application/octet-stream',
         },
         body: bytes,
       );

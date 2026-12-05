@@ -83,6 +83,18 @@ public interface IConversation
         => throw new NotSupportedException();
 
     [Interleaves]
+    Task FailReply(string replyId, string error, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Interleaves]
+    Task RecordToolCall(string replyId, string callId, string toolName, string argumentsJson, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Interleaves]
+    Task RecordToolResult(string replyId, string callId, string toolName, string resultJson, bool ok, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Interleaves]
     Task<ConversationEntry> PostReply(
         string agentHandle,
         string text,

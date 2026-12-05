@@ -1,6 +1,6 @@
-// Backed by the shared intochat_design_ui design language (E:\intochat\design\packages\ui).
+// Aligned with the IntoChat Warm Ink & Paper design language (DESIGN.md).
 import 'package:flutter/widgets.dart';
-import 'package:intochat_design_ui/intochat_design_ui.dart' show LucideIcons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
 import '../../theme/ui_theme.dart';

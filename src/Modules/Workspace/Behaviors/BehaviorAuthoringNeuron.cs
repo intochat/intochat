@@ -6,7 +6,7 @@ using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Modules.Workspace.Behaviors;
+namespace IntoChat.OS.Modules.Apps.Behaviors;
 
 [GenerateSerializer, Alias("workspace.behavior-draft")]
 internal sealed record ProposedBehaviorDraft(
@@ -22,9 +22,9 @@ internal sealed record ProposedBehaviorDraft(
 
 [GenerateSerializer, Alias("workspace.behavior-authoring-state")]
 internal sealed record BehaviorAuthoringState(
-    [property: Id(0)] Dictionary<string, ProposedBehaviorDraft> PendingPlans)
+    [property: Id(0)] ProposedBehaviorDraft[] PendingPlans)
 {
-    public BehaviorAuthoringState() : this(new Dictionary<string, ProposedBehaviorDraft>(StringComparer.Ordinal)) { }
+    public BehaviorAuthoringState() : this([]) { }
 }
 
 /// <summary>
@@ -76,10 +76,10 @@ internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neur
             SubscribedSignals: [.. capabilities.SubscribedSignals],
             ScopedContracts: [.. capabilities.ScopedContracts]);
 
-        var nextPlans = new Dictionary<string, ProposedBehaviorDraft>(State.PendingPlans, StringComparer.Ordinal)
-        {
-            [planId] = draft,
-        };
+        var nextPlans = State.PendingPlans
+            .Where(p => !string.Equals(p.PlanId, planId, StringComparison.Ordinal))
+            .Append(draft)
+            .ToArray();
         await Store(State with { PendingPlans = nextPlans });
 
         if (!string.IsNullOrWhiteSpace(proposal.ConversationKey))
@@ -88,7 +88,7 @@ internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neur
             {
                 var convKey = proposal.ConversationKey.Contains('/', StringComparison.Ordinal)
                     ? proposal.ConversationKey.Trim()
-                    : $"{Id.Brain.Value}/{proposal.ConversationKey.Trim()}";
+                    : new NeuronId(Id.Brain, "conversation", proposal.ConversationKey.Trim()).FullKey();
                 await Brain.Get<IConversation>(convKey).PostReply(
                     "ino",
                     $"Proposed live behavior `{draft.ScriptId}` ({draft.Title}) — awaiting owner approval (`{planId}`).",
@@ -118,7 +118,9 @@ internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neur
             throw new UnauthorizedAccessException("Only the owner may approve and mount a proposed behavior script.");
         }
 
-        if (!State.PendingPlans.TryGetValue(planId.Trim(), out var draft))
+        var trimmedPlanId = planId.Trim();
+        var draft = State.PendingPlans.FirstOrDefault(p => string.Equals(p.PlanId, trimmedPlanId, StringComparison.Ordinal));
+        if (draft is null)
         {
             return false;
         }
@@ -133,8 +135,9 @@ internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neur
             return false;
         }
 
-        var nextPlans = new Dictionary<string, ProposedBehaviorDraft>(State.PendingPlans, StringComparer.Ordinal);
-        nextPlans.Remove(planId.Trim());
+        var nextPlans = State.PendingPlans
+            .Where(p => !string.Equals(p.PlanId, trimmedPlanId, StringComparison.Ordinal))
+            .ToArray();
         await Store(State with { PendingPlans = nextPlans });
         return true;
     }
@@ -168,7 +171,7 @@ internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neur
                 foreach (var c in entry.ScopedContracts) { requiredContracts.Add(c); }
                 foreach (var s in entry.SubscribedSignals) { subscribedSignals.Add(s); }
             }
-            else if (State.PendingPlans.Values.FirstOrDefault(p => string.Equals(p.ScriptId, scriptId, StringComparison.OrdinalIgnoreCase)) is { } draft)
+            else if (State.PendingPlans.FirstOrDefault(p => string.Equals(p.ScriptId, scriptId, StringComparison.OrdinalIgnoreCase)) is { } draft)
             {
                 matchedCount++;
                 hashInput.Append(draft.ScriptId).Append(':').Append(draft.Sha256).Append(';');
@@ -193,7 +196,7 @@ internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neur
             {
                 var convKey = request.ShareConversationKey.Contains('/', StringComparison.Ordinal)
                     ? request.ShareConversationKey.Trim()
-                    : $"{Id.Brain.Value}/{request.ShareConversationKey.Trim()}";
+                    : new NeuronId(Id.Brain, "conversation", request.ShareConversationKey.Trim()).FullKey();
                 var cardMarkdown = $"📦 **Shared Skill: {request.Title}** (`{experienceId}`)\n{request.Summary}\n- Audience: `{audience}`\n- SHA-256: `{sha256[..12]}…`\n- Install: `{shareUri}`";
                 await Brain.Get<IConversation>(convKey).PostReply("ino", cardMarkdown, cards: null, ct);
             }

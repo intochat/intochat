@@ -8,10 +8,8 @@ import 'package:intochat_os_flutter_shell/workspace/friends/friends_controller.d
 import 'package:intochat_os_flutter_shell/workspace/friends/friends_panel_view.dart';
 
 class _FakeFriendsClient implements FriendsClient {
-  _FakeFriendsClient({
-    FriendsDirectoryDto? initial,
-    this.throwOnDirectory,
-  }) : directory = initial ?? const FriendsDirectoryDto();
+  _FakeFriendsClient({FriendsDirectoryDto? initial, this.throwOnDirectory})
+    : directory = initial ?? const FriendsDirectoryDto();
 
   FriendsDirectoryDto directory;
   Object? throwOnDirectory;
@@ -274,11 +272,7 @@ Widget _wrapHarness({
     home: MediaQuery(
       data: MediaQueryData(size: size),
       child: Scaffold(
-        body: SizedBox(
-          width: size.width,
-          height: size.height,
-          child: child,
-        ),
+        body: SizedBox(width: size.width, height: size.height, child: child),
       ),
     ),
   );
@@ -327,89 +321,97 @@ void main() {
       );
     }
 
-    testWidgets('sanitizes 4 KB HTTP 500 stack trace into bounded UiErrorBanner with zero overflow', (tester) async {
-      tester.view.physicalSize = const Size(640, 420);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'sanitizes 4 KB HTTP 500 stack trace into bounded UiErrorBanner with zero overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(640, 420);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final hugeStack =
-          'POST /grpc/friends/GetDirectory failed: 500\n'
-          'System.InvalidOperationException: Brain store offline\n'
-          'HEADERS ====\nAuthorization: Bearer secret-token\n'
-          '${'   at IntoChat.Friends.FriendsNeuron.GetDirectory() in /src/Friends.cs:line 42\n' * 60}';
-      final fake = _FakeFriendsClient(
-        throwOnDirectory: StateError(hugeStack),
-      );
-      addTearDown(fake.dispose);
+        final hugeStack =
+            'POST /grpc/friends/GetDirectory failed: 500\n'
+            'System.InvalidOperationException: Brain store offline\n'
+            'HEADERS ====\nAuthorization: Bearer secret-token\n'
+            '${'   at IntoChat.Friends.FriendsNeuron.GetDirectory() in /src/Friends.cs:line 42\n' * 60}';
+        final fake = _FakeFriendsClient(
+          throwOnDirectory: StateError(hugeStack),
+        );
+        addTearDown(fake.dispose);
 
-      await tester.pumpWidget(
-        _wrapHarness(
-          brightness: Brightness.light,
-          size: const Size(640, 420),
-          child: FriendsPanelView(client: fake),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      expect(find.byType(FriendlyErrorBanner), findsOneWidget);
-      expect(find.textContaining('HEADERS ===='), findsNothing);
-      expect(find.textContaining('FriendsNeuron.GetDirectory'), findsNothing);
-      expect(find.text('Try again'), findsOneWidget);
-    });
-
-    testWidgets('connected actions: Message, Call, Video, and Remove friend confirm sheet', (tester) async {
-      tester.view.physicalSize = const Size(900, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-
-      final fake = _FakeFriendsClient(initial: _populatedDirectory());
-      addTearDown(fake.dispose);
-
-      FriendEntryDto? opened;
-      FriendEntryDto? audioCalled;
-      FriendEntryDto? videoCalled;
-
-      await tester.pumpWidget(
-        _wrapHarness(
-          brightness: Brightness.light,
-          child: FriendsPanelView(
-            client: fake,
-            onOpenThread: (f) => opened = f,
-            onStartAudioCall: (f) => audioCalled = f,
-            onStartVideoCall: (f) => videoCalled = f,
+        await tester.pumpWidget(
+          _wrapHarness(
+            brightness: Brightness.light,
+            size: const Size(640, 420),
+            child: FriendsPanelView(client: fake),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Message').first);
-      await tester.pump();
-      expect(opened?.handle, 'sam');
+        expect(tester.takeException(), isNull);
+        expect(find.byType(FriendlyErrorBanner), findsOneWidget);
+        expect(find.textContaining('HEADERS ===='), findsNothing);
+        expect(find.textContaining('FriendsNeuron.GetDirectory'), findsNothing);
+        expect(find.text('Try again'), findsOneWidget);
+      },
+    );
 
-      await tester.tap(find.byTooltip('Voice call Sam Rivera'));
-      await tester.pump();
-      expect(audioCalled?.handle, 'sam');
+    testWidgets(
+      'connected actions: Message, Call, Video, and Remove friend confirm sheet',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      await tester.tap(find.byTooltip('Video call Sam Rivera'));
-      await tester.pump();
-      expect(videoCalled?.handle, 'sam');
+        final fake = _FakeFriendsClient(initial: _populatedDirectory());
+        addTearDown(fake.dispose);
 
-      // Open overflow menu and confirm unfriend
-      await tester.tap(find.byTooltip('More actions').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Remove friend…'));
-      await tester.pumpAndSettle();
+        FriendEntryDto? opened;
+        FriendEntryDto? audioCalled;
+        FriendEntryDto? videoCalled;
 
-      expect(find.text('Remove Sam Rivera?'), findsOneWidget);
-      await tester.tap(find.text('Remove friend'));
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _wrapHarness(
+            brightness: Brightness.light,
+            child: FriendsPanelView(
+              client: fake,
+              onOpenThread: (f) => opened = f,
+              onStartAudioCall: (f) => audioCalled = f,
+              onStartVideoCall: (f) => videoCalled = f,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(fake.log, contains('Unfriend:acct-sam'));
-      expect(find.text('Sam Rivera'), findsNothing);
-    });
+        await tester.tap(find.text('Message').first);
+        await tester.pump();
+        expect(opened?.handle, 'sam');
 
-    testWidgets('Requests tab accepts incoming and cancels outgoing requests', (tester) async {
+        await tester.tap(find.byTooltip('Voice call Sam Rivera'));
+        await tester.pump();
+        expect(audioCalled?.handle, 'sam');
+
+        await tester.tap(find.byTooltip('Video call Sam Rivera'));
+        await tester.pump();
+        expect(videoCalled?.handle, 'sam');
+
+        // Open overflow menu and confirm unfriend
+        await tester.tap(find.byTooltip('More actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remove friend…'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Remove Sam Rivera?'), findsOneWidget);
+        await tester.tap(find.text('Remove friend'));
+        await tester.pumpAndSettle();
+
+        expect(fake.log, contains('Unfriend:acct-sam'));
+        expect(find.text('Sam Rivera'), findsNothing);
+      },
+    );
+
+    testWidgets('Requests tab accepts incoming and cancels outgoing requests', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(900, 640);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -438,40 +440,45 @@ void main() {
       expect(find.text('No pending requests'), findsOneWidget);
     });
 
-    testWidgets('AddFriendSheet looks up @handle, sends request, and switches to Redeem code', (tester) async {
-      tester.view.physicalSize = const Size(900, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'AddFriendSheet looks up @handle, sends request, and switches to Redeem code',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final fake = _FakeFriendsClient(initial: _populatedDirectory());
-      addTearDown(fake.dispose);
+        final fake = _FakeFriendsClient(initial: _populatedDirectory());
+        addTearDown(fake.dispose);
 
-      await tester.pumpWidget(
-        _wrapHarness(
-          brightness: Brightness.light,
-          child: FriendsPanelView(client: fake),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          _wrapHarness(
+            brightness: Brightness.light,
+            child: FriendsPanelView(client: fake),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Add friend'));
-      await tester.pumpAndSettle();
-      expect(find.text('Add a friend'), findsOneWidget);
+        await tester.tap(find.text('Add friend'));
+        await tester.pumpAndSettle();
+        expect(find.text('Add a friend'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField).first, '@maya');
-      await tester.tap(find.text('Look up'));
-      await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).first, '@maya');
+        await tester.tap(find.text('Look up'));
+        await tester.pumpAndSettle();
 
-      expect(fake.log, contains('LookupHandle:@maya'));
-      expect(find.text('Maya Chen'), findsOneWidget);
+        expect(fake.log, contains('LookupHandle:@maya'));
+        expect(find.text('Maya Chen'), findsOneWidget);
 
-      // Send friend request
-      await tester.tap(find.text('Send request').last);
-      await tester.pumpAndSettle();
-      expect(fake.log.any((e) => e.startsWith('SendFriendRequest:')), isTrue);
-    });
+        // Send friend request
+        await tester.tap(find.text('Send request').last);
+        await tester.pumpAndSettle();
+        expect(fake.log.any((e) => e.startsWith('SendFriendRequest:')), isTrue);
+      },
+    );
 
-    testWidgets('Friend codes tab mints, revokes, and redeems codes', (tester) async {
+    testWidgets('Friend codes tab mints, revokes, and redeems codes', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(900, 640);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -502,27 +509,30 @@ void main() {
       expect(fake.log, contains('Redeem:ZXCV-9876'));
     });
 
-    test('FriendsController live countdown timer ticks and cleans up on dispose', () {
-      final now = DateTime.utc(2026, 12, 5, 2, 0, 0);
-      final fake = _FakeFriendsClient(initial: _populatedDirectory());
-      final ctrl = FriendsController(client: fake, clock: () => now);
-      expect(
-        ctrl.formatRemaining(
-          ActiveFriendCodeDto(
-            code: 'TEST-1234',
-            expiresAt: now.add(const Duration(minutes: 14, seconds: 5)),
+    test(
+      'FriendsController live countdown timer ticks and cleans up on dispose',
+      () {
+        final now = DateTime.utc(2026, 12, 5, 2, 0, 0);
+        final fake = _FakeFriendsClient(initial: _populatedDirectory());
+        final ctrl = FriendsController(client: fake, clock: () => now);
+        expect(
+          ctrl.formatRemaining(
+            ActiveFriendCodeDto(
+              code: 'TEST-1234',
+              expiresAt: now.add(const Duration(minutes: 14, seconds: 5)),
+            ),
           ),
-        ),
-        '14:05',
-      );
-      expect(
-        ctrl.formatRemaining(
-          ActiveFriendCodeDto(code: 'OLD-0000', expiresAt: now),
-        ),
-        'Expired',
-      );
-      ctrl.dispose();
-      fake.dispose();
-    });
+          '14:05',
+        );
+        expect(
+          ctrl.formatRemaining(
+            ActiveFriendCodeDto(code: 'OLD-0000', expiresAt: now),
+          ),
+          'Expired',
+        );
+        ctrl.dispose();
+        fake.dispose();
+      },
+    );
   });
 }

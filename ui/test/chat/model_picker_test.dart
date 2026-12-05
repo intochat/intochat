@@ -189,7 +189,10 @@ void main() {
       );
       expect(find.text('Qwen 3.5 4B'), findsOneWidget);
       expect(find.byIcon(LucideIcons.ellipsis), findsNothing);
-      expect(find.byKey(const ValueKey('model-pill-warning-icon')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('model-pill-warning-icon')),
+        findsNothing,
+      );
     },
   );
 
@@ -202,7 +205,10 @@ void main() {
       activeModelLabel: 'Claude Opus 5',
     );
 
-    expect(find.byKey(const ValueKey('model-pill-warning-icon')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('model-pill-warning-icon')),
+      findsOneWidget,
+    );
     expect(find.text('Claude Opus 5'), findsOneWidget);
   });
 
@@ -261,24 +267,27 @@ void main() {
     expect(sent, isEmpty);
   });
 
-  testWidgets('choosing activates composer-model and updates the visible pill immediately', (tester) async {
-    final sent = await _openPicker(tester);
+  testWidgets(
+    'choosing activates composer-model and updates the visible pill immediately',
+    (tester) async {
+      final sent = await _openPicker(tester);
 
-    await tester.tap(find.byKey(const ValueKey('model-row:gpt-5.4')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('model-row:gpt-5.4')));
+      await tester.pumpAndSettle();
 
-    expect(sent, hasLength(1));
-    expect(sent.single['kind'], 'act');
-    expect(sent.single['signal'], 'control.selectModel');
-    expect(sent.single['value'], 'gpt-5.4');
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('thread-header-model-pill')),
-        matching: find.text('GPT-5.4'),
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(sent, hasLength(1));
+      expect(sent.single['kind'], 'act');
+      expect(sent.single['signal'], 'control.selectModel');
+      expect(sent.single['value'], 'gpt-5.4');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('thread-header-model-pill')),
+          matching: find.text('GPT-5.4'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('the pin activates composer-model-default', (tester) async {
     final sent = await _openPicker(tester);

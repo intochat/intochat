@@ -64,33 +64,42 @@ public sealed class SwallowFacts
     }
 
     [Fact]
-    public void LogSwallowed_forbids_null_logger_instance()
+    public void LogSwallowed_accepts_null_logger_instance_and_rejects_null()
     {
         var error = new InvalidOperationException("boom");
 
-        Assert.Throws<ArgumentException>(() => NullLogger.Instance.LogSwallowed(error, "cleanup failed"));
+        NullLogger.Instance.LogSwallowed(error, "cleanup failed");
+        Assert.Throws<ArgumentNullException>(() => ((ILogger)null!).LogSwallowed(error, "cleanup failed"));
     }
 
     [Fact]
-    public void LogSwallowed_forbids_generic_null_logger()
+    public void LogSwallowed_accepts_generic_null_logger()
     {
         var error = new InvalidOperationException("boom");
 
-        Assert.Throws<ArgumentException>(() => NullLogger<SwallowFacts>.Instance.LogSwallowed(error, "cleanup failed"));
+        NullLogger<SwallowFacts>.Instance.LogSwallowed(error, "cleanup failed");
     }
 
     [Fact]
-    public async Task TryAsync_forbids_null_logger_before_running_work()
+    public async Task TryAsync_accepts_null_logger_and_rejects_null_before_running_work()
     {
         var ran = false;
 
-        await Assert.ThrowsAsync<ArgumentException>(() => Swallow.TryAsync(() =>
+        await Assert.ThrowsAsync<ArgumentNullException>(() => Swallow.TryAsync(() =>
         {
             ran = true;
             return Task.CompletedTask;
-        }, NullLogger.Instance, "op"));
+        }, null!, "op"));
 
         Assert.False(ran);
+
+        await Swallow.TryAsync(() =>
+        {
+            ran = true;
+            return Task.CompletedTask;
+        }, NullLogger.Instance, "op");
+
+        Assert.True(ran);
     }
 
     [Fact]

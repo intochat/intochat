@@ -93,8 +93,9 @@ class LiveKitCallController extends ChangeNotifier
   @override
   DateTime? get connectedAt => _connectedAt;
   @override
-  Duration get elapsed =>
-      _connectedAt == null ? Duration.zero : DateTime.now().difference(_connectedAt!);
+  Duration get elapsed => _connectedAt == null
+      ? Duration.zero
+      : DateTime.now().difference(_connectedAt!);
   @override
   bool get isDisposed => _disposed;
   @override
@@ -193,10 +194,7 @@ class LiveKitCallController extends ChangeNotifier
   @override
   List<Participant> get allParticipants {
     final local = localParticipant;
-    return [
-      ?local,
-      ...remoteParticipants,
-    ];
+    return [?local, ...remoteParticipants];
   }
 
   @override
@@ -213,8 +211,9 @@ class LiveKitCallController extends ChangeNotifier
   }
 
   @override
-  CallSurfaceMode get preferredSurfaceMode =>
-      hasAnyActiveVideo ? CallSurfaceMode.videoStage : CallSurfaceMode.audioStage;
+  CallSurfaceMode get preferredSurfaceMode => hasAnyActiveVideo
+      ? CallSurfaceMode.videoStage
+      : CallSurfaceMode.audioStage;
 
   void _safeNotify() {
     if (!_disposed) {
@@ -278,9 +277,7 @@ class LiveKitCallController extends ChangeNotifier
         roomOptions: const RoomOptions(
           adaptiveStream: true,
           dynacast: true,
-          defaultAudioPublishOptions: AudioPublishOptions(
-            dtx: false,
-          ),
+          defaultAudioPublishOptions: AudioPublishOptions(dtx: false),
           defaultCameraCaptureOptions: CameraCaptureOptions(
             cameraPosition: CameraPosition.front,
             params: VideoParametersPresets.h720_169,
@@ -375,7 +372,9 @@ class LiveKitCallController extends ChangeNotifier
       ..on<TrackUnpublishedEvent>((_) => _safeNotify())
       ..on<TrackSubscribedEvent>((event) {
         if (event.track is RemoteAudioTrack) {
-          unawaited(_ensureRemoteAudioPlayback(event.track as RemoteAudioTrack));
+          unawaited(
+            _ensureRemoteAudioPlayback(event.track as RemoteAudioTrack),
+          );
         }
         _safeNotify();
       })
@@ -465,11 +464,12 @@ class LiveKitCallController extends ChangeNotifier
     final who = participant == null
         ? 'participant'
         : (isInoParticipant(participant)
-            ? 'Ino'
-            : (participant.name.isNotEmpty
-                ? participant.name
-                : participant.identity));
-    final message = 'Audio/video subscription failed for $who (${event.reason.name}).';
+              ? 'Ino'
+              : (participant.name.isNotEmpty
+                    ? participant.name
+                    : participant.identity));
+    final message =
+        'Audio/video subscription failed for $who (${event.reason.name}).';
     if (participant != null && isInoParticipant(participant)) {
       _inoError = message;
     } else {
@@ -486,10 +486,7 @@ class LiveKitCallController extends ChangeNotifier
   }
 
   /// Records the server's LiveKit agent dispatch status from `/ai/calls/join`.
-  void handleAgentDispatchResult({
-    required bool dispatched,
-    String? error,
-  }) {
+  void handleAgentDispatchResult({required bool dispatched, String? error}) {
     if (_disposed) return;
     _agentDispatched = dispatched;
     _agentDispatchError = error;
@@ -585,7 +582,9 @@ class LiveKitCallController extends ChangeNotifier
       switch (type) {
         case 'state':
           final state = decoded['state'] as String?;
-          if (state == 'listening' || state == 'thinking' || state == 'speaking') {
+          if (state == 'listening' ||
+              state == 'thinking' ||
+              state == 'speaking') {
             _inoState = state;
             _safeNotify();
           }
@@ -600,7 +599,9 @@ class LiveKitCallController extends ChangeNotifier
               turnId: (turnId != null && turnId.isNotEmpty)
                   ? turnId
                   : 'turn-${_captions.length + 1}',
-              speaker: (speaker != null && speaker.isNotEmpty) ? speaker : 'Ino',
+              speaker: (speaker != null && speaker.isNotEmpty)
+                  ? speaker
+                  : 'Ino',
               text: text,
               isFinal: isFinal,
             ),
@@ -641,12 +642,11 @@ class LiveKitCallController extends ChangeNotifier
     if (_disposed) return;
     final info = reader.info;
     final attributes = info?.attributes ?? const <String, String>{};
-    final segmentId =
-        (attributes['lk.segment_id']?.trim().isNotEmpty == true)
-            ? attributes['lk.segment_id']!.trim()
-            : (info?.id.isNotEmpty == true
-                ? info!.id
-                : 'stream-${_captions.length + 1}');
+    final segmentId = (attributes['lk.segment_id']?.trim().isNotEmpty == true)
+        ? attributes['lk.segment_id']!.trim()
+        : (info?.id.isNotEmpty == true
+              ? info!.id
+              : 'stream-${_captions.length + 1}');
     final isAgentStream = isInoIdentity(participantIdentity);
     final buffer = StringBuffer();
 
@@ -667,8 +667,8 @@ class LiveKitCallController extends ChangeNotifier
             ..clear()
             ..write(decoded);
         }
-        final attrFinal =
-            reader.info?.attributes['lk.transcription_final']?.toLowerCase();
+        final attrFinal = reader.info?.attributes['lk.transcription_final']
+            ?.toLowerCase();
         final isFinal = attrFinal == 'true';
         handleTranscriptionTextChunk(
           segmentId: segmentId,
@@ -681,8 +681,8 @@ class LiveKitCallController extends ChangeNotifier
         if (_disposed) return;
         final finalText = buffer.toString().trim();
         if (finalText.isEmpty) return;
-        final attrFinal =
-            reader.info?.attributes['lk.transcription_final']?.toLowerCase();
+        final attrFinal = reader.info?.attributes['lk.transcription_final']
+            ?.toLowerCase();
         final isFinal = attrFinal == null ? true : attrFinal == 'true';
         handleTranscriptionTextChunk(
           segmentId: segmentId,
@@ -738,8 +738,8 @@ class LiveKitCallController extends ChangeNotifier
     final speaker = isInoParticipant(p)
         ? 'Ino'
         : (p is LocalParticipant
-            ? 'You'
-            : (p.name.isNotEmpty ? p.name : p.identity));
+              ? 'You'
+              : (p.name.isNotEmpty ? p.name : p.identity));
     var changed = false;
     for (final seg in event.segments) {
       final text = seg.text.trim();
@@ -799,9 +799,7 @@ class LiveKitCallController extends ChangeNotifier
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
-    await _publishControlPayload(const <String, dynamic>{
-      'type': 'interrupt',
-    });
+    await _publishControlPayload(const <String, dynamic>{'type': 'interrupt'});
   }
 
   Future<void> _publishControlPayload(Map<String, dynamic> payload) async {
@@ -936,7 +934,9 @@ class LiveKitCallController extends ChangeNotifier
         // flutter_webrtc on Windows can raise PlatformException(dataChannelCloseFailed)
         // when tearing down already-closed SCTP data channels.
         if (e.code != 'dataChannelCloseFailed') {
-          debugPrint('LiveKit disconnect PlatformException: ${e.code} ${e.message}');
+          debugPrint(
+            'LiveKit disconnect PlatformException: ${e.code} ${e.message}',
+          );
         }
       } catch (_) {
         // Best-effort disconnect on teardown.
@@ -945,7 +945,9 @@ class LiveKitCallController extends ChangeNotifier
         await room.dispose();
       } on PlatformException catch (e) {
         if (e.code != 'dataChannelCloseFailed') {
-          debugPrint('LiveKit dispose PlatformException: ${e.code} ${e.message}');
+          debugPrint(
+            'LiveKit dispose PlatformException: ${e.code} ${e.message}',
+          );
         }
       } catch (_) {
         // Best-effort dispose on teardown.

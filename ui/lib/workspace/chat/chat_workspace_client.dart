@@ -57,7 +57,11 @@ int _int(
   return fallback;
 }
 
-DateTime? _dateOrNull(Map<String, dynamic> map, String camel, [String? pascal]) {
+DateTime? _dateOrNull(
+  Map<String, dynamic> map,
+  String camel, [
+  String? pascal,
+]) {
   final v = _pick(map, camel, pascal);
   if (v is DateTime) return v.toUtc();
   if (v is String && v.trim().isNotEmpty) {
@@ -105,17 +109,17 @@ Map<String, dynamic> _unwrapPayload(Map<String, dynamic>? raw) {
 
 int _unwrapInt(Map<String, dynamic>? raw, {int fallback = 0}) {
   if (raw == null) return fallback;
-  final inner = _pick(raw, 'value') ?? _pick(raw, 'count') ?? _pick(raw, 'cleared');
+  final inner =
+      _pick(raw, 'value') ?? _pick(raw, 'count') ?? _pick(raw, 'cleared');
   if (inner is int) return inner;
   if (inner is num) return inner.toInt();
   if (inner is String) return int.tryParse(inner) ?? fallback;
   return fallback;
 }
 
-({
-  String? defaultModelId,
-  List<ModelChoice> models,
-}) _parseModelCatalog(Map<String, dynamic> json) {
+({String? defaultModelId, List<ModelChoice> models}) _parseModelCatalog(
+  Map<String, dynamic> json,
+) {
   final rawModels = _pick(json, 'models');
   if (rawModels is Map) {
     final map = Map<String, dynamic>.from(rawModels);
@@ -215,8 +219,11 @@ enum ChatThreadKind {
     }
     final value = '${raw ?? ''}'.trim().toLowerCase();
     return switch (value) {
-      'directperson' || 'dm' || 'direct' || 'friend' || 'human' =>
-        ChatThreadKind.dm,
+      'directperson' ||
+      'dm' ||
+      'direct' ||
+      'friend' ||
+      'human' => ChatThreadKind.dm,
       'sharedroom' || 'room' || 'group' => ChatThreadKind.room,
       'directassistant' || 'squad' || 'ino' => ChatThreadKind.ino,
       _ => ChatThreadKind.ino,
@@ -326,8 +333,7 @@ final class ChatShelfThreadDto {
       ChatThreadKind.room => 'Room',
     };
     final activeCallRoomId = _strOrNull(json, 'activeCallRoomId');
-    final pinned =
-        _bool(json, 'isPinned') || _bool(json, 'pinned') || isMain;
+    final pinned = _bool(json, 'isPinned') || _bool(json, 'pinned') || isMain;
     final favourite =
         _bool(json, 'isFavourite') ||
         _bool(json, 'favourite') ||
@@ -578,8 +584,9 @@ final class ChatShelfDto {
       favouritesPartition: hasPartitions ? List.unmodifiable(favList) : null,
       pinnedPartition: hasPartitions ? List.unmodifiable(pinnedList) : null,
       todayPartition: hasPartitions ? List.unmodifiable(todayList) : null,
-      friendsAndRoomsPartition:
-          hasPartitions ? List.unmodifiable(friendsRoomsList) : null,
+      friendsAndRoomsPartition: hasPartitions
+          ? List.unmodifiable(friendsRoomsList)
+          : null,
       archivedPartition: hasPartitions ? List.unmodifiable(archivedList) : null,
     );
   }
@@ -639,10 +646,12 @@ final class ChatShelfDto {
 
   /// Pinned Ino threads (`main` always first, never duplicated in `Today`).
   List<ChatShelfThreadDto> get pinnedInoThreads {
-    final source = pinnedPartition ?? [
-      for (final t in _liveThreads)
-        if (t.kind == ChatThreadKind.ino && (t.isMain || t.pinned)) t,
-    ];
+    final source =
+        pinnedPartition ??
+        [
+          for (final t in _liveThreads)
+            if (t.kind == ChatThreadKind.ino && (t.isMain || t.pinned)) t,
+        ];
     final seen = <String>{};
     final list = <ChatShelfThreadDto>[
       for (final t in source)
@@ -657,10 +666,12 @@ final class ChatShelfDto {
 
   /// All active human DMs and group rooms (pinned first).
   List<ChatShelfThreadDto> get friendsAndRooms {
-    final source = friendsAndRoomsPartition ?? [
-      for (final t in _liveThreads)
-        if (t.kind == ChatThreadKind.dm || t.kind == ChatThreadKind.room) t,
-    ];
+    final source =
+        friendsAndRoomsPartition ??
+        [
+          for (final t in _liveThreads)
+            if (t.kind == ChatThreadKind.dm || t.kind == ChatThreadKind.room) t,
+        ];
     final seen = <String>{};
     final list = <ChatShelfThreadDto>[
       for (final t in source)
@@ -676,10 +687,12 @@ final class ChatShelfDto {
   /// Unpinned Ino sessions under `Today` (strictly excludes `main` and pinned).
   List<ChatShelfThreadDto> get todayInoSessions {
     final pinnedIds = {for (final p in pinnedInoThreads) p.threadId};
-    final source = todayPartition ?? [
-      for (final t in _liveThreads)
-        if (t.kind == ChatThreadKind.ino && !t.isMain && !t.pinned) t,
-    ];
+    final source =
+        todayPartition ??
+        [
+          for (final t in _liveThreads)
+            if (t.kind == ChatThreadKind.ino && !t.isMain && !t.pinned) t,
+        ];
     final seen = <String>{};
     return [
       for (final t in source)
@@ -773,7 +786,9 @@ final class CallTranscriptLineDto {
   factory CallTranscriptLineDto.fromJson(Map<String, dynamic> json) =>
       CallTranscriptLineDto(
         speaker:
-            _strOrNull(json, 'speaker') ?? _strOrNull(json, 'name') ?? 'Speaker',
+            _strOrNull(json, 'speaker') ??
+            _strOrNull(json, 'name') ??
+            'Speaker',
         text: _str(json, 'text'),
         timestamp:
             _strOrNull(json, 'at') ??
@@ -881,8 +896,9 @@ final class ChatAttachmentDto {
         id: _str(json, 'id'),
         name: _strOrNull(json, 'name') ?? 'Attachment',
         mimeType: _strOrNull(json, 'mimeType'),
-        sizeBytes:
-            _pick(json, 'sizeBytes') == null ? null : _int(json, 'sizeBytes'),
+        sizeBytes: _pick(json, 'sizeBytes') == null
+            ? null
+            : _int(json, 'sizeBytes'),
         url: _strOrNull(json, 'url'),
       );
 
@@ -907,7 +923,9 @@ final class ChatReactionDto {
     final hasCount = _pick(json, 'count') != null;
     return ChatReactionDto(
       reaction: _strOrNull(json, 'emoji') ?? _str(json, 'reaction'),
-      count: hasCount ? _int(json, 'count') : (accounts.isNotEmpty ? accounts.length : 1),
+      count: hasCount
+          ? _int(json, 'count')
+          : (accounts.isNotEmpty ? accounts.length : 1),
       accounts: List.unmodifiable(accounts),
       byMe: _bool(json, 'byMe'),
     );
@@ -965,8 +983,7 @@ final class ChatEntryDto {
 
     final isSelf = _bool(json, 'isSelf', fallback: role == 'user');
     final isIno = _bool(json, 'isIno', fallback: role == 'assistant');
-    final authorId =
-        _strOrNull(json, 'authorId') ?? _str(json, 'senderId');
+    final authorId = _strOrNull(json, 'authorId') ?? _str(json, 'senderId');
     final authorName =
         _strOrNull(json, 'authorName') ??
         _strOrNull(json, 'senderName') ??
@@ -1136,8 +1153,9 @@ final class ChatThreadPageDto {
 
     // C# sends `messages`; fallback to `entries`.
     final rawMessages = _mapList(json, 'messages');
-    final rawEntries =
-        rawMessages.isNotEmpty ? rawMessages : _mapList(json, 'entries');
+    final rawEntries = rawMessages.isNotEmpty
+        ? rawMessages
+        : _mapList(json, 'entries');
 
     final hasActiveRun = _bool(json, 'hasActiveRun');
     final rawRunStatus = _pick(json, 'runStatus');
@@ -1185,11 +1203,7 @@ final class ChatThreadPageDto {
       activeModelLabel:
           _strOrNull(json, 'activeModelLabel') ?? thread.activeModelLabel,
       activeProviderIcon: _strOrNull(json, 'activeProviderIcon'),
-      activeModelAvailable: _bool(
-        json,
-        'activeModelAvailable',
-        fallback: true,
-      ),
+      activeModelAvailable: _bool(json, 'activeModelAvailable', fallback: true),
       activeModelNote: _strOrNull(json, 'activeModelNote'),
       models: catalog.models,
       seatedAgents: List.unmodifiable([

@@ -203,7 +203,7 @@ public sealed class AppUiScreenEndpointsFacts
 
         Assert.Contains("\"focusedViewId\":\"tab-1\"", json);
         Assert.Contains("\"stylePreset\":\"warm-paper\"", json);
-        Assert.Contains("\"viewportUri\":\"owner/apps/ino/window/w-1\"", json);
+        Assert.Contains("\"viewportUri\":\"owner/apps/calculator\"", json);
         Assert.Contains("\"isPinned\":true", json);
     }
 

@@ -237,7 +237,7 @@ public sealed class SettingsDecompositionFacts
         AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models")), "Connected Client Compute");
         AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models", SubPage: "local-server")), "Ollama Local Server");
         AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools")), "Web search");
-        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "keys")), "keys:open-vault");
+        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "keys")), "API keys");
         AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "billing")), "billing-cap-50");
         AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "connections")), "Active Connections");
         AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "connections", SubPage: "github")), "ConnectionPage");

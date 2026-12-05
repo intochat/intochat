@@ -342,10 +342,7 @@ Widget _draw(
                       ),
                   ],
                 ),
-              if (boundedHeight)
-                Expanded(child: rowsWidget)
-              else
-                rowsWidget,
+              if (boundedHeight) Expanded(child: rowsWidget) else rowsWidget,
             ],
             Row(
               mainAxisAlignment: MainAxisAlignment.end,

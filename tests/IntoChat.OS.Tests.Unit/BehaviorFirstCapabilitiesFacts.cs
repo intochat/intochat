@@ -258,6 +258,7 @@ public sealed class BehaviorFirstCapabilitiesFacts
             .AddSingleton<ISecretRedactor>(NoSecretsRedactor.Instance)
             .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
             .AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner())
+            .AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults("ino"))
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
 
@@ -268,6 +269,9 @@ public sealed class BehaviorFirstCapabilitiesFacts
         });
         os.Register<ConversationNeuron>();
         os.Register<MemoryNeuron>();
+        os.Register<MemoryConsolidationNeuron>();
+        os.Register<AgentTurnEngineNeuron>();
+        os.Register<DeterministicSystemOneNeuron>();
         os.Register<DeterministicLlmNeuron>();
         os.Register<BehaviorHostNeuron>();
 
@@ -279,11 +283,11 @@ public sealed class BehaviorFirstCapabilitiesFacts
 
         var conv = os.Brain.Get<IConversation>("conversations/main");
 
-        // 1. Direct message -> ino-router -> DirectAssistantReplyRequested -> ino-reply -> AssistantReplyPosted -> memory-consolidator
+        // 1. Direct message -> ino-router -> AgentTurnEngineNeuron -> AssistantReplyPosted -> MemoryConsolidationNeuron
         await conv.PostUserMessage("Hello Ino!", clientMessageId: "m-1", ct: Ct);
         await os.Idle();
 
-        Assert.True(await replyPostedStream.MoveNextAsync().AsTask().WaitAsync(Ct));
+        Assert.True(await replyPostedStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
         Assert.Equal("Echo: Hello Ino!", replyPostedStream.Current.Signal.Text);
 
         var epDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
@@ -291,7 +295,7 @@ public sealed class BehaviorFirstCapabilitiesFacts
         while (true)
         {
             await os.Idle();
-            memorySnapshot = await os.Brain.Get<IMemory>().Read();
+            memorySnapshot = await os.Brain.Get<IMemory>("memory/bots/ino").Read();
             if (memorySnapshot.Episodes.Any(static ep => ep.Summary.Contains("Echo: Hello Ino!", StringComparison.Ordinal))
                 || DateTimeOffset.UtcNow >= epDeadline)
             {
@@ -305,16 +309,16 @@ public sealed class BehaviorFirstCapabilitiesFacts
         await conv.PostUserMessage("Remember rule: Keep answers concise", clientMessageId: "m-2", ct: Ct);
         await os.Idle();
 
-        Assert.True(await replyPostedStream.MoveNextAsync().AsTask().WaitAsync(Ct));
+        Assert.True(await replyPostedStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
         Assert.Contains("Keep answers concise", replyPostedStream.Current.Signal.Text, StringComparison.Ordinal);
         var rules = await os.Brain.Get<IMemory>().ListRules(ct: Ct);
-        Assert.Contains(rules, static r => r.Body == "Keep answers concise");
+        Assert.Contains(rules, static r => r.Body.Contains("Keep answers concise", StringComparison.Ordinal));
 
         // 3. Experience route -> ExperienceRequestRouted signal
         await conv.PostUserMessage("/experience triage Inspect issue #42", clientMessageId: "m-3", ct: Ct);
         await os.Idle();
 
-        Assert.True(await routedStream.MoveNextAsync().AsTask().WaitAsync(Ct));
+        Assert.True(await routedStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
         Assert.Equal("triage", routedStream.Current.Signal.ExperienceId);
         Assert.Equal("Inspect issue #42", routedStream.Current.Signal.Text);
     }
@@ -420,6 +424,29 @@ public sealed class BehaviorFirstCapabilitiesFacts
                 => throw new NotSupportedException();
             public Task<RelateGraphSnapshot> SnapshotAsync(int maxNodes = 250, int maxRelationships = 500, CancellationToken ct = default)
                 => throw new NotSupportedException();
+        }
+    }
+
+    [Neuron("ai.systemone")]
+    private sealed class DeterministicSystemOneNeuron : Neuron, IntoChat.OS.Modules.AI.SystemOne.ISystemOne
+    {
+        public Task<IntoChat.OS.Modules.AI.SystemOne.SystemOneResult> Ask(
+            IntoChat.OS.Modules.AI.SystemOne.SystemOneRequest request,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(new IntoChat.OS.Modules.AI.SystemOne.SystemOneResult(
+                "deterministic",
+                new Dictionary<string, IntoChat.OS.Modules.AI.SystemOne.SystemOneAnswer>(StringComparer.Ordinal),
+                0,
+                0));
+
+        public Task<IntoChat.OS.Modules.AI.SystemOne.ConversationRouteDecision> RouteConversationAsync(
+            IntoChat.OS.Modules.AI.SystemOne.ConversationRouteRequest request,
+            CancellationToken ct = default)
+        {
+            var isRule = request.UserMessage.StartsWith("Remember rule:", StringComparison.OrdinalIgnoreCase);
+            return Task.FromResult(isRule
+                ? new IntoChat.OS.Modules.AI.SystemOne.ConversationRouteDecision("StandingOwnerRule")
+                : new IntoChat.OS.Modules.AI.SystemOne.ConversationRouteDecision("DirectInoTurn", TargetAgent: "ino"));
         }
     }
 

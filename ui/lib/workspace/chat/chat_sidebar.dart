@@ -305,7 +305,10 @@ class _ChatSidebarState extends State<ChatSidebar> {
     );
   }
 
-  Widget _buildFavouritesStrip(UiColors c, List<ChatShelfThreadDto> favourites) {
+  Widget _buildFavouritesStrip(
+    UiColors c,
+    List<ChatShelfThreadDto> favourites,
+  ) {
     final visible = favourites.take(4).toList();
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 6),
@@ -319,8 +322,9 @@ class _ChatSidebarState extends State<ChatSidebar> {
                 selected:
                     widget.controller.mode == ChatWorkspaceMode.thread &&
                     widget.controller.activeThreadId == visible[i].threadId,
-                onTap: () =>
-                    unawaited(widget.controller.selectThread(visible[i].threadId)),
+                onTap: () => unawaited(
+                  widget.controller.selectThread(visible[i].threadId),
+                ),
               ),
             ),
           ],
@@ -801,10 +805,7 @@ class _MenuRow extends StatelessWidget {
       children: [
         Icon(icon, size: 15, color: c.textMuted),
         const SizedBox(width: 10),
-        Text(
-          label,
-          style: UiType.textStyle(13, color: c.textStrong),
-        ),
+        Text(label, style: UiType.textStyle(13, color: c.textStrong)),
       ],
     );
   }

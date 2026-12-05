@@ -138,6 +138,7 @@ public sealed class PressBindingFacts
             typeof(IntoChat.Markdraw.Screens.MarkdrawApp).Assembly,
             typeof(IntoChat.Muncly.Screens.MunclyApp).Assembly,
         }
+            .Distinct()
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => type is { IsAbstract: false, IsGenericTypeDefinition: false } && type.GetConstructor(Type.EmptyTypes) is not null)
             .Where(IsAggregateScreen)

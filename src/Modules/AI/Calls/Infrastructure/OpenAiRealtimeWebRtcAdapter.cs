@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using Microsoft.Extensions.Configuration;
@@ -8,13 +9,13 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 
-public sealed record RealtimeWebRtcSessionTicket(
+internal sealed record RealtimeWebRtcSessionTicket(
     string ClientSecret,
     string Model,
     string Voice,
     string RealtimeUrl);
 
-public interface IRealtimeWebRtcTokenPort
+internal interface IRealtimeWebRtcTokenPort
 {
     Task<RealtimeWebRtcSessionTicket> MintSessionAsync(string brainId, string? voice, string? instructions, CancellationToken ct);
 
@@ -42,9 +43,10 @@ public interface IRealtimeWebRtcTokenPort
 internal sealed class OpenAiRealtimeWebRtcAdapter(
     IAiCredentials credentials,
     IConfiguration configuration,
-    IHttpClientFactory httpClientFactory,
+    IEgress egress,
     ILogger<OpenAiRealtimeWebRtcAdapter>? logger = null) : IRealtimeWebRtcTokenPort
 {
+    internal const string HttpClientName = "ai.calls.openai-realtime";
     private const string DefaultModel = "gpt-realtime";
     private const string DefaultVoice = "alloy";
     private const string DefaultBaseUrl = "https://api.openai.com";
@@ -112,7 +114,7 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
         };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
 
-        using var client = httpClientFactory.CreateClient();
+        using var client = egress.Client(HttpClientName);
         using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
         var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
 

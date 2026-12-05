@@ -34,9 +34,7 @@ class ChatWorkspaceController extends ChangeNotifier {
        _ownsFriendsController = friendsController == null,
        friends =
            friendsController ??
-           FriendsController(
-             client: friendsClient ?? _NoopFriendsClient(),
-           ) {
+           FriendsController(client: friendsClient ?? _NoopFriendsClient()) {
     friends.addListener(_onFriendsChanged);
   }
 
@@ -157,10 +155,9 @@ class ChatWorkspaceController extends ChangeNotifier {
     return false;
   }
 
-  int get pendingFriendRequestsCount =>
-      friends.pendingIncomingCount > 0
-          ? friends.pendingIncomingCount
-          : _shelf.pendingFriendRequestCount;
+  int get pendingFriendRequestsCount => friends.pendingIncomingCount > 0
+      ? friends.pendingIncomingCount
+      : _shelf.pendingFriendRequestCount;
 
   int get connectedFriendsCount => friends.friends.length;
 
@@ -223,7 +220,12 @@ class ChatWorkspaceController extends ChangeNotifier {
   Future<void> initialize() async {
     if (_disposed) return;
     _shelfSub ??= client.watchShelfChanges().listen(
-      (_) => unawaited(refreshShelf(includeArchived: _mode == ChatWorkspaceMode.history, silent: true)),
+      (_) => unawaited(
+        refreshShelf(
+          includeArchived: _mode == ChatWorkspaceMode.history,
+          silent: true,
+        ),
+      ),
       onError: (Object _) {},
     );
     unawaited(friends.initialize());
@@ -299,7 +301,10 @@ class ChatWorkspaceController extends ChangeNotifier {
       }
     } catch (e) {
       if (_disposed || _activeThreadId != cleanId) return;
-      _error = FriendlyErrorFormatter.format(e, action: 'open this conversation');
+      _error = FriendlyErrorFormatter.format(
+        e,
+        action: 'open this conversation',
+      );
     } finally {
       if (!_disposed) {
         _loadingThread = false;
@@ -346,7 +351,8 @@ class ChatWorkspaceController extends ChangeNotifier {
         if (e.clientMessageId != null) e.clientMessageId!,
     };
     _optimisticEntries.removeWhere(
-      (opt) => opt.clientMessageId != null && echoed.contains(opt.clientMessageId),
+      (opt) =>
+          opt.clientMessageId != null && echoed.contains(opt.clientMessageId),
     );
   }
 
@@ -370,7 +376,9 @@ class ChatWorkspaceController extends ChangeNotifier {
       kind: ChatEntryKind.message,
       role: 'user',
       text: text,
-      senderName: _shelf.ownDisplayName.isNotEmpty ? _shelf.ownDisplayName : 'You',
+      senderName: _shelf.ownDisplayName.isNotEmpty
+          ? _shelf.ownDisplayName
+          : 'You',
       isSelf: true,
       createdAt: DateTime.now().toUtc(),
       clientMessageId: clientMsgId,
@@ -472,7 +480,8 @@ class ChatWorkspaceController extends ChangeNotifier {
   }
 
   Future<void> selectModel(String modelId, {bool makeDefault = false}) async {
-    final threadId = _activeThreadId ?? _shelf.mainInoThread?.threadId ?? 'main';
+    final threadId =
+        _activeThreadId ?? _shelf.mainInoThread?.threadId ?? 'main';
     try {
       await client.selectModel(threadId, modelId, makeDefault: makeDefault);
       if (_disposed) return;
@@ -600,7 +609,10 @@ class ChatWorkspaceController extends ChangeNotifier {
   Future<void> archiveThread(String threadId) async {
     try {
       await client.archiveThread(threadId);
-      await refreshShelf(includeArchived: _mode == ChatWorkspaceMode.history, silent: true);
+      await refreshShelf(
+        includeArchived: _mode == ChatWorkspaceMode.history,
+        silent: true,
+      );
       if (_activeThreadId == threadId) {
         final fallback = _shelf.mainInoThread?.threadId;
         if (fallback != null && fallback != threadId) {
@@ -628,7 +640,9 @@ class ChatWorkspaceController extends ChangeNotifier {
       await refreshShelf(silent: true);
       final mainId = _shelf.mainInoThread?.threadId;
       if (mainId != null &&
-          !_shelf.threads.any((t) => !t.archived && t.threadId == _activeThreadId)) {
+          !_shelf.threads.any(
+            (t) => !t.archived && t.threadId == _activeThreadId,
+          )) {
         await selectThread(mainId);
       }
     } catch (e) {
@@ -682,77 +696,72 @@ class ChatWorkspaceController extends ChangeNotifier {
     unawaited(_typingSub?.cancel());
     _presenceHeartbeat?.cancel();
 
-    _threadChangedSub = client.watchConversationChanged(threadId).listen(
-      (_) => unawaited(refreshActiveThread(silent: true)),
-      onError: (Object _) {},
-    );
-    _textDeltaSub = client.watchTextDelta(threadId).listen(
-      (payload) {
-        if (_disposed || _activeThreadId != threadId) return;
-        final done = payload['done'] == true || payload['final'] == true;
-        if (done) {
-          _streamingBuffer = '';
-          unawaited(refreshActiveThread(silent: true));
-        } else {
-          final delta =
-              (payload['delta'] ?? payload['text'] ?? payload['chunk'] ?? '')
-                  .toString();
-          if (delta.isNotEmpty) {
-            _streamingBuffer += delta;
+    _threadChangedSub = client
+        .watchConversationChanged(threadId)
+        .listen(
+          (_) => unawaited(refreshActiveThread(silent: true)),
+          onError: (Object _) {},
+        );
+    _textDeltaSub = client.watchTextDelta(threadId).listen((payload) {
+      if (_disposed || _activeThreadId != threadId) return;
+      final done = payload['done'] == true || payload['final'] == true;
+      if (done) {
+        _streamingBuffer = '';
+        unawaited(refreshActiveThread(silent: true));
+      } else {
+        final delta =
+            (payload['delta'] ?? payload['text'] ?? payload['chunk'] ?? '')
+                .toString();
+        if (delta.isNotEmpty) {
+          _streamingBuffer += delta;
+        }
+      }
+      _notify();
+    }, onError: (Object _) {});
+    _typingSub = client.watchTyping(threadId).listen((payload) {
+      if (_disposed || _activeThreadId != threadId) return;
+      // C# single-account event: `{ id, account, isTyping }`
+      final rawAccount = payload['account'] ?? payload['Account'];
+      if (rawAccount != null && rawAccount.toString().trim().isNotEmpty) {
+        final account = rawAccount.toString().trim();
+        final isTyping =
+            payload['isTyping'] == true || payload['IsTyping'] == true;
+        _typingAccountTimers.remove(account)?.cancel();
+        if (isTyping) {
+          var label = account;
+          for (final member
+              in _activeThread?.presenceMembers ??
+                  const <ChatPresenceMemberDto>[]) {
+            if (member.account == account && member.displayName.isNotEmpty) {
+              label = member.displayName;
+              break;
+            }
           }
+          _typingAccountLabels[account] = label;
+          _typingAccountTimers[account] = Timer(const Duration(seconds: 6), () {
+            _typingAccountTimers.remove(account);
+            if (_typingAccountLabels.remove(account) != null) {
+              _notify();
+            }
+          });
+        } else {
+          _typingAccountLabels.remove(account);
         }
         _notify();
-      },
-      onError: (Object _) {},
-    );
-    _typingSub = client.watchTyping(threadId).listen(
-      (payload) {
-        if (_disposed || _activeThreadId != threadId) return;
-        // C# single-account event: `{ id, account, isTyping }`
-        final rawAccount = payload['account'] ?? payload['Account'];
-        if (rawAccount != null && rawAccount.toString().trim().isNotEmpty) {
-          final account = rawAccount.toString().trim();
-          final isTyping =
-              payload['isTyping'] == true || payload['IsTyping'] == true;
-          _typingAccountTimers.remove(account)?.cancel();
-          if (isTyping) {
-            var label = account;
-            for (final member in _activeThread?.presenceMembers ?? const <ChatPresenceMemberDto>[]) {
-              if (member.account == account && member.displayName.isNotEmpty) {
-                label = member.displayName;
-                break;
-              }
-            }
-            _typingAccountLabels[account] = label;
-            _typingAccountTimers[account] = Timer(
-              const Duration(seconds: 6),
-              () {
-                _typingAccountTimers.remove(account);
-                if (_typingAccountLabels.remove(account) != null) {
-                  _notify();
-                }
-              },
-            );
-          } else {
-            _typingAccountLabels.remove(account);
-          }
-          _notify();
-          return;
-        }
+        return;
+      }
 
-        // Legacy list payload: `{ typingNames: [...] }`
-        final rawNames = payload['typingNames'] ?? payload['names'];
-        if (rawNames is List) {
-          _liveTypingNames = [
-            for (final n in rawNames)
-              if (n != null && n.toString().trim().isNotEmpty)
-                n.toString().trim(),
-          ];
-          _notify();
-        }
-      },
-      onError: (Object _) {},
-    );
+      // Legacy list payload: `{ typingNames: [...] }`
+      final rawNames = payload['typingNames'] ?? payload['names'];
+      if (rawNames is List) {
+        _liveTypingNames = [
+          for (final n in rawNames)
+            if (n != null && n.toString().trim().isNotEmpty)
+              n.toString().trim(),
+        ];
+        _notify();
+      }
+    }, onError: (Object _) {});
 
     if (enablePresenceHeartbeat) {
       unawaited(client.heartbeatPresence(threadId).catchError((Object _) {}));
@@ -795,7 +804,8 @@ class ChatWorkspaceController extends ChangeNotifier {
 
 final class _NoopFriendsClient implements FriendsClient {
   @override
-  Future<FriendsDirectoryDto> getDirectory() async => const FriendsDirectoryDto();
+  Future<FriendsDirectoryDto> getDirectory() async =>
+      const FriendsDirectoryDto();
   @override
   Future<ActiveFriendCodeDto> mintShortCode() async =>
       const ActiveFriendCodeDto(code: '');
@@ -808,17 +818,19 @@ final class _NoopFriendsClient implements FriendsClient {
   Future<FriendHandleLookupDto> lookupHandle(String handle) async =>
       FriendHandleLookupDto(handle: handle, found: false);
   @override
-  Future<FriendRequestDto> sendFriendRequest(String handle, {String? note}) async =>
-      const FriendRequestDto(
-        requestId: '',
-        fromAccount: '',
-        fromBrain: '',
-        fromHandle: '',
-        fromName: '',
-        toAccount: '',
-        toBrain: '',
-        toHandle: '',
-      );
+  Future<FriendRequestDto> sendFriendRequest(
+    String handle, {
+    String? note,
+  }) async => const FriendRequestDto(
+    requestId: '',
+    fromAccount: '',
+    fromBrain: '',
+    fromHandle: '',
+    fromName: '',
+    toAccount: '',
+    toBrain: '',
+    toHandle: '',
+  );
   @override
   Future<FriendEntryDto> acceptFriendRequest(String requestId) async =>
       const FriendEntryDto(account: '', handle: '', displayName: '');

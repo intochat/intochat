@@ -7,14 +7,16 @@
     "IntoChat.OS.Kernel.Composition.CompiledTypeTableGrain": "kernel.compiledtypes",
     "IntoChat.OS.Kernel.Composition.InstanceDirectoryGrain": "kernel.instances",
     "IntoChat.OS.Kernel.Composition.InstanceTypesGrain": "kernel.types",
-    "IntoChat.OS.Kernel.Composition.TypeTableGrain": "kernel.typetable"
+    "IntoChat.OS.Kernel.Composition.TypeTableGrain": "kernel.typetable",
+    "IntoChat.OS.Modules.Apps.MarketplaceGrain": "apps.marketplace"
   },
   "GrainInterfaces": {
     "IntoChat.OS.Authority.Identity.External.IExternalTicketReplay": "identity.external-ticket-replay-grain",
     "IntoChat.OS.Authority.Identity.IPrincipalCredential": "identity.principal-credential-grain",
     "IntoChat.OS.Connections.Platform.Entries.IBrainEntries": "brain.entries",
     "IntoChat.OS.Connections.Platform.Integrations.IIntegration": "integration.registration",
-    "IntoChat.OS.Kernel.Composition.ITypeTable": "kernel.type-table"
+    "IntoChat.OS.Kernel.Composition.ITypeTable": "kernel.type-table",
+    "IntoChat.OS.Modules.Apps.IMarketplace": "apps.marketplace"
   },
   "Contracts": {
     "IntoChat.OS.Apps.Ino.InoMake": "ino.make; ",
@@ -156,7 +158,8 @@
     "IntoChat.OS.Authority.Integrations.IntegrationNeuron": "registration=platform:IntoChat.OS.Authority.Integrations.IntegrationState",
     "IntoChat.OS.Kernel.Composition.InstanceDirectoryGrain": "instances=cluster:IntoChat.OS.Kernel.Composition.InstanceDirectoryGrain+State",
     "IntoChat.OS.Kernel.Composition.InstanceTypesGrain": "types=cluster:IntoChat.OS.Kernel.Composition.InstanceTypesGrain+State",
-    "IntoChat.OS.Kernel.Composition.TypeTableGrain": "features=cluster:IntoChat.OS.Kernel.Composition.TypeTableGrain+State"
+    "IntoChat.OS.Kernel.Composition.TypeTableGrain": "features=cluster:IntoChat.OS.Kernel.Composition.TypeTableGrain+State",
+    "IntoChat.OS.Modules.Apps.MarketplaceGrain": "marketplace=platform:IntoChat.OS.Modules.Apps.MarketplaceState"
   },
   "Signals": {
     "DigitalBrain.Confirmation.ConfirmationRequested": "ConfirmationRequested",

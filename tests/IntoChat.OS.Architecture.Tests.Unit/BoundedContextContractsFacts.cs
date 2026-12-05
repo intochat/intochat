@@ -40,14 +40,16 @@ public sealed class BoundedContextContractsFacts
     [
         ("IntoChat.OS.Modules.AI", AI), ("IntoChat.OS.Modules.Devices", AI),
         ("IntoChat.OS.Modules.Apps", Workspace), ("IntoChat.OS.Modules.Flutter", Workspace),
+        ("IntoChat.OS.Modules.UI.Controls", Workspace), ("IntoChat.OS.Modules.Behaviors", Workspace),
+        ("IntoChat.SoftwareEngineering.Contracts", Workspace),
         ("IntoChat.OS.Modules.Microsoft.Roslyn", Roslyn),
         ("IntoChat.OS.Modules.Mcp", Plugins), ("IntoChat.OS.Modules.Tools", Plugins),
         ("IntoChat.OS.Modules.Microsoft.GitHub", Plugins), ("IntoChat.OS.Modules.Microsoft.Playwright", Plugins),
         ("IntoChat.OS.Modules.Salesforce", Plugins), ("IntoChat.OS.Modules.Linear", Plugins), ("IntoChat.OS.Modules.Integrations", Plugins), ("IntoChat.OS.Modules.Google", Plugins),
-        ("IntoChat.OS.Modules.Web", Plugins), ("IntoChat.OS.Modules.ArtCraft", Plugins),
+        ("IntoChat.OS.Modules.Web", Plugins), ("IntoChat.OS.Modules.ArtCraft", Plugins), ("IntoChat.OS.Modules.Plugins.Connectors", Plugins),
         ("IntoChat.Muncly", Plugins), ("IntoChat.Treg", Plugins),
         ("IntoChat.OS.Modules.Identity.Contracts", Identity),
-        ("IntoChat.OS.Sandbox.Wire", SandboxWire),
+        ("IntoChat.OS.Sandbox.Wire", SandboxWire), ("IntoChat.OS.Contracts", SandboxWire),
     ];
 
     // Types that moved to another context but keep their namespace, which is their wire identity (Orleans alias, JSON, the
@@ -175,7 +177,9 @@ public sealed class BoundedContextContractsFacts
     public void TheSharedContractsAssemblyHoldsTheSandboxWireAndForwardsEveryTypeThatLeftIt()
     {
         var shared = Assembly.Load(Shared);
-        Assert.All(shared.GetExportedTypes(), type => Assert.Equal("IntoChat.OS.Sandbox.Wire", type.Namespace));
+        Assert.All(shared.GetExportedTypes(), type => Assert.True(
+            type.Namespace is "IntoChat.OS.Sandbox.Wire" or "IntoChat.OS.Contracts" or "IntoChat.OS.Contracts.Infra",
+            $"Unexpected namespace '{type.Namespace}' on '{type.FullName}' in {Shared}."));
 
         var listed = File.ReadAllLines(Path.Combine(Repository.Projects[Shared].Directory, "ForwardedTypes.txt"))
             .Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#')).Order(StringComparer.Ordinal).ToArray();

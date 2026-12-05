@@ -144,12 +144,12 @@ public sealed partial class CiWorkflowFacts
         var package = Job(release, "package");
         Assert.Contains("check-runs", package, StringComparison.Ordinal);
 
-        // Builds images once with BuildKit GHA cache and parameterized registry (zero hardcoded personal ACR)
+        // Builds images once with BuildKit GHA cache and parameterized registry
         Assert.Contains("type=gha", package, StringComparison.Ordinal);
+        Assert.Contains("vars.AZURE_ACR_NAME", package, StringComparison.Ordinal);
         Assert.Contains("${{ steps.registry.outputs.server }}/os:", package, StringComparison.Ordinal);
         Assert.Contains("${{ steps.registry.outputs.server }}/sandbox:", package, StringComparison.Ordinal);
         Assert.Contains("${{ steps.registry.outputs.server }}/devslot:", package, StringComparison.Ordinal);
-        Assert.DoesNotContain("acrintochattest", release, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("release-manifest.json", package, StringComparison.Ordinal);
         Assert.Contains("\"sandboxImage\"", package, StringComparison.Ordinal);
         Assert.Contains("\"devSlotImage\"", package, StringComparison.Ordinal);
@@ -191,30 +191,21 @@ public sealed partial class CiWorkflowFacts
         }
     }
 
-    // Self-hostable rollout: when Azure OIDC and subscription/location vars are configured in test-rollout,
-    // release.yml runs aspire do validate + aspire do pulumi-up against the C# Pulumi stack; otherwise it skips cleanly.
+    // Release publishes pinned image digests and release-manifest.json; cloud rollout lives in the cloud repo.
     [Fact]
     public void ReleaseRollsItsDigestsOutViaSelfHostableAspirePulumiPipeline()
     {
         var release = Workflow("release.yml");
         var package = Job(release, "package");
-        var rollout = Job(release, "rollout-test");
 
         foreach (var output in new[] { "os_image", "sandbox_image", "devslot_image" })
         {
             Assert.Contains($"{output}: ${{{{ steps.manifest.outputs.{output} }}}}", package, StringComparison.Ordinal);
-            Assert.Contains($"needs.package.outputs.{output}", rollout, StringComparison.Ordinal);
         }
-        Assert.Equal(["package"], Needs(rollout));
-        Assert.Contains("if: github.event_name == 'release'", rollout, StringComparison.Ordinal);
-        Assert.Contains("id-token: write", rollout, StringComparison.Ordinal);
-        Assert.Contains("environment: test-rollout", rollout, StringComparison.Ordinal);
-        Assert.Contains("DEPLOY_ENV: ${{ vars.DEPLOY_ENV || 'test' }}", rollout, StringComparison.Ordinal);
-        Assert.Contains("aspire do validate", rollout, StringComparison.Ordinal);
-        Assert.Contains("aspire do pulumi-up", rollout, StringComparison.Ordinal);
-        foreach (var forbidden in new[] { "acrintochattest", "intochat/cloud", "PACKAGE_TOKEN", "deploy/" })
+        Assert.Contains("release-manifest.json", package, StringComparison.Ordinal);
+        foreach (var forbidden in new[] { "PACKAGE_TOKEN", "deploy/" })
         {
-            Assert.DoesNotContain(forbidden, rollout, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(forbidden, package, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -470,8 +461,7 @@ public sealed partial class CiWorkflowFacts
     [Fact]
     public void LegacyMsixPackagerIsRetiredWithZeroDanglingReferences()
     {
-        var localSetup = Repository.ProjectNamed("IntoChat.OS.Cli");
-        var retiredPath = Path.Combine(localSetup.Directory, "LocalSetup", "MsixPackager.cs");
+        var retiredPath = Path.Combine(Repository.SourceRoot, "IntoChat.OS.Cli", "LocalSetup", "MsixPackager.cs");
         Assert.False(File.Exists(retiredPath), "Legacy MsixPackager.cs must remain deleted in favor of eng/package.cs.");
 
         var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".cs", ".csproj", ".md", ".yml", ".yaml" };

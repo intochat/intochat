@@ -65,7 +65,7 @@ internal static class ScreenViewResolver
                     return new ResolvedScreen(ScreenResolutionKind.NotLoaded, resolved.ScreenId);
                 }
                 if (resolved.Kind is not IScreenTargetResolver.UnitKind
-                    || (hostedNeurons?.IsHosted(resolved.ScreenId.Type) ?? false))
+                    || (hostedNeurons?.IsHosted(resolved.ScreenId.Type) ?? true))
                 {
                     return resolved.Kind switch
                     {

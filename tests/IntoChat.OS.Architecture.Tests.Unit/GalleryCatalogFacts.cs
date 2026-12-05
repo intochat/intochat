@@ -29,6 +29,7 @@ public sealed class GalleryCatalogFacts
     public void Registry_names_every_control_contract_and_every_view_node_exactly_once()
     {
         string[] contracts = [.. typeof(ICheckBoxControl).Assembly.GetExportedTypes()
+            .Where(type => type.Namespace == typeof(ICheckBoxControl).Namespace)
             .Select(type => type.GetCustomAttribute<DefaultNeuronTypeAttribute>()?.Type)
             .OfType<string>()
             .Where(type => type.StartsWith("control.", StringComparison.Ordinal))

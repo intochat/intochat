@@ -97,7 +97,7 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
     [Theory]
     [InlineData("app.settings")]
     [InlineData("settings.general")]
-    [InlineData("app.ino")]
+    [InlineData("chat.workspace")]
     public async Task TheOwnerActsThroughEachOwnerSurface(string surface)
     {
         await using var runtime = await fixture.Start(NeuronRuntimeKind.TestOS, Ct);

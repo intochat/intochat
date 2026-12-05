@@ -194,7 +194,7 @@ public sealed class CreatorTimeTravelFacts
     private static TestOS CreateOs()
     {
         var os = TestOS.Local();
-        os.Register(typeof(UiModule).Assembly);
+        os.Register(typeof(UiModule).Assembly, [typeof(UiModule)]);
         os.Register<TimeTravelApprovals>();
         os.Register<TimeTravelAppNeuron>();
         os.Register<TimeTravelReads>();

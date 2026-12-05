@@ -47,7 +47,10 @@ public sealed class PresenceWorker : DigitalBrain.Neurons.Neuron<PumpState>, IPr
 }
 
 [DigitalBrain.Modules.Module("test.presence-facts")]
-public sealed class PresenceFactsModule : DigitalBrain.Modules.Module;
+public sealed class PresenceFactsModule : DigitalBrain.Modules.Module
+{
+    public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
+}
 
 // Ino's presence on a real silo: the fold over agent, context, and approval signals.
 public sealed class PresenceFacts

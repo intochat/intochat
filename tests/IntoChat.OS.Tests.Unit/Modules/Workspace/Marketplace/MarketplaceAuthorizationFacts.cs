@@ -222,45 +222,34 @@ public sealed class MarketplaceAuthorizationFacts
 
         var guard = new MarketplaceWriteGuard(catalog, sp);
         var reservedBundle = CreateExperienceBundle("into-chat", "into-chat/software-engineering");
-        var upsertCall = new RuntimeInvocation(
-            "apps.marketplace",
-            nameof(IMarketplace),
-            MarketplaceId.ToString(),
-            nameof(IMarketplace.UpsertExperience),
-            [JsonSerializer.SerializeToElement(reservedBundle, RuntimeProtocol.Json)]);
-
-        var targetGrainId = GrainId.Create("neuron.host", MarketplaceId.ToString());
+        var targetGrainId = GrainId.Create("apps.marketplace", IMarketplace.Key);
+        var upsertMethod = typeof(IMarketplace).GetMethod(nameof(IMarketplace.UpsertExperience))!;
+        var removeMethod = typeof(IMarketplace).GetMethod(nameof(IMarketplace.RemoveExperience))!;
 
         // Non-kernel / non-module (person or null) caller is blocked by MarketplaceWriteGuard.
         ambient.Current = null;
-        var nullCtx = new NeuronHostCallContext(targetGrainId, upsertCall);
+        var nullCtx = new MarketplaceGrainCallContext(targetGrainId, upsertMethod, [reservedBundle]);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => guard.Invoke(nullCtx));
         Assert.False(nullCtx.Invoked);
 
         ambient.Current = IntoChat.OS.Tests.TestEdge.Authority.Person("alice", "acct-alice", new BrainId("alice"));
-        var personCtx = new NeuronHostCallContext(targetGrainId, upsertCall);
+        var personCtx = new MarketplaceGrainCallContext(targetGrainId, upsertMethod, [reservedBundle]);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => guard.Invoke(personCtx));
         Assert.False(personCtx.Invoked);
 
-        var removeReservedCall = new RuntimeInvocation(
-            "apps.marketplace",
-            nameof(IMarketplace),
-            MarketplaceId.ToString(),
-            nameof(IMarketplace.RemoveExperience),
-            [JsonSerializer.SerializeToElement("into-chat/software-engineering", RuntimeProtocol.Json)]);
-        var removeCtx = new NeuronHostCallContext(targetGrainId, removeReservedCall);
+        var removeCtx = new MarketplaceGrainCallContext(targetGrainId, removeMethod, ["into-chat/software-engineering"]);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => guard.Invoke(removeCtx));
         Assert.False(removeCtx.Invoked);
 
         // Kernel caller is allowed through.
         ambient.Current = IntoChat.OS.Tests.TestEdge.Authority.Kernel(new BrainId("system"));
-        var kernelCtx = new NeuronHostCallContext(targetGrainId, upsertCall);
+        var kernelCtx = new MarketplaceGrainCallContext(targetGrainId, upsertMethod, [reservedBundle]);
         await guard.Invoke(kernelCtx);
         Assert.True(kernelCtx.Invoked);
 
         // Module caller is allowed through.
         ambient.Current = IntoChat.OS.Tests.TestEdge.Authority.Module("apps.marketplace", new BrainId("system"));
-        var moduleCtx = new NeuronHostCallContext(targetGrainId, removeReservedCall);
+        var moduleCtx = new MarketplaceGrainCallContext(targetGrainId, removeMethod, ["into-chat/software-engineering"]);
         await guard.Invoke(moduleCtx);
         Assert.True(moduleCtx.Invoked);
     }
@@ -270,28 +259,29 @@ public sealed class MarketplaceAuthorizationFacts
         public Caller? Current { get; set; }
     }
 
-    private sealed class NeuronHostCallContext : IIncomingGrainCallContext
+    private sealed class MarketplaceGrainCallContext : IIncomingGrainCallContext
     {
-        private readonly DummyNeuronHost _grain = new();
+        private readonly DummyMarketplaceGrain _grain = new();
 
-        public NeuronHostCallContext(GrainId targetId, RuntimeInvocation invocation)
+        public MarketplaceGrainCallContext(GrainId targetId, MethodInfo method, object?[] arguments)
         {
             TargetId = targetId;
+            InterfaceMethod = method;
             var proxy = DispatchProxy.Create<IInvokable, InvokableProxy>();
-            ((InvokableProxy)(object)proxy).Invocation = invocation;
+            ((InvokableProxy)(object)proxy).Arguments = arguments;
             Request = proxy;
         }
 
         public bool Invoked { get; private set; }
         public GrainId TargetId { get; }
         public GrainId? SourceId => null;
-        public string InterfaceName => typeof(INeuronHost).FullName!;
-        public string MethodName => nameof(INeuronHost.Invoke);
+        public string InterfaceName => typeof(IMarketplace).FullName!;
+        public string MethodName => InterfaceMethod.Name;
         public object Grain => _grain;
         public IInvokable Request { get; }
         public object? Result { get; set; }
         public Response? Response { get; set; }
-        public MethodInfo InterfaceMethod => typeof(INeuronHost).GetMethod(nameof(INeuronHost.Invoke))!;
+        public MethodInfo InterfaceMethod { get; }
         public MethodInfo ImplementationMethod => InterfaceMethod;
         public IGrainContext TargetContext => null!;
         public GrainInterfaceType InterfaceType => default;
@@ -303,31 +293,28 @@ public sealed class MarketplaceAuthorizationFacts
         }
     }
 
-    private sealed class DummyNeuronHost : INeuronHost
+    private sealed class DummyMarketplaceGrain : IMarketplace
     {
-        public Task<bool> IsInterleaved(RuntimeInvocation call) => Task.FromResult(false);
-        public Task<JsonElement?> Invoke(RuntimeInvocation call, CancellationToken cancellationToken = default) => Task.FromResult<JsonElement?>(null);
-        public Task<JsonElement?> InvokeInterleaved(RuntimeInvocation call, CancellationToken cancellationToken = default) => Task.FromResult<JsonElement?>(null);
-        public Task Post(RuntimeInvocation call) => Task.CompletedTask;
-        public Task PostInterleaved(RuntimeInvocation call) => Task.CompletedTask;
-
-        public async IAsyncEnumerable<JsonElement> Stream(RuntimeInvocation call, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-
-        public Task<JsonElement?> InspectState(CancellationToken cancellationToken = default) => Task.FromResult<JsonElement?>(null);
+        public Task<MarketplaceListing[]> List() => Task.FromResult<MarketplaceListing[]>([]);
+        public Task<MarketplaceListing?> Read(string publisher, string name) => Task.FromResult<MarketplaceListing?>(null);
+        public Task Upsert(MarketplaceListing listing) => Task.CompletedTask;
+        public Task Remove(string publisher, string name) => Task.CompletedTask;
+        public Task<ExperienceManifest[]> ListExperiences() => Task.FromResult<ExperienceManifest[]>([]);
+        public Task<ExperienceBundle?> ReadExperience(string experienceId) => Task.FromResult<ExperienceBundle?>(null);
+        public Task UpsertExperience(ExperienceBundle bundle) => Task.CompletedTask;
+        public Task RemoveExperience(string experienceId) => Task.CompletedTask;
+        public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => Task.FromResult<PublicProfileMetadata?>(null);
+        public Task UpsertPublicProfile(PublicProfileMetadata profile) => Task.CompletedTask;
     }
 
     public class InvokableProxy : DispatchProxy
     {
-        public RuntimeInvocation Invocation { get; set; } = null!;
+        public object?[] Arguments { get; set; } = [];
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
         {
-            "GetArgumentCount" => 1,
-            "GetArgument" => Invocation,
+            "GetArgumentCount" => Arguments.Length,
+            "GetArgument" => args is [int index] && index >= 0 && index < Arguments.Length ? Arguments[index] : null,
             _ => targetMethod?.ReturnType is { IsValueType: true } valueType && valueType != typeof(void)
                 ? Activator.CreateInstance(valueType)
                 : null,

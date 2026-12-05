@@ -18,62 +18,63 @@ Widget _wrap(Widget child, {double width = 1100, double height = 720}) {
 }
 
 void main() {
-  testWidgets('renders toolbar, sidebar, list/grid toggle, quickview, and status bar', (
-    tester,
-  ) async {
-    final client = FakeFilesBrowserClient();
-    client.operations = const [
-      OperationStatusDto(
-        id: 'op-1',
-        label: 'Copying archive.zip',
-        fraction: 0.45,
-        status: '45%',
-      ),
-    ];
-    final ctrl = FilesWorkspaceController(client: client);
-    addTearDown(() {
-      ctrl.dispose();
-      client.changesController.close();
-    });
-    await ctrl.initialize();
+  testWidgets(
+    'renders toolbar, sidebar, list/grid toggle, quickview, and status bar',
+    (tester) async {
+      final client = FakeFilesBrowserClient();
+      client.operations = const [
+        OperationStatusDto(
+          id: 'op-1',
+          label: 'Copying archive.zip',
+          fraction: 0.45,
+          status: '45%',
+        ),
+      ];
+      final ctrl = FilesWorkspaceController(client: client);
+      addTearDown(() {
+        ctrl.dispose();
+        client.changesController.close();
+      });
+      await ctrl.initialize();
 
-    await tester.pumpWidget(_wrap(FilesWorkspaceWindow(controller: ctrl)));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(_wrap(FilesWorkspaceWindow(controller: ctrl)));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('files-toolbar')), findsOneWidget);
-    expect(find.byKey(const ValueKey('files-sidebar')), findsOneWidget);
-    expect(find.byKey(const ValueKey('files-list-view')), findsOneWidget);
-    expect(find.byKey(const ValueKey('files-status-bar')), findsOneWidget);
-    expect(find.byKey(const ValueKey('files-ops-pill')), findsOneWidget);
-    expect(find.text('Documents'), findsWidgets);
-    expect(find.text('README.md'), findsOneWidget);
+      expect(find.byKey(const ValueKey('files-toolbar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('files-sidebar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('files-list-view')), findsOneWidget);
+      expect(find.byKey(const ValueKey('files-status-bar')), findsOneWidget);
+      expect(find.byKey(const ValueKey('files-ops-pill')), findsOneWidget);
+      expect(find.text('Documents'), findsWidgets);
+      expect(find.text('README.md'), findsOneWidget);
 
-    // Toggle to Grid view
-    await tester.tap(find.byKey(const ValueKey('files-view-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('files-grid-view')), findsOneWidget);
+      // Toggle to Grid view
+      await tester.tap(find.byKey(const ValueKey('files-view-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('files-grid-view')), findsOneWidget);
 
-    // Toggle back to List view
-    await tester.tap(find.byKey(const ValueKey('files-view-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('files-list-view')), findsOneWidget);
+      // Toggle back to List view
+      await tester.tap(find.byKey(const ValueKey('files-view-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('files-list-view')), findsOneWidget);
 
-    // Select README.md and open QuickView via Space key
-    await tester.tap(find.byKey(const ValueKey('files-row:readme')));
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.pumpAndSettle();
-    expect(find.text('3 items · 1 selected'), findsOneWidget);
+      // Select README.md and open QuickView via Space key
+      await tester.tap(find.byKey(const ValueKey('files-row:readme')));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.text('3 items · 1 selected'), findsOneWidget);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('files-quick-view')), findsOneWidget);
-    expect(find.text('# Hello IntoChat'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('files-quick-view')), findsOneWidget);
+      expect(find.text('# Hello IntoChat'), findsOneWidget);
 
-    // Close QuickView via Escape
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('files-quick-view')), findsNothing);
-  });
+      // Close QuickView via Escape
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('files-quick-view')), findsNothing);
+    },
+  );
 
   testWidgets('disables New menu and guards create at synthetic storage root', (
     tester,
@@ -134,28 +135,29 @@ void main() {
     expect(client.calls, contains('CreateFolder:local:Reports'));
   });
 
-  testWidgets('renders single empty state and handles narrow viewport without overflow', (
-    tester,
-  ) async {
-    final client = FakeFilesBrowserClient();
-    client.pages['local::root'] = const DirectoryPageDto(
-      connection: 'local',
-      items: [],
-    );
-    final ctrl = FilesWorkspaceController(client: client);
-    addTearDown(() {
-      ctrl.dispose();
-      client.changesController.close();
-    });
-    await ctrl.initialize();
+  testWidgets(
+    'renders single empty state and handles narrow viewport without overflow',
+    (tester) async {
+      final client = FakeFilesBrowserClient();
+      client.pages['local::root'] = const DirectoryPageDto(
+        connection: 'local',
+        items: [],
+      );
+      final ctrl = FilesWorkspaceController(client: client);
+      addTearDown(() {
+        ctrl.dispose();
+        client.changesController.close();
+      });
+      await ctrl.initialize();
 
-    await tester.pumpWidget(
-      _wrap(FilesWorkspaceWindow(controller: ctrl), width: 640, height: 500),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _wrap(FilesWorkspaceWindow(controller: ctrl), width: 640, height: 500),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('files-empty-state')), findsOneWidget);
-    expect(find.text('This folder is empty'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.byKey(const ValueKey('files-empty-state')), findsOneWidget);
+      expect(find.text('This folder is empty'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

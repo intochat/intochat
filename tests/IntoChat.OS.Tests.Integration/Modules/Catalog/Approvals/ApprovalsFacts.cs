@@ -18,7 +18,10 @@ using Xunit;
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Approvals;
 
 [DigitalBrain.Modules.Module("test.approvals-facts")]
-public sealed class ApprovalsFactsModule : DigitalBrain.Modules.Module;
+public sealed class ApprovalsFactsModule : DigitalBrain.Modules.Module
+{
+    public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
+}
 
 // Raises confirmation plans as the storage gate and the installs neuron do.
 public interface IPlanRaiser

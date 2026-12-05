@@ -18,6 +18,13 @@ public sealed partial class UnitsAllTheWayFacts
         "Packages/AppPackageCompiler.cs",
     ];
 
+    // Partial siblings of AppPackageCompiler that inspect Roslyn syntax trees for safety/capability checks without compiling.
+    private static readonly string[] CompilerInspectorPartials =
+    [
+        "Packages/AppPackageCompiler.Inspector.cs",
+        "Packages/AppPackageCompiler.SafetyPolicy.cs",
+    ];
+
     // Wave 2 deleted CollectibleScriptHandle from BehaviorHostNeuron.cs (Wave2PendingRuntimeLoadCap = 0).
     private static readonly string[] Wave2PendingRuntimeLoadFiles = [];
     private const int Wave2PendingRuntimeLoadCap = 0;
@@ -46,9 +53,10 @@ public sealed partial class UnitsAllTheWayFacts
             var fullPath = Path.GetFullPath(path);
             var isAllowedLoadContext = fullPath.Equals(Path.GetFullPath(sandboxLoadContext), pathComparison);
             var isKnownBehaviorCompiler = CompilerCallers.FirstOrDefault(caller => relative.EndsWith("/" + caller, StringComparison.Ordinal));
+            var isCompilerInspector = CompilerInspectorPartials.Any(partial => relative.EndsWith("/" + partial, StringComparison.Ordinal));
             var isCompileTimeRoslyn = fullPath.StartsWith(roslynDir, pathComparison)
                 || generatorDirs.Any(dir => fullPath.StartsWith(dir, pathComparison));
-            if (!isCompileTimeRoslyn && isKnownBehaviorCompiler is null && text.Contains("Microsoft.CodeAnalysis", StringComparison.Ordinal))
+            if (!isCompileTimeRoslyn && isKnownBehaviorCompiler is null && !isCompilerInspector && text.Contains("Microsoft.CodeAnalysis", StringComparison.Ordinal))
             { offenders.Add(relative + ": Microsoft.CodeAnalysis"); }
             if (!isAllowedLoadContext)
             {

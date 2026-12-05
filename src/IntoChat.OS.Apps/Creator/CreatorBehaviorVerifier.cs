@@ -525,10 +525,12 @@ public static partial class CreatorBehaviorVerifier
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);
         services.RemoveAll<IModelInference>();
+        services.RemoveAll<Microsoft.Extensions.AI.IChatClient>();
         services.AddSingleton<IModelInference>(DeterministicScenarioModelInference.Instance);
         services.RemoveAll<ISecretRedactor>();
         services.AddSingleton<ISecretRedactor>(NoopSecretRedactor.Instance);
         services.AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
+        services.AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults("ino"));
         services.TryAddSingleton(TimeProvider.System);
         return services.BuildServiceProvider();
     }
@@ -607,9 +609,18 @@ public static partial class CreatorBehaviorVerifier
         {
             var prompt = LastUserPrompt(request);
             var schema = request.Options?.ResponseSchemaJson;
-            var text = schema is not null
-                ? ClassifyScenarioJson(prompt, schema)
-                : $"Echo: {prompt}";
+            string text;
+            if (prompt.Contains("Questions:", StringComparison.Ordinal) && prompt.Contains("- route:", StringComparison.Ordinal))
+            {
+                var routeChoice = StandingRuleRegex().IsMatch(prompt) ? "StandingOwnerRule" : "DirectInoTurn";
+                text = $"{{\"route\":{{\"choice\":\"{routeChoice}\",\"confidence\":0.95}}}}";
+            }
+            else
+            {
+                text = schema is not null
+                    ? ClassifyScenarioJson(prompt, schema)
+                    : $"Echo: {prompt}";
+            }
 
             return Task.FromResult(new InferenceResult(
                 [new AiMessage("assistant", [new AiText(text)])],

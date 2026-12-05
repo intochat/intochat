@@ -40,12 +40,9 @@ public sealed class LlmAdmissionFacts
     private static DigitalBrain.Neurons.Neuron Attached<TNeuron>(DigitalBrain.NeuronId id)
         where TNeuron : DigitalBrain.Neurons.Neuron
     {
-        var neuron = (TNeuron)Activator.CreateInstance(
-            typeof(TNeuron),
-            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-            null,
-            [null!],
-            null)!;
+        var ctor = typeof(TNeuron).GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)[0];
+        var args = new object?[ctor.GetParameters().Length];
+        var neuron = (TNeuron)ctor.Invoke(args);
         var context = DispatchProxy.Create<INeuronContext, IdOnlyContext>();
         ((IdOnlyContext)(object)context).Id = id;
         NeuronAttachment.Attach(neuron, context);

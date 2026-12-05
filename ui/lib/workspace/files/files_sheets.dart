@@ -43,7 +43,7 @@ Widget _dialogFrame(
                   child: Text(
                     title,
                     style: UiType.textStyle(
-                      16,
+                      15,
                       weight: FontWeight.w600,
                       color: c.textStrong,
                     ),
@@ -346,10 +346,7 @@ Future<void> showTrashConfirmDialog(
         child: _dialogFrame(
           context,
           title: 'Move to Trash',
-          body: Text(
-            prompt,
-            style: UiType.textStyle(14, color: c.textBody),
-          ),
+          body: Text(prompt, style: UiType.textStyle(14, color: c.textBody)),
           actions: [
             UiMixButton.preset(
               label: 'Cancel',

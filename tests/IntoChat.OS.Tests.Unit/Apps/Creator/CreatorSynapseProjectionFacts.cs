@@ -144,7 +144,7 @@ public sealed class CreatorSynapseProjectionFacts
     private static TestOS CreateOs()
     {
         var os = TestOS.Local();
-        os.Register(typeof(UiModule).Assembly);
+        os.Register(typeof(UiModule).Assembly, [typeof(UiModule)]);
         os.Register<ProjectionApprovals>();
         os.Register<ProjectionBehaviorHost>();
         os.Register<ProjectionApp>();

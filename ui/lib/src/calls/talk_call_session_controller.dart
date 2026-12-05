@@ -79,8 +79,9 @@ class TalkCallSessionController extends ChangeNotifier
   DateTime? get connectedAt => _connectedAt;
 
   @override
-  Duration get elapsed =>
-      _connectedAt == null ? Duration.zero : DateTime.now().difference(_connectedAt!);
+  Duration get elapsed => _connectedAt == null
+      ? Duration.zero
+      : DateTime.now().difference(_connectedAt!);
 
   @override
   bool get isMicEnabled => _micEnabled;
@@ -415,13 +416,22 @@ class TalkCallSessionController extends ChangeNotifier
     _audioSub = null;
     _socket = null;
 
+    const teardownTimeout = Duration(milliseconds: 250);
     await Future.wait(<Future<void>>[
-      if (micSub != null) micSub.cancel().catchError((Object _) {}),
-      if (eventsSub != null) eventsSub.cancel().catchError((Object _) {}),
-      if (audioSub != null) audioSub.cancel().catchError((Object _) {}),
-      Future<void>.sync(mic.stop).catchError((Object _) {}),
-      if (socket != null) socket.close().catchError((Object _) {}),
-      Future<void>.sync(out.stop).catchError((Object _) {}),
+      if (micSub != null)
+        micSub.cancel().timeout(teardownTimeout).catchError((Object _) {}),
+      if (eventsSub != null)
+        eventsSub.cancel().timeout(teardownTimeout).catchError((Object _) {}),
+      if (audioSub != null)
+        audioSub.cancel().timeout(teardownTimeout).catchError((Object _) {}),
+      Future<void>.sync(mic.stop)
+          .timeout(teardownTimeout)
+          .catchError((Object _) {}),
+      if (socket != null)
+        socket.close().timeout(teardownTimeout).catchError((Object _) {}),
+      Future<void>.sync(out.stop)
+          .timeout(teardownTimeout)
+          .catchError((Object _) {}),
     ]);
   }
 

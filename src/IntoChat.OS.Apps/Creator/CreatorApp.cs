@@ -224,7 +224,9 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     private ITraceReader? TraceReader => OptionalService<ITraceReader>(ITraceReader.DefaultKey);
     private IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector => OptionalService<IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector>(IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey);
     private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
-    private IMarketplace? Marketplace => _grains?.GetGrain<IMarketplace>(IMarketplace.Key);
+    private IMarketplace? Marketplace
+        => _grains?.GetGrain<IMarketplace>(IMarketplace.Key)
+           ?? OptionalNeuron<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
     private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
     private IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();
 
@@ -235,6 +237,15 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     {
         try { return Brain.Get<T>(key); }
         catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+    }
+
+    private T? OptionalNeuron<T>(NeuronId id) where T : class
+    {
+        try
+        {
+            return Context.ClassOf(id.Type) is null ? null : Brain.Get<T>(id);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException or UnauthorizedAccessException) { return null; }
     }
 
     private T? OptionalSingleton<T>() where T : class

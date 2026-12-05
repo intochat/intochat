@@ -62,7 +62,9 @@ final class _GrpcWebTestServer {
       }
       final reply = rpc.CallReply(result: utf8.encode('{}'));
       request.response.add(_encodeFrame(0x00, reply.writeToBuffer()));
-      request.response.add(_encodeFrame(0x80, utf8.encode('grpc-status: 0\r\n')));
+      request.response.add(
+        _encodeFrame(0x80, utf8.encode('grpc-status: 0\r\n')),
+      );
       await request.response.close();
       return;
     }
@@ -71,12 +73,16 @@ final class _GrpcWebTestServer {
       watches.add(rpc.WatchRequest.fromBuffer(payload));
       final env = rpc.SignalEnvelope();
       request.response.add(_encodeFrame(0x00, env.writeToBuffer()));
-      request.response.add(_encodeFrame(0x80, utf8.encode('grpc-status: 0\r\n')));
+      request.response.add(
+        _encodeFrame(0x80, utf8.encode('grpc-status: 0\r\n')),
+      );
       await request.response.close();
       return;
     }
 
-    request.response.add(_encodeFrame(0x80, utf8.encode('grpc-status: 12\r\n')));
+    request.response.add(
+      _encodeFrame(0x80, utf8.encode('grpc-status: 12\r\n')),
+    );
     await request.response.close();
   }
 

@@ -10,6 +10,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Connections.Integrations;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
@@ -160,13 +161,13 @@ public sealed class CallRoomFacts
     {
         var credentials = new MaterializingOpenAiCredentials("sk-materialized-test-key");
         var config = new ConfigurationBuilder().Build();
-        var httpFactory = new RecordingHttpClientFactory();
-        var adapter = new OpenAiRealtimeWebRtcAdapter(credentials, config, httpFactory);
+        var egress = new RecordingEgress();
+        var adapter = new OpenAiRealtimeWebRtcAdapter(credentials, config, egress);
 
         var ticket = await adapter.MintSessionAsync("brain-1", voice: "alloy", instructions: "Be brief.", Ct);
 
         Assert.Equal("ephemeral-secret-123", ticket.ClientSecret);
-        Assert.Equal("Bearer sk-materialized-test-key", httpFactory.LastAuthHeader);
+        Assert.Equal("Bearer sk-materialized-test-key", egress.LastAuthHeader);
     }
 
     [Fact]
@@ -180,30 +181,6 @@ public sealed class CallRoomFacts
         var localTalk = new TalkVoice(Client: null, Model: null, RecordsItself: true, InputRate: 16_000, Unavailable: null);
         var localOptions = TalkEndpoint.BuildSessionOptions(localTalk, "alloy", null, curatedTools: null);
         Assert.Null(localOptions.TranscriptionOptions);
-    }
-
-    [Fact]
-    public async Task AIHostingState_injects_integration_openai_api_key_alongside_OpenAI_ApiKey()
-    {
-        var builder = DistributedApplication.CreateBuilder(["--environment", "Development"]);
-        var os = builder.AddIntoChatOS("os")
-            .WithAI(ai => ai.Profile(AIProfile.Cloud));
-        var kernel = builder.AddExecutable("kernel", "dotnet", ".")
-            .WithReference(os);
-
-        var envKeys = new HashSet<string>(StringComparer.Ordinal);
-        var envContext = new EnvironmentCallbackContext(new DistributedApplicationExecutionContext(DistributedApplicationOperation.Run));
-        foreach (var annotation in kernel.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>())
-        {
-            await annotation.Callback(envContext);
-        }
-        foreach (var kv in envContext.EnvironmentVariables)
-        {
-            envKeys.Add(kv.Key);
-        }
-
-        Assert.Contains("OpenAI__ApiKey", envKeys);
-        Assert.Contains("IntoChatOS__Integrations__openai__ApiKey", envKeys);
     }
 
     [Fact]
@@ -264,15 +241,15 @@ public sealed class CallRoomFacts
     {
         var credentials = new MaterializingOpenAiCredentials("sk-readiness-key");
         var config = new ConfigurationBuilder().Build();
-        var httpFactory = new RecordingHttpClientFactory();
-        var webRtc = new OpenAiRealtimeWebRtcAdapter(credentials, config, httpFactory);
+        var egress = new RecordingEgress();
+        var webRtc = new OpenAiRealtimeWebRtcAdapter(credentials, config, egress);
         var handler = new StartCallHandler(webRtc, new StubVoiceClients(), new TalkTicketStore(TimeProvider.System), config);
 
         var readiness = await handler.GetReadinessAsync("owner", Ct);
 
         Assert.True(readiness.CloudWebRtcReady);
         Assert.Null(readiness.CloudUnavailableReason);
-        Assert.Equal(0, httpFactory.RequestCount);
+        Assert.Equal(0, egress.RequestCount);
     }
 
     [Fact]
@@ -287,8 +264,8 @@ public sealed class CallRoomFacts
                 ["OpenAI:RealtimeModel"] = "gpt-realtime-custom",
             })
             .Build();
-        var httpFactory = new RecordingHttpClientFactory();
-        var adapter = new LiveKitMediaRoomAdapter(config, httpFactory, TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<LiveKitMediaRoomAdapter>.Instance);
+        var egress = new RecordingEgress();
+        var adapter = new LiveKitMediaRoomAdapter(config, egress, TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<LiveKitMediaRoomAdapter>.Instance);
 
         var result = await adapter.DispatchAgentAsync(
             CallId.From("room-video"),
@@ -298,8 +275,8 @@ public sealed class CallRoomFacts
             Ct);
 
         Assert.True(result.Dispatched);
-        Assert.NotNull(httpFactory.LastRequestBody);
-        using var outer = JsonDocument.Parse(httpFactory.LastRequestBody!);
+        Assert.NotNull(egress.LastRequestBody);
+        using var outer = JsonDocument.Parse(egress.LastRequestBody!);
         var metaJson = outer.RootElement.GetProperty("metadata").GetString();
         Assert.NotNull(metaJson);
         using var meta = JsonDocument.Parse(metaJson!);
@@ -462,15 +439,15 @@ public sealed class CallRoomFacts
             => Task.FromResult(apiKey);
     }
 
-    private sealed class RecordingHttpClientFactory : IHttpClientFactory
+    private sealed class RecordingEgress : IEgress
     {
         public int RequestCount { get; private set; }
         public string? LastAuthHeader { get; private set; }
         public string? LastRequestBody { get; private set; }
 
-        public HttpClient CreateClient(string name) => new(new Handler(this));
+        public HttpClient Client(string name) => new(new Handler(this));
 
-        private sealed class Handler(RecordingHttpClientFactory owner) : HttpMessageHandler
+        private sealed class Handler(RecordingEgress owner) : HttpMessageHandler
         {
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {

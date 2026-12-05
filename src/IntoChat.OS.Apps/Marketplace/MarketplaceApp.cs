@@ -68,7 +68,9 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
 
     private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceApp>.Instance;
 
-    private IMarketplace? MarketplaceDirectory => _grains?.GetGrain<IMarketplace>(IMarketplace.Key);
+    private IMarketplace? MarketplaceDirectory
+        => _grains?.GetGrain<IMarketplace>(IMarketplace.Key)
+           ?? OptionalSystemNeuron<IMarketplace>("apps.marketplace", "main");
     private IAppStore? AppStore => OptionalBrainNeuron<IAppStore>(IAppStore.Relative);
     private IExperienceStore? ExperienceStore => OptionalBrainNeuron<IExperienceStore>(IExperienceStore.DefaultKey);
 
@@ -85,7 +87,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
             return null;
         }
 
-        var id = new NeuronId(BrainId.System("system"), neuronType, key);
+        var id = new NeuronId(new BrainId("system"), neuronType, key);
         return Brain.Get<T>(id);
     }
 

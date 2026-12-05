@@ -1,3 +1,4 @@
+using DigitalBrain.Access;
 using Orleans;
 using Orleans.Concurrency;
 
@@ -7,6 +8,7 @@ namespace IntoChat.OS.Modules.Apps;
 // that owns a listing writes it. The apps themselves stay in their publishers' brains.
 // A cluster-wide native Orleans grain (single key: "main").
 [Alias("apps.marketplace")]
+[Shareable, Public]
 public interface IMarketplace : IGrainWithStringKey
 {
     const string Key = "main";

@@ -13,15 +13,16 @@ namespace IntoChat.OS.Modules.AI;
 // integration's Endpoint setting when set, else the deployment default; so the hosted API and a local
 // container exposing the same shape are interchangeable.
 internal sealed class HttpSystemOne(
-    IModuleIntegrations<AIModule> integrations,
     IOptions<AIOptions> options,
-    IHttpClientFactory clients)
+    IHttpClientFactory clients,
+    IModuleIntegrations<AIModule>? integrations = null)
 {
     internal const string IntegrationId = "typesafe";
     internal const string HttpClientName = nameof(HttpSystemOne);
 
     public async Task<bool> IsReadyAsync(CancellationToken cancellationToken)
     {
+        if (integrations is null) { return false; }
         var handle = integrations.Get(IntegrationId);
         var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
         return snapshot.Status == IntegrationStatus.Ready;
@@ -29,6 +30,8 @@ internal sealed class HttpSystemOne(
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken cancellationToken)
     {
+        if (integrations is null)
+        { throw new ProviderUnavailableException(IntegrationId, IntegrationStatus.Unconfigured.ToString(), []); }
         var handle = integrations.Get(IntegrationId);
         var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (snapshot.Status != IntegrationStatus.Ready)

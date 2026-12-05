@@ -14,10 +14,8 @@ enum FriendsTab { connected, requests, codes }
 /// refreshes, `@handle` lookup state, 1-second active code countdown ticks,
 /// and [FriendlyErrorFormatter]-sanitized error banners.
 class FriendsController extends ChangeNotifier {
-  FriendsController({
-    required this.client,
-    DateTime Function()? clock,
-  }) : _clock = clock ?? (() => DateTime.now().toUtc()) {
+  FriendsController({required this.client, DateTime Function()? clock})
+    : _clock = clock ?? (() => DateTime.now().toUtc()) {
     _now = _clock();
   }
 
@@ -70,7 +68,10 @@ class FriendsController extends ChangeNotifier {
     final remaining = code.remainingAt(_now);
     if (remaining <= Duration.zero) return 'Expired';
     final minutes = remaining.inMinutes.toString().padLeft(2, '0');
-    final seconds = remaining.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final seconds = remaining.inSeconds
+        .remainder(60)
+        .toString()
+        .padLeft(2, '0');
     return '$minutes:$seconds';
   }
 
@@ -295,9 +296,7 @@ class FriendsController extends ChangeNotifier {
       final sent = await client.sendFriendRequest(trimmed, note: note);
       if (_disposed) return null;
       _lookupResult = null;
-      final target = sent.toHandle.isNotEmpty
-          ? '@${sent.toHandle}'
-          : trimmed;
+      final target = sent.toHandle.isNotEmpty ? '@${sent.toHandle}' : trimmed;
       _notice = 'Friend request sent to $target.';
       await refresh(silent: true);
       return sent;

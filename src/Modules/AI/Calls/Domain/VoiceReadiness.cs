@@ -2,7 +2,7 @@ using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 
 namespace IntoChat.OS.Modules.AI.Calls.Domain;
 
-public enum VoiceModePreference
+internal enum VoiceModePreference
 {
     Auto,
     CloudWebRtc,
@@ -10,14 +10,14 @@ public enum VoiceModePreference
     PeerRoom,
 }
 
-public sealed record VoiceReadiness(
+internal sealed record VoiceReadiness(
     bool CloudWebRtcReady,
     bool LocalTalkReady,
     bool DictationReady,
     string? CloudUnavailableReason,
     string? LocalUnavailableReason);
 
-public sealed record CallLaunchPlan(
+internal sealed record CallLaunchPlan(
     string Kind,
     RealtimeWebRtcSessionTicket? DirectWebRtc = null,
     string? WebSocketUrl = null,

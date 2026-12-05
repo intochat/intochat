@@ -18,7 +18,7 @@ public static class ServiceDefaultsExtensions
 {
     private const string ServiceNamespace = "IntoChat.OS";
     // Covers both IntoChat.OS.* platform modules and IntoChat.<Name> components.
-    internal const string ProductTelemetryPrefix = "IntoChat";
+    public const string ProductTelemetryPrefix = "IntoChat";
     private const string AzuriteAccountPathSegment = "/devstoreaccount1/";
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder)

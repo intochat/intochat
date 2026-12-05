@@ -13,10 +13,7 @@ import 'chat_workspace_controller.dart';
 
 /// Searchable archived sessions view (`DESIGN.md §13.1`) with 1-click Restore.
 class ChatHistoryView extends StatefulWidget {
-  const ChatHistoryView({
-    super.key,
-    required this.controller,
-  });
+  const ChatHistoryView({super.key, required this.controller});
 
   final ChatWorkspaceController controller;
 
@@ -122,11 +119,14 @@ class _ChatHistoryViewState extends State<ChatHistoryView> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       for (var i = 0; i < filtered.length; i++) ...[
-                        if (i > 0) Container(height: 1, color: c.borderHairline),
+                        if (i > 0)
+                          Container(height: 1, color: c.borderHairline),
                         _ArchivedRow(
                           thread: filtered[i],
                           onRestore: () => unawaited(
-                            widget.controller.restoreThread(filtered[i].threadId),
+                            widget.controller.restoreThread(
+                              filtered[i].threadId,
+                            ),
                           ),
                         ),
                       ],
@@ -142,10 +142,7 @@ class _ChatHistoryViewState extends State<ChatHistoryView> {
 }
 
 class _ArchivedRow extends StatelessWidget {
-  const _ArchivedRow({
-    required this.thread,
-    required this.onRestore,
-  });
+  const _ArchivedRow({required this.thread, required this.onRestore});
 
   final ChatShelfThreadDto thread;
   final VoidCallback onRestore;

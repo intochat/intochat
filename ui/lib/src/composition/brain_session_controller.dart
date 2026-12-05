@@ -553,6 +553,29 @@ class BrainSessionController extends ChangeNotifier {
 
   // ── Typed Desktop Commands ───────────────────────────────────────────────
 
+  static const Set<String> _workspaceCommandOps = <String>{
+    'open',
+    'desktop.open',
+    'settings',
+    'desktop.settings',
+    'focus',
+    'desktop.focus',
+    'close',
+    'desktop.close',
+    'close-app',
+    'desktop.close-app',
+    'tab',
+    'desktop.tab',
+    'newtab',
+    'desktop.newtab',
+    'pin',
+    'desktop.pin',
+    'unpin',
+    'desktop.unpin',
+    'favourite',
+    'desktop.favourite',
+  };
+
   Future<void> dispatchDesktopSignal(
     String signal, [
     Map<String, Object?>? args,
@@ -560,7 +583,10 @@ class BrainSessionController extends ChangeNotifier {
     final epoch = _epoch;
     try {
       final client = _client;
-      if (_onActionOverride == null && client != null) {
+      final normalized = signal.trim().toLowerCase();
+      if (_onActionOverride == null &&
+          client != null &&
+          _workspaceCommandOps.contains(normalized)) {
         await client.workspaceCommand(
           _brainId,
           operation: signal,

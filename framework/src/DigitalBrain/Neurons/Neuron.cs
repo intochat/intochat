@@ -150,8 +150,15 @@ public abstract class Neuron
     protected ILogger GetLogger(string? category = null)
     {
         var name = string.IsNullOrWhiteSpace(category) ? GetType().FullName ?? GetType().Name : category;
-        return (_seat?.Services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger(name)
-            ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        try
+        {
+            return (_seat?.Services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger(name)
+                ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or ObjectDisposedException or InvalidOperationException)
+        {
+            return Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        }
     }
 
     internal Task Remind(string name, CancellationToken cancellationToken) => OnReminder(name, cancellationToken);

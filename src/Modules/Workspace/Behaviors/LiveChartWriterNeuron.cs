@@ -6,7 +6,7 @@ using DigitalBrain.UI.Controls;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.UI.Controls;
 
-namespace IntoChat.OS.Modules.Workspace.Behaviors;
+namespace IntoChat.OS.Modules.Apps.Behaviors;
 
 /// <summary>
 /// Reactive live chart writer neuron (<c>chart.live</c>) allowing C# behavior scripts

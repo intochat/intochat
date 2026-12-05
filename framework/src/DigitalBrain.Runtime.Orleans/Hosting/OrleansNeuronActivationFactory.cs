@@ -59,8 +59,8 @@ internal sealed class OrleansNeuronActivationFactory(
             var time = (TimeProvider?)serviceProvider.GetService(typeof(TimeProvider)) ?? TimeProvider.System;
             var logs = serviceProvider.GetService<BrainLogs>();
             BrainLog? log = logs is not null ? await logs.For(id.Brain.Value).ConfigureAwait(true) : null;
-            var histories = serviceProvider.GetService<BrainSignalHistories>();
-            var history = logs is not null ? (BrainSignalHistory?)histories?.For(id.Brain) : null;
+            var histories = logs is not null ? serviceProvider.GetService<BrainSignalHistories>() : null;
+            var history = (BrainSignalHistory?)histories?.For(id.Brain);
             IBrainJournal journal = logs is not null && history is not null
                 ? new BrainLogJournal(logs, history, _ => grainId.ToString())
                 : UnregisteredJournal.Instance;
@@ -156,7 +156,7 @@ internal sealed class OrleansNeuronActivationFactory(
                         time.GetUtcNow()));
                 }
             }
-            : null;
+        : null;
 
         var delivery = new Delivery(
             id,

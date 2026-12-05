@@ -1,5 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Components;
 using DigitalBrain.Log;
@@ -8,6 +9,7 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Agents.Context.Signals;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
@@ -30,17 +32,22 @@ internal sealed class ConversationNeuron(
 {
     private const int MaxSayCharacters = 32_000;
     private const string WatchdogTimerName = "conversation.watchdog";
+    private const string ResponderTimeoutTimerName = "conversation.responder.timeout";
     private static readonly TimeSpan WatchdogDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan VirtualClockWatchdogDelay = TimeSpan.FromMilliseconds(200);
 
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly Dictionary<string, DateTimeOffset> _presence = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ConversationSupport.ReplyBuffer> _replies = new(StringComparer.Ordinal);
     private readonly HashSet<string> _startedReplies = new(StringComparer.Ordinal);
     private PendingWatchdog? _pendingWatchdog;
+    private CancellationTokenSource? _virtualWatchdogCts;
+    private ParkedResponder? _parkedResponder;
     private ConversationSupport? _sup;
     private string? _announcedLine;
 
-    private sealed record PendingWatchdog(EntryId EntryId, string? RunId, string Text, string? ModelId);
+    private sealed record PendingWatchdog(EntryId EntryId, string? RunId, string Text, string? ModelId, string Author);
+    private sealed record ParkedResponder(string RunId, string AgentId, string DisplayName, string Responder, SenderIdentity Sender, bool IsShared);
 
     private TimeProvider Clock { get; } = clock ?? services?.GetService<TimeProvider>() ?? DefaultConversationClock.Instance;
     private ILogger Logger => (ILogger?)logger ?? GetLogger();
@@ -62,24 +69,36 @@ internal sealed class ConversationNeuron(
     protected override Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
     {
         CancelWatchdog();
+        _parkedResponder = null;
+        Context.Timers.Stop(ResponderTimeoutTimerName);
         return base.OnDeactivate(cause, cancellationToken);
     }
 
-    protected override Task OnReminder(string name, CancellationToken cancellationToken)
+    protected override async Task OnReminder(string name, CancellationToken cancellationToken)
     {
+        if (string.Equals(name, ResponderTimeoutTimerName, StringComparison.Ordinal))
+        {
+            await HandleResponderTimeoutAsync();
+            return;
+        }
+
         if (!string.Equals(name, WatchdogTimerName, StringComparison.Ordinal))
         {
-            return Task.CompletedTask;
+            return;
         }
 
         var pending = _pendingWatchdog;
-        _pendingWatchdog = null;
-        Context.Timers.Stop(WatchdogTimerName);
+        CancelWatchdog();
         if (pending is null || HasReplyStarted(pending.EntryId, pending.RunId))
         {
-            return Task.CompletedTask;
+            return;
         }
 
+        DispatchWatchdog(pending);
+    }
+
+    private void DispatchWatchdog(PendingWatchdog pending)
+    {
         var conversationKey = Id.FullKey();
         var agentId = !string.IsNullOrWhiteSpace(State.LeadAgentId)
             ? State.LeadAgentId.Trim().TrimStart('@')
@@ -91,14 +110,67 @@ internal sealed class ConversationNeuron(
 
         // Dispatch onto the turn engine grain without blocking OnReminder (which is non-interleaving),
         // so callbacks (BeginReply, StreamDelta, CompleteReply, Stop) never deadlock against this reminder turn.
+        using var moduleScope = Sup.OwnModuleIfForeign();
         var dispatch = Brain.Get<IAgentTurnEngine>().TriggerWatchdogTurnAsync(
-            new AgentTurnRequest(agentId, conversationKey, pending.Text, pending.EntryId.Value, IsWatchdogFallback: true, ModelId: pending.ModelId));
+            new AgentTurnRequest(agentId, conversationKey, pending.Text, pending.EntryId.Value, IsWatchdogFallback: true, ModelId: pending.ModelId, OriginPersonAccount: pending.Author));
         _ = dispatch.ContinueWith(
             t => Logger.LogWarning(t.Exception?.GetBaseException(), "2s Safe-Mode Watchdog fallback failed for {ConversationKey}.", conversationKey),
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
-        return Task.CompletedTask;
+    }
+
+    private async Task HandleResponderTimeoutAsync()
+    {
+        var parked = _parkedResponder;
+        _parkedResponder = null;
+        if (parked is null)
+        {
+            Context.Timers.Stop(ResponderTimeoutTimerName);
+            return;
+        }
+
+        // Stop the timer only after acquiring the gate and committing, because disposing the grain timer
+        // cancels the timer callback's CancellationToken in Orleans.
+        await _writeGate.WaitAsync(CancellationToken.None);
+        try
+        {
+            var open = State.ActiveRun is { } active && string.Equals(active.RunId, parked.RunId, StringComparison.Ordinal)
+                ? active
+                : null;
+            if (open is null) { return; }
+            var now = Clock.GetUtcNow();
+            var agentParticipant = new Participant.Assistant(parked.AgentId);
+            var closedRun = open with
+            {
+                Status = AgentRunStatus.Failed,
+                EndedAt = now,
+                Error = $"{parked.DisplayName} did not reply in time.",
+                Failure = AgentFailure.TimedOut,
+            };
+            var notice = new Said(
+                EntryIds.Reply(parked.RunId),
+                agentParticipant,
+                now,
+                $"{parked.DisplayName} did not reply in time.",
+                Sender: parked.Sender);
+            var next = State with
+            {
+                PostureLocked = true,
+                Participants = ConversationSupport.WithParticipants(State.Participants, agentParticipant),
+                Log = ConversationLog.Append(State.Log, State.Revision + 1, notice),
+                ActiveRun = null,
+                Replacing = null,
+                Runs = ConversationSupport.KeepRun(State.Runs, closedRun),
+            };
+            await CommitAsync(next, announce: true);
+        }
+        finally
+        {
+            _writeGate.Release();
+            Context.Timers.Stop(ResponderTimeoutTimerName);
+        }
+        if (parked.IsShared) { await Sup.NudgeDirectoriesAsync(State); }
     }
 
     async Task<ContractState> IConversation.State(CancellationToken ct)
@@ -163,12 +235,88 @@ internal sealed class ConversationNeuron(
         }
         finally { _writeGate.Release(); }
         await Publish(signal);
-        if (isShared) { await Sup.NudgeDirectoriesAsync(State); }
-        else { ScheduleDefaultAgentWatchdog(signal); }
+        if (isShared)
+        {
+            await Sup.NudgeDirectoriesAsync(State);
+            if (!string.IsNullOrWhiteSpace(signal.TargetAgentHandle))
+            {
+                if (FindResponderSeat(signal.TargetAgentHandle, isShared: true) is { } sharedResponder)
+                {
+                    await ParkResponderRunAsync(signal, sharedResponder, isShared: true, ct);
+                }
+                else
+                {
+                    ScheduleDefaultAgentWatchdog(signal, isSharedRoomMention: true);
+                }
+            }
+        }
+        else if (FindResponderSeat(signal.TargetAgentHandle, isShared: false) is { } directResponder)
+        {
+            await ParkResponderRunAsync(signal, directResponder, isShared: false, ct);
+        }
+        else
+        {
+            ScheduleDefaultAgentWatchdog(signal);
+        }
         return prep.Entry;
     }
 
-    private void ScheduleDefaultAgentWatchdog(UserMessagePosted signal)
+    private SeatedAgent? FindResponderSeat(string? targetAgentHandle, bool isShared)
+    {
+        var cleanTarget = targetAgentHandle?.Trim().TrimStart('@');
+        if (!string.IsNullOrWhiteSpace(cleanTarget))
+        {
+            var matched = State.Agents.FirstOrDefault(a =>
+                string.Equals(a.AgentId, cleanTarget, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a.Definition.Handle?.TrimStart('@'), cleanTarget, StringComparison.OrdinalIgnoreCase));
+            return matched is { Definition.Responder.Length: > 0 } ? matched : null;
+        }
+
+        if (isShared)
+        {
+            return null;
+        }
+
+        var leadId = !string.IsNullOrWhiteSpace(State.LeadAgentId) ? State.LeadAgentId.Trim().TrimStart('@') : null;
+        var primary = (leadId is not null
+            ? State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, leadId, StringComparison.OrdinalIgnoreCase))
+            : null) ?? State.Agents.FirstOrDefault();
+        return primary is { Definition.Responder.Length: > 0 } ? primary : null;
+    }
+
+    private async Task ParkResponderRunAsync(UserMessagePosted signal, SeatedAgent seated, bool isShared, CancellationToken ct)
+    {
+        var responder = seated.Definition.Responder!;
+        var runId = EntryIds.RunOf(signal.EntryId) ?? Guid.NewGuid().ToString("N");
+        var displayName = string.IsNullOrWhiteSpace(seated.Definition.DisplayName) ? seated.AgentId : seated.Definition.DisplayName;
+        var sender = new SenderIdentity(seated.AgentId, displayName, SenderKind.Agent, RoomScoped: isShared);
+        var activeRun = new AgentRun(runId, AgentRunStatus.Running, signal.Text, Clock.GetUtcNow())
+        {
+            TraceId = TraceContext.Current?.TraceId,
+        };
+
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            CancelWatchdog();
+            _parkedResponder = new ParkedResponder(runId, seated.AgentId, displayName, responder, sender, isShared);
+            await CommitAsync(State with { PostureLocked = true, ActiveRun = activeRun }, announce: true);
+        }
+        finally { _writeGate.Release(); }
+
+        Context.Timers.Start(ResponderTimeoutTimerName, seated.Definition.Timeout, period: null);
+        try
+        {
+            using var _ = Sup.OwnModuleIfForeign();
+            await Publish(new ReplyRequested(ConvId, signal.EntryId, signal.Text, runId, seated.AgentId));
+        }
+        catch (Exception error)
+        {
+            Logger.LogWarning(error, "ReplyRequested signal delivery failed for entry {Entry}.", signal.EntryId.Value);
+        }
+    }
+
+    private void ScheduleDefaultAgentWatchdog(UserMessagePosted signal, bool isSharedRoomMention = false)
     {
         if (signal.EntryId.Value.StartsWith("heard/", StringComparison.Ordinal)
             || signal.EntryId.Value.StartsWith("voice/", StringComparison.Ordinal))
@@ -176,7 +324,7 @@ internal sealed class ConversationNeuron(
             return;
         }
 
-        if (State.Agents.Length > 0 && State.Agents.All(static a => !string.IsNullOrWhiteSpace(a.Definition.Responder)))
+        if (!isSharedRoomMention && State.Agents.Length > 0 && State.Agents.All(static a => !string.IsNullOrWhiteSpace(a.Definition.Responder)))
         {
             return;
         }
@@ -185,15 +333,44 @@ internal sealed class ConversationNeuron(
             ? State.LeadAgentId.Trim().TrimStart('@')
             : (State.Agents.FirstOrDefault()?.AgentId ?? Sup.DefaultAgentId);
         var target = signal.TargetAgentHandle?.Trim().TrimStart('@');
-        if (!string.IsNullOrWhiteSpace(target) && !string.Equals(target, defaultAgent, StringComparison.OrdinalIgnoreCase)) { return; }
+        if (!isSharedRoomMention && !string.IsNullOrWhiteSpace(target) && !string.Equals(target, defaultAgent, StringComparison.OrdinalIgnoreCase)) { return; }
 
-        _pendingWatchdog = new PendingWatchdog(signal.EntryId, EntryIds.RunOf(signal.EntryId), signal.Text, signal.ModelId);
+        CancelWatchdog();
+        var pending = new PendingWatchdog(signal.EntryId, EntryIds.RunOf(signal.EntryId), signal.Text, signal.ModelId, signal.AuthorAccount);
+        _pendingWatchdog = pending;
         Context.Timers.Start(WatchdogTimerName, WatchdogDelay, period: null);
+
+        // On virtual-clock runtimes (TestOS), Context.Timers waits for explicit Advance().
+        // Schedule a cancellable wall-clock fallback so unmounted-router tests without Advance() still settle cleanly.
+        if (Sup.IsVirtualClock)
+        {
+            var cts = new CancellationTokenSource();
+            _virtualWatchdogCts = cts;
+            _ = Task.Delay(VirtualClockWatchdogDelay, cts.Token).ContinueWith(
+                _ =>
+                {
+                    if (cts.IsCancellationRequested || !ReferenceEquals(_pendingWatchdog, pending)) { return; }
+                    CancelWatchdog();
+                    if (!HasReplyStarted(pending.EntryId, pending.RunId))
+                    {
+                        DispatchWatchdog(pending);
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.NotOnCanceled | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
     }
 
     private void CancelWatchdog()
     {
         _pendingWatchdog = null;
+        if (_virtualWatchdogCts is { } cts)
+        {
+            _virtualWatchdogCts = null;
+            cts.Cancel();
+            cts.Dispose();
+        }
         Context.Timers.Stop(WatchdogTimerName);
     }
 
@@ -224,7 +401,11 @@ internal sealed class ConversationNeuron(
             _startedReplies.Add(replyId);
             if (!string.IsNullOrWhiteSpace(inReplyToId)) { _startedReplies.Add(inReplyToId.Trim()); }
             _replies[replyId] = new ConversationSupport.ReplyBuffer(cleanHandle, entryId);
-            await CommitAsync(State with { PostureLocked = true, ActiveRun = new AgentRun(replyId, AgentRunStatus.Running, State.ActiveRun?.UserText ?? "", Clock.GetUtcNow()) }, announce: false);
+            var activeRun = new AgentRun(replyId, AgentRunStatus.Running, State.ActiveRun?.UserText ?? "", Clock.GetUtcNow())
+            {
+                TraceId = TraceContext.Current?.TraceId,
+            };
+            await CommitAsync(State with { PostureLocked = true, ActiveRun = activeRun }, announce: false);
             return new ReplyHandle(replyId, entryId, cleanHandle, State.Revision);
         }
         finally { _writeGate.Release(); }
@@ -244,6 +425,18 @@ internal sealed class ConversationNeuron(
         var at = buf.StreamedLength;
         var delta = buf.Visible[at..];
         buf.StreamedLength = buf.Visible.Length;
+        if (State.ActiveRun is { } open && string.Equals(open.RunId, replyId, StringComparison.Ordinal))
+        {
+            await _writeGate.WaitAsync(ct);
+            try
+            {
+                if (State.ActiveRun is { } current && string.Equals(current.RunId, replyId, StringComparison.Ordinal))
+                {
+                    await CommitAsync(State with { ActiveRun = current with { Reply = buf.Visible } }, announce: false);
+                }
+            }
+            finally { _writeGate.Release(); }
+        }
         await PublishEphemeral(new TextDelta(ConvId, buf.EntryId, delta) { At = at });
     }
 
@@ -253,7 +446,73 @@ internal sealed class ConversationNeuron(
         RequireSameBrain();
         _replies.Remove(replyId, out var buf);
         var masked = await Sup.Mask(buf?.Raw.ToString() ?? State.ActiveRun?.Reply ?? string.Empty);
+        if (buf is not null && masked.Length > buf.StreamedLength)
+        {
+            var tail = masked[buf.StreamedLength..];
+            var at = buf.StreamedLength;
+            buf.StreamedLength = masked.Length;
+            await PublishEphemeral(new TextDelta(ConvId, buf.EntryId, tail) { At = at });
+        }
         await CommitAssistantReplyAsync(replyId, buf?.EntryId ?? EntryIds.Reply(replyId), buf?.AgentHandle ?? Sup.DefaultAgentId, masked, Visibility.Everyone, cards, State.Replacing, singleTool, ct);
+    }
+
+    public async Task FailReply(string replyId, string error, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
+        RequireSameBrain();
+        _replies.Remove(replyId);
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            var open = State.ActiveRun is { } active && string.Equals(active.RunId, replyId, StringComparison.Ordinal)
+                ? active
+                : State.ActiveRun;
+            if (open is null) { return; }
+            var closed = open with
+            {
+                Status = AgentRunStatus.Failed,
+                EndedAt = Clock.GetUtcNow(),
+                Error = string.IsNullOrWhiteSpace(error) ? "Agent turn failed." : error.Trim(),
+            };
+            await CommitAsync(State with { ActiveRun = null, Replacing = null, Runs = ConversationSupport.KeepRun(State.Runs, closed) }, announce: true);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    public async Task RecordToolCall(string replyId, string callId, string toolName, string argumentsJson, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
+        RequireSameBrain();
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            var agent = new Participant.Assistant(_replies.TryGetValue(replyId, out var buf) ? buf.AgentHandle : Sup.DefaultAgentId);
+            var maskedArgs = await Sup.Mask(argumentsJson ?? "{}");
+            var entry = new Called(EntryIds.Call(replyId, callId), agent, Clock.GetUtcNow(), toolName, maskedArgs);
+            var next = State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) };
+            await CommitAsync(next, announce: true);
+        }
+        finally { _writeGate.Release(); }
+    }
+
+    public async Task RecordToolResult(string replyId, string callId, string toolName, string resultJson, bool ok, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
+        RequireSameBrain();
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            var agent = new Participant.Assistant(_replies.TryGetValue(replyId, out var buf) ? buf.AgentHandle : Sup.DefaultAgentId);
+            var maskedResult = await Sup.Mask(resultJson ?? "{}");
+            var entry = new Returned(EntryIds.Result(replyId, callId), agent, Clock.GetUtcNow(), toolName, maskedResult, ok, null);
+            var next = State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) };
+            await CommitAsync(next, announce: true);
+        }
+        finally { _writeGate.Release(); }
     }
 
     public async Task<ConversationEntry> PostReply(string agentHandle, string text, UiCardPayload[]? cards = null, CancellationToken ct = default)
@@ -272,6 +531,36 @@ internal sealed class ConversationNeuron(
         RequireSameBrain();
         var entryId = EntryIds.Post(id);
         if (State.Log.Any(item => item.Entry.Id == entryId)) { return; }
+
+        if (!string.IsNullOrWhiteSpace(runId))
+        {
+            var trimmedRunId = runId.Trim();
+            var parked = _parkedResponder;
+            if (parked is null || !string.Equals(parked.RunId, trimmedRunId, StringComparison.Ordinal))
+            {
+                if (State.Runs.Any(r => string.Equals(r.RunId, trimmedRunId, StringComparison.Ordinal)))
+                {
+                    return;
+                }
+                throw new UnauthorizedAccessException("Only the seated responder for a parked run may reply to it.");
+            }
+
+            if (RequireCaller().Actor is not Actor.App app || !string.Equals(app.Key, parked.Responder, StringComparison.Ordinal))
+            {
+                throw new UnauthorizedAccessException($"Caller is not authorized to reply for responder seat '{parked.AgentId}'.");
+            }
+
+            _parkedResponder = null;
+            Context.Timers.Stop(ResponderTimeoutTimerName);
+            await CommitAssistantReplyAsync(parked.RunId, entryId, parked.AgentId, await Sup.Mask(text), visibility, cards: null, replaces: null, singleTool: null, CancellationToken.None);
+            return;
+        }
+
+        if (State.ActiveRun is not null)
+        {
+            throw new InvalidOperationException("The conversation is answering; post again when the run ends.");
+        }
+
         await CommitAssistantReplyAsync("post/" + id, entryId, State.Agents.FirstOrDefault()?.AgentId ?? Sup.DefaultAgentId, await Sup.Mask(text), visibility, cards: null, replaces: null, singleTool: null, CancellationToken.None);
     }
 
@@ -319,6 +608,7 @@ internal sealed class ConversationNeuron(
         if (Context.Caller is { Actor: not Actor.Person })
         { throw new RuleViolationException(new Rejected("voiced", ["person-only"], ["Only a person participating in the conversation may record a voice exchange."])); }
         RequireSameBrain();
+        if (State.ActiveRun is not null) { throw new InvalidOperationException("The conversation is answering; wait until the active run completes."); }
         (ConversationState NextState, UserMessagePosted UserSignal, AssistantReplyPosted ReplySignal, string Activity)? voiced;
         await _writeGate.WaitAsync();
         try
@@ -364,16 +654,35 @@ internal sealed class ConversationNeuron(
     public async Task Stop()
     {
         RequireSameBrain();
+        string? cancelledRunId = null;
         await _writeGate.WaitAsync();
         try
         {
             CancelWatchdog();
+            _parkedResponder = null;
+            Context.Timers.Stop(ResponderTimeoutTimerName);
             if (State.ActiveRun is not { } open) { return; }
-            _replies.Remove(open.RunId);
-            var closed = open with { Status = AgentRunStatus.Cancelled, EndedAt = Clock.GetUtcNow(), Error = "Stopped by caller." };
+            cancelledRunId = open.RunId;
+            string? partialReply = open.Reply;
+            if (_replies.Remove(open.RunId, out var buf) && !string.IsNullOrEmpty(buf.Visible))
+            {
+                partialReply = buf.Visible;
+            }
+            var closed = open with
+            {
+                Status = AgentRunStatus.Cancelled,
+                EndedAt = Clock.GetUtcNow(),
+                Error = "Stopped by caller.",
+                Reply = partialReply,
+            };
             await CommitAsync(State with { ActiveRun = null, Replacing = null, Runs = ConversationSupport.KeepRun(State.Runs, closed) }, announce: true);
         }
         finally { _writeGate.Release(); }
+        if (cancelledRunId is not null)
+        {
+            try { await Brain.Get<IAgentTurnEngine>().CancelTurnAsync(cancelledRunId); }
+            catch (Exception error) { Logger.LogDebug(error, "CancelTurnAsync failed for {RunId}.", cancelledRunId); }
+        }
     }
 
     public async Task<string> Regenerate(EntryId reply)
@@ -392,10 +701,11 @@ internal sealed class ConversationNeuron(
             { throw new InvalidOperationException("Only the latest run's reply can be regenerated."); }
             var promptEntry = State.Log.Select(static l => l.Entry).OfType<Said>().LastOrDefault(s => !s.Deleted && s.By is Participant.Human);
             await CommitAsync(State with { Replacing = reply }, announce: false);
-            signal = new UserMessagePosted(ConvId, promptEntry?.Id ?? EntryIds.Said(newRunId), promptEntry?.Text ?? latestRun.UserText, CallerAccount().Value, State.TrustPosture, State.Revision);
+            signal = new UserMessagePosted(ConvId, EntryIds.Said(newRunId), promptEntry?.Text ?? latestRun.UserText, CallerAccount().Value, State.TrustPosture, State.Revision);
         }
         finally { _writeGate.Release(); }
         await Publish(signal);
+        ScheduleDefaultAgentWatchdog(signal);
         return newRunId;
     }
 
@@ -433,15 +743,36 @@ internal sealed class ConversationNeuron(
     public async Task Seat(string agentId, AgentDefinition definition)
     {
         RequireSameBrain();
+        string[] contextsToWire = [];
         await _writeGate.WaitAsync();
         try
         {
             if (ConversationSupport.PrepareSeat(State, agentId, definition, RequireCaller().HumanPresent) is { } next)
             {
                 await CommitAsync(next, announce: true);
+                contextsToWire = next.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal).ToArray();
             }
         }
         finally { _writeGate.Release(); }
+
+        if (Context.ClassOf("agent-context") is not null)
+        {
+            foreach (var key in contextsToWire)
+            {
+                await Context.Wires.Ensure<ContextUpdated>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, key));
+            }
+        }
+    }
+
+    [On]
+    public async Task On(ContextUpdated updated)
+    {
+        ArgumentNullException.ThrowIfNull(updated);
+        if (updated.Ignored || State.ActiveRun is null) { return; }
+        if (await Sup.ActiveInterruptReasonAsync(State) is not null)
+        {
+            await Stop();
+        }
     }
 
     public Task<AgentDefinition?> ReadSeatedAgent(string agentId, CancellationToken ct = default)

@@ -189,8 +189,7 @@ class _FilesWorkspaceWindowState extends State<FilesWorkspaceWindow> {
                 _SelectAllIntent(),
             SingleActivator(LogicalKeyboardKey.keyA, meta: true):
                 _SelectAllIntent(),
-            SingleActivator(LogicalKeyboardKey.arrowDown):
-                _MoveCursorIntent(1),
+            SingleActivator(LogicalKeyboardKey.arrowDown): _MoveCursorIntent(1),
             SingleActivator(LogicalKeyboardKey.arrowUp): _MoveCursorIntent(-1),
             SingleActivator(LogicalKeyboardKey.arrowDown, shift: true):
                 _MoveCursorIntent(1, extend: true),
@@ -379,8 +378,7 @@ class _FilesWorkspaceWindowState extends State<FilesWorkspaceWindow> {
             key: const ValueKey('files-nav-sidebar'),
             icon: LucideIcons.panelLeft,
             tooltip: _sidebarVisible ? 'Hide sidebar' : 'Show sidebar',
-            onPressed: () =>
-                setState(() => _sidebarVisible = !_sidebarVisible),
+            onPressed: () => setState(() => _sidebarVisible = !_sidebarVisible),
           ),
           UiMixIconButton(
             key: const ValueKey('files-nav-back'),
@@ -417,7 +415,7 @@ class _FilesWorkspaceWindowState extends State<FilesWorkspaceWindow> {
                     onTap: _controller.activeConnection == null
                         ? null
                         : () =>
-                            _controller.browse(_controller.activeConnection!),
+                              _controller.browse(_controller.activeConnection!),
                   ),
                   for (var i = 0; i < _controller.breadcrumbs.length; i++) ...[
                     Padding(
@@ -646,10 +644,8 @@ class _FilesWorkspaceWindowState extends State<FilesWorkspaceWindow> {
           if (activeOps.isNotEmpty) ...[
             GestureDetector(
               key: const ValueKey('files-ops-pill'),
-              onTap: () => showOperationsDialog(
-                context,
-                controller: _controller,
-              ),
+              onTap: () =>
+                  showOperationsDialog(context, controller: _controller),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(

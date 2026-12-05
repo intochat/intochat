@@ -14,9 +14,9 @@ public sealed class GrantFlowFacts(IdentityFixture fixture) : IClassFixture<Iden
     {
         var runtime = await fixture.Runtime(kind);
         var brainId = "facts-grant-flow-" + kind;
+        var directory = runtime.Get<IDirectory>(new NeuronId(new BrainId("system"), IDirectory.Type, "main"));
         using (runtime.Edge.EnterKernel(new BrainId("system")))
         {
-            var directory = runtime.Get<IDirectory>(new NeuronId(new BrainId("system"), IDirectory.Type, "main"));
             await directory.ProvisionOwner(new Member
             {
                 PrincipalId = "facts",
@@ -25,16 +25,30 @@ public sealed class GrantFlowFacts(IdentityFixture fixture) : IClassFixture<Iden
                 Role = MemberRole.Owner,
                 DisplayName = "Facts",
             });
+        }
 
-            var grant = Grant.Tuple("brain:" + brainId, "app:" + brainId + "/apps/demo", brainId + "/apps/demo", "os.notes") with
-            {
-                Id = "grant-flow-" + kind,
-            };
+        var grant = Grant.Tuple("brain:" + brainId, "app:" + brainId + "/apps/demo", brainId + "/apps/demo", "os.notes") with
+        {
+            Id = "grant-flow-" + kind,
+        };
 
+        using (runtime.Edge.Enter(runtime.Edge.Person("facts", "facts", new BrainId(brainId))))
+        {
             await directory.GrantAsOwner(brainId, grant);
-            Assert.Single(await directory.ListGrants(brainId), g => g.Id == grant.Id);
+        }
 
+        using (runtime.Edge.EnterKernel(new BrainId("system")))
+        {
+            Assert.Single(await directory.ListGrants(brainId), g => g.Id == grant.Id);
+        }
+
+        using (runtime.Edge.Enter(runtime.Edge.Person("facts", "facts", new BrainId(brainId))))
+        {
             Assert.True(await directory.RevokeGrantAsOwner(brainId, grant.Id));
+        }
+
+        using (runtime.Edge.EnterKernel(new BrainId("system")))
+        {
             Assert.DoesNotContain(await directory.ListGrants(brainId), g => g.Id == grant.Id);
         }
     }

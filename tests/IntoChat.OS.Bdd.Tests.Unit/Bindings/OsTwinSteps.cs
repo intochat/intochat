@@ -520,10 +520,12 @@ public sealed class OsTwinSteps
         RoslynModule.ConfigureServices(services, config);
         AIModule.ConfigureServices(services, config);
         services.RemoveAll<IModelInference>();
+        services.RemoveAll<Microsoft.Extensions.AI.IChatClient>();
         services.AddSingleton<IModelInference, DeterministicModelInference>();
         services.RemoveAll<ISecretRedactor>();
         services.AddSingleton<ISecretRedactor>(NoSecretsRedactor.Instance);
         services.AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
+        services.AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults("ino"));
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<FakeInfraState>();
 
@@ -588,9 +590,25 @@ public sealed class OsTwinSteps
         {
             var prompt = LastUserPrompt(request);
             var schema = request.Options?.ResponseSchemaJson;
-            var replyText = schema is { Length: > 0 }
-                ? ClassifyJsonPrompt(prompt, schema)
-                : $"Echo: {prompt}";
+            string replyText;
+            if (prompt.Contains("Questions:", StringComparison.Ordinal) && prompt.Contains("- route:", StringComparison.Ordinal))
+            {
+                var stateLine = prompt.Split('\n').Skip(1).FirstOrDefault(static l => !string.IsNullOrWhiteSpace(l))?.Trim() ?? string.Empty;
+                var isRule = !stateLine.EndsWith('?') && (
+                    stateLine.StartsWith("Remember rule:", StringComparison.OrdinalIgnoreCase)
+                    || stateLine.StartsWith("Preference:", StringComparison.OrdinalIgnoreCase)
+                    || stateLine.StartsWith("Standing rule:", StringComparison.OrdinalIgnoreCase)
+                    || stateLine.StartsWith("Always ", StringComparison.OrdinalIgnoreCase)
+                    || stateLine.StartsWith("Never ", StringComparison.OrdinalIgnoreCase));
+                var routeChoice = isRule ? "StandingOwnerRule" : "DirectInoTurn";
+                replyText = $"{{\"route\":{{\"choice\":\"{routeChoice}\",\"confidence\":0.95}}}}";
+            }
+            else
+            {
+                replyText = schema is { Length: > 0 }
+                    ? ClassifyJsonPrompt(prompt, schema)
+                    : $"Echo: {prompt}";
+            }
 
             return Task.FromResult(new InferenceResult(
                 [new AiMessage("assistant", [new AiText(replyText)])],

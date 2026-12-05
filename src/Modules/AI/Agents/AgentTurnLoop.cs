@@ -101,7 +101,7 @@ internal sealed class AgentTurnLoop(
         NeuronSurface? restricted = null;
         DigitalBrain.Access.EdgeAuthority? edge = null;
         IReadOnlyList<AIFunction> meta = [];
-        if (composed.Length > 0 && surface is not null)
+        if (composed.Length > 0 && surface is { CanObserve: true })
         {
             var hosted = (await surface.Contracts(ct)).ToHashSet(StringComparer.Ordinal);
             composed = [.. composed.Where(hosted.Contains)];

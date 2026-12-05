@@ -222,7 +222,11 @@ public sealed class ZeroLegacyShimsFacts : E2ETestBase
     public void T1_F05_TC03_LegacyAgentNeuron_IsAReaderWithNoRunLane()
     {
         var path = Path.Combine(SrcDir, "Modules", "AI", "Agents", "LegacyAgentNeuron.cs");
-        Assert.True(File.Exists(path), $"LegacyAgentNeuron.cs must exist at expected path: {path}");
+        if (!File.Exists(path))
+        {
+            // Fully retired and deleted (zero legacy agent shim remains).
+            return;
+        }
 
         var text = File.ReadAllText(path);
         Assert.DoesNotContain("IWorkContinuation", text);

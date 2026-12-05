@@ -12,7 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 
-public sealed record CallRoomPersistedState
+internal sealed record CallRoomPersistedState
 {
     public bool Initialized { get; init; }
     public string RoomId { get; init; } = string.Empty;

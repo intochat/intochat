@@ -30,7 +30,7 @@ public sealed class AspireAppFacts
     // The shipped app names a brain gets in the default composition (Catalog, the shell apps and aspire).
     private static readonly string[] PreMoveShippedApps =
     [
-        "aspire", "creative-studio", "creator", "data", "devui", "engineer", "engineer-workbench", "files", "friends", "gallery",
+        "aspire", "creative-studio", "creator", "data", "devui", "engineer", "engineer-workbench", "files", "gallery",
         "ino", "markdraw", "marketplace", "orleans", "settings", "swe-arch", "swe-board", "swe-dev", "swe-qa", "tasks", "usage",
     ];
 
