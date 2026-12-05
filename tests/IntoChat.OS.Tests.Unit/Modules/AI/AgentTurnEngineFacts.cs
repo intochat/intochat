@@ -93,9 +93,120 @@ public sealed class AgentTurnEngineFacts
         Assert.Equal("Hello from real turn engine!", replyStream.Current.Signal.Text);
     }
 
+    [Fact]
+    public async Task ConversationSayModelPropagatesThroughSignalAndOverridesSeatedModel()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<ConversationNeuron>();
+        os.Register<MemoryNeuron>();
+        os.Register<AgentTurnEngineNeuron>();
+        os.Register<FakeStreamingLlmNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+
+        var conv = os.Brain.Get<IConversation>("conversations/model-prop");
+        await conv.Seat("ino", new AgentDefinition
+        {
+            DisplayName = "Ino",
+            Model = new ModelSelection("gpt-5.4"),
+            Instructions = "Seated instructions.",
+        });
+
+        await using var postedStream = os.Brain.On<UserMessagePosted>(ct: Ct).GetAsyncEnumerator(Ct);
+        await conv.Say("Use explicit turn model", model: KnownModels.Sonnet5.Id, messageId: "m-explicit");
+
+        Assert.True(await postedStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3), Ct));
+        Assert.Equal(KnownModels.Sonnet5.Id.Value, postedStream.Current.Signal.ModelId);
+
+        FakeStreamingLlmNeuron.LastModel = null;
+        var explicitOutcome = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+            new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/model-prop", "Use explicit turn model", postedStream.Current.Signal.EntryId.Value, ModelId: postedStream.Current.Signal.ModelId),
+            Ct);
+        Assert.True(explicitOutcome.Succeeded);
+        Assert.Equal(KnownModels.Sonnet5.Id.Value, FakeStreamingLlmNeuron.LastModel?.Model);
+
+        FakeStreamingLlmNeuron.LastModel = null;
+        var seatedOutcome = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+            new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/model-prop", "Use seated model", "m-seated"),
+            Ct);
+        Assert.True(seatedOutcome.Succeeded);
+        Assert.Equal("gpt-5.4", FakeStreamingLlmNeuron.LastModel?.Model);
+    }
+
+    [Fact]
+    public async Task ExecuteTurnConfinesSharedRoomAndReportsFailureOutcomeOnException()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<ConversationNeuron>();
+        os.Register<MemoryNeuron>();
+        os.Register<AgentTurnEngineNeuron>();
+        os.Register<FakeStreamingLlmNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+
+        var shared = os.Brain.Get<IConversation>("conversations/shared-confined");
+        await shared.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Team Room");
+        await shared.Seat("ino", new AgentDefinition
+        {
+            DisplayName = "Ino",
+            Instructions = "Confined test agent.",
+            Contracts = ["IntoChat.OS.Modules.Apps.IFiles", typeof(IConversation).FullName!],
+            Contexts = ["context/user.profile"],
+            IncludeComponentOperations = true,
+            MemoryScopeKey = "memory/bots/private",
+        });
+
+        FakeStreamingLlmNeuron.LastContracts = null;
+        FakeStreamingLlmNeuron.LastIncludeOpenAppOperations = null;
+        var ok = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+            new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/shared-confined", "@ino hello", "m-shared"),
+            Ct);
+        Assert.True(ok.Succeeded);
+        Assert.NotNull(FakeStreamingLlmNeuron.LastContracts);
+        Assert.Equal([typeof(IConversation).FullName!], FakeStreamingLlmNeuron.LastContracts!);
+        Assert.False(FakeStreamingLlmNeuron.LastIncludeOpenAppOperations);
+
+        FakeStreamingLlmNeuron.ThrowOnStream = true;
+        try
+        {
+            var failed = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+                new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/shared-confined", "@ino fail", "m-fail"),
+                Ct);
+            Assert.False(failed.Succeeded);
+            Assert.Contains("Simulated LLM failure", failed.Error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            FakeStreamingLlmNeuron.ThrowOnStream = false;
+        }
+    }
+
     [Neuron("ai.llm")]
     private sealed class FakeStreamingLlmNeuron : Neuron, ILLM
     {
+        public static ModelSelection? LastModel { get; set; }
+        public static string[]? LastContracts { get; set; }
+        public static bool? LastIncludeOpenAppOperations { get; set; }
+        public static bool ThrowOnStream { get; set; }
+
         public Task<ModelDescriptor> Describe(ModelSelection? selection = null)
             => Task.FromResult(new ModelDescriptor("fake", "fake", "fake", "1", CapabilitySupport.Supported, CapabilitySupport.Supported, CapabilitySupport.Supported));
 
@@ -127,6 +238,13 @@ public sealed class AgentTurnEngineFacts
             bool includeOpenAppOperations = false,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
+            LastModel = model;
+            LastContracts = toolContracts;
+            LastIncludeOpenAppOperations = includeOpenAppOperations;
+            if (ThrowOnStream)
+            {
+                throw new InvalidOperationException("Simulated LLM failure");
+            }
             yield return "Hello from ";
             yield return "real turn engine!";
             await Task.CompletedTask;

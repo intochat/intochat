@@ -31,7 +31,8 @@ public sealed record AgentRequestRouted(
     string ConversationId,
     string EntryId,
     string TargetHandle,
-    string Text) : DigitalBrain.Signal;
+    string Text,
+    string? ModelId = null) : DigitalBrain.Signal;
 
 /// <summary>
 /// Reactive chart-mutation contract allowing C# behavior scripts to append live data points

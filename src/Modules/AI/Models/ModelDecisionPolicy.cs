@@ -103,16 +103,33 @@ internal static class ModelDecisionPolicy
 
         var device = baseMap.Device.ToBuilder();
         var cloud = baseMap.Cloud.ToBuilder();
+        var profileNames = configuration.ModelProfiles.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var changed = false;
 
         foreach (var role in Enum.GetValues<ModelRole>())
         {
             if (person.RoleOf(role) is { Value.Length: > 0 } chosen)
             {
-                device[role] = chosen;
-                if (!DeviceModelRef.TryParse(chosen, out _))
+                var knownCard = KnownModels.Find(chosen.Value);
+                var isDeviceChoice = DeviceModelRef.TryParse(chosen, out _)
+                    || knownCard is { Where: Where.Device }
+                    || (knownCard is null
+                        && StoredModel.TryParse(chosen.Value, profileNames, out var kind, out _)
+                        && kind is StoredModelKind.DeviceRoute or StoredModelKind.OllamaTag);
+
+                if (isDeviceChoice)
+                {
+                    device[role] = chosen;
+                }
+                else
                 {
                     cloud[role] = chosen;
+                    // Keep Device empty on cloud-only deployments so selecting a cloud Chat model does not
+                    // disable Cloud fallback for Talk/Hear/Speak under Topology=local.
+                    if (!baseMap.Device.IsEmpty && device.ContainsKey(role))
+                    {
+                        device[role] = chosen;
+                    }
                 }
                 changed = true;
             }

@@ -52,9 +52,9 @@ internal static class SettingsProviderProjection
             var hasCloud = roleMap.Cloud.TryGetValue(role, out var cloudId);
             if (hasDevice && availability.TryGetValue(deviceId.Value, out var deviceAvail) && deviceAvail.Ready) { selected = deviceId.Value; }
             else if (hasCloud && availability.TryGetValue(cloudId.Value, out var cloudAvail) && cloudAvail.Ready) { selected = cloudId.Value; }
+            else if (role == ModelRole.Chat && !string.IsNullOrWhiteSpace(personModel)) { selected = personModel.Trim(); }
             else if (hasDevice) { selected = deviceId.Value; }
             else if (hasCloud) { selected = cloudId.Value; }
-            else if (role == ModelRole.Chat && !string.IsNullOrWhiteSpace(personModel)) { selected = personModel.Trim(); }
 
             rows[i] = new SettingsRoleRow(role, selected, [.. deduped.Values]);
         }

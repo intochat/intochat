@@ -97,11 +97,11 @@ def count_humans(room: rtc.Room) -> int:
     return count
 
 
-def build_room_input_options() -> RoomInputOptions:
+def build_room_input_options(video_enabled: bool = True) -> RoomInputOptions:
     """Enable video input if supported by the installed livekit-agents version."""
     sig = inspect.signature(RoomInputOptions.__init__)
     if "video_enabled" in sig.parameters:
-        return RoomInputOptions(video_enabled=True)
+        return RoomInputOptions(video_enabled=video_enabled)
     return RoomInputOptions()
 
 
@@ -123,10 +123,16 @@ def parse_metadata(ctx: JobContext) -> dict[str, Any]:
 
 async def entrypoint(ctx: JobContext) -> None:
     meta = parse_metadata(ctx)
-    brain_id = str(meta.get("brainId") or "default")
+    brain_id = str(meta.get("brainId") or "owner")
     conversation_id = str(meta.get("conversationId") or "main")
     room_id = str(meta.get("roomId") or (ctx.room.name if ctx.room else "call-room"))
     include_ino = bool(meta.get("includeIno", True))
+    video_enabled = bool(meta.get("videoEnabled", False))
+    chat_model_id = str(meta.get("modelId") or "").strip() or None
+    realtime_model = str(meta.get("realtimeModel") or DEFAULT_REALTIME_MODEL).strip() or DEFAULT_REALTIME_MODEL
+    voice = str(meta.get("voice") or DEFAULT_VOICE).strip() or DEFAULT_VOICE
+    stt_model = str(meta.get("sttModel") or DEFAULT_STT_MODEL).strip() or DEFAULT_STT_MODEL
+    tts_model = str(meta.get("ttsModel") or DEFAULT_TTS_MODEL).strip() or DEFAULT_TTS_MODEL
 
     if not include_ino:
         logger.info("includeIno=false for room %s; exiting worker.", room_id)
@@ -140,9 +146,14 @@ async def entrypoint(ctx: JobContext) -> None:
         pass
 
     kernel = KernelClient()
+    disconnected = asyncio.Event()
     push_to_ask_active = False
     last_heard_text = ""
     active_session: AgentSession | None = None
+
+    @room.on("disconnected")
+    def on_disconnected(*_args: Any) -> None:
+        disconnected.set()
 
     @room.on("data_received")
     def on_data_received(packet: rtc.DataPacket) -> None:
@@ -166,11 +177,15 @@ async def entrypoint(ctx: JobContext) -> None:
 
     human_count = count_humans(room)
     logger.info(
-        "Joined room=%s brain=%s conversation=%s humanCount=%d",
+        "Joined room=%s brain=%s conversation=%s humanCount=%d video=%s model=%s realtime=%s voice=%s",
         room_id,
         brain_id,
         conversation_id,
         human_count,
+        video_enabled,
+        chat_model_id,
+        realtime_model,
+        voice,
     )
 
     def _assign_session(session: AgentSession) -> None:
@@ -196,6 +211,10 @@ async def entrypoint(ctx: JobContext) -> None:
                 brain_id=brain_id,
                 conversation_id=conversation_id,
                 room_id=room_id,
+                chat_model_id=chat_model_id,
+                realtime_model=realtime_model,
+                voice=voice,
+                video_enabled=video_enabled,
                 set_session=_assign_session,
                 get_push_to_ask=lambda: push_to_ask_active,
                 reset_push_to_ask=_reset_pta,
@@ -210,10 +229,18 @@ async def entrypoint(ctx: JobContext) -> None:
                 brain_id=brain_id,
                 conversation_id=conversation_id,
                 room_id=room_id,
+                chat_model_id=chat_model_id,
+                stt_model=stt_model,
+                tts_model=tts_model,
+                voice=voice,
+                video_enabled=video_enabled,
                 set_session=_assign_session,
                 get_push_to_ask=lambda: push_to_ask_active,
                 reset_push_to_ask=_reset_pta,
             )
+        # Keep the worker and KernelClient open until the LiveKit room disconnects.
+        if room.connection_state != rtc.ConnectionState.CONN_DISCONNECTED:
+            await disconnected.wait()
     except Exception as exc:  # noqa: BLE001
         logger.exception("ino-voice worker error in room %s", room_id)
         await publish_event(room, {"type": "error", "message": str(exc)})
@@ -230,6 +257,10 @@ async def _run_one_to_one_mode(
     brain_id: str,
     conversation_id: str,
     room_id: str,
+    chat_model_id: str | None,
+    realtime_model: str,
+    voice: str,
+    video_enabled: bool,
     set_session: Any,
     get_push_to_ask: Any,
     reset_push_to_ask: Any,
@@ -249,15 +280,16 @@ async def _run_one_to_one_mode(
         )
         await publish_event(room, {"type": "state", "state": "thinking"})
         try:
-            result = await kernel.post_brain_turn(
-                {
-                    "brainId": brain_id,
-                    "conversationId": conversation_id,
-                    "roomId": room_id,
-                    "request": request,
-                    "callId": call_id,
-                }
-            )
+            payload: dict[str, Any] = {
+                "brainId": brain_id,
+                "conversationId": conversation_id,
+                "roomId": room_id,
+                "request": request,
+                "callId": call_id,
+            }
+            if chat_model_id:
+                payload["modelId"] = chat_model_id
+            result = await kernel.post_brain_turn(payload)
             reply_text = str(result.get("replyText") or result.get("text") or "Done.")
             await publish_event(
                 room,
@@ -274,8 +306,8 @@ async def _run_one_to_one_mode(
     agent = Agent(instructions=INO_INSTRUCTIONS, tools=[run_brain_turn])
     session = AgentSession(
         llm=openai.realtime.RealtimeModel(
-            model=DEFAULT_REALTIME_MODEL,
-            voice=DEFAULT_VOICE,
+            model=realtime_model,
+            voice=voice,
         ),
     )
     set_session(session)
@@ -343,7 +375,7 @@ async def _run_one_to_one_mode(
                     "conversationId": conversation_id,
                     "heard": heard,
                     "reply": text,
-                    "modelId": DEFAULT_REALTIME_MODEL,
+                    "modelId": realtime_model,
                     "turnId": turn_id,
                 }
             )
@@ -352,7 +384,7 @@ async def _run_one_to_one_mode(
     await session.start(
         room=room,
         agent=agent,
-        room_input_options=build_room_input_options(),
+        room_input_options=build_room_input_options(video_enabled=video_enabled),
     )
 
 
@@ -364,6 +396,11 @@ async def _run_group_mode(
     brain_id: str,
     conversation_id: str,
     room_id: str,
+    chat_model_id: str | None,
+    stt_model: str,
+    tts_model: str,
+    voice: str,
+    video_enabled: bool,
     set_session: Any,
     get_push_to_ask: Any,
     reset_push_to_ask: Any,
@@ -373,8 +410,8 @@ async def _run_group_mode(
     agent = Agent(instructions=INO_INSTRUCTIONS)
     session = AgentSession(
         vad=silero.VAD.load(),
-        stt=openai.STT(model=DEFAULT_STT_MODEL),
-        tts=openai.TTS(model=DEFAULT_TTS_MODEL, voice=DEFAULT_VOICE),
+        stt=openai.STT(model=stt_model),
+        tts=openai.TTS(model=tts_model, voice=voice),
     )
     set_session(session)
 
@@ -399,19 +436,20 @@ async def _run_group_mode(
             pta = bool(get_push_to_ask())
             reset_push_to_ask()
             try:
-                res = await kernel.post_transcript(
-                    {
-                        "roomId": room_id,
-                        "brainId": brain_id,
-                        "conversationId": conversation_id,
-                        "speakerName": speaker,
-                        "transcript": text,
-                        "humanCount": max(2, count_humans(room)),
-                        "pushToAsk": pta,
-                        "alreadySpokenByRealtime": False,
-                        "turnId": turn_id,
-                    }
-                )
+                payload: dict[str, Any] = {
+                    "roomId": room_id,
+                    "brainId": brain_id,
+                    "conversationId": conversation_id,
+                    "speakerName": speaker,
+                    "transcript": text,
+                    "humanCount": max(2, count_humans(room)),
+                    "pushToAsk": pta,
+                    "alreadySpokenByRealtime": False,
+                    "turnId": turn_id,
+                }
+                if chat_model_id:
+                    payload["modelId"] = chat_model_id
+                res = await kernel.post_transcript(payload)
                 if res.get("shouldRespond") and res.get("replyText"):
                     reply_text = str(res["replyText"])
                     await publish_event(room, {"type": "state", "state": "speaking"})
@@ -430,7 +468,7 @@ async def _run_group_mode(
     await session.start(
         room=room,
         agent=agent,
-        room_input_options=build_room_input_options(),
+        room_input_options=build_room_input_options(video_enabled=video_enabled),
     )
 
 

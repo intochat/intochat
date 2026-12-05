@@ -19,7 +19,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
     var explicitTarget = !string.IsNullOrWhiteSpace(targetHandle) ? targetHandle : state.LeadAgentId?.Trim().TrimStart('@');
     if (!string.IsNullOrWhiteSpace(explicitTarget) && !string.Equals(explicitTarget, "ino", StringComparison.OrdinalIgnoreCase))
     {
-        await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, explicitTarget, posted.Text), ct);
+        await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, explicitTarget, posted.Text, posted.ModelId), ct);
         await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, explicitTarget, posted.Text), ct);
         continue;
     }
@@ -34,7 +34,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
         var expBody = sp > 0 ? rest[(sp + 1)..].Trim() : rest;
         if (expId.Length > 0)
         {
-            await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, expId, expBody), ct);
+            await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, expId, expBody, posted.ModelId), ct);
             await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, expId, expBody), ct);
             continue;
         }
@@ -61,11 +61,11 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
     }
     if (string.Equals(route.RouteKind, "TargetAgent", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(route.TargetAgent))
     {
-        await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, route.TargetAgent, posted.Text), ct);
+        await Brain.Publish(new AgentRequestRouted(posted.Id.Value, posted.EntryId.Value, route.TargetAgent, posted.Text, posted.ModelId), ct);
         await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, route.TargetAgent, posted.Text), ct);
         continue;
     }
 
     await Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
-        new AgentTurnRequest("ino", conversationKey, posted.Text, posted.EntryId.Value), ct);
+        new AgentTurnRequest("ino", conversationKey, posted.Text, posted.EntryId.Value, ModelId: posted.ModelId), ct);
 }

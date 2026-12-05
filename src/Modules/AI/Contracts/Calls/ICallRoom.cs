@@ -8,8 +8,7 @@ namespace IntoChat.OS.Modules.AI.Calls;
 public interface ICallRoom
 {
     const string Type = "ai.call-room";
-    static readonly BrainId SystemBrain = new("system");
-    static NeuronId IdOf(string roomId) => new(SystemBrain, Type, roomId);
+    static NeuronId IdOf(BrainId hostBrain, string roomId) => new(hostBrain, Type, roomId);
 
     [Shared, ReadOnlyCall]
     Task<CallRoomSnapshot?> GetSnapshotAsync(CancellationToken ct = default);
@@ -20,14 +19,17 @@ public interface ICallRoom
         CallMediaKind media = CallMediaKind.Audio,
         CancellationToken ct = default);
 
+    [Shared]
     Task<CallRoomJoinResult> JoinAsync(
         string conversationId,
         string participantId,
         string displayName,
         bool isHuman,
         bool? includeIno = null,
+        string? inviteCode = null,
         CancellationToken ct = default);
 
+    [Shared]
     Task LeaveAsync(string participantId, CancellationToken ct = default);
 
     Task MarkAgentDispatchedAsync(bool dispatched, string? error = null, CancellationToken ct = default);

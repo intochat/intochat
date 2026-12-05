@@ -8,9 +8,10 @@ namespace IntoChat.OS.Modules.AI.Agents;
 /// invoke this contract so every turn enforces <c>security.posture</c>, assembles all 10 contexts,
 /// streams to <c>IConversation</c>, and publishes <c>TurnSettled</c>.
 /// </summary>
-[NeuronAlias("ai.turn-engine"), DefaultNeuronType("ai.turn-engine")]
+[NeuronAlias("ai.turn-engine"), DefaultNeuronType("ai.turn-engine"), DefaultNeuronKey(DefaultKey)]
 public interface IAgentTurnEngine
 {
+    const string DefaultKey = "default";
     static string Key(string brainId) => $"{brainId}/main";
 
     [Interleaves]
@@ -26,7 +27,8 @@ public sealed record AgentTurnRequest(
     string ConversationKey,
     string UserMessage,
     string? MessageId = null,
-    bool IsWatchdogFallback = false);
+    bool IsWatchdogFallback = false,
+    string? ModelId = null);
 
 public sealed record AgentTurnOutcome(
     bool Succeeded,

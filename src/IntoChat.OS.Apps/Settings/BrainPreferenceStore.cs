@@ -24,7 +24,7 @@ public sealed class BrainPreferenceStore(IUserSettings userSettings)
         var updated = await _userSettings.SetProfile(
             request.DisplayName ?? current.DisplayName,
             request.Theme ?? current.Theme,
-            request.DefaultModel ?? current.DefaultModel);
+            request.DefaultModel ?? string.Empty);
 
         if (!string.IsNullOrWhiteSpace(request.StylePreset) || !string.IsNullOrWhiteSpace(request.BarLayout))
         {

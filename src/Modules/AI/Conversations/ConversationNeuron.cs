@@ -69,23 +69,23 @@ internal sealed class ConversationNeuron(
     }
 
     public Task<ConversationEntry> PostUserMessage(string text, AttachmentRef[]? attachments = null, string? clientMessageId = null, CancellationToken ct = default)
-        => PostUserMessageCoreAsync(text, attachments, clientMessageId, replyTo: null);
+        => PostUserMessageCoreAsync(text, model: null, attachments, clientMessageId, replyTo: null);
 
     public async Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
     {
         if (State.TrustPosture != ThreadTrustPosture.CrossBrainShared && await Sup.ActiveInterruptReasonAsync(State) is { } hold)
         { throw new InvalidOperationException("Blocked: " + hold); }
-        var entry = await PostUserMessageCoreAsync(text, attachments, messageId, replyTo);
+        var entry = await PostUserMessageCoreAsync(text, model, attachments, messageId, replyTo);
         return State.TrustPosture == ThreadTrustPosture.CrossBrainShared ? null : EntryIds.RunOf(entry.Id);
     }
 
-    private async Task<ConversationEntry> PostUserMessageCoreAsync(string text, AttachmentRef[]? attachments, string? clientMessageId, EntryId? replyTo)
+    private async Task<ConversationEntry> PostUserMessageCoreAsync(string text, ModelId? model, AttachmentRef[]? attachments, string? clientMessageId, EntryId? replyTo)
     {
         var isShared = State.TrustPosture == ThreadTrustPosture.CrossBrainShared;
         var author = isShared ? await Sup.RequireSeat(State, requireEditor: true) : RequireSameBrainOwner();
         if (!isShared && await Sup.TryImportLegacyAsync(State, CallerAccount()) is { } imported) { await CommitAsync(imported.NextState, announce: imported.Announce); }
         var callerBrain = IsSameBrainCaller() ? Id.Brain : RequireCaller().Brain;
-        var prep = await Sup.PrepareUserMessageAsync(State, ConvId, author, IsSameBrainCaller(), callerBrain, text, attachments, clientMessageId, replyTo, MaxSayCharacters);
+        var prep = await Sup.PrepareUserMessageAsync(State, ConvId, author, IsSameBrainCaller(), callerBrain, text, attachments, clientMessageId, replyTo, MaxSayCharacters, model);
         if (prep.NextState is null) { return prep.Entry; }
         UserMessagePosted signal;
         await _writeGate.WaitAsync();
@@ -115,6 +115,7 @@ internal sealed class ConversationNeuron(
         var runId = EntryIds.RunOf(entryId);
         var conversationKey = Id.FullKey();
         var text = signal.Text;
+        var modelId = signal.ModelId;
 
         _ = Task.Run(async () =>
         {
@@ -127,7 +128,7 @@ internal sealed class ConversationNeuron(
                     conversationKey,
                     entryId.Value);
                 await Brain.Get<IAgentTurnEngine>().TriggerWatchdogTurnAsync(
-                    new AgentTurnRequest("ino", conversationKey, text, entryId.Value, IsWatchdogFallback: true));
+                    new AgentTurnRequest("ino", conversationKey, text, entryId.Value, IsWatchdogFallback: true, ModelId: modelId));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -292,6 +293,17 @@ internal sealed class ConversationNeuron(
     {
         RequireSameBrain();
         if (ConversationSupport.PrepareSeat(State, agentId, definition, RequireCaller().HumanPresent) is { } next) { await CommitAsync(next, announce: true); }
+    }
+
+    public Task<AgentDefinition?> ReadSeatedAgent(string agentId, CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        if (string.IsNullOrWhiteSpace(agentId)) { return Task.FromResult<AgentDefinition?>(null); }
+        var token = agentId.Trim().TrimStart('@');
+        var match = State.Agents.FirstOrDefault(a =>
+            string.Equals(a.AgentId, token, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(a.Definition.Handle?.TrimStart('@'), token, StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(match?.Definition);
     }
 
     public async Task Invite(AccountId friend, BrainId? friendBrain = null, Role role = Role.Editor)

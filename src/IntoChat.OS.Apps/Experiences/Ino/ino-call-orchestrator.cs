@@ -28,7 +28,7 @@ await foreach (var ev in Brain.On<CallTranscriptSpoken>(ct: ct))
         continue;
     }
 
-    var shouldRespond = await Brain.Get<ICallRoom>(ICallRoom.IdOf(spoken.RoomId)).ShouldInoRespond(
+    var shouldRespond = await Brain.Get<ICallRoom>(spoken.RoomId).ShouldInoRespond(
         text,
         spoken.PushToAsk,
         fallbackHumanCount: spoken.HumanCount,
@@ -39,8 +39,9 @@ await foreach (var ev in Brain.On<CallTranscriptSpoken>(ct: ct))
     }
 
     var prompt = $"[Call {spoken.RoomId} | {spoken.SpeakerName}]: {text}";
+    var messageId = $"call-{spoken.RoomId.Trim().Replace('/', '-')}-{turnId.Trim().Replace('/', '-')}/user";
     var outcome = await Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
-        new AgentTurnRequest("ino", spoken.ConversationKey, prompt, $"call/{spoken.RoomId}/{turnId}"),
+        new AgentTurnRequest("ino", spoken.ConversationKey, prompt, messageId),
         ct);
 
     if (outcome.Succeeded)

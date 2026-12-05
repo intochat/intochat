@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 
@@ -15,6 +16,22 @@ public sealed record RealtimeWebRtcSessionTicket(
 public interface IRealtimeWebRtcTokenPort
 {
     Task<RealtimeWebRtcSessionTicket> MintSessionAsync(string brainId, string? voice, string? instructions, CancellationToken ct);
+
+    Task<(bool Ready, string? UnavailableReason)> CheckReadinessAsync(string brainId, CancellationToken ct)
+        => DefaultCheckReadinessAsync(brainId, ct);
+
+    private async Task<(bool Ready, string? UnavailableReason)> DefaultCheckReadinessAsync(string brainId, CancellationToken ct)
+    {
+        try
+        {
+            _ = await MintSessionAsync(brainId, voice: null, instructions: null, ct).ConfigureAwait(false);
+            return (true, null);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return (false, ex.Message);
+        }
+    }
 }
 
 /// <summary>
@@ -24,20 +41,24 @@ public interface IRealtimeWebRtcTokenPort
 internal sealed class OpenAiRealtimeWebRtcAdapter(
     IAiCredentials credentials,
     IConfiguration configuration,
-    IHttpClientFactory httpClientFactory) : IRealtimeWebRtcTokenPort
+    IHttpClientFactory httpClientFactory,
+    ILogger<OpenAiRealtimeWebRtcAdapter>? logger = null) : IRealtimeWebRtcTokenPort
 {
     private const string DefaultModel = "gpt-realtime";
     private const string DefaultVoice = "alloy";
     private const string DefaultBaseUrl = "https://api.openai.com";
 
+    public async Task<(bool Ready, string? UnavailableReason)> CheckReadinessAsync(string brainId, CancellationToken ct)
+    {
+        var apiKey = await ResolveApiKeyAsync(brainId, ct).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(apiKey)
+            ? (false, "OpenAI API key is not configured (set OpenAI:ApiKey or OPENAI_API_KEY).")
+            : (true, null);
+    }
+
     public async Task<RealtimeWebRtcSessionTicket> MintSessionAsync(string brainId, string? voice, string? instructions, CancellationToken ct)
     {
-        var apiKey = await credentials.BrainKey(brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
-            ?? await TryMaterializeOpenAiKeyAsync(ct).ConfigureAwait(false)
-            ?? configuration["OpenAI:ApiKey"]
-            ?? configuration["OPENAI_API_KEY"]
-            ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY");
-
+        var apiKey = await ResolveApiKeyAsync(brainId, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException("OpenAI API key is not configured (set OpenAI:ApiKey or OPENAI_API_KEY).");
@@ -121,6 +142,13 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
             RealtimeUrl: $"{baseUrl}/v1/realtime/calls");
     }
 
+    private async Task<string?> ResolveApiKeyAsync(string brainId, CancellationToken ct)
+        => await credentials.BrainKey(brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
+            ?? await TryMaterializeOpenAiKeyAsync(ct).ConfigureAwait(false)
+            ?? configuration["OpenAI:ApiKey"]
+            ?? configuration["OPENAI_API_KEY"]
+            ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+
     private async Task<string?> TryMaterializeOpenAiKeyAsync(CancellationToken ct)
     {
         try
@@ -132,6 +160,7 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            logger?.LogDebug(ex, "Could not materialize OpenAI integration key; falling back to configuration.");
             return null;
         }
     }

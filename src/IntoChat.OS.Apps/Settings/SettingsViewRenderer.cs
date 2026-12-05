@@ -282,7 +282,7 @@ internal static class SettingsViewRenderer
         return new SettingsSavePreferences(
             DisplayName: state.DisplayName,
             Theme: theme ?? state.Theme,
-            DefaultModel: model ?? state.DefaultModel,
+            DefaultModel: model,
             StylePreset: styled ? preset ?? state.StylePreset : null,
             BarLayout: styled ? barLayout ?? state.BarLayout : null,
             ThemeMode: moded ? themeMode ?? state.ThemeMode : null,

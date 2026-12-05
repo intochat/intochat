@@ -326,8 +326,9 @@ public static class InoModel
         Approval[] approvals, string[] grantSummaries)
     {
         ArgumentNullException.ThrowIfNull(current);
-        var modelLabel = string.IsNullOrWhiteSpace(defaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : defaultModel.Trim();
-        var status = mode == "greet" ? $"Hello, {displayName}! Ready on {modelLabel}."
+        var modelLabel = string.IsNullOrWhiteSpace(defaultModel) ? current.SelectedModel ?? string.Empty : defaultModel.Trim();
+        var status = mode == "greet"
+            ? (string.IsNullOrWhiteSpace(modelLabel) ? $"Hello, {displayName}! Ready." : $"Hello, {displayName}! Ready on {modelLabel}.")
             : current.Blocked ? Paused : current.ActiveRunId is not null ? Working : Ready;
         var migrate = current.Turns.Length > 0 && string.IsNullOrEmpty(current.AgentKey);
         var next = Opened(current, smart, approvals, grantSummaries) with

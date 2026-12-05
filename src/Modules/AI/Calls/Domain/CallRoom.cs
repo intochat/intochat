@@ -42,6 +42,56 @@ public sealed record Participant(ParticipantId Id, string DisplayName, Participa
 public sealed record CallInvite(string Code, DateTimeOffset ExpiresAtUtc);
 
 /// <summary>
+/// Encodes and parses host-brain-addressed call invite codes (<c>{hostBrain}~{roomId}.{secret}</c>).
+/// </summary>
+public static class CallInviteCode
+{
+    public const char BrainSeparator = '~';
+
+    public static string Format(string hostBrain, CallId roomId, string secret)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostBrain);
+        ArgumentException.ThrowIfNullOrWhiteSpace(secret);
+        return $"{hostBrain.Trim()}{BrainSeparator}{roomId.Value}.{secret.Trim()}";
+    }
+
+    public static bool TryParse(string? inviteCode, out string hostBrain, out CallId roomId)
+    {
+        hostBrain = string.Empty;
+        roomId = default;
+        if (string.IsNullOrWhiteSpace(inviteCode))
+        {
+            return false;
+        }
+
+        var trimmed = inviteCode.Trim();
+        var tilde = trimmed.IndexOf(BrainSeparator, StringComparison.Ordinal);
+        if (tilde <= 0)
+        {
+            return false;
+        }
+
+        var brainPart = trimmed[..tilde];
+        var remainder = trimmed[(tilde + 1)..];
+        var dot = remainder.LastIndexOf('.');
+        if (dot <= 0 || dot >= remainder.Length - 1)
+        {
+            return false;
+        }
+
+        var roomPart = remainder[..dot];
+        if (string.IsNullOrWhiteSpace(brainPart) || string.IsNullOrWhiteSpace(roomPart))
+        {
+            return false;
+        }
+
+        hostBrain = brainPart;
+        roomId = CallId.From(roomPart);
+        return true;
+    }
+}
+
+/// <summary>
 /// Aggregate root for a voice/video call room (both 1:1 You + Ino and multi-party You + Friends + Ino).
 /// Pure domain model: zero WebSocket, PCM, LiveKit, or AI provider dependencies.
 /// </summary>
@@ -50,18 +100,25 @@ public sealed class CallRoom
     private readonly Dictionary<ParticipantId, Participant> _participants = [];
     private readonly Dictionary<string, CallInvite> _invites = new(StringComparer.Ordinal);
 
-    public CallRoom(CallId id, string conversationId, CallMedia media = CallMedia.Audio, bool includeIno = true)
+    public CallRoom(
+        CallId id,
+        string conversationId,
+        CallMedia media = CallMedia.Audio,
+        bool includeIno = true,
+        string? hostBrain = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationId);
         Id = id;
         ConversationId = conversationId;
         Media = media;
         IncludeIno = includeIno;
+        HostBrain = string.IsNullOrWhiteSpace(hostBrain) ? null : hostBrain.Trim();
         State = CallState.Ringing;
     }
 
     public CallId Id { get; }
     public string ConversationId { get; }
+    public string? HostBrain { get; private set; }
     public CallMedia Media { get; private set; }
     public bool IncludeIno { get; private set; }
     public bool AgentDispatched { get; private set; }
@@ -75,6 +132,11 @@ public sealed class CallRoom
 
     public void EnableVideo() => Media = CallMedia.Video;
     public void SetIncludeIno(bool includeIno) => IncludeIno = includeIno;
+    public void SetHostBrain(string hostBrain)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hostBrain);
+        HostBrain = hostBrain.Trim();
+    }
 
     public void MarkAgentDispatched(bool dispatched, string? error = null)
     {

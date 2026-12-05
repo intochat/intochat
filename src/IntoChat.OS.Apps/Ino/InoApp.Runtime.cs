@@ -249,7 +249,11 @@ public sealed partial class InoApp
         var shelf = await ReadShelfAsync();
         if (shelf is null) { return; }
         var today = shelf.Entries
-            .Where(static e => e.Kind == ThreadKind.DirectAssistant && !e.IsFavourite && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder))
+            .Where(static e => e.Kind == ThreadKind.DirectAssistant
+                && !string.Equals(e.Id, "main", StringComparison.OrdinalIgnoreCase)
+                && !e.IsFavourite
+                && !e.IsPinned
+                && string.IsNullOrWhiteSpace(e.Folder))
             .ToArray();
         foreach (var entry in today)
         {
@@ -359,12 +363,10 @@ public sealed partial class InoApp
                 return new InoResolvedModel(picked.Value, picked.Value);
             }
 
-            var fallbackDisplay = preferredLocal is { Length: > 0 } p ? p : KnownModels.Defaults.Device[ModelRole.Chat].Value;
-            return new InoResolvedModel(null, fallbackDisplay);
+            return new InoResolvedModel(null, preferredLocal ?? string.Empty);
         }
 
-        var fallback = preferredLocal is { Length: > 0 } detected ? detected : KnownModels.Defaults.Device[ModelRole.Chat].Value;
-        return new InoResolvedModel(fallback, fallback);
+        return new InoResolvedModel(preferredLocal, preferredLocal ?? string.Empty);
     }
 
     private async Task<bool> IsMissingLocalOllamaAsync()

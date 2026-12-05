@@ -25,7 +25,8 @@ public sealed record UserMessagePosted(
     long Revision,
     AttachmentRef[]? Attachments = null,
     string? ClientMessageId = null,
-    string? TargetAgentHandle = null) : Signal;
+    string? TargetAgentHandle = null,
+    string? ModelId = null) : Signal;
 
 [Signal("conversation.assistant-reply-posted")]
 public sealed record AssistantReplyPosted(

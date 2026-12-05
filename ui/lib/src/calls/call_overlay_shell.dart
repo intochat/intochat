@@ -188,7 +188,7 @@ void showLiveKitCallOverlay({
         if (presentation.presentation == CallPresentation.minimizedPip) {
           return Positioned(
             right: 20,
-            bottom: 20,
+            bottom: 48,
             child: MinimizedCallPill(
               title: callTitle,
               micEnabled: callController.isMicEnabled,

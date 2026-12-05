@@ -45,8 +45,8 @@ public sealed record WorkspacePrivacySettingsState(
     {
     }
 
-    // An unset model is the catalog's device chat default; the literal lives only in models.json.
-    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
+    // An unset model stays empty so workspace saves never overwrite the brain's active chat role.
+    public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
     [Invariant("Stored configuration variables carry non-empty keys."), JsonIgnore]
     public bool ValidVariablesInvariant => (Variables ?? []).All(static v => !string.IsNullOrWhiteSpace(v.Key));

@@ -35,18 +35,7 @@ internal sealed class StartCallHandler(
                 : null;
         speak.Client?.Dispose();
 
-        bool cloudReady;
-        string? cloudReason = null;
-        try
-        {
-            _ = await webRtc.MintSessionAsync(brainId, voice: null, instructions: null, ct).ConfigureAwait(false);
-            cloudReady = true;
-        }
-        catch (InvalidOperationException ex)
-        {
-            cloudReady = false;
-            cloudReason = ex.Message;
-        }
+        var (cloudReady, cloudReason) = await webRtc.CheckReadinessAsync(brainId, ct).ConfigureAwait(false);
 
         return new VoiceReadiness(
             CloudWebRtcReady: cloudReady,
@@ -71,10 +60,13 @@ internal sealed class StartCallHandler(
             var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? $"call-{conversationId}" : roomId.Trim();
             if (rooms is not null)
             {
-                var room = await rooms.GetOrCreateAsync(CallId.From(resolvedRoom), conversationId, ct).ConfigureAwait(false);
-                room.SetIncludeIno(includeIno);
-                if (videoEnabled) { room.EnableVideo(); }
-                await rooms.SaveAsync(room, ct).ConfigureAwait(false);
+                await rooms.ConfigureAsync(
+                    caller.Brain,
+                    CallId.From(resolvedRoom),
+                    conversationId,
+                    includeIno,
+                    videoEnabled ? CallMedia.Video : CallMedia.Audio,
+                    ct).ConfigureAwait(false);
             }
             return CallLaunchPlan.ForPeerRoom(resolvedRoom, includeIno, videoEnabled);
         }

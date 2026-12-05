@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../core/friendly_error_banner.dart';
+import '../core/friendly_error_formatter.dart';
 import 'call_api.dart';
 import 'livekit_call_controller.dart';
 import 'media_device_controller.dart';
@@ -164,7 +166,15 @@ class _VideoCallViewState extends State<VideoCallView> {
   Widget build(BuildContext context) {
     final remotes = _controller.remoteParticipants;
     final local = _controller.localParticipant;
-    final statusError = _inviteError ?? _controller.error ?? _devices.lastError;
+    final rawStatusError = _inviteError ?? _controller.error ?? _devices.lastError;
+    final statusError = rawStatusError == null
+        ? null
+        : FriendlyErrorFormatter.format(
+            rawStatusError,
+            action: _inviteError != null
+                ? 'create a call invite'
+                : 'connect to the call',
+          );
     final warningText = _controller.agentDispatchError ?? _controller.inoError;
     final showInoBadge =
         _controller.isInoConnected || _controller.inoState != null;
@@ -204,26 +214,14 @@ class _VideoCallViewState extends State<VideoCallView> {
                     ),
                   ),
                 if (statusError != null)
-                  Container(
+                  FriendlyErrorBanner(
+                    key: const ValueKey('video-call-error-banner'),
+                    error: statusError,
                     margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _dangerRed.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: _dangerRed.withValues(alpha: 0.4)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(LucideIcons.circleAlert, color: _dangerRed, size: 16),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            statusError,
-                            style: const TextStyle(color: _textStrong, fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
+                    detailsTitle: 'Call diagnostics',
+                    onDismiss: _inviteError != null
+                        ? () => setState(() => _inviteError = null)
+                        : null,
                   ),
                 Expanded(
                   child: Padding(

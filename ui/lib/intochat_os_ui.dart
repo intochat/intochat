@@ -28,6 +28,8 @@ export 'src/composition/folded_apps.dart';
 export 'src/composition/live_child_neurons.dart';
 export 'src/primitives/primitives.dart';
 export 'src/primitives/motion_primitives.dart';
+export 'src/core/friendly_error_banner.dart';
+export 'src/core/friendly_error_formatter.dart';
 export 'src/core/neuron_method_caller.dart';
 export 'src/nodes/brain_scene.dart';
 export 'src/nodes/card_nodes.dart';

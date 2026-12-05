@@ -135,6 +135,10 @@ public interface IConversation
 
     [Interleaves] Task Seat(string agentId, AgentDefinition definition);
 
+    [ReadOnlyCall, Interleaves]
+    Task<AgentDefinition?> ReadSeatedAgent(string agentId, CancellationToken ct = default)
+        => Task.FromResult<AgentDefinition?>(null);
+
     [Interleaves] Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null);
 
     [Interleaves] Task Voiced(string heard, string reply, ModelId model, string id);

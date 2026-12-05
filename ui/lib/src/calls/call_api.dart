@@ -5,6 +5,15 @@ import 'package:http/http.dart' as http;
 import '../core/ui_client.dart';
 import 'direct_webrtc_voice_controller.dart';
 
+/// Parsed launch transport returned by `POST /ai/calls/start`.
+enum CallLaunchKind {
+  websocketTalk,
+  peerRoom,
+  directWebRtc,
+  unavailable,
+  unknown,
+}
+
 /// Server-computed plan returned by `POST /ai/calls/start`.
 final class CallLaunchPlan {
   const CallLaunchPlan({
@@ -25,8 +34,16 @@ final class CallLaunchPlan {
   final String? unavailableReason;
   final bool videoEnabled;
 
-  bool get isPeerRoom => kind == 'peer_room';
-  bool get isDirectWebRtc => kind == 'direct_webrtc';
+  CallLaunchKind get launchKind => switch (kind.trim().toLowerCase()) {
+    'websocket_talk' => CallLaunchKind.websocketTalk,
+    'peer_room' => CallLaunchKind.peerRoom,
+    'direct_webrtc' => CallLaunchKind.directWebRtc,
+    'unavailable' => CallLaunchKind.unavailable,
+    _ => CallLaunchKind.unknown,
+  };
+
+  bool get isPeerRoom => launchKind == CallLaunchKind.peerRoom;
+  bool get isDirectWebRtc => launchKind == CallLaunchKind.directWebRtc;
 
   factory CallLaunchPlan.fromJson(Map<String, dynamic> json) {
     final direct = json['directWebRtc'];

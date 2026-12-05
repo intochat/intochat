@@ -852,7 +852,14 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         var conversationKey = InoModel.ConversationKeyOf(conversationId);
         var resolved = await ResolveModelForSettingsAsync(settings);
         var selectedTrimmed = string.IsNullOrWhiteSpace(State.SelectedModel) ? null : State.SelectedModel.Trim();
-        var hasOverride = selectedTrimmed is not null && !string.Equals(selectedTrimmed, resolved.DisplayModel, StringComparison.Ordinal);
+        var staleDeviceDefault = selectedTrimmed is not null
+            && string.Equals(selectedTrimmed, KnownModels.Defaults.Device[ModelRole.Chat].Value, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(settings.RoleOf(ModelRole.Chat)?.Value, selectedTrimmed, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(resolved.DisplayModel)
+            && !string.Equals(resolved.DisplayModel, selectedTrimmed, StringComparison.OrdinalIgnoreCase);
+        var hasOverride = selectedTrimmed is not null
+            && !staleDeviceDefault
+            && !string.Equals(selectedTrimmed, resolved.DisplayModel, StringComparison.Ordinal);
         var effectiveModel = hasOverride ? selectedTrimmed : resolved.EffectiveModel;
         var displayModel = hasOverride ? selectedTrimmed! : resolved.DisplayModel;
 

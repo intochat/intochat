@@ -40,6 +40,32 @@ public sealed class HandleDirectoryFacts
         Assert.Equal("system-00", IHandleDirectory.BrainOf("vlad"));
         Assert.StartsWith("system-", IHandleDirectory.BrainOf("bob"));
     }
+
+    [Fact]
+    public async Task ForeignBrainCallerCannotClaimOrReleaseAnotherBrainsHandle()
+    {
+        await using var os = TestOS.Local();
+        os.Register<HandleDirectoryNeuron>();
+        var h = os.Get<IHandleDirectory>(IHandleDirectory.Key("AliceHandle"));
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("alice", "alice", new BrainId("alice"))))
+        {
+            Assert.True(await h.Claim("alice"));
+        }
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("mallory", "mallory", new BrainId("mallory"))))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => h.Claim("alice"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => h.Release("alice"));
+        }
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("alice", "alice", new BrainId("alice"))))
+        {
+            Assert.Equal("alice", await h.Resolve());
+            await h.Release("alice");
+            Assert.Null(await h.Resolve());
+        }
+    }
 }
 
 file static class TestOSExtensions

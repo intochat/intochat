@@ -46,8 +46,8 @@ public sealed record GeneralAppearanceState(
     {
     }
 
-    // An unset model is the catalog's device chat default; the literal lives only in models.json.
-    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
+    // An unset model stays empty so preference saves never overwrite the brain's active chat role with a device default.
+    public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
     [Invariant("Display name and appearance tokens remain valid."), JsonIgnore]
     public bool ValidAppearanceInvariant =>

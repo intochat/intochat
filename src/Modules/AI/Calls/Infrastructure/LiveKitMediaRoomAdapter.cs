@@ -19,7 +19,8 @@ public sealed class LiveKitOptions
     public string? InternalUrl { get; set; }
     public string ApiKey { get; set; } = "devkey";
     public string ApiSecret { get; set; } = "secret";
-    public string WorkerKey { get; set; } = "dev-call-worker-key";
+    // Empty by default so worker endpoints fail closed unless LiveKit:WorkerKey is explicitly configured.
+    public string WorkerKey { get; set; } = string.Empty;
     public TimeSpan TokenTtl { get; set; } = TimeSpan.FromHours(1);
 }
 
@@ -97,10 +98,18 @@ internal sealed class LiveKitMediaRoomAdapter(
             ParticipantIdentity: participant.Id.Value));
     }
 
-    public async Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
+    public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
+        => DispatchAgentAsync(roomId, brainId, conversationId, options: null, ct);
+
+    public async Task<AgentDispatchResult> DispatchAgentAsync(
+        CallId roomId,
+        string brainId,
+        string conversationId,
+        CallAgentDispatchOptions? options,
+        CancellationToken ct)
     {
-        var options = ReadOptions();
-        var dispatchBase = string.IsNullOrWhiteSpace(options.InternalUrl) ? options.ServerUrl : options.InternalUrl;
+        var liveKit = ReadOptions();
+        var dispatchBase = string.IsNullOrWhiteSpace(liveKit.InternalUrl) ? liveKit.ServerUrl : liveKit.InternalUrl;
         var httpBase = dispatchBase
             .Replace("wss://", "https://", StringComparison.OrdinalIgnoreCase)
             .Replace("ws://", "http://", StringComparison.OrdinalIgnoreCase)
@@ -108,11 +117,16 @@ internal sealed class LiveKitMediaRoomAdapter(
 
         var now = clock.GetUtcNow();
         var adminJwt = CreateLiveKitAdminJwt(
-            options.ApiKey,
-            options.ApiSecret,
+            liveKit.ApiKey,
+            liveKit.ApiSecret,
             roomName: roomId.Value,
             nbf: now.AddSeconds(-5).ToUnixTimeSeconds(),
             exp: now.AddMinutes(5).ToUnixTimeSeconds());
+
+        var realtimeModel = configuration["OpenAI:RealtimeModel"];
+        var voice = string.IsNullOrWhiteSpace(options?.Voice) ? configuration["OpenAI:RealtimeVoice"] : options!.Voice!.Trim();
+        var modelId = string.IsNullOrWhiteSpace(options?.ModelId) ? null : options!.ModelId!.Trim();
+        var videoEnabled = options?.VideoEnabled ?? false;
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{httpBase}/twirp/livekit.AgentDispatchService/CreateDispatch")
         {
@@ -127,6 +141,10 @@ internal sealed class LiveKitMediaRoomAdapter(
                         conversationId,
                         roomId = roomId.Value,
                         includeIno = true,
+                        videoEnabled,
+                        modelId,
+                        realtimeModel,
+                        voice,
                     }),
                 }),
                 Encoding.UTF8,

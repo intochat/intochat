@@ -223,7 +223,7 @@ internal sealed class LlmNeuron(IModelInference inference, IServiceProvider? ser
         var grants = await identity.ListGrants(BrainKey).WaitAsync(ct).ConfigureAwait(true);
         var grantee = $"app:{app.Key}";
         var expectedOwner = $"brain:{BrainKey}";
-        var now = DateTimeOffset.UtcNow;
+        var now = Context.Time.GetUtcNow();
         var grantedPrefixes = grants
             .Where(g => !g.Revoked && (g.Expires is null || g.Expires > now)
                 && string.Equals(g.Grantee, grantee, StringComparison.Ordinal)

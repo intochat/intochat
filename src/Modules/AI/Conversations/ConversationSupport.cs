@@ -291,7 +291,8 @@ internal sealed class ConversationSupport(
         AttachmentRef[]? attachments,
         string? clientMessageId,
         EntryId? replyTo,
-        int maxSayChars)
+        int maxSayChars,
+        ModelId? model = null)
     {
         var isShared = state.TrustPosture == ThreadTrustPosture.CrossBrainShared;
         var hasAttachments = attachments is { Length: > 0 };
@@ -317,7 +318,8 @@ internal sealed class ConversationSupport(
             Attachments: sanitized, MessageId: cleanMsgId, ReplyTo: replyTo);
         var next = state with { PostureLocked = true, Participants = WithParticipants(state.Participants, speaker), Log = ConversationLog.Append(state.Log, state.Revision + 1, entry), HandoffLimitNotice = null };
         var targetHandle = SharedRoomAgentPolicy.ExtractMentions(masked).FirstOrDefault();
-        var signal = new UserMessagePosted(convId, entry.Id, masked, author, state.TrustPosture, state.Revision + 1, sanitized, cleanMsgId, targetHandle);
+        var modelId = model is { Value.Length: > 0 } m ? m.Value.Trim() : null;
+        var signal = new UserMessagePosted(convId, entry.Id, masked, author, state.TrustPosture, state.Revision + 1, sanitized, cleanMsgId, targetHandle, modelId);
         return (next, entry, signal, SummarizePrompt(masked, sanitized));
     }
 

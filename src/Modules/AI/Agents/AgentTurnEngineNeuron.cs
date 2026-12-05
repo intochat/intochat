@@ -53,7 +53,7 @@ internal sealed class AgentTurnEngineNeuron(
     {
         ArgumentNullException.ThrowIfNull(routed);
         var conversationKey = NormalizeConversationKey($"conversations/{routed.ConversationId}", Id.Brain.Value);
-        return ExecuteTurnAsync(new AgentTurnRequest(routed.TargetHandle, conversationKey, routed.Text, routed.EntryId));
+        return ExecuteTurnAsync(new AgentTurnRequest(routed.TargetHandle, conversationKey, routed.Text, routed.EntryId, ModelId: routed.ModelId));
     }
 
     public async Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default)
@@ -82,11 +82,12 @@ internal sealed class AgentTurnEngineNeuron(
         var conversationKey = NormalizeConversationKey(request.ConversationKey, Id.Brain.Value);
         var conversation = Brain.Get<IConversation>(conversationKey);
 
+        ConversationView? view = null;
         AgentDefinition? seated = null;
         AiMessage[] transcript = [];
         try
         {
-            var view = await conversation.Read().ConfigureAwait(true);
+            view = await conversation.Read().ConfigureAwait(true);
             transcript = BuildTranscript(view.Entries, request.MessageId);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -94,17 +95,41 @@ internal sealed class AgentTurnEngineNeuron(
             Logger.LogDebug(ex, "Could not read conversation view for {ConversationKey}; continuing with empty transcript.", conversationKey);
         }
 
-        var ownerRulesBlock = await ReadOwnerRulesAsync(request.UserMessage, ct).ConfigureAwait(true);
+        try
+        {
+            seated = await conversation.ReadSeatedAgent(handle, ct).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogDebug(ex, "Could not read seated agent '{Handle}' for {ConversationKey}.", handle, conversationKey);
+        }
+
+        var isSharedRoom = view?.TrustPosture == ThreadTrustPosture.CrossBrainShared;
+        if (isSharedRoom)
+        {
+            seated = SharedRoomAgentPolicy.Confine(
+                seated ?? SharedRoomAgentPolicy.CreateRoomAgent(view?.Title),
+                view?.Title);
+            SharedRoomAgentPolicy.AssertConfined(seated);
+        }
+
+        var ownerRulesBlock = isSharedRoom
+            ? string.Empty
+            : await ReadOwnerRulesAsync(request.UserMessage, ct).ConfigureAwait(true);
         var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
         var contracts = seated?.Contracts is { Length: > 0 } seatedContracts
             ? seatedContracts
             : AppAgentContractPolicy.UniversalBaselineContracts;
-        var contexts = seated?.Contexts is { Length: > 0 } seatedContexts
-            ? [.. seatedContexts.Concat(DefaultInoContexts).Distinct(StringComparer.Ordinal)]
-            : DefaultInoContexts;
+        var contexts = isSharedRoom
+            ? []
+            : seated?.Contexts is { Length: > 0 } seatedContexts
+                ? [.. seatedContexts.Concat(DefaultInoContexts).Distinct(StringComparer.Ordinal)]
+                : DefaultInoContexts;
+        var resolvedModel = ResolveTurnModel(request.ModelId, seated?.Model);
 
         var replyHandle = await conversation.BeginReply(handle, request.MessageId, ct).ConfigureAwait(true);
         string? singleTool = null;
+        string? failureError = null;
         var streamedAny = false;
 
         try
@@ -127,14 +152,14 @@ internal sealed class AgentTurnEngineNeuron(
                     Instructions: instructions,
                     Contracts: contracts,
                     Contexts: contexts,
-                    Model: seated?.Model,
+                    Model: resolvedModel,
                     Options: null,
                     MaxModelCalls: MaxModelCalls,
                     Streaming: true)
                 {
                     AgentName = handle,
-                    IncludeComponentOperations = true,
-                    MemoryScopeKey = seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}",
+                    IncludeComponentOperations = !isSharedRoom && (seated?.IncludeComponentOperations ?? true),
+                    MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
                 };
 
                 var edge = scopedServices!.GetService<EdgeAuthority>();
@@ -165,6 +190,7 @@ internal sealed class AgentTurnEngineNeuron(
                             completedTools.Add(toolCompleted.Name);
                             break;
                         case AgentTurnEvent.TurnFailed failed:
+                            failureError = failed.Message;
                             if (!streamedAny)
                             {
                                 await conversation.StreamDelta(replyHandle.ReplyId, $"⚠️ {failed.Message}", ct).ConfigureAwait(true);
@@ -186,8 +212,8 @@ internal sealed class AgentTurnEngineNeuron(
                     instructions,
                     contracts,
                     conversationKey,
-                    seated?.Model,
-                    includeOpenAppOperations: true,
+                    resolvedModel,
+                    includeOpenAppOperations: !isSharedRoom,
                     ct).ConfigureAwait(true))
                 {
                     if (!string.IsNullOrEmpty(delta))
@@ -200,6 +226,7 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            failureError = ex.Message;
             Logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey);
             if (!streamedAny)
             {
@@ -208,7 +235,20 @@ internal sealed class AgentTurnEngineNeuron(
         }
 
         await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct).ConfigureAwait(true);
-        return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
+        return failureError is null
+            ? new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value)
+            : new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: failureError);
+    }
+
+    private static ModelSelection? ResolveTurnModel(string? explicitModelId, ModelSelection? seatedModel)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitModelId))
+        {
+            var trimmed = explicitModelId.Trim();
+            return seatedModel is null ? new ModelSelection(trimmed) : seatedModel with { Model = trimmed };
+        }
+
+        return seatedModel;
     }
 
     private async Task<string> ReadOwnerRulesAsync(string userMessage, CancellationToken ct)

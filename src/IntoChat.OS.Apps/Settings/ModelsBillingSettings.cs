@@ -54,8 +54,8 @@ public sealed record ModelsBillingSettingsState(
     {
     }
 
-    // An unset model is the catalog's device chat default; the literal lives only in models.json.
-    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
+    // An unset model stays empty so catalog/role resolution picks the active cloud or device default cleanly.
+    public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
     [Invariant("Monthly compute budget cap is positive and within platform bounds."), JsonIgnore]
     public Rule ValidBudgetCapInvariant => SettingsRules.ValidateBudget(MonthlyBudgetMicros);
@@ -328,16 +328,32 @@ public sealed class ModelsBillingSettings : AggregateScreen<ModelsBillingSetting
         if (string.IsNullOrWhiteSpace(modelId)) { return; }
         var trimmed = modelId.Trim();
         var chosen = new ModelId(trimmed);
-        var persistedViaCatalog = false;
+        var persisted = false;
+        Exception? lastError = null;
         if (TryBrainOrNull() is { Value.Length: > 0 } && ModelCatalog is { } catalog)
         {
-            try { await catalog.SetRole(role, chosen); persistedViaCatalog = true; }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IModelCatalog.SetRole optional."); }
+            try { await catalog.SetRole(role, chosen); persisted = true; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastError = ex;
+                Log.LogWarning(ex, "IModelCatalog.SetRole failed for {Role}={Model}; falling back to IUserSettings.", role, trimmed);
+            }
         }
-        if (!persistedViaCatalog)
+        if (!persisted)
         {
-            try { await UserSettings.SetRole(role, chosen); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IUserSettings.SetRole optional."); }
+            try { await UserSettings.SetRole(role, chosen); persisted = true; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastError = ex;
+                Log.LogWarning(ex, "IUserSettings.SetRole failed for {Role}={Model}.", role, trimmed);
+            }
+        }
+
+        if (!persisted)
+        {
+            var reason = lastError?.Message is { Length: > 0 } msg ? msg : "Could not save model role selection.";
+            await Publish(SettingsActionResult.Refused(new Rejected("set-role", ["persistence-failed"], [reason])).ToOutcome());
+            return;
         }
 
         var nextDefault = role == ModelRole.Chat ? trimmed : State.DefaultModel;
