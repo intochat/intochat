@@ -34,6 +34,9 @@ internal sealed record CallDescriptor(
     /// <summary>Whether the method is read-only.</summary>
     public bool ReadOnly { get; init; }
 
+    /// <summary>Whether the method requires a direct person or kernel caller.</summary>
+    public bool PersonOnly { get; init; }
+
     /// <summary>The parameter types in declaration order (including any CancellationToken).</summary>
     public Type[] ParameterTypes { get; init; } = [];
 

@@ -1,0 +1,99 @@
+using DigitalBrain.Access;
+using IntoChat.OS.Modules.AI.Calls.Domain;
+using IntoChat.OS.Modules.AI.Calls.Infrastructure;
+using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.OS.Modules.Flutter.Conversations;
+using Microsoft.Extensions.Configuration;
+
+namespace IntoChat.OS.Modules.AI.Calls.Application;
+
+/// <summary>
+/// Unified application service for starting any IntoChat voice or video call:
+/// - When LiveKit is configured: ALL calls (1:1 audio, 1:1 video, peer, and group) use LiveKit PeerRoom
+///   with the in-process pure-C# <see cref="IInoCallAgentHost"/>.
+/// - Offline / standalone fallback (when LiveKit is not configured): 1:1 audio calls with the assistant fall back to
+///   <c>/ai/talk</c> WebSocket voice mode.
+/// </summary>
+internal sealed class StartCallHandler(
+    IRealtimeWebRtcTokenPort webRtc,
+    IVoiceClients voiceClients,
+    TalkTicketStore tickets,
+    IConfiguration configuration,
+    ICallRoomRepository? rooms = null,
+    IMediaRoomPort? mediaRoom = null)
+{
+    public async Task<VoiceReadiness> GetReadinessAsync(string brainId, CancellationToken ct)
+    {
+        var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
+        var dictationReady = hear.Client is not null;
+        hear.Client?.Dispose();
+
+        var speak = await voiceClients.Speak(brainId, ct).ConfigureAwait(false);
+        var localTalkReady = dictationReady && speak.Client is not null;
+        var localReason = !dictationReady
+            ? (hear.Unavailable ?? "No speech-to-text model (Hear) is ready.")
+            : speak.Client is null
+                ? (speak.Unavailable ?? "No text-to-speech model (Speak) is ready.")
+                : null;
+        speak.Client?.Dispose();
+
+        var (cloudReady, cloudReason) = await webRtc.CheckReadinessAsync(brainId, ct).ConfigureAwait(false);
+
+        return new VoiceReadiness(
+            CloudWebRtcReady: cloudReady,
+            LocalTalkReady: localTalkReady,
+            DictationReady: dictationReady,
+            CloudUnavailableReason: cloudReason,
+            LocalUnavailableReason: localReason);
+    }
+
+    public async Task<CallLaunchPlan> HandleAsync(
+        Caller caller,
+        string conversationId,
+        VoiceModePreference preference,
+        bool includeIno,
+        string? roomId,
+        CancellationToken ct,
+        bool videoEnabled = false)
+    {
+        var liveKitConfigured = mediaRoom?.IsConfigured
+            ?? !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]);
+
+        // Unified LiveKit PeerRoom path for ALL calls (voice + video, 1:1 + group) when LiveKit is configured,
+        // or whenever multi-party / peer / video is explicitly requested.
+        if (preference == VoiceModePreference.PeerRoom
+            || !includeIno
+            || videoEnabled
+            || (preference != VoiceModePreference.LocalPipeline && liveKitConfigured))
+        {
+            var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? $"call-{conversationId}" : roomId.Trim();
+            if (rooms is not null)
+            {
+                await rooms.ConfigureAsync(
+                    caller.Brain,
+                    CallId.From(resolvedRoom),
+                    conversationId,
+                    includeIno,
+                    videoEnabled ? CallMedia.Video : CallMedia.Audio,
+                    ct).ConfigureAwait(false);
+            }
+            return CallLaunchPlan.ForPeerRoom(resolvedRoom, includeIno, videoEnabled);
+        }
+
+        // Offline / standalone fallback (LiveKit unconfigured or explicit LocalPipeline): 1:1 audio via /ai/talk WebSocket.
+        return await TryStartLocalTalkAsync(caller, conversationId, ct).ConfigureAwait(false)
+            ?? CallLaunchPlan.Unavailable("No LiveKit media room or voice model is ready.");
+    }
+
+    private async Task<CallLaunchPlan?> TryStartLocalTalkAsync(Caller caller, string conversationId, CancellationToken ct)
+    {
+        if (!ConversationId.TryParse(conversationId, out var parsedConv)) { return null; }
+
+        var talk = await voiceClients.Talk(caller.Brain.Value, parsedConv, ct).ConfigureAwait(false);
+        if (talk.Client is null) { return null; }
+
+        talk.Client.Dispose();
+        var (wsTicket, _) = tickets.Issue(caller, parsedConv);
+        return CallLaunchPlan.ForWebSocketTalk($"/ai/talk?conversation={Uri.EscapeDataString(conversationId)}&ticket={Uri.EscapeDataString(wsTicket)}");
+    }
+}

@@ -270,14 +270,11 @@ public sealed class HostRefusesBannedApisFacts
         var brain = Brain("st");
         Assert.Equal(DeployStatus.Deployed, (await host.Deploy(brain, Source(SynapseCompilerFacts.Budget), None, Ct)).Status);
         installs.Ask = true;
-        var withSlot = SynapseCompilerFacts.Budget.Replace(
-            "WeeklyCap(Charging s, WeekSpend t)",
-            "WeeklyCap(Charging s, WeekSpend t, [Slot] DigitalBrain.Runtime.Synapses.Tests.Unit.Host.IStageRead Db)",
-            StringComparison.Ordinal);
-        var staged = await host.Deploy(brain, Source(withSlot), None, Ct);
+        var stagedSource = SynapseCompilerFacts.Budget + "\n// staged revision";
+        var staged = await host.Deploy(brain, Source(stagedSource), None, Ct);
         Assert.True(staged.Status == DeployStatus.Staged, $"{staged.Status} {staged.Reason} {string.Join(",", staged.Installs.Values)}");
 
-        var refused = await host.Deploy(brain, Source(withSlot + NetLeak), None, Ct);
+        var refused = await host.Deploy(brain, Source(stagedSource + NetLeak), None, Ct);
 
         Assert.Equal(DeployStatus.Refused, refused.Status);
         Assert.Equal(staged.Hash, Assert.Single(await host.List(brain, Ct)).StagedHash);

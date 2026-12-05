@@ -2,7 +2,6 @@ using System.Collections.Immutable;
 using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -193,7 +192,7 @@ internal sealed class LocalRuntimeInventory
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<LocalRuntimeInventory>().LogSwallowed(error, $"listing routed device models for brain '{owner.Value}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalRuntimeInventory>.Instance.LogSwallowed(error, $"listing routed device models for brain '{owner.Value}'");
             return [];
         }
     }

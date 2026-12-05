@@ -6,7 +6,6 @@ export 'src/core/models/wire_model_extensions.dart';
 export 'src/core/models/ui_wire_models.dart';
 export 'src/core/models/workspace_models.dart';
 export 'src/core/journal_tail_client.dart';
-export 'src/core/scene_client.dart';
 export 'src/core/ui_client.dart';
 export 'src/core/neuron_channel.dart';
 export 'src/core/neuron_watch_mux.dart';

@@ -141,12 +141,12 @@ public sealed class AgentAppManifestFacts
             Agent: new AppAgent(
                 Instructions: "Review diffs carefully.",
                 Handle: " Reviewer ",
-                AllowedContracts: ["IntoChat.OS.Modules.Microsoft.GitHub.IRepository"],
+                AllowedContracts: ["IntoChat.OS.Modules.Microsoft.GitHub.IGitHubRepo"],
                 ToolSources: ["b1/connection/mcp/github"],
                 MemoryScope: MemoryScope.IsolatedBotScope)).Validated();
 
         Assert.Equal("@reviewer", manifest.Agent!.Handle);
-        Assert.Equal(["IntoChat.OS.Modules.Microsoft.GitHub.IRepository"], manifest.Agent.AllowedContracts ?? []);
+        Assert.Equal(["IntoChat.OS.Modules.Microsoft.GitHub.IGitHubRepo"], manifest.Agent.AllowedContracts ?? []);
         Assert.Equal(["b1/connection/mcp/github"], manifest.Agent.ToolSources ?? []);
         Assert.Equal(MemoryScope.IsolatedBotScope, manifest.Agent.MemoryScope);
 

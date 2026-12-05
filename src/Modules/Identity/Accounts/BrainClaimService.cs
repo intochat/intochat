@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Identity;
-using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Http;
 
@@ -47,7 +46,7 @@ internal sealed class BrainClaimService(
     /// <summary>
     /// Promotes <paramref name="ephemeralBrainId"/> in-place into durable storage for <paramref name="ownerPrincipalId"/>:
     /// 1. Binds the exact <c>BrainId</c> in the durable identity directory (carrying over shipped app grants, stripping the temporary guest grant).
-    /// 2. Calls <see cref="IBrain.Claim"/> on the brain neuron, which atomically flushes the RAM <c>BrainLog</c> to encrypted disk,
+    /// 2. Calls <see cref="DigitalBrain.Brains.IBrain.Claim"/> on the brain neuron, which atomically flushes the RAM <c>BrainLog</c> to encrypted disk,
     ///    saves persistent <see cref="BrainResidency.Persistent"/> state, publishes <c>brain.claimed</c>, and removes the ephemeral registry entry.
     /// </summary>
     public async Task<Member> ClaimAsync(string ephemeralBrainId, string ownerPrincipalId, string displayName, CancellationToken ct)

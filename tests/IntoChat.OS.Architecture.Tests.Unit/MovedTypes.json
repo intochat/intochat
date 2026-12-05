@@ -737,11 +737,6 @@
       "persisted": true
     },
     {
-      "old": "IntoChat.OS.Primitives.StepResultExtensions",
-      "alias": null,
-      "persisted": false
-    },
-    {
       "old": "IntoChat.OS.Runtime.ConnectionContractAttribute",
       "alias": null,
       "persisted": false

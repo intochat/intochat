@@ -189,4 +189,19 @@ public interface IRemotePcResource
         string? machineId = null,
         string? approvedPlanId = null,
         CancellationToken cancellationToken = default);
+
+    [Description("Owner-consented on-demand active window inspection (foreground window title, process name, and optional downscaled PNG screenshot). Strictly refused unless ownerConsented is true.")]
+    Task<ActiveWindowCaptureResult> CaptureActiveWindowAsync(
+        bool includeImage = true,
+        bool ownerConsented = false,
+        string? machineId = null,
+        CancellationToken cancellationToken = default);
 }
+
+public sealed record ActiveWindowCaptureResult(
+    bool Allowed,
+    string? WindowTitle = null,
+    string? ProcessName = null,
+    string? ImagePngBase64 = null,
+    string? SelectedFilePath = null,
+    string? RefusalReason = null);

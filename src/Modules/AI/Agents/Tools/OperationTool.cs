@@ -337,7 +337,7 @@ internal sealed class OperationTool : AIFunction
             }
             catch (JsonException error)
             {
-                IntoChat.OS.Host.Logging.OsConsoleLog.For<OperationTool>().LogSwallowed(error, "operation tool parameter schema is not JSON");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OperationTool>.Instance.LogSwallowed(error, "operation tool parameter schema is not JSON");
             }
         }
 

@@ -37,8 +37,10 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>IntoChat connects to your local IntoChat OS kernel and supports wireless debugging on your local network.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>IntoChat uses the camera for video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>IntoChat uses the microphone for voice input.</string>
+	<string>IntoChat uses the microphone for voice and video calls.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

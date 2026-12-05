@@ -55,7 +55,6 @@ public sealed class ExternalTicketFlowFacts(IdentityFixture fixture) : IClassFix
         public Task<Grant[]> ListGrants(string brainScopeId) => directory.ListGrants(brainScopeId);
         public async Task<Grant> GrantAsOwner(string brainId, Grant grant)
             => await directory.GrantAsOwner(brainId, grant) ?? throw new UnauthorizedAccessException();
-        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => directory.GrantShipped(brainScopeId, grants);
         public async Task RevokeAsOwner(string brainId, string grantId)
         {
             if (!await directory.RevokeGrantAsOwner(brainId, grantId)) { throw new UnauthorizedAccessException(); }

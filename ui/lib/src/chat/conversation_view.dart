@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import '../design/prompt_dock.dart';
+import '../design/split_stage_canvas.dart';
+import '../design/voice_huddle_strip.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +11,8 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart' hide Focus;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../core/friendly_error_banner.dart';
+import '../core/friendly_error_formatter.dart';
 import '../core/mention_parser.dart';
 import '../primitives/display_primitives.dart';
 import '../design/keys.dart';
@@ -22,8 +28,13 @@ import '../nodes/node_context.dart';
 import '../nodes/node_renderer.dart';
 import '../theme/brand_visuals.dart';
 import '../theme/wire_node_values.dart';
+import '../calls/call_api.dart';
+import '../calls/call_overlay_shell.dart';
+import '../calls/talk_call_session_controller.dart';
+import '../calls/web_audio_unlock.dart';
+import '../widgets/voice/audio_out.dart';
+import '../widgets/voice/mic_stream.dart';
 import '../widgets/voice/ui_voice_input.dart';
-import '../widgets/voice/voice_mode_view.dart';
 import 'conversation_controller.dart';
 import 'model_label.dart';
 import 'model_picker.dart';
@@ -54,7 +65,31 @@ class ConversationView extends StatefulWidget {
     this.title,
     this.presence,
     this.avatarKind,
+    this.dockedPrompt,
+    this.stagePane,
+    this.stageTitle,
+    this.stageAgentHandle,
+    this.onStagePopOut,
+    this.onStageClose,
+    this.huddleStrip,
+    this.callApi,
   });
+
+  /// Optional CallApi (`POST /ai/calls/start`, LiveKit rooms & invites).
+  final CallApi? callApi;
+
+  /// Optional multi-party Voice Huddle Strip shown at the top of the conversation.
+  final VoiceHuddleStrip? huddleStrip;
+
+  /// Optional docked confirmation/approval prompt replacing the composer.
+  final DockedPromptComposer? dockedPrompt;
+
+  /// Optional 60% collaborative Split-Stage Canvas beside the active chat column.
+  final Widget? stagePane;
+  final String? stageTitle;
+  final String? stageAgentHandle;
+  final VoidCallback? onStagePopOut;
+  final VoidCallback? onStageClose;
 
   /// Who the thread is with, drawn in its header and on a call; null or blank
   /// draws "Chat".
@@ -129,6 +164,10 @@ class _ConversationViewState extends State<ConversationView> {
   late final ConversationController _conversation;
   final List<AttachmentNode> _stagedAttachments = <AttachmentNode>[];
   bool _uploadingAttachment = false;
+  bool _startingCall = false;
+  bool _lastCallVideoEnabled = false;
+  FriendlyError? _callPlanError;
+  String? _optimisticModelId;
 
   @override
   void initState() {
@@ -167,6 +206,13 @@ class _ConversationViewState extends State<ConversationView> {
       talk: widget.ctx.talk,
       talkConversation: widget.talkConversation,
     );
+    if (widget.activeModelId != oldWidget.activeModelId ||
+        widget.conversationKey != oldWidget.conversationKey) {
+      _optimisticModelId = null;
+    }
+    if (widget.conversationKey != oldWidget.conversationKey) {
+      _callPlanError = null;
+    }
     final hasWaiting = widget.node.waiting != null;
     if (hasWaiting && !_hadWaiting) {
       // Never steal focus or preselect the default option when a prompt arrives over an active draft.
@@ -286,11 +332,12 @@ class _ConversationViewState extends State<ConversationView> {
   Future<void> _pickAttachment() async {
     final uploader = widget.ctx.uploadAttachment;
     if (uploader == null || _uploadingAttachment) return;
-    final picked = await FilePicker.pickFile();
-    if (picked == null || !mounted) return;
+    final result = await FilePicker.platform.pickFiles(withData: true);
+    final picked = result?.files.firstOrNull;
+    if (picked == null || picked.bytes == null || !mounted) return;
     setState(() => _uploadingAttachment = true);
     try {
-      final bytes = await picked.readAsBytes();
+      final bytes = picked.bytes!;
       final uploaded = await uploader(
         bytes,
         picked.name,
@@ -415,16 +462,37 @@ class _ConversationViewState extends State<ConversationView> {
     unawaited(pressCommand(stop.key, stop.command, widget.ctx, context));
   }
 
-  // Sends the picker's command with the model id as its value.
+  // Sends the picker's command with the model id as its value and updates the
+  // visible model pill immediately while the brain reconciles.
   Future<void> _selectModel(ModelSelectNode picker, String modelId) async {
-    if (!widget.ctx.interactive || modelId.trim().isEmpty) return;
-    await pressCommand(
+    final trimmed = modelId.trim();
+    if (!widget.ctx.interactive || trimmed.isEmpty) return;
+    final previous = _optimisticModelId;
+    final choice = _findModelChoice(trimmed);
+    if (choice != null && choice.available && mounted) {
+      setState(() => _optimisticModelId = trimmed);
+    }
+    final outcome = await pressCommand(
       picker.key,
       picker.onSubmit,
       widget.ctx,
       mounted ? context : null,
-      value: modelId,
+      value: trimmed,
     );
+    if (outcome != ActivationOutcome.accepted &&
+        mounted &&
+        _optimisticModelId == trimmed) {
+      setState(() => _optimisticModelId = previous);
+    }
+  }
+
+  ModelChoice? _findModelChoice(String modelId) {
+    final models = widget.models;
+    if (models == null) return null;
+    for (final choice in models) {
+      if (choice.id == modelId) return choice;
+    }
+    return null;
   }
 
   KeyEventResult _handleConversationKey(FocusNode node, KeyEvent event) {
@@ -507,50 +575,57 @@ class _ConversationViewState extends State<ConversationView> {
 
     final content = ColoredBox(
       color: c.surfacePage,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildHeader(context),
-          Expanded(
-            child: hasTimelineEntries
-                ? _buildTimeline(context, messages, error)
-                : (empty != null
-                      ? renderEmptyState(empty, widget.ctx.deeper())
-                      : const SizedBox.shrink()),
-          ),
-          _buildBottomDock(context, c, waiting),
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final tightHeight = box.hasBoundedHeight && box.maxHeight < 220;
+          if (tightHeight) {
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildHeader(context),
+                  if (widget.huddleStrip != null) widget.huddleStrip!,
+                  _buildBottomDock(context, c, waiting),
+                ],
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(context),
+              if (widget.huddleStrip != null) widget.huddleStrip!,
+              Expanded(
+                child: hasTimelineEntries
+                    ? _buildTimeline(context, messages, error)
+                    : (empty != null
+                          ? renderEmptyState(empty, widget.ctx.deeper())
+                          : const SizedBox.shrink()),
+              ),
+              _buildBottomDock(context, c, waiting),
+            ],
+          );
+        },
       ),
     );
 
-    // A call with the thread's agent covers the thread; its turns land in it.
-    final call = _conversation.voiceSession;
-    final framed = call == null
-        ? content
-        : Stack(
-            fit: StackFit.expand,
-            children: [
-              content,
-              Positioned.fill(
-                child: VoiceModeView(
-                  key: ValueKey('voice-call:${call.conversation}'),
-                  connect: call.connect,
-                  mic: call.mic,
-                  out: call.out,
-                  callTitle: _title,
-                  onClose: _conversation.closeVoiceMode,
-                ),
-              ),
-            ],
-          );
+    final withStage = SplitStageCanvas(
+      chatPane: content,
+      stagePane: widget.stagePane,
+      documentTitle: widget.stageTitle,
+      activeAgentHandle: widget.stageAgentHandle,
+      onPopOut: widget.onStagePopOut,
+      onClose: widget.onStageClose,
+    );
 
     return Focus(
       autofocus: waiting == null,
       onKeyEvent: _handleConversationKey,
       child: LayoutBuilder(
         builder: (context, constraints) => constraints.hasBoundedHeight
-            ? framed
-            : SizedBox(height: 460, child: framed),
+            ? withStage
+            : SizedBox(height: 460, child: withStage),
       ),
     );
   }
@@ -567,47 +642,220 @@ class _ConversationViewState extends State<ConversationView> {
         : null;
   }
 
-  // The thread header: avatar, name and presence; a call button only where the
-  // thread can be called (Ino), and the model picker behind "…".
+  String? get _canonicalConversationId {
+    final talk = widget.talkConversation?.trim();
+    if (talk != null && talk.isNotEmpty) return talk;
+    return _stripConversationsPrefix(widget.conversationKey);
+  }
+
+  static String? _stripConversationsPrefix(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    const prefix = 'conversations/';
+    final stripped = trimmed.startsWith(prefix)
+        ? trimmed.substring(prefix.length).trim()
+        : trimmed;
+    return stripped.isEmpty ? null : stripped;
+  }
+
+  bool get _includeInoInCall =>
+      parseAvatarKind(widget.avatarKind) == WireAvatarKind.agent;
+
+  void _showCallError(Object error, {required bool videoEnabled}) {
+    if (!mounted) return;
+    final formatted = FriendlyErrorFormatter.format(
+      error,
+      action: videoEnabled ? 'start the video call' : 'start the voice call',
+    );
+    setState(() {
+      _lastCallVideoEnabled = videoEnabled;
+      _callPlanError = formatted;
+    });
+  }
+
+  void _openTalkCallOverlay(String conversationId) {
+    final talk = widget.ctx.talk;
+    if (talk == null) return;
+    final talkSession = TalkCallSessionController(
+      conversationId: conversationId,
+      callTitle: _title,
+      connectSocket: () => talk(conversationId),
+      mic: (widget.ctx.createMicStream ?? RecordMicStream.new)(),
+      out: (widget.ctx.createAudioOut ?? SoLoudAudioOut.new)(),
+    );
+    showCallOverlay(
+      context: context,
+      session: talkSession,
+      callTitle: _title,
+      includeIno: true,
+    );
+    unawaited(talkSession.connect());
+  }
+
+  Future<void> _startCall({required bool videoEnabled}) async {
+    if (_startingCall) return;
+
+    // Synchronously unlock Web AudioContext inside the user's button gesture
+    // BEFORE awaiting HTTP calls (`POST /ai/calls/start`).
+    primeWebAudioFromUserGesture();
+
+    final api = widget.callApi;
+    final canonicalId = _canonicalConversationId;
+    if (api == null) {
+      final talk = _talkConversation;
+      if (!videoEnabled && talk != null) {
+        _openTalkCallOverlay(talk);
+      }
+      return;
+    }
+
+    if (canonicalId == null) {
+      _showCallError(
+        'Conversation ID is missing. Reopen this chat and try again.',
+        videoEnabled: videoEnabled,
+      );
+      return;
+    }
+
+    setState(() {
+      _startingCall = true;
+      _lastCallVideoEnabled = videoEnabled;
+      _callPlanError = null;
+    });
+
+    try {
+      final plan = await api.startCall(
+        conversationId: canonicalId,
+        mode: 'auto',
+        includeIno: _includeInoInCall,
+        videoEnabled: videoEnabled,
+      );
+      if (!mounted) return;
+
+      switch (plan.launchKind) {
+        case CallLaunchKind.websocketTalk:
+          _openTalkCallOverlay(canonicalId);
+        case CallLaunchKind.peerRoom:
+          showLiveKitCallOverlay(
+            context: context,
+            api: api,
+            conversationId: canonicalId,
+            callTitle: _title,
+            roomId: plan.roomId,
+            includeIno: plan.includeIno,
+            initialVideoEnabled: videoEnabled || plan.videoEnabled,
+          );
+        case CallLaunchKind.directWebRtc:
+          final talk = _talkConversation;
+          if (!videoEnabled && talk != null) {
+            _openTalkCallOverlay(talk);
+          } else {
+            _showCallError(
+              'Direct cloud voice is unavailable in this view. Try starting a local voice or video call.',
+              videoEnabled: videoEnabled,
+            );
+          }
+        case CallLaunchKind.unavailable:
+        case CallLaunchKind.unknown:
+          _showCallError(
+            plan.unavailableReason?.trim().isNotEmpty == true
+                ? plan.unavailableReason!.trim()
+                : 'Calling is currently unavailable.',
+            videoEnabled: videoEnabled,
+          );
+      }
+    } catch (error) {
+      _showCallError(error, videoEnabled: videoEnabled);
+    } finally {
+      if (mounted) {
+        setState(() => _startingCall = false);
+      }
+    }
+  }
+
+  // The thread header: avatar, name and presence; an always-visible active
+  // model pill for agent chats, plus voice and video call controls.
   Widget _buildHeader(BuildContext context) {
     final composer = widget.node.composer;
     final models = widget.models ?? const <ModelChoice>[];
     final talk = _talkConversation;
     final inCall = _conversation.voiceSession != null;
     final avatar = parseAvatarKind(widget.avatarKind);
-    return UiThreadHeader(
-      title: _title,
-      leading: threadLeading(avatar, _title),
-      status: widget.presence,
-      statusIcon: presenceIcon(widget.presence),
-      actions: [
-        if (talk != null && widget.ctx.enabled)
-          UiIconBtn(
-            key: const ValueKey('thread-header-call'),
-            icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
-            hint: inCall ? 'End call' : 'Call $_title',
-            onTap: () => _conversation.toggleVoiceMode(talk),
-          ),
-        if (models.isNotEmpty)
-          ModelPickerButton(
-            key: const ValueKey('thread-header-menu'),
-            models: models,
-            activeModelId: widget.activeModelId,
-            activeModelLabel: composer.activeModelLabel,
-            activeProviderIcon: composer.activeProviderIcon,
-            enabled: widget.ctx.interactive,
-            trigger: (context, open) => UiIconBtn(
-              icon: LucideIcons.ellipsis,
-              hint: 'More',
-              active: open,
-              onTap: null,
-            ),
-            onSelect: widget.selectModel == null
+    final effectiveModelId = _optimisticModelId ?? widget.activeModelId;
+    final effectiveModelLabel = _optimisticModelId != null
+        ? null
+        : composer.activeModelLabel;
+    final effectiveProviderIcon = _optimisticModelId != null
+        ? null
+        : composer.activeProviderIcon;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final compactHeader =
+                constraints.hasBoundedWidth && constraints.maxWidth < 460;
+            return UiThreadHeader(
+              title: _title,
+              leading: threadLeading(avatar, _title),
+              status: widget.presence,
+              statusIcon: presenceIcon(widget.presence),
+              actions: [
+                if (models.isNotEmpty) ...[
+                  ModelPickerButton(
+                    key: const ValueKey('thread-header-model-pill'),
+                    models: models,
+                    activeModelId: effectiveModelId,
+                    activeModelLabel: effectiveModelLabel,
+                    activeProviderIcon: effectiveProviderIcon,
+                    enabled: widget.ctx.interactive,
+                    maxTriggerWidth: compactHeader ? 128 : 200,
+                    onSelect: widget.selectModel == null
+                        ? null
+                        : (id) =>
+                              unawaited(_selectModel(widget.selectModel!, id)),
+                    onPin: widget.pinModel == null
+                        ? null
+                        : (id) => unawaited(_selectModel(widget.pinModel!, id)),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                if ((talk != null || widget.callApi != null) &&
+                    widget.ctx.enabled)
+                  UiIconBtn(
+                    key: const ValueKey('thread-header-call'),
+                    icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
+                    hint: inCall ? 'End call' : 'Call $_title',
+                    onTap: _startingCall
+                        ? null
+                        : () => unawaited(_startCall(videoEnabled: false)),
+                  ),
+                if (widget.callApi != null && widget.ctx.enabled)
+                  UiIconBtn(
+                    key: const ValueKey('thread-header-video-call'),
+                    icon: LucideIcons.video,
+                    hint: 'Video call $_title',
+                    onTap: _startingCall
+                        ? null
+                        : () => unawaited(_startCall(videoEnabled: true)),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (_callPlanError != null)
+          FriendlyErrorBanner(
+            key: const ValueKey('call-plan-error-banner'),
+            error: _callPlanError!,
+            detailsTitle: 'Call diagnostics',
+            onRetry: _startingCall
                 ? null
-                : (id) => unawaited(_selectModel(widget.selectModel!, id)),
-            onPin: widget.pinModel == null
-                ? null
-                : (id) => unawaited(_selectModel(widget.pinModel!, id)),
+                : () => unawaited(
+                    _startCall(videoEnabled: _lastCallVideoEnabled),
+                  ),
+            onDismiss: () => setState(() => _callPlanError = null),
           ),
       ],
     );
@@ -721,6 +969,21 @@ class _ConversationViewState extends State<ConversationView> {
   }
 
   Widget _buildBottomDock(BuildContext context, UiColors c, Node? waiting) {
+    if (widget.dockedPrompt != null) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
+        decoration: BoxDecoration(
+          color: c.surfacePage,
+          border: Border(top: BorderSide(color: c.borderHairline, width: 0.5)),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxColumnWidth),
+            child: widget.dockedPrompt!,
+          ),
+        ),
+      );
+    }
     final stop = widget.node.stop;
     final composer = widget.node.composer;
     final focused = _composerFocus.hasFocus;
@@ -1306,7 +1569,37 @@ class _AssistantMessageItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (text.isNotEmpty)
-              GptMarkdown(text, style: UiAssistantMessage.textStyleOf(context)),
+              GptMarkdownTheme(
+                gptThemeData: GptMarkdownThemeData(
+                  brightness: Theme.of(context).brightness,
+                  h1: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: c.textStrong,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                  h2: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: c.textStrong,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                  h3: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: c.textStrong,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                  h4: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: c.textStrong,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                  hrLineColor: c.borderHairline,
+                  highlightColor: c.surfaceSunk,
+                ),
+                child: GptMarkdown(
+                  text,
+                  style: UiAssistantMessage.textStyleOf(context),
+                ),
+              ),
             if (isRunning) ...[
               if (text.isNotEmpty) const SizedBox(height: 6),
               WorkingSpinner(size: 14, color: c.working),

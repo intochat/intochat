@@ -36,7 +36,7 @@ public sealed class GrantRulesChallengerFacts
                 SemanticTypeIds = [],
             };
 
-            var decision = GrantRules.Evaluate(caller, request, null, [], PrincipalSet.For(caller));
+            var decision = CapabilityGrantPolicy.Evaluate(caller, request, null, []);
             Assert.NotNull(decision);
             Assert.False(decision!.Allowed, $"Target '{target}' should have been denied for caller '{((Actor.App)caller.Actor).Key}'");
             Assert.Equal(CallDenial.MissingGrant, decision.Denial);
@@ -63,20 +63,18 @@ public sealed class GrantRulesChallengerFacts
             SemanticTypeIds = [],
         };
 
-        var decision = GrantRules.Evaluate(caller, request, null, [], PrincipalSet.For(caller));
+        var decision = CapabilityGrantPolicy.Evaluate(caller, request, null, []);
         Assert.NotNull(decision);
         Assert.True(decision!.Allowed, $"Target '{target}' should have been allowed for own app caller '{((Actor.App)caller.Actor).Key}'");
     }
 
     [Fact]
-    public void EmptySemanticTypes_AllowedWhenBoundToFriendConnection()
+    public void EmptySemanticTypes_AllowedWhenOwnerGrantedRun()
     {
         var appKey = "local/apps/friend-app-challenger";
         var caller = CreateAppCaller(appKey);
         var connectionKey = "local/connection/github/team-challenger";
-
-        var cache = new EdgeGrantsCache();
-        cache.BindFriendConnection(connectionKey, appKey);
+        var grant = Grant.Tuple("brain:test-brain", AppPrincipal.Id(appKey), connectionKey, GrantRelations.Run);
 
         var request = new CallRequest
         {
@@ -85,114 +83,69 @@ public sealed class GrantRulesChallengerFacts
             SemanticTypeIds = [],
         };
 
-        var decision = GrantRules.Evaluate(caller, request, null, [], PrincipalSet.For(caller), cache.IsConnectionBound(caller, connectionKey));
+        var decision = CapabilityGrantPolicy.Evaluate(caller, request, null, [grant]);
         Assert.NotNull(decision);
         Assert.True(decision!.Allowed);
     }
 
     [Theory]
-    [InlineData("system/identity.vault/ada")]
-    [InlineData("SYSTEM/IDENTITY.VAULT/ADA")]
-    [InlineData("local/vault/key")]
-    [InlineData("VAULT/KEY")]
-    [InlineData("secrets")]
-    [InlineData("SECRETS")]
-    [InlineData("local/connection/secrets/work")]
-    [InlineData("oauth-exchange")]
-    [InlineData("OAUTH-EXCHANGE")]
-    [InlineData("identity.brain-keys")]
-    [InlineData("ada/identity.brain-keys/keys")]
-    [InlineData("IBrainKeys")]
-    [InlineData("IVault")]
-    [InlineData("ivault")]
-    [InlineData("ISecretValueSource")]
-    [InlineData("VaultSecretValueSource")]
-    [InlineData("IBrainSecretSealer")]
-    [InlineData("BrainSecretSealer")]
-    [InlineData("ISecretSealer")]
-    [InlineData("SecretSealer")]
-    [InlineData("OAuthTokenExchange")]
-    [InlineData("IOAuthTokenExchange")]
-    public void ZeroTokenGuard_ForbiddenTargetsEnforced_CaseInsensitive(string target)
+    [InlineData(typeof(DigitalBrain.Capabilities.Secrets.ISecretVaultPort), "Resolve", "test-brain", "identity.vault", "ada")]
+    [InlineData(typeof(DigitalBrain.Capabilities.Secrets.ISecretValueSource), "CurrentValues", "test-brain", "apps.untrusted", "main")]
+    [InlineData(typeof(DigitalBrain.Capabilities.Connections.Sealing.ISecretSealer), "Open", "test-brain", "apps.untrusted", "main")]
+    public async Task ZeroTokenGuard_SecretContractsDeniedForApps(Type contract, string method, string brain, string type, string key)
     {
         var caller = CreateAppCaller("local/apps/untrusted-app");
+        var stage = new GrantAccessAdmissionStage(new AllowAllPolicySource(), new FixedCallerAmbient(caller));
+        var target = new NeuronId(new BrainId(brain), type, key);
+        var call = new AccessCall(contract, method, OperationAccess.Owner, ReadOnly: false);
 
-        var request = new CallRequest
-        {
-            TargetNeuron = target,
-            Operation = "AnyOperation",
-            SemanticTypeIds = [],
-        };
-
-        var decision = GrantRules.Evaluate(caller, request, null, [], PrincipalSet.For(caller));
-        Assert.NotNull(decision);
-        Assert.False(decision!.Allowed);
-        Assert.Equal(CallDenial.UntrustedCaller, decision.Denial);
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            stage.AdmitAsync(target, call, TestContext.Current.CancellationToken).AsTask());
+        Assert.Contains("Zero-token auth enforcement", ex.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("ExportFor")]
-    [InlineData("exportfor")]
-    [InlineData("EXPORTFOR")]
-    [InlineData("IConnection.ExportFor")]
-    [InlineData("iconnection.exportfor")]
-    [InlineData("AcceptGrant")]
-    [InlineData("acceptgrant")]
-    [InlineData("OpenSecret")]
-    [InlineData("opensecret")]
-    [InlineData("CurrentValues")]
-    [InlineData("currentvalues")]
-    [InlineData("IVault.Resolve")]
-    [InlineData("ivault.resolve")]
-    [InlineData("ISecretValueSource.CurrentValues")]
-    [InlineData("OAuthTokenExchange.Exchange")]
-    [InlineData("IOAuthTokenExchange.Exchange")]
-    public void ZeroTokenGuard_ForbiddenOperationsEnforced_CaseInsensitive(string operation)
+    [Fact]
+    public async Task ZeroTokenGuard_InternalContractsDeniedForApps()
     {
         var caller = CreateAppCaller("local/apps/untrusted-app");
+        var stage = new GrantAccessAdmissionStage(new AllowAllPolicySource(), new FixedCallerAmbient(caller));
+        var target = new NeuronId(new BrainId("test-brain"), "connection", "github/work");
+        var call = new AccessCall(typeof(IConnection), nameof(IConnection.ExportFor), OperationAccess.Internal, ReadOnly: false);
 
-        var request = new CallRequest
-        {
-            TargetNeuron = "local/apps/untrusted-app",
-            Operation = operation,
-            SemanticTypeIds = [],
-        };
-
-        var decision = GrantRules.Evaluate(caller, request, null, [], PrincipalSet.For(caller));
-        Assert.NotNull(decision);
-        Assert.False(decision!.Allowed);
-        Assert.Equal(CallDenial.UntrustedCaller, decision.Denial);
+        var ex = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            stage.AdmitAsync(target, call, TestContext.Current.CancellationToken).AsTask());
+        Assert.Contains("Internal contract", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ZeroTokenGuard_PermitsBenignTargetsWithSubstringOfForbiddenWords()
     {
-        var caller = CreateAppCaller("local/apps/vault-helper");
-        var edge = caller;
-
         var benignTargets = new[]
         {
-            "local/apps/vault-helper",
-            "local/connection/my-secrets-service",
-            "local/apps/vaultkeeper",
+            new NeuronId(new BrainId("local"), "apps", "vault-helper"),
+            new NeuronId(new BrainId("local"), "connection", "my-secrets-service"),
+            new NeuronId(new BrainId("local"), "apps", "vaultkeeper"),
         };
 
+        var benignCall = new AccessCall(typeof(IBenignProbe), nameof(IBenignProbe.Help), OperationAccess.Owner, ReadOnly: true);
         foreach (var target in benignTargets)
         {
-            var request = new CallRequest
-            {
-                TargetNeuron = target,
-                Operation = "DoSomethingBenign",
-                SemanticTypeIds = [],
-            };
-
-            var guardDecision = GrantRules.EvaluateZeroTokenGuard(edge, request);
-            Assert.Null(guardDecision);
+            Assert.False(CapabilityGrantPolicy.IsSecretContract(target, benignCall));
         }
     }
 
+    public interface IBenignProbe { Task Help(); }
+
+    private sealed class FixedCallerAmbient(Caller? current) : ICallerAmbient { public Caller? Current => current; }
+
+    private sealed class AllowAllPolicySource : IGrantPolicySource
+    {
+        public ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken)
+            => ValueTask.FromResult<CallDecision?>(CallDecision.Allow());
+    }
+
     // AppIdentitySpoofing (principal app:attacker claiming AppId victim) is deleted: an Actor.App carries one key and no
-    // principal, so the spoof cannot be expressed (task 5 ruling 1, GrantRules.AppOf).
+    // principal, so the spoof cannot be expressed (task 5 ruling 1, CapabilityGrantPolicy.AppOf).
 
     [Fact]
     public void NonEmptySemanticTypes_RequiresMatchingLiveGrant()
@@ -209,7 +162,7 @@ public sealed class GrantRulesChallengerFacts
         };
 
         // 1. Without grants -> Denied
-        var noGrantDecision = GrantRules.Evaluate(edge, request, null, [], PrincipalSet.For(caller));
+        var noGrantDecision = CapabilityGrantPolicy.Evaluate(edge, request, null, []);
         Assert.NotNull(noGrantDecision);
         Assert.False(noGrantDecision!.Allowed);
         Assert.Equal(CallDenial.MissingGrant, noGrantDecision.Denial);
@@ -224,7 +177,7 @@ public sealed class GrantRulesChallengerFacts
             Mode = GrantMode.Always,
             GrantedAt = DateTimeOffset.UtcNow,
         };
-        var unrelatedDecision = GrantRules.Evaluate(edge, request, null, [unrelatedGrant], PrincipalSet.For(caller));
+        var unrelatedDecision = CapabilityGrantPolicy.Evaluate(edge, request, null, [unrelatedGrant]);
         Assert.NotNull(unrelatedDecision);
         Assert.False(unrelatedDecision!.Allowed);
         Assert.Equal(CallDenial.MissingGrant, unrelatedDecision.Denial);
@@ -240,7 +193,7 @@ public sealed class GrantRulesChallengerFacts
             Revoked = true,
             GrantedAt = DateTimeOffset.UtcNow,
         };
-        var revokedDecision = GrantRules.Evaluate(edge, request, null, [revokedGrant], PrincipalSet.For(caller));
+        var revokedDecision = CapabilityGrantPolicy.Evaluate(edge, request, null, [revokedGrant]);
         Assert.NotNull(revokedDecision);
         Assert.False(revokedDecision!.Allowed);
         Assert.Equal(CallDenial.MissingGrant, revokedDecision.Denial);
@@ -256,7 +209,7 @@ public sealed class GrantRulesChallengerFacts
             Revoked = false,
             GrantedAt = DateTimeOffset.UtcNow,
         };
-        var allowedDecision = GrantRules.Evaluate(edge, request, null, [matchingGrant], PrincipalSet.For(caller));
+        var allowedDecision = CapabilityGrantPolicy.Evaluate(edge, request, null, [matchingGrant]);
         Assert.NotNull(allowedDecision);
         Assert.True(allowedDecision!.Allowed);
     }
@@ -286,10 +239,10 @@ public sealed class GrantRulesChallengerFacts
             SemanticTypeIds = [],
         };
 
-        var decision = GrantRules.Evaluate(caller, request, null, [], PrincipalSet.For(caller));
+        var decision = CapabilityGrantPolicy.Evaluate(caller, request, null, []);
         Assert.NotNull(decision);
         // Fail-closed security requires that attacker app CANNOT access foreign victim app
-        Assert.False(decision!.Allowed, $"Empirical Bug: foreign target '{victimTargetNeuron}' was allowed for app '{attackerAppKey}' because of substring matching target.Contains(app) in GrantRules.cs:137!");
+        Assert.False(decision!.Allowed, $"Foreign target '{victimTargetNeuron}' must not match app '{attackerAppKey}'.");
         Assert.Equal(CallDenial.MissingGrant, decision.Denial);
     }
 }

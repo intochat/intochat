@@ -269,6 +269,33 @@ public sealed class ModelDecisionPolicyFacts
         Assert.Throws<ArgumentException>(() => ModelDecisionPolicy.ValidateRevision(tampered));
     }
 
+    [Fact]
+    public void EffectiveRoles_PreservesCloudTalkFallbackWhenCloudOnlyUserSelectsCloudChatModel()
+    {
+        var ai = new AIOptions();
+        ai.Roles.Cloud[ModelRole.Chat] = KnownModels.DeepSeekV41Flash.Id.Value;
+        ai.Roles.Cloud[ModelRole.Talk] = KnownModels.GptRealtime.Id.Value;
+        ai.Roles.Cloud[ModelRole.Hear] = KnownModels.Gpt4oTranscribe.Id.Value;
+        ai.Roles.Cloud[ModelRole.Speak] = KnownModels.Gpt4oMiniTts.Id.Value;
+
+        var person = new IntoChat.OS.Modules.Apps.UserSettingsState
+        {
+            DefaultModel = KnownModels.Sonnet5.Id.Value,
+            Roles = [new IntoChat.OS.Modules.Apps.RoleChoice(ModelRole.Chat, KnownModels.Sonnet5.Id)],
+        };
+
+        var effective = ModelDecisionPolicy.EffectiveRoles(ai, person);
+
+        Assert.Empty(effective.Device);
+        Assert.Equal(KnownModels.Sonnet5.Id, effective.Cloud[ModelRole.Chat]);
+        Assert.Equal(KnownModels.GptRealtime.Id, effective.Cloud[ModelRole.Talk]);
+
+        var talk = ModelDecisionPolicy.SelectTalkBinding(effective, IntoChatOSNames.TopologyLocal);
+        Assert.Null(talk.UnavailableReason);
+        Assert.Equal(KnownModels.GptRealtime.Id, talk.ModelId);
+        Assert.Equal([KnownModels.Sonnet5.Id], RoleMaps.Deployment(effective, IntoChatOSNames.TopologyLocal, ModelRole.Chat).ToArray());
+    }
+
     private sealed class DummyRuntime(AiProvider provider) : ILocalRuntime
     {
         public RuntimeId Id => provider switch

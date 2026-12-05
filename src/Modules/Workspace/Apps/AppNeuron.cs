@@ -36,11 +36,13 @@ internal sealed partial class AppNeuron(
     IServiceProvider? services = null)
     : DigitalBrain.Neurons.Neuron<AppState>, IApp, IAppRestore
 {
-    [DigitalBrain.Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)]
-    private partial IConfirmationRequests? Confirmations { get; }
+    private IConfirmationRequests? Confirmations => Context.ClassOf(IConfirmationRequests.Of(Id.Brain).Type) is not null
+        ? Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey)
+        : null;
 
-    [DigitalBrain.Slot(Key = "main", Required = false)]
-    private partial IConnectionRequests? ConnectionCatalog { get; }
+    private IConnectionRequests? ConnectionCatalog => Context.ClassOf("integrations.accounts") is not null
+        ? Brain.Get<IConnectionRequests>("main")
+        : null;
 
     private IServiceProvider? ServiceProvider => services;
     private static readonly AppState Cleared = new();
@@ -193,8 +195,8 @@ internal sealed partial class AppNeuron(
         await Publish(changed);
     }
 
-    // The platform-wide Marketplace is still a grain outside every brain.
-    private IMarketplace Marketplace => marketplace ?? (services is not null ? SiloNeurons.Get<IMarketplace>(services, IMarketplace.Key) : throw new InvalidOperationException("No services"));
+    // The platform-wide Marketplace is a native Orleans grain outside every brain.
+    private IMarketplace Marketplace => marketplace ?? services?.GetService<Orleans.IGrainFactory>()?.GetGrain<IMarketplace>(IMarketplace.Key) ?? throw new InvalidOperationException("No IGrainFactory");
     private const int MaxHistory = 3;
     private const int MaxActivity = 50;
     private const int MaxPayloadLength = 64 * 1024;
@@ -236,7 +238,7 @@ internal sealed partial class AppNeuron(
         return await Snapshot();
     }
 
-    public async Task<AppSnapshot> SaveSpec(string spec, Guid operationId)
+    internal async Task<AppSnapshot> SaveSpec(string spec, Guid operationId)
     {
         await RequireCreated("SaveSpec");
         ArgumentException.ThrowIfNullOrWhiteSpace(spec);
@@ -251,7 +253,7 @@ internal sealed partial class AppNeuron(
         return await Snapshot();
     }
 
-    public async Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId)
+    internal async Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId)
     {
         await RequireCreated("SaveManifest");
         ArgumentNullException.ThrowIfNull(manifest);
@@ -317,7 +319,7 @@ internal sealed partial class AppNeuron(
                 || !string.Equals(existing, pair.Value, StringComparison.Ordinal));
             if (changesConnections && !IsOwnerInPerson())
             {
-                throw new UnauthorizedAccessException("Only the brain's owner, in person, can change app connection bindings; use BindSlots to request approval.");
+                throw new UnauthorizedAccessException("Only the brain's owner, in person, can change app connection bindings.");
             }
 
             var (resolved, refusal) = await ResolveSlotBindingsAsync(State.Manifest!, connections, CancellationToken.None);
@@ -338,61 +340,6 @@ internal sealed partial class AppNeuron(
         // configure hands it the whole thing again.
         await Deploy();
         return await Snapshot();
-    }
-
-    public async Task<SlotBindingOutcome> BindSlots(Dictionary<string, string> bindings, CancellationToken ct = default)
-    {
-        await Check("BindSlots",
-            new AppExists(Name(), State.Manifest),
-            new AppRecordIsUsable(Name(), State.Refused));
-
-        if (bindings is null || bindings.Count == 0)
-        {
-            return SlotBindingOutcome.Bound(await Snapshot());
-        }
-
-        var (resolved, refusal) = await ResolveSlotBindingsAsync(State.Manifest!, bindings, ct);
-        if (refusal is not null)
-        {
-            return SlotBindingOutcome.Refused(refusal);
-        }
-
-        var canonical = resolved!;
-        await RequireRebindable(canonical, ct);
-
-        if (IsOwnerInPerson())
-        {
-            await ApplySlotBindingsAsync(canonical, pendingPlanIdToClear: null, ct);
-            return SlotBindingOutcome.Bound(await Snapshot());
-        }
-
-        if (Confirmations is null)
-        {
-            return SlotBindingOutcome.Refused("Only a person can bind connections to this app.");
-        }
-
-        await Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain));
-        var plan = BuildBindSlotsPlan(State.Manifest!, canonical);
-        var immediate = await Confirmations.Request(plan);
-        if (immediate is { Approved: true, Skipped: false, Approver.IsHuman: true })
-        {
-            await ApplySlotBindingsAsync(canonical, pendingPlanIdToClear: null, ct);
-            return SlotBindingOutcome.Bound(await Snapshot());
-        }
-
-        if (immediate is not null)
-        {
-            var reason = immediate.Reason == ConfirmationDenyReason.None
-                ? "Connection binding was denied."
-                : $"Connection binding was denied ({immediate.Reason}).";
-            return SlotBindingOutcome.Refused(reason);
-        }
-
-        var next = State.Clone();
-        var pending = new PendingSlotBinding(plan.Id, StringEntry.From(canonical), clock.GetUtcNow());
-        next.PendingSlotBindings = [.. next.PendingSlotBindings.Where(p => !string.Equals(p.PlanId, plan.Id, StringComparison.Ordinal)), pending];
-        await Store(next);
-        return SlotBindingOutcome.Pending(plan.Id, "Waiting for a person to approve binding these connections.");
     }
 
     [DigitalBrain.Neurons.On]
@@ -470,7 +417,7 @@ internal sealed partial class AppNeuron(
             {
                 catalogConnections = await ConnectionCatalog.ListConnections().WaitAsync(ct);
             }
-            catch (InvalidOperationException error)
+            catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException)
             {
                 (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogDebug(
                     error, "Connection catalog unavailable while validating slot bindings for app {App}.", Key);
@@ -557,32 +504,6 @@ internal sealed partial class AppNeuron(
         return (canonical, null);
     }
 
-    private ConfirmationPlan BuildBindSlotsPlan(AppManifest manifest, IReadOnlyDictionary<string, string> canonical)
-    {
-        var ordered = canonical.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray();
-        var summary = string.Join(", ", ordered.Select(p => $"{p.Key} -> {p.Value}"));
-        var hashInput = $"{BrainId()}|{Name()}|{summary}";
-        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hashInput)))[..16];
-        var planId = $"app-bind:{Name()}:{digest}";
-        if (planId.Length > 128) { planId = planId[..128]; }
-
-        var appTitle = string.IsNullOrWhiteSpace(manifest.Title) ? Name() : manifest.Title;
-        return new ConfirmationPlan(
-            Id: planId,
-            Action: ConfirmationAction.Other,
-            Destructive: false,
-            Title: $"Connect tools to {appTitle}",
-            Body: $"Allow {appTitle} to access: {summary}.",
-            ApproveLabel: "Allow",
-            DenyLabel: "Deny",
-            TargetLabel: appTitle)
-        {
-            RequiresPerson = true,
-            Kind = "app.bind-slots",
-            Subject = $"{Name()}:{string.Join(",", ordered.Select(p => p.Key))}",
-        };
-    }
-
     public async Task<AppSnapshot> Rollback(string version)
     {
         string[] known = [.. State.History.Select(item => item.Version)];
@@ -614,9 +535,7 @@ internal sealed partial class AppNeuron(
         next.Status = AppStatus.Building;
         next.BuildAttempt = Guid.NewGuid();
         next.BuildStartedAt = clock.GetUtcNow();
-        // The build flow's id is known before the flow starts, so its FlowDone, however early, is this attempt's.
-        next.BuildFlowId = new DigitalBrain.NeuronId(Id.Brain, Flows.BuildInner.Flow, BuildFlowKey(next.BuildAttempt)).ToString();
-        await Context.Wires.EnsureBrainWide(typeof(DigitalBrain.Flows.FlowDone));
+        next.BuildFlowId = BuildFlowKey(next.BuildAttempt);
         next.Activity = string.IsNullOrWhiteSpace(instruction) ? ["build started"] : ["build started: " + instruction.Trim()];
         await Persist(next);
         return await Snapshot();
@@ -648,9 +567,9 @@ internal sealed partial class AppNeuron(
     internal string BuildFlowKey(Guid attempt) => $"{Name()}-{attempt:N}";
 
 
-    public Task<string?> BuildFlow() => Task.FromResult(State.BuildFlowId);
+    internal Task<string?> BuildFlow() => Task.FromResult(State.BuildFlowId);
 
-    public async Task Progress(string state, string detail)
+    internal async Task Progress(string state, string detail)
     {
         // A background writer may report after deletion; activity must not recreate its app record.
         if (State.Manifest is null) { return; }
@@ -692,8 +611,10 @@ internal sealed partial class AppNeuron(
         return await Snapshot();
     }
 
-    public async Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null)
+    internal async Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null)
     {
+        _ = files;
+        _ = manifest;
         if (State.Status != AppStatus.Building || attempt != State.BuildAttempt) { return await Snapshot(); }
         var next = State.Clone();
         next.Status = AppStatus.Failed;
@@ -711,7 +632,7 @@ internal sealed partial class AppNeuron(
         // Only this app's own listing comes down with it.
         if (State.Publisher is { } publisher)
         {
-            using (Edge?.Enter(Edge.Module("apps.catalog", new BrainId("system"))))
+            using (Edge?.Enter(Edge.Module("apps.catalog", DigitalBrain.BrainId.System("system"))))
             {
                 if (await Marketplace.Read(publisher, Name()) is { } listed
                     && listed.Source.Scope() == BrainId())

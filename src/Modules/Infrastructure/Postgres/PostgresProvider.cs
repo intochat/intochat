@@ -4,7 +4,6 @@ using System.Text.Json;
 using DigitalBrain.Log;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Postgres;
 
@@ -69,7 +68,7 @@ internal sealed class PostgresProvider([FromKeyedServices(PostgresHosting.DataSo
             (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             // With no live connection, report only the explicitly configured database.
-            OsConsoleLog.For<PostgresProvider>().LogSwallowed(error, "pinging Postgres connection");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostgresProvider>.Instance.LogSwallowed(error, "pinging Postgres connection");
             var database = new NpgsqlConnectionStringBuilder(source.ConnectionString).Database ?? string.Empty;
             return new(false, database, null, PostgresModule.ProviderName);
         }

@@ -75,7 +75,7 @@ public sealed class DddDomainModelFacts
         Assert.Single(staged.Pending);
         Assert.Equal(pending, staged.FindPendingByPlan("plan-1"));
 
-        var needs = new SynapseNeeds("digest", [], [], [], false);
+        var needs = new SynapseNeeds("digest", [], [], false);
         var completed = staged.CompleteInstall(pending, needs, now);
         Assert.Empty(completed.Pending);
         Assert.NotNull(completed.FindRecord("digest"));

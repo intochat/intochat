@@ -16,6 +16,22 @@ public enum BrainCapability
 }
 
 /// <summary>
+/// Declares the <see cref="BrainCapability"/> required to invoke a neuron contract (or all contracts in an assembly).
+/// Evaluated by <see cref="IBrainCapabilityPolicy"/> at the edge.
+/// </summary>
+[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Assembly)]
+public sealed class RequiresCapabilityAttribute(BrainCapability capability) : Attribute
+{
+    public BrainCapability Capability { get; } = capability;
+}
+
+/// <summary>
+/// Marks a neuron contract as administrative and inaccessible to ephemeral guest sessions.
+/// </summary>
+[AttributeUsage(AttributeTargets.Interface)]
+public sealed class GuestDeniedAttribute : Attribute;
+
+/// <summary>
 /// Result of evaluating whether a brain may exercise a <see cref="BrainCapability"/> under its current residency.
 /// </summary>
 public sealed record CapabilityDecision(

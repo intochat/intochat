@@ -1,4 +1,3 @@
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.Logging;
@@ -12,7 +11,7 @@ internal sealed class PairedPcWorkspaceAdapter(
     IConnectedComputeRouter? router = null,
     ILogger<PairedPcWorkspaceAdapter>? logger = null) : IWorkspaceSandbox
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<PairedPcWorkspaceAdapter>();
+    private readonly ILogger _logger = (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PairedPcWorkspaceAdapter>.Instance;
 
     public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.PairedPc;
 
@@ -28,7 +27,7 @@ internal sealed class PairedPcWorkspaceAdapter(
         var package = script.Package;
         var scope = IntoChat.OS.Host.Surface.NeuronContractDiscovery.NormalizeScopeList(script.AllowedContracts);
         var request = new ConnectedSandboxRequest(
-            JobId: UnitHostTransport.NewFrameId(),
+            JobId: LocalConfinedSandboxHost.NewOperationId(),
             BrainId: script.Brain.Value,
             AppKey: package.Key,
             Version: package.Version,

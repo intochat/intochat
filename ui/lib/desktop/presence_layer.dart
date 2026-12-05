@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flame/game.dart';
 import 'package:flutter/material.dart' hide Focus;
 import 'package:flutter/scheduler.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
@@ -46,7 +45,6 @@ class PresenceLayerState extends State<PresenceLayer>
   bool _dropped = false;
   late final Ticker _ticker = createTicker(_tick);
   Duration _lastTick = Duration.zero;
-  late final _PresenceGame _game = _PresenceGame(this);
 
   final ValueNotifier<Offset?> _center = ValueNotifier(null);
   Size _size = Size.zero;
@@ -274,11 +272,14 @@ class PresenceLayerState extends State<PresenceLayer>
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: GameWidget<_PresenceGame>(game: _game, autofocus: false),
+            if (ring != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _HighlightRingPainter(rect: ring, tone: _tone),
+                  ),
+                ),
               ),
-            ),
             if (ring != null && action != null)
               for (final (i, edge) in _edges(ring).indexed)
                 Positioned.fromRect(
@@ -373,41 +374,31 @@ class PresenceLayerState extends State<PresenceLayer>
   }
 }
 
-final class _PresenceGame extends FlameGame {
-  _PresenceGame(this._layer);
+final class _HighlightRingPainter extends CustomPainter {
+  const _HighlightRingPainter({required this.rect, required this.tone});
 
-  final PresenceLayerState _layer;
-  final sphere = GlassSphere(radius: PresenceLayerState.sphereRadius);
-  final ring = HighlightRing();
-
-  @override
-  Color backgroundColor() => UiColors.transparent;
+  final Rect rect;
+  final FocusTone tone;
 
   @override
-  Future<void> onLoad() async {
-    await add(ring);
-    await add(sphere);
+  void paint(Canvas canvas, Size size) {
+    final color = switch (tone.name) {
+      'warn' || 'warning' || 'attention' => Colors.amber.shade700,
+      'danger' || 'error' => Colors.red.shade600,
+      _ => Colors.blue.shade600,
+    };
+    final rrect = RRect.fromRectAndRadius(
+      rect.inflate(4),
+      const Radius.circular(10),
+    );
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+    canvas.drawRRect(rrect, paint);
   }
 
   @override
-  void update(double dt) {
-    if (_layer.mounted) {
-      final center = _layer.sphereCenter;
-      sphere
-        ..state = _layer.state
-        ..neuronKind = _layer.neuronKind
-        ..animations = !_layer.reducedMotion;
-      if (center != null) sphere.position.setValues(center.dx, center.dy);
-      final rect = _layer.ringRect;
-      ring
-        ..visible = rect != null
-        ..tone = _layer._tone;
-      if (rect != null) {
-        ring
-          ..position.setValues(rect.left, rect.top)
-          ..size.setValues(rect.width, rect.height);
-      }
-    }
-    super.update(dt);
-  }
+  bool shouldRepaint(_HighlightRingPainter oldDelegate) =>
+      oldDelegate.rect != rect || oldDelegate.tone != tone;
 }

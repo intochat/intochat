@@ -3,7 +3,6 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Win32;
 
 namespace IntoChat.OS.Host.Devices;
@@ -108,14 +107,14 @@ public sealed class HardwareProbe : IHardwareProbe
                 }
                 catch (Exception error) when (error is SecurityException or UnauthorizedAccessException or IOException)
                 {
-                    OsConsoleLog.For<HardwareProbe>().LogSwallowed(error, $"reading display adapter registry key {subKeyName}");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HardwareProbe>.Instance.LogSwallowed(error, $"reading display adapter registry key {subKeyName}");
                 }
             }
             return maxVram;
         }
         catch (Exception error) when (error is SecurityException or UnauthorizedAccessException or IOException)
         {
-            OsConsoleLog.For<HardwareProbe>().LogSwallowed(error, "reading Windows display adapter class registry key");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HardwareProbe>.Instance.LogSwallowed(error, "reading Windows display adapter class registry key");
             return 0;
         }
     }
@@ -156,7 +155,7 @@ public sealed class HardwareProbe : IHardwareProbe
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            OsConsoleLog.For<HardwareProbe>().LogSwallowed(error, "reading Linux DRM VRAM sysfs files");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HardwareProbe>.Instance.LogSwallowed(error, "reading Linux DRM VRAM sysfs files");
         }
         return maxVram;
     }

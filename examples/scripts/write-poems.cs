@@ -1,6 +1,6 @@
-#:project ../../src/IntoChat.OS.Cli/IntoChat.OS.Cli.csproj
+#:project ../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj
 #:property PublishAot=false
-using IntoChat.OS.Cli;
+using IntoChat.OS.Client;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Apps.Tasks;
 using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;

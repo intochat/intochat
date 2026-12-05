@@ -1,6 +1,5 @@
 using DigitalBrain.Capabilities;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -38,7 +37,7 @@ internal sealed class InoDataNeuron(ICapabilityBroker? broker = null) : DigitalB
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<InoDataNeuron>().LogSwallowed(error, "executing Ino data query");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InoDataNeuron>.Instance.LogSwallowed(error, "executing Ino data query");
             return new InoToolResult($"Could not run the query: {error.Message}", Ok: false);
         }
 
@@ -63,7 +62,7 @@ internal sealed class InoDataNeuron(ICapabilityBroker? broker = null) : DigitalB
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<InoDataNeuron>().LogSwallowed(error, "building Ino data chart");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InoDataNeuron>.Instance.LogSwallowed(error, "building Ino data chart");
             return new InoToolResult($"Could not build the chart: {error.Message}", Ok: false);
         }
 

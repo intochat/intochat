@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Options;
@@ -14,8 +13,7 @@ internal sealed partial class WebReadNeuron(
     IHttpClientFactory? clients = null,
     IOptions<WebModuleOptions>? options = null) : Neuron, IWebRead
 {
-    [DigitalBrain.Slot(Key = "web/browser", Required = false)]
-    private partial IPlaywright? Browser { get; }
+    private IPlaywright Browser => Brain.Get<IPlaywright>("web/browser");
     private const int MinLettersBeforeBrowserFallback = 400;
     private static readonly HttpClient FallbackClient = HostBoundHttp.Fallback();
 
@@ -69,10 +67,7 @@ internal sealed partial class WebReadNeuron(
     {
         try
         {
-            if (Browser is not { } browser)
-            {
-                return (url, title, markdown);
-            }
+            var browser = Browser;
             await browser.Start().ConfigureAwait(true);
             var observed = await browser.Navigate(url.AbsoluteUri).ConfigureAwait(true);
             var resolvedUrl = Uri.TryCreate(observed.Url, UriKind.Absolute, out var parsed) ? parsed : url;
@@ -87,7 +82,7 @@ internal sealed partial class WebReadNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<WebReadNeuron>().LogSwallowed(error, "Playwright fallback failed during web.read; returning HTTP Markdown");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WebReadNeuron>.Instance.LogSwallowed(error, "Playwright fallback failed during web.read; returning HTTP Markdown");
             return (url, title, markdown);
         }
     }

@@ -73,20 +73,58 @@ public sealed class AppUiScreenEndpointsFacts
             {
                 return (T)(object)new FakeViewport();
             }
-            if (typeof(T) == typeof(IDesktopShell) && _desktopShell is not null)
+            if (typeof(T) == typeof(IWorkspace) && _workspace is not null)
             {
-                return (T)(object)_desktopShell;
+                return (T)(object)_workspace;
+            }
+            if (typeof(T) == typeof(IInstalledApps) && _installedApps is not null)
+            {
+                return (T)(object)_installedApps;
+            }
+            if (typeof(T) == typeof(IUserSettings) && _userSettings is not null)
+            {
+                return (T)(object)_userSettings;
             }
             throw new InvalidOperationException($"No {typeof(T).Name} in this mock brain.");
         }
 
-        private IDesktopShell? _desktopShell;
-        public void RegisterDesktopShell(IDesktopShell shell) => _desktopShell = shell;
+        private IWorkspace? _workspace;
+        private IInstalledApps? _installedApps;
+        private IUserSettings? _userSettings;
+
+        public void RegisterShellProjectionSources(IWorkspace workspace, IInstalledApps installedApps, IUserSettings userSettings)
+        {
+            _workspace = workspace;
+            _installedApps = installedApps;
+            _userSettings = userSettings;
+        }
     }
 
-    private sealed class FakeDesktopShell(DesktopShellProjection projection) : IDesktopShell
+    private sealed class FakeWorkspace(WorkspaceState state) : IWorkspace
     {
-        public Task<DesktopShellProjection> ReadProjection() => Task.FromResult(projection);
+        public Task<WorkspaceState> Read() => Task.FromResult(state);
+        public Task<WorkspaceState> Apply(WorkspaceUpdate next, string operationId, long expectedRevision) => throw new NotSupportedException();
+        public Task<WorkspaceState> Show(string app, string operationId, long expectedRevision) => throw new NotSupportedException();
+        public Task<WorkspaceState> Back(string operationId, long expectedRevision) => throw new NotSupportedException();
+        public Task<WorkspaceState> Home(string operationId, long expectedRevision) => throw new NotSupportedException();
+        public Task<WorkspaceState> Close(string app, string operationId, long expectedRevision) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeInstalledApps(AppTile[] tiles) : IInstalledApps
+    {
+        public Task<AppTile[]> List() => Task.FromResult(tiles);
+    }
+
+    private sealed class FakeUserSettings(UserSettingsState state) : IUserSettings
+    {
+        public Task<UserSettingsState> Read() => Task.FromResult(state);
+        public Task<UserSettingsState> Open(string section, string? item = null) => throw new NotSupportedException();
+        public Task<UserSettingsState> SetInference(string? model = null, float? temperature = null) => throw new NotSupportedException();
+        public Task<UserSettingsState> SetProfile(string displayName, string theme, string defaultModel) => throw new NotSupportedException();
+        public Task<UserSettingsState> SetUiIdentity(string stylePreset, string barLayout) => throw new NotSupportedException();
+        public Task<UserSettingsState> SetPreferences(string? themeMode = null, string? desktopTone = null, string? language = null, string? timeZone = null, string? dateFormat = null, string? artCraftDefaultMode = null) => throw new NotSupportedException();
+        public Task<UserSettingsState> SetVariable(string key, string value) => throw new NotSupportedException();
+        public Task<UserSettingsState> SetRole(IntoChat.OS.Modules.AI.Models.ModelRole role, IntoChat.OS.Modules.AI.Models.ModelId model) => throw new NotSupportedException();
     }
 
     private sealed class FakeViewport : IViewport
@@ -146,25 +184,17 @@ public sealed class AppUiScreenEndpointsFacts
     public async Task Desktop_Projection_Returns_Typed_Json_For_Signed_In_Owner()
     {
         var brain = new ScreenBrain();
-        brain.RegisterDesktopShell(new FakeDesktopShell(new DesktopShellProjection(
-            Windows:
-            [
-                new DesktopWindowProjection(
-                    "w-1",
-                    "calculator",
-                    "Calculator",
-                    "owner/apps/desktop/window/w-1",
-                    [new DesktopTabProjection("tab-1", "calculator", "Calculator", true)],
-                    "tab-1",
-                    IsPinned: true,
-                    IsFavourite: false),
-            ],
-            FocusedViewId: "tab-1",
-            Pins: ["calculator"],
-            Tiles: [new AppTile("calculator", "Calculator", "calculator", Category: "Tools", Dock: null, Launch: AppLaunch.Windowed, Kind: "app")],
-            OpenWidgets: ["launcher", "signal"],
-            StylePreset: "default",
-            BarLayout: "bottom")));
+        var tab = new WorkspaceViewRef("tab-1", "owner/apps/calculator", "main", "default");
+        brain.RegisterShellProjectionSources(
+            new FakeWorkspace(new WorkspaceState(1L, [], ["owner/apps/calculator"])
+            {
+                OpenViews = [tab],
+                FocusedViewId = "tab-1",
+                Pins = [new WorkspaceViewRef("calculator", "owner/apps/calculator", "main", "default")],
+                Windows = [new WorkspaceWindow("w-1", [tab], "tab-1")],
+            }),
+            new FakeInstalledApps([new AppTile("calculator", "Calculator", "calculator", Category: "Tools", Dock: null, Launch: AppLaunch.Windowed, Kind: "app")]),
+            new FakeUserSettings(new UserSettingsState() with { StylePreset = "warm-paper", BarLayout = "floating-dock" }));
 
         var caller = IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", new BrainId(Scope));
         var result = await AppUiEndpoints.ReadDesktopProjection(brain, Scope, Ct, caller);
@@ -172,8 +202,8 @@ public sealed class AppUiScreenEndpointsFacts
         var json = JsonSerializer.Serialize(valueResult.Value, AppUiEndpoints.ViewJson);
 
         Assert.Contains("\"focusedViewId\":\"tab-1\"", json);
-        Assert.Contains("\"openWidgets\":[\"launcher\",\"signal\"]", json);
-        Assert.Contains("\"viewportUri\":\"owner/apps/desktop/window/w-1\"", json);
+        Assert.Contains("\"stylePreset\":\"warm-paper\"", json);
+        Assert.Contains("\"viewportUri\":\"owner/apps/calculator\"", json);
         Assert.Contains("\"isPinned\":true", json);
     }
 
@@ -187,83 +217,6 @@ public sealed class AppUiScreenEndpointsFacts
         var foreignCaller = IntoChat.OS.Tests.TestEdge.Authority.Person("foreign", "foreign", new BrainId("foreign"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             AppUiEndpoints.ReadDesktopProjection(brain, Scope, Ct, foreignCaller));
-    }
-
-    [Fact]
-    public async Task CompiledScreen_WithUnhostedRequiredSlot_ReturnsUnavailableWithoutActivatingOrFallingBackToUnitReader()
-    {
-        var brain = new TrackingBrain(new WorkspaceViewRef("v1", "owner/apps/customer-researcher", "main", "default"));
-        var hostedNeurons = new StubHostedNeuronTypes(
-            classes: new Dictionary<string, Type>(StringComparer.Ordinal)
-            {
-                ["app.customer-researcher"] = typeof(IntoChat.OS.Apps.CustomerResearcher.CustomerResearcherApp),
-            },
-            hostedTypes: ["app.customer-researcher", "web.search"]);
-
-        var viewportResult = await AppUiEndpoints.ReadNode(
-            "viewport",
-            "owner/apps/customer-researcher",
-            brain,
-            Scope,
-            Ct,
-            hostedNeurons: hostedNeurons);
-        var viewportValue = Assert.IsAssignableFrom<IValueHttpResult>(viewportResult);
-        var viewportJson = JsonSerializer.Serialize(viewportValue.Value, JsonSerializerOptions.Web);
-        Assert.Contains("\"root\":null", viewportJson);
-        Assert.Equal(0, brain.ScreenActivations);
-        Assert.Equal(0, brain.UnitReaderCalls);
-
-        var viewResult = await AppUiEndpoints.ReadNode(
-            "view",
-            "owner/apps/customer-researcher/view",
-            brain,
-            Scope,
-            Ct,
-            hostedNeurons: hostedNeurons);
-        var viewValue = Assert.IsAssignableFrom<IValueHttpResult>(viewResult);
-        Assert.Null(viewValue.Value);
-        Assert.Equal(0, brain.ScreenActivations);
-        Assert.Equal(0, brain.UnitReaderCalls);
-    }
-
-    private sealed class StubHostedNeuronTypes(
-        IReadOnlyDictionary<string, Type> classes,
-        IEnumerable<string> hostedTypes) : DigitalBrain.Components.IHostedNeuronTypes
-    {
-        private readonly HashSet<string> _hosted = new(hostedTypes, StringComparer.Ordinal);
-        public bool IsHosted(string neuronType) => _hosted.Contains(neuronType);
-        public bool TryGetNeuronClass(string neuronType, out Type? neuronClass) => classes.TryGetValue(neuronType, out neuronClass);
-    }
-
-    private sealed class TrackingBrain(WorkspaceViewRef target) : INeuronProxies
-    {
-        public int ScreenActivations { get; private set; }
-        public int UnitReaderCalls { get; private set; }
-
-        public T Get<T>(NeuronId id) where T : class
-        {
-            if (typeof(T) == typeof(IViewport))
-            {
-                return (T)(object)new TargetViewport(target);
-            }
-            if (typeof(T) == typeof(IScreen))
-            {
-                ScreenActivations++;
-                throw new InvalidOperationException($"Unexpected IScreen activation for {id}");
-            }
-            if (typeof(T) == typeof(IViewReader))
-            {
-                UnitReaderCalls++;
-                throw new InvalidOperationException($"Unexpected IViewReader fallback for {id}");
-            }
-            throw new InvalidOperationException($"Unexpected proxy {typeof(T).Name} for {id}");
-        }
-    }
-
-    private sealed class TargetViewport(WorkspaceViewRef target) : IViewport
-    {
-        public Task<ViewportState> Read() => Task.FromResult(new ViewportState(target.App, 1L, target));
-        public Task Set(WorkspaceViewRef? target, long expectedRevision) => Task.CompletedTask;
     }
 }
 

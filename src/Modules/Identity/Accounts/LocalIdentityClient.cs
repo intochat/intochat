@@ -6,7 +6,6 @@ using DigitalBrain.Identity.Local.Directory;
 using DigitalBrain.Rules;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using IntoChat.OS.Modules.Identity.Rules;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +14,6 @@ namespace IntoChat.OS.Modules.Identity.Accounts;
 // The in-module directory facade over DigitalBrain.Identity.Local.Directory.IDirectory; active ephemeral brains live purely in RAM in EphemeralBrainRegistry.
 internal sealed class LocalIdentityClient(
     AuthorityNeurons neurons,
-    IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache edgeCache,
     EdgeAuthority? edge = null,
     EphemeralBrainRegistry? ephemeral = null,
     IOptions<AuthOptions>? auth = null) : IIdentityClient
@@ -103,7 +101,7 @@ internal sealed class LocalIdentityClient(
     {
         if (caller is not null && ephemeral is not null && ephemeral.TryGetAuthorityRow(caller.Brain.Value, out var row))
         {
-            return BrainAuthorityDecisions.Decide(row, caller, request, edgeCache);
+            return Task.FromResult(BrainAuthorityDecisions.Decide(row, caller, request));
         }
 
         return BrainAuthorityDecisions.Authorize(
@@ -119,9 +117,7 @@ internal sealed class LocalIdentityClient(
                 }
 
                 return snapshot;
-            },
-            (_, grantsBrain, ids) => SystemCall(() => Directory.SpendOnce(grantsBrain, ids)),
-            edgeCache);
+            });
     }
 
     public Task<Grant[]> ListGrants(string brainScopeId)
@@ -139,59 +135,42 @@ internal sealed class LocalIdentityClient(
             throw new UnauthorizedAccessException("A brain owner grants access only to neurons in that brain.");
         }
 
-        var stored = await Directory.GrantAsOwner(brainId, normalized).ConfigureAwait(false)
-            ?? throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
-        edgeCache.Invalidate(brainId);
-        return stored;
-    }
-
-    public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brainScopeId);
-        ArgumentNullException.ThrowIfNull(grants);
-        if (ephemeral is not null && ephemeral.TryAddShippedGrants(brainScopeId, grants, out var added))
+        if (auth?.Value.Posture == IdentityPosture.Open
+            && string.Equals(brainId, AccountSession.DefaultLogin, StringComparison.Ordinal)
+            && await OwnerOfBrain(brainId).ConfigureAwait(false) is null)
         {
-            return Task.FromResult(added);
-        }
-
-        var assistantKey = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brainScopeId), CallerApps.Assistant).Key;
-        foreach (var grant in grants)
-        {
-            var normalized = Grant.Normalize(grant);
-            var isAssistantGrantee = string.Equals(normalized.Grantee, $"app:{CallerApps.Assistant}", StringComparison.Ordinal)
-                || string.Equals(normalized.Grantee, $"app:{assistantKey}", StringComparison.Ordinal);
-            var isAppGrantee = normalized.Grantee.StartsWith("app:", StringComparison.Ordinal)
-                && IntoChat.OS.Host.Primitives.AppRef.TryParse(new BrainId(brainScopeId), normalized.Grantee["app:".Length..], out _);
-            if ((!isAppGrantee && !isAssistantGrantee)
-                || (!string.Equals(normalized.Target, "*", StringComparison.Ordinal) && !BrainAuthorityDecisions.InBrain(normalized.Target, brainScopeId)))
+            _ = await ProvisionOwner(new Member
             {
-                throw new UnauthorizedAccessException("A shipped app is granted only neurons of the brain it is installed in.");
-            }
+                PrincipalId = AccountSession.DefaultLogin,
+                AccountId = AccountSession.DefaultLogin,
+                BrainId = brainId,
+                DisplayName = "Owner",
+                Role = MemberRole.Owner,
+            }).ConfigureAwait(false);
         }
 
-        return SystemCall(() => Directory.GrantShipped(brainScopeId, grants));
+        return await Directory.GrantAsOwner(brainId, normalized).ConfigureAwait(false)
+            ?? throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
     }
 
     public async Task RevokeAsOwner(string brainId, string grantId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(grantId);
-        if (!await Directory.RevokeGrantAsOwner(brainId, grantId).ConfigureAwait(false))
+        var revoked = await Directory.RevokeGrantAsOwner(brainId, grantId).ConfigureAwait(false);
+        if (!revoked)
         {
             throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
         }
-
-        edgeCache.Invalidate(brainId);
     }
 
     [Obsolete("Use RevokeAsOwner with grantId")]
     public async Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode)
     {
-        if (!await Directory.RevokeAsOwner(brainId, appId, semanticTypeId, mode).ConfigureAwait(false))
+        var revoked = await Directory.RevokeAsOwner(brainId, appId, semanticTypeId, mode).ConfigureAwait(false);
+        if (!revoked)
         {
             throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
         }
-
-        edgeCache.Invalidate(brainId);
     }
 
     public async Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null)

@@ -209,11 +209,11 @@ public sealed partial class ModelPolicyFacts
         var workspaceDir = Assert.Single(projectDirs, d => d.EndsWith("Modules\\Workspace", StringComparison.OrdinalIgnoreCase) || d.EndsWith("Modules/Workspace", StringComparison.OrdinalIgnoreCase));
         var authoringDir = Path.Combine(workspaceDir, "Authoring");
         var appHostDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.AppHost", StringComparison.OrdinalIgnoreCase));
-        var localSetupDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.LocalSetup", StringComparison.OrdinalIgnoreCase));
+        var cliDir = projectDirs.SingleOrDefault(d => d.EndsWith("IntoChat.OS.Cli", StringComparison.OrdinalIgnoreCase));
         var hostDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.Host", StringComparison.OrdinalIgnoreCase));
 
-        string[] ownedDirectories =
-        [
+        var ownedDirectories = new List<string>
+        {
             Path.Combine(aiDir, "Models"),
             Path.Combine(aiDir, "Contracts", "Models"),
             Path.Combine(aiDir, "Clients"),
@@ -227,15 +227,18 @@ public sealed partial class ModelPolicyFacts
             Path.Combine(appHostDir, "Hosting", "Composition", "AIDeployment.cs"),
             Path.Combine(appHostDir, "Hosting", "Composition", "DeploymentProfile.cs"),
             Path.Combine(appHostDir, "Hosting", "Modules", "AI"),
-            localSetupDir,
             Path.Combine(hostDir, "Configuration"),
             Path.Combine(hostDir, "Visuals"),
-        ];
+        };
+        if (cliDir is not null)
+        {
+            ownedDirectories.Add(Path.Combine(cliDir, "LocalSetup"));
+        }
 
         var literalHits = new List<string>();
         foreach (var path in ownedDirectories)
         {
-            var files = File.Exists(path) ? [path] : Directory.GetFiles(path, "*.cs", SearchOption.AllDirectories);
+            var files = File.Exists(path) ? [path] : Directory.Exists(path) ? Directory.GetFiles(path, "*.cs", SearchOption.AllDirectories) : [];
             foreach (var file in files)
             {
                 if (File.ReadLines(file).Any(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)

@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.Sdk;
 
@@ -20,7 +19,6 @@ public sealed class WireSampleFacts
     [Theory]
     [InlineData("presence.json", typeof(Presence))]
     [InlineData("focus.json", typeof(Focus))]
-    [InlineData("flow-view.json", typeof(FlowView))]
     [InlineData("approval.json", typeof(Approval))]
     [InlineData("desktop-shell.json", typeof(DesktopShellProjection))]
     [InlineData("notification.json", typeof(NotificationItem))]

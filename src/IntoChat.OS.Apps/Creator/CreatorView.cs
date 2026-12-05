@@ -1,14 +1,13 @@
 using DigitalBrain;
-using DigitalBrain.Flows;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.UI;
-using AppRef = IntoChat.OS.Host.Primitives.AppRef;
-using IntoChat.OS.Host.Visuals;
-using IntoChat.OS.Host.Primitives;
 using static IntoChat.OS.UI.Kit;
+using AppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -37,39 +36,36 @@ public static class CreatorView
     public static View Render(
         CreatorWorkspaceState state,
         BrainTopology topology,
-        FlowView[] flows,
         Approval[] approvals,
         Inspection inspection,
         IReadOnlyList<TraceHop>? timelineHops = null,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
+        CreatorSynapseDefinition[]? synapses = null,
         string transition = "",
         DigitalBrain.Units.DeployedSource[]? deployedUnits = null,
         Children? children = null)
-        => new("Creator", RenderNode(state, topology, flows, approvals, inspection, timelineHops ?? inspection.Hops, synapses, transition, deployedUnits, children));
+        => new("Creator", RenderNode(state, topology, approvals, inspection, timelineHops ?? inspection.Hops, synapses, transition, deployedUnits, children));
 
     public static Node RenderNode(
         CreatorWorkspaceState state,
         BrainTopology topology,
-        FlowView[] flows,
         Approval[] approvals,
         Inspection inspection,
         IReadOnlyList<TraceHop> timelineHops,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
+        CreatorSynapseDefinition[]? synapses = null,
         string transition = "",
         DigitalBrain.Units.DeployedSource[]? deployedUnits = null,
         Children? children = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(topology);
-        ArgumentNullException.ThrowIfNull(flows);
         ArgumentNullException.ThrowIfNull(approvals);
         ArgumentNullException.ThrowIfNull(inspection);
         ArgumentNullException.ThrowIfNull(timelineHops);
 
         var toolbar = TopToolbar(state, timelineHops, children);
-        var left = LeftPane(state, topology, flows, approvals, synapses, deployedUnits);
-        var center = CenterPane(state, topology, inspection, timelineHops, flows, children);
-        var right = CreatorInspector.Render(state, inspection, timelineHops, flows, approvals, children);
+        var left = LeftPane(state, topology, approvals, synapses, deployedUnits);
+        var center = CenterPane(state, topology, inspection, timelineHops, children);
+        var right = CreatorInspector.Render(state, inspection, timelineHops, approvals, children);
 
         return AppShell(
             key: "creator-shell",
@@ -77,7 +73,7 @@ public static class CreatorView
             body: center,
             toolbar: toolbar,
             inspector: right,
-            automationName: "Creator Topology & State Studio",
+            automationName: "Creator Behavior Workbench & Studio",
             transition: transition);
     }
 
@@ -85,6 +81,37 @@ public static class CreatorView
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(timelineHops);
+
+        var activeBehavior = state.ActiveBehavior;
+        var behaviorId = activeBehavior?.ScriptId ?? CreatorBehaviorCatalog.DefaultRouterId;
+        var mountedBadge = activeBehavior is { IsMounted: true } mounted
+            ? StatusPill(
+                mounted.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
+                $"Mounted · {(mounted.MountedSha256 ?? mounted.Sha256)[..Math.Min(8, (mounted.MountedSha256 ?? mounted.Sha256).Length)]}")
+            : StatusPill(StatusKind.Idle, activeBehavior?.Origin ?? "builtin");
+
+        var behaviorActionItems = new List<Node>
+        {
+            PrimaryButton("Run Scenarios", Icons.Play)
+                .Key("behavior-run-scenarios")
+                .Small()
+                .Sends(new CreatorRunScenarios(behaviorId)),
+            Button("Hot-Mount to Brain", "zap")
+                .Key("behavior-hot-mount")
+                .Small()
+                .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)),
+            Button("Package & Share", "share-2")
+                .Key("behavior-share-experience")
+                .Small()
+                .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId)),
+            mountedBadge,
+        };
+        if (!string.IsNullOrWhiteSpace(state.Status))
+        {
+            behaviorActionItems.Add(FlexSpacer());
+            behaviorActionItems.Add(MutedText(state.Status));
+        }
+        var behaviorActionRow = HStack(Space.Xs, [.. behaviorActionItems]);
 
         var activeGraphMode = state.ShowStateGraph || state.CanvasMode == "state" ? "state" : "brain";
         var modeSwitcher = children?.TabStrip(GraphModeKey, new TabStripProps(
@@ -148,7 +175,9 @@ public static class CreatorView
 
         // Extent index 8 gives the replay slider child a compact 144px inline width inside the single <=44px row.
         double[] extents = [0, 0, 0, 0, 0, 0, 0, 0, 144, 0];
-        return new Row(items) { Gap = Space.Xs, Extents = extents };
+        var replayRow = new Row(items) { Gap = Space.Xs, Extents = extents };
+
+        return VStack(Space.Xs, behaviorActionRow, replayRow);
     }
 
     // Creator owns the cursor: the slider draws it (step n of the timeline is value n) and signals where the person let go.
@@ -172,17 +201,44 @@ public static class CreatorView
     public static Node LeftPane(
         CreatorWorkspaceState state,
         BrainTopology topology,
-        FlowView[] flows,
         Approval[] approvals,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
+        CreatorSynapseDefinition[]? synapses = null,
         DigitalBrain.Units.DeployedSource[]? deployedUnits = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(topology);
-        ArgumentNullException.ThrowIfNull(flows);
         ArgumentNullException.ThrowIfNull(approvals);
 
         var children = new List<Node>();
+
+        // 0. Creator v2 Behavior Scripts & Experiences
+        var behaviors = state.Behaviors.Length > 0 ? state.Behaviors : CreatorBehaviorCatalog.BuiltInBehaviors();
+        children.Add(SectionHeader("Behaviors & Experiences"));
+        children.Add(Button("+ New Behavior", Icons.Plus)
+            .Key("behavior-new")
+            .Small()
+            .Sends(new CreatorNewBehavior()));
+
+        var seenBehaviorIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var b in behaviors.Take(24))
+        {
+            if (!seenBehaviorIds.Add(b.ScriptId)) { continue; }
+            var isSelected = state.Selected is null
+                && !state.ShowStateGraph
+                && state.CanvasMode == "brain"
+                && string.Equals(state.ActiveBehavior?.ScriptId, b.ScriptId, StringComparison.Ordinal);
+            var badge = b.IsMounted
+                ? (b.MountStatus == BehaviorMountStatus.Faulted ? "Faulted" : $"Mounted · {(b.MountedSha256 ?? b.Sha256)[..Math.Min(6, (b.MountedSha256 ?? b.Sha256).Length)]}")
+                : b.Origin;
+            children.Add(NavItem(
+                key: $"behavior:{b.ScriptId}",
+                label: b.ScriptId,
+                icon: b.IsMounted ? "zap" : "file-code",
+                action: $"behavior:{b.ScriptId}",
+                selected: isSelected,
+                badge: badge,
+                command: Sends(new CreatorSelectBehavior(b.ScriptId))));
+        }
 
         // 1. Installed Apps (Clean vertical NavItems — zero horizontal overflow!)
         var appNodes = topology.Nodes
@@ -330,82 +386,25 @@ public static class CreatorView
             children.Add(MutedText("No runtime units installed yet."));
         }
 
-        // 3. Active Flows (Vertical list covering EngineerFlow and BuildFlow)
-        children.Add(SectionHeader("Active Flows"));
-        var activeFlows = flows
-            .Where(f => f.Type is IEngineerRuns.EngineerFlow or BuildInner.Flow)
-            .OrderByDescending(f => f.Started)
-            .Take(10)
-            .ToArray();
-
-        if (activeFlows.Length > 0)
-        {
-            foreach (var flow in activeFlows)
-            {
-                var isSelectedRun = string.Equals(state.ActiveRunId, flow.FlowId, StringComparison.Ordinal);
-                children.Add(NavItem(
-                    key: $"run:{flow.FlowId}",
-                    label: $"{flow.Title} · {flow.FlowId}",
-                    icon: "workflow",
-                    action: flow.FlowId,
-                    selected: isSelectedRun,
-                    badge: flow.Status.ToString(),
-                    command: Sends(new CreatorRun(flow.FlowId))));
-
-                if (Consent(flow, approvals) is { } consent)
-                {
-                    var visual = VisualCatalog.ForApproval(consent.Subject);
-                    children.Add(new ApprovalCardNode(
-                        $"consent:{flow.FlowId}",
-                        consent.PlanId,
-                        consent.Title,
-                        consent.Detail,
-                        [],
-                        Icon: visual.IconKey,
-                        CapabilityLabel: visual.Label));
-                }
-            }
-        }
-        else
-        {
-            children.Add(MutedText("No active flows."));
-        }
-
         if (synapses is { Length: > 0 })
         {
             children.Add(SectionHeader("Synapses"));
             foreach (var synapse in synapses.OrderBy(static s => s.Name, StringComparer.Ordinal).Take(8))
             {
                 var synTarget = $"{Selection.SynapsePrefix}{synapse.Id}";
-                if (synapse.Form == IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Workflow)
-                {
-                    children.Add(HStack(Space.Xs)[
-                        Button($"Run {synapse.Name}", Icons.Play)
-                            .Key($"synapse:{synapse.Id}")
-                            .Small()
-                            .Sends(new CreatorStartWorkflow(synapse.Name)),
-                        GhostButton("3D", "git-branch")
-                            .Key($"inspect:{synapse.Id}")
-                            .Small()
-                            .Sends(new CreatorSelect(synTarget))
-                    ]);
-                }
-                else
-                {
-                    var isSelectedSynapse = state.Selected is { Kind: Selection.Node } sel
-                        && (string.Equals(sel.Id, synTarget, StringComparison.Ordinal)
-                            || string.Equals(BrainGraph.AliasOf(sel.Id), synapse.Name, StringComparison.Ordinal));
-                    var badge = synapse.LastRun
-                        ?? (synapse.Runs > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{synapse.Runs}x") : null);
-                    children.Add(NavItem(
-                        key: $"synapse:{synapse.Id}",
-                        label: $"{synapse.Name} · {synapse.Form}",
-                        icon: IconForSynapseForm(synapse.Form),
-                        action: synTarget,
-                        selected: isSelectedSynapse,
-                        badge: badge,
-                        command: Sends(new CreatorSelect(synTarget))));
-                }
+                var isSelectedSynapse = state.Selected is { Kind: Selection.Node } sel
+                    && (string.Equals(sel.Id, synTarget, StringComparison.Ordinal)
+                        || string.Equals(BrainGraph.AliasOf(sel.Id), synapse.Name, StringComparison.Ordinal));
+                var badge = synapse.LastRun
+                    ?? (synapse.Runs > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{synapse.Runs}x") : null);
+                children.Add(NavItem(
+                    key: $"synapse:{synapse.Id}",
+                    label: $"{synapse.Name} · {synapse.Form}",
+                    icon: IconForSynapseForm(synapse.Form),
+                    action: synTarget,
+                    selected: isSelectedSynapse,
+                    badge: badge,
+                    command: Sends(new CreatorSelect(synTarget))));
             }
         }
 
@@ -424,7 +423,6 @@ public static class CreatorView
         BrainTopology topology,
         Inspection inspection,
         IReadOnlyList<TraceHop> timelineHops,
-        FlowView[]? flows = null,
         Children? children = null)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -432,7 +430,10 @@ public static class CreatorView
         ArgumentNullException.ThrowIfNull(inspection);
         ArgumentNullException.ThrowIfNull(timelineHops);
 
-        var effectiveFlows = flows ?? [.. topology.Flows];
+        if (state.ShareSheet.IsOpen)
+        {
+            return CreatorWorkbenchView.RenderWorkbench(state);
+        }
 
         if (state.CanvasMode == "live")
         {
@@ -441,14 +442,19 @@ public static class CreatorView
 
         if (state.CanvasMode == "state" || state.ShowStateGraph)
         {
-            return CreatorStateSpaceInspector.HasInspectableUnitOrSynapse(state, inspection, effectiveFlows)
-                ? CreatorStateSpaceInspector.RenderInspectionScene(state, inspection, effectiveFlows)
+            return CreatorStateSpaceInspector.HasInspectableUnitOrSynapse(state, inspection)
+                ? CreatorStateSpaceInspector.RenderInspectionScene(state, inspection)
                 : StateGraphView(CreatorStateSpaceInspector.CreatorGraph);
         }
 
-        if (timelineHops.Count == 0 && CreatorStateSpaceInspector.ShouldProjectLiveSynapseScene(state, inspection, effectiveFlows))
+        if (timelineHops.Count == 0 && CreatorStateSpaceInspector.ShouldProjectLiveSynapseScene(state, inspection))
         {
-            return CreatorStateSpaceInspector.RenderInspectionScene(state, inspection, effectiveFlows);
+            return CreatorStateSpaceInspector.RenderInspectionScene(state, inspection);
+        }
+
+        if (state.Selected is null && timelineHops.Count == 0)
+        {
+            return CreatorWorkbenchView.RenderWorkbench(state);
         }
 
         var graph = BrainGraph.Build(topology, state.Selected is { Kind: Selection.Node } node ? node.Id : null, key => Sends(new CreatorSelect(key)));
@@ -465,23 +471,14 @@ public static class CreatorView
         return graph;
     }
 
-    private static string IconForSynapseForm(IntoChat.OS.Modules.Apps.Synapses.SynapseForm form) => form switch
+    private static string IconForSynapseForm(CreatorSynapseForm form) => form switch
     {
-        IntoChat.OS.Modules.Apps.Synapses.SynapseForm.App => Icons.LayoutGrid,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Flow => "workflow",
-        IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Workflow => Icons.Play,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Agent => Icons.Sparkles,
+        CreatorSynapseForm.App => Icons.LayoutGrid,
+        CreatorSynapseForm.Flow => "workflow",
+        CreatorSynapseForm.Workflow => Icons.Play,
+        CreatorSynapseForm.Agent => Icons.Sparkles,
         _ => "cpu",
     };
-
-    public static Approval? Consent(FlowView flow, Approval[] approvals)
-    {
-        ArgumentNullException.ThrowIfNull(flow);
-        ArgumentNullException.ThrowIfNull(approvals);
-        return flow is { Status: FlowStatus.Waiting, WaitingStep: "install" }
-            ? approvals.FirstOrDefault(a => a.Kind == ApprovalKind.SynapseStaged && a.PlanId == flow.ConfirmationPlanId)
-            : null;
-    }
 
     private static bool TryResolveLivePreviewTarget(
         CreatorWorkspaceState state,

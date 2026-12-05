@@ -51,9 +51,9 @@ class _UiSessionRowState extends State<UiSessionRow> {
     final hasPreview = preview != null && preview.isNotEmpty;
     final row = AnimatedContainer(
       duration: UiMotionTokens.fast,
-      height: hasPreview ? 44 : 32,
+      constraints: BoxConstraints(minHeight: hasPreview ? 48 : 34),
       margin: const EdgeInsets.symmetric(vertical: 1),
-      padding: const EdgeInsets.only(left: 8, right: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: active
             ? c.surfaceCard
@@ -72,6 +72,7 @@ class _UiSessionRowState extends State<UiSessionRow> {
           const SizedBox(width: 10),
           Expanded(
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

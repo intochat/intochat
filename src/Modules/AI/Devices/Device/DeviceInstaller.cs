@@ -2,7 +2,6 @@ using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Hosting;
 
@@ -231,7 +230,7 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<DeviceInstaller>().LogSwallowed(error, "device installer worker loop terminated unexpectedly");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DeviceInstaller>.Instance.LogSwallowed(error, "device installer worker loop terminated unexpectedly");
         }
     }
 
@@ -311,7 +310,7 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
         {
             if (!job.CancelledByShutdown && !_shutdown.IsCancellationRequested)
             {
-                OsConsoleLog.For<DeviceInstaller>().LogSwallowed(error, $"installing model '{job.Model.Value}' on runtime '{job.Runtime.Id.Value}'");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DeviceInstaller>.Instance.LogSwallowed(error, $"installing model '{job.Model.Value}' on runtime '{job.Runtime.Id.Value}'");
                 await BroadcastAsync(
                     job,
                     new InstallProgress(job.Model, InstallState.Failed, job.LastProgress?.Percent ?? 0, job.LastProgress?.Bytes ?? 0, job.LastProgress?.TotalBytes ?? 0, error.Message))
@@ -363,7 +362,7 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<DeviceInstaller>().LogSwallowed(error, $"reporting install progress for '{progress.Model.Value}' to '{target.DeviceId}'");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DeviceInstaller>.Instance.LogSwallowed(error, $"reporting install progress for '{progress.Model.Value}' to '{target.DeviceId}'");
             }
         }
     }

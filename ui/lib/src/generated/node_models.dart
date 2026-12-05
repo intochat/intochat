@@ -50,6 +50,16 @@ enum AppLaunch { windowed, maximized }
 
 enum BadgeTone { neutral, accent, done, working, error }
 
+enum CanvasShape { rect, diamond, ellipse, frame, text, note, freedraw }
+
+enum DiffDiagnosticSeverity { info, warning, error }
+
+enum DiffFileChangeKind { modified, added, deleted, renamed }
+
+enum DiffLineKind { context, added, removed }
+
+enum DiffVerdict { pending, passed, failed }
+
 enum FieldKind { text, search, number, password, secret, suggest, multiline }
 
 enum FormFieldKind { text, multiline, secret, number }
@@ -130,6 +140,8 @@ sealed class Node {
     'stepperView' => StepperViewNode.fromJson(json),
     'treeView' => TreeViewNode.fromJson(json),
     'sliderView' => SliderViewNode.fromJson(json),
+    'canvasView' => CanvasViewNode.fromJson(json),
+    'codeDiffView' => CodeDiffViewNode.fromJson(json),
     'settingsPage' => SettingsPageNode.fromJson(json),
     'settingsSection' => SettingsSectionNode.fromJson(json),
     'settingRow' => SettingRowNode.fromJson(json),
@@ -617,6 +629,125 @@ final class ButtonViewNode extends Node {
   );
 }
 
+final class CanvasEdge {
+  const CanvasEdge({
+    required this.id,
+    required this.fromNodeId,
+    required this.toNodeId,
+    required this.label,
+    required this.directed,
+  });
+
+  final String id;
+  final String fromNodeId;
+  final String toNodeId;
+  final String? label;
+  final bool directed;
+
+  factory CanvasEdge.fromJson(Map<String, dynamic> json) => CanvasEdge(
+    id: _string(json['id']),
+    fromNodeId: _string(json['fromNodeId']),
+    toNodeId: _string(json['toNodeId']),
+    label: _stringOrNull(json['label']),
+    directed: _bool(json['directed'], true),
+  );
+}
+
+final class CanvasElement {
+  const CanvasElement({
+    required this.id,
+    required this.shape,
+    required this.label,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    required this.color,
+  });
+
+  final String id;
+  final CanvasShape shape;
+  final String label;
+  final double x;
+  final double y;
+  final double width;
+  final double height;
+  final String? color;
+
+  factory CanvasElement.fromJson(Map<String, dynamic> json) => CanvasElement(
+    id: _string(json['id']),
+    shape: _enum(CanvasShape.values, json['shape']),
+    label: _string(json['label']),
+    x: _double(json['x']),
+    y: _double(json['y']),
+    width: _double(json['width'], 160.0),
+    height: _double(json['height'], 64.0),
+    color: _stringOrNull(json['color']),
+  );
+}
+
+final class CanvasProps {
+  const CanvasProps({
+    required this.isEnabled,
+    required this.automationName,
+    required this.title,
+    required this.document,
+    required this.showGrid,
+    required this.selectedElementId,
+  });
+
+  final bool isEnabled;
+  final String? automationName;
+  final String title;
+  final String document;
+  final bool showGrid;
+  final String? selectedElementId;
+
+  factory CanvasProps.fromJson(Map<String, dynamic> json) => CanvasProps(
+    isEnabled: _bool(json['isEnabled'], true),
+    automationName: _stringOrNull(json['automationName']),
+    title: _string(json['title'], 'Canvas'),
+    document: _string(json['document'], '/work/architecture.markdraw'),
+    showGrid: _bool(json['showGrid'], true),
+    selectedElementId: _stringOrNull(json['selectedElementId']),
+  );
+}
+
+final class CanvasViewNode extends Node {
+  const CanvasViewNode({
+    required this.key,
+    required this.revision,
+    required this.elements,
+    required this.edges,
+    required this.selectedElementId,
+    required this.error,
+  });
+
+  @override
+  String get kind => 'canvasView';
+
+  final String key;
+  final int revision;
+  final List<CanvasElement> elements;
+  final List<CanvasEdge> edges;
+  final String? selectedElementId;
+  final String? error;
+
+  factory CanvasViewNode.fromJson(Map<String, dynamic> json) => CanvasViewNode(
+    key: _string(json['key']),
+    revision: _int(json['revision']),
+    elements: [
+      for (final item in _list(json['elements']))
+        CanvasElement.fromJson(_map(item)),
+    ],
+    edges: [
+      for (final item in _list(json['edges'])) CanvasEdge.fromJson(_map(item)),
+    ],
+    selectedElementId: _stringOrNull(json['selectedElementId']),
+    error: _stringOrNull(json['error']),
+  );
+}
+
 final class CardNode extends Node {
   const CardNode({
     required this.title,
@@ -952,6 +1083,64 @@ final class ChoiceOptionNode {
       );
 }
 
+final class CodeDiffProps {
+  const CodeDiffProps({
+    required this.isEnabled,
+    required this.automationName,
+    required this.title,
+    required this.splitMode,
+  });
+
+  final bool isEnabled;
+  final String? automationName;
+  final String title;
+  final bool splitMode;
+
+  factory CodeDiffProps.fromJson(Map<String, dynamic> json) => CodeDiffProps(
+    isEnabled: _bool(json['isEnabled'], true),
+    automationName: _stringOrNull(json['automationName']),
+    title: _string(json['title'], 'Code Diff'),
+    splitMode: _bool(json['splitMode']),
+  );
+}
+
+final class CodeDiffViewNode extends Node {
+  const CodeDiffViewNode({
+    required this.key,
+    required this.files,
+    required this.reviewRound,
+    required this.maxRounds,
+    required this.verdict,
+    required this.comments,
+  });
+
+  @override
+  String get kind => 'codeDiffView';
+
+  final String key;
+  final List<DiffFileEntry> files;
+  final int reviewRound;
+  final int maxRounds;
+  final DiffVerdict verdict;
+  final List<DiffCommentEntry> comments;
+
+  factory CodeDiffViewNode.fromJson(Map<String, dynamic> json) =>
+      CodeDiffViewNode(
+        key: _string(json['key']),
+        files: [
+          for (final item in _list(json['files']))
+            DiffFileEntry.fromJson(_map(item)),
+        ],
+        reviewRound: _int(json['reviewRound']),
+        maxRounds: _int(json['maxRounds']),
+        verdict: _enum(DiffVerdict.values, json['verdict']),
+        comments: [
+          for (final item in _list(json['comments']))
+            DiffCommentEntry.fromJson(_map(item)),
+        ],
+      );
+}
+
 final class CollectionNode extends Node {
   const CollectionNode({required this.entries});
 
@@ -1232,6 +1421,88 @@ final class DiffCardNode extends Node {
   );
 }
 
+final class DiffCommentEntry {
+  const DiffCommentEntry({
+    required this.id,
+    required this.filePath,
+    required this.lineNumber,
+    required this.author,
+    required this.body,
+  });
+
+  final String id;
+  final String filePath;
+  final int lineNumber;
+  final String author;
+  final String body;
+
+  factory DiffCommentEntry.fromJson(Map<String, dynamic> json) =>
+      DiffCommentEntry(
+        id: _string(json['id']),
+        filePath: _string(json['filePath']),
+        lineNumber: _int(json['lineNumber']),
+        author: _string(json['author']),
+        body: _string(json['body']),
+      );
+}
+
+final class DiffDiagnosticEntry {
+  const DiffDiagnosticEntry({
+    required this.code,
+    required this.message,
+    required this.lineNumber,
+    required this.severity,
+  });
+
+  final String code;
+  final String message;
+  final int lineNumber;
+  final DiffDiagnosticSeverity severity;
+
+  factory DiffDiagnosticEntry.fromJson(Map<String, dynamic> json) =>
+      DiffDiagnosticEntry(
+        code: _string(json['code']),
+        message: _string(json['message']),
+        lineNumber: _int(json['lineNumber']),
+        severity: _enum(DiffDiagnosticSeverity.values, json['severity']),
+      );
+}
+
+final class DiffFileEntry {
+  const DiffFileEntry({
+    required this.path,
+    required this.changeKind,
+    required this.additions,
+    required this.deletions,
+    required this.hunks,
+    required this.diagnostics,
+  });
+
+  final String path;
+  final DiffFileChangeKind changeKind;
+  final int additions;
+  final int deletions;
+  final List<DiffHunkEntry> hunks;
+  final List<DiffDiagnosticEntry>? diagnostics;
+
+  factory DiffFileEntry.fromJson(Map<String, dynamic> json) => DiffFileEntry(
+    path: _string(json['path']),
+    changeKind: _enum(DiffFileChangeKind.values, json['changeKind']),
+    additions: _int(json['additions']),
+    deletions: _int(json['deletions']),
+    hunks: [
+      for (final item in _list(json['hunks']))
+        DiffHunkEntry.fromJson(_map(item)),
+    ],
+    diagnostics: json['diagnostics'] == null
+        ? null
+        : [
+            for (final item in _list(json['diagnostics']))
+              DiffDiagnosticEntry.fromJson(_map(item)),
+          ],
+  );
+}
+
 final class DiffFileNode {
   const DiffFileNode({
     required this.path,
@@ -1259,6 +1530,21 @@ final class DiffFileNode {
   );
 }
 
+final class DiffHunkEntry {
+  const DiffHunkEntry({required this.header, required this.lines});
+
+  final String header;
+  final List<DiffLineEntry> lines;
+
+  factory DiffHunkEntry.fromJson(Map<String, dynamic> json) => DiffHunkEntry(
+    header: _string(json['header']),
+    lines: [
+      for (final item in _list(json['lines']))
+        DiffLineEntry.fromJson(_map(item)),
+    ],
+  );
+}
+
 final class DiffHunkNode {
   const DiffHunkNode({required this.header, required this.lines});
 
@@ -1268,6 +1554,27 @@ final class DiffHunkNode {
   factory DiffHunkNode.fromJson(Map<String, dynamic> json) => DiffHunkNode(
     header: _string(json['header']),
     lines: [for (final item in _list(json['lines'])) _string(item)],
+  );
+}
+
+final class DiffLineEntry {
+  const DiffLineEntry({
+    required this.kind,
+    required this.text,
+    required this.oldLine,
+    required this.newLine,
+  });
+
+  final DiffLineKind kind;
+  final String text;
+  final int? oldLine;
+  final int? newLine;
+
+  factory DiffLineEntry.fromJson(Map<String, dynamic> json) => DiffLineEntry(
+    kind: _enum(DiffLineKind.values, json['kind']),
+    text: _string(json['text']),
+    oldLine: _intOrNull(json['oldLine']),
+    newLine: _intOrNull(json['newLine']),
   );
 }
 

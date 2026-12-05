@@ -43,11 +43,12 @@ public sealed record AppToolbarEntry(
 // it reads (each a grant scope, e.g. "person.birthDate"), the module ids its slots bind (only modules that provide no
 // capability yet), the secret names it reads, and the capabilities ("storage@1") some connection in the brain must
 // provide. Declaring a need grants nothing; the install consent does.
+[Orleans.GenerateSerializer, Orleans.Alias("apps.requirements")]
 public sealed record AppRequirements(
-    string[]? SemanticTypes = null,
-    string[]? Connectors = null,
-    string[]? Secrets = null,
-    string[]? Capabilities = null)
+    [property: Orleans.Id(0)] string[]? SemanticTypes = null,
+    [property: Orleans.Id(1)] string[]? Connectors = null,
+    [property: Orleans.Id(2)] string[]? Secrets = null,
+    [property: Orleans.Id(3)] string[]? Capabilities = null)
 {
     // By value, so an origin read back from storage equals the one that was written; null and empty lists are the same need.
     public bool Equals(AppRequirements? other)
@@ -117,7 +118,7 @@ public sealed record AppManifest(
     string? Icon = null,
     AppToolbarEntry[]? Toolbar = null,
     AppRequirements? Requires = null,
-    // A headless app has no program: its build deploys a synapse unit through ISynapseStudio.
+    // A headless app has no program: its build deploys a headless behavior unit.
     bool Headless = false,
     // The width of the side panel when the app presents one beside its main view; the shell's default (236) when null.
     double? SideWidth = null,
@@ -145,38 +146,14 @@ public sealed record AppManifest(
         var operations = manifest.Operations
             .Select(static op => new AppOperation(op.Name, op.Description))
             .ToArray();
-        var capabilities = new List<string>();
-        var connectors = new List<string>();
-        var slots = new AppSlot[manifest.Slots.Length];
-        for (var i = 0; i < manifest.Slots.Length; i++)
-        {
-            var slot = manifest.Slots[i];
-            if (slot.Contract.GetCustomAttribute<CapabilityAttribute>(inherit: false) is { } capability)
-            {
-                var capabilityId = capability.Id.ToString();
-                slots[i] = new AppSlot(slot.Name, Connector: "", Capability: capabilityId, Required: slot.Required);
-                if (slot.Required && !capabilities.Contains(capabilityId, StringComparer.Ordinal)) { capabilities.Add(capabilityId); }
-            }
-            else
-            {
-                var connector = ContractIdOf(slot.Contract);
-                slots[i] = new AppSlot(slot.Name, Connector: connector, Required: slot.Required);
-                if (slot.Required && !connectors.Contains(connector, StringComparer.Ordinal)) { connectors.Add(connector); }
-            }
-        }
-        var requires = capabilities.Count > 0 || connectors.Count > 0
-            ? new AppRequirements(
-                Connectors: connectors.Count > 0 ? [.. connectors] : null,
-                Capabilities: capabilities.Count > 0 ? [.. capabilities] : null)
-            : null;
         return new AppManifest(
             Title: title,
             Description: description,
             Operations: operations,
             Settings: [],
-            Slots: slots,
+            Slots: [],
             Icon: manifest.Face?.Icon,
-            Requires: requires,
+            Requires: null,
             Dock: manifest.Face?.Dock,
             Category: manifest.Face?.Category,
             Launch: manifest.Face?.Maximized == true ? AppLaunch.Maximized : AppLaunch.Windowed);
@@ -200,11 +177,6 @@ public sealed record AppManifest(
             Category: category,
             Agent: agent).Validated();
     }
-
-    private static string ContractIdOf(Type contract)
-        => contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type
-            ?? contract.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias
-            ?? contract.Name;
 
     // The dock renders only what the app can answer: every entry names a declared operation with one of the four kinds.
     public AppManifest Validated()

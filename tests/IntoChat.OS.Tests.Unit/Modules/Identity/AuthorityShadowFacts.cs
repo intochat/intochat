@@ -6,7 +6,6 @@ using DigitalBrain.Capabilities.Identity.Model;
 using DigitalBrain.Invocation;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Kernel.Sandbox;
@@ -15,7 +14,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Sandbox.Wire;
 using OwnerActs = IntoChat.OS.Modules.Identity.Contracts.Accounts.OwnerActs;
-using ShippedGrants = IntoChat.OS.Modules.Identity.Contracts.Grants.ShippedGrants;
+using CallerApps = IntoChat.OS.Modules.Identity.Contracts.Grants.CallerApps;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Identity;
 
@@ -65,8 +64,6 @@ public sealed class AuthorityShadowFacts
         "owner decision (d): one declared [OwnerSurface] set (app.settings, settings.general, app.ino, app.files) replaces the two per-check lists";
     private const string CliIsAnOwnerSurface =
         "owner decision (b): the shipped cli with the owner's live session is OwnerSurface(edge:cli) and may do owner-present acts";
-    private const string SurfaceIsPresence =
-        "the model: a person through a declared owner surface is present; BrainDirectory.OwnedBy accepted only a Direct person";
     private const string StandingOnlyFromDecide =
         "standing is proven only by the edge's membership decision: a person minted without it (an edge outside the brain route groups, a relayed or bootstrap person) stands at None";
     private const string InsideWithoutSender =
@@ -84,27 +81,25 @@ public sealed class AuthorityShadowFacts
     private static Dictionary<string, Caller> Callers(EdgeAuthority edge)
     {
         var owner = Stood(edge.Person(Ada.Principal, Ada.Account, Brain), Membership(Ada, MemberRole.Owner));
-        var throughFiles = TestCallers.Hop(owner, At("app.files"), typeof(FilesWorkspaceScreen));
+        var throughFiles = TestCallers.Hop(owner, At("app.files"), typeof(FilesBrowserNeuron));
         return new()
         {
             ["owner direct"] = owner,
             ["owner via app.settings"] = TestCallers.Hop(owner, At("app.settings"), typeof(SettingsApp)),
             ["owner via settings.connections"] = TestCallers.Hop(owner, At("settings.connections"), typeof(ConnectionsSettings)),
             ["owner via settings.general"] = TestCallers.Hop(owner, At("settings.general"), typeof(GeneralAppearanceSettings)),
-            ["owner via app.ino"] = TestCallers.Hop(owner, At("app.ino"), typeof(InoApp)),
+            ["owner via chat.workspace"] = TestCallers.Hop(owner, At("chat.workspace"), typeof(ChatWorkspaceNeuron)),
             ["owner via app.files"] = throughFiles,
             ["owner via a plain neuron"] = TestCallers.Hop(owner, At("notes.store"), typeof(PlainNeuron)),
             ["owner via app.files then the shared-with-me relay"] = TestCallers.Hop(throughFiles, At(SharedWithMeDefaults.TypeName, SharedWithMeDefaults.KeyPart), typeof(SharedWithMeNeuron)),
             ["member direct"] = Stood(edge.Person(Bob.Principal, Bob.Account, Brain), Membership(Bob, MemberRole.Member)),
             ["agent for the owner"] = Stood(edge.Agent(Ada, Brain), Membership(Ada, MemberRole.Owner)),
-            ["agent for the owner via app.ino"] = TestCallers.Hop(Stood(edge.Agent(Ada, Brain), Membership(Ada, MemberRole.Owner)), At("app.ino"), typeof(InoApp)),
+            ["agent for the owner via chat.workspace"] = TestCallers.Hop(Stood(edge.Agent(Ada, Brain), Membership(Ada, MemberRole.Owner)), At("chat.workspace"), typeof(ChatWorkspaceNeuron)),
             ["app for the owner"] = Stood(edge.App("app.notes", Ada, Brain), Membership(Ada, MemberRole.Owner)),
             ["foreign person"] = Stood(edge.Person(Eve.Principal, Eve.Account, Brain), null),
-            ["delegated engineer flow"] = edge.OnBehalfOf(Ada, Brain, typeof(EngineerFlow), via: At(EngineerFlow.Alias, "run-1")),
-            ["delegated connected engineering"] = edge.OnBehalfOf(Ada, Brain, typeof(LocalConnectedEngineeringExecutor), via: At("devices.link", "device-link")),
             ["delegated code block"] = edge.OnBehalfOf(Ada, Brain, typeof(CodeBlockDelegate), via: At("flow.code-orchestration", "block-1")),
-            ["cli, owner's live session"] = Stood(edge.App(ShippedGrants.CliApp, Ada, Brain), Membership(Ada, MemberRole.Owner), presentEdgeApp: true),
-            ["cli, member's session"] = Stood(edge.App(ShippedGrants.CliApp, Bob, Brain), Membership(Bob, MemberRole.Member), presentEdgeApp: true),
+            ["cli, owner's live session"] = Stood(edge.App(CallerApps.Cli, Ada, Brain), Membership(Ada, MemberRole.Owner), presentEdgeApp: true),
+            ["cli, member's session"] = Stood(edge.App(CallerApps.Cli, Bob, Brain), Membership(Bob, MemberRole.Member), presentEdgeApp: true),
             ["script app, owner's session"] = Stood(edge.App("script.backup", Ada, Brain), Membership(Ada, MemberRole.Owner)),
             ["unattended run (scheduler)"] = edge.Scheduler(Brain),
             ["module"] = edge.Module("apps.files", Brain),
@@ -128,20 +123,18 @@ public sealed class AuthorityShadowFacts
     // Site, caller, old decision, predicate, reason when they differ.
     private static readonly Row[] Table =
     [
-        // PersonActs.Require (file shares, friends): old surfaces app.files and app.settings.
+        // PersonActs.Require (file shares, friends): old surfaces files.browser and app.settings.
         new("person-acts", "owner direct", true, true, null),
         new("person-acts", "owner via app.settings", true, true, null),
-        new("person-acts", "owner via app.files", true, true, null),
+        new("person-acts", "owner via app.files", false, true, UnionOfSurfaces),
         new("person-acts", "owner via settings.general", false, true, UnionOfSurfaces),
-        new("person-acts", "owner via app.ino", false, true, UnionOfSurfaces),
+        new("person-acts", "owner via chat.workspace", false, true, UnionOfSurfaces),
         new("person-acts", "owner via a plain neuron", false, false, null),
         new("person-acts", "member direct", false, false, null),
         new("person-acts", "agent for the owner", false, false, null),
-        new("person-acts", "agent for the owner via app.ino", false, false, null),
+        new("person-acts", "agent for the owner via chat.workspace", false, false, null),
         new("person-acts", "app for the owner", false, false, null),
         new("person-acts", "foreign person", false, false, null),
-        new("person-acts", "delegated engineer flow", false, false, null),
-        new("person-acts", "delegated connected engineering", false, false, null),
         new("person-acts", "delegated code block", false, false, null),
         new("person-acts", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
         new("person-acts", "cli, member's session", false, false, null),
@@ -160,16 +153,14 @@ public sealed class AuthorityShadowFacts
         new("interrupt", "owner direct", true, true, null),
         new("interrupt", "owner via app.settings", true, true, null),
         new("interrupt", "owner via settings.general", true, true, null),
-        new("interrupt", "owner via app.ino", true, true, null),
+        new("interrupt", "owner via chat.workspace", true, true, null),
         new("interrupt", "owner via app.files", false, true, UnionOfSurfaces),
         new("interrupt", "owner via a plain neuron", false, false, null),
         new("interrupt", "member direct", false, false, null),
         new("interrupt", "agent for the owner", false, false, null),
-        new("interrupt", "agent for the owner via app.ino", false, false, null),
+        new("interrupt", "agent for the owner via chat.workspace", false, false, null),
         new("interrupt", "app for the owner", false, false, null),
         new("interrupt", "foreign person", false, false, null),
-        new("interrupt", "delegated engineer flow", false, false, null),
-        new("interrupt", "delegated connected engineering", false, false, null),
         new("interrupt", "delegated code block", false, false, null),
         new("interrupt", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
         new("interrupt", "cli, member's session", false, false, null),
@@ -190,7 +181,6 @@ public sealed class AuthorityShadowFacts
         new("friend-relay", "member direct", false, false, null),
         new("friend-relay", "agent for the owner", false, false, null),
         new("friend-relay", "foreign person", false, false, null),
-        new("friend-relay", "delegated engineer flow", false, false, null),
         new("friend-relay", "owner relayed through the shared-with-me relay", true, false, StandingOnlyFromDecide),
         new("friend-relay", "remote verified owner through the relay", true, false, RemoteRelayUnproven),
         new("friend-relay", "owner via app.files then another brain's relay", false, false, null),
@@ -205,17 +195,15 @@ public sealed class AuthorityShadowFacts
         new("webhooks-tunnel", "owner via app.settings", true, true, null),
         new("webhooks-tunnel", "owner via settings.connections", true, false, ConnectionsPageNotDeclared),
         new("webhooks-tunnel", "owner via settings.general", true, true, null),
-        new("webhooks-tunnel", "owner via app.ino", true, true, null),
+        new("webhooks-tunnel", "owner via chat.workspace", true, true, null),
         new("webhooks-tunnel", "owner via app.files", true, true, null),
         new("webhooks-tunnel", "owner via a plain neuron", false, false, null),
         new("webhooks-tunnel", "member direct", false, false, null),
         new("webhooks-tunnel", "member via app.settings", false, false, null),
         new("webhooks-tunnel", "agent for the owner", false, false, null),
-        new("webhooks-tunnel", "agent for the owner via app.ino", false, false, null),
+        new("webhooks-tunnel", "agent for the owner via chat.workspace", false, false, null),
         new("webhooks-tunnel", "app for the owner", false, false, null),
         new("webhooks-tunnel", "foreign person", false, false, null),
-        new("webhooks-tunnel", "delegated engineer flow", false, false, null),
-        new("webhooks-tunnel", "delegated connected engineering", false, false, null),
         new("webhooks-tunnel", "delegated code block", false, false, null),
         new("webhooks-tunnel", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
         new("webhooks-tunnel", "cli, member's session", false, false, null),
@@ -230,20 +218,19 @@ public sealed class AuthorityShadowFacts
         new("webhooks-tunnel", "owner of another brain, in it", false, false, null),
         new("webhooks-tunnel", "owner acting in another brain", false, false, null),
 
-        // BrainDirectory.OwnedBy (members and grants): old rule is a Direct person whose principal is the Owner member's.
+        // BrainDirectory.OwnedBy (members and grants): Direct or declared OwnerSurface owner (including stood edge:cli).
         new("directory", "owner direct", true, true, null),
-        new("directory", "owner via app.settings", false, true, SurfaceIsPresence),
-        new("directory", "owner via settings.general", false, true, SurfaceIsPresence),
-        new("directory", "owner via app.ino", false, true, SurfaceIsPresence),
-        new("directory", "owner via app.files", false, true, SurfaceIsPresence),
+        new("directory", "owner via app.settings", true, true, null),
+        new("directory", "owner via settings.general", true, true, null),
+        new("directory", "owner via chat.workspace", true, true, null),
+        new("directory", "owner via app.files", true, true, null),
         new("directory", "owner via a plain neuron", false, false, null),
         new("directory", "member direct", false, false, null),
         new("directory", "agent for the owner", false, false, null),
         new("directory", "app for the owner", false, false, null),
         new("directory", "foreign person", false, false, null),
-        new("directory", "delegated engineer flow", false, false, null),
         new("directory", "delegated code block", false, false, null),
-        new("directory", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
+        new("directory", "cli, owner's live session", true, true, null),
         new("directory", "cli, member's session", false, false, null),
         new("directory", "unattended run (scheduler)", false, false, null),
         new("directory", "owner person without the edge's decision", true, false, StandingOnlyFromDecide),
@@ -275,7 +262,7 @@ public sealed class AuthorityShadowFacts
     {
         var reasons = Table.Select(r => r.Reason).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(
-            new[] { UnionOfSurfaces, CliIsAnOwnerSurface, SurfaceIsPresence, StandingOnlyFromDecide, InsideWithoutSender, RemoteRelayUnproven, ConnectionsPageNotDeclared }.Order(StringComparer.Ordinal),
+            new[] { UnionOfSurfaces, CliIsAnOwnerSurface, StandingOnlyFromDecide, InsideWithoutSender, RemoteRelayUnproven, ConnectionsPageNotDeclared }.Order(StringComparer.Ordinal),
             reasons);
     }
 
@@ -309,8 +296,6 @@ public sealed class AuthorityShadowFacts
     // ---- Audits: the three OnBehalfOf sites and the cli ----
 
     [Theory]
-    [InlineData(typeof(EngineerFlow))]
-    [InlineData(typeof(LocalConnectedEngineeringExecutor))]
     [InlineData(typeof(CodeBlockDelegate))]
     public void EachFlowActingForTheOwnerIsADeclaredDelegateThatDeclaresNoOwnerActYet(Type flow)
     {
@@ -326,26 +311,26 @@ public sealed class AuthorityShadowFacts
     public void OnlyTheShippedCliOnThisMachineWithALiveSessionIsAPresentEdgeApp()
     {
         var edge = EdgeAuthority_Of();
-        var cli = edge.App(ShippedGrants.CliApp, Ada, Brain);
-        Assert.True(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback)));
-        Assert.True(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.IPv6Loopback)));
+        var cli = edge.App(CallerApps.Cli, Ada, Brain);
+        Assert.True(BrainCall.IsPresentEdgeApp(cli, CallerApps.Cli, Request(System.Net.IPAddress.Loopback)));
+        Assert.True(BrainCall.IsPresentEdgeApp(cli, CallerApps.Cli, Request(System.Net.IPAddress.IPv6Loopback)));
         Assert.False(BrainCall.IsPresentEdgeApp(edge.App("script.backup", Ada, Brain), "script.backup", Request(System.Net.IPAddress.Loopback)));
         Assert.False(BrainCall.IsPresentEdgeApp(cli, asApp: null, Request(System.Net.IPAddress.Loopback)));
-        Assert.False(BrainCall.IsPresentEdgeApp(edge.Agent(Ada, Brain), ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback)));
-        Assert.False(BrainCall.IsPresentEdgeApp(edge.Person(Ada.Principal, Ada.Account, Brain), ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback)));
+        Assert.False(BrainCall.IsPresentEdgeApp(edge.Agent(Ada, Brain), CallerApps.Cli, Request(System.Net.IPAddress.Loopback)));
+        Assert.False(BrainCall.IsPresentEdgeApp(edge.Person(Ada.Principal, Ada.Account, Brain), CallerApps.Cli, Request(System.Net.IPAddress.Loopback)));
         // Security & QA: never from another machine (or an unknown one), never on a Basic credential.
-        Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Parse("203.0.113.7"))));
-        Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(remote: null)));
-        Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback, basic: true)));
-        Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback, authorization: "Bearer cli-token")));
+        Assert.False(BrainCall.IsPresentEdgeApp(cli, CallerApps.Cli, Request(System.Net.IPAddress.Parse("203.0.113.7"))));
+        Assert.False(BrainCall.IsPresentEdgeApp(cli, CallerApps.Cli, Request(remote: null)));
+        Assert.False(BrainCall.IsPresentEdgeApp(cli, CallerApps.Cli, Request(System.Net.IPAddress.Loopback, basic: true)));
+        Assert.False(BrainCall.IsPresentEdgeApp(cli, CallerApps.Cli, Request(System.Net.IPAddress.Loopback, authorization: "Bearer cli-token")));
         // IPv4-mapped loopback is this machine too.
-        Assert.True(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback.MapToIPv6())));
+        Assert.True(BrainCall.IsPresentEdgeApp(cli, CallerApps.Cli, Request(System.Net.IPAddress.Loopback.MapToIPv6())));
         // Only the socket's own address counts: a forwarded request is never this machine, even from a known network.
         foreach (var header in new[] { "X-Forwarded-For", "Forwarded", "X-Original-For" })
         {
             var forwarded = Request(System.Net.IPAddress.Loopback);
             forwarded.Request.Headers[header] = "127.0.0.1";
-            Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, forwarded), header);
+            Assert.False(BrainCall.IsPresentEdgeApp(cli, CallerApps.Cli, forwarded), header);
         }
     }
 
@@ -366,7 +351,7 @@ public sealed class AuthorityShadowFacts
         Assert.IsType<Agency.Platform>(scheduler.Agency);
         Assert.False(scheduler.IsOwnerAct(OwnerActs.Interrupt));
         // The cli's own run, resumed later, is not the cli the owner was present on: it reaches a neuron as a hop, delegated.
-        var cli = Stood(edge.App(ShippedGrants.CliApp, Ada, Brain), Membership(Ada, MemberRole.Owner), presentEdgeApp: true);
+        var cli = Stood(edge.App(CallerApps.Cli, Ada, Brain), Membership(Ada, MemberRole.Owner), presentEdgeApp: true);
         var resumed = TestCallers.Hop(cli, At("flow.code-orchestration", "run-1"), typeof(PlainNeuron));
         Assert.False(resumed.IsOwnerPresent);
         Assert.False(resumed.IsOwnerAct(OwnerActs.Interrupt));

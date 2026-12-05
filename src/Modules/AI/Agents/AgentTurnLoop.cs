@@ -17,36 +17,10 @@ using IntoChat.OS.Modules.Web;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Surface;
 
 namespace IntoChat.OS.Modules.AI.Agents;
-
-// Everything one turn needs, settled by the agent before the loop starts.
-internal sealed record TurnPlan(string ScopeId, string Conversation, string RunId, AiMessage[] Transcript, string? Summary, AiMessage Input, string Instructions,
-    string[] Contracts, string[] Contexts, ModelSelection? Model, InferenceOptions? Options, int MaxModelCalls, bool Streaming)
-{
-    public string? AgentName { get; init; }
-    public bool IncludeComponentOperations { get; init; }
-    public string[]? AlwaysOnOperationApps { get; init; }
-    public string[]? OpenedOperationApps { get; init; }
-    public string[]? ToolSources { get; init; }
-    public string? MemoryScopeKey { get; init; }
-    public string[]? PreferredContracts { get; init; }
-    public SystemOneHint? FastPath { get; init; }
-    // The turn's whole tool set when set: no contract, tool source or component operation is composed beside it, and a call
-    // to any other name is answered tool_unavailable. A plan that also asks for those sources is refused.
-    public IReadOnlyList<AIFunction>? OnlyTools { get; init; }
-}
-
-// A System-1 precedent for this turn's request: the tool that resolved requests like it before, and how sure Venn is.
-internal sealed record SystemOneHint(string Tool, double Confidence)
-{
-    public string Instruction =>
-        $"System-1 precedent: requests like this one were resolved by calling `{Tool}` (confidence {Confidence:0.00}). " +
-        "If it fits this request, call it directly; otherwise ignore this hint and proceed normally.";
-}
 
 // Providers propose calls; this is the single, bounded tool invocation loop. It is pulled, not
 // pushed: the consumer persists each event before asking for the next, so nothing external starts
@@ -72,7 +46,7 @@ internal sealed class AgentTurnLoop(
             catch (Exception error)
             {
                 // Only the run's own token makes a cancellation; a provider or tool timing out is a failure.
-                OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "agent turn step failed");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent turn step failed");
                 var cancelled = error is OperationCanceledException && ct.IsCancellationRequested;
                 failure = new(cancelled ? "The run was interrupted." : error.Message, cancelled)
                 {
@@ -85,29 +59,8 @@ internal sealed class AgentTurnLoop(
         if (failure is not null) { turn?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, failure.Message); yield return failure; }
     }
 
-    // Preferred contracts and a System-1 precedent raise tools into the routed set; they never remove one. The precedent's tool goes first.
     internal static IReadOnlyList<AIFunction> Boosted(IReadOnlyList<AIFunction> routed, IReadOnlyList<AIFunction> pool, string[]? preferredContracts, SystemOneHint? fastPath)
-    {
-        if ((preferredContracts is not { Length: > 0 }) && fastPath is null) { return routed; }
-        var preferred = new HashSet<string>(preferredContracts ?? [], StringComparer.Ordinal);
-        var result = new List<AIFunction>(routed.Count + 8);
-        if (fastPath is not null && pool.FirstOrDefault(tool => string.Equals(tool.Name, fastPath.Tool, StringComparison.Ordinal)) is { } hinted)
-        {
-            result.Add(hinted);
-        }
-        foreach (var tool in routed) { if (!result.Contains(tool)) { result.Add(tool); } }
-        var added = 0;
-        foreach (var tool in pool)
-        {
-            if (added >= 8) { break; }
-            if (tool is ContractTool contract && preferred.Contains(contract.Schema.Contract) && !result.Contains(tool))
-            {
-                result.Add(tool);
-                added++;
-            }
-        }
-        return result;
-    }
+        => TurnToolWidener.Boosted(routed, pool, preferredContracts, fastPath);
 
     // "{brain}/{app}/conversations/{id}" names the agent after its app; a key with no app segment names itself.
     internal static string AgentName(string conversation)
@@ -148,7 +101,7 @@ internal sealed class AgentTurnLoop(
         NeuronSurface? restricted = null;
         DigitalBrain.Access.EdgeAuthority? edge = null;
         IReadOnlyList<AIFunction> meta = [];
-        if (composed.Length > 0 && surface is not null)
+        if (composed.Length > 0 && surface is { CanObserve: true })
         {
             var hosted = (await surface.Contracts(ct)).ToHashSet(StringComparer.Ordinal);
             composed = [.. composed.Where(hosted.Contains)];
@@ -223,9 +176,9 @@ internal sealed class AgentTurnLoop(
                 && await IsNativeWebSearchEnabledAsync(restricted, edge, plan.Conversation, ct);
             if (useNativeWebSearch)
             {
-                contractTools.RemoveAll(IsWebSearchTool);
-                routableTools.RemoveAll(IsWebSearchTool);
-                allTools.RemoveAll(IsWebSearchTool);
+                contractTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
+                routableTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
+                allTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
             }
 
             IReadOnlyList<AIFunction> routed;
@@ -340,7 +293,7 @@ internal sealed class AgentTurnLoop(
                             }
                             catch (Exception error)
                             {
-                                OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "agent tool invocation faulted before rethrow");
+                                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent tool invocation faulted before rethrow");
                                 AgentTelemetry.Failed(toolSpan, error);
                                 fault = ExceptionDispatchInfo.Capture(error);
                             }
@@ -362,7 +315,7 @@ internal sealed class AgentTurnLoop(
                             var targetOptions = context.Options ?? options;
                             if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))
                             {
-                                WidenToolsFromSearch(result, serialized, routableTools, activeTools, targetOptions);
+                                TurnToolWidener.WidenToolsFromSearch(result, serialized, routableTools, activeTools, targetOptions);
                                 if (!ReferenceEquals(targetOptions, options))
                                 {
                                     options.Tools = targetOptions.Tools;
@@ -373,7 +326,7 @@ internal sealed class AgentTurnLoop(
                                 && ToolPolicy.TryExtractLaunchedAppId(context.Function.Name, call.Arguments) is { } launchedAppId)
                             {
                                 var beforeCount = allTools.Count;
-                                WidenOperationsForLaunchedApp(launchedAppId, edge, operationProxies, plan.Conversation, routableTools, allTools, activeTools, targetOptions);
+                                TurnToolWidener.WidenOperationsForLaunchedApp(launchedAppId, edge, operationProxies, plan.Conversation, routableTools, allTools, activeTools, targetOptions);
                                 for (var i = beforeCount; i < allTools.Count; i++)
                                 {
                                     additionalTools.Add(allTools[i]);
@@ -465,249 +418,13 @@ internal sealed class AgentTurnLoop(
                 }
                 catch (Exception error)
                 {
-                    OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "agent turn background loop cleanup");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent turn background loop cleanup");
                 }
             }
         }
     }
 
-    private sealed class TurnEventPump
-    {
-        private readonly Channel<(AgentTurnEvent Event, TaskCompletionSource? Ack)> _channel =
-            Channel.CreateUnbounded<(AgentTurnEvent, TaskCompletionSource?)>(new UnboundedChannelOptions
-            {
-                SingleReader = true,
-                SingleWriter = false,
-            });
-
-        public ChannelReader<(AgentTurnEvent Event, TaskCompletionSource? Ack)> Reader => _channel.Reader;
-
-        public void TryEmit(AgentTurnEvent ev) => _channel.Writer.TryWrite((ev, null));
-
-        public Task EmitAsync(AgentTurnEvent ev, CancellationToken ct)
-        {
-            ct.ThrowIfCancellationRequested();
-            _channel.Writer.TryWrite((ev, null));
-            return Task.CompletedTask;
-        }
-
-        public async Task EmitAndAwaitConsumedAsync(AgentTurnEvent ev, CancellationToken ct)
-        {
-            var ack = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            await _channel.Writer.WriteAsync((ev, ack), ct);
-            await ack.Task.WaitAsync(ct);
-        }
-
-        public void Complete() => _channel.Writer.TryComplete();
-    }
-
-    private sealed class UnavailableToolFunction(string name) : AIFunction
-    {
-        public override string Name => name;
-        public override string Description => "Placeholder for an unavailable tool call.";
-
-        protected override ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
-            => ValueTask.FromResult<object?>(null);
-    }
-
-    private sealed class TurnModelClient(
-        IChatClient inner,
-        ModelCatalog catalog,
-        TurnPlan plan,
-        ModelSelection? selection,
-        InferenceOptions? settings,
-        ResolvedModel resolved,
-        List<AIFunction> allTools,
-        List<AITool> activeTools,
-        List<AITool> additionalTools,
-        HashSet<string> seenCallIds,
-        TurnEventPump pump,
-        Activity? turn) : IChatClient
-    {
-        private IChatClient _inner = inner;
-        private ResolvedModel _resolved = resolved;
-        private int _step;
-        private bool _firstTokenRecorded;
-        private long _modelStart = Stopwatch.GetTimestamp();
-
-        public int ModelCalls => _step;
-
-        public async Task<ChatResponse> GetResponseAsync(
-            IEnumerable<ChatMessage> messages,
-            ChatOptions? options = null,
-            CancellationToken cancellationToken = default)
-        {
-            var step = _step++;
-            if (step == 0) { _modelStart = Stopwatch.GetTimestamp(); }
-
-            string? deviceFallbackReason = null;
-            ChatResponse response = null!;
-            try
-            {
-                response = await _inner.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
-            }
-            catch (DeviceUnavailableException unavailable) when (_resolved.Provider == AiProvider.Device && step == 0)
-            {
-                deviceFallbackReason = unavailable.Message;
-            }
-
-            if (deviceFallbackReason is not null)
-            {
-                options = await SwitchToCloudFallbackAsync(options, deviceFallbackReason, cancellationToken).ConfigureAwait(false);
-                response = await _inner.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            if (response.Messages.Count == 0)
-            {
-                throw new InvalidOperationException("The provider returned no messages.");
-            }
-
-            if (!string.IsNullOrEmpty(response.Text))
-            {
-                if (!_firstTokenRecorded)
-                {
-                    _firstTokenRecorded = true;
-                    AgentTelemetry.FirstToken(turn ?? Activity.Current, Stopwatch.GetElapsedTime(_modelStart));
-                }
-                await pump.EmitAsync(new AgentTurnEvent.TextChunk(response.Text), cancellationToken).ConfigureAwait(false);
-            }
-
-            ValidateAndPrepareCalls(response.Messages.SelectMany(static m => m.Contents).OfType<FunctionCallContent>());
-            return response;
-        }
-
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
-            IEnumerable<ChatMessage> messages,
-            ChatOptions? options = null,
-            [EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            var step = _step++;
-            if (step == 0) { _modelStart = Stopwatch.GetTimestamp(); }
-
-            var updates = new List<ChatResponseUpdate>();
-            var receivedFirstDelta = false;
-            string? deviceFallbackReason = null;
-
-            await using (var enumerator = _inner.GetStreamingResponseAsync(messages, options, cancellationToken).GetAsyncEnumerator(cancellationToken))
-            {
-                while (true)
-                {
-                    ChatResponseUpdate update;
-                    try
-                    {
-                        if (!await enumerator.MoveNextAsync().ConfigureAwait(false)) { break; }
-                        update = enumerator.Current;
-                    }
-                    catch (DeviceUnavailableException unavailable) when (_resolved.Provider == AiProvider.Device && step == 0 && !receivedFirstDelta)
-                    {
-                        deviceFallbackReason = unavailable.Message;
-                        break;
-                    }
-
-                    updates.Add(update);
-                    if (!string.IsNullOrEmpty(update.Text))
-                    {
-                        receivedFirstDelta = true;
-                        if (!_firstTokenRecorded)
-                        {
-                            _firstTokenRecorded = true;
-                            AgentTelemetry.FirstToken(turn ?? Activity.Current, Stopwatch.GetElapsedTime(_modelStart));
-                        }
-                        await pump.EmitAsync(new AgentTurnEvent.TextChunk(update.Text), cancellationToken).ConfigureAwait(false);
-                    }
-                    else if (update.Contents.Any(static c => c is not UsageContent))
-                    {
-                        receivedFirstDelta = true;
-                    }
-                }
-            }
-
-            if (deviceFallbackReason is not null)
-            {
-                options = await SwitchToCloudFallbackAsync(options, deviceFallbackReason, cancellationToken).ConfigureAwait(false);
-                updates.Clear();
-                await foreach (var update in _inner.GetStreamingResponseAsync(messages, options, cancellationToken).ConfigureAwait(false))
-                {
-                    updates.Add(update);
-                    if (!string.IsNullOrEmpty(update.Text))
-                    {
-                        if (!_firstTokenRecorded)
-                        {
-                            _firstTokenRecorded = true;
-                            AgentTelemetry.FirstToken(turn ?? Activity.Current, Stopwatch.GetElapsedTime(_modelStart));
-                        }
-                        await pump.EmitAsync(new AgentTurnEvent.TextChunk(update.Text), cancellationToken).ConfigureAwait(false);
-                    }
-                }
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            var snapshot = updates.ToChatResponse();
-            if (snapshot.Messages.Count == 0)
-            {
-                throw new InvalidOperationException("The provider returned no messages.");
-            }
-
-            ValidateAndPrepareCalls(snapshot.Messages.SelectMany(static m => m.Contents).OfType<FunctionCallContent>());
-            foreach (var update in updates)
-            {
-                yield return update;
-            }
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null)
-            => _inner.GetService(serviceType, serviceKey);
-
-        public void Dispose() => _inner.Dispose();
-
-        private async Task<ChatOptions> SwitchToCloudFallbackAsync(
-            ChatOptions? currentOptions,
-            string reason,
-            CancellationToken ct)
-        {
-            _inner.Dispose();
-            _resolved = await catalog.ResolveCloudFallbackAsync(
-                plan.ScopeId, ModelRole.Chat, selection, allTools.Count > 0, _resolved.Model, reason, ct).ConfigureAwait(false);
-            var (rebuilt, descriptor) = BuildTurnOptions(catalog, plan, selection, settings, _resolved, activeTools);
-            if (currentOptions is not null)
-            {
-                currentOptions.ModelId = rebuilt.ModelId;
-                currentOptions.Temperature = rebuilt.Temperature;
-                currentOptions.TopP = rebuilt.TopP;
-                currentOptions.MaxOutputTokens = rebuilt.MaxOutputTokens;
-                currentOptions.Reasoning = rebuilt.Reasoning;
-                currentOptions.ResponseFormat = rebuilt.ResponseFormat;
-                currentOptions.AdditionalProperties = rebuilt.AdditionalProperties;
-                currentOptions.Instructions = rebuilt.Instructions;
-                currentOptions.Tools = rebuilt.Tools;
-                currentOptions.ToolMode = rebuilt.ToolMode;
-                rebuilt = currentOptions;
-            }
-
-            await pump.EmitAndAwaitConsumedAsync(new AgentTurnEvent.ModelSelected(_resolved, descriptor), ct).ConfigureAwait(false);
-            _inner = await catalog.CreateClient(plan.ScopeId, _resolved, ct).ConfigureAwait(false);
-            return rebuilt;
-        }
-
-        private void ValidateAndPrepareCalls(IEnumerable<FunctionCallContent> functionCalls)
-        {
-            foreach (var call in functionCalls)
-            {
-                if (string.IsNullOrWhiteSpace(call.CallId) || !seenCallIds.Add(call.CallId))
-                {
-                    throw new InvalidOperationException("The model reused or omitted a tool call identity.");
-                }
-
-                if (!additionalTools.OfType<AIFunction>().Any(t => string.Equals(t.Name, call.Name, StringComparison.Ordinal)))
-                {
-                    additionalTools.Add(new UnavailableToolFunction(call.Name));
-                }
-            }
-        }
-    }
-
-    private static (ChatOptions Options, ModelDescriptor Descriptor) BuildTurnOptions(
+    internal static (ChatOptions Options, ModelDescriptor Descriptor) BuildTurnOptions(
         ModelCatalog catalog,
         TurnPlan plan,
         ModelSelection? selection,
@@ -748,11 +465,6 @@ internal sealed class AgentTurnLoop(
         catch (InvalidOperationException) { return null; }
     }
 
-    private static bool IsWebSearchTool(AIFunction tool)
-        => tool is ContractTool contractTool
-           && string.Equals(contractTool.Schema.Contract, typeof(IWebSearch).FullName, StringComparison.Ordinal)
-           && string.Equals(contractTool.Schema.Method, nameof(IWebSearch.Search), StringComparison.Ordinal);
-
     private static async Task<bool> IsNativeWebSearchEnabledAsync(
         NeuronSurface restricted,
         DigitalBrain.Access.EdgeAuthority? edge,
@@ -773,98 +485,8 @@ internal sealed class AgentTurnLoop(
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "reading IWebSearch.Provider for native search decision");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "reading IWebSearch.Provider for native search decision");
             return false;
-        }
-    }
-
-    private static void WidenToolsFromSearch(
-        object? result,
-        string serialized,
-        IReadOnlyList<AIFunction> routableTools,
-        List<AITool> activeTools,
-        ChatOptions options)
-    {
-        var hitContracts = ExtractSearchHitContracts(result, serialized);
-        if (hitContracts.Count == 0) { return; }
-
-        var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
-        var widened = false;
-        foreach (var candidate in routableTools)
-        {
-            var contract = candidate switch
-            {
-                ContractTool contractTool => contractTool.Schema.Contract,
-                ToolSourceTools.ToolSourceFunction sourceTool => sourceTool.ContractName,
-                _ => null,
-            };
-            if (contract is not null && hitContracts.Contains(contract) && activeNames.Add(candidate.Name))
-            {
-                activeTools.Add(candidate);
-                widened = true;
-            }
-        }
-        if (widened)
-        {
-            options.Tools = [.. activeTools];
-            options.ToolMode = ChatToolMode.Auto;
-        }
-    }
-
-    private static HashSet<string> ExtractSearchHitContracts(object? result, string serialized)
-    {
-        var contracts = new HashSet<string>(StringComparer.Ordinal);
-        if (result is IEnumerable<NeuronTypeHit> hits)
-        {
-            foreach (var hit in hits)
-            {
-                if (!string.IsNullOrWhiteSpace(hit.Type.Contract)) { contracts.Add(hit.Type.Contract); }
-            }
-            return contracts;
-        }
-
-        if (result is JsonElement element)
-        {
-            CollectContractsFromJson(element, contracts);
-            return contracts;
-        }
-
-        if (!string.IsNullOrWhiteSpace(serialized))
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(serialized);
-                CollectContractsFromJson(doc.RootElement, contracts);
-            }
-            catch (JsonException error)
-            {
-                OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "parsing neurons_search result for tool widening");
-            }
-        }
-        return contracts;
-    }
-
-    private static void CollectContractsFromJson(JsonElement root, HashSet<string> contracts)
-    {
-        if (root.ValueKind != JsonValueKind.Array) { return; }
-        foreach (var item in root.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object) { continue; }
-            if ((item.TryGetProperty("type", out var typeEl) || item.TryGetProperty("Type", out typeEl))
-                && typeEl.ValueKind == JsonValueKind.Object
-                && (typeEl.TryGetProperty("contract", out var nested) || typeEl.TryGetProperty("Contract", out nested))
-                && nested.ValueKind == JsonValueKind.String
-                && nested.GetString() is { Length: > 0 } nestedName)
-            {
-                contracts.Add(nestedName);
-                continue;
-            }
-            if ((item.TryGetProperty("contract", out var direct) || item.TryGetProperty("Contract", out direct))
-                && direct.ValueKind == JsonValueKind.String
-                && direct.GetString() is { Length: > 0 } directName)
-            {
-                contracts.Add(directName);
-            }
         }
     }
 
@@ -896,44 +518,6 @@ internal sealed class AgentTurnLoop(
         return [.. (await Task.WhenAll(keys.Select(key => Read(Absolute(brain, key))))).SelectMany(entries => entries)];
     }
 
-    private static void WidenOperationsForLaunchedApp(
-        string launchedAppId,
-        DigitalBrain.Access.EdgeAuthority? edge,
-        DigitalBrain.Neurons.INeuronProxies proxies,
-        string conversation,
-        List<AIFunction> routableTools,
-        List<AIFunction> allTools,
-        List<AITool> activeTools,
-        ChatOptions options)
-    {
-        var launchedOps = AgentTools.Operations(edge, proxies, conversation, [launchedAppId]);
-        if (launchedOps.Count == 0) { return; }
-
-        var allNames = allTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
-        var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
-        var widened = false;
-        foreach (var op in launchedOps)
-        {
-            if (allNames.Add(op.Name))
-            {
-                routableTools.Add(op);
-                allTools.Add(op);
-            }
-
-            if (activeNames.Add(op.Name))
-            {
-                activeTools.Add(op);
-                widened = true;
-            }
-        }
-
-        if (widened)
-        {
-            options.Tools = [.. activeTools];
-            options.ToolMode = ChatToolMode.Auto;
-        }
-    }
-
     private async Task<IReadOnlyList<string>> ReadOpenApps(
         DigitalBrain.Neurons.INeuronProxies proxies,
         string brainId,
@@ -957,7 +541,7 @@ internal sealed class AgentTurnLoop(
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "reading open workspace apps for scoped component operations");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "reading open workspace apps for scoped component operations");
             return [];
         }
     }

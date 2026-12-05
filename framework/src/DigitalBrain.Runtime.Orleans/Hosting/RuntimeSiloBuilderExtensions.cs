@@ -119,7 +119,7 @@ public static class RuntimeSiloBuilderExtensions
         silo.Services.TryAddSingleton<DigitalBrain.Kernel.INudge, GrainNudge>();
         silo.Services.TryAddSingleton<DigitalBrain.Kernel.IAdmission, GrainAdmission>();
         silo.Services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, SubscriptionSweep>();
-        silo.Services.TryAddSingleton<DigitalBrain.Units.ISlotResolver, BrokerSlotResolver>();
+        silo.Services.TryAddSingleton<IBrainActivityTap>(NoOpBrainActivityTap.Instance);
         silo.Services.TryAddSingleton<PublishFaults>();
         silo.Services.AddSingleton<SynapseCounters>();
         silo.Services.AddSingleton<DigitalBrain.Kernel.DeliveryCounters>(sp => sp.GetRequiredService<SynapseCounters>());
@@ -129,27 +129,18 @@ public static class RuntimeSiloBuilderExtensions
         silo.Services.TryAddSingleton<ICallerAmbient>(OrleansCallerAmbient.Instance);
         silo.Services.TryAddSingleton<ICallerCarrier>(OrleansCallerAmbient.Instance);
         silo.Services.TryAddSingleton(new EdgeAuthority(OrleansCallerAmbient.Instance));
-        silo.Services.TryAddSingleton<IBindingIndex, InMemoryBindingIndex>();
-        silo.Services.TryAddSingleton(sp =>
-        {
-            var bindingOptions = sp.GetService<BindingGateOptions>();
-            return new AccessGate(
-                sp.GetRequiredService<ICallerAmbient>(),
-                async (target, account, ct) =>
+        silo.Services.TryAddSingleton(sp => new AccessGate(
+            sp.GetRequiredService<ICallerAmbient>(),
+            async (target, account, ct) =>
+            {
+                if (string.Equals(target.Type, AccessGate.OffersType, StringComparison.Ordinal)) { return null; }
+                var offers = NeuronHosting.Get<IOffers>(sp, new NeuronId(target.Brain, AccessGate.OffersType, IOffers.DefaultKey));
+                using (KernelHop.Enter(target.Brain))
                 {
-                    if (string.Equals(target.Type, AccessGate.OffersType, StringComparison.Ordinal)) { return null; }
-                    var offers = NeuronHosting.Get<IOffers>(sp, new NeuronId(target.Brain, AccessGate.OffersType, IOffers.DefaultKey));
-                    using (KernelHop.Enter(target.Brain))
-                    {
-                        return await offers.RoleOf(target, account, ct).ConfigureAwait(true);
-                    }
-                },
-                sp.GetService<IBindingIndex>(),
-                bindingOptions?.Mode ?? BindingEnforcementMode.Off,
-                bindingOptions?.OnMissingBinding,
-                bindingOptions?.PrivilegedComponents,
-                () => sp.GetServices<IAccessAdmissionStage>());
-        });
+                    return await offers.RoleOf(target, account, ct).ConfigureAwait(true);
+                }
+            },
+            () => sp.GetServices<IAccessAdmissionStage>()));
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, CallerEdgeFilter>());
         DigitalBrain.Brains.CallerAdmission.Register(OrleansCallerAmbient.Instance);
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, DigitalBrainCallFilter>());

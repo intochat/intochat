@@ -15,47 +15,69 @@ import '../theme/ui_icon.dart';
 // kit draws it, so every page gets the same rows, labels and spacing.
 
 /// A settings or app page: back link, page title, line, meta, then sections.
+/// Always owns its own scroll view and reading-width cap (860px, matching design/apps/os)
+/// so tall settings sections never trigger a RenderFlex bottom overflow.
 Widget renderSettingsPage(SettingsPageNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return Semantics(
     container: true,
     explicitChildNodes: true,
     label: node.automationName,
-    child: Builder(
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(32, 28, 32, 40),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            UiSectionHeader(
-              title: node.title,
-              line: node.line,
-              danger: node.danger,
-              backLabel: node.backLabel,
-              onBack:
-                  node.backLabel == null ||
-                      node.back == null ||
-                      !ctx.interactive
-                  ? null
-                  : () => pressCommand(
-                      '${node.key}:back',
-                      node.back,
-                      ctx,
-                      context,
-                    ),
-              meta: node.meta == null
-                  ? null
-                  : NodeRenderer.render(node.meta!, inner),
-              trailing: node.trailing == null
-                  ? null
-                  : NodeRenderer.render(node.trailing!, inner),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final side = constraints.maxWidth > 1000 ? 56.0 : 32.0;
+        final content = Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 860),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                UiSectionHeader(
+                  title: node.title,
+                  line: node.line,
+                  danger: node.danger,
+                  backLabel: node.backLabel,
+                  onBack:
+                      node.backLabel == null ||
+                          node.back == null ||
+                          !ctx.interactive
+                      ? null
+                      : () => pressCommand(
+                          '${node.key}:back',
+                          node.back,
+                          ctx,
+                          context,
+                        ),
+                  meta: node.meta == null
+                      ? null
+                      : NodeRenderer.render(node.meta!, inner),
+                  trailing: node.trailing == null
+                      ? null
+                      : NodeRenderer.render(node.trailing!, inner),
+                ),
+                for (var i = 0; i < node.sections.length; i++)
+                  _withFirst(
+                    NodeRenderer.render(node.sections[i], inner),
+                    i == 0,
+                  ),
+              ],
             ),
-            for (var i = 0; i < node.sections.length; i++)
-              _withFirst(NodeRenderer.render(node.sections[i], inner), i == 0),
-          ],
-        ),
-      ),
+          ),
+        );
+        if (!constraints.hasBoundedHeight) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(side, 36, side, 56),
+            child: content,
+          );
+        }
+        return SingleChildScrollView(
+          key: ValueKey('settings-page:${node.key}'),
+          padding: EdgeInsets.fromLTRB(side, 36, side, 56),
+          child: content,
+        );
+      },
     ),
   );
 }

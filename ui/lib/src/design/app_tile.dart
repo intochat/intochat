@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -22,7 +23,6 @@ enum IcBrandGlyph {
   traceTelemetry,
   postReach,
   circlesSocial,
-  calculatorGrid,
   settingsGear,
   solidcraftCube,
 }
@@ -369,15 +369,6 @@ class IcAppIcon extends StatelessWidget {
       icon: LucideIcons.slidersHorizontal,
       brandGlyph: IcBrandGlyph.settingsGear,
     ),
-    'calculator': IcAppIconSpec(
-      appId: 'calculator',
-      title: 'Calculator',
-      category: 'Utilities',
-      gradientTop: AppTilePalette.workspace.top,
-      gradientBottom: AppTilePalette.workspace.bottom,
-      icon: LucideIcons.calculator,
-      brandGlyph: IcBrandGlyph.calculatorGrid,
-    ),
     'data': IcAppIconSpec(
       appId: 'data',
       title: 'Data Studio',
@@ -437,10 +428,10 @@ class IcAppIcon extends StatelessWidget {
     'videocraft': 'filmcraft',
     'studio': 'creator',
     'ui gallery': 'gallery',
+    'widgetbook': 'gallery',
     'friend': 'friends',
     'publish': 'post',
     'setting': 'settings',
-    'calc': 'calculator',
     'data visualizer': 'datavisualizer',
     'data studio': 'data',
   };
@@ -605,7 +596,6 @@ class IcAppIcon extends StatelessWidget {
       bottomOverride: gradientBottom,
     );
     final r = size * 0.22;
-    final fg = glyphColor ?? spec.glyphColor;
 
     if (spec.pngAsset != null) {
       return Container(
@@ -634,52 +624,60 @@ class IcAppIcon extends StatelessWidget {
       );
     }
 
-    Widget glyphWidget;
+    final scheme = Theme.of(context).colorScheme;
+    final ink = scheme.onSurface;
+    final cream = scheme.surface;
+    final blue = scheme.primary;
+    final isInkTile = appId.hashCode.isEven;
+    final tileBg = isInkTile ? ink : cream;
+    final tileFg = glyphColor ?? (isInkTile ? cream : ink);
+
+    Widget houseGlyph;
     if (spec.svgAsset != null) {
-      glyphWidget = SvgPicture.asset(
+      houseGlyph = SvgPicture.asset(
         spec.svgAsset!,
-        width: size * 0.64,
-        height: size * 0.64,
+        width: size * 0.58,
+        height: size * 0.58,
       );
     } else if (spec.brandGlyph != null) {
-      glyphWidget = CustomPaint(
-        size: Size.square(size * 0.62),
+      houseGlyph = CustomPaint(
+        size: Size.square(size * 0.58),
         painter: _IcBrandGlyphPainter(
           glyph: spec.brandGlyph!,
-          color: fg,
-          accent: spec.gradientTop,
+          color: tileFg,
+          accent: blue,
         ),
       );
-    } else if (spec.useInoStar) {
-      glyphWidget = CustomPaint(
-        size: Size.square(size * 0.56),
-        painter: _InoStarPainter(color: fg),
-      );
     } else {
-      glyphWidget = Icon(spec.icon, size: size * 0.52, color: fg);
+      houseGlyph = Icon(spec.icon, size: size * 0.56, color: tileFg);
     }
 
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
+        color: tileBg,
         borderRadius: BorderRadius.circular(r),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [spec.gradientTop, spec.gradientBottom],
+        border: Border.all(
+          color: scheme.outlineVariant,
+          width: isInkTile ? 0.75 : 0.5,
         ),
-        border: Border.all(color: AppTilePalette.tileBorder, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: AppTilePalette.tileShadow,
-            blurRadius: size * 0.28,
-            offset: Offset(0, size * 0.08),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          houseGlyph,
+          Positioned(
+            right: size * 0.14,
+            bottom: size * 0.14,
+            child: Container(
+              width: size * 0.14,
+              height: size * 0.14,
+              decoration: BoxDecoration(color: blue, shape: BoxShape.circle),
+            ),
           ),
         ],
       ),
-      alignment: Alignment.center,
-      child: glyphWidget,
     );
   }
 }
@@ -931,25 +929,6 @@ class _IcBrandGlyphPainter extends CustomPainter {
         canvas.drawCircle(Offset(w * 0.38, cy), w * 0.26, stroke);
         canvas.drawCircle(Offset(w * 0.64, cy), w * 0.26, softFill);
         canvas.drawCircle(Offset(w * 0.64, cy), w * 0.26, stroke);
-        return;
-
-      case IcBrandGlyph.calculatorGrid:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(w * 0.16, h * 0.12, w * 0.68, h * 0.76),
-            Radius.circular(w * 0.10),
-          ),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(w * 0.30, h * 0.32),
-          Offset(w * 0.70, h * 0.32),
-          stroke,
-        );
-        canvas.drawCircle(Offset(w * 0.36, h * 0.56), w * 0.06, fill);
-        canvas.drawCircle(Offset(w * 0.64, h * 0.56), w * 0.06, fill);
-        canvas.drawCircle(Offset(w * 0.36, h * 0.72), w * 0.06, fill);
-        canvas.drawCircle(Offset(w * 0.64, h * 0.72), w * 0.06, badgeAccent);
         return;
 
       case IcBrandGlyph.settingsGear:

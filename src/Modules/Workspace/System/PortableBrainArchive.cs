@@ -1,10 +1,13 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
 
 namespace IntoChat.OS.Modules.Apps;
 
 /// <summary>
-/// A portable JSON snapshot of a brain's user settings, profile, and deployed Synapse unit bundles (.cs + sidecars).
+/// A portable JSON snapshot of a brain's user settings, profile, and mounted C# behavior scripts.
 /// Secrets are never included in a portable archive.
 /// </summary>
 public sealed record PortableBrainSnapshot(
@@ -26,13 +29,12 @@ public static class PortableBrainArchive
         string brainId,
         IUserSettings settings,
         IProfile profile,
-        ISynapseStudio studio,
+        IBehaviorHost? behaviorHost = null,
         IPosts? posts = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(profile);
-        ArgumentNullException.ThrowIfNull(studio);
 
         var settingsState = await settings.Read();
         var profileState = await profile.Read();
@@ -41,17 +43,22 @@ public static class PortableBrainArchive
             var stored = (await posts.Since(0)).Posts;
             profileState = profileState with { Posts = [.. stored.OrderByDescending(static post => post.Sequence).Select(post => ProfilePosts.ToProfile(post, brainId.Trim()))] };
         }
+
         var units = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
-        foreach (var deployed in await studio.List())
+        if (behaviorHost is not null)
         {
-            var alias = deployed.SourceKey;
-            if (string.IsNullOrWhiteSpace(alias)) { continue; }
-            var files = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var (path, text) in await studio.SourceFiles(alias)) { files[path] = text; }
-            foreach (var (path, text) in await studio.Sidecars(alias)) { files[path] = text; }
-            if (files.Count > 0)
+            foreach (var mounted in await behaviorHost.ListMounted())
             {
-                units[alias] = files;
+                if (string.IsNullOrWhiteSpace(mounted.ScriptId)) { continue; }
+                var files = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["manifest.json"] = JsonSerializer.Serialize(mounted, BehaviorHostJsonContext.Default.BehaviorScriptManifest),
+                };
+                if (!string.IsNullOrWhiteSpace(mounted.CSharpSource))
+                {
+                    files[$"{mounted.ScriptId}.cs"] = mounted.CSharpSource;
+                }
+                units[mounted.ScriptId] = files;
             }
         }
 
@@ -82,13 +89,12 @@ public static class PortableBrainArchive
         PortableBrainSnapshot snapshot,
         IUserSettings settings,
         IProfile profile,
-        ISynapseStudio studio,
+        IBehaviorHost? behaviorHost = null,
         IPosts? posts = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(profile);
-        ArgumentNullException.ThrowIfNull(studio);
 
         if (snapshot.Settings is { } s)
         {
@@ -118,14 +124,30 @@ public static class PortableBrainArchive
             }
         }
 
-        if (snapshot.Units is { Count: > 0 } units)
+        if (behaviorHost is not null && snapshot.Units is { Count: > 0 } units)
         {
-            foreach (var (alias, files) in units)
+            foreach (var (scriptId, files) in units)
             {
-                if (!string.IsNullOrWhiteSpace(alias) && files is { Count: > 0 })
+                if (string.IsNullOrWhiteSpace(scriptId) || files is not { Count: > 0 }) { continue; }
+                string? experienceId = null;
+                string? manifestSource = null;
+                if (files.TryGetValue("manifest.json", out var manifestJson) && !string.IsNullOrWhiteSpace(manifestJson))
                 {
-                    await studio.DeployFiles(alias, files, new Dictionary<string, string>(StringComparer.Ordinal));
+                    var manifest = JsonSerializer.Deserialize(manifestJson, BehaviorHostJsonContext.Default.BehaviorScriptManifest);
+                    experienceId = manifest?.ExperienceId;
+                    manifestSource = manifest?.CSharpSource;
                 }
+                var csParts = files
+                    .Where(kv => kv.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .Select(kv => kv.Value)
+                    .ToArray();
+                var csharpSource = csParts.Length > 0
+                    ? string.Join("\n\n", csParts)
+                    : manifestSource;
+                if (string.IsNullOrWhiteSpace(csharpSource)) { continue; }
+                var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(csharpSource)));
+                await behaviorHost.Mount(scriptId, csharpSource, sha256, experienceId);
             }
         }
     }

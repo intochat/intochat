@@ -87,6 +87,7 @@ public static class IdentityHosting
                 new DigitalBrain.Runtime.Http.Surface.SlidingWindowThrottle(limit, TimeSpan.FromMinutes(1), provider.GetRequiredService<TimeProvider>()));
         });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, EphemeralBrainSweeper>());
+        services.AddProblemDetails();
         services.AddKernelCors();
         services.TryAddSingleton(LocalBrainAccess);
     }
@@ -101,11 +102,49 @@ public static class IdentityHosting
 
     public static void UsePlatformHttp(this WebApplication app, Action<WebApplication>? beforeAccountSession = null)
     {
+        app.UseProblemDetailsExceptionHandler();
         app.UseKernelCors();
         app.UseDay0EphemeralBootstrap();
         app.UseModuleHttpSurfaces();
         app.UseAuthentication();
         beforeAccountSession?.Invoke(app);
         app.UseAccountSession();
+    }
+
+    public static void UseProblemDetailsExceptionHandler(this WebApplication app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        app.UseExceptionHandler(static errorApp =>
+        {
+            errorApp.Run(async context =>
+            {
+                var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+                var exception = feature?.Error;
+                var statusCode = exception switch
+                {
+                    UnauthorizedAccessException => StatusCodes.Status403Forbidden,
+                    ArgumentException => StatusCodes.Status400BadRequest,
+                    KeyNotFoundException => StatusCodes.Status404NotFound,
+                    _ => StatusCodes.Status500InternalServerError,
+                };
+
+                var title = statusCode switch
+                {
+                    StatusCodes.Status400BadRequest => "Bad Request",
+                    StatusCodes.Status403Forbidden => "Forbidden",
+                    StatusCodes.Status404NotFound => "Not Found",
+                    _ => "An unexpected error occurred.",
+                };
+                var detail = statusCode == StatusCodes.Status500InternalServerError
+                    ? "An unexpected server error occurred."
+                    : exception?.Message;
+
+                await Results.Problem(
+                    detail: detail,
+                    instance: context.Request.Path,
+                    statusCode: statusCode,
+                    title: title).ExecuteAsync(context).ConfigureAwait(false);
+            });
+        });
     }
 }

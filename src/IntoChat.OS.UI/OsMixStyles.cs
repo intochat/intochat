@@ -17,18 +17,16 @@ public enum ButtonMixPreset
 /// </summary>
 public static class OsMixStyles
 {
-    /// <summary>Single primary CTA style of a surface.</summary>
+    /// <summary>Single primary CTA style of a surface (DESIGN.md flat materiality).</summary>
     public static UiStyleBuilder PrimaryButton(bool small = false)
         => Mix.Style()
             .Tone(UiTone.Accent)
             .Typography(UiTypography.Label)
             .Padding(x: small ? 10 : 14, y: small ? 5 : 8)
             .Radius(small ? 8 : 10)
-            .Elevation(UiElevation.Subtle)
+            .Elevation(UiElevation.Flat)
             .Motion(UiMotion.Snappy)
-            .OnHover(s => s.Tone(UiTone.AccentStrong).Elevation(UiElevation.Raised))
-            .OnPress(s => s.Scale(0.97))
-            .OnFocus(s => s.Elevation(UiElevation.Raised));
+            .OnHover(s => s.Tone(UiTone.AccentStrong));
 
     /// <summary>Standard secondary desktop action button.</summary>
     public static UiStyleBuilder SecondaryButton(bool small = false)
@@ -39,9 +37,7 @@ public static class OsMixStyles
             .Radius(small ? 8 : 10)
             .Elevation(UiElevation.Flat)
             .Motion(UiMotion.Snappy)
-            .OnHover(s => s.Tone(UiTone.Subtle))
-            .OnPress(s => s.Scale(0.97))
-            .OnFocus(s => s.Elevation(UiElevation.Subtle));
+            .OnHover(s => s.Tone(UiTone.Subtle));
 
     /// <summary>Quiet borderless toolbar/inline action button.</summary>
     public static UiStyleBuilder GhostButton(bool small = false)
@@ -51,21 +47,17 @@ public static class OsMixStyles
             .Padding(x: small ? 9 : 12, y: small ? 5 : 7)
             .Radius(small ? 8 : 10)
             .Motion(UiMotion.Snappy)
-            .OnHover(s => s.Tone(UiTone.Subtle))
-            .OnPress(s => s.Scale(0.97));
+            .OnHover(s => s.Tone(UiTone.Subtle));
 
-    /// <summary>Destructive action button with danger tone and elevated hover feedback.</summary>
+    /// <summary>Destructive action button with danger tone.</summary>
     public static UiStyleBuilder DangerButton(bool small = false)
         => Mix.Style()
             .Tone(UiTone.Danger)
             .Typography(UiTypography.Label)
             .Padding(x: small ? 10 : 14, y: small ? 5 : 8)
             .Radius(small ? 8 : 10)
-            .Elevation(UiElevation.Subtle)
-            .Motion(UiMotion.Snappy)
-            .OnHover(s => s.Elevation(UiElevation.Raised))
-            .OnPress(s => s.Scale(0.97))
-            .OnFocus(s => s.Elevation(UiElevation.Raised));
+            .Elevation(UiElevation.Flat)
+            .Motion(UiMotion.Snappy);
 
     /// <summary>Returns the canonical <see cref="UiStyleBuilder"/> for a <see cref="ButtonMixPreset"/>.</summary>
     public static UiStyleBuilder ForButtonPreset(ButtonMixPreset preset, bool small = false) => preset switch
@@ -133,36 +125,39 @@ public static class OsMixStyles
             .OnPress(s => s.Scale(0.94))
             .OnFocus(s => s.Elevation(UiElevation.Subtle));
 
-    /// <summary>Structured card container style with warm surface tokens and 14px desktop radius.</summary>
+    /// <summary>Structured card container style with flat Warm Paper/Ink tokens and 1px hairline border.</summary>
     public static UiStyleBuilder Card(bool accent = false, bool elevated = false)
-        => Mix.Style()
+    {
+        _ = elevated;
+        return Mix.Style()
             .Tone(accent ? UiTone.AccentTint : UiTone.Card)
-            .Elevation(elevated ? UiElevation.Raised : UiElevation.Subtle)
+            .Elevation(UiElevation.Flat)
             .Padding(16)
-            .Radius(14);
+            .Radius(12);
+    }
 
-    /// <summary>Structured surface container style aligned with <see cref="SurfaceKind"/>.</summary>
+    /// <summary>Structured surface container style aligned with <see cref="SurfaceKind"/> (flat DESIGN.md materiality).</summary>
     public static UiStyleBuilder Surface(string kind = SurfaceKind.Elevated, double padding = 18) => kind switch
     {
         SurfaceKind.Recessed => Mix.Style()
             .Tone(UiTone.Subtle)
             .Elevation(UiElevation.Flat)
             .Padding(padding)
-            .Radius(14),
+            .Radius(12),
         SurfaceKind.Subtle => Mix.Style()
             .Tone(UiTone.Subtle)
             .Elevation(UiElevation.Flat)
             .Padding(padding)
-            .Radius(14),
+            .Radius(12),
         SurfaceKind.Acrylic => Mix.Style()
             .Tone(UiTone.Elevated)
-            .Elevation(UiElevation.Subtle)
+            .Elevation(UiElevation.Flat)
             .Padding(padding)
-            .Radius(18),
+            .Radius(12),
         _ => Mix.Style()
             .Tone(UiTone.Elevated)
-            .Elevation(UiElevation.Raised)
+            .Elevation(UiElevation.Flat)
             .Padding(padding)
-            .Radius(18),
+            .Radius(12),
     };
 }

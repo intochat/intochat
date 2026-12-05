@@ -77,7 +77,7 @@ public sealed class OperationHandle : IOperation, IDisposable
 #pragma warning disable CA1031
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            TraceLogger.For(typeof(OperationHandle).FullName!).LogSwallowed(error, "Monitoring operation neuron state failed.");
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<OperationHandle>.Instance.LogSwallowed(error, "Monitoring operation neuron state failed.");
         }
 #pragma warning restore CA1031
     }
@@ -339,7 +339,7 @@ public sealed class NeuronOperations(IServiceProvider services, BrainId brain, s
         if (requestContextType is not null)
         {
             var getMethod = requestContextType.GetMethod("Get", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(string)]);
-            var traceObj = getMethod?.Invoke(null, ["intochatos.trace"]);
+            var traceObj = getMethod?.Invoke(null, ["digitalbrain.trace"]);
             if (traceObj is not null)
             {
                 var traceIdProp = traceObj.GetType().GetProperty("TraceId");

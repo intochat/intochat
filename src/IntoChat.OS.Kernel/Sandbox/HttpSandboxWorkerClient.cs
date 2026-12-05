@@ -29,37 +29,43 @@ internal sealed class HttpSandboxWorkerClient(
     public Task<DeployAppResponse> DeployAsync(
         string workerBaseUrl,
         DeployAppRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? enrollKeyOverride = null)
         => PostAsync(
             workerBaseUrl,
             "/apps/deploy",
             request,
             SandboxWireJsonContext.Default.DeployAppRequest,
             SandboxWireJsonContext.Default.DeployAppResponse,
+            enrollKeyOverride,
             cancellationToken);
 
     public Task<DispatchAppResponse> DispatchAsync(
         string workerBaseUrl,
         DispatchAppRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? enrollKeyOverride = null)
         => PostAsync(
             workerBaseUrl,
             "/apps/dispatch",
             request,
             SandboxWireJsonContext.Default.DispatchAppRequest,
             SandboxWireJsonContext.Default.DispatchAppResponse,
+            enrollKeyOverride,
             cancellationToken);
 
     public Task<UnloadAppResponse> UnloadAsync(
         string workerBaseUrl,
         UnloadAppRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? enrollKeyOverride = null)
         => PostAsync(
             workerBaseUrl,
             "/apps/unload",
             request,
             SandboxWireJsonContext.Default.UnloadAppRequest,
             SandboxWireJsonContext.Default.UnloadAppResponse,
+            enrollKeyOverride,
             cancellationToken);
 
     internal string? ResolveKernelCallbackUrl()
@@ -103,7 +109,7 @@ internal sealed class HttpSandboxWorkerClient(
             }
         }
 
-        return "pipe://edge";
+        return null;
     }
 
     private async Task<TResponse> PostAsync<TRequest, TResponse>(
@@ -112,10 +118,12 @@ internal sealed class HttpSandboxWorkerClient(
         TRequest payload,
         JsonTypeInfo<TRequest> requestTypeInfo,
         JsonTypeInfo<TResponse> responseTypeInfo,
+        string? enrollKeyOverride,
         CancellationToken cancellationToken)
     {
         var endpoint = new Uri(workerBaseUrl.TrimEnd('/') + path, UriKind.Absolute);
         var client = httpClientFactory.CreateClient("SandboxWorker");
+        var effectiveEnrollKey = enrollKeyOverride ?? options.Value.EnrollKey;
 
         for (var attempt = 1; ; attempt++)
         {
@@ -124,9 +132,9 @@ internal sealed class HttpSandboxWorkerClient(
                 Content = JsonContent.Create(payload, requestTypeInfo),
             };
 
-            if (!string.IsNullOrWhiteSpace(options.Value.EnrollKey))
+            if (!string.IsNullOrWhiteSpace(effectiveEnrollKey))
             {
-                message.Headers.TryAddWithoutValidation("X-Sandbox-Enroll-Key", options.Value.EnrollKey);
+                message.Headers.TryAddWithoutValidation("X-Sandbox-Enroll-Key", effectiveEnrollKey);
             }
 
             HttpResponseMessage response;

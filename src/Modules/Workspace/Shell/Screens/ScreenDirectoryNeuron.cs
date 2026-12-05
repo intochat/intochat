@@ -22,6 +22,7 @@ namespace IntoChat.OS.Modules.Flutter.Screens;
 /// Unified screen gateway neuron for listing, reading and acting on UI across built-in apps and runtime units.
 /// </summary>
 [Neuron(IScreenDirectory.TypeName, State = "screens")]
+[DigitalBrain.Access.OwnerSurface]
 internal sealed partial class ScreenDirectoryNeuron(
     INeuronProxies? proxies = null,
     ILogger<ScreenDirectoryNeuron>? logger = null,
@@ -30,7 +31,7 @@ internal sealed partial class ScreenDirectoryNeuron(
 {
     private readonly string? _brainOverride;
 
-    private ILogger Log => logger ?? ShellConsoleLog.For<ScreenDirectoryNeuron>();
+    private ILogger Log => logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenDirectoryNeuron>.Instance;
 
     internal ScreenDirectoryNeuron(
         INeuronProxies? proxies,
@@ -40,15 +41,16 @@ internal sealed partial class ScreenDirectoryNeuron(
         : this(proxies, logger, targetResolver)
         => _brainOverride = brainOverride;
 
-    private string Brain => _brainOverride ?? Id.Brain.Value;
+    private string BrainId => _brainOverride ?? Id.Brain.Value;
 
-    private T ResolveNeuron<T>(NeuronId id) where T : class => proxies?.Get<T>(id) ?? Get<T>(id);
+    private bool UseDirectContextGet => _brainOverride is null && (proxies is null || proxies.GetType().Name.Contains("Orleans", StringComparison.Ordinal));
+    private T ResolveNeuron<T>(NeuronId id) where T : class => UseDirectContextGet ? Get<T>(id) : (proxies?.Get<T>(id) ?? Get<T>(id));
     private T ResolveNeuron<T>(string key) where T : class => ResolveNeuron<T>(PlainNeuronContracts.IdOf(typeof(T), key));
 
     [DigitalBrain.Contracts.ReadOnlyCall]
     public async Task<ScreenSummary[]> List()
     {
-        var brainId = Brain;
+        var brainId = BrainId;
         var summaries = new Dictionary<string, ScreenSummary>(StringComparer.OrdinalIgnoreCase);
 
         // 1. Read Workspace
@@ -189,7 +191,7 @@ internal sealed partial class ScreenDirectoryNeuron(
     public async Task<ScreenSnapshot?> Read(string appId, string instanceId = "main")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);
-        var brainId = Brain;
+        var brainId = BrainId;
         var normalizedApp = ScreenViewResolver.NormalizeAppId(brainId, appId);
 
         long generation = 1L;
@@ -197,7 +199,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         View? viewObject = null;
         JsonElement? viewJson = null;
 
-        ResolvedScreen? resolved = BrainId.IsValid(brainId)
+        ResolvedScreen? resolved = DigitalBrain.BrainId.IsValid(brainId)
             ? await ScreenViewResolver.ResolveAsync(new BrainId(brainId), normalizedApp, targetResolver, hosted: null)
             : null;
 
@@ -406,7 +408,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        var brainId = Brain;
+        var brainId = BrainId;
         var normalizedApp = ScreenViewResolver.NormalizeAppId(brainId, appId);
 
         var current = await Read(appId, instanceId);

@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities;
 using DigitalBrain.Components;
 using DigitalBrain.Kernel;
 
@@ -10,10 +11,6 @@ namespace DigitalBrain.Access;
 internal sealed class AccessGate(
     ICallerAmbient callers,
     Func<NeuronId, string, CancellationToken, ValueTask<Role?>>? roleLookup = null,
-    IBindingIndex? bindingIndex = null,
-    BindingEnforcementMode bindingMode = BindingEnforcementMode.Off,
-    Action<MissingBindingEvent>? onMissingBinding = null,
-    IReadOnlySet<string>? privilegedComponents = null,
     Func<IEnumerable<IAccessAdmissionStage>>? admissionStages = null)
 {
     internal const string OffersType = "component.offers";
@@ -36,6 +33,12 @@ internal sealed class AccessGate(
             throw new UnauthorizedAccessException($"{call.Contract.Name}.{call.Method.Name} on {target}: the call carries no caller.");
         }
 
+        if (call.PersonOnly && !caller.CanInvokePersonOnly(target.Brain))
+        {
+            throw new UnauthorizedAccessException(
+                $"person-only: {call.Contract.Name}.{call.Method.Name} on {target.Type} requires a present Person or Kernel caller (caller is {caller.Actor.GetType().Name}).");
+        }
+
         // Fast path: same-brain or kernel calls skip wall and offer checks synchronously.
         if (caller.Actor is Actor.Kernel || caller.Brain == target.Brain)
         {
@@ -45,7 +48,6 @@ internal sealed class AccessGate(
                 throw new UnauthorizedAccessException($"{sameBrain.Explanation} ({call.Contract.Name}.{call.Method.Name} on {target.Type})");
             }
 
-            CheckBinding(caller, target, call);
             return Stages.Length == 0
                 ? ValueTask.FromResult(caller)
                 : RunStagesAsync(target, caller, new AccessCall(call.Contract, call.Method.Name, call.Access, call.ReadOnly), cancellationToken);
@@ -171,37 +173,5 @@ internal sealed class AccessGate(
         }
 
         return caller;
-    }
-
-    private void CheckBinding(Caller caller, NeuronId target, CallDescriptor call)
-    {
-        if (bindingMode == BindingEnforcementMode.Off
-            || bindingIndex is null
-            || caller.Actor is Actor.Kernel
-            || caller.Brain != target.Brain
-            || target.Brain.IsSystem
-            || caller.Component is not { } component)
-        {
-            return;
-        }
-
-        if (string.Equals(target.Type, component.Value, StringComparison.Ordinal)
-            || target.Type is "synapse.installs" or OffersType
-            || privilegedComponents?.Contains(component.Value) == true)
-        {
-            return;
-        }
-
-        if (bindingIndex.IsBound(caller.Brain, component, target))
-        {
-            return;
-        }
-
-        onMissingBinding?.Invoke(new MissingBindingEvent(caller.Brain, component, target, $"{call.Contract.Name}.{call.Method.Name}"));
-
-        if (bindingMode == BindingEnforcementMode.Enforce)
-        {
-            throw new UnauthorizedAccessException($"binding.missing: component '{component.Value}' has no binding to '{target}'.");
-        }
     }
 }

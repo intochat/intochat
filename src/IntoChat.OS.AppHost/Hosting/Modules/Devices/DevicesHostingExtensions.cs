@@ -5,7 +5,6 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
@@ -47,9 +46,10 @@ public static class DevicesHostingExtensions
             return builder;
         }
 
-        return builder.WithCommand(
+        return builder.WithGovernedCommand(
             InstallModelCommandName,
             "Install model",
+            CommandAudience.GuardedConfirmation,
             context => ExecuteInstallCommandAsync(builder, brain, context),
             new CommandOptions
             {
@@ -93,7 +93,7 @@ public static class DevicesHostingExtensions
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            OsConsoleLog.For(typeof(DevicesHostingExtensions)).LogWarning(ex, "AppHost install-model command failed for '{ModelId}'.", modelId);
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogWarning(ex, "AppHost install-model command failed for '{ModelId}'.", modelId);
             return CommandResults.Failure(ex.Message);
         }
     }

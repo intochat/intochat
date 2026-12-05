@@ -21,7 +21,7 @@ public sealed partial class UiControlFamilyFacts
     [Fact]
     public void NoUiControlTypeExists()
     {
-        var types = Repository.SourceFiles(Repository.Projects["IntoChat.OS.Modules.UI"].Directory, "*.cs")
+        var types = Repository.SourceFiles(Path.Combine(Repository.Projects["IntoChat.OS.Modules.Workspace"].Directory, "UI"), "*.cs")
             .SelectMany(path => UiNeuronAttribute().Matches(File.ReadAllText(path)).Select(match => match.Groups["type"].Value))
             .Where(type => !LegacyReaders.Contains(type, StringComparer.Ordinal))
             .ToArray();

@@ -97,7 +97,7 @@ internal sealed partial class ScreenDirectoryNeuron
     // The screen that takes the app's commands and its current view: resolved via ScreenViewResolver.
     private async Task<(NeuronId Id, PublishedView View)?> TopScreenAsync(string brainId, string appId, string normalizedApp, string kind)
     {
-        if (!BrainId.IsValid(brainId)) { return null; }
+        if (!DigitalBrain.BrainId.IsValid(brainId)) { return null; }
         foreach (var id in await ScreenViewResolver.ScreenCandidatesAsync(new BrainId(brainId), appId, normalizedApp, kind, targetResolver))
         {
             try

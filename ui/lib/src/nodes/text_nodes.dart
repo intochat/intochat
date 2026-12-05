@@ -160,11 +160,53 @@ Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
 
 // --- src/nodes/markdown.dart ---
 Widget renderMarkdown(MarkdownNode node, NodeContext ctx) => Builder(
-  builder: (context) => GptMarkdown(
-    node.value,
-    style: Theme.of(context).textTheme.bodyMedium
-        ?.copyWith(color: UiColors.of(context).textBody),
-  ),
+  builder: (context) {
+    final theme = Theme.of(context);
+    final c = UiColors.of(context);
+    final baseStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: c.textBody,
+      fontFamily: 'Inter',
+    );
+    final headingColor = c.textStrong;
+    return GptMarkdownTheme(
+      gptThemeData: GptMarkdownThemeData(
+        brightness: theme.brightness,
+        h1: theme.textTheme.headlineSmall?.copyWith(
+          color: headingColor,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        h2: theme.textTheme.titleLarge?.copyWith(
+          color: headingColor,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        h3: theme.textTheme.titleMedium?.copyWith(
+          color: headingColor,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        h4: theme.textTheme.titleSmall?.copyWith(
+          color: headingColor,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        h5: theme.textTheme.bodyLarge?.copyWith(
+          color: headingColor,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        h6: theme.textTheme.bodyMedium?.copyWith(
+          color: headingColor,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        hrLineColor: c.borderHairline,
+        highlightColor: c.surfaceSunk,
+      ),
+      child: GptMarkdown(node.value, style: baseStyle),
+    );
+  },
 );
 
 // --- src/nodes/badge.dart ---

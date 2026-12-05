@@ -14,13 +14,13 @@ internal sealed class ModelCatalogNeuron(
     IGrainFactory? grains = null,
     ILogger<ModelCatalogNeuron>? logger = null) : DigitalBrain.Neurons.Neuron, IModelCatalog
 {
-    private BrainId? Brain => Id.Brain.Value == IModelCatalog.SystemBrain ? null : Id.Brain;
+    private BrainId? TargetBrain => Id.Brain.Value == IModelCatalog.SystemBrain ? null : Id.Brain;
 
     public Task<ModelCard[]> List(Abilities need = Abilities.None)
-        => catalog.List(Brain, need, CancellationToken.None);
+        => catalog.List(TargetBrain, need, CancellationToken.None);
 
     public Task<ModelId> Pick(ModelRole role, ModelId? turn = null)
-        => catalog.Pick(Brain, role, turn, ReadPersonSettingsAsync, CancellationToken.None);
+        => catalog.Pick(TargetBrain, role, turn, ReadPersonSettingsAsync, CancellationToken.None);
 
     public async Task SetRole(ModelRole role, ModelId model)
     {
@@ -31,26 +31,26 @@ internal sealed class ModelCatalogNeuron(
             EnforceOwnerOrTrustedShell("SetRole", "Only the brain owner may change model roles.", "Only the person or a built-in shell screen may change model roles.");
         }
 
-        if (Brain is null)
+        if (TargetBrain is null)
         {
             throw new InvalidOperationException("Setting a model role requires a brain scope.");
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(model.Value);
-        await Get<IUserSettings>(new NeuronId(Id.Brain, "os.settings", "settings")).SetRole(role, model).ConfigureAwait(true);
+        await Brain.Get<IUserSettings>(new NeuronId(Id.Brain, "os.settings", "settings")).SetRole(role, model).ConfigureAwait(true);
     }
 
     public Task<RoleMap> Roles()
-        => catalog.Roles(Brain, ReadPersonSettingsAsync, CancellationToken.None);
+        => catalog.Roles(TargetBrain, ReadPersonSettingsAsync, CancellationToken.None);
 
     public Task<ModelAvailability[]> Availability()
-        => catalog.Availability(Brain, CancellationToken.None);
+        => catalog.Availability(TargetBrain, CancellationToken.None);
 
     public async Task SaveProviderCredential(string provider, string credentialValue)
     {
         EnforceOwnerOrTrustedShell("SaveProviderCredential", "Only the brain owner may store provider credentials.", "Only the person or a built-in shell screen may save provider credentials.");
 
-        if (Brain is not { Value: var brainId })
+        if (TargetBrain is not { Value: var brainId })
         {
             throw new InvalidOperationException("Provider credentials require a brain scope.");
         }
@@ -94,7 +94,7 @@ internal sealed class ModelCatalogNeuron(
                 new DigitalBrain.Rules.Rejected(operation, ["owner-only"], [agentMessage]));
         }
 
-        if (DigitalBrain.Access.CallerRules.IsApp(caller, out _) && !IsTrustedShellCaller(caller, Brain?.Value))
+        if (DigitalBrain.Access.CallerRules.IsApp(caller, out _) && !IsTrustedShellCaller(caller, TargetBrain?.Value))
         {
             throw new UnauthorizedAccessException(appMessage);
         }
@@ -102,14 +102,14 @@ internal sealed class ModelCatalogNeuron(
 
     private async Task<UserSettingsState?> ReadPersonSettingsAsync(CancellationToken _)
     {
-        if (Brain is null)
+        if (TargetBrain is null)
         {
             return null;
         }
 
         try
         {
-            return await Get<IUserSettings>(new NeuronId(Id.Brain, "os.settings", "settings")).Read().ConfigureAwait(true);
+            return await Brain.Get<IUserSettings>(new NeuronId(Id.Brain, "os.settings", "settings")).Read().ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -118,10 +118,11 @@ internal sealed class ModelCatalogNeuron(
         }
     }
 
-    // A built-in shell screen ("app.*") acting in this brain; a stored or proxied app carries its own key.
+    // A built-in shell screen ("app.*" or "settings.*") acting in this brain; a stored or proxied app carries its own key.
     private static bool IsTrustedShellCaller(DigitalBrain.Access.Caller caller, string? brain)
         => brain is not null
             && string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal)
             && caller.Actor is DigitalBrain.Access.Actor.App { Key: var appId }
-            && appId.StartsWith("app.", StringComparison.Ordinal);
+            && (appId.StartsWith("app.", StringComparison.Ordinal)
+                || appId.StartsWith("settings.", StringComparison.Ordinal));
 }

@@ -1,10 +1,8 @@
-using IntoChat.OS.Kernel.Install;
 using IntoChat.OS.Modules.Microsoft.Azure;
 
 namespace IntoChat.OS.Kernel;
 
-// In-memory IAzureArm driver for testing and local verification of InstallPlan and ManifestEnvironment
-// without contacting Azure Resource Manager or starting Docker containers.
+// In-memory IAzureArm driver for testing and local verification without contacting Azure Resource Manager or starting Docker containers.
 public sealed class InMemoryCloud(bool autoSeedVaultSecrets = false) : IAzureArm
 {
     private readonly List<ResourceSpec> _ensured = [];
@@ -37,7 +35,7 @@ public sealed class InMemoryCloud(bool autoSeedVaultSecrets = false) : IAzureArm
             Vault[secret.Name] = SecretSpec.Substitute(secret.Value, names.ToDictionary(name => name, name => Vault[name]));
         }
 
-        var id = ResourceIds.For(subscription, spec);
+        var id = ResourceIdFor(subscription, spec);
         var reference = new ResourceRef(id, spec.Kind, spec.Name, spec.ResourceGroup)
         {
             Endpoint = spec switch
@@ -92,5 +90,39 @@ public sealed class InMemoryCloud(bool autoSeedVaultSecrets = false) : IAzureArm
     {
         ImportedImages.Add((targetRegistry, sourceRegistryResourceId, sourceImage));
         return Task.CompletedTask;
+    }
+
+    internal static string ResourceIdFor(string subscription, ResourceSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        return spec switch
+        {
+            SubnetSpec subnet => $"{ResourceIdFor(subscription, ResourceKinds.VirtualNetwork, spec.ResourceGroup, subnet.VirtualNetwork)}/subnets/{spec.Name}",
+            PostgresDatabaseSpec database => $"{ResourceIdFor(subscription, ResourceKinds.Postgres, spec.ResourceGroup, database.Server)}/databases/{spec.Name}",
+            FoundryDeploymentSpec deployment => $"{ResourceIdFor(subscription, ResourceKinds.Foundry, spec.ResourceGroup, deployment.Account)}/deployments/{spec.Name}",
+            _ => ResourceIdFor(subscription, spec.Kind, spec.ResourceGroup, spec.Name),
+        };
+    }
+
+    private static string ResourceIdFor(string subscription, string kind, string resourceGroup, string name)
+    {
+        var group = $"/subscriptions/{subscription}/resourceGroups/{resourceGroup}";
+        return kind switch
+        {
+            ResourceKinds.ResourceGroup => group,
+            ResourceKinds.Identity => $"{group}/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{name}",
+            ResourceKinds.LogWorkspace => $"{group}/providers/Microsoft.OperationalInsights/workspaces/{name}",
+            ResourceKinds.StorageAccount => $"{group}/providers/Microsoft.Storage/storageAccounts/{name}",
+            ResourceKinds.KeyVault => $"{group}/providers/Microsoft.KeyVault/vaults/{name}",
+            ResourceKinds.ManagedEnvironment => $"{group}/providers/Microsoft.App/managedEnvironments/{name}",
+            ResourceKinds.ContainerApp => $"{group}/providers/Microsoft.App/containerApps/{name}",
+            ResourceKinds.ContainerAppsJob => $"{group}/providers/Microsoft.App/jobs/{name}",
+            ResourceKinds.Registry => $"{group}/providers/Microsoft.ContainerRegistry/registries/{name}",
+            ResourceKinds.Postgres => $"{group}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{name}",
+            ResourceKinds.Foundry => $"{group}/providers/Microsoft.CognitiveServices/accounts/{name}",
+            ResourceKinds.NetworkSecurityGroup => $"{group}/providers/Microsoft.Network/networkSecurityGroups/{name}",
+            ResourceKinds.VirtualNetwork => $"{group}/providers/Microsoft.Network/virtualNetworks/{name}",
+            _ => $"{group}/providers/IntoChat.OS/{kind}/{name}",
+        };
     }
 }

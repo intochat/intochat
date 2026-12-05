@@ -99,6 +99,39 @@ public sealed record Caller
     public bool IsOwnerPresent => HumanPresent && Standing == Standing.Owner && Agency is Agency.Direct or Agency.OwnerSurface;
 
     /// <summary>
+    /// Whether this caller satisfies a <c>[PersonOnly]</c> gate targeting <paramref name="targetBrain"/>:
+    /// either the kernel itself, or a non-remote human present in <paramref name="targetBrain"/> outside any model conversation
+    /// (in person, via an owner surface, or as a present owner).
+    /// </summary>
+    public bool CanInvokePersonOnly(BrainId targetBrain)
+    {
+        if (Actor is Actor.Kernel)
+        {
+            return true;
+        }
+
+        var effectiveBrain = targetBrain.IsSystem ? Brain : targetBrain;
+        if (RemoteVerified || Brain != effectiveBrain || Conversation is not null)
+        {
+            return false;
+        }
+
+        if (IsOwnerPresent && !AppPrincipal.IsApp(For?.Principal))
+        {
+            return true;
+        }
+
+        if (IsPersonInPerson(effectiveBrain))
+        {
+            return true;
+        }
+
+        return Actor is Actor.Person { Principal: { Length: > 0 } principal }
+            && !AppPrincipal.IsApp(principal)
+            && Agency is Agency.OwnerSurface;
+    }
+
+    /// <summary>
     /// The brain's owner doing <paramref name="act"/>: present (<see cref="IsOwnerPresent"/>), or through a declared
     /// <see cref="OwnerDelegateAttribute"/> that lists <paramref name="act"/> and was started by an owner-present act.
     /// </summary>

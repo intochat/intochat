@@ -1,5 +1,3 @@
-using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Host.Visuals;
 
 namespace IntoChat.OS.Tests.Unit.Framework.Visuals;
@@ -25,11 +23,9 @@ public sealed class VisualCatalogNodeEmissionFacts
         Assert.Equal("capability:shield", genericApproval.IconKey);
         Assert.StartsWith("#", genericApproval.AccentHex, StringComparison.Ordinal);
 
-        var (activityBrand, detail) = InoView.ResolveActivityPresentation(
-            new InoActivity("act-1", "IAspire.Resources", "3 healthy"));
-        Assert.Equal("Aspire", activityBrand.Label);
-        Assert.Equal("brand:aspire", activityBrand.IconKey);
-        Assert.Equal("#512BD4", activityBrand.AccentHex);
-        Assert.Equal("Resources · 3 healthy", detail);
+        var aspireBrand = VisualCatalog.ForContract("IAspire");
+        Assert.Equal("Aspire", aspireBrand.Label);
+        Assert.Equal("brand:aspire", aspireBrand.IconKey);
+        Assert.Equal("#512BD4", aspireBrand.AccentHex);
     }
 }

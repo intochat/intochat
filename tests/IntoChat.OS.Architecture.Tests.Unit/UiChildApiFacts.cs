@@ -29,6 +29,11 @@ public sealed class UiChildApiFacts
         foreach (var src in SyntaxCache.GetAll(files))
         {
             var rel = Path.GetRelativePath(Repository.Root, src.FullPath).Replace('\\', '/');
+            // Embedded C# behavior scripts (Compile Remove'd) dispatch commands to remote IScreen control proxies rather than building Screen UI trees.
+            if (rel.Contains("/Scripts/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
             var tree = src.Tree;
             var root = src.Root;
 
@@ -61,8 +66,6 @@ public sealed class UiChildApiFacts
     [Fact]
     public void StringDotCommandRouteIsRatchetedInApps()
     {
-        const int StringDotCommandCap = 10;
-
         var appsDir = Repository.ProjectNamed("IntoChat.OS.Apps").Directory;
         var files = Repository.SourceFiles(appsDir, "*.cs");
         Assert.NotEmpty(files);
@@ -74,6 +77,11 @@ public sealed class UiChildApiFacts
         foreach (var src in SyntaxCache.GetAll(files))
         {
             var rel = Path.GetRelativePath(Repository.Root, src.FullPath).Replace('\\', '/');
+            // Embedded C# behavior scripts (Compile Remove'd) dispatch commands to remote IScreen control proxies rather than building Screen UI trees.
+            if (rel.Contains("/Scripts/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
             var tree = src.Tree;
             var root = src.Root;
 
@@ -112,10 +120,8 @@ public sealed class UiChildApiFacts
             + string.Join('\n', customerResearcherHits));
 
         Assert.True(
-            hits.Count <= StringDotCommandCap,
-            $"String Command(\".\", ...) count in src/IntoChat.OS.Apps regressed to {hits.Count} (ratchet cap {StringDotCommandCap}); use typed Sends(new TSignal(...)) instead:\n"
+            hits.Count == 0,
+            "String Command(\".\", ...) is forbidden in src/IntoChat.OS.Apps; use typed Sends(new TSignal(...)) instead:\n"
             + string.Join('\n', hits));
-
-        Assert.Equal(StringDotCommandCap, hits.Count);
     }
 }

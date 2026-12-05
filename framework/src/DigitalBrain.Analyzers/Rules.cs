@@ -53,7 +53,7 @@ internal static class Rules
     // The synapse host refuses a build that references the same list (BannedApis), so skipping this analyzer does not get a build in.
     public static readonly DiagnosticDescriptor BannedApi = new(
         "DB0045", "Banned API in a synapse assembly",
-        "'{0}' is banned in a synapse assembly (no network, disk, processes, environment, reflection, native code, dynamic or thread pool); reach the outside through a [Slot] capability",
+        "'{0}' is banned in a synapse assembly (no network, disk, processes, environment, reflection, native code, dynamic or thread pool); reach the outside through a typed contract",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor ToolNameTooLong = new(
@@ -84,6 +84,11 @@ internal static class Rules
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
         customTags: [WellKnownDiagnosticTags.CompilationEnd]);
 
+    public static readonly DiagnosticDescriptor BrainGetContract = new(
+        "DB0034", "IBrain.Get<T> and IBrain.On<T> require valid contract or signal types",
+        "'{0}' passes invalid type argument '{1}' to 'IBrain.{2}': {3}",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public const string SignalType = "DigitalBrain.Signal";
     public const string NeuronType = "DigitalBrain.Neurons.Neuron";
     public const string OnAttribute = "DigitalBrain.Neurons.OnAttribute";
@@ -93,7 +98,6 @@ internal static class Rules
     public const string ManifestType = "DigitalBrain.Modules.ModuleManifest";
     public const string SynapseAttribute = "DigitalBrain.SynapseAttribute";
     public const string StateAttribute = "DigitalBrain.StateAttribute";
-    public const string SlotAttribute = "DigitalBrain.SlotAttribute";
     public const string CapabilityAttribute = "DigitalBrain.CapabilityAttribute";
     public const string TickType = "DigitalBrain.Time.Tick";
 
@@ -107,12 +111,9 @@ internal static class Rules
         public const string PublicStatic = "public static";
         public const string UnknownParameter = "not a signal, the state or CancellationToken";
         public const string SignalFitsParameter = "declared signal type must be assignable to the signal parameter";
-        public const string SlotContractNeedsCapability = "slot contract needs [Capability]";
         public const string Schedule = "schedule";
         public const string EveryNeedsTick = "every needs a Tick reaction";
         public const string AliasNeedsEnvelope = "alias reaction takes a SignalEnvelope, not a signal type";
-        public const string AsksNeedSyncReaction = "Asks<> slot needs a synchronous reaction";
-        public const string AsksExcludeCallingSlot = "Asks<> slot cannot share a function with a calling slot";
         public const string AnswerNeedsAnswered = "Answer parameter needs a synchronous reaction to Answered";
     }
 

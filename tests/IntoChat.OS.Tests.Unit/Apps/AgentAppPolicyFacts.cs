@@ -127,7 +127,7 @@ public sealed class AgentAppPolicyFacts
     }
 
     [Theory]
-    [InlineData("IntoChat.OS.Modules.Identity.Contracts.Grants.IGrantsNeuron")]
+    [InlineData("IntoChat.OS.Modules.Identity.Contracts.Keys.IBrainKeys")]
     [InlineData("IntoChat.OS.Modules.Identity.Contracts.IBrainOwners")]
     [InlineData("DigitalBrain.Capabilities.Secrets.ISecretVault")]
     [InlineData("IntoChat.OS.Host.Custody.IMasterKeyCustody")]

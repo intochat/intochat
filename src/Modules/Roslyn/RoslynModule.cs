@@ -33,8 +33,9 @@ public sealed class RoslynModule : DigitalBrain.Modules.Module
         services.TryAddSingleton<ISolutionLoader, MSBuildSolutionLoader>();
         services.TryAddSingleton<CodeFixCatalog>();
         services.TryAddSingleton<ChangeSetEditor>();
+        services.TryAddSingleton<DevBoxRoslynService>();
+        services.TryAddSingleton<IDevBoxRoslynEngine>(static sp => sp.GetRequiredService<DevBoxRoslynService>());
         services.AddSingleton<IWorktreeRoslyn, WorktreeRoslynAnalyzer>();
-        services.AddSingleton<ICodeOrchestrationAstSanitizer, CodeOrchestrationAstSanitizer>();
         services.TryAddSingleton<SolutionFileWatcher>();
         services.AddHostedService<WorkspaceWarmup>();
     }

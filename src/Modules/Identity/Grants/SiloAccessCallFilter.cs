@@ -1,6 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Capabilities;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Access;
 using DigitalBrain.Runtime.Orleans.Hosting;
@@ -76,7 +76,7 @@ public sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomi
         }
 
         // 4. Every grain method: refused without a caller. A neuron host's operations are then admitted by the AccessGate in the
-        // host grain; any other grain gets the zero-token guard for an app caller reaching it directly.
+        // host grain; any other grain enforces [Internal], [PersonOnly], and zero-token app isolation directly.
         RequireAdmitted(context);
         if (context.Grain is not INeuronHost)
         {
@@ -130,24 +130,39 @@ public sealed class SiloAccessCallFilter(ICallerAmbient callerAmbient) : IIncomi
 
     private void AuthorizeGrainCall(IIncomingGrainCallContext context)
     {
-        var caller = _callerAmbient.Current;
-
-        if (caller is not null && GrantRules.IsAppCaller(caller))
+        if (Listed(Callerless, context))
         {
-            var ifaceName = context.InterfaceMethod.DeclaringType?.Name ?? "";
-            var methodName = context.InterfaceMethod.Name;
-            var request = new CallRequest
-            {
-                TargetNeuron = ifaceName,
-                Operation = $"{ifaceName}.{methodName}",
-                TargetScope = caller.Brain.Value,
-                EnforceTarget = true,
-            };
+            return;
+        }
 
-            if (GrantRules.EvaluateZeroTokenGuard(caller, request) is { } denial && !denial.Allowed)
-            {
-                throw new UnauthorizedAccessException(denial.Explanation ?? $"Zero-token guard denied access to {ifaceName}.{methodName}");
-            }
+        var caller = _callerAmbient.Current;
+        var method = context.InterfaceMethod;
+        var contract = method.DeclaringType;
+
+        var isInternal = method.IsDefined(typeof(InternalAttribute), inherit: false)
+            || (contract is not null && contract.IsDefined(typeof(InternalAttribute), inherit: false));
+        if (isInternal && caller is not { Actor: Actor.Kernel or Actor.Module })
+        {
+            throw new UnauthorizedAccessException($"Internal grain operation '{Name(context)}' requires a Kernel or Module caller.");
+        }
+
+        var isPersonOnly = method.IsDefined(typeof(PersonOnlyAttribute), inherit: false)
+            || (contract is not null && contract.IsDefined(typeof(PersonOnlyAttribute), inherit: false));
+        if (isPersonOnly && (caller is null || caller.Actor is not (Actor.Person or Actor.Kernel)
+            || (caller.Actor is Actor.Person person && AppPrincipal.IsApp(person.Principal))))
+        {
+            throw new UnauthorizedAccessException($"Person-only grain operation '{Name(context)}' requires a Person or Kernel caller.");
+        }
+
+        if (caller is not null && CapabilityGrantPolicy.IsAppCaller(caller)
+            && (CapabilityGrantPolicy.IsSecretTypeName(contract?.Namespace)
+                || contract == typeof(Contracts.Entries.IBrainEntries)
+                || contract == typeof(Contracts.Integrations.IIntegration)
+                || contract == typeof(Contracts.Keys.IBrainKeys)
+                || contract == typeof(Contracts.Keys.IBrainKeysCrypto)))
+        {
+            throw new UnauthorizedAccessException(
+                $"Zero-token guard denied app caller access to '{Name(context)}'.");
         }
     }
 }

@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Host.Configuration;
@@ -23,6 +24,7 @@ public static partial class AIHostingExtensions
         private readonly Dictionary<ModelId, IResourceBuilder<OllamaModelResource>> _ollamaModels = [];
         private readonly Dictionary<(Where Map, ModelRole Role), ModelId> _roles = [];
         private IResourceBuilder<OllamaResource>? _ollama;
+        private IResourceBuilder<ParameterResource>? _openAiApiKey;
 
         internal bool EnableSensitiveData { get; set; }
         internal string? Reasoning { get; set; }
@@ -40,6 +42,10 @@ public static partial class AIHostingExtensions
             {
                 _ollamaModels[card.Id] = EnsureOllama().AddModel(brain.ResourceName(OllamaResourceName(card.Id.Value)), card.Id.Value);
             }
+            else if (RequiresOpenAiApiKey(card))
+            {
+                EnsureOpenAiApiKey();
+            }
         }
 
         internal void SetRoles(AIRoleOptions roles)
@@ -54,8 +60,18 @@ public static partial class AIHostingExtensions
             foreach (var (role, id) in map.Cloud)
             {
                 _roles[(Where.Cloud, role)] = id;
+                if (role == ModelRole.Talk || (KnownModels.Find(id.Value) is { } card && RequiresOpenAiApiKey(card)))
+                {
+                    EnsureOpenAiApiKey();
+                }
             }
         }
+
+        private static bool RequiresOpenAiApiKey(ModelCard card)
+            => card.Provider == AiProvider.OpenAI || card.Can.HasFlag(Abilities.Talk);
+
+        private void EnsureOpenAiApiKey()
+            => _openAiApiKey ??= brain.ApplicationBuilder.AddOptionalParameter("openai-api-key", secret: true);
 
         public override void Apply<TResource>(IResourceBuilder<TResource> builder)
         {
@@ -94,6 +110,12 @@ public static partial class AIHostingExtensions
                 builder.WithEnvironment(
                     ModuleConfiguration.EnvironmentName(AIKeys.AzureFoundryEndpoint),
                     AzureFoundryEndpoint.Trim());
+            }
+
+            if (_openAiApiKey is not null)
+            {
+                builder.WithEnvironment("OpenAI__ApiKey", _openAiApiKey)
+                    .WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("openai", "ApiKey")), _openAiApiKey);
             }
 
             foreach (var ((where, role), modelId) in _roles)

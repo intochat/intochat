@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
@@ -12,15 +11,12 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 /// </summary>
 [Neuron(NeuronType)]
 [Reacts(typeof(IConversation), typeof(ConversationChanged))]
-internal sealed partial class SessionListProjectionNeuron(ILogger<SessionListProjectionNeuron>? logger = null)
+internal sealed class SessionListProjectionNeuron(ILogger<SessionListProjectionNeuron>? logger = null)
     : Neuron
 {
     internal const string NeuronType = "conversation.session-list";
 
-    [Slot(Key = IThreadDirectory.DefaultKey, Required = false)]
-    private partial IThreadDirectory? ThreadDirectory { get; }
-
-    private ILogger Logger => (ILogger?)logger ?? OsConsoleLog.For<SessionListProjectionNeuron>();
+    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionListProjectionNeuron>.Instance;
 
     [On]
     public async Task On(ConversationChanged changed)
@@ -34,10 +30,7 @@ internal sealed partial class SessionListProjectionNeuron(ILogger<SessionListPro
 
         try
         {
-            if (ThreadDirectory is { } directory)
-            {
-                await directory.Touch(changed.Id.Value, changed.ActivityText, changed.LatestLine);
-            }
+            await Brain.Get<IThreadDirectory>().Touch(changed.Id.Value, changed.ActivityText, changed.LatestLine);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

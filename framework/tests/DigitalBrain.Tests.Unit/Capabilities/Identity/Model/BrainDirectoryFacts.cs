@@ -17,6 +17,9 @@ public sealed class BrainDirectoryFacts : IAsyncLifetime
 
     public async ValueTask DisposeAsync() => await _os.DisposeAsync();
 
+    [OwnerSurface]
+    private sealed class DeclaredOwnerSurface;
+
     private Caller Person(string principal, string account) => _os.Edge.Person(principal, account, new BrainId("b1"));
 
     private Caller App(string key, string principal, string account)
@@ -27,13 +30,21 @@ public sealed class BrainDirectoryFacts : IAsyncLifetime
     {
         var owner = new Member { PrincipalId = "alice", AccountId = "acc-1", BrainId = "b1", Role = MemberRole.Owner, DisplayName = "Alice" };
         var dir = new BrainDirectory { BrainId = "b1", AccountId = "acc-1", Members = [owner] };
+        var aliceBrain = new BrainId("b1");
+        var aliceDirect = Person("alice", "acc-1");
+        var ownerSurface = TestCallers.Hop(aliceDirect, new NeuronId(aliceBrain, "screen", "default"), typeof(DeclaredOwnerSurface), inside: false);
 
-        Assert.True(dir.OwnedBy(Person("alice", "acc-1")));
+        Assert.True(dir.OwnedBy(aliceDirect));
+        Assert.True(dir.OwnedBy(ownerSurface));
+        Assert.True(dir.OwnedBy(TestCallers.Stand(ownerSurface, Standing.Owner)));
         Assert.False(dir.OwnedBy(Person("bob", "acc-2")));
+        Assert.False(dir.OwnedBy(TestCallers.Stand(Person("bob", "acc-2"), Standing.Owner)));
+        Assert.False(dir.OwnedBy(_os.Edge.Person("alice", "acc-1", aliceBrain, "conv-1")));
+        Assert.False(dir.OwnedBy(_os.Edge.VerifiedRemotePerson("alice", "acc-1", aliceBrain)));
         Assert.False(dir.OwnedBy(App("test-app", "alice", "acc-1")));
-        Assert.False(dir.OwnedBy(_os.Edge.Agent(new Actor.Person("alice", "acc-1"), new BrainId("b1"))));
-        Assert.False(dir.OwnedBy(_os.Edge.RelayedPerson("alice", "acc-1", new BrainId("b1"))));
-        Assert.False(dir.OwnedBy(_os.Edge.Kernel(new BrainId("b1"))));
+        Assert.False(dir.OwnedBy(_os.Edge.Agent(new Actor.Person("alice", "acc-1"), aliceBrain)));
+        Assert.False(dir.OwnedBy(_os.Edge.RelayedPerson("alice", "acc-1", aliceBrain)));
+        Assert.False(dir.OwnedBy(_os.Edge.Kernel(aliceBrain)));
     }
 
     [Fact]

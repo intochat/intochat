@@ -94,28 +94,26 @@ public static class AppAgentContractPolicy
 {
     private static readonly string[] CuratedContracts =
     [
-        typeof(IStudio).FullName!,
         typeof(IData).FullName!,
         typeof(IFiles).FullName!,
-        typeof(Runs.IRuns).FullName!,
-        typeof(Flows.ICodeOrchestration).FullName!,
-        typeof(ISynapseStudio).FullName!,
         typeof(IFocus).FullName!,
         "IntoChat.OS.Modules.AI.Memory.IMemory",
+        "IntoChat.OS.Modules.AI.Memory.IPersonalMemory",
         "IntoChat.OS.Modules.AI.Memory.IWorkingMemory",
         "IntoChat.OS.Modules.AI.Memory.ISessionJournal",
         "IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector",
         "IntoChat.Aspire.IAspire",
         typeof(Trace.ITraceReader).FullName!,
-        typeof(Flows.IFlows).FullName!,
         typeof(Tasks.ITasks).FullName!,
-        "IntoChat.OS.Modules.AI.Agents.ISquadTasks",
-        typeof(Flows.IEngineerRuns).FullName!,
-        "IntoChat.OS.Modules.Microsoft.GitHub.IRepository",
+        "IntoChat.OS.Modules.Microsoft.GitHub.IGitHubRepo",
+        "IntoChat.OS.Modules.Microsoft.GitHub.IGitHubIssue",
+        "IntoChat.OS.Modules.Microsoft.GitHub.IGitHubPullRequest",
         "IntoChat.OS.Modules.Mcp.IMcpToolConnection",
         "IntoChat.OS.Modules.Web.IWebSearch",
         "IntoChat.OS.Modules.Web.IWebRead",
         "IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph",
+        typeof(Behaviors.IBehaviorAuthoring).FullName!,
+        typeof(Behaviors.ILiveChartWriter).FullName!,
     ];
 
     /// <summary>The universal agent capability baseline, in the order agents are given it.</summary>

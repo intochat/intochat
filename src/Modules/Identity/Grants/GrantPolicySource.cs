@@ -1,3 +1,4 @@
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
@@ -9,7 +10,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Identity.Grants;
 
-internal interface IGrantPolicySource
+public interface IGrantPolicySource
 {
     ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken);
 }
@@ -33,6 +34,8 @@ internal sealed class GrainGrantPolicySource(IIdentityClient identity, Authority
         {
             return string.IsNullOrEmpty(request.TargetScope)
                 || string.Equals(request.TargetScope, caller.Brain.Value, StringComparison.Ordinal)
+                || request.TargetScope is ['@', ..]
+                || string.Equals(request.TargetScope, "system", StringComparison.Ordinal)
                 ? ValueTask.FromResult<CallDecision?>(CallDecision.Allow())
                 : ValueTask.FromResult<CallDecision?>(CallDecision.Deny(CallDenial.OutsideWorkspace, "A module caller may not cross into another brain."));
         }
@@ -52,7 +55,7 @@ internal sealed class GrainGrantPolicySource(IIdentityClient identity, Authority
     // untouched one provisions it through the machine's signed ProvisionOwner (R59/R68), then decides again.
     private async ValueTask<CallDecision?> Decide(Caller caller, CallRequest request, CancellationToken cancellationToken)
     {
-        var (decided, mirrored) = await mirror.TryDecide(caller, request).WaitAsync(cancellationToken);
+        var (decided, mirrored) = mirror.TryDecide(caller, request);
         if (decided && !Provisions(caller, mirrored)) { return mirrored; }
         var decision = await identity.Authorize(caller, request).WaitAsync(cancellationToken);
         if (decision is not { Denial: CallDenial.OutsideWorkspace } || !ActsForOpenOwner(caller)
@@ -73,13 +76,10 @@ internal sealed class GrainGrantPolicySource(IIdentityClient identity, Authority
         return await identity.Authorize(caller, request).WaitAsync(cancellationToken);
     }
 
-    // An untouched brain under the open owner is provisioned through the grain. A mirrored denial of any
-    // other kind is final: the grain would answer the same way.
     private bool Provisions(Caller caller, CallDecision? decision)
         => decision is { Denial: CallDenial.OutsideWorkspace }
             && ActsForOpenOwner(caller);
 
-    // Open posture only: the call is for a person under the synthetic owner's account.
     private bool ActsForOpenOwner(Caller caller)
         => auth?.Value.Posture == IdentityPosture.Open && caller.For?.Account == AccountSession.DefaultLogin;
 }

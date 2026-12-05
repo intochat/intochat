@@ -13,6 +13,7 @@ namespace IntoChat.OS.Modules.Identity.Contracts.Keys;
 // brain's own friend roster (neuron type RosterType), which the neuron reads from the stamped caller; an app, an agent or a
 // person calling it directly is refused.
 [Internal, NeuronAlias(IBrainKeys.Type), DefaultNeuronType(IBrainKeys.Type)]
+[DigitalBrain.Brains.RequiresCapability(DigitalBrain.Brains.BrainCapability.DurableSecrets)]
 public interface IBrainKeys
 {
     const string Type = "identity.brain-keys";

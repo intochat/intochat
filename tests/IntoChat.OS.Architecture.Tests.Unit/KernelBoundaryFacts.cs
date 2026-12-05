@@ -55,11 +55,14 @@ public sealed class KernelBoundaryFacts
 
     // The call filter applies access policy to INeuron contracts, and PlainNeuronCallFilter to plain neuron contracts
     // ([DefaultNeuronType], 06-04), so an access attribute anywhere else is dead and reads as a guarantee it is not.
+    // IMarketplace is a cluster-wide Orleans grain also hosted cross-brain in TestOS where AccessGate reads [Shareable, Public].
     [Fact]
     public void AccessAttributesAppearOnlyOnNeuronContracts()
     {
         var offenders = ProductionArchitecture.Types
-            .Where(type => type.IsInterface && !DigitalBrain.Contracts.PlainNeuronContracts.Is(type))
+            .Where(type => type.IsInterface
+                && !DigitalBrain.Contracts.PlainNeuronContracts.Is(type)
+                && type != typeof(IntoChat.OS.Modules.Apps.IMarketplace))
             .SelectMany(contract => contract.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
                 .Where(method => method.GetCustomAttributes<AccessAttribute>().Any())
                 .Select(method => contract.FullName + "." + method.Name)

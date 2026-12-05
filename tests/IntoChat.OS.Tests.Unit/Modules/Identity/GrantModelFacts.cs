@@ -21,7 +21,7 @@ public sealed class GrantModelFacts
     public void RunGrantAllowsInvocationWithoutSemanticTypes()
     {
         var grant = Grant.Tuple("brain:test-brain", "app:photocraft", "test-brain/apps/gallery", GrantRelations.Run);
-        var decision = GrantRules.Evaluate(App("photocraft"), Req("test-brain/apps/gallery"), null, [grant], PrincipalSet.For(App("photocraft")));
+        var decision = CapabilityGrantPolicy.Evaluate(App("photocraft"), Req("test-brain/apps/gallery"), null, [grant]);
         Assert.True(decision!.Allowed);
     }
 
@@ -31,19 +31,18 @@ public sealed class GrantModelFacts
         var legacy = new Grant { AppId = "calc", SemanticTypeId = "person.birthDate", WorkspaceId = "x" };
 
         Assert.Equal("x/*", Grant.Normalize(legacy).Target);
-        Assert.True(GrantRules.IsGranted("person.birthDate", "x/person/me", [legacy], PrincipalSet.For(App("calc", "x"))));
-        Assert.False(GrantRules.IsGranted("person.birthDate", "y/person/me", [legacy], PrincipalSet.For(App("calc", "y"))));
+        Assert.True(CapabilityGrantPolicy.IsGranted("person.birthDate", "x/person/me", AppPrincipal.Id("calc"), "x", [legacy]));
+        Assert.False(CapabilityGrantPolicy.IsGranted("person.birthDate", "y/person/me", AppPrincipal.Id("calc"), "y", [legacy]));
     }
 
     [Fact]
     public void GrantOwnedByAnotherBrainDoesNotReachTheTargetBrain()
     {
         var foreign = Grant.Tuple("brain:y", "app:y/apps/foo", "x/apps/secret", GrantRelations.Run);
-        var caller = App("y/apps/foo", "y");
-        Assert.False(GrantRules.IsGranted(GrantRelations.Run, "x/apps/secret", [foreign], PrincipalSet.For(caller)));
+        Assert.False(CapabilityGrantPolicy.IsGranted(GrantRelations.Run, "x/apps/secret", AppPrincipal.Id("y/apps/foo"), "x", [foreign]));
 
         var owned = Grant.Tuple("brain:x", "app:y/apps/foo", "x/apps/secret", GrantRelations.Run);
-        Assert.True(GrantRules.IsGranted(GrantRelations.Run, "x/apps/secret", [owned], PrincipalSet.For(caller)));
+        Assert.True(CapabilityGrantPolicy.IsGranted(GrantRelations.Run, "x/apps/secret", AppPrincipal.Id("y/apps/foo"), "x", [owned]));
     }
 
     [Fact]
@@ -56,25 +55,14 @@ public sealed class GrantModelFacts
     }
 
     [Fact]
-    public async Task StarScopeDoesNotStandInForUseVia()
+    public void StarScopeDoesNotStandInForUseVia()
     {
-        var cache = new EdgeGrantsCache();
         var connection = "x/connection/github/main";
-        var caller = App("x/apps/foo", "x");
+        var grantee = AppPrincipal.Id("x/apps/foo");
+        var star = Grant.Tuple("brain:x", grantee, connection, "*");
+        Assert.False(CapabilityGrantPolicy.IsGranted("use-via:x/apps/foo", connection, grantee, "x", [star]));
 
-        cache.AddGrant("x", Grant.Tuple("brain:x", "app:x/apps/foo", connection, "*"));
-        Assert.False(await cache.IsConnectionBoundAsync("x", caller, connection, TestContext.Current.CancellationToken));
-
-        cache.AddGrant("x", Grant.Tuple("brain:x", "app:x/apps/foo", connection, "use-via:x/apps/foo"));
-        Assert.True(await cache.IsConnectionBoundAsync("x", caller, connection, TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public void FriendRegistrationNoLongerExists()
-    {
-        Assert.Null(typeof(EdgeGrantsCache).GetMethod("RegisterFriend"));
-        Assert.Null(typeof(EdgeGrantsCache).GetMethod("RevokeFriend"));
-        Assert.Null(typeof(EdgeGrantsCache).GetMethod("IsFriend"));
-        Assert.Null(typeof(EdgeGrantsCache).GetMethod("OwnersSharingWithAsync"));
+        var useVia = Grant.Tuple("brain:x", grantee, connection, "use-via:x/apps/foo");
+        Assert.True(CapabilityGrantPolicy.IsGranted("use-via:x/apps/foo", connection, grantee, "x", [useVia]));
     }
 }

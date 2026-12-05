@@ -635,6 +635,7 @@ public sealed class TwoClusterCrossCloudMessengerE2eFacts
             os.Register<ProfileNeuron>();
             os.Register<ThreadDirectoryNeuron>();
             os.Register<ConversationNeuron>();
+            os.Register<AgentTurnEngineNeuron>();
 
             var receiver = new BrainEnvelopeReceiver(
                 isLocalBrain: b => b == brain,

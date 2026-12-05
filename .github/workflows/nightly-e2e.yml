@@ -7,8 +7,7 @@ on:
   pull_request:
     branches: [master]
     paths:
-      - 'tests/IntoChat.OS.Tests.Browser/Item350*'
-      - 'tests/IntoChat.OS.Tests.Browser/MasterPlan*'
+      - 'tests/IntoChat.OS.Tests.Browser/**'
       - '.github/workflows/nightly-e2e.yml'
 
 permissions:
@@ -59,8 +58,6 @@ jobs:
       - name: Install Playwright Chromium
         run: pwsh artifacts/bin/IntoChat.OS.Tests.Browser/release/playwright.ps1 install --with-deps chromium
 
-      - name: Run Item #350 Playwright E2E Journeys (MTP)
-        run: dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj -- --filter-class "*Item350UnifiedProductResetBrowserFacts*"
-
-      - name: Run Master Plan Browser Gauntlet (MTP)
-        run: dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj -- --filter-class "*MasterPlanBrowserGauntletFacts*"
+      - name: Run Playwright Browser E2E Suites (MTP)
+        # Executes the full browser test assembly (including Item350UnifiedProductResetBrowserFacts, MasterPlanBrowserGauntletFacts, FirstReleaseAdversarialGauntletFacts, and WeatherNewsZeroTouchMcpBenchmarkFacts) so no *Facts suite is orphaned.
+        run: dotnet test --no-build -c Release --project tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj

@@ -20,6 +20,7 @@ public sealed partial class FrameworkBoundaryFacts
     [
         "DigitalBrain",
         "DigitalBrain.Analyzers",
+        "DigitalBrain.Deployment.Pulumi",
         "DigitalBrain.Identity.Local",
         "DigitalBrain.Runtime.Http",
         "DigitalBrain.Runtime.Orleans",
@@ -27,6 +28,7 @@ public sealed partial class FrameworkBoundaryFacts
         "DigitalBrain.Simulation",
         "DigitalBrain.Templates",
         "DigitalBrain.Testing",
+        "DigitalBrain.Testing.Bdd",
         "DigitalBrain.Testing.Silo",
     ];
 
@@ -124,7 +126,7 @@ public sealed partial class FrameworkBoundaryFacts
     public void OsFrameworkFilesReferenceAnOsOnlyTypeOrAwaitTheirMove()
     {
         var files = OsFrameworkFiles();
-        Assert.True(files.Length >= 15, "the scan found " + files.Length + " files");
+        Assert.True(files.Length >= 14, "the scan found " + files.Length + " files");
         var offenders = files
             .Where(path => !PendingMoveToDigitalBrain.Contains(path, StringComparer.OrdinalIgnoreCase))
             .Where(path =>

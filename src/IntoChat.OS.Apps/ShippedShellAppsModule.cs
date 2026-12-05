@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Configuration;
@@ -14,6 +15,18 @@ public sealed class ShippedShellAppsModule : Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        RegisterServices(services);
         services.AddSingleton(new CompiledAppsRegistration(typeof(ShippedShellAppsModule).Assembly));
+    }
+
+    public static void RegisterServices(IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.SoftwareEngineering.Contracts.SweSignalsJsonContext.Default);
+        services.AddSingleton(new ShippedExperienceRegistration(IntoChat.CreativeStudio.CreativeStudioExperience.ToExperienceBundle()));
+        services.AddSingleton(new ShippedExperienceRegistration(IntoChat.SoftwareEngineering.SoftwareEngineeringExperience.ToExperienceBundle()));
+        services.AddEgressClient(
+            IntoChat.CreativeStudio.ArtCraftWasmBundleManager.EgressClientName,
+            EgressPolicy.Public);
     }
 }

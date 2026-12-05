@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Serialization;
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Log;
@@ -54,19 +55,7 @@ internal static class AspireLiveTelemetry
             Sample = static (ref _) => ActivitySamplingResult.AllData,
             ActivityStopped = static activity =>
             {
-                var status = activity.Status == ActivityStatusCode.Error ? "Error" : "Ok";
-                var error = activity.Status == ActivityStatusCode.Error
-                    ? (activity.StatusDescription ?? activity.GetTagItem("error.type")?.ToString())
-                    : null;
-                var resource = string.IsNullOrWhiteSpace(activity.Source.Name) ? KernelNames.Os : activity.Source.Name;
-                LiveSpans.Enqueue(AspireRedaction.Span(new AspireTraceSpan(
-                    activity.TraceId.ToString(),
-                    activity.SpanId.ToString(),
-                    resource,
-                    activity.DisplayName ?? activity.OperationName,
-                    status,
-                    (long)Math.Round(activity.Duration.TotalMilliseconds),
-                    error)));
+                LiveSpans.Enqueue(ToSpan(activity));
 
                 while (LiveSpans.Count > MaxLiveSpans && LiveSpans.TryDequeue(out _))
                 {
@@ -76,18 +65,36 @@ internal static class AspireLiveTelemetry
         ActivitySource.AddActivityListener(listener);
     }
 
+    internal static AspireTraceSpan ToSpan(Activity activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        var status = activity.Status == ActivityStatusCode.Error ? "Error" : "Ok";
+        var error = activity.Status == ActivityStatusCode.Error
+            ? (activity.StatusDescription ?? activity.GetTagItem("error.type")?.ToString())
+            : null;
+        var resource = string.IsNullOrWhiteSpace(activity.Source.Name) ? KernelNames.Os : activity.Source.Name;
+        return AspireRedaction.Span(new AspireTraceSpan(
+            activity.TraceId.ToString(),
+            activity.SpanId.ToString(),
+            resource,
+            activity.DisplayName ?? activity.OperationName,
+            status,
+            (long)Math.Round(activity.Duration.TotalMicroseconds),
+            error));
+    }
+
     public static AspireTraceSpan[] SnapshotSpans() => [.. LiveSpans];
 }
 
 [Neuron("aspire", State = "aspire")]
-internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAspireFeed
+internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAspireFeed
 {
     internal const string CommandKind = "aspire.command";
     private const int MaxPending = 16;
     private static readonly TimeSpan ConsoleLogTimeout = TimeSpan.FromSeconds(10);
 
-    [DigitalBrain.Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)]
-    private partial IConfirmationRequests? Confirmations { get; }
+    private IConfirmationRequests Confirmations
+        => Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey);
 
     private readonly AspireHostStore? _store;
     private readonly IAspireRuntimeBridge? _bridge;
@@ -212,11 +219,11 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
 #pragma warning disable CA1031 // a refused question is a returned value and a signal, never a throw
         try
         {
-            immediate = await (Confirmations ?? throw new InvalidOperationException("No confirmations are hosted in this runtime.")).Request(plan);
+            immediate = await Confirmations.Request(plan);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            IntoChat.OS.Host.Logging.OsConsoleLog.For<AspireNeuron>().LogSwallowed(error, $"requesting Aspire command confirmation for '{approval.Instance.Id}:{approval.Command.Name}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireNeuron>.Instance.LogSwallowed(error, $"requesting Aspire command confirmation for '{approval.Instance.Id}:{approval.Command.Name}'");
             var message = AspireRedaction.Text(error.Message);
             await Save(State, new AspireCommandRefused(approval.Instance.Id, approval.Command.Name, RefusalReasons.Declined, message));
             return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Declined, Message: message);
@@ -247,7 +254,12 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
             return;
         }
 
-        var outcome = Confirmations is { } confirmations ? await confirmations.Outcome(resolved.PlanId) : null;
+        ConfirmationResult? outcome;
+        try { outcome = await Confirmations.Outcome(resolved.PlanId); }
+        catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException)
+        {
+            outcome = null;
+        }
         var rest = Without(pending.PlanId);
 
         if (outcome is not { Approved: true, Skipped: false, Approver.IsHuman: true })
@@ -311,7 +323,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            IntoChat.OS.Host.Logging.OsConsoleLog.For<AspireNeuron>().LogSwallowed(error, $"running Aspire command '{commandName}' on '{instanceId}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireNeuron>.Instance.LogSwallowed(error, $"running Aspire command '{commandName}' on '{instanceId}'");
             var message = AspireRedaction.Text(error.Message);
             await Save(nextState, new AspireCommandRefused(instanceId, commandName, RefusalReasons.Failed, message));
             return new AspireCommandResult(instanceId, commandName, false, RefusalReasons.Failed, Message: message, Confirmation: planId);

@@ -10,7 +10,7 @@ namespace DigitalBrain.Runtime.Orleans.Compute;
 public static class TraceRequestContext
 {
     /// <summary>The Orleans RequestContext key carrying the active <see cref="Trace"/>.</summary>
-    public const string RequestContextKey = "intochatos.trace";
+    public const string RequestContextKey = "digitalbrain.trace";
 
     /// <summary>Parses a cost origin <see cref="NeuronId"/> from a brain identifier and key.</summary>
     public static NeuronId OriginOf(string brainId, string osKey) => TraceContext.OriginOf(brainId, osKey);

@@ -9,6 +9,7 @@ using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
+using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Identity.Local.Directory;
@@ -23,11 +24,13 @@ using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Tests.Support.Fakes.AI;
+using IntoChat.OS.Tests.Support.Fakes.GitHub;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Microsoft.GitHub;
+using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Tests.Browser.Scenarios;
 using IntoChat.OS.Tests.Support;
@@ -94,13 +97,17 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
 
     public DeterministicSandboxBridge Sandbox { get; } = new();
 
-    public ConcurrentDictionary<string, EngineerRunSummary> EngineerRuns { get; } = new(StringComparer.Ordinal);
+    public FakeGitHub GitHub { get; } = new();
 
     public IServiceProvider Services => (_kernelApp ?? throw new InvalidOperationException("Kernel host is not started.")).Services;
 
     public string Shell => $"{Origin}/?semantics=true#presence={Uri.EscapeDataString(_presence)}";
 
     public string ShellFor(string root) => $"{Origin}/?root={Uri.EscapeDataString(root)}&semantics=true#presence={Uri.EscapeDataString(_presence)}";
+
+    public string CookieShellFor(string root) => $"{Origin}/?root={Uri.EscapeDataString(root)}&semantics=true";
+
+    public void RegisterBrainOwner(string brainId, string account) => _brainOwners.Register(brainId, account);
 
     public Task<IBrowserContext> NewBrowserContextAsync(int width, int height, CancellationToken ct = default)
         => browser.NewContextAsync(width, height, ct);
@@ -154,10 +161,13 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
     }
 
     public IDisposable StampPerson(string account, string brainId)
+        => StampPerson(account, account, brainId);
+
+    public IDisposable StampPerson(string principalId, string accountId, string brainId)
     {
         RequestContext.Set(KernelInvocationSink.CallerKey, "");
         var edge = Services.GetRequiredService<EdgeAuthority>();
-        return edge.Enter(edge.Person(account, account, new BrainId(brainId)));
+        return edge.Enter(edge.Person(principalId, accountId, new BrainId(brainId)));
     }
 
     public async ValueTask InitializeAsync()
@@ -205,14 +215,13 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
             var chatClient = Model;
             var voiceClients = new DeterministicVoiceClients(SyntheticSecretValue);
             var secretSource = new StaticSecretValueSource(SyntheticSecretValue);
-            var astSanitizer = new CodeOrchestrationAstSanitizer();
 
+            Environment.SetEnvironmentVariable("INTOCHAT_E2E_PERSON_MCP", "1");
             kernelBuilder.AddIntoChatOSKernel(typeof(KernelHost).Assembly);
-            RegisterDeterministicOverrides(kernelBuilder.Services, chatClient, Inference, Sandbox, voiceClients, secretSource, astSanitizer, _brainOwners);
+            RegisterDeterministicOverrides(kernelBuilder.Services, chatClient, Inference, Sandbox, GitHub, voiceClients, secretSource, _brainOwners);
             kernelBuilder.Host.UseOrleans(silo =>
             {
-                RegisterDeterministicOverrides(silo.Services, chatClient, Inference, Sandbox, voiceClients, secretSource, astSanitizer, _brainOwners);
-                silo.AddIncomingGrainCallFilter(new DeterministicEngineerRunsFilter(EngineerRuns));
+                RegisterDeterministicOverrides(silo.Services, chatClient, Inference, Sandbox, GitHub, voiceClients, secretSource, _brainOwners);
             });
 
             _kernelApp = kernelBuilder.Build();
@@ -257,16 +266,21 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
         IChatClient chatClient,
         IModelInference inference,
         ISandboxRuntimeBridge sandbox,
+        FakeGitHub gitHub,
         IVoiceClients voiceClients,
         ISecretValueSource secretSource,
-        ICodeOrchestrationAstSanitizer astSanitizer,
         IBrainOwners brainOwners)
     {
         services.Replace(ServiceDescriptor.Singleton(chatClient));
         services.Replace(ServiceDescriptor.Singleton(inference));
         services.Replace(ServiceDescriptor.Singleton(sandbox));
+        services.Replace(ServiceDescriptor.Singleton(gitHub));
+        services.Replace(ServiceDescriptor.Singleton<IGitHubRepositorySource>(gitHub));
+        services.Replace(ServiceDescriptor.Singleton<IGitHubUserAccess>(gitHub));
+        services.Replace(ServiceDescriptor.Singleton<IGitHubInstallationVerifier>(gitHub));
+        services.Replace(ServiceDescriptor.Singleton<IModuleIntegrations<GitHubModule>>(gitHub));
+        services.Replace(ServiceDescriptor.Singleton<IGitHubHookApi>(gitHub));
         services.Replace(ServiceDescriptor.Singleton(voiceClients));
-        services.Replace(ServiceDescriptor.Singleton(astSanitizer));
         services.Replace(ServiceDescriptor.Singleton(brainOwners));
         services.AddSingleton(secretSource);
     }
@@ -445,7 +459,7 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
                 return "Applied your follow-up iteration to the active artifact: added a reset button.";
             }
 
-            return "Your request has been processed cleanly.";
+            return "Received your message. Your request has been processed cleanly.";
         }
     }
 
@@ -580,29 +594,6 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
                 _channel.Writer.TryComplete();
                 return ValueTask.CompletedTask;
             }
-        }
-    }
-
-    private sealed class DeterministicEngineerRunsFilter(ConcurrentDictionary<string, EngineerRunSummary> runs) : IIncomingGrainCallFilter
-    {
-        public Task Invoke(IIncomingGrainCallContext context)
-        {
-            if (context.Request.GetArgumentCount() > 0
-                && context.Request.GetArgument(0) is DigitalBrain.Invocation.RuntimeInvocation call
-                && string.Equals(call.Method, nameof(IEngineerRuns.InspectEngineerRun), StringComparison.Ordinal)
-                && call.Key.Contains("/engineer.runs/", StringComparison.Ordinal)
-                && call.Arguments.Length > 0
-                && call.Arguments[0].ValueKind == JsonValueKind.String)
-            {
-                var flowId = call.Arguments[0].GetString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(flowId) && runs.TryGetValue(flowId, out var summary))
-                {
-                    context.Result = DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(summary, typeof(EngineerRunSummary));
-                    return Task.CompletedTask;
-                }
-            }
-
-            return context.Invoke();
         }
     }
 }

@@ -271,7 +271,7 @@ public sealed class UnitMachineAdversarialFacts
     [Fact]
     public async Task UnitNeuron_Dispatch_CommandToAChild_IsRefusedWithUnknownChild()
     {
-        var neuron = new UnitNeuron<AdvCounter>(new SynapseCatalogSource(SynapseCatalog.Scan([typeof(AdvCounter), typeof(AdvSynapses)])), new UnboundSlotResolver());
+        var neuron = new UnitNeuron<AdvCounter>(new SynapseCatalogSource(SynapseCatalog.Scan([typeof(AdvCounter), typeof(AdvSynapses)])));
         NeuronAttachment.Attach(neuron, new RecordingContext(NeuronId.Parse(NeuronAddress)));
 
         var ex = await Assert.ThrowsAsync<ActivationRefusedException>(() => neuron.Dispatch(new Command("child", "adv.bump")));
@@ -303,7 +303,7 @@ public sealed class UnitMachineAdversarialFacts
         var neuronId = NeuronId.Parse(NeuronAddress);
         var context = new RecordingContext(neuronId);
         var catalog = new SynapseCatalogSource(SynapseCatalog.Scan([typeof(AdvCounter), typeof(AdvSynapses)]));
-        var neuron = new UnitNeuron<AdvCounter>(catalog, new UnboundSlotResolver());
+        var neuron = new UnitNeuron<AdvCounter>(catalog);
         NeuronAttachment.Attach(neuron, context);
 
         // Prime the neuron with an initial view
@@ -350,7 +350,7 @@ public sealed class UnitMachineAdversarialFacts
         var neuronId = NeuronId.Parse(NeuronAddress);
         var context = new RecordingContext(neuronId);
         var catalog = new SynapseCatalogSource(SynapseCatalog.Scan([typeof(AdvCounter), typeof(AdvSynapses)]));
-        var neuron = new UnitNeuron<AdvCounter>(catalog, new UnboundSlotResolver());
+        var neuron = new UnitNeuron<AdvCounter>(catalog);
         NeuronAttachment.Attach(neuron, context);
 
         var viewWire = JsonSerializer.SerializeToElement(new
@@ -377,7 +377,7 @@ public sealed class UnitMachineAdversarialFacts
         var neuronId = NeuronId.Parse(NeuronAddress);
         var context = new RecordingContext(neuronId);
         var catalog = new SynapseCatalogSource(SynapseCatalog.Scan([typeof(AdvCounter), typeof(AdvSynapses)]));
-        var neuron = new UnitNeuron<AdvCounter>(catalog, new UnboundSlotResolver());
+        var neuron = new UnitNeuron<AdvCounter>(catalog);
         NeuronAttachment.Attach(neuron, context);
 
         var viewWire = JsonSerializer.SerializeToElement(new

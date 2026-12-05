@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Text;
+using System.Text.Json;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
@@ -12,7 +14,22 @@ namespace IntoChat.OS.Modules.AI.Agents;
 // and summarizes evicted turns via the model catalog (when UseModelSummarizer is enabled) or deterministic structured extraction.
 internal static class AgentHistoryCompactor
 {
+    internal const int MaxHistoryCharacters = 120_000;
     internal const int MaxSummaryCharacters = 4_000;
+
+    internal static string SerializeToolError(string code, string message)
+    {
+        var buffer = new ArrayBufferWriter<byte>(code.Length + message.Length + 48);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteBoolean("isError", true);
+            writer.WriteString("code", code);
+            writer.WriteString("message", message);
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
 
     public static bool TryParseCompactCommand(string? userText, out string? focusInstructions)
     {
@@ -131,7 +148,7 @@ internal static class AgentHistoryCompactor
         else
         {
             var effectiveThreshold = Math.Min(Math.Max(2, definition.MaxHistoryMessages), Math.Max(2, definition.CompactionThreshold));
-            if (messages.Length <= effectiveThreshold && messages.Sum(MessageSize) <= TurnRunner.MaxHistoryCharacters)
+            if (messages.Length <= effectiveThreshold && messages.Sum(MessageSize) <= MaxHistoryCharacters)
             {
                 return (messages, existingSummary ?? "", 0);
             }
@@ -143,7 +160,7 @@ internal static class AgentHistoryCompactor
         var evicted = messages[..drop];
         var kept = drop >= messages.Length
             ? []
-            : BuildKeptMessages(evicted, messages[drop..], TurnRunner.MaxHistoryCharacters);
+            : BuildKeptMessages(evicted, messages[drop..], MaxHistoryCharacters);
 
         string? summary = null;
         if (definition.UseModelSummarizer && evicted.Length > 0)

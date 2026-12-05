@@ -1,4 +1,3 @@
-using DigitalBrain.Components;
 using DigitalBrain.Kernel;
 using DigitalBrain.Log;
 using DigitalBrain.Rules;
@@ -14,7 +13,7 @@ public abstract class Neuron
 {
     private INeuronContext? _context;
     private INeuronSeat? _seat;
-    private Slots? _slots;
+    private IBrain? _brain;
 
     /// <summary>This neuron's id.</summary>
     protected NeuronId Id => Context.Id;
@@ -22,32 +21,8 @@ public abstract class Neuron
     /// <summary>What the runtime gives this neuron. Available once attached.</summary>
     protected INeuronContext Context => _context ?? throw new InvalidOperationException("The neuron is not attached to a runtime.");
 
-    /// <summary>Resolves this neuron's declared <c>[Slot]</c> properties against its activation bindings.</summary>
-    protected Slots Slots => _slots ??= new Slots(
-        ComponentRegistry.Of(GetType()) ?? new ComponentId(Id.Type),
-        Context.Bindings,
-        new ContextSlotResolver(Context));
-
-    private sealed class ContextSlotResolver(INeuronContext context) : ISlotTargetResolver
-    {
-        public BrainId Brain => context.Id.Brain;
-
-        public T Resolve<T>(BindingTarget target) where T : class => context.Get<T>(target);
-
-        public T? TryResolve<T>(BindingTarget target) where T : class
-        {
-            if (target is BindingTarget.Local local && context.ClassOf(local.Neuron.Type) is null)
-            {
-                return null;
-            }
-            return context.Get<T>(target);
-        }
-
-        public bool Implements<T>(NeuronId id) where T : class
-            => id.Brain == context.Id.Brain
-                && context.ClassOf(id.Type) is { } type
-                && typeof(T).IsAssignableFrom(type);
-    }
+    /// <summary>This neuron's brain: resolves typed contracts, publishes signals, and watches journaled events.</summary>
+    protected IBrain Brain => _brain ??= new ContextBrain(Context);
 
     // True once a runtime attached this neuron; a detached instance (a preview) has no id.
     internal bool IsAttached => _context is not null;
@@ -65,7 +40,11 @@ public abstract class Neuron
     // Loads persisted state before the first turn; Neuron<TState> overrides it.
     internal virtual Task Load() => Task.CompletedTask;
 
-    internal Task Activate(CancellationToken cancellationToken) => OnActivate(cancellationToken);
+    internal Task Activate(CancellationToken cancellationToken)
+    {
+        NeuronActivationScope.Notify(this);
+        return OnActivate(cancellationToken);
+    }
 
     internal Task Deactivate(DeactivationCause cause, CancellationToken cancellationToken) => OnDeactivate(cause, cancellationToken);
 
@@ -167,11 +146,19 @@ public abstract class Neuron
     /// <summary>Runs when the named timer or reminder fires. Ticks are turns.</summary>
     protected virtual Task OnReminder(string name, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Returns a host logger for <paramref name="category"/>, falling back to trace logging when no host factory is wired.</summary>
+    /// <summary>Returns a host logger for <paramref name="category"/>, falling back to <see cref="Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance"/> when no host factory is wired.</summary>
     protected ILogger GetLogger(string? category = null)
     {
         var name = string.IsNullOrWhiteSpace(category) ? GetType().FullName ?? GetType().Name : category;
-        return TraceLogger.Resolve(_seat?.Services, name);
+        try
+        {
+            return (_seat?.Services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger(name)
+                ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or ObjectDisposedException or InvalidOperationException)
+        {
+            return Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        }
     }
 
     internal Task Remind(string name, CancellationToken cancellationToken) => OnReminder(name, cancellationToken);

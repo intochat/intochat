@@ -77,9 +77,30 @@ public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronT
         var interleaved = resolved.NeuronClass is { } neuronClass
             ? CallPolicy.MayInterleave(neuronClass, NeuronHostGrainBase.Bind(neuronClass, call), call)
             : await resolved.Host.IsInterleaved(call).WaitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext);
-        return await (interleaved
+        var result = await (interleaved
             ? resolved.Host.InvokeInterleaved(call, cancellationToken)
             : resolved.Host.Invoke(call, cancellationToken)).ConfigureAwait(false);
+        return UnwrapOutcome(result);
+    }
+
+    private static JsonElement? UnwrapOutcome(JsonElement? result)
+    {
+        if (result is { ValueKind: JsonValueKind.Object } obj
+            && obj.TryGetProperty("_digitalBrainOutcome", out var kindProp)
+            && kindProp.ValueKind == JsonValueKind.String)
+        {
+            var message = obj.TryGetProperty("message", out var msgProp) && msgProp.ValueKind == JsonValueKind.String
+                ? msgProp.GetString() ?? string.Empty
+                : string.Empty;
+            switch (kindProp.GetString())
+            {
+                case "AccessDenied":
+                    throw new UnauthorizedAccessException(message);
+                case "Cancelled":
+                    throw new OperationCanceledException(message);
+            }
+        }
+        return result;
     }
 
     /// <summary>Dispatches a one-way invocation to a previously resolved host grain.</summary>

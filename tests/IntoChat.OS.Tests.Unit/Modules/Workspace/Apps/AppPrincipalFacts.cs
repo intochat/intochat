@@ -91,7 +91,7 @@ public sealed class AppPrincipalFacts
             using (harness.Os.Edge.Enter(caller))
             {
                 var app = harness.Os.Get<IApp>(new NeuronId(brainId, IntoChat.OS.Host.Primitives.AppGrainType.Name, $"apps/{appName}"));
-                await app.Create(Manifest(appName), "spec");
+                await app.Import(new AppBundle(appName, "0.1.0", Manifest(appName), "spec", new Dictionary<string, string>(StringComparer.Ordinal)));
                 await app.Delete();
             }
             Assert.Null(await harness.Identity.Membership(brainScope, AppPrincipal.Id(appKey)));
@@ -160,15 +160,13 @@ public sealed class AppPrincipalFacts
         services.AddOptions<AppsOptions>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
-        services.AddSingleton<IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache, IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache>();
         services.AddSingleton<AuthorityMirror>();
         services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(logs));
 
         var sp = services.BuildServiceProvider();
         var os = TestOS.Local(o => o.Services = sp)
             .Register<AppNeuron>()
-            .Register<DigitalBrain.Identity.Local.Directory.DirectoryNeuron>()
-            .Register<GrantsNeuron>();
+            .Register<DigitalBrain.Identity.Local.Directory.DirectoryNeuron>();
 
         var directoryId = new NeuronId(new BrainId("system"), DigitalBrain.Identity.Local.Directory.IDirectory.Type, "main");
         var directory = os.Get<DigitalBrain.Identity.Local.Directory.IDirectory>(directoryId);
@@ -180,7 +178,7 @@ public sealed class AppPrincipalFacts
             TimeProvider.System,
             os.Callers,
             os.Edge);
-        var port = new EphemeralDirectoryPort(localPort, new IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache(), os.Callers, os.Edge, ephemeral);
+        var port = new EphemeralDirectoryPort(localPort, os.Callers, os.Edge, ephemeral);
         var bound = new BoundIdentity(port, os.Callers);
         os.With<IIdentity>(bound);
 
@@ -255,7 +253,6 @@ public sealed class AppPrincipalFacts
         public Task<CallDecision?> Authorize(Caller? caller, CallRequest request) => inner.Authorize(caller, request);
         public Task<Grant[]> ListGrants(string brainScopeId) => inner.ListGrants(brainScopeId);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => inner.GrantAsOwner(brainId, grant);
-        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => inner.GrantShipped(brainScopeId, grants);
         public Task RevokeAsOwner(string brainId, string grantId) => inner.RevokeAsOwner(brainId, grantId);
         [Obsolete("Use RevokeAsOwner with grantId")]
         public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode)

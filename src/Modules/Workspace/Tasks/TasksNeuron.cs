@@ -138,11 +138,6 @@ internal sealed class TasksNeuron : Neuron<TasksNeuronState>, ITasks
 
         var boundFlowId = current.FlowId;
         var planId = current.ConfirmationPlanId;
-        if (Context.Caller?.Via is { } via && string.Equals(via.Type, Flows.TaskWorkerFlow.Alias, StringComparison.Ordinal))
-        {
-            boundFlowId ??= via.ToString();
-            planId ??= $"task-ask:{via.Key}";
-        }
 
         var updated = current with
         {
@@ -229,7 +224,7 @@ internal sealed class TasksNeuron : Neuron<TasksNeuronState>, ITasks
         var answerer = Answerer.Of(caller, Id.Brain);
         var viaInoShell = caller is { Actor: Actor.Person, Inside: true, Conversation: null, For.Principal.Length: > 0 }
             && caller.Brain == Id.Brain
-            && caller.Via is { Type: "app.ino" } via
+            && caller.Via is { Type: ChatWorkspaceDefaults.TypeName or "app.ino" } via
             && via.Brain == Id.Brain;
         if (!answerer.IsPerson && !viaInoShell)
         {

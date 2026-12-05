@@ -145,7 +145,7 @@ public sealed class MemoryGraphImportFacts
         var fact = await memory.RememberFact("deploy", "Deploys go out on Tuesdays.", 7);
         await memory.LinkEntities("service:checkout", "reads_from", "db:orders");
 
-        Assert.Equal(before, (await memory.Read()).Revision);
+        Assert.Equal(before + 2, (await memory.Read()).Revision);
         Assert.Equal("deploy: Deploys go out on Tuesdays.", (await store.GetAsync(fact.Id, ct))?.Label);
         Assert.Single(await store.QueryEdgesAsync("service:checkout", EdgeDirection.Outgoing, ct));
         var read = await memory.Read();

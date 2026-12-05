@@ -7,7 +7,6 @@ using System.Text.RegularExpressions;
 using DigitalBrain.Log;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
@@ -61,7 +60,7 @@ public sealed partial class WorkTreeService : IWorkTree
         ILogger<WorkTreeService>? logger = null)
     {
         _options = options ?? DefaultOptions;
-        _logger = logger ?? OsConsoleLog.For<WorkTreeService>();
+        _logger = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkTreeService>.Instance;
         _allowlist = new RepositoryAllowlist(configuration, _options, _logger);
         _git = new GitCommandRunner(_options, _logger);
         _volumes = new SandboxVolumeHost(_options, _logger);

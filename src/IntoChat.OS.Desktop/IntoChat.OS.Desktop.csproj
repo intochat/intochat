@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\IntoChat.OS.Host\Execution\ChildEnvironmentPolicy.cs" Link="Execution\ChildEnvironmentPolicy.cs" />
+    <Compile Include="..\IntoChat.OS.Contracts\KernelBootManifest.cs" Link="Contracts\KernelBootManifest.cs" />
     <!-- The presence protocol and file have one owner, the identity contracts; the AOT launcher compiles their sources. -->
     <Compile Include="..\Modules\Identity\Contracts\Accounts\PresenceProof.cs" Link="Identity\PresenceProof.cs" />
     <Compile Include="..\Modules\Identity\Contracts\Accounts\PresenceFile.cs" Link="Identity\PresenceFile.cs" />

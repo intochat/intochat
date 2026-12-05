@@ -26,10 +26,12 @@ internal static class SettingsControls
     public const string AllowWindowsFolderGateway = ClientComputeConsentPolicy.AllowWindowsFolderGatewayToggleKey;
     public const string AllowConsole = ClientComputeConsentPolicy.AllowConsoleToggleKey;
     public const string AllowConnectedEngineering = ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey;
+    public const string AllowLanMobile = "allow-lan-mobile";
+    public const string AllowLanMobileVariableKey = "settings.toggle." + AllowLanMobile;
 
     public static readonly string[] DesktopToggleKeys = ["bar-notifications", "bar-compute", "bar-clock"];
     public static readonly string[] NotificationToggleKeys = ["notify-approvals", "notify-jobs", "notify-connections", "quiet-hours"];
-    public static readonly string[] DeviceToggleKeys = [AllowClientCodeSandbox, AllowWindowsFolderGateway, AllowConsole, AllowConnectedEngineering];
+    public static readonly string[] DeviceToggleKeys = [AllowClientCodeSandbox, AllowWindowsFolderGateway, AllowConsole, AllowConnectedEngineering, AllowLanMobile];
 
     public const string ThemeMode = "theme-mode";
     public const string BarLayout = "bar-layout";
@@ -49,6 +51,10 @@ internal static class SettingsControls
     public const string FriendRedeem = "friend-redeem";
     public const string ReasoningEffort = "reasoning-effort";
     public const string VoicePersona = "voice-persona";
+    public const string MemoryScope = "memory-scope";
+    public const string MemoryAddRuleForm = "memory-add-rule";
+    public const string MemoryAddFactForm = "memory-add-fact";
+    public const string MemoryEditItemForm = "memory-edit-item";
     public const string WebSearchProviderVariable = "web.search.provider";
     public const string WebSearxngUrlVariable = "web.search.searxng-url";
     public const string ReasoningEffortVariable = "ai.reasoning.effort";
@@ -195,22 +201,36 @@ internal static class SettingsControls
             IsEnabled: !state.IsManaged(McpAddForm),
             AutomationName: "Add MCP server"));
 
+    public static string ProviderKeyFormKey(string providerId) => $"api-key-{providerId}";
+
+    public static bool IsProviderKeyFormKey(string? key)
+        => !string.IsNullOrWhiteSpace(key) && key.StartsWith("api-key-", StringComparison.Ordinal);
+
+    public static Node ProviderKeyInlineForm(
+        SettingsChildren children,
+        ModelsBillingSettingsState state,
+        ProviderCredentialDescriptor provider,
+        bool hasVaultKey)
+    {
+        var managed = SettingsRules.IsManaged(state.Variables, ApiKeys);
+        return children.Form(ProviderKeyFormKey(provider.Id), new FormProps(
+            [new FormInput(provider.SecretName, "", FormFieldKind.Secret, Placeholder: provider.Placeholder)],
+            hasVaultKey ? "Replace" : "Save",
+            IsEnabled: !managed,
+            AutomationName: $"{(hasVaultKey ? "Replace" : "Save")} {provider.DisplayName} API key"));
+    }
+
     public static Node ApiKeysForm(SettingsChildren children, ModelsBillingSettingsState state)
     {
         var managed = SettingsRules.IsManaged(state.Variables, ApiKeys);
+        var inputs = ProviderCredentialCatalog.All
+            .Select(static p => new FormInput(p.SecretName, p.DisplayName, FormFieldKind.Secret, Placeholder: p.Placeholder))
+            .ToArray();
         return children.Form(ApiKeys, new FormProps(
-            [
-                new FormInput("ANTHROPIC_API_KEY", "Anthropic API key", FormFieldKind.Secret, Placeholder: "sk-ant-…"),
-                new FormInput("OPENAI_API_KEY", "OpenAI API key", FormFieldKind.Secret, Placeholder: "sk-…"),
-                new FormInput("GOOGLE_API_KEY", "Google Gemini API key", FormFieldKind.Secret, Placeholder: "AIza…"),
-                new FormInput("OPENROUTER_API_KEY", "OpenRouter API key", FormFieldKind.Secret, Placeholder: "sk-or-…"),
-                new FormInput("XAI_API_KEY", "xAI API key", FormFieldKind.Secret, Placeholder: "xai-…"),
-                new FormInput("BRAVE_API_KEY", "Brave Search API key", FormFieldKind.Secret, Placeholder: "BSA…"),
-                new FormInput("TAVILY_API_KEY", "Tavily API key", FormFieldKind.Secret, Placeholder: "tvly-…"),
-            ],
-            "Seal in vault",
+            inputs,
+            "Save to vault",
             IsEnabled: !managed,
-            AutomationName: "Seal API keys in Secure Vault"));
+            AutomationName: "Save API keys to encrypted vault"));
     }
 
     public static Node GitHubPatForm(SettingsChildren children, ConnectionsSettingsState state)
@@ -264,4 +284,14 @@ internal static class SettingsControls
             "Connect Muncly CRM",
             IsEnabled: !state.IsManaged(MunclyConnect),
             AutomationName: "Connect Muncly CRM"));
+
+    public static string SheetFormKey(string sheet)
+    {
+        var chars = (sheet ?? "sheet")
+            .Trim()
+            .Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? char.ToLowerInvariant(ch) : '-')
+            .ToArray();
+        var slug = new string(chars).Trim('-');
+        return "sheet-form-" + (slug.Length > 0 ? slug : "sheet");
+    }
 }

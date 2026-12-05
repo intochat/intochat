@@ -16,7 +16,7 @@ public static class WebhooksTunnelOwner
 
     // The screens through which the owner may flip it: Settings, its Connections page where the switch lives, and the other owner
     // screens of SecurityPosture and file sharing.
-    public static readonly string[] Surfaces = ["app.settings", "settings.connections", "settings.general", "app.ino", "app.files"];
+    public static readonly string[] Surfaces = ["app.settings", "settings.connections", "settings.general", "chat.workspace", "app.files"];
 
     public static async Task<bool> IsOwner(Caller? caller, BrainId home, IBrainOwners? owners, ILogger? logger = null)
     {

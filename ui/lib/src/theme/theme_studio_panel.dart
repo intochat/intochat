@@ -6,18 +6,19 @@ import '../primitives/layout_primitives.dart';
 import '../primitives/selection_primitives.dart';
 import 'mix_tokens.dart';
 import 'ui_colors.dart';
+import 'ui_theme.dart';
 import 'ui_tokens.dart';
 
 /// Curated Fluent-inspired accent swatches for [ThemeStudioPanel].
 const List<({String name, Color color})> uiThemeAccentSwatches = [
   (name: 'Cobalt', color: Color(0xFF1F5EFF)),
   (name: 'Fluent Blue', color: Color(0xFF0078D4)),
-  (name: 'Indigo', color: Color(0xFF6366F1)),
+  (name: 'Terracotta', color: Color(0xFFC96442)),
   (name: 'Emerald', color: Color(0xFF10B981)),
   (name: 'Teal', color: Color(0xFF0D9488)),
   (name: 'Amber', color: Color(0xFFD97706)),
   (name: 'Crimson', color: Color(0xFFE11D48)),
-  (name: 'Violet', color: Color(0xFF8B5CF6)),
+  (name: 'Sage', color: Color(0xFF3D7A5A)),
 ];
 
 /// Compact, Fluent XAML Theme Editor–inspired Live Theme Studio panel.
@@ -84,11 +85,10 @@ final class ThemeStudioPanel extends StatelessWidget {
                       ),
                       child: Text(
                         '${ratio.toStringAsFixed(1)}:1 · $grade',
-                        style: TextStyle(
+                        style: UiType.tabularStyle(
+                          12,
+                          weight: FontWeight.w600,
                           color: seeds.onAccent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          fontFamily: 'JetBrains Mono',
                         ),
                       ),
                     ),

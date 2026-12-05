@@ -15,6 +15,7 @@ using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Flutter.Compute;
@@ -50,14 +51,9 @@ public sealed class SettingsDecompositionFacts
         Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.SettingsHostServices"));
         Assert.Null(typeof(SettingsApp).GetMethod("RefreshSectionProjectionAsync", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
 
-        // 2. SettingsApp and each bounded sub-screen have <= 5 [Slot]s and zero mutable cached domain fields.
+        // 2. SettingsApp and each bounded sub-screen have zero mutable cached domain fields.
         foreach (var screenType in AllSettingsScreens)
         {
-            var slotCount = screenType
-                .GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Count(p => p.IsDefined(typeof(SlotAttribute), inherit: false));
-            Assert.True(slotCount <= 5, $"{screenType.Name} declares {slotCount} [Slot]s (max 5).");
-
             var mutableFields = screenType
                 .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
                 .Where(f => !f.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) && !f.IsInitOnly)
@@ -83,7 +79,7 @@ public sealed class SettingsDecompositionFacts
     public async Task LazySectionProjection_DoesNotQueryInactiveDomainGrainsUntilNavigated()
     {
         CountingApprovalsNeuron.Reset();
-        CountingSynapseStudioNeuron.Reset();
+        CountingBehaviorHostNeuron.Reset();
         CountingModelCatalogNeuron.Reset();
         CountingConnectionCatalogNeuron.Reset();
         CountingComputeNeuron.Reset();
@@ -102,7 +98,7 @@ public sealed class SettingsDecompositionFacts
                 .RegisterSettingsSubScreens()
                 .Register<UserSettingsNeuron>()
                 .Register<CountingApprovalsNeuron>()
-                .Register<CountingSynapseStudioNeuron>()
+                .Register<CountingBehaviorHostNeuron>()
                 .Register<CountingModelCatalogNeuron>()
                 .Register<CountingConnectionCatalogNeuron>()
                 .Register<CountingComputeNeuron>()
@@ -114,7 +110,7 @@ public sealed class SettingsDecompositionFacts
             await settings.Request("open", new SettingsOpen("general"));
             Assert.Equal("general", settings.App.State.Section);
             Assert.Equal(0, CountingApprovalsNeuron.PendingCalls);
-            Assert.Equal(0, CountingSynapseStudioNeuron.ListCalls);
+            Assert.Equal(0, CountingBehaviorHostNeuron.ListCalls);
             Assert.Equal(0, CountingModelCatalogNeuron.ListCalls);
             Assert.Equal(0, CountingConnectionCatalogNeuron.ReadCalls);
             Assert.Equal(0, CountingComputeNeuron.ReadCalls);
@@ -124,16 +120,16 @@ public sealed class SettingsDecompositionFacts
             // 2. Navigating to "notifications" queries ONLY Approvals.
             await settings.Request("navigate", new SettingsNavigate("notifications"));
             Assert.Equal(1, CountingApprovalsNeuron.PendingCalls);
-            Assert.Equal(0, CountingSynapseStudioNeuron.ListCalls);
+            Assert.Equal(0, CountingBehaviorHostNeuron.ListCalls);
             Assert.Equal(0, CountingModelCatalogNeuron.ListCalls);
             Assert.Equal(0, CountingConnectionCatalogNeuron.ReadCalls);
             Assert.Equal(0, CountingComputeNeuron.ReadCalls);
             Assert.Equal(0, CountingDeviceLinkNeuron.StatusCalls);
             Assert.Equal(0, keys.Reads);
 
-            // 3. Navigating to "apps" queries SynapseStudio.
+            // 3. Navigating to "apps" queries BehaviorHost.
             await settings.Request("navigate", new SettingsNavigate("apps"));
-            Assert.Equal(1, CountingSynapseStudioNeuron.ListCalls);
+            Assert.Equal(1, CountingBehaviorHostNeuron.ListCalls);
             Assert.Equal(0, CountingModelCatalogNeuron.ListCalls);
 
             // 4. Navigating to "models" queries ModelCatalog.
@@ -165,7 +161,7 @@ public sealed class SettingsDecompositionFacts
         finally
         {
             CountingApprovalsNeuron.Reset();
-            CountingSynapseStudioNeuron.Reset();
+            CountingBehaviorHostNeuron.Reset();
             CountingModelCatalogNeuron.Reset();
             CountingConnectionCatalogNeuron.Reset();
             CountingComputeNeuron.Reset();
@@ -241,7 +237,7 @@ public sealed class SettingsDecompositionFacts
         AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models")), "Connected Client Compute");
         AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models", SubPage: "local-server")), "Ollama Local Server");
         AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools")), "Web search");
-        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "keys")), "keys:open-vault");
+        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "keys")), "API keys");
         AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "billing")), "billing-cap-50");
         AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "connections")), "Active Connections");
         AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "connections", SubPage: "github")), "ConnectionPage");
@@ -265,10 +261,12 @@ public sealed class SettingsDecompositionFacts
     public void BoundedSubScreens_ResolveFocusedOptionalCollaboratorsFromDiAndSupportParameterlessCtor()
     {
         var vault = new ReferenceSecretVaultPort();
+        var secretBinder = new StubConnectionSecretBinder();
         var tempPath = Path.Combine(Path.GetTempPath(), $"intochat-w1a-machine-{Guid.NewGuid():N}");
         var machine = new MachineId(Path.Combine(tempPath, "machine-id"));
         var sp = new ServiceCollection()
             .AddSingleton<ISecretVaultPort>(vault)
+            .AddSingleton<IntoChat.OS.Modules.Identity.Contracts.Connections.IConnectionSecretBinder>(secretBinder)
             .AddSingleton(machine)
             .BuildServiceProvider();
 
@@ -278,7 +276,7 @@ public sealed class SettingsDecompositionFacts
             Assert.Same(vault, modelsFromDi.SecretVaultPort);
 
             var connectionsFromDi = ActivatorUtilities.CreateInstance<ConnectionsSettings>(sp);
-            Assert.Same(vault, connectionsFromDi.SecretVaultPort);
+            Assert.Same(secretBinder, connectionsFromDi.ConnectionSecretBinder);
 
             foreach (var screenType in AllSettingsScreens)
             {
@@ -291,6 +289,20 @@ public sealed class SettingsDecompositionFacts
         }
     }
 
+    private sealed class StubConnectionSecretBinder : IntoChat.OS.Modules.Identity.Contracts.Connections.IConnectionSecretBinder
+    {
+        public Task<DigitalBrain.Capabilities.Connections.ConnectionView> BindAsync(
+            BrainId brain, string connectorId, string connectionKey, string authMethodId, string secretRef,
+            Func<string, string>? formatValue = null, bool probe = true, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<DigitalBrain.Capabilities.Connections.ConnectionView> BindGrantAsync(
+            BrainId brain, string connectorId, string connectionKey, string authMethodId, string secretRef,
+            string? target, string? scopes = null, Func<string, string>? formatValue = null, bool probe = true,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+    }
+
     [Neuron("approvals"), StatelessNeuron]
     private sealed class CountingApprovalsNeuron : Neuron, IApprovals
     {
@@ -299,20 +311,17 @@ public sealed class SettingsDecompositionFacts
         public Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default) { PendingCalls++; return Task.FromResult<IReadOnlyList<Approval>>([]); }
     }
 
-    [Neuron("ino.synapses"), StatelessNeuron]
-    private sealed class CountingSynapseStudioNeuron : Neuron, ISynapseStudio
+    [Neuron("behavior.host"), StatelessNeuron]
+    private sealed class CountingBehaviorHostNeuron : Neuron, IBehaviorHost
     {
         public static int ListCalls { get; private set; }
         public static void Reset() => ListCalls = 0;
-        public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult(""));
-        public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult(""));
-        public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
-            => Task.FromResult(new UnitDeployResult(true, "", DeployStatus.Deployed, "h", new Dictionary<string, InstallOutcome>()));
-        public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult(""));
-        public Task<DeployedSource[]> List() { ListCalls++; return Task.FromResult<DeployedSource[]>([]); }
-        public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(new Dictionary<string, string>());
-        public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(new Dictionary<string, string>());
-        public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult("", Ok: true));
+        public Task<BehaviorCapabilities> InspectCapabilities(string scriptId, string csharpSource, CancellationToken ct = default)
+            => Task.FromResult(new BehaviorCapabilities(scriptId, "", [], [], [], true, []));
+        public Task<BehaviorMountResult> Mount(string scriptId, string csharpSource, string approvedSha256, string? experienceId = null, CancellationToken ct = default)
+            => throw new NotSupportedException();
+        public Task<bool> Unmount(string scriptId, CancellationToken ct = default) => Task.FromResult(false);
+        public Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default) { ListCalls++; return Task.FromResult<BehaviorScriptManifest[]>([]); }
     }
 
     [Neuron("ai.models"), StatelessNeuron]

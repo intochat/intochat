@@ -4,7 +4,6 @@ using System.Text.Json;
 using DigitalBrain.Operations;
 using DigitalBrain.Identity.Local.Machine;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Kernel.Composition.Operations;
 
@@ -13,7 +12,7 @@ namespace IntoChat.OS.Kernel.Composition.Operations;
 internal sealed class LocalOperationDriverLifetime(MachineId? machine, ILocalProcessProbe processes,
     ILogger<LocalOperationDriverLifetime>? logger = null) : IOperationDriverLifetime
 {
-    private readonly ILogger<LocalOperationDriverLifetime> _logger = logger ?? OsConsoleLog.For<LocalOperationDriverLifetime>();
+    private readonly ILogger<LocalOperationDriverLifetime> _logger = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalOperationDriverLifetime>.Instance;
 
     public string? Capture()
     {

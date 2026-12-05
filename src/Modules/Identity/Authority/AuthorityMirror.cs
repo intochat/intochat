@@ -3,13 +3,11 @@ using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Identity.Local.Directory;
-using IntoChat.OS.Modules.Identity.Grants;
 
 namespace IntoChat.OS.Modules.Identity.Authority;
 
-// Last authority state whose write succeeded in this process. A decision that would consume a Once
-// grant is never answered here: that spend stays a single turn on the grain. A miss falls back too.
-internal sealed class AuthorityMirror(IEdgeGrantsCache edgeCache) : IDirectoryChangeObserver
+// Last authority state whose write succeeded in this process. A miss falls back to DirectoryNeuron.
+internal sealed class AuthorityMirror : IDirectoryChangeObserver
 {
     private readonly ConcurrentDictionary<string, DirectoryBrainSnapshot> _states = new(StringComparer.Ordinal);
 
@@ -38,7 +36,7 @@ internal sealed class AuthorityMirror(IEdgeGrantsCache edgeCache) : IDirectoryCh
         _states.TryRemove(brainScopeId, out _);
     }
 
-    public async Task<(bool Decided, CallDecision? Decision)> TryDecide(Caller? caller, CallRequest request)
+    public (bool Decided, CallDecision? Decision) TryDecide(Caller? caller, CallRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (caller is null) { return (false, null); }
@@ -51,7 +49,14 @@ internal sealed class AuthorityMirror(IEdgeGrantsCache edgeCache) : IDirectoryCh
             var scope = BrainScope.Create(accountId, brainId).Id;
             if (!_states.TryGetValue(scope, out state)) { return (false, null); }
         }
-        if (GrantRules.OnceToConsume(caller, request, state.Grants).Count > 0) { return (false, null); }
-        return (true, await BrainAuthorityDecisions.Decide(state, caller, request, edgeCache));
+
+        var grantsBrain = BrainAuthorityDecisions.GrantsBrainOf(caller, request);
+        if (!string.Equals(grantsBrain, state.BrainId, StringComparison.Ordinal))
+        {
+            if (!_states.TryGetValue(grantsBrain, out var grantsState)) { return (false, null); }
+            state = state with { Grants = grantsState.Grants };
+        }
+
+        return (true, BrainAuthorityDecisions.Decide(state, caller, request));
     }
 }

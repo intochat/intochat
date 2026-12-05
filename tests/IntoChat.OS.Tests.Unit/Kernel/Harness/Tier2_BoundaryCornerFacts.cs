@@ -8,8 +8,8 @@ using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Confirmation;
-using IntoChat.OS.Apps.FilmCraft;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.CreativeStudio.Screens;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.AI.Memory;
@@ -460,19 +460,19 @@ public sealed class Tier2_BoundaryCornerFacts
     [Fact]
     [Trait("Category", "Tier2_BoundaryCorner")]
     [Trait("Feature", "F9")]
-    public void F9_B01_FilmCraft_ManifestId_ExactCasing()
+    public void F9_B01_CreativeStudio_ManifestId_ExactCasing()
     {
-        Assert.Equal("filmcraft", FilmCraftApp.Bundle.Name);
-        Assert.NotEqual("FilmCraft", FilmCraftApp.Bundle.Name);
+        Assert.Equal("creative-studio", CreativeStudioApp.Bundle.Name);
+        Assert.NotEqual("CreativeStudio", CreativeStudioApp.Bundle.Name);
     }
 
     [Fact]
     [Trait("Category", "Tier2_BoundaryCorner")]
     [Trait("Feature", "F9")]
-    public void F9_B02_PhotoCraft_ManifestId_ExactCasing()
+    public void F9_B02_Markdraw_ManifestId_ExactCasing()
     {
-        Assert.Equal("photocraft", PhotoCraftApp.Bundle.Name);
-        Assert.NotEqual("PhotoCraft", PhotoCraftApp.Bundle.Name);
+        Assert.Equal("markdraw", MarkdrawApp.Bundle.Name);
+        Assert.NotEqual("Markdraw", MarkdrawApp.Bundle.Name);
     }
 
     [Fact]
@@ -480,8 +480,8 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F9")]
     public void F9_B03_ManifestAccents_ValidHexFormat()
     {
-        Assert.True(FilmCraftApp.Bundle.Manifest.Studio);
-        Assert.True(PhotoCraftApp.Bundle.Manifest.Studio);
+        Assert.True(CreativeStudioApp.Bundle.Manifest.Studio);
+        Assert.True(MarkdrawApp.Bundle.Manifest.Studio);
     }
 
     [Fact]
@@ -489,8 +489,8 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F9")]
     public void F9_B04_ManifestVersions_ValidSemverDots()
     {
-        Assert.Contains(".", FilmCraftApp.Bundle.Version);
-        Assert.Contains(".", PhotoCraftApp.Bundle.Version);
+        Assert.Contains(".", CreativeStudioApp.Bundle.Version);
+        Assert.Contains(".", MarkdrawApp.Bundle.Version);
     }
 
     [Fact]
@@ -498,8 +498,8 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F9")]
     public void F9_B05_ManifestCategories_AreNotEmpty()
     {
-        Assert.False(string.IsNullOrWhiteSpace(FilmCraftApp.Bundle.Name));
-        Assert.False(string.IsNullOrWhiteSpace(PhotoCraftApp.Bundle.Name));
+        Assert.False(string.IsNullOrWhiteSpace(CreativeStudioApp.Bundle.Name));
+        Assert.False(string.IsNullOrWhiteSpace(MarkdrawApp.Bundle.Name));
     }
 
     #endregion

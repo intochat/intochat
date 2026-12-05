@@ -1,6 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Reqnroll.xUnit.v3" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Calculator/Calculator.csproj" />
     <ProjectReference Include="../../src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
+    <ProjectReference Include="../../src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="reqnroll.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

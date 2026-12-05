@@ -1,6 +1,5 @@
 using System.Text;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.Http;
@@ -20,7 +19,7 @@ public sealed class LiveHttpProber(
     private static readonly TimeSpan DefaultGetTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan DefaultPostTimeout = TimeSpan.FromSeconds(20);
 
-    private readonly ILogger _logger = logger ?? OsConsoleLog.For<LiveHttpProber>();
+    private readonly ILogger _logger = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LiveHttpProber>.Instance;
 
     public bool HasClient => httpClientFactory is not null || fallbackClient is not null;
 

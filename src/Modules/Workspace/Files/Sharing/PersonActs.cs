@@ -11,8 +11,8 @@ namespace IntoChat.OS.Modules.Apps;
 // scheduler), acting directly or through a shipped screen of their own brain, in a brain their account owns.
 internal static class PersonActs
 {
-    // Neuron types of shipped screens a person may act through. A unit or any other neuron is refused.
-    public static readonly string[] Surfaces = ["app.files", "app.settings"];
+    // Neuron types of shipped surfaces a person may act through. A unit or any other neuron is refused.
+    public static readonly string[] Surfaces = ["files.browser", "app.settings"];
 
     public static async Task<(string Account, BrainId Brain)> Require(Caller? caller, IBrainOwners owners, ILogger? logger = null)
     {

@@ -181,7 +181,7 @@ public static class SpecialistAuthoring
         ArgumentNullException.ThrowIfNull(getApp);
 
         var app = getApp(appId);
-        var created = await app.Create(manifest, string.Empty);
+        var created = await app.Import(new AppBundle(appId, "0.1.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal)));
         if ((settings is { Count: > 0 }) || (connections is { Count: > 0 }))
         {
             return await app.Configure(settings ?? [], connections ?? []);

@@ -4,7 +4,7 @@ namespace DigitalBrain.Capabilities.Compute;
 
 public static class TraceContext
 {
-    public const string RequestContextKey = "intochatos.trace";
+    public const string RequestContextKey = "digitalbrain.trace";
 
     private static readonly AsyncLocal<Trace?> Ambient = new();
     private static Func<string, object?>? s_requestContextGet;

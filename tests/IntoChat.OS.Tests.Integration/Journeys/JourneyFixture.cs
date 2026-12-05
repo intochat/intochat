@@ -22,14 +22,13 @@ public static class Journey
         typeof(AIModule),
         typeof(AppsModule),
         typeof(FlutterModule),
-        typeof(IntoChat.OS.Modules.Runs.RunsModule),
-        typeof(IntoChat.OS.Modules.Authoring.AuthoringModule),
         typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule),
         typeof(PostgresModule),
         typeof(WebModule),
         typeof(IdentityModule),
         typeof(ShippedShellAppsModule),
         typeof(IntoChat.OS.Modules.UI.UiModule),
+        typeof(IntoChat.OS.Tests.Integration.Social.TestRoomChecklistModule),
     ];
 
     /// <summary>Starts a <see cref="JourneyOS"/> with <see cref="SliceModules"/> and the configured edge fakes.</summary>

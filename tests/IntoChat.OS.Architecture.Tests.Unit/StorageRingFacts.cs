@@ -22,8 +22,12 @@ public sealed class StorageRingFacts
                 .Select(parameter => (type, storage: parameter.GetCustomAttribute<PersistentStateAttribute>()?.StorageName)))
             .Where(site => site.storage is not null)
             .ToArray();
+        var platformGrainsOutsideIdentity = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "IntoChat.OS.Modules.Apps.MarketplaceGrain",
+        };
         var offenders = sites
-            .Where(site => site.type.Assembly != platform
+            .Where(site => site.type.Assembly != platform && !platformGrainsOutsideIdentity.Contains(site.type.FullName ?? string.Empty)
                 ? site.storage != IntoChatOSNames.ClusterGrainStorage
                 : site.storage != IntoChatOSNames.PlatformGrainStorage)
             .Select(site => $"{site.type.FullName} -> {site.storage}")

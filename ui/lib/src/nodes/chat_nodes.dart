@@ -2,7 +2,11 @@ import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../chat/conversation_controller.dart';
+import '../calls/call_api.dart';
+import '../composition/brain_session_controller.dart';
 import '../chat/conversation_view.dart';
+import '../design/prompt_dock.dart';
+import '../design/voice_huddle_strip.dart';
 import 'node_context.dart';
 
 // --- src/nodes/conversation.dart ---
@@ -98,8 +102,22 @@ class _ChatThreadSurfaceState extends State<_ChatThreadSurface> {
 
     final activeContext = props.activeContextLabel?.trim();
     final hasActiveContext = activeContext != null && activeContext.isNotEmpty;
+    final dockedPrompt = _buildDockedPrompt(ctx);
+    final huddleStrip = _buildHuddleStrip(ctx);
+    final stage = _resolveStageProps(ctx);
 
+    final client = BrainSessionScope.readOf(context)?.client;
     return ConversationView(
+      dockedPrompt: dockedPrompt,
+      huddleStrip: huddleStrip,
+      callApi: ctx.enabled && client != null
+          ? CallApi.fromUiClient(client)
+          : null,
+      stagePane: stage?.pane,
+      stageTitle: stage?.title,
+      stageAgentHandle: stage?.agentHandle,
+      onStagePopOut: stage?.onPopOut,
+      onStageClose: stage?.onClose,
       node: ConversationNode(
         key: node.key,
         messages: node.messages,
@@ -205,5 +223,125 @@ ButtonNode? _errorAction(ChatThreadViewNode node, ChatThreadError error) {
     style: '',
     icon: null,
     small: true,
+  );
+}
+
+DockedPromptComposer? _buildDockedPrompt(NodeContext ctx) {
+  final raw = ctx.childProps['dockedPrompt'];
+  if (raw is! Map) return null;
+  final title = (raw['title'] ?? '').toString().trim();
+  if (title.isEmpty) return null;
+  final rawOptions = raw['options'];
+  final options = <DockedPromptOption>[];
+  if (rawOptions is List) {
+    for (var i = 0; i < rawOptions.length; i++) {
+      final item = rawOptions[i];
+      if (item is Map) {
+        options.add(
+          DockedPromptOption(
+            id: (item['id'] ?? '$i').toString(),
+            label: (item['label'] ?? 'Option ${i + 1}').toString(),
+            subtitle: item['subtitle']?.toString(),
+            isPrimary: item['isPrimary'] == true,
+          ),
+        );
+      }
+    }
+  }
+  if (options.isEmpty) return null;
+  final target = (raw['target'] ?? 'confirm').toString();
+  final signal = (raw['signal'] ?? 'confirm.answer').toString();
+  return DockedPromptComposer(
+    title: title,
+    subtitle: raw['subtitle']?.toString(),
+    options: options,
+    onSelect: (option) {
+      ctx.act(target, signal, <String, dynamic>{'optionId': option.id});
+    },
+    onDeferToChat: () {
+      ctx.act(target, 'confirm.dismiss', null);
+    },
+  );
+}
+
+VoiceHuddleStrip? _buildHuddleStrip(NodeContext ctx) {
+  final raw = ctx.childProps['huddle'];
+  if (raw is! Map) return null;
+  final rawParticipants = raw['participants'];
+  final participants = rawParticipants is List
+      ? rawParticipants
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList()
+      : const <String>[];
+  if (participants.isEmpty) return null;
+  final target = (raw['target'] ?? 'huddle').toString();
+  final roomId = (raw['roomId'] ?? 'default').toString();
+  return VoiceHuddleStrip(
+    participants: participants,
+    isMuted: raw['isMuted'] == true,
+    onToggleMute: () => ctx.act(target, 'huddle.toggleMute', <String, dynamic>{
+      'roomId': roomId,
+    }),
+    onPushToAskIno: () =>
+        ctx.act(target, 'huddle.askIno', <String, dynamic>{'roomId': roomId}),
+    onLeave: () =>
+        ctx.act(target, 'huddle.leave', <String, dynamic>{'roomId': roomId}),
+  );
+}
+
+class _ResolvedStageProps {
+  const _ResolvedStageProps({
+    required this.pane,
+    this.title,
+    this.agentHandle,
+    this.onPopOut,
+    this.onClose,
+  });
+
+  final Widget pane;
+  final String? title;
+  final String? agentHandle;
+  final VoidCallback? onPopOut;
+  final VoidCallback? onClose;
+}
+
+_ResolvedStageProps? _resolveStageProps(NodeContext ctx) {
+  final raw = ctx.childProps['stage'];
+  if (raw is! Map) return null;
+  final title = raw['title']?.toString();
+  final agentHandle = raw['agentHandle']?.toString();
+  final target = (raw['target'] ?? 'stage').toString();
+  final url = raw['url']?.toString();
+  final summary = raw['summary']?.toString();
+  final pane = Container(
+    key: const ValueKey('split-stage-server-pane'),
+    padding: const EdgeInsets.all(16),
+    alignment: Alignment.topLeft,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title != null && title.isNotEmpty)
+          Text(
+            title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+        if (url != null && url.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(url, style: const TextStyle(fontSize: 12)),
+        ],
+        if (summary != null && summary.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(summary),
+        ],
+      ],
+    ),
+  );
+  return _ResolvedStageProps(
+    pane: pane,
+    title: title,
+    agentHandle: agentHandle,
+    onPopOut: () => ctx.act(target, 'stage.popOut', null),
+    onClose: () => ctx.act(target, 'stage.close', null),
   );
 }

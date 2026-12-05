@@ -5,7 +5,6 @@ using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -138,7 +137,7 @@ internal sealed class DevicePrefetch(
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    OsConsoleLog.For<DevicePrefetch>().LogSwallowed(error, $"prefetching model '{modelId.Value}' on device '{machineId}'");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DevicePrefetch>.Instance.LogSwallowed(error, $"prefetching model '{modelId.Value}' on device '{machineId}'");
                 }
             }
         }
@@ -147,7 +146,7 @@ internal sealed class DevicePrefetch(
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<DevicePrefetch>().LogSwallowed(error, $"starting device prefetch for '{machineId ?? "<unknown>"}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DevicePrefetch>.Instance.LogSwallowed(error, $"starting device prefetch for '{machineId ?? "<unknown>"}'");
         }
     }
 

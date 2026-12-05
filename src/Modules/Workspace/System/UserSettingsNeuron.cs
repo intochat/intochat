@@ -83,6 +83,10 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
             next.Language,
             next.TimeZone,
             next.DateFormat));
+        if (!string.IsNullOrWhiteSpace(defaultModel))
+        {
+            await ClearStaleInferenceModelAsync();
+        }
         return next;
     }
 
@@ -209,7 +213,48 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
             next.TimeZone,
             next.DateFormat,
             next.ArtCraftDefaultMode));
+        if (role == ModelRole.Chat)
+        {
+            await ClearStaleInferenceModelAsync();
+        }
         return next;
+    }
+
+    private async Task ClearStaleInferenceModelAsync()
+    {
+        if (Context.ClassOf("agent-context") is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var context = Get<IAgentContext>(new DigitalBrain.NeuronId(Id.Brain, "agent-context", "context/conversation.inference"));
+            var snapshot = await context.Read();
+            var existing = snapshot.Entries.FirstOrDefault(entry => entry.Name == "inference");
+            if (existing is null)
+            {
+                return;
+            }
+
+            if (JsonNode.Parse(existing.Text) is not JsonObject inference || !inference.Remove("model"))
+            {
+                return;
+            }
+
+            if (inference.Count == 0)
+            {
+                await context.Remove("inference");
+            }
+            else
+            {
+                await context.Set(new ContextEntry("inference", inference.ToJsonString(), [], [ContextTags.Inference]));
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"os.settings skipped clearing stale inference model: {ex.Message}");
+        }
     }
 
     private static UserSettingsChanged Changed(UserSettingsState next) => new(

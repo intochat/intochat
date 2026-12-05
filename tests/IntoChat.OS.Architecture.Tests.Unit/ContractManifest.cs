@@ -43,6 +43,19 @@ internal sealed record ContractManifest(
         // The router's own state (deleted with ai.router, OS-51); rows already written under the ai.router type stay in storage, unread.
         ("IntoChat.OS.Modules.AI.Routing.RouteRecord", "ai.router.record; Request=0, Contract=1, Method=2"),
         ("IntoChat.OS.Modules.AI.Routing.RouterStorage", "ai.router.storage; Recent=0, Asked=1"),
+        // Retired IRepository DTOs replaced by aggregate GitHub Twins (IGitHubRepo, IGitHubIssue, IGitHubPullRequest).
+        ("IntoChat.OS.Modules.Microsoft.GitHub.CreatePullRequest", "github.create-pull-request; Title=0, HeadBranch=1, BaseBranch=2, Body=3, Draft=4"),
+        ("IntoChat.OS.Modules.Microsoft.GitHub.MergePullRequest", "github.merge-pull-request; PullRequestNumber=0, ExpectedHeadSha=1, MergeMethod=2, CommitTitle=3, CommitMessage=4"),
+        ("IntoChat.OS.Modules.Microsoft.GitHub.PullRequestView", "github.pull-request-view; Number=0, Title=1, Url=2, HeadSha=3, BaseSha=4, IsOpen=5, IsDraft=6, MergeSha=7"),
+        ("IntoChat.OS.Modules.Microsoft.GitHub.PushBranchRequest", "github.push-branch-request; Branch=0, CommitSha=1, Force=2"),
+        ("IntoChat.OS.Modules.Microsoft.GitHub.ReplyReviewComment", "github.reply-review-comment; PullRequestNumber=0, CommentId=1, Body=2"),
+        // Retired InoApp SDUI signals replaced by headless ChatWorkspaceNeuron (chat.workspace).
+        ("IntoChat.OS.Apps.Ino.InoMake", "ino.make; "),
+        ("IntoChat.OS.Apps.Ino.InoNew", "ino.new; "),
+        ("IntoChat.OS.Apps.Ino.InoNewConversation", "ino.new-conversation; "),
+        ("IntoChat.OS.Apps.Ino.InoOpen", "ino.open; "),
+        ("IntoChat.OS.Apps.Ino.InoQueryDb", "ino.query-db; "),
+        ("IntoChat.OS.Apps.Ino.InoSend", "ino.send; "),
     ];
 
     // OS types whose CLR name changed while their persisted identity did not (identity break-up, 2026-11-20: identity's
@@ -69,15 +82,7 @@ internal sealed record ContractManifest(
         ("IntoChat.OS.Connections.Platform.Entries.IBrainEntries", "IntoChat.OS.Modules.Identity.Contracts.Entries.IBrainEntries"),
         ("IntoChat.OS.Connections.Platform.Integrations.IIntegration", "IntoChat.OS.Modules.Identity.Contracts.Integrations.IIntegration"),
         // The Aspire module became the first component (src/Components/Aspire, namespace IntoChat.Aspire).
-        ("IntoChat.OS.Modules.Microsoft.Aspire.Deployment.AspireDeploymentState", "IntoChat.Aspire.Deployment.AspireDeploymentState"),
         ("IntoChat.OS.Modules.Microsoft.Aspire.AspireTelemetryChanged", "IntoChat.Aspire.AspireTelemetryChanged"),
-        ("IntoChat.OS.Modules.Microsoft.Aspire.CandidateChanged", "IntoChat.Aspire.CandidateChanged"),
-        ("IntoChat.OS.Modules.Microsoft.Aspire.CandidateFailed", "IntoChat.Aspire.CandidateFailed"),
-        ("IntoChat.OS.Modules.Microsoft.Aspire.CandidateHealthy", "IntoChat.Aspire.CandidateHealthy"),
-        ("IntoChat.OS.Modules.Microsoft.Aspire.CandidatePromoted", "IntoChat.Aspire.CandidatePromoted"),
-        ("IntoChat.OS.Modules.Microsoft.Aspire.CandidateStarted", "IntoChat.Aspire.CandidateStarted"),
-        ("IntoChat.OS.Modules.Microsoft.Aspire.CandidateVerified", "IntoChat.Aspire.CandidateVerified"),
-        ("IntoChat.OS.Modules.Microsoft.Aspire.DeploymentChanged", "IntoChat.Aspire.DeploymentChanged"),
     ];
 
     private static readonly (string Old, Type Current, string? Alias)[] MovedContracts =
@@ -122,12 +127,6 @@ internal sealed record ContractManifest(
         ("IntoChat.OS.Integrations.ConnectionRequested", typeof(DigitalBrain.Capabilities.Connections.Requests.ConnectionRequested)),
         ("IntoChat.OS.Integrations.ConnectionsChanged", typeof(DigitalBrain.Capabilities.Connections.Requests.ConnectionsChanged)),
         ("IntoChat.OS.TypeAdded", typeof(DigitalBrain.Signals.TypeAdded)),
-        ("IntoChat.Files.FilesLocation", typeof(IntoChat.OS.Modules.Apps.FilesLocation)),
-        ("IntoChat.Files.FilesMore", typeof(IntoChat.OS.Modules.Apps.FilesMore)),
-        ("IntoChat.Files.FilesOpened", typeof(IntoChat.OS.Modules.Apps.FilesOpened)),
-        ("IntoChat.Files.FilesPreview", typeof(IntoChat.OS.Modules.Apps.FilesPreview)),
-        ("IntoChat.Files.FilesSearch", typeof(IntoChat.OS.Modules.Apps.FilesSearch)),
-        ("IntoChat.Files.FilesSelected", typeof(IntoChat.OS.Modules.Apps.FilesSelected)),
         ("IntoChat.OS.Modules.Microsoft.Orleans.ClusterChanged", typeof(IntoChat.OS.Host.Cluster.ClusterChanged)),
         ("IntoChat.OS.Authority.Secrets.OsVaultChanged", typeof(DigitalBrain.Identity.Local.Vault.VaultChanged)),
         ("IntoChat.OS.Authority.Identity.Authority.IdentityDirectoryChanged", typeof(DigitalBrain.Identity.Local.Directory.DirectoryChanged)),

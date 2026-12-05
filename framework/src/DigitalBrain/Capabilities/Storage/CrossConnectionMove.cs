@@ -46,7 +46,7 @@ internal sealed class CrossConnectionMove(
 
         // Never overwrite the destination before verification: cleanup must only touch this operation's new staging item.
         var replacing = policy == ConflictPolicy.Overwrite;
-        var stagedName = replacing ? ".intochat-transfer-" + Guid.NewGuid().ToString("N") : name;
+        var stagedName = replacing ? ".digitalbrain-transfer-" + Guid.NewGuid().ToString("N") : name;
 
         var total = tree.Count + (move ? 1 : 0);
         try

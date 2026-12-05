@@ -133,11 +133,6 @@ public sealed class AppDeclarationFacts
         {
             foreach (var file in Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories))
             {
-                if (Path.GetFileName(file).Equals("ShippedUnits.cs", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
                 var content = File.ReadAllText(file);
                 if (content.Contains("new AppManifest(", StringComparison.Ordinal))
                 {
@@ -150,32 +145,6 @@ public sealed class AppDeclarationFacts
             violations.Count == 0,
             "Compiled app screens must build AppBundle via AppBundle.FromScreen<TApp>(...) so face metadata lives only in [Screen]:\n"
             + string.Join('\n', violations));
-    }
-
-    [Fact]
-    public void DesktopAppDoesNotHardcodeAppCatalogOrDockOrder()
-    {
-        var path = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Apps").Directory, "Desktop", "DesktopApp.cs");
-        Assert.True(File.Exists(path), $"Expected DesktopApp at {path}");
-        var source = File.ReadAllText(path);
-
-        var forbiddenTokens = new[]
-        {
-            "DefaultDockApps",
-            "NativeCatalog",
-            "EffectiveCatalog",
-            "ArtCraftCatalog",
-            "IntoChat.OS.Modules.ArtCraft",
-        };
-
-        var hits = forbiddenTokens
-            .Where(token => source.Contains(token, StringComparison.Ordinal))
-            .ToArray();
-
-        Assert.True(
-            hits.Length == 0,
-            "DesktopApp must render dock and launcher tiles from IInstalledApps data, not hardcoded catalogs:\n"
-            + string.Join('\n', hits));
     }
 
     [Fact]

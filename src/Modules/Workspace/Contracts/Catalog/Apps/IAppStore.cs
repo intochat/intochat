@@ -87,7 +87,7 @@ public sealed record AppDetail(
 [DigitalBrain.Contracts.NeuronAlias("apps.store"), DigitalBrain.Contracts.DefaultNeuronType("apps.store")]
 public interface IAppStore
 {
-    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<IReadOnlyList<GalleryEntry>> List();
+    [DigitalBrain.Access.Public, DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<IReadOnlyList<GalleryEntry>> List();
     Task<AppInstallOutcome> Get(string publisher, string name);
     Task<AppInstallOutcome> Install(AppInstallRequest request);
     Task<AppInstallOutcome> Update(UpdateRequest request);

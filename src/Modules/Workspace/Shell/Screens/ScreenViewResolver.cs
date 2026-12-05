@@ -64,15 +64,19 @@ internal static class ScreenViewResolver
                 {
                     return new ResolvedScreen(ScreenResolutionKind.NotLoaded, resolved.ScreenId);
                 }
-                return resolved.Kind switch
+                if (resolved.Kind is not IScreenTargetResolver.UnitKind
+                    || (hostedNeurons?.IsHosted(resolved.ScreenId.Type) ?? true))
                 {
-                    IScreenTargetResolver.ConfirmationsKind => new ResolvedScreen(ScreenResolutionKind.Confirmation, resolved.ScreenId),
-                    IScreenTargetResolver.CompiledScreenKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: false),
-                    IScreenTargetResolver.AgentAppKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: true),
-                    IScreenTargetResolver.ViewKind => new ResolvedScreen(ScreenResolutionKind.View, resolved.ScreenId),
-                    IScreenTargetResolver.UnitKind => new ResolvedScreen(ScreenResolutionKind.Unit, resolved.ScreenId),
-                    _ => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId),
-                };
+                    return resolved.Kind switch
+                    {
+                        IScreenTargetResolver.ConfirmationsKind => new ResolvedScreen(ScreenResolutionKind.Confirmation, resolved.ScreenId),
+                        IScreenTargetResolver.CompiledScreenKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: false),
+                        IScreenTargetResolver.AgentAppKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: true),
+                        IScreenTargetResolver.ViewKind => new ResolvedScreen(ScreenResolutionKind.View, resolved.ScreenId),
+                        IScreenTargetResolver.UnitKind => new ResolvedScreen(ScreenResolutionKind.Unit, resolved.ScreenId),
+                        _ => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId),
+                    };
+                }
             }
         }
 
@@ -128,8 +132,7 @@ internal static class ScreenViewResolver
     }
 
     /// <summary>
-    /// Pre-checks whether all required <c>[Slot]</c> neuron types declared on the compiled screen class
-    /// are hosted in the current runtime so Orleans never attempts an activation doomed to throw <see cref="ActivationRefusedException"/>.
+    /// Pre-checks whether the compiled screen class is available to activate in the current runtime.
     /// </summary>
     internal static bool AreRequiredSlotsHosted(NeuronId screenId, IHostedNeuronTypes? hostedNeurons)
     {
@@ -273,9 +276,23 @@ internal static class ScreenViewResolver
         if (!BrainId.IsValid(scope)) { return null; }
         var brainId = new BrainId(scope);
         var withoutView = name.EndsWith("/view", StringComparison.Ordinal) ? name[..^5] : name;
-        return HostAppRef.TryParse(brainId, withoutView, out var app)
-            ? (app.Name.Contains('.', StringComparison.Ordinal) ? app.Name : "app." + app.Name)
-            : null;
+        if (!HostAppRef.TryParse(brainId, withoutView, out var app))
+        {
+            return null;
+        }
+        if (string.Equals(app.Name, "widgetbook", StringComparison.OrdinalIgnoreCase))
+        {
+            return "app.gallery";
+        }
+        if (app.Name is "swe-board" or "swe-arch" or "swe-dev" or "swe-qa")
+        {
+            return "app.engineer";
+        }
+        if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(app.Name, out _))
+        {
+            return "app.creative-studio";
+        }
+        return app.Name.Contains('.', StringComparison.Ordinal) ? app.Name : "app." + app.Name;
     }
 
     // A unit's view is named {scope}/{alias}: one segment, a state alias rather than an app area,
@@ -299,6 +316,20 @@ internal static class ScreenViewResolver
         || UnitAlias(scope, name) is not null;
 
     public static string NormalizeAppId(string brain, string app)
+    {
+        var normalized = NormalizeAppIdCore(brain, app);
+        if (string.Equals(normalized, "widgetbook", StringComparison.OrdinalIgnoreCase))
+        {
+            return "gallery";
+        }
+        if (normalized is "swe-board" or "swe-arch" or "swe-dev" or "swe-qa")
+        {
+            return "engineer";
+        }
+        return normalized;
+    }
+
+    private static string NormalizeAppIdCore(string brain, string app)
     {
         if (BrainId.IsValid(brain) && HostAppRef.TryParse(new BrainId(brain), app, out var appRef))
         {

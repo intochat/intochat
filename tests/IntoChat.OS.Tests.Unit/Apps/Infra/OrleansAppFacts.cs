@@ -8,7 +8,6 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Apps;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Orleans;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps;

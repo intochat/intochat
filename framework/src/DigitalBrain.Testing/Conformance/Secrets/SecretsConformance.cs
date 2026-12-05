@@ -317,9 +317,9 @@ public abstract class SecretsConformance<TSecrets> where TSecrets : ISecrets
         }
     }
 
-    // The owner's call made through the app or module module.
+    // The owner's call made through a platform module.
     private static Caller AsModule(Caller owner, string module)
-        => new(new Actor.App(module, owner.For ?? throw new ArgumentException("The owner must be a person.", nameof(owner))), owner.Brain);
+        => new(new Actor.Module(module), owner.Brain);
 
     private static KitNamedSecret RequireNamed(SecretsSubject s)
     {

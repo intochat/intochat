@@ -3,7 +3,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http;
 using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.Client;
@@ -24,7 +23,7 @@ internal sealed class OsBrainRouteInitializer(
         var scope = BrainScope.Create(accountId, brainId).Id;
         var creating = _created.GetOrAdd(scope, _ => new Lazy<Task>(() =>
         {
-            var brain = brains.Get<IBrain>(IBrain.Key(scope));
+            var brain = brains.Get<DigitalBrain.Brains.IBrain>(DigitalBrain.Brains.IBrain.Key(scope));
             return residencyRegistry is not null && residencyRegistry.TryGetEphemeral(scope, out var ephemeral)
                 ? brain.CreateEphemeral(new Owner(accountId), ephemeral)
                 : brain.Create(new Owner(accountId));
@@ -33,7 +32,7 @@ internal sealed class OsBrainRouteInitializer(
         try { await creating.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            var log = logger ?? OsConsoleLog.For(typeof(OsBrainRouteInitializer));
+            var log = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OsBrainRouteInitializer>.Instance;
             log.LogSwallowed(error, "best-effort brain EnsureCreated");
             _created.TryRemove(new KeyValuePair<string, Lazy<Task>>(scope, creating));
         }

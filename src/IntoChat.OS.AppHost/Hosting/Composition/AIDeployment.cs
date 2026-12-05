@@ -44,6 +44,35 @@ public sealed class AIDeployment
         return this;
     }
 
+    public AIDeployment Profile(AIProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+
+        if (profile.HasDevice)
+        {
+            Device(d => d.Roles(r =>
+            {
+                foreach (var (role, card) in profile.DeviceRoles)
+                {
+                    r.Bind(role, card);
+                }
+            }));
+        }
+
+        if (profile.HasCloud)
+        {
+            Cloud(c => c.AzureFoundry().Roles(r =>
+            {
+                foreach (var (role, card) in profile.CloudRoles)
+                {
+                    r.Bind(role, card);
+                }
+            }));
+        }
+
+        return this;
+    }
+
     internal AIDeploymentPlan Resolve(DeploymentProfile profile, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(profile);
@@ -322,7 +351,7 @@ public sealed class RoleBindings
     public RoleBindings Embed(ModelCard card) => Bind(ModelRole.Embed, card);
     public RoleBindings Image(ModelCard card) => Bind(ModelRole.Image, card);
 
-    private RoleBindings Bind(ModelRole role, ModelCard card)
+    public RoleBindings Bind(ModelRole role, ModelCard card)
     {
         ArgumentNullException.ThrowIfNull(card);
         var required = RoleNeeds.Of(role);

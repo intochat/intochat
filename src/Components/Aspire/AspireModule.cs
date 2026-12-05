@@ -1,15 +1,10 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules;
-using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
-using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Logging;
-using IntoChat.OS.Host.Modules;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Aspire;
 
@@ -25,12 +20,12 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         Settings: [DigitalBrain.Modules.Setting.Of<AspireOptions>(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Secrets: []);
 
-    public static System.Reflection.Assembly? Contracts => typeof(IDeployment).Assembly;
+    public static System.Reflection.Assembly? Contracts => typeof(IAspire).Assembly;
 
-    // Candidate builds receive model credentials and their own fresh stores.
+    // AppHost hosting projections supply workdir, fronts, and model credentials.
     public const string WorkdirField = "Workdir";
     public const string CandidateModelField = "CandidateModel";
-    // Each role's front (its fixed port) as JSON, {role: url}: a roll reaches an instance the way the front does.
+    // Each role's front (its fixed port) as JSON, {role: url}.
     public const string FrontsField = "Fronts";
 
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("aspire", "Aspire")
@@ -38,65 +33,23 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         .OffersSetting(FrontsField)
         .OffersSecret(CandidateModelField);
 
-    // Discovery refuses a connector without an authentication method; the deployment's Workdir is its only credential.
     public static ConnectorDefinition Connector => new("aspire", "Aspire", ["deployment"], ["aspire"])
     {
-        Neurons = [typeof(IAspire), typeof(ICandidates), typeof(ICandidate), typeof(IDeployment)],
-        Signals = [typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused), typeof(CandidatePromoted), typeof(CandidateFailed), typeof(DeploymentChanged)],
+        Neurons = [typeof(IAspire)],
+        Signals = [typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused)],
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        services.TryAddSingleton<IProcessRunner, SystemProcessRunner>();
         services.TryAddSingleton<Bridge.AspireHostStore>();
         services.TryAddSingleton<Bridge.AspireBridgeClient>();
         services.TryAddSingleton<Bridge.IAspireRuntimeBridge>(provider => provider.GetRequiredService<Bridge.AspireBridgeClient>());
         services.AddHostedService(provider => provider.GetRequiredService<Bridge.AspireBridgeClient>());
         services.TryAddSingleton(AspireInstance.FromEnvironment());
-        services.TryAddSingleton<Candidates.ICandidateSlotPool>(provider =>
-        {
-            var options = provider.GetService<IOptions<AspireOptions>>()?.Value ?? new AspireOptions();
-            return new Candidates.CandidateSlotLeasePool(options.ToSlotPoolOptions());
-        });
-
-        services.TryAddSingleton<Candidates.CandidateWorkspace>();
-        services.TryAddSingleton<Candidates.CandidateProcesses>();
-        services.TryAddSingleton<Candidates.IAcaJobTokenProvider, Candidates.DefaultAzureAcaJobTokenProvider>();
-        services.TryAddSingleton<Deployment.IClusterHost, Deployment.AspireCliClusterHost>();
-
-        // The one location this installation boots candidates on: a local slot (dev slot or process) or an ACA job. The
-        // durable candidates boot on it and, as an IWorkspaceSandbox, an engineering run's live-verify does too.
-        var modeValue = configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(ManifestName))[nameof(AspireOptions.CandidateHostMode)];
-        if (RuntimeMode(modeValue) == CandidateHostMode.AcaJob)
-        {
-            services.TryAddSingleton<Candidates.CandidateSandbox, Candidates.AcaJobCandidateSandbox>();
-        }
-        else
-        {
-            services.TryAddSingleton<Candidates.CandidateSandbox, Candidates.LocalSlotCandidateSandbox>();
-        }
-
-        services.AddBuiltIn<IWorkspaceSandbox, Candidates.CandidateSandbox>(static sp => sp.GetRequiredService<Candidates.CandidateSandbox>());
+        services.AddSingleton<IMcpConnectionSeedProvider, Bridge.AspireMcpSeedProvider>();
         // The Aspire app (Screens/AspireApp) ships with this component.
         services.AddSingleton(new CompiledAppsRegistration(typeof(AspireModule).Assembly));
     }
-
-    // ConnectedDevice was a mode that ran every candidate on AgentDevSlots and only logged whether a Paired PC was online;
-    // Paired-PC engineering runs through the engineering compute lane instead. The value stays so stored configuration binds.
-    internal static CandidateHostMode RuntimeMode(string? configured)
-    {
-        var mode = Enum.TryParse<CandidateHostMode>(configured, ignoreCase: true, out var parsed) ? parsed : CandidateHostMode.AgentDevSlots;
-        if (mode != CandidateHostMode.ConnectedDevice) { return mode; }
-        if (Interlocked.Exchange(ref connectedDeviceWarned, 1) == 0)
-        {
-            OsConsoleLog.For<AspireModule>().LogWarning(
-                "Aspire CandidateHostMode {Configured} runs candidates on {Mode}; set CandidateHostMode to {Mode}.",
-                CandidateHostMode.ConnectedDevice, CandidateHostMode.AgentDevSlots, CandidateHostMode.AgentDevSlots);
-        }
-        return CandidateHostMode.AgentDevSlots;
-    }
-
-    private static int connectedDeviceWarned;
 }

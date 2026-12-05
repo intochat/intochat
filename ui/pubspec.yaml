@@ -20,25 +20,25 @@ dependencies:
   record: ^7.1.1
   web_socket_channel: ^3.0.3
   flutter_soloud: ^5.4.0
+  flutter_webrtc: ^1.6.3
+  livekit_client: ^2.14.0
   path_provider: ^2.1.6
   web: ^1.1.1
   url_launcher: ^6.3.2
   webview_windows: ^0.4.0
-  flame: ^1.38.2
-  flame_behavior_tree: ^0.1.5+5
   lucide_icons_flutter: ^4.0.5
 
   mix: ^2.5.0
   naked_ui: ^1.5.0
   lottie: ^3.8.2
   dotlottie_loader: ^0.0.6
-  file_picker: ^13.4.1
+  file_picker: ^8.3.7
+  markdraw: ^0.2.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  flame_test: ^2.3.1
   lints: ^6.1.0
   collection: ^1.19.0
   stream_channel: ^2.1.4
@@ -74,9 +74,7 @@ flutter:
           weight: 700
         - asset: assets/fonts/InterDisplay-ExtraBold.ttf
           weight: 800
-    - family: Schibsted Grotesk
-      fonts:
-        - asset: assets/fonts/SchibstedGrotesk-Variable.ttf
-    - family: JetBrains Mono
-      fonts:
-        - asset: assets/fonts/JetBrainsMono-Variable.ttf
+
+dependency_overrides:
+  device_info_plus: ^12.3.0
+  re_editor: 0.9.0

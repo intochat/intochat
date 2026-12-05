@@ -20,7 +20,7 @@ public sealed record AppTile(
 
 /// <summary>
 /// Single authoritative read-only catalog of all apps installed for a brain,
-/// merging compiled screens/bundles, runtime <see cref="IApp"/> instances, and deployed <see cref="ISynapseStudio"/> units.
+/// merging compiled screens/bundles and runtime <see cref="IApp"/> instances.
 /// </summary>
 [NeuronAlias("apps.installed"), DefaultNeuronType("apps.installed"), DefaultNeuronKey(DefaultKey)]
 public interface IInstalledApps

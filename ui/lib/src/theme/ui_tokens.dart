@@ -507,7 +507,7 @@ enum IcStylePreset {
   linearCarbon(
     'linear-carbon',
     'Linear Carbon',
-    'Hyper-fluid dark carbon with top-lit 1px borders and electric indigo accent.',
+    'Hyper-fluid dark carbon with top-lit 1px borders and warm terracotta accent.',
     IcBrainShaderMode.starMapConstellation,
     BarLayout.compactPill,
   ),

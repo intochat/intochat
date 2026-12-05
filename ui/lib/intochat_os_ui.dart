@@ -27,6 +27,9 @@ export 'src/composition/view_host.dart';
 export 'src/composition/folded_apps.dart';
 export 'src/composition/live_child_neurons.dart';
 export 'src/primitives/primitives.dart';
+export 'src/primitives/motion_primitives.dart';
+export 'src/core/friendly_error_banner.dart';
+export 'src/core/friendly_error_formatter.dart';
 export 'src/core/neuron_method_caller.dart';
 export 'src/nodes/brain_scene.dart';
 export 'src/nodes/card_nodes.dart';
@@ -37,12 +40,6 @@ export 'src/nodes/node_common.dart' show UiNodeTone, nodeToneOf, toneOf;
 export 'src/nodes/node_context.dart';
 export 'src/composition/child_route.dart';
 export 'src/nodes/node_renderer.dart';
-export 'src/flame/flame_behavior.dart';
-
-export 'src/flame/flame_nodes.dart' hide TextNode;
-export 'src/flame/flame_prefabs.dart';
-export 'src/flame/scene_game.dart';
-export 'src/flame/scene_view.dart';
 export 'src/focus_registry.dart';
 
 export 'src/composition/application_surface.dart';
@@ -58,8 +55,13 @@ export 'src/design/keys.dart';
 export 'package:lucide_icons_flutter/lucide_icons.dart';
 
 export 'src/design/app_tile.dart';
+export 'src/design/prompt_dock.dart';
+export 'src/design/split_stage_canvas.dart';
+export 'src/design/voice_huddle_strip.dart';
+export 'src/design/window_sheet_host.dart';
 export 'src/design/artcraft_web_url.dart';
 export 'src/design/smart_app_tile_spec.dart';
-export 'src/design/brain_scene_3d.dart';
+export 'src/brain_viz/brain_viz_models.dart';
+export 'src/brain_viz/brain_viz.dart';
 
 export 'src/design/cards/cards.dart';

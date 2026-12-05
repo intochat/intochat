@@ -462,17 +462,18 @@ void messengerThreadTests() {
       await t.tap(call);
       await t.pump();
       await t.pump(const Duration(milliseconds: 350));
-      expect(find.byKey(const ValueKey('voice-call')), findsOneWidget);
+      expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('call-transcript-toggle')));
+      await t.pump();
       expect(
-        find.byKey(const ValueKey('voice-call-transcript')),
+        find.byKey(const ValueKey('call-transcript-rail')),
         findsOneWidget,
       );
-      expect(find.textContaining('On call'), findsOneWidget);
 
-      await t.tap(find.byKey(const ValueKey('voice-call-end')));
+      await t.tap(find.text('Leave'));
       await t.pump();
       await t.pump(const Duration(seconds: 1));
-      expect(find.byKey(const ValueKey('voice-call')), findsNothing);
+      expect(find.byKey(const ValueKey('call-audio-stage')), findsNothing);
     },
   );
 

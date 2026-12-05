@@ -5,7 +5,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 
 /// <summary>Catalog neuron managing connection projections and requests for one brain.</summary>
-[NeuronAlias("integrations.catalog"), DefaultNeuronType(TypeName)]
+[NeuronAlias("integrations.catalog"), DefaultNeuronType(TypeName), DefaultNeuronKey("main")]
 public interface IConnectionCatalog
 {
     /// <summary>The neuron type name alias.</summary>

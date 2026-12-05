@@ -20,6 +20,10 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Pricing;
 using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.OS.Modules.AI.Calls.Application;
+using IntoChat.OS.Modules.AI.Calls.Infrastructure;
+using IntoChat.OS.Modules.AI.Calls.Presentation;
+using IntoChat.OS.Modules.Infrastructure.Qdrant;
 using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -28,6 +32,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Surface;
@@ -62,10 +67,24 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
+        var vectorRoot = Path.Combine(
+            configuration[IntoChatOSNames.HomeKey] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
+            "vectors");
+        services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
+        services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
+            new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));
+        services.TryAddSingleton<IVectorMemoryIndex>(sp =>
+            new QdrantHybridVectorMemoryIndex(
+                sp.GetRequiredService<LocalHybridVectorMemoryIndex>(),
+                sp.GetRequiredService<IMemoryEmbedder>(),
+                sp.GetService<IQdrant>(),
+                sp.GetService<IConfiguration>() ?? configuration,
+                sp.GetService<ILoggerFactory>()?.CreateLogger<QdrantHybridVectorMemoryIndex>()));
 
         var options = AIOptionsRuntime.Read(configuration);
 
         DigitalBrain.Invocation.RuntimeProtocol.Register(Conversations.ConversationJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(AiInferenceJson.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IAiCredentials, RegistrationCredentials>();
         services.TryAddSingleton<BrainKeyAvailability>();
@@ -76,6 +95,8 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         // The System One endpoint is the person's integration setting: guarded like every other provider endpoint.
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(HttpSystemOne.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.AddEgressClient(LiveKitMediaRoomAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
+        services.AddEgressClient(OpenAiRealtimeWebRtcAdapter.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
@@ -91,7 +112,15 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<SharedAttachmentRelay>();
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
-        services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
+        services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
+        services.TryAddSingleton<LiveKitMediaRoomAdapter>();
+        services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
+        services.TryAddSingleton<IMediaRoomPort>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
+        services.TryAddSingleton<InoLiveKitSessionHost>();
+        services.TryAddSingleton<IInoCallAgentHost>(static sp => sp.GetRequiredService<InoLiveKitSessionHost>());
+        services.TryAddSingleton<IRealtimeWebRtcTokenPort, OpenAiRealtimeWebRtcAdapter>();
+        services.TryAddSingleton<JoinCallHandler>();
+        services.TryAddSingleton<StartCallHandler>();
         services.TryAddSingleton<Conversations.IConversationMigrationService, Conversations.ConversationMigrationService>();
     }
 
@@ -102,6 +131,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/ai/models", async (HttpContext http, INeuronProxies brain) => Results.Ok(await brain.Get<IModelCatalog>(
             CatalogKey(StampedCaller(http))).List()));
+        endpoints.MapCallsEndpoints();
         endpoints.MapPost("/ai/transcriptions", async http =>
         {
             var result = await TranscribeAsync(

@@ -1,11 +1,16 @@
 using System.Buffers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
-internal sealed record LoggedEntry(long Revision, ConversationEntry Entry);
+internal sealed record LoggedEntry(
+    long Revision,
+    ConversationEntry Entry,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CallSummaryDto? CallSummary = null);
 
 internal static class ConversationLog
 {
@@ -43,7 +48,7 @@ internal static class ConversationLog
             {
                 hasSummary = true;
             }
-            combined[writeAt++] = new LoggedEntry(revision, entry);
+            combined[writeAt++] = new LoggedEntry(revision, entry, (entry as Said)?.CallSummary);
         }
 
         if (hasSummary)

@@ -18,11 +18,12 @@ internal sealed class TalkSessionBridge(
     string brainId,
     TalkVoice talk,
     TimeProvider clock,
-    ILogger logger)
+    ILogger logger,
+    IReadOnlyList<AITool>? curatedTools = null)
 {
     private static readonly TimeSpan SilenceTimeout = TimeSpan.FromMinutes(2);
 
-    private readonly TalkToolDispatcher _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger);
+    private readonly TalkToolDispatcher _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger, curatedTools);
     private readonly TurnAccumulator _turnState = new();
     private readonly CallRecord _call = new();
 
@@ -64,9 +65,15 @@ internal sealed class TalkSessionBridge(
         {
             var view = await conversation.Read().ConfigureAwait(false);
             var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is Participant.Assistant)?.Sender?.DisplayName;
-            var summary = _call.Summary(elapsed, string.IsNullOrWhiteSpace(agent) ? "Assistant" : agent);
+            var assistantName = string.IsNullOrWhiteSpace(agent) ? "Assistant" : agent;
+            var endedAt = clock.GetUtcNow();
+            var summary = _call.BuildSummary(
+                roomId: $"voice-call-{_call.Started}",
+                duration: elapsed,
+                endedAt: endedAt,
+                assistantName: assistantName);
             if (summary is null) { return; }
-            await conversation.Post(summary, $"voice-call-{_call.Started}").ConfigureAwait(false);
+            await conversation.PostCallSummary(summary, $"voice-call-{_call.Started}").ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -389,6 +396,39 @@ internal sealed class CallRecord
     // The assistant's lines are kept under this mark until the summary names the agent that spoke them.
     private const string Assistant = "\u0001assistant";
 
+    public IntoChat.OS.Modules.Apps.CallSummaryDto? BuildSummary(
+        string roomId,
+        TimeSpan duration,
+        DateTimeOffset endedAt,
+        string assistantName = "Assistant",
+        string mode = "voice")
+    {
+        lock (_gate)
+        {
+            if (_lines.Count == 0) { return null; }
+            var durationSeconds = Math.Max(1, (int)Math.Round(duration.TotalSeconds));
+            var startedAt = endedAt - TimeSpan.FromSeconds(durationSeconds);
+            var transcript = _lines
+                .Select(entry => new IntoChat.OS.Modules.Apps.CallTranscriptLineDto(
+                    entry.Speaker == Assistant ? assistantName : entry.Speaker,
+                    entry.Text))
+                .ToArray();
+            var participants = transcript
+                .Select(static l => l.Speaker)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            return new IntoChat.OS.Modules.Apps.CallSummaryDto(
+                RoomId: roomId,
+                Mode: mode,
+                DurationSeconds: durationSeconds,
+                Participants: participants,
+                ToolsUsed: [.. _tools],
+                Transcript: transcript,
+                StartedAt: startedAt,
+                EndedAt: endedAt);
+        }
+    }
+
     public string? Summary(TimeSpan duration, string assistantName = "Assistant")
     {
         lock (_gate)
@@ -397,7 +437,7 @@ internal sealed class CallRecord
             var minutes = (int)duration.TotalMinutes;
             var length = minutes > 0 ? $"{minutes} min {duration.Seconds:00} s" : $"{Math.Max(1, duration.Seconds)} s";
             var text = new System.Text.StringBuilder();
-            text.Append("📞 Voice call · ").Append(length).AppendLine();
+            text.Append("Voice call · ").Append(length).AppendLine();
             if (_tools.Count > 0) { text.Append("Used ").Append(string.Join(", ", _tools)).AppendLine(); }
             text.AppendLine().Append("Transcript (").Append(_lines.Count).Append(_lines.Count == 1 ? " line)" : " lines)").AppendLine();
             foreach (var (speaker, line) in _lines)

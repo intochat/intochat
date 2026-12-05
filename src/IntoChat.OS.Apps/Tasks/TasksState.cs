@@ -1,17 +1,35 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
-using DigitalBrain.Flows;
 using DigitalBrain.Rules;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.UI;
 using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.OS.Apps.Tasks;
 
+public enum TaskFilterStatus
+{
+    Running = 0,
+    Waiting = 1,
+    Completed = 2,
+    Failed = 3,
+    Cancelled = 4,
+}
+
+public enum TaskRelationKind
+{
+    BlockedBy = 0,
+    Follows = 1,
+}
+
+public sealed record TaskFilterQuery(
+    string? Owner = null,
+    TaskFilterStatus? Status = null,
+    string? Type = null);
+
 /// <summary>
-/// One card on the Tasks board, table and lifecycle stepper: a ledger task (<see cref="Status"/> set) or a projected brain flow
-/// (<see cref="Status"/> null). It is also the shape of the legacy <see cref="TasksWorkspaceState.LegacyTasks"/> entries.
+/// One card on the Tasks board, table and lifecycle stepper: a ledger task (<see cref="Status"/> set) or legacy work item.
+/// It is also the shape of the legacy <see cref="TasksWorkspaceState.LegacyTasks"/> entries.
 /// </summary>
 public sealed record TaskWorkItem(
     string Id,
@@ -26,16 +44,10 @@ public sealed record TaskWorkItem(
     public TaskWorkItem() : this("task-1", "Task", "backlog") { }
 }
 
-
 /// <summary>
 /// Draft fields folded from the quick task form and relation lag input.
 /// </summary>
 public sealed record TasksDraft(string Title = "", string Description = "", string Lag = "");
-
-/// <summary>
-/// One projected dependency bar on the workflow timeline.
-/// </summary>
-public sealed record TimelineBar(string FlowId, string Title, DateTimeOffset Start, DateTimeOffset End);
 
 /// <summary>
 /// One Kanban column and the ordered items assigned to it.
@@ -43,7 +55,7 @@ public sealed record TimelineBar(string FlowId, string Title, DateTimeOffset Sta
 public sealed record BoardColumn(string Id, string Title, TaskWorkItem[] Items);
 
 /// <summary>
-/// A GitHub issue an earlier release escalated from Tasks into an <c>Engineer</c> run. Nothing writes it since issue triage moved to
+/// A GitHub issue an earlier release escalated from Tasks. Nothing writes it since issue triage moved to
 /// Ino; it stays so stored Tasks state keeps deserializing.
 /// </summary>
 public sealed record EscalatedIssueLink(
@@ -56,25 +68,22 @@ public sealed record EscalatedIssueLink(
     public EscalatedIssueLink() : this("", "os", 0, "", "") { }
 }
 
-
 /// <summary>
 /// Immutable view state of <see cref="TasksApp"/> (<c>app.tasks</c>): tab, filter, selection, draft and status line. Tasks themselves
 /// live only in <see cref="ITasks"/>; the board is projected from it (<see cref="TaskBoard"/>).
 /// </summary>
 public sealed record TasksWorkspaceState(
     string ActiveTab,
-    FlowQuery Query,
+    TaskFilterQuery Query,
     string? SelectedTaskId)
 {
     public static readonly string[] StageIds = ["backlog", "in-progress", "review", "done"];
 
     public static readonly string[] TabIds = ["board", "table", "approvals", "list", "details"];
 
-    private static readonly TimeSpan MaxProjection = TimeSpan.FromDays(30);
-
     public TasksWorkspaceState() : this(
         ActiveTab: "board",
-        Query: new FlowQuery(),
+        Query: new TaskFilterQuery(),
         SelectedTaskId: null)
     {
     }
@@ -118,8 +127,8 @@ public sealed record TasksWorkspaceState(
     [Invariant("ActiveTab is always a valid Tasks studio tab."), JsonIgnore]
     public bool ValidActiveTab => TabIds.Contains(ActiveTab, StringComparer.Ordinal);
 
-    [Invariant("RelateKind is always a valid RelationKind."), JsonIgnore]
-    public bool ValidRelateKind => Enum.TryParse<RelationKind>(RelateKind, ignoreCase: false, out _);
+    [Invariant("RelateKind is always a valid TaskRelationKind."), JsonIgnore]
+    public bool ValidRelateKind => Enum.TryParse<TaskRelationKind>(RelateKind, ignoreCase: false, out _);
 
     // ── Declarative Domain Rules ─────────────────────────────────────────────
 
@@ -141,7 +150,7 @@ public sealed record TasksWorkspaceState(
         };
     }
 
-    // ── Screen & Live-Flow Helpers ───────────────────────────────────────────
+    // ── Screen & Task Helpers ────────────────────────────────────────────────
 
     [IgnoreExplore]
     public TasksWorkspaceState SelectTaskOrFlow(string? id)
@@ -155,7 +164,7 @@ public sealed record TasksWorkspaceState(
     }
 
     [IgnoreExplore]
-    public TasksWorkspaceState ApplyFilter(string? owner, FlowStatus? status, string? type)
+    public TasksWorkspaceState ApplyFilter(string? owner, TaskFilterStatus? status, string? type)
         => this with
         {
             Query = Query with
@@ -168,7 +177,7 @@ public sealed record TasksWorkspaceState(
 
     [IgnoreExplore]
     public TasksWorkspaceState SetRelateKind(string? kind)
-        => Enum.TryParse<RelationKind>(kind, ignoreCase: true, out var parsed)
+        => Enum.TryParse<TaskRelationKind>(kind, ignoreCase: true, out var parsed)
             ? this with { RelateKind = parsed.ToString() }
             : this;
 
@@ -212,7 +221,7 @@ public sealed record TasksWorkspaceState(
 
     /// <summary>
     /// The <see cref="LegacyTasks"/> the ledger does not hold yet: tasks of this app's own (no flow), whose title and text no ledger
-    /// task carries. Projected flows and copies of ledger tasks are skipped, so running the import again adds nothing.
+    /// task carries.
     /// </summary>
     public TaskWorkItem[] LegacyTasksMissingFrom(TaskRecord[] ledger)
     {
@@ -364,11 +373,11 @@ public sealed record TasksWorkspaceState(
         _ => "Backlog",
     };
 
-    public static string StageForFlowStatus(FlowStatus status) => status switch
+    public static string StageForFilterStatus(TaskFilterStatus status) => status switch
     {
-        FlowStatus.Running => "in-progress",
-        FlowStatus.Waiting => "review",
-        FlowStatus.Completed or FlowStatus.Failed or FlowStatus.Cancelled => "done",
+        TaskFilterStatus.Running => "in-progress",
+        TaskFilterStatus.Waiting => "review",
+        TaskFilterStatus.Completed or TaskFilterStatus.Failed or TaskFilterStatus.Cancelled => "done",
         _ => "backlog",
     };
 
@@ -380,37 +389,6 @@ public sealed record TasksWorkspaceState(
             : null;
     }
 
-    public static TimelineBar[] Bars(FlowView[] flows, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(flows);
-        var byId = flows.ToDictionary(f => f.FlowId, StringComparer.Ordinal);
-        var laid = new Dictionary<string, TimelineBar>(StringComparer.Ordinal);
-        var laying = new HashSet<string>(StringComparer.Ordinal);
-
-        TimelineBar Lay(FlowView flow)
-        {
-            if (laid.TryGetValue(flow.FlowId, out var done)) { return done; }
-            laying.Add(flow.FlowId);
-            var start = flow.Started;
-            var end = flow.Ended ?? Projected(flow, now);
-            foreach (var follows in flow.Relations.Where(r => r.Kind == RelationKind.Follows))
-            {
-                if (!byId.TryGetValue(follows.TargetFlowId, out var target) || laying.Contains(target.FlowId)) { continue; }
-                var after = Lay(target).End + (follows.Lag ?? TimeSpan.Zero);
-                if (after > start)
-                {
-                    end += after - start;
-                    start = after;
-                }
-            }
-
-            laying.Remove(flow.FlowId);
-            return laid[flow.FlowId] = new TimelineBar(flow.FlowId, flow.Title, start, end);
-        }
-
-        return [.. flows.Select(Lay)];
-    }
-
     public static string FirstLines(string text, int count)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -418,12 +396,5 @@ public sealed record TasksWorkspaceState(
         return lines.Length <= count
             ? string.Join('\n', lines)
             : string.Join('\n', lines.Take(count)) + string.Create(CultureInfo.InvariantCulture, $"\n(+{lines.Length - count} more)");
-    }
-
-    private static DateTimeOffset Projected(FlowView flow, DateTimeOffset now)
-    {
-        var elapsed = now > flow.Started ? now - flow.Started : TimeSpan.Zero;
-        var span = TimeSpan.FromTicks((long)Math.Min(MaxProjection.Ticks, 2 * elapsed.Ticks / Math.Max(flow.Fraction, 0.05)));
-        return flow.Started + span;
     }
 }

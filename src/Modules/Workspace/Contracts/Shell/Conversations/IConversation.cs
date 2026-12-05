@@ -6,6 +6,7 @@ using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
@@ -26,12 +27,84 @@ public enum ThreadKind
 
 public sealed record PinnedScreen(string ScreenType, string ScreenKey);
 
-[NeuronAlias(IConversation.Type), DefaultNeuronType(IConversation.Type), Shareable, Offered, RoomSafe]
+[NeuronAlias(IConversation.Type), DefaultNeuronType(IConversation.Type), DefaultNeuronKey(DefaultKey), Shareable, Offered, RoomSafe]
 public interface IConversation
 {
     const string Type = "conversation";
+    const string DefaultKey = "main";
 
     static string KeyOf(ConversationId id) => "conversations/" + id.Value;
+
+    [Shared, ReadOnlyCall, Interleaves]
+    async Task<ConversationState> State(CancellationToken ct = default)
+    {
+        var view = await Read().ConfigureAwait(false);
+        return new ConversationState(
+            view.Id,
+            view.Revision,
+            view.Participants,
+            view.Entries,
+            view.Active,
+            view.Runs,
+            view.Blocked,
+            view.Contexts)
+        {
+            Replacing = view.Replacing,
+            BlockedReason = view.BlockedReason,
+            TrustPosture = view.TrustPosture,
+            Kind = view.Kind,
+            Title = view.Title,
+            LeadAgentId = view.LeadAgentId,
+            PinnedScreens = view.PinnedScreens,
+            PresentAccounts = view.PresentAccounts,
+            SeatedAgents = view.SeatedAgents,
+            HandoffLimitNotice = view.HandoffLimitNotice,
+        };
+    }
+
+    [Shared, Interleaves]
+    Task<ConversationEntry> PostUserMessage(
+        string text,
+        AttachmentRef[]? attachments = null,
+        string? clientMessageId = null,
+        CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    [Interleaves]
+    Task<ReplyHandle> BeginReply(string agentHandle, string? inReplyToId = null, CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    [Interleaves]
+    Task StreamDelta(string replyId, string textDelta, CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    [Interleaves]
+    Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    [Interleaves]
+    Task FailReply(string replyId, string error, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Interleaves]
+    Task RecordToolCall(string replyId, string callId, string toolName, string argumentsJson, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Interleaves]
+    Task RecordToolResult(string replyId, string callId, string toolName, string resultJson, bool ok, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Interleaves]
+    Task<ConversationEntry> PostReply(
+        string agentHandle,
+        string text,
+        UiCardPayload[]? cards = null,
+        CancellationToken ct = default)
+        => throw new NotSupportedException();
+
+    Task Rename(string title, CancellationToken ct = default) => Task.CompletedTask;
+
+    Task Archive(bool archived = true, CancellationToken ct = default) => Task.CompletedTask;
 
     Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null);
 
@@ -75,7 +148,23 @@ public interface IConversation
 
     [Interleaves] Task Seat(string agentId, AgentDefinition definition);
 
+    [ReadOnlyCall, Interleaves]
+    Task<AgentDefinition?> ReadSeatedAgent(string agentId, CancellationToken ct = default)
+        => Task.FromResult<AgentDefinition?>(null);
+
     [Interleaves] Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null);
 
     [Interleaves] Task Voiced(string heard, string reply, ModelId model, string id);
+
+    [Interleaves]
+    Task RecordCallUtterance(string speakerName, string text, string callTurnId, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Interleaves]
+    Task PostCallSummary(CallSummaryDto summary, string id, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Shared, Interleaves]
+    Task SetTyping(bool isTyping, CancellationToken ct = default)
+        => Task.CompletedTask;
 }

@@ -617,7 +617,6 @@ public sealed class DeviceLinkFacts
         public Task<CallDecision?> Authorize(Caller? caller, CallRequest request) => throw new NotSupportedException();
         public Task<Grant[]> ListGrants(string brainScopeId) => throw new NotSupportedException();
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => throw new NotSupportedException();
-        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => throw new NotSupportedException();
         public Task RevokeAsOwner(string brainId, string grantId) => throw new NotSupportedException();
         public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => throw new NotSupportedException();
     }

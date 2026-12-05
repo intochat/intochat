@@ -5,36 +5,49 @@ using DigitalBrain.Capabilities.Connections.Broker;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
+using DigitalBrain.Scripting;
 using DigitalBrain.Testing;
-using DigitalBrain.Units;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Flutter;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
-using InstallRequest = DigitalBrain.Units.InstallRequest;
-using InstallStatus = DigitalBrain.Units.InstallStatus;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Social;
 
 /// <summary>
 /// Verifies the full social App-Post lifecycle and 1-click fork/install consent flow:
-/// 1. Author publishes an App-Post containing micro-app unit files and needs manifest to the post store.
-/// 2. Forking the post (the Friends screen does this; FriendsOneFeedFacts drives the screen) takes the files the stored post carries.
-/// 3. The unit files are deployed to Synapse Studio and registered in IInstalls.
-/// 4. Because the unit declares needs (views/reactions), IInstalls marks it Pending and raises a SynapseStaged approval card.
-/// 5. Recipient executes ApproveAsPerson to grant consent.
-/// 6. IInstalls transitions the unit status to Installed.
+/// 1. Author publishes an App-Post containing C# behavior files to the post store.
+/// 2. Forking the post takes the files the stored post carries and inspects capabilities on IBehaviorHost.
+/// 3. Non-person callers cannot call [PersonOnly] IBehaviorHost.Mount directly and raise a RequiresPerson approval card.
+/// 4. Recipient executes ApproveAsPerson to grant consent and mounts the verified SHA-256 on IBehaviorHost.
 /// </summary>
 public sealed class FriendsForkConsentFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const string ShippedUnitAlias = "circleroom";
+    private const string SharedBehaviorAlias = "circleroom";
+
+    private static IReadOnlyDictionary<string, string> SampleBehaviorFiles() => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["CircleRoom.cs"] = """
+            using DigitalBrain.Time;
+            using IntoChat.OS.Modules.AI.Memory;
+
+            var memory = Brain.Get<IMemory>();
+            await foreach (var ev in Brain.On<Tick>(ct: ct))
+            {
+                await memory.CaptureEpisode("circle-room", $"tick={ev.Signal.At:O}", importance: 1);
+            }
+            """,
+        ["spec.md"] = "# Shared Circle Room\nA reactive room companion behavior.\n",
+        ["scenarios.json"] = """[{"name":"captures-tick","given":"Tick","then":"captures episode"}]""",
+    };
 
     private sealed class EmptyCapabilityConnections : ICapabilityConnections
     {
@@ -55,7 +68,6 @@ public sealed class FriendsForkConsentFacts
         protected override void ConfigureSilo(IServiceCollection services)
         {
             AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-            IntoChat.OS.Modules.Authoring.AuthoringModule.ConfigureServices(services, new ConfigurationBuilder().Build());
             services.AddJournalPayloads(typeof(IApp).Assembly);
             services.AddJournalPayloads(typeof(AppsModule).Assembly);
             services.AddJournalPayloads(typeof(IntoChat.OS.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
@@ -64,6 +76,7 @@ public sealed class FriendsForkConsentFacts
             services.AddJournalPayloads(typeof(DigitalBrain.Signals.Activated).Assembly);
             services.TryAddSingleton<ICapabilityConnections, EmptyCapabilityConnections>();
             services.TryAddSingleton(TimeProvider.System);
+            services.TryAddSingleton<ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
         }
     }
 
@@ -72,21 +85,24 @@ public sealed class FriendsForkConsentFacts
 
     private static IPosts PostsOf(INeuronRuntime runtime) => runtime.Get<IPosts>(new NeuronId(runtime.Brain, "social.posts", IPosts.DefaultKey));
 
-    // An App-Post as the Friends screen publishes it: the unit's files travel in the post.
-    private static PostDraft AppPost(string id, string text, string title, IReadOnlyDictionary<string, string> unitFiles) => new(
+    private static IBehaviorHost BehaviorHostOf(INeuronRuntime runtime)
+        => runtime.Get<IBehaviorHost>(new NeuronId(runtime.Brain, "behavior.host", IBehaviorHost.DefaultKey));
+
+    // An App-Post as the Friends screen publishes it: the behavior files travel in the post.
+    private static PostDraft AppPost(string id, string text, string title, IReadOnlyDictionary<string, string> files) => new(
         text,
         [],
-        new AppDefinitionShare(ShippedUnitAlias, title, [.. unitFiles.OrderBy(static file => file.Key, StringComparer.Ordinal).Select(static file => new SharedSourceFile(file.Key, file.Value))]),
+        new AppDefinitionShare(SharedBehaviorAlias, title, [.. files.OrderBy(static file => file.Key, StringComparer.Ordinal).Select(static file => new SharedSourceFile(file.Key, file.Value))]),
         Id: id,
         Title: title,
         Audience: new Audience.Friends());
 
-    // What forking a post does with its files: the ones the stored post carries go to Synapse Studio.
-    private static async Task ForkIntoStudio(INeuronRuntime runtime, string postId)
+    private static async Task<(string Source, BehaviorCapabilities Capabilities)> ForkAndInspectAsync(INeuronRuntime runtime, string postId)
     {
         var post = Assert.Single((await PostsOf(runtime).Since(0, Ct)).Posts, stored => stored.Id == postId);
-        var files = post.SharedApp!.Files.ToDictionary(static file => file.Path, static file => file.Content, StringComparer.Ordinal);
-        await runtime.Get<ISynapseStudio>(ISynapseStudio.Key(runtime.Brain.Value)).DeployFiles(post.SharedApp.AppId, files, new Dictionary<string, string>(StringComparer.Ordinal));
+        var entry = Assert.Single(post.SharedApp!.Files, static file => file.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase));
+        var caps = await BehaviorHostOf(runtime).InspectCapabilities(post.SharedApp.AppId, entry.Content, Ct);
+        return (entry.Content, caps);
     }
 
     [Fact]
@@ -96,14 +112,14 @@ public sealed class FriendsForkConsentFacts
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = AsPerson(runtime);
 
-        var unitFiles = ShippedUnits.Files(ShippedUnitAlias);
-        Assert.NotEmpty(unitFiles);
+        var files = SampleBehaviorFiles();
+        Assert.NotEmpty(files);
 
-        await PostsOf(runtime).Publish(AppPost("post-room-1", "Check out this circle room app template!", "Shared Circle Room", unitFiles), Ct);
+        await PostsOf(runtime).Publish(AppPost("post-room-1", "Check out this circle room app template!", "Shared Circle Room", files), Ct);
 
         var found = Assert.Single((await PostsOf(runtime).Since(0, Ct)).Posts);
         Assert.Equal("post-room-1", found.Id);
-        Assert.Equal(ShippedUnitAlias, found.SharedApp!.AppId);
+        Assert.Equal(SharedBehaviorAlias, found.SharedApp!.AppId);
         var paths = found.SharedApp.Files.Select(static file => file.Path).ToArray();
         Assert.Contains("CircleRoom.cs", paths);
         Assert.Contains("spec.md", paths);
@@ -111,73 +127,80 @@ public sealed class FriendsForkConsentFacts
     }
 
     [Fact]
-    public async Task RecipientForksAppPost_StagesUnitIntoSynapseStudio()
+    public async Task RecipientForksAppPost_InspectsCapabilitiesViaBehaviorHost()
     {
         await using var fixture = new SocialConsentFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = AsPerson(runtime);
 
-        var studio = runtime.Get<ISynapseStudio>(ISynapseStudio.Key(runtime.Brain.Value));
-        var unitFiles = ShippedUnits.Files(ShippedUnitAlias);
+        var files = SampleBehaviorFiles();
 
-        await PostsOf(runtime).Publish(AppPost("post-source", "Original shared template", "Original Template", unitFiles), Ct);
+        await PostsOf(runtime).Publish(AppPost("post-source", "Original shared template", "Original Template", files), Ct);
 
-        // Fork the post: the unit files the stored post carries are deployed to ISynapseStudio
-        await ForkIntoStudio(runtime, "post-source");
-
-        var studioSources = await studio.SourceFiles(ShippedUnitAlias);
-        Assert.NotEmpty(studioSources);
-        Assert.True(studioSources.ContainsKey("CircleRoom.cs"));
+        var (_, caps) = await ForkAndInspectAsync(runtime, "post-source");
+        Assert.True(caps.IsValid, string.Join("; ", caps.ValidationErrors));
+        Assert.False(string.IsNullOrWhiteSpace(caps.Sha256));
+        Assert.Contains(caps.ScopedContracts, static c => c.Contains("ai.memory", StringComparison.Ordinal) || c.Contains("IMemory", StringComparison.Ordinal));
+        Assert.NotEmpty(caps.SubscribedSignals);
     }
 
     [Fact]
-    public async Task ForkedAppPostInstall_AwaitsSynapseStagedConsentAndApprovesToInstalled()
+    public async Task ForkedAppPostMount_AwaitsSynapseStagedConsentAndApprovesToMounted()
     {
         await using var fixture = new SocialConsentFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
-        using var person = AsPerson(runtime);
-
-        var installs = runtime.Get<IInstalls>(new NeuronId(runtime.Brain, "synapse.installs", "default"));
+        var host = BehaviorHostOf(runtime);
         var approvals = runtime.Get<IApprovals>(IApprovals.Key(runtime.Brain.Value));
-        var unitFiles = ShippedUnits.Files(ShippedUnitAlias);
+        var files = SampleBehaviorFiles();
 
-        // 1. Author publishes App-Post
-        await PostsOf(runtime).Publish(AppPost("post-room-consent", "Circle room template requiring consent", "Circle Room Unit", unitFiles), Ct);
-
-        // 2. Recipient forks the post
-        await ForkIntoStudio(runtime, "post-room-consent");
-
-        // 3. 1-Click Install trigger on IInstalls
-        var defaultBindings = new Dictionary<string, string>(StringComparer.Ordinal);
-        var outcome = await installs.Install(new DigitalBrain.Units.InstallRequest(ShippedUnitAlias, defaultBindings), Ct);
-
-        // 4. Verification: Needs require person consent; install must be Pending
-        Assert.Equal(DigitalBrain.Units.InstallStatus.Pending, outcome.Status);
-        Assert.Null(await installs.Describe(ShippedUnitAlias, Ct));
-
-        var pendingInstalls = await installs.Pending(Ct);
-        var pendingAsk = Assert.Single(pendingInstalls, p => p.Alias == ShippedUnitAlias);
-        Assert.False(string.IsNullOrWhiteSpace(pendingAsk.PlanId));
-
-        // 5. Verification: SynapseStaged approval card exists in IApprovals
-        var pendingApprovals = await approvals.Pending(Ct);
-        var card = Assert.Single(pendingApprovals, a => a.PlanId == pendingAsk.PlanId);
-        Assert.Equal(ApprovalKind.SynapseStaged, card.Kind);
-        Assert.Equal(ShippedUnitAlias, card.Subject);
-        Assert.Contains("show a view", card.Detail, StringComparison.OrdinalIgnoreCase);
-
-        // 6. Action: Person approves the pending plan
-        await runtime.ApproveAsPerson(pendingAsk.PlanId, Ct);
-
-        // 7. Verification: Status transitions to Installed and Pending clears
-        for (var i = 0; i < 100 && await installs.Describe(ShippedUnitAlias, Ct) is null; i++)
+        using (AsPerson(runtime))
         {
-            await Task.Delay(50, Ct);
+            await PostsOf(runtime).Publish(AppPost("post-room-consent", "Circle room template requiring consent", "Circle Room Behavior", files), Ct);
         }
 
-        var installed = await installs.Describe(ShippedUnitAlias, Ct);
-        Assert.NotNull(installed);
-        Assert.Equal(ShippedUnitAlias, installed.Alias);
-        Assert.Empty(await installs.Pending(Ct));
+        // Agent caller inspects forked capabilities and requests [PersonOnly] approval before mount.
+        (string Source, BehaviorCapabilities Caps) forked;
+        var planId = $"hot-mount:{SharedBehaviorAlias}:fork";
+        using (runtime.Edge.Enter(runtime.Edge.Agent(new Actor.Person("person", "person"), runtime.Brain)))
+        {
+            forked = await ForkAndInspectAsync(runtime, "post-room-consent");
+            Assert.True(forked.Caps.IsValid);
+
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                host.Mount(SharedBehaviorAlias, forked.Source, forked.Caps.Sha256, ct: Ct));
+
+            var requests = runtime.Get<IConfirmationRequests>(IConfirmationRequests.Of(runtime.Brain));
+            var plan = new ConfirmationPlan(
+                Id: planId,
+                Action: ConfirmationAction.Other,
+                Destructive: false,
+                Title: $"Mount {SharedBehaviorAlias}",
+                Body: $"Contracts: {string.Join(", ", forked.Caps.ScopedContracts)}",
+                ApproveLabel: "Allow",
+                DenyLabel: "Deny",
+                TargetLabel: SharedBehaviorAlias)
+            {
+                RequiresPerson = true,
+                Kind = ConfirmationPlan.SynapseInstallKind,
+                Subject = SharedBehaviorAlias,
+            };
+            Assert.Null(await requests.Request(plan));
+        }
+
+        using (AsPerson(runtime))
+        {
+            var pendingApprovals = await approvals.Pending(Ct);
+            var card = Assert.Single(pendingApprovals, a => a.PlanId == planId);
+            Assert.Equal(ApprovalKind.SynapseStaged, card.Kind);
+            Assert.Equal(SharedBehaviorAlias, card.Subject);
+
+            await runtime.ApproveAsPerson(planId, Ct);
+
+            var outcome = await host.Mount(SharedBehaviorAlias, forked.Source, forked.Caps.Sha256, ct: Ct);
+            Assert.True(outcome.Succeeded, string.Join("; ", outcome.Errors));
+
+            var mounted = await host.ListMounted(Ct);
+            Assert.Contains(mounted, static m => m.ScriptId == SharedBehaviorAlias);
+        }
     }
 }

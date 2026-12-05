@@ -146,18 +146,24 @@ public sealed class VaultBackendConformanceFacts : IDisposable
         var systemBrain = new BrainId("system");
         var vault = testOs.Get<IVault>(new NeuronId(systemBrain, IVault.Type, "alice"));
         SecretRef stored;
-        using (testOs.Edge.Enter(testOs.Edge.Person("alice", "acc-1", systemBrain)))
+        using (testOs.Edge.EnterKernel(systemBrain))
         {
             stored = await vault.Set("provider-c", "Provider C", "dummy-value-eee-eee"); // gitleaks:allow
             Assert.Equal("secret://alice/provider-c", stored.Reference);
-            // Owner cannot call Values() directly (Kernel-only)
+            Assert.Equal("dummy-value-eee-eee", await vault.Resolve(stored));
+        }
+
+        // Direct edge Person cannot call [Internal] IVault directly
+        using (testOs.Edge.Enter(testOs.Edge.Person("alice", "acc-1", systemBrain)))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => vault.Set("provider-c", "Provider C", "x"));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(vault.Values);
         }
 
-        // App acting for alice can resolve
+        // App acting for alice cannot resolve raw secrets from IVault
         using (testOs.Edge.Enter(testOs.Edge.App("assistant", new Actor.Person("alice", "acc-1"), systemBrain)))
         {
-            Assert.Equal("dummy-value-eee-eee", await vault.Resolve(stored));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => vault.Resolve(stored));
         }
 
         // Redaction cache serves secret to person caller, refuses app caller
@@ -174,9 +180,12 @@ public sealed class VaultBackendConformanceFacts : IDisposable
         }
 
         // Remove cleans up backend & invalidates cache
-        using (testOs.Edge.Enter(testOs.Edge.Person("alice", "acc-1", systemBrain)))
+        using (testOs.Edge.EnterKernel(systemBrain))
         {
             await vault.Remove("provider-c");
+        }
+        using (testOs.Edge.Enter(testOs.Edge.Person("alice", "acc-1", systemBrain)))
+        {
             var values = await cache.CurrentValues(ct);
             Assert.Empty(values);
         }

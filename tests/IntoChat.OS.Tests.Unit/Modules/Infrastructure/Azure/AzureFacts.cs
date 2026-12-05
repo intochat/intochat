@@ -77,25 +77,5 @@ public sealed class AzureFacts
         Assert.Single(await neuron.Inventory("test"));
     }
 
-    [Fact]
-    public async Task Pulumi_neuron_synthesizes_and_reads_stack_summary()
-    {
-        var pulumi = AzureNeurons.CreatePulumi();
-
-        Assert.Null(await pulumi.Read("test2"));
-
-        var summary = await pulumi.Synthesize("test", includeCloud: true, includeSandbox: true);
-
-        Assert.Equal("test", summary.Env);
-        Assert.Equal("intochat-test", summary.ResourceGroup);
-        Assert.Equal("intochat-test-os", summary.OsAppName);
-        Assert.Equal("intochat-test-cloud", summary.CloudAppName);
-        Assert.Equal("intochat-test-sandbox", summary.SandboxAppName);
-
-        var readBack = await pulumi.Read("test");
-        Assert.NotNull(readBack);
-        Assert.Equal(summary.ResourceCount, readBack.ResourceCount);
-    }
-
     private static AzureNeuron Neuron(IAzureArm arm) => AzureNeurons.Create(arm, Subscription);
 }

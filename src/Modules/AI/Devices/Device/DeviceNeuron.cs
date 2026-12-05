@@ -10,7 +10,7 @@ using IntoChat.OS.Modules.Devices.Link;
 namespace IntoChat.OS.Modules.Devices;
 
 [Neuron("devices.device")]
-internal sealed partial class DeviceNeuron(
+internal sealed class DeviceNeuron(
     MachineId thisMachine,
     IHardwareProbe hardware,
     IEnumerable<ILocalRuntime> runtimes,
@@ -18,12 +18,10 @@ internal sealed partial class DeviceNeuron(
     EdgeAuthority? edge = null,
     DeviceWorker? worker = null) : Neuron<DeviceState>, IDevice, IDeviceInstallReports
 {
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<IDeviceInstallReports> InstallReports { get; }
-
-    [DigitalBrain.Slot(Key = "main")]
-    private partial IModelCatalog ModelCatalog { get; }
     private const int MaxRecent = 20;
+
+    private IDeviceInstallReports SelfInstallReports => Brain.Get<IDeviceInstallReports>(Id);
+    private IModelCatalog ModelCatalog => Brain.Get<IModelCatalog>("main");
 
     private readonly ILocalRuntime[] _runtimes = LocalRuntimeSurvey.Order(runtimes);
 
@@ -50,7 +48,7 @@ internal sealed partial class DeviceNeuron(
                 ?? (await ResolveRuntimeAsync(entry.Model, cancellationToken).ConfigureAwait(true))?.Runtime;
             if (runtime is not null)
             {
-                installer.Enqueue(Id, entry.Model, runtime, InstallReports[Id]);
+                installer.Enqueue(Id, entry.Model, runtime, SelfInstallReports);
             }
         }
     }
@@ -282,11 +280,11 @@ internal sealed partial class DeviceNeuron(
                     State with { Queue = updated },
                     new InstallChanged(model, updated[existingIndex].State, updated[existingIndex].Percent)).ConfigureAwait(true);
             }
-            installer.Enqueue(Id, model, resolved.Runtime, InstallReports[Id]);
+            installer.Enqueue(Id, model, resolved.Runtime, SelfInstallReports);
             return;
         }
 
-        var activeNow = installer.Enqueue(Id, model, resolved.Runtime, InstallReports[Id]);
+        var activeNow = installer.Enqueue(Id, model, resolved.Runtime, SelfInstallReports);
         var initialState = activeNow ? InstallState.Downloading : InstallState.Queued;
         var entry = new Install(
             Model: model,
@@ -335,6 +333,7 @@ internal sealed partial class DeviceNeuron(
 
     private async Task<ResolvedModel?> ResolveRuntimeAsync(ModelId model, CancellationToken ct)
     {
+        // 1. Check installed models across all runtimes first.
         foreach (var runtime in _runtimes)
         {
             var installed = await LocalRuntimeSurvey.InstalledAsync(runtime, ct).ConfigureAwait(true);
@@ -343,7 +342,30 @@ internal sealed partial class DeviceNeuron(
             {
                 return new ResolvedModel(runtime, hit, IsInstalled: true);
             }
+        }
 
+        // 2. Direct static provider ownership from KnownModels (avoids failing when a remote SDK catalog is slow/offline).
+        if (KnownModels.Find(model.Value) is { } known)
+        {
+            var expectedRuntimeId = known.Provider switch
+            {
+                AiProvider.FoundryLocal => "foundry-local",
+                AiProvider.Ollama => "ollama",
+                AiProvider.SherpaOnnx => "sherpa-onnx",
+                _ => null,
+            };
+            var owner = expectedRuntimeId is null
+                ? null
+                : _runtimes.FirstOrDefault(r => string.Equals(r.Id.Value, expectedRuntimeId, StringComparison.OrdinalIgnoreCase));
+            if (owner is not null)
+            {
+                return new ResolvedModel(owner, known, IsInstalled: false);
+            }
+        }
+
+        // 3. Fallback to dynamic catalog survey for attached/custom runtimes (e.g. Ollama, LM Studio).
+        foreach (var runtime in _runtimes)
+        {
             var catalog = await LocalRuntimeSurvey.CatalogAsync(runtime, ct).ConfigureAwait(true);
             var catalogHit = catalog.FirstOrDefault(c => string.Equals(c.Id.Value, model.Value, StringComparison.OrdinalIgnoreCase));
             if (catalogHit is not null)
@@ -351,6 +373,7 @@ internal sealed partial class DeviceNeuron(
                 return new ResolvedModel(runtime, catalogHit, IsInstalled: false);
             }
         }
+
         return null;
     }
 

@@ -53,7 +53,7 @@ public sealed class LegacyEmitViewFacts
         var stored = new PublishedView("ledger", 2, Parse(
             """{"title":"ledger","root":{"kind":"button","key":"charge","label":"Charge","emit":{"owner":"ledger","signal":"test.charging","args":{"amount":5}}}}"""));
         context.Store(new StoredUnit<Ledger>(new Ledger(1m), stored));
-        var unit = new UnitNeuron<Ledger>(new SynapseCatalogSource(SynapseCatalog.Scan(new[] { typeof(Ledger), typeof(Books) })), new UnboundSlotResolver());
+        var unit = new UnitNeuron<Ledger>(new SynapseCatalogSource(SynapseCatalog.Scan(new[] { typeof(Ledger), typeof(Books) })));
         NeuronAttachment.Attach(unit, context);
         await NeuronAttachment.Activate(unit, CancellationToken.None);
 

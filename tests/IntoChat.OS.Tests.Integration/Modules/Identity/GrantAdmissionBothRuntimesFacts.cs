@@ -14,7 +14,7 @@ using Xunit;
 
 namespace IntoChat.OS.Tests.Integration.Modules.Identity;
 
-// The production grant admission path (GrantAccessAdmissionStage -> GrantCallFilterStage -> GrainGrantPolicySource ->
+// The production grant admission path (GrantAccessAdmissionStage -> GrainGrantPolicySource ->
 // BrainAuthorityDecisions) run by the framework AccessGate on both runtimes; only the directory's storage is in memory.
 public sealed class GrantAdmissionBothRuntimesFacts
 {
@@ -111,7 +111,7 @@ public sealed class GrantAdmissionBothRuntimesFacts
         await using var os = await Journey.Start(
             kind,
             f => f.Postgres().Configure(services => services.AddSingleton<IAccessAdmissionStage>(sp =>
-                new GrantAccessAdmissionStage([new Undecided()], sp.GetRequiredService<ICallerAmbient>()))),
+                new GrantAccessAdmissionStage(new Undecided(), sp.GetRequiredService<ICallerAmbient>()))),
             TestContext.Current.CancellationToken);
         var ada = os.Person("ada");
 
@@ -120,9 +120,9 @@ public sealed class GrantAdmissionBothRuntimesFacts
         Assert.Contains("No authorization stage returned a decision", denied.Message, StringComparison.Ordinal);
     }
 
-    private sealed class Undecided : ICallFilterStage
+    private sealed class Undecided : IGrantPolicySource
     {
-        public ValueTask<CallDecision?> EvaluateAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
+        public ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
             => ValueTask.FromResult<CallDecision?>(null);
     }
 }

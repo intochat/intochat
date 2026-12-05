@@ -268,7 +268,7 @@ void main() {
         final inspectorPane = find.byKey(
           const ValueKey('shell-inspector-pane'),
         );
-        expect(tester.getSize(sidebarPane).width, 248);
+        expect(tester.getSize(sidebarPane).width, 256);
         expect(tester.getSize(inspectorPane).width, 320);
 
         // Drag sidebar sash right (+80px -> widens past 300px) and clamp at 360px:

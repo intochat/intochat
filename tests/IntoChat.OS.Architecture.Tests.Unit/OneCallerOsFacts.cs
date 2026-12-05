@@ -39,7 +39,7 @@ public sealed class OneCallerOsFacts
     }
 
     // A neuron contract carries [NeuronAlias] (or extends one that does); a port is named *Port. Host-side authority
-    // services (IEdgeGrantsCache, ICallFilterStage, IIdentityClient) decide about a caller and may take one, like CallerRules.
+    // services (IIdentityClient) decide about a caller and may take one, like CallerRules.
     private static bool IsContractOrPort(Type type)
         => type.Name.EndsWith("Port", StringComparison.Ordinal)
             || type.GetCustomAttribute<DigitalBrain.Contracts.NeuronAliasAttribute>() is not null

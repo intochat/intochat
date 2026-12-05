@@ -30,7 +30,7 @@ internal sealed partial class AppNeuron
         // A listing is one app: the same name from another of the publisher's brains is refused,
         // never a silent takeover of what installers already trust.
         MarketplaceListing? listed;
-        using (Edge?.Enter(Edge.Module("apps.catalog", new BrainId("system"))))
+        using (Edge?.Enter(Edge.Module("apps.catalog", DigitalBrain.BrainId.System("system"))))
         {
             listed = await Marketplace.Read(person.Principal, Name());
         }
@@ -52,7 +52,7 @@ internal sealed partial class AppNeuron
         await Save(next, new AppChanged(name, next.Version, next.Status), new AppPublished(name, next.Version));
         // State first: a failed listing write is repaired by publishing again, never the reverse
         // (a listing whose bundle Install cannot read).
-        using (Edge?.Enter(Edge.Module("apps.catalog", new BrainId("system"))))
+        using (Edge?.Enter(Edge.Module("apps.catalog", DigitalBrain.BrainId.System("system"))))
         {
             await Marketplace.Upsert(release.ToMarketplaceListing());
         }

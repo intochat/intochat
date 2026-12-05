@@ -330,6 +330,125 @@ public sealed class McpToolConnectionFacts
     }
 
     [Fact]
+    public async Task PendingConfirmationAndSessionApprovalSurviveGrainDeactivation()
+    {
+        var handler = new FakeMcpHttpHandler(["mutate"]);
+        await using var os = CreateHost(handler, withConfirmations: true);
+
+        var brain = new BrainId("facts");
+        var id = IMcpToolConnection.NeuronIdOf(brain, "guarded-durable");
+        var personCaller = TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain), Standing.Owner);
+        var agentCaller = IntoChat.OS.Tests.TestEdge.Authority.Agent(new Actor.Person("facts", "facts"), brain, conversation: "facts/conversations/c-durable");
+        var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))
+        {
+            await os.Get<IMcpToolConnection>(id).ConnectServer(
+                new McpConnectionConfig("https://guarded.example.test/mcp", "Guarded", ConfirmationMode: McpConfirmationMode.OncePerSession),
+                Ct);
+        }
+
+        // 1. Agent call creates a pending confirmation.
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var first = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+            Assert.True(first.IsError);
+            Assert.Contains("Confirmation required", first.Text, StringComparison.Ordinal);
+        }
+
+        // Deactivate the connection grain; pending confirmation must survive reactivation without duplicating plans.
+        await os.Deactivate(id);
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var retryBeforeApproval = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+            Assert.True(retryBeforeApproval.IsError);
+            Assert.Contains("Confirmation required", retryBeforeApproval.Text, StringComparison.Ordinal);
+        }
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))
+        {
+            var plan = Assert.Single((await inbox.Read()).Pending);
+            await inbox.Resolve(plan.PlanId, approve: true);
+        }
+
+        await os.Idle();
+        await os.Deactivate(id);
+
+        // 2. Session approval survives grain deactivation.
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var afterDeactivate = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+            Assert.False(afterDeactivate.IsError);
+            Assert.Single(handler.ToolCalls);
+        }
+
+        await os.Deactivate(id);
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var secondAfterDeactivate = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+            Assert.False(secondAfterDeactivate.IsError);
+            Assert.Equal(2, handler.ToolCalls.Count);
+        }
+    }
+
+    [Fact]
+    public async Task EveryCallSingleUseApprovalSurvivesDeactivationAndConsumesDurably()
+    {
+        var handler = new FakeMcpHttpHandler(["mutate"]);
+        await using var os = CreateHost(handler, withConfirmations: true);
+
+        var brain = new BrainId("facts");
+        var id = IMcpToolConnection.NeuronIdOf(brain, "every-durable");
+        var personCaller = TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain), Standing.Owner);
+        var agentCaller = IntoChat.OS.Tests.TestEdge.Authority.Agent(new Actor.Person("facts", "facts"), brain, conversation: "facts/conversations/c-every");
+        var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))
+        {
+            await os.Get<IMcpToolConnection>(id).ConnectServer(
+                new McpConnectionConfig("https://every.example.test/mcp", "Every", ConfirmationMode: McpConfirmationMode.EveryCall),
+                Ct);
+        }
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var first = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+            Assert.True(first.IsError);
+            Assert.Contains("Confirmation required", first.Text, StringComparison.Ordinal);
+        }
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))
+        {
+            var plan = Assert.Single((await inbox.Read()).Pending);
+            await inbox.Resolve(plan.PlanId, approve: true);
+        }
+
+        await os.Idle();
+        await os.Deactivate(id);
+
+        // Approved single call survives deactivation and runs once.
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var approvedRun = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+            Assert.False(approvedRun.IsError);
+            Assert.Single(handler.ToolCalls);
+        }
+
+        // Consumption of the single-call approval is persisted across deactivation (no replay).
+        await os.Deactivate(id);
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var nextRun = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+            Assert.True(nextRun.IsError);
+            Assert.Contains("Confirmation required", nextRun.Text, StringComparison.Ordinal);
+            Assert.Single(handler.ToolCalls);
+        }
+    }
+
+    [Fact]
     public async Task ConnectServerRefusesInvalidUrlsAndRunRefusesInvalidArguments()
     {
         await using var os = CreateHost(new FakeMcpHttpHandler(["echo"]));

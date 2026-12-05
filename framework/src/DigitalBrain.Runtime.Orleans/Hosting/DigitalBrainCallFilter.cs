@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using DigitalBrain.Access;
 using DigitalBrain.Identity;
+using DigitalBrain.Invocation;
+using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans.Access;
 using Orleans;
 using Orleans.Runtime;
@@ -18,10 +20,12 @@ namespace DigitalBrain.Runtime.Orleans.Hosting;
 /// refusal there (<c>NeuronHostGrainBase</c>) for every operation that is not Shared or Public on a contract marked
 /// <see cref="DigitalBrain.Access.ShareableAttribute"/>.
 /// </remarks>
-public sealed class DigitalBrainCallFilter : IIncomingGrainCallFilter, IOutgoingGrainCallFilter
+public sealed class DigitalBrainCallFilter(IBrainActivityTap? activityTap = null, TimeProvider? time = null)
+    : IIncomingGrainCallFilter, IOutgoingGrainCallFilter
 {
-    private const string ActivityIdKey = "intochatos.activity-id";
+    private const string ActivityIdKey = "digitalbrain.activity-id";
     private const string TraceparentKey = "traceparent";
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     public async Task Invoke(IIncomingGrainCallContext context)
     {
@@ -54,8 +58,68 @@ public sealed class DigitalBrainCallFilter : IIncomingGrainCallFilter, IOutgoing
             }
         }
 
-        // 3. Invoke grain turn
+        // 3. Invoke grain turn (observing incoming non-sink RuntimeInvocation hops when activity tap is enabled)
+        if (activityTap is { IsEnabled: true } tap
+            && !OrleansInvocationSink.IsObservingHop
+            && TryExtractHostCall(context, out var targetNeuron, out var runtimeCall))
+        {
+            var sourceNeuron = OrleansCallerAmbient.Instance.Current?.Via
+                ?? (RequestContext.Get(HostNeuronContext.CallerKey) is string rawCaller && NeuronId.TryParse(rawCaller, out var parsedCaller)
+                    ? parsedCaller
+                    : null);
+            var start = Stopwatch.GetTimestamp();
+            try
+            {
+                await context.Invoke();
+                tap.Record(new BrainActivityEvent(
+                    BrainActivityKind.NeuronInvoke,
+                    targetNeuron.Brain,
+                    sourceNeuron,
+                    targetNeuron,
+                    runtimeCall.Contract,
+                    runtimeCall.Method,
+                    traceId ?? Activity.Current?.TraceId.ToString(),
+                    (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+                    IsError: false,
+                    _time.GetUtcNow()));
+                return;
+            }
+            catch
+            {
+                tap.Record(new BrainActivityEvent(
+                    BrainActivityKind.NeuronInvoke,
+                    targetNeuron.Brain,
+                    sourceNeuron,
+                    targetNeuron,
+                    runtimeCall.Contract,
+                    runtimeCall.Method,
+                    traceId ?? Activity.Current?.TraceId.ToString(),
+                    (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+                    IsError: true,
+                    _time.GetUtcNow()));
+                throw;
+            }
+        }
+
         await context.Invoke();
+    }
+
+    private static bool TryExtractHostCall(IIncomingGrainCallContext context, out NeuronId target, out RuntimeInvocation call)
+    {
+        if (context.InterfaceMethod is { } method
+            && method.DeclaringType == typeof(INeuronHost)
+            && method.Name is nameof(INeuronHost.Invoke) or nameof(INeuronHost.InvokeInterleaved) or nameof(INeuronHost.Post) or nameof(INeuronHost.PostInterleaved)
+            && context.Request.GetArgumentCount() > 0
+            && context.Request.GetArgument(0) is RuntimeInvocation runtimeCall
+            && NeuronId.TryParse(runtimeCall.Key, out target))
+        {
+            call = runtimeCall;
+            return true;
+        }
+
+        target = default;
+        call = null!;
+        return false;
     }
 
     private static readonly string[] CallMethods =

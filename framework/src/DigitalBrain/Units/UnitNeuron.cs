@@ -11,8 +11,14 @@ namespace DigitalBrain.Units;
 internal static class UnitLimits
 {
     public static readonly TimeSpan ReactionTimeout = TimeSpan.FromSeconds(5);
-    public static readonly TimeSpan SlotReactionTimeout = TimeSpan.FromSeconds(30);
     public const int MaxStateBytes = 2 * 1024 * 1024;
+    internal static readonly JsonElement NoResult = ParseNullElement();
+
+    private static JsonElement ParseNullElement()
+    {
+        using var doc = JsonDocument.Parse("null");
+        return doc.RootElement.Clone();
+    }
 
     public static void RequireFits<TState>(TState state, NeuronId id)
     {
@@ -40,19 +46,16 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
     where TState : class, new()
 {
     private readonly ISynapseCatalogSource _catalog;
-    private readonly ISlotResolver _slots;
     private readonly string _stateAlias;
     private UnitMachine<TState>? _machine;
     private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
     private SynapseCatalog? _boundTo;
     private UnitFunctions<TState>? _functions;
 
-    public UnitNeuron(ISynapseCatalogSource catalog, ISlotResolver slots)
+    public UnitNeuron(ISynapseCatalogSource catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        ArgumentNullException.ThrowIfNull(slots);
         _catalog = catalog;
-        _slots = slots;
         var current = catalog.Of(typeof(TState));
         _stateAlias = current.States.FirstOrDefault(s => s.Value == typeof(TState)).Key
             ?? throw new ArgumentException($"{typeof(TState).FullName} is not a [State] record of the catalog.", nameof(catalog));
@@ -149,7 +152,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
     Task<JsonElement> IStateReader.Read(string alias) =>
         Task.FromResult(State.State is not null && string.Equals(Functions.Alias, alias, StringComparison.Ordinal)
             ? PooledJson.Encode(State.State, typeof(TState))
-            : AskRules.NoResult);
+            : UnitLimits.NoResult);
 
     public Task Receive(Signal signal, CancellationToken ct)
     {
@@ -161,7 +164,6 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
     {
         ArgumentNullException.ThrowIfNull(journaled);
         return Turn(journaled.Signal, journaled.TraceId, journaled.CausationId, null, ct,
-            fromAsks: journaled.Publisher == AskRules.AsksOf(Id),
             causeAddress: Causation.Address(journaled.Publisher, journaled.Sequence));
     }
 
@@ -198,7 +200,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
             {
                 var val = State.State is not null
                     ? PooledJson.Encode(State.State, typeof(TState))
-                    : AskRules.NoResult;
+                    : UnitLimits.NoResult;
                 return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, val, null, 0);
             }
             if (string.Equals(ask.Operation, "view", StringComparison.OrdinalIgnoreCase) ||
@@ -206,18 +208,18 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
             {
                 var val = State.View is not null
                     ? PooledJson.Encode(State.View, typeof(PublishedView))
-                    : AskRules.NoResult;
+                    : UnitLimits.NoResult;
                 return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, val, null, 0);
             }
 
             var payload = ask.Arguments.ValueKind is JsonValueKind.Undefined
-                ? AskRules.NoResult
+                ? UnitLimits.NoResult
                 : ask.Arguments;
             var signal = new EmittedSignal(ask.Operation, payload);
             await Turn(signal, Context.TraceId, null, said: signal, ct).ConfigureAwait(true);
             var resultState = State.State is not null
                 ? PooledJson.Encode(State.State, typeof(TState))
-                : AskRules.NoResult;
+                : UnitLimits.NoResult;
             return new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, resultState, null, 0);
         }
         catch (OperationCanceledException)
@@ -230,9 +232,9 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
         }
     }
 
-    private async Task Turn(Signal signal, string? traceId, string? causationId, Signal? said, CancellationToken ct, bool fromAsks = false, string? causeAddress = null)
+    private async Task Turn(Signal signal, string? traceId, string? causationId, Signal? said, CancellationToken ct, string? causeAddress = null)
     {
-        if (!fromAsks && string.Equals(SignalAliases.Of(signal), AskRules.AnsweredAlias, StringComparison.Ordinal)) { return; }
+        if (string.Equals(SignalAliases.Of(signal), "unit.answered", StringComparison.Ordinal)) { return; }
 
         var functions = Functions;
         var call = new UnitCall(signal, traceId, causationId);
@@ -247,7 +249,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
                     var next = Machine.Reacted(step, signal, result);
                     if (result is Reaction<TState> { Asks.Count: > 0 } withAsks)
                     {
-                        var asked = new Asked(Id.Type, Guid.NewGuid().ToString("N"), AskRules.Checked(withAsks.Asks, functions.Descriptors));
+                        var asked = new Asked(Id.Type, Guid.NewGuid().ToString("N"), withAsks.Asks);
                         next = next with { Signals = [.. next.Signals, asked] };
                     }
                     var outcome = ReferenceEquals(next, step) ? "unchanged" : "saved";
@@ -307,7 +309,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
 
         try
         {
-            var result = await function.Invoke(call, state, _slots, Id, ct).ConfigureAwait(true);
+            var result = await function.Invoke(call, state, ct).ConfigureAwait(true);
             outcome = await settle(result).ConfigureAwait(true);
         }
         catch (Exception error)

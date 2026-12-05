@@ -1,5 +1,6 @@
 #pragma warning disable MEAI001 // Unit tests for VoiceAudioDecoder, TalkWebSocketTransport, and TalkToolDispatcher.
 using System.Collections.Concurrent;
+using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -169,6 +170,145 @@ public sealed class VoiceAudioDecoderFacts
         Assert.Contains("limit reached", results[1].Result?.ToString() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("call_3", results[2].CallId);
         Assert.Contains("not available", results[2].Result?.ToString() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CancellingPerToolTokenDuringInFlightSendDoesNotAbortWebSocketAndDeliversCancel()
+    {
+        var sendStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstSend = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var ws = new AbortOnCancelWebSocket(sendStarted, releaseFirstSend);
+        using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var transport = new TalkWebSocketTransport(ws, sessionCts.Token);
+
+        // Start an in-flight SendEventAsync with a per-tool cancellation token (simulating barge-in mid-flush).
+        using var perToolCts = CancellationTokenSource.CreateLinkedTokenSource(sessionCts.Token);
+        var inFlight = transport.SendEventAsync(new TalkState("thinking"), perToolCts.Token);
+        await sendStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        // Cancel the per-tool token while ws.SendAsync is active, then let the write complete.
+        await perToolCts.CancelAsync();
+        releaseFirstSend.TrySetResult();
+        await inFlight.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        // Socket must remain Open (not Aborted), and a subsequent TalkCancel frame must be delivered cleanly.
+        Assert.Equal(WebSocketState.Open, ws.State);
+        await transport.SendEventAsync(new TalkCancel(), sessionCts.Token);
+
+        var decoded = ws.SentTextPayloads
+            .Select(static bytes => JsonSerializer.Deserialize(bytes, TalkJson.Default.TalkEvent))
+            .ToArray();
+        Assert.Contains(decoded, static ev => ev is TalkCancel);
+    }
+
+    [Fact]
+    public async Task ToolDispatcherBargeInDuringInFlightSendEventDoesNotAbortWebSocketAndDeliversCancel()
+    {
+        var sendStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstSend = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var ws = new AbortOnCancelWebSocket(sendStarted, releaseFirstSend);
+        using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var transport = new TalkWebSocketTransport(ws, sessionCts.Token);
+        var session = new RecordingRealtimeSession();
+
+        var dispatcher = new TalkToolDispatcher(
+            transport.SendEventAsync,
+            session,
+            async (_, ct, _) =>
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                return "unreachable";
+            },
+            NullLogger.Instance);
+
+        dispatcher.DispatchInBackground(
+            [new FunctionCallContent("call_barge", TalkToolDispatcher.BrainTurnToolName, new Dictionary<string, object?> { ["request"] = "slow" })],
+            () => "slow",
+            () => { },
+            sessionCts.Token);
+
+        await sendStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+
+        // Barge-in cancels the active background tool while its TalkState("thinking") frame is mid-send.
+        dispatcher.CancelActive();
+        releaseFirstSend.TrySetResult();
+
+        await transport.SendEventAsync(new TalkCancel(), sessionCts.Token);
+        await dispatcher.CancelAndDrainAsync();
+
+        Assert.Equal(WebSocketState.Open, ws.State);
+        var decoded = ws.SentTextPayloads
+            .Select(static bytes => JsonSerializer.Deserialize(bytes, TalkJson.Default.TalkEvent))
+            .ToArray();
+        Assert.Contains(decoded, static ev => ev is TalkCancel);
+    }
+
+    private sealed class AbortOnCancelWebSocket(
+        TaskCompletionSource firstSendStarted,
+        TaskCompletionSource releaseFirstSend) : WebSocket
+    {
+        private WebSocketState _state = WebSocketState.Open;
+        private int _sendCount;
+
+        public ConcurrentQueue<byte[]> SentTextPayloads { get; } = new();
+
+        public override WebSocketCloseStatus? CloseStatus => null;
+        public override string? CloseStatusDescription => null;
+        public override WebSocketState State => _state;
+        public override string? SubProtocol => null;
+
+        public override void Abort() => _state = WebSocketState.Aborted;
+        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+        {
+            _state = WebSocketState.Closed;
+            return Task.CompletedTask;
+        }
+        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
+        {
+            _state = WebSocketState.CloseSent;
+            return Task.CompletedTask;
+        }
+        public override void Dispose() { }
+        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+
+        public override async Task SendAsync(
+            ArraySegment<byte> buffer,
+            WebSocketMessageType messageType,
+            bool endOfMessage,
+            CancellationToken cancellationToken)
+        {
+            if (_state != WebSocketState.Open)
+            {
+                throw new WebSocketException(WebSocketError.InvalidState, $"WebSocket is in state {_state}.");
+            }
+
+            if (Interlocked.Increment(ref _sendCount) == 1)
+            {
+                firstSendStarted.TrySetResult();
+                try
+                {
+                    await releaseFirstSend.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Mirror ManagedWebSocket / Kestrel semantics: cancelling SendAsync aborts the socket permanently.
+                    _state = WebSocketState.Aborted;
+                    throw;
+                }
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                _state = WebSocketState.Aborted;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (messageType == WebSocketMessageType.Text)
+            {
+                SentTextPayloads.Enqueue(buffer.ToArray());
+            }
+        }
     }
 
     private static byte[] EncodeOggOpus(int channels)

@@ -6,7 +6,6 @@ Operations: open, reload
 
 Built-in full-bleed WebBrowser operator surface (`app.devui`) targeting IntoChat OS's co-hosted `/devui/` developer console.
 */
-using IntoChat.OS.Host.Apps;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
@@ -57,7 +56,6 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
     }
 

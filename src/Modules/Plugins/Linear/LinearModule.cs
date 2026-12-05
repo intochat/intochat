@@ -12,9 +12,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.Linear;
 
-// Linear workspaces as connections ({brain}/connection/linear/{id}), their remote MCP tools (connection/mcp/linear), the
-// organization webhook each creates for its own hook (POST /hooks/linear/{hook}), and the Linear app with its page under
-// Settings > Apps.
+// Linear workspaces as connections ({brain}/connection/linear/{id}), 1:1 DDD aggregate twin neurons (linear.team,
+// linear.project, linear.issue), remote MCP tools (connection/mcp/linear), the organization webhook each creates for its own
+// hook (POST /hooks/linear/{hook}), and the Linear app with its page under Settings > Apps.
 [Module(ManifestName)]
 public sealed class LinearModule : Module
 {
@@ -28,7 +28,7 @@ public sealed class LinearModule : Module
         Needs:
         [
             Need.HttpClient(ManifestName, requestsPerMinute: 120),
-            Need.Webhook("/hooks/linear/{hook}", "linear.workspace"),
+            Need.Webhook("/hooks/linear/{hook}", LinearKeys.TeamNeuronType),
         ],
         Settings: [Setting.Of<LinearOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         // The OAuth client secret is the linear Integration's optional field, not a module secret: a kernel without it still runs
@@ -38,7 +38,7 @@ public sealed class LinearModule : Module
         Auth = new ModuleAuth(ManifestName, []),
     };
 
-    public static System.Reflection.Assembly? Contracts => typeof(ILinearWorkspace).Assembly;
+    public static System.Reflection.Assembly? Contracts => typeof(ILinearTeam).Assembly;
 
     // The OAuth app's ClientId is public; a desktop holds only it and signs in as a public PKCE client. The secret lives where
     // the app is operated (IntoChat Cloud).
@@ -52,8 +52,14 @@ public sealed class LinearModule : Module
     public static ConnectorDefinition Connector => new(ManifestName, "Linear", ["oauth", "api-key"], [])
     {
         OptionalIntegrations = [ManifestName],
-        Neurons = [typeof(ILinearWorkspace)],
-        Signals = [typeof(Signals.LinearIssueChanged), typeof(Signals.LinearCommentAdded)],
+        Neurons = [typeof(ILinearTeam), typeof(ILinearProject), typeof(ILinearIssue)],
+        Signals =
+        [
+            typeof(Signals.LinearIssueCreated),
+            typeof(Signals.LinearIssueTransitioned),
+            typeof(Signals.LinearIssueUpdated),
+            typeof(Signals.LinearCommentAdded),
+        ],
         OAuthMethods =
         [
             new("oauth", "https://linear.app/oauth/authorize", "https://api.linear.app/oauth/token",

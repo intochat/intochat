@@ -15,12 +15,12 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Signals;
 using DigitalBrain.Testing;
+using IntoChat.CreativeStudio;
+using IntoChat.CreativeStudio.Screens;
+using IntoChat.OS.Apps;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Apps.Desktop;
-using IntoChat.OS.Apps.FilmCraft;
 using IntoChat.OS.Apps.Gallery;
-using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Authority;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
@@ -60,10 +60,9 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
         Assert.Equal("dark", persistedSettings.Theme);
         Assert.Equal("qwen3.5:4b", persistedSettings.DefaultModel);
 
-        // 1. Import InoApp.Bundle and verify IApp manifest & snapshot on the silo.
+        // 1. Import ChatWorkspaceNeuron.Bundle and verify IApp manifest & snapshot on the silo.
         var inoApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/ino");
-        await inoApp.Import(InoApp.Bundle);
-        await inoApp.Request("open", "greet");
+        await inoApp.Import(ChatWorkspaceNeuron.Bundle);
 
         var inoSnapshot = await WaitUntilAsync(
             async () => await inoApp.Read(),
@@ -72,24 +71,24 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
         Assert.Equal("Chat", inoSnapshot.Manifest.Title);
         Assert.Equal(AppStatus.Live, inoSnapshot.Status);
 
-        // 2. Import PhotoCraft and FilmCraft app bundles on the silo and verify snapshots.
-        var photoCraftApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/photocraft");
-        await photoCraftApp.Import(PhotoCraftApp.Bundle);
-        var photoSnapshot = await WaitUntilAsync(
-            async () => await photoCraftApp.Read(),
+        // 2. Import CreativeStudio and Marketplace app bundles on the silo and verify snapshots.
+        var studioApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/creative-studio");
+        await studioApp.Import(CreativeStudioApp.Bundle);
+        var studioSnapshot = await WaitUntilAsync(
+            async () => await studioApp.Read(),
             snap => !string.IsNullOrWhiteSpace(snap?.Manifest?.Title));
-        Assert.NotNull(photoSnapshot);
-        Assert.Equal("PhotoCraft", photoSnapshot.Manifest.Title);
-        Assert.Equal(AppStatus.Live, photoSnapshot.Status);
+        Assert.NotNull(studioSnapshot);
+        Assert.Equal("Creative Studio", studioSnapshot.Manifest.Title);
+        Assert.Equal(AppStatus.Live, studioSnapshot.Status);
 
-        var filmCraftApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/filmcraft");
-        await filmCraftApp.Import(FilmCraftApp.Bundle);
-        var filmSnapshot = await WaitUntilAsync(
-            async () => await filmCraftApp.Read(),
+        var marketplaceApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/marketplace");
+        await marketplaceApp.Import(MarketplaceApp.Bundle);
+        var marketplaceSnapshot = await WaitUntilAsync(
+            async () => await marketplaceApp.Read(),
             snap => !string.IsNullOrWhiteSpace(snap?.Manifest?.Title));
-        Assert.NotNull(filmSnapshot);
-        Assert.Equal("FilmCraft", filmSnapshot.Manifest.Title);
-        Assert.Equal(AppStatus.Live, filmSnapshot.Status);
+        Assert.NotNull(marketplaceSnapshot);
+        Assert.Equal("Marketplace", marketplaceSnapshot.Manifest.Title);
+        Assert.Equal(AppStatus.Live, marketplaceSnapshot.Status);
 
         // 3. Open Gallery and Creator via IApp on the silo and verify their app snapshots.
         foreach (var (appName, bundle) in new (string Name, AppBundle Bundle)[]
@@ -155,7 +154,7 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
                 typeof(Activated).Assembly,
                 typeof(RestoredKernelAppsTestModule).Assembly,
                 typeof(AppsModule).Assembly,
-                typeof(InoApp).Assembly,
+                typeof(ShippedShellAppsModule).Assembly,
                 typeof(IApp).Assembly,
                 typeof(IntoChat.OS.Modules.Apps.Signals.AppRequested).Assembly,
                 typeof(IdentityModule).Assembly,
@@ -165,6 +164,7 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
                 typeof(IMemory).Assembly,
                 typeof(AspireModule).Assembly,
                 typeof(IAspire).Assembly,
+                typeof(CreativeStudioModule).Assembly,
                 typeof(FlutterModule).Assembly,
                 typeof(IView).Assembly,
             }.Distinct().ToArray();
@@ -173,8 +173,8 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
                 new BrainStorageRegistration(signalAssemblies),
                 services =>
                 {
+                    CreativeStudioModule.ConfigureServices(services, new ConfigurationBuilder().Build());
                     AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-                    IntoChat.OS.Modules.Authoring.AuthoringModule.ConfigureServices(services, new ConfigurationBuilder().Build());
                     foreach (var d in services.Where(d => d.ImplementationType?.Name is "FeatureBootLifecycle").ToList())
                     {
                         services.Remove(d);
@@ -195,13 +195,12 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
                     [
                         typeof(RestoredKernelAppsTestModule),
                         typeof(AppsModule),
-                        typeof(IntoChat.OS.Modules.Runs.RunsModule),
-                        typeof(IntoChat.OS.Modules.Authoring.AuthoringModule),
                         typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule),
                         typeof(IdentityModule),
                         typeof(AuthorityPlainNeurons),
                         typeof(AIModule),
                         typeof(AspireModule),
+                        typeof(CreativeStudioModule),
                         typeof(FlutterModule),
                     ],
                 },

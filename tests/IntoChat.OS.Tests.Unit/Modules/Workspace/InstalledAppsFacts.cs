@@ -9,7 +9,8 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.CreativeStudio.Screens;
+using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Primitives;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -75,24 +76,6 @@ public sealed class InstalledAppsFacts
         }
     }
 
-    [Neuron("ino.synapses")]
-    private sealed class FakeSynapseStudio : DigitalBrain.Neurons.Neuron, ISynapseStudio
-    {
-        public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult("ok"));
-        public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult("ok"));
-        public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
-            => Task.FromResult(new UnitDeployResult(true, "ok", DeployStatus.Deployed, "h", new Dictionary<string, InstallOutcome>()));
-        public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult("ok"));
-        public Task<DeployedSource[]> List() => Task.FromResult(new[]
-        {
-            new DeployedSource("weather-watch", "hash1", ["weather-watch"], DeployStatus.Deployed, null, DateTimeOffset.UtcNow),
-            new DeployedSource("ino", "hash2", ["ino"], DeployStatus.Deployed, null, DateTimeOffset.UtcNow),
-        });
-        public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(new Dictionary<string, string>());
-        public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(new Dictionary<string, string>());
-        public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult("none"));
-    }
-
     private static AppSnapshot SnapshotFor(string name, AppManifest manifest)
         => new(name, manifest, "", new(), new(), new(), "1.0.0", default, [], []);
 
@@ -101,7 +84,8 @@ public sealed class InstalledAppsFacts
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
-        RuntimeHelpers.RunModuleConstructor(typeof(PhotoCraftApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
 
         var brainId = new BrainId("local");
@@ -132,7 +116,7 @@ public sealed class InstalledAppsFacts
         var headlessKey = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "bg-sync").Key;
         var inoKey = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "ino").Key;
 
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(PhotoCraftApp).Assembly]);
+        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(CreativeStudioApp).Assembly]);
         var proxies = new FakeNeuronProxies(new Dictionary<string, IApp>(StringComparer.Ordinal)
         {
             [notesKey] = notesAppProxy,
@@ -153,7 +137,6 @@ public sealed class InstalledAppsFacts
 
         await using var os = TestOS.Local(o => o.Services = sp);
         os.Register<InstalledAppsNeuron>();
-        os.Register<FakeSynapseStudio>();
 
         var installed = os.Get<IInstalledApps>(new NeuronId(brainId, "apps.installed", IInstalledApps.DefaultKey));
         var tiles = await installed.List();
@@ -162,25 +145,20 @@ public sealed class InstalledAppsFacts
         Assert.DoesNotContain(tiles, t => t.Id == "desktop");
         Assert.DoesNotContain(tiles, t => t.Id == "bg-sync");
 
-        // Compiled apps include standalone bundle ("files"), [Screen] + Bundle ("photocraft", "ino"), and bundle-less [Screen] ("customer-researcher")
+        // Compiled apps include standalone bundle ("files") and [Screen] + Bundle ("photocraft", "ino")
         var files = Assert.Single(tiles, t => t.Id == "files");
         Assert.Equal("Files", files.Title);
         Assert.Equal("Workspace", files.Category);
         Assert.Equal(2, files.Dock);
         Assert.Equal("compiled", files.Kind);
 
-        var photo = Assert.Single(tiles, t => t.Id == "photocraft");
-        Assert.Equal("PhotoCraft", photo.Title);
-        Assert.Equal("artcraft:photocraft", photo.Icon);
-        Assert.Equal("Studio", photo.Category);
-        Assert.Null(photo.Dock);
-        Assert.Equal(AppLaunch.Maximized, photo.Launch);
-        Assert.Equal("compiled", photo.Kind);
-
-        var researcher = Assert.Single(tiles, t => t.Id == "customer-researcher");
-        Assert.Equal("Customer Researcher", researcher.Title);
-        Assert.Equal("Workspace", researcher.Category);
-        Assert.Equal("compiled", researcher.Kind);
+        var studio = Assert.Single(tiles, t => t.Id == "creative-studio");
+        Assert.Equal("Creative Studio", studio.Title);
+        Assert.Equal("artcraft:artcraft", studio.Icon);
+        Assert.Equal("Studio", studio.Category);
+        Assert.Null(studio.Dock);
+        Assert.Equal(AppLaunch.Maximized, studio.Launch);
+        Assert.Equal("compiled", studio.Kind);
 
         // Runtime app appears once with Kind == "runtime"
         var notes = Assert.Single(tiles, t => t.Id == "notes");
@@ -195,13 +173,6 @@ public sealed class InstalledAppsFacts
         var ino = Assert.Single(tiles, t => t.Id == "ino");
         Assert.Equal("compiled", ino.Kind);
         Assert.Equal(1, ino.Dock);
-
-        // Deployed Synapse unit appears once with Kind == "unit", and colliding unit "ino" is deduplicated
-        var weather = Assert.Single(tiles, t => t.Id == "weather-watch");
-        Assert.Equal("Weather Watch", weather.Title);
-        Assert.Equal("zap", weather.Icon);
-        Assert.Equal("Micro-App", weather.Category);
-        Assert.Equal("unit", weather.Kind);
 
         // Docked apps come first in Dock order
         var docked = tiles.Where(t => t.Dock is not null).ToArray();

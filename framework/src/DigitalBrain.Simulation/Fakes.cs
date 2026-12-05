@@ -597,8 +597,7 @@ public sealed class FakeNeuronContext : INeuronContext, INeuronSeat
     /// <summary>The proxies <see cref="Get{T}(NeuronId)"/> returns.</summary>
     public FakeNeuronProxies Proxies { get; } = new();
 
-    /// <summary>The slot bindings the attached neuron resolves its <c>[Slot]</c> properties against.</summary>
-    public IReadOnlyList<DigitalBrain.Components.Binding> Bindings { get; set; } = [];
+    ISignalHistory? INeuronContext.SignalHistory => History;
 
     /// <summary>Every signal published, alone or with a state change, in order.</summary>
     public IReadOnlyList<Signal> Published => _published;
@@ -622,6 +621,14 @@ public sealed class FakeNeuronContext : INeuronContext, INeuronSeat
         }
         return Proxies.Get<T>(id);
     }
+
+    /// <inheritdoc />
+    public T Get<T>(DigitalBrain.Components.BindingTarget target) where T : class => target switch
+    {
+        DigitalBrain.Components.BindingTarget.Local local => Get<T>(local.Neuron),
+        DigitalBrain.Components.BindingTarget.Offered offered => Get<T>(offered.Neuron),
+        _ => throw new NotSupportedException($"Binding target {target.GetType().Name} is not supported by this context."),
+    };
 
     private DigitalBrain.Confirmation.ConfirmationsNeuron ConfirmationsTarget()
     {

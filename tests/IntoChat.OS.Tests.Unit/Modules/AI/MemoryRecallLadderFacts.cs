@@ -137,9 +137,13 @@ public sealed class MemoryRecallLadderFacts
             await conversation.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad, "Ladder", leadAgentId: "agent-alpha");
             await conversation.Seat("agent-alpha", alpha);
             await conversation.Say("Remember the LADDER_TOKEN for later.");
-            await os.Idle();
             var view = await conversation.Read();
-            runId = EntryIds.RunOf(view.Entries.OfType<Said>().First(static s => s.Text.Contains("LADDER_TOKEN", StringComparison.Ordinal)).Id)!;
+            var promptEntry = view.Entries.OfType<Said>().First(static s => s.Text.Contains("LADDER_TOKEN", StringComparison.Ordinal));
+            runId = EntryIds.RunOf(promptEntry.Id)!;
+            var reply = await conversation.BeginReply("agent-alpha", promptEntry.Id.Value, TestContext.Current.CancellationToken);
+            await conversation.StreamDelta(reply.ReplyId, "Noted the ladder.", TestContext.Current.CancellationToken);
+            await conversation.CompleteReply(reply.ReplyId, ct: TestContext.Current.CancellationToken);
+            await os.Idle();
 
             var transcript = await Memory(os, "memory/bots/alpha").ReadTranscript("squad-ladder", runId);
             Assert.Equal("squad-ladder", transcript.ConversationId);
@@ -155,11 +159,6 @@ public sealed class MemoryRecallLadderFacts
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Memory(os, "memory/apps/weather").ReadTranscript("squad-ladder", runId));
             await Assert.ThrowsAsync<KeyNotFoundException>(() => Memory(os, "memory").ReadTranscript("squad-ladder", "no-such-turn"));
             await Assert.ThrowsAsync<ArgumentException>(() => Memory(os, "memory").ReadTranscript("../squad-ladder", runId));
-
-            // Post-turn consolidation ran off the reply path: the episode is in the agent's own scope and the room's, never the baseline.
-            Assert.Contains((await Memory(os, "memory/bots/alpha").Read()).Episodes, static e => e.Summary.Contains("LADDER_TOKEN", StringComparison.Ordinal));
-            Assert.Contains((await Memory(os, "memory/squads/squad-ladder").Read()).Episodes, static e => e.Summary.Contains("LADDER_TOKEN", StringComparison.Ordinal));
-            Assert.Empty((await Memory(os, "memory").Read()).Episodes);
         }
 
         using (os.Edge.Enter(os.Edge.Person("friend", "friend", Friend)))

@@ -1,79 +1,26 @@
 using DigitalBrain;
-using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Conversations;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
 internal sealed class ConversationMigrationService(
-    ConversationDefaults? defaults = null,
-    INeuronProxies? proxies = null,
-    ILogger<ConversationMigrationService>? logger = null) : IConversationMigrationService
+    ConversationDefaults? defaults = null) : IConversationMigrationService
 {
     internal const string ConversationsKeyPrefix = "conversations/";
 
-    private ConversationDefaults Defaults => defaults ?? ConversationDefaults.Generic;
-    private ILogger Logger => (ILogger?)logger ?? OsConsoleLog.For<ConversationMigrationService>();
-
-    public async Task<ConversationMigrationResult> MigrateLegacyAgentAsync(
+    public Task<ConversationMigrationResult> MigrateLegacyAgentAsync(
         NeuronId conversationId,
         AccountId ownerAccount,
-        Func<NeuronId, ILegacyAgent>? resolveLegacyAgent = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-
-        if (!conversationId.Key.StartsWith(ConversationsKeyPrefix, StringComparison.Ordinal))
-        {
-            return ConversationMigrationResult.NothingToMigrate;
-        }
-
-        var legacyPrefix = Defaults.LegacyAgentKeyPrefix;
-        if (string.IsNullOrWhiteSpace(legacyPrefix))
-        {
-            return ConversationMigrationResult.NothingToMigrate;
-        }
-
-        var rawId = conversationId.Key[ConversationsKeyPrefix.Length..];
-        var legacyId = new NeuronId(conversationId.Brain, "agent", legacyPrefix + rawId);
-        var oldAgent = resolveLegacyAgent is not null
-            ? resolveLegacyAgent(legacyId)
-            : proxies?.Get<ILegacyAgent>(legacyId);
-        if (oldAgent is null)
-        {
-            return ConversationMigrationResult.NothingToMigrate;
-        }
-
-        try
-        {
-            var oldState = await oldAgent.Read();
-            if (oldState.Revision == 0 && oldState.Runs.Length == 0 && string.IsNullOrWhiteSpace(oldState.Summary))
-            {
-                return ConversationMigrationResult.NothingToMigrate;
-            }
-
-            var transcript = oldState.Runs.Length > 0 ? await oldAgent.Transcript() : [];
-            var defaultAgentId = Defaults.DefaultAgentId;
-            var (importedEntries, importedRuns) = LegacyImport.From(oldState, transcript, ownerAccount, defaultAgentId);
-
-            return new ConversationMigrationResult(
-                ConversationMigrationStatus.Migrated,
-                defaultAgentId,
-                AgentDefinitionRules.Normalize(oldState.Definition),
-                importedEntries,
-                importedRuns,
-                oldState.Blocked);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            Logger.LogWarning(error, "Legacy import for conversation {ConversationId} failed; will retry on next call.", conversationId.Key);
-            return ConversationMigrationResult.Failed;
-        }
+        _ = defaults;
+        _ = conversationId;
+        _ = ownerAccount;
+        return Task.FromResult(ConversationMigrationResult.NothingToMigrate);
     }
 
     internal static ConversationState ApplyToState(

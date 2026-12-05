@@ -176,10 +176,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     );
   }
 
-  /// The brain's scenes over this client's authenticated session.
-  SceneClient scenes(String workspace) =>
-      SceneClient(_http, baseUri, workspace);
-
   Future<Map<String, dynamic>> appRequest(
     String workspace,
     String path, {
@@ -200,6 +196,34 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
   ) async => DesktopShellProjection.fromJson(
     await appRequest(workspace, 'desktop/projection'),
   );
+
+  /// Executes a typed workspace window/dock command directly on `IWorkspace` (`POST /brains/{workspace}/workspace/command`).
+  Future<Map<String, dynamic>> workspaceCommand(
+    String workspace, {
+    required String operation,
+    String? appId,
+    String? windowId,
+    String? target,
+    int? tabIndex,
+    bool? pinned,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/brains/${Uri.encodeComponent(workspace)}/workspace/command',
+      body: {
+        'operation': operation,
+        'appId': ?appId,
+        'windowId': ?windowId,
+        'target': ?target,
+        'tabIndex': ?tabIndex,
+        'pinned': ?pinned,
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    return response.body.isEmpty
+        ? const <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
 
   /// Reads one UI node of the brain (`GET /brains/{workspace}/apps/node?kind=...&name=...`,
   /// or for `kind == 'child'` its key path `GET /brains/{workspace}/apps/{app}/children/{path}`)
@@ -349,23 +373,25 @@ String? _screenNeuronKey(String brainId, String name, {String? alias}) {
   }
 
   if (parts.length == 3 && parts[1] == 'apps') {
-    return '${parts[0]}/app.${parts[2]}/default';
+    final screenType = parts[2].contains('.') ? parts[2] : 'app.${parts[2]}';
+    return '${parts[0]}/$screenType/default';
   }
   if (parts.length == 2 && parts[0] == 'apps') {
+    final screenType = parts[1].contains('.') ? parts[1] : 'app.${parts[1]}';
     return brainId.isEmpty
-        ? 'app.${parts[1]}/default'
-        : '$brainId/app.${parts[1]}/default';
+        ? '$screenType/default'
+        : '$brainId/$screenType/default';
   }
-  if (parts.length == 3 && parts[1].startsWith('app.')) {
+  if (parts.length == 3 && parts[1].contains('.')) {
     return withoutView;
   }
-  if (parts.length == 2 && parts[0].startsWith('app.')) {
+  if (parts.length == 2 && parts[0].contains('.')) {
     return brainId.isEmpty ? withoutView : '$brainId/$withoutView';
   }
-  if (parts.length == 2 && parts[1].startsWith('app.')) {
+  if (parts.length == 2 && parts[1].contains('.')) {
     return '${parts[0]}/${parts[1]}/default';
   }
-  if (parts.length == 1 && parts[0].startsWith('app.')) {
+  if (parts.length == 1 && parts[0].contains('.')) {
     return brainId.isEmpty
         ? '${parts[0]}/default'
         : '$brainId/${parts[0]}/default';

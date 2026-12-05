@@ -149,7 +149,19 @@ public sealed class SiloRefusesByDefaultFacts(SiloRefusesByDefaultFacts.Silo sil
     public async Task TheHarnessGateway_IsOpenOnlyBecauseItOptedIn()
     {
         Assert.Equal(silo.Host.GatewayPort, silo.Host.Services.GetRequiredService<ILocalSiloDetails>().GatewayAddress?.Endpoint.Port);
-        Assert.True(await IntoChat.OS.Tests.Integration.Cli.CliOverTheEdgeFacts.Listens(silo.Host.GatewayPort), "The opted-in gateway listens.");
+        Assert.True(await Listens(silo.Host.GatewayPort), "The opted-in gateway listens.");
+    }
+
+    // A loopback connect to the port this harness reserved itself; nothing else on the machine is probed.
+    private static async Task<bool> Listens(int port)
+    {
+        using var client = new System.Net.Sockets.TcpClient();
+        try
+        {
+            await client.ConnectAsync(System.Net.IPAddress.Loopback, port, Ct);
+            return true;
+        }
+        catch (System.Net.Sockets.SocketException) { return false; }
     }
 
     [Fact]

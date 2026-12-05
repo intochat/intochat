@@ -232,11 +232,11 @@ public sealed class StateGraph<TState>(
     /// Converts this unfolded state graph into a <see cref="BrainSceneNode"/> so <c>Creator</c> or any app
     /// can render the Aggregate's state &amp; rule topology directly in the UI.
     /// </summary>
-    public BrainSceneNode ToScene(string? selectedStateId = null, bool includeRejectedSelfLoops = true)
+    public BrainSceneNode ToScene(string? selectedStateId = null, bool includeRejectedSelfLoops = false)
     {
         const int maxRowsPerSubColumn = 4;
-        const double xStep = 230.0;
-        const double yStep = 124.0;
+        const double xStep = 240.0;
+        const double yStep = 136.0;
 
         var nodes = new List<BrainGraphNode>(States.Count);
         var byDepth = States.GroupBy(s => s.Depth).OrderBy(g => g.Key).ToList();
@@ -263,11 +263,12 @@ public sealed class StateGraph<TState>(
                     ? $"depth {state.Depth} · {rejectedCount} guarded"
                     : $"depth {state.Depth}";
 
+                var isTerminal = !Transitions.Any(t => t.Accepted && t.FromId == state.Id && t.ToId != state.Id);
                 nodes.Add(new BrainGraphNode(
                     Id: state.Id,
                     Label: state.Label,
                     Uri: $"state://{typeof(TState).Name.ToLowerInvariant()}/{state.Id}",
-                    Kind: state.Index == 0 ? "initial" : "state",
+                    Kind: state.Index == 0 ? "initial" : (isTerminal ? "terminal" : "state"),
                     X: x,
                     Y: centeredY,
                     Z: 0,

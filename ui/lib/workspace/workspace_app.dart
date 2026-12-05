@@ -481,15 +481,18 @@ class WorkspaceAppState extends State<WorkspaceApp>
     if (connection['root'] case final Map root) {
       final name = root['name'] as String;
       final kind = root['kind'] as String;
+      final shellMode = connection['shellMode'] as String?;
       if (!mounted) return;
-      final isDesktop = kind == 'view' && name == '$brain/apps/desktop/view';
+      final isDesktop =
+          shellMode == 'desktop' ||
+          (kind == 'view' && name == '$brain/apps/desktop/view');
       _syncSession(brain, isDesktopRoot: isDesktop);
       setState(() {
         _brain = brain;
-        _rootName = name;
+        _rootName = isDesktop ? '$brain/apps/desktop/view' : name;
         _activationApp = connection['activationApp'] as String?;
-        _renderKind = kind;
-        _hasExplicitRoot = true;
+        _renderKind = isDesktop ? 'view' : kind;
+        _hasExplicitRoot = !isDesktop;
       });
       return;
     }
@@ -520,9 +523,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
   // The desktop root lays out one window on a narrow screen: tell it which side of 900 px the window is.
   Widget _widthHinted(Widget root) {
     final brain = _brain!;
-    if (!_hasExplicitRoot ||
-        _renderKind != 'view' ||
-        _rootName != '$brain/apps/desktop/view') {
+    if (_renderKind != 'view' || _rootName != '$brain/apps/desktop/view') {
       return root;
     }
     return WidthHint(
@@ -624,11 +625,14 @@ class WorkspaceAppState extends State<WorkspaceApp>
         case 'palette':
           setState(() => _paletteOpen = !_paletteOpen);
         case 'smart-desktop':
+          final brainDataSource = _session?.brainTelemetry;
           navigator.push(
             MaterialPageRoute<void>(
               builder: (_) => Scaffold(
                 appBar: AppBar(title: const Text('Smart Desktop · Brain')),
                 body: SmartDesktop(
+                  initialBrainMode: true,
+                  brainDataSource: brainDataSource,
                   stylePreset: _currentStylePreset(),
                   barLayout: _barLayout,
                   onLaunchApp: (appId) {

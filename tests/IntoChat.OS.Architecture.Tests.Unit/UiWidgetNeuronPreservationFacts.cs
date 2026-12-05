@@ -14,9 +14,11 @@ public sealed class UiWidgetNeuronPreservationFacts
     private static readonly (string NeuronTypeName, string ContractTypeName, string ControlKind, string FrameworkPropsTypeName)[] RequiredUiWidgets =
     [
         ("ButtonNeuron", "IButtonControl", "control.button", "ButtonProps"),
+        ("CanvasNeuron", "IMarkdrawCanvas", "control.canvas", "CanvasProps"),
         ("ChatThreadNeuron", "IChatThreadControl", "control.chatThread", "ChatThreadProps"),
         ("CheckBoxNeuron", "ICheckBoxControl", "control.checkBox", "CheckBoxProps"),
         ("ComboBoxNeuron", "IComboBoxControl", "control.comboBox", "ComboBoxProps"),
+        ("DiffNeuron", "IDiffControl", "control.codeDiff", "CodeDiffProps"),
         ("ExpanderNeuron", "IExpanderControl", "control.expander", "ExpanderProps"),
         ("FormNeuron", "IFormControl", "control.form", "FormProps"),
         ("KanbanNeuron", "IKanbanControl", "control.kanban", "KanbanProps"),
@@ -34,7 +36,11 @@ public sealed class UiWidgetNeuronPreservationFacts
     public void AllUiWidgetNeuronsAndContractsRemainPresentAndRegistered()
     {
         var uiAssembly = typeof(UiModule).Assembly;
-        var uiTypes = uiAssembly.GetTypes()
+        var uiNeuronTypes = uiAssembly.GetTypes()
+            .Where(t => !t.IsNested && t.Namespace == typeof(ICheckBoxControl).Namespace)
+            .ToDictionary(t => t.Name, StringComparer.Ordinal);
+        var contractsAssembly = typeof(ICheckBoxControl).Assembly;
+        var uiContractTypes = contractsAssembly.GetTypes()
             .Where(t => !t.IsNested && t.Namespace == typeof(ICheckBoxControl).Namespace)
             .ToDictionary(t => t.Name, StringComparer.Ordinal);
         var digitalBrainUiAssembly = typeof(DigitalBrain.UI.View).Assembly;
@@ -46,10 +52,10 @@ public sealed class UiWidgetNeuronPreservationFacts
 
         foreach (var (neuronName, contractName, controlKind, frameworkPropsName) in RequiredUiWidgets)
         {
-            Assert.True(uiTypes.TryGetValue(contractName, out var contractType), $"Missing UI widget contract '{contractName}' in {uiAssembly.GetName().Name}.");
+            Assert.True(uiContractTypes.TryGetValue(contractName, out var contractType), $"Missing UI widget contract '{contractName}' in {contractsAssembly.GetName().Name}.");
             Assert.True(contractType!.IsInterface && contractType.IsPublic, $"UI widget contract '{contractName}' must remain a public interface.");
 
-            Assert.True(uiTypes.TryGetValue(neuronName, out var neuronType), $"Missing UI widget neuron '{neuronName}' in {uiAssembly.GetName().Name}.");
+            Assert.True(uiNeuronTypes.TryGetValue(neuronName, out var neuronType), $"Missing UI widget neuron '{neuronName}' in {uiAssembly.GetName().Name}.");
             Assert.True(contractType.IsAssignableFrom(neuronType), $"UI widget neuron '{neuronName}' must implement '{contractName}'.");
 
             var neuronAttr = neuronType!.GetCustomAttribute<NeuronAttribute>();

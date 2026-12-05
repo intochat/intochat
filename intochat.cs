@@ -1,5 +1,5 @@
 #!/usr/bin/env -S dotnet --
-#:project src/IntoChat.OS.LocalSetup/IntoChat.OS.LocalSetup.csproj
+#:project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
 // Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|<config>.json] [-- <AppHost arguments>]` from the repository root.
@@ -11,9 +11,9 @@ using IntoChat.OS.LocalSetup;
 
 switch (args)
 {
-    case ["package-release", .. var pkgArgs]: return await ReleasePackager.RunAsync(pkgArgs);
-    case ["package-dry-run", .. var dryArgs]: return await ReleasePackager.RunAsync(["--dry-run", .. dryArgs]);
-    case ["package-msix", .. var msixArgs]: return await RunUnifiedWindowsPackageAsync(msixArgs);
+    case ["package-release", .. var pkgArgs]: return await RunUnifiedPackageAsync(pkgArgs, defaultPlatform: null);
+    case ["package-dry-run", .. var dryArgs]: return await RunUnifiedPackageAsync(["--dry-run", .. dryArgs], defaultPlatform: null);
+    case ["package-msix", .. var msixArgs]: return await RunUnifiedPackageAsync(msixArgs, defaultPlatform: "win-x64");
 }
 
 var command = LauncherCommand.Parse(args);
@@ -42,6 +42,7 @@ switch (command.Kind)
 }
 
 var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(appHost)!, UseShellExecute = false };
+StopStaleLocalKernelProcesses();
 start.Environment["CodeGraphRefresh"] = "false";
 start.ArgumentList.Add("run");
 start.ArgumentList.Add("--project");
@@ -54,7 +55,7 @@ Console.CancelKeyPress += (_, press) => press.Cancel = true;
 await appHostProcess.WaitForExitAsync();
 return appHostProcess.ExitCode;
 
-static async Task<int> RunUnifiedWindowsPackageAsync(string[] forwardedArgs)
+static async Task<int> RunUnifiedPackageAsync(string[] forwardedArgs, string? defaultPlatform)
 {
     var repoRoot = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
     var packageScript = Path.Combine(repoRoot, "eng", "package.cs");
@@ -65,11 +66,12 @@ static async Task<int> RunUnifiedWindowsPackageAsync(string[] forwardedArgs)
     };
     psi.ArgumentList.Add("run");
     psi.ArgumentList.Add(packageScript);
-    if (!forwardedArgs.Any(arg => arg.Equals("--platform", StringComparison.OrdinalIgnoreCase)
-        || arg.Equals("--rid", StringComparison.OrdinalIgnoreCase)))
+    if (defaultPlatform is not null
+        && !forwardedArgs.Any(arg => arg.Equals("--platform", StringComparison.OrdinalIgnoreCase)
+            || arg.Equals("--rid", StringComparison.OrdinalIgnoreCase)))
     {
         psi.ArgumentList.Add("--platform");
-        psi.ArgumentList.Add("win-x64");
+        psi.ArgumentList.Add(defaultPlatform);
     }
 
     foreach (var arg in forwardedArgs)
@@ -81,4 +83,30 @@ static async Task<int> RunUnifiedWindowsPackageAsync(string[] forwardedArgs)
         ?? throw new InvalidOperationException($"Could not start dotnet run '{packageScript}'.");
     await process.WaitForExitAsync();
     return process.ExitCode;
+}
+
+static void StopStaleLocalKernelProcesses()
+{
+    foreach (var name in new[] { "IntoChat.OS.Kernel", "IntoChat.OS.AppHost" })
+    {
+        foreach (var proc in Process.GetProcessesByName(name))
+        {
+            try
+            {
+                if (proc.Id != Environment.ProcessId)
+                {
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(3000);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup of stale local dev processes holding writer.lock.
+            }
+            finally
+            {
+                proc.Dispose();
+            }
+        }
+    }
 }

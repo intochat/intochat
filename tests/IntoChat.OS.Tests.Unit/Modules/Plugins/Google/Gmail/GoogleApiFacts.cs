@@ -4,7 +4,6 @@ using System.Text.Json;
 using DigitalBrain.Capabilities.Compute;
 using IntoChat.OS.Modules.Google.Gmail;
 using Microsoft.Extensions.Time.Testing;
-using DigitalBrain.Flows;
 
 namespace IntoChat.OS.Modules.Google.Gmail.Tests.Unit;
 
@@ -331,7 +330,7 @@ public sealed class GoogleApiFacts
             cancellationToken.ThrowIfCancellationRequested();
             Uris.Add(request.RequestUri!);
             Authorization.Add(request.Headers.Authorization?.ToString());
-            Assert.False(request.Headers.Contains("x-intochatos-funding"));
+            Assert.False(request.Headers.Contains("x-digitalbrain-funding"));
             return Task.FromResult(respond(Uris.Count));
         }
     }

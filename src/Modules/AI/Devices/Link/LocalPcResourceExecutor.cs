@@ -7,7 +7,6 @@ using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Devices.Link;
@@ -461,7 +460,7 @@ internal sealed class LocalPcResourceExecutor(
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                OsConsoleLog.For<LocalPcResourceExecutor>().LogSwallowed(ex, "skipping malformed consented root path");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalPcResourceExecutor>.Instance.LogSwallowed(ex, "skipping malformed consented root path");
                 continue;
             }
 

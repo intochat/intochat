@@ -161,7 +161,8 @@ public sealed class AIDeploymentFacts
         var os = builder.AddIntoChatOS("Modules")
             .WithAI(ai => ai
                 .Cloud(c => c.Roles(r => r.Chat(KnownModels.DeepSeekV41Flash).Embed(KnownModels.TextEmbedding3Small)))
-                .Web(w => w.Brave()));
+                .Web(w => w.Brave()))
+            .Resource.Composition;
 
         Assert.DoesNotContain("devices", os.Modules);
         Assert.Equal("false", os.Settings["IntoChatOS:Modules:devices:Options:Ollama:Enabled"]);

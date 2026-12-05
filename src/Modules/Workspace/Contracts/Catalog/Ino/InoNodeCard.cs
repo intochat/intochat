@@ -105,6 +105,9 @@ public static class InoNodeCard
     }
 
     private static bool IsForbiddenControlViewKind(string kind) => kind is
+        "buttonControlView" or
+        "canvasView" or
+        "codeDiffView" or
         "checkBoxView" or
         "comboBoxView" or
         "expanderView" or
@@ -338,7 +341,8 @@ public static class InoNodeCard
                 refusal = "Node kind 'webBrowser' is not allowed in chat cards.";
                 return true;
 
-            case CheckBoxView or ComboBoxView or ExpanderView or FormView or ListBoxView
+            case ButtonView or CanvasView or CodeDiffView
+                or CheckBoxView or ComboBoxView or ExpanderView or FormView or ListBoxView
                 or QueryTableView or TabStripView or ToggleSwitchView or ChatThreadView or LiveChartView
                 or KanbanView or StepperView or DigitalBrain.UI.Controls.TreeView or SliderView:
                 refusal = "Interactive control view nodes are not allowed: interactive actions are forbidden in chat cards.";

@@ -501,6 +501,8 @@ public sealed partial class ModelCatalog
         {
             try
             {
+                var edge = _services.GetService<DigitalBrain.Access.EdgeAuthority>();
+                using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new BrainId(brainId)));
                 return await proxies.Get<IUserSettings>(IUserSettings.Key(new BrainId(brainId))).Read().ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OperationCanceledException)

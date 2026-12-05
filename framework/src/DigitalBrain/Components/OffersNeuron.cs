@@ -1,3 +1,5 @@
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
@@ -29,7 +31,7 @@ public sealed class OffersNeuron(IFriendCheck? friends = null) : Neuron<OffersSt
     /// <inheritdoc />
     public async Task Offer(NeuronId resource, string to, Role role, CancellationToken ct = default)
     {
-        RequireOwner();
+        RequireAuthorizedMutator();
         ArgumentException.ThrowIfNullOrWhiteSpace(to);
 
         if (resource.Brain != Id.Brain)
@@ -54,7 +56,7 @@ public sealed class OffersNeuron(IFriendCheck? friends = null) : Neuron<OffersSt
     /// <inheritdoc />
     public async Task Revoke(NeuronId resource, string to, CancellationToken ct = default)
     {
-        RequireOwner();
+        RequireAuthorizedMutator();
         ArgumentException.ThrowIfNullOrWhiteSpace(to);
 
         var current = State.Offers ?? [];
@@ -69,7 +71,7 @@ public sealed class OffersNeuron(IFriendCheck? friends = null) : Neuron<OffersSt
     /// <inheritdoc />
     public async Task RevokeAll(string to, CancellationToken ct = default)
     {
-        RequireOwner();
+        RequireAuthorizedMutator();
         ArgumentException.ThrowIfNullOrWhiteSpace(to);
 
         var current = State.Offers ?? [];
@@ -101,4 +103,40 @@ public sealed class OffersNeuron(IFriendCheck? friends = null) : Neuron<OffersSt
 
     private void RequireOwner()
         => RequireSameBrain(() => new UnauthorizedAccessException($"Only brain '{Id.Brain.Value}' may manage its offers."));
+
+    private void RequireAuthorizedMutator()
+    {
+        RequireOwner();
+        var caller = Context.Caller ?? throw new UnauthorizedAccessException("Offer mutations require an authenticated caller.");
+        if (caller.Actor is Actor.Kernel or Actor.Module or Actor.Scheduler)
+        {
+            return;
+        }
+
+        if (caller.Actor is not Actor.Person person
+            || caller.RemoteVerified
+            || caller.Conversation is not null
+            || AppPrincipal.IsApp(person.Principal))
+        {
+            throw new UnauthorizedAccessException(
+                $"Sharing resources in brain '{Id.Brain.Value}' requires a present person or compiled host neuron, not {caller.Actor.GetType().Name}.");
+        }
+
+        if (caller.Agency is Agency.Direct or Agency.OwnerSurface)
+        {
+            return;
+        }
+
+        if (caller.Inside && caller.Via is { } via && via.Brain == Id.Brain)
+        {
+            var viaClass = Context.ClassOf(via.Type);
+            if (viaClass is not null && !viaClass.Assembly.IsCollectible)
+            {
+                return;
+            }
+        }
+
+        throw new UnauthorizedAccessException(
+            $"Sharing resources in brain '{Id.Brain.Value}' requires a present person or compiled host neuron.");
+    }
 }

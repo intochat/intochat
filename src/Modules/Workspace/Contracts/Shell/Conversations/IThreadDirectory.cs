@@ -29,7 +29,8 @@ public sealed record ThreadEntry(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder = null,
     bool IsHost = true,
     // The thread's latest visible line, as the sidebar shows it under the title ("You: thanks!"); null before the first.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Preview = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Preview = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IncludeIno = null);
 
 public sealed record ThreadPage(ThreadEntry[] Entries, int Total);
 
@@ -72,7 +73,7 @@ public interface IThreadDirectory
         ThreadTrustPosture posture = ThreadTrustPosture.OwnerTrusted,
         ThreadKind kind = ThreadKind.DirectAssistant);
 
-    Task<NeuronId> CreateShared(string title, ThreadKind kind = ThreadKind.SharedRoom, string? threadKey = null);
+    Task<NeuronId> CreateShared(string title, ThreadKind kind = ThreadKind.SharedRoom, string? threadKey = null, bool? includeIno = null);
 
     Task<ThreadEntry> Open(string id);
 

@@ -36,15 +36,11 @@ public sealed class SynapseShapeAnalyzerFacts
     [InlineData("[Synapse(typeof(Charging), \"week\")] public static Task<Reaction<WeekSpend>> {|#0:AsyncReact|}(Charging s, WeekSpend w) => default!;")]
     [InlineData("[Synapse(\"week\")] public static string {|#0:View|}(WeekSpend w) => string.Empty;")]
     [InlineData("[Synapse(typeof(Signal), \"week/2026-45\")] public static WeekSpend {|#0:KeyedReaction|}(Signal s, WeekSpend w) => w;")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Task<WeekSpend> {|#0:WithSlot|}(Charging s, WeekSpend w, [Slot] ISqlRead db) => default!;")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Task<WeekSpend> {|#0:SlotFirst|}(Charging s, [Slot(Name = \"Ledger\")] ISqlRead db, WeekSpend w, CancellationToken ct) => default!;")]
     [InlineData("[Synapse(typeof(Tick), \"week\", Every = \"07:00\")] public static WeekSpend {|#0:Daily|}(Tick t, WeekSpend w) => w;")]
     [InlineData("[Synapse(typeof(Tick), \"week\", Every = \"Mon 07:00\")] public static WeekSpend {|#0:Weekly|}(Tick t, WeekSpend w) => w;")]
     [InlineData("[Synapse(typeof(Tick), \"week\", Every = \"every 5m\")] public static WeekSpend {|#0:Interval|}(Tick t, WeekSpend w) => w;")]
     [InlineData("[Synapse(\"x.polled\", \"week\")] public static WeekSpend {|#0:ByAlias|}(SignalEnvelope s, WeekSpend w) => w;")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Reaction<WeekSpend> {|#0:AsksPoll|}(Charging s, WeekSpend w, [Slot] Asks<ISqlRead> db) => default!;")]
     [InlineData("[Synapse(typeof(Answered), \"week\")] public static Reaction<WeekSpend> {|#0:PerAnswer|}(Answered all, Answer one, WeekSpend w) => default!;")]
-    [InlineData("[Synapse(\"x.go\", \"week\")] public static Reaction<WeekSpend> {|#0:AsksOnAlias|}(SignalEnvelope s, WeekSpend w, [Slot] Asks<ISqlRead> db) => default!;")]
     public Task Recognised_shapes_report_nothing(string method) => Run(method, null);
 
     [Theory]
@@ -64,8 +60,6 @@ public sealed class SynapseShapeAnalyzerFacts
     [InlineData("[Synapse(typeof(Charging), \"week\")] public static Check {|#0:WithServices|}(Charging s, WeekSpend w, IServiceProvider sp) => default!;", "WithServices", UnknownParameter)]
     [InlineData("[Synapse(typeof(Signal), \"week\")] public static WeekSpend {|#0:NarrowParameter|}(Charging s, WeekSpend w) => default!;", "NarrowParameter",
         "the declared signal type must be assignable to the signal parameter.")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static WeekSpend {|#0:NotAContract|}(Charging s, WeekSpend w, [Slot] string notAContract) => w;", "NotAContract",
-        "a slot contract needs [Capability].")]
     [InlineData("[Synapse(typeof(Tick), \"week\", Every = \"7pm\")] public static WeekSpend {|#0:BadSchedule|}(Tick t, WeekSpend w) => w;", "BadSchedule",
         "a schedule: 7pm is not HH:mm, Mon HH:mm, every 5m or every 2h.")]
     [InlineData("[Synapse(typeof(Tick), \"week\", Every = \"every 0m\")] public static WeekSpend {|#0:ZeroInterval|}(Tick t, WeekSpend w) => w;", "ZeroInterval",
@@ -79,10 +73,6 @@ public sealed class SynapseShapeAnalyzerFacts
     [InlineData("[Synapse(\"x.polled\", \"week\")] public static Check {|#0:GateOnAlias|}(SignalEnvelope s, WeekSpend w) => default!;", "GateOnAlias",
         "an alias reaction takes a SignalEnvelope, not a signal type.")]
     [InlineData("[Synapse(typeof(Charging), \"week\")] public static WeekSpend {|#0:EnvelopeOnType|}(SignalEnvelope s, WeekSpend w) => w;", "EnvelopeOnType", UnknownParameter)]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Task<Reaction<WeekSpend>> {|#0:AsksAsync|}(Charging s, WeekSpend w, [Slot] Asks<ISqlRead> db) => default!;", "AsksAsync",
-        "an Asks<> slot needs a synchronous reaction.")]
-    [InlineData("[Synapse(typeof(Charging), \"week\")] public static Reaction<WeekSpend> {|#0:AsksAndCalling|}(Charging s, WeekSpend w, [Slot] Asks<ISqlRead> a, [Slot] ISqlRead b) => default!;", "AsksAndCalling",
-        "an Asks<> slot cannot share a function with a calling slot.")]
     [InlineData("[Synapse(typeof(Charging), \"week\")] public static Reaction<WeekSpend> {|#0:AnswerOnCharging|}(Charging s, Answer one, WeekSpend w) => default!;", "AnswerOnCharging",
         "an Answer parameter needs a synchronous reaction to Answered.")]
     public Task Refused_shapes_report_DB0041_with_the_reason(string method, string name, string reason) => Run(method, ("Shapes." + name, reason));
@@ -123,11 +113,8 @@ public sealed class SynapseShapeAnalyzerFacts
         Assert.Equal("public static", Rules.SynapseReasons.PublicStatic);
         Assert.Equal("not a signal, the state or CancellationToken", Rules.SynapseReasons.UnknownParameter);
         Assert.Equal("declared signal type must be assignable to the signal parameter", Rules.SynapseReasons.SignalFitsParameter);
-        Assert.Equal("slot contract needs [Capability]", Rules.SynapseReasons.SlotContractNeedsCapability);
         Assert.Equal("schedule", Rules.SynapseReasons.Schedule);
         Assert.Equal("every needs a Tick reaction", Rules.SynapseReasons.EveryNeedsTick);
-        Assert.Equal("Asks<> slot needs a synchronous reaction", Rules.SynapseReasons.AsksNeedSyncReaction);
-        Assert.Equal("Asks<> slot cannot share a function with a calling slot", Rules.SynapseReasons.AsksExcludeCallingSlot);
         Assert.Equal("Answer parameter needs a synchronous reaction to Answered", Rules.SynapseReasons.AnswerNeedsAnswered);
     }
 

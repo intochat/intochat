@@ -10,6 +10,10 @@ service Neurons {
   rpc ReadState (NeuronStateRequest) returns (NeuronStateReply);
   // A named script's signals, brain-wide by type, from the position the brain keeps for it (IScriptCursor); nothing dropped.
   rpc Follow (FollowRequest) returns (stream SignalEnvelope);
+  // Streams the 3-tier brain topology snapshot, incremental topology deltas, and 60Hz micro-batched signal flights.
+  rpc StreamBrainActivity (StreamBrainActivityRequest) returns (stream BrainActivityFrameProto);
+  // Inspects a single brain node, edge, behavior script, memory item, or trace causal chain with vault secret redaction.
+  rpc InspectBrainElement (InspectBrainElementRequest) returns (InspectBrainElementReply);
 }
 
 message FollowRequest {
@@ -59,4 +63,96 @@ message NeuronStateRequest {
 
 message NeuronStateReply {
   bytes state_json = 1;
+}
+
+message StreamBrainActivityRequest {
+  string brain_id = 1;
+  bool include_tier2_constellations = 2;
+  int32 replay_seconds = 3;
+}
+
+message BrainNodeProto {
+  string id = 1;
+  string label = 2;
+  string kind = 3;
+  int32 tier = 4;
+  string lobe_id = 5;
+  string contract_or_type = 6;
+  double weight = 7;
+  bool active = 8;
+}
+
+message BrainEdgeProto {
+  string id = 1;
+  string source_id = 2;
+  string target_id = 3;
+  string kind = 4;
+  string label = 5;
+}
+
+message BrainGraphSnapshotProto {
+  repeated BrainNodeProto nodes = 1;
+  repeated BrainEdgeProto edges = 2;
+  int64 server_time_ms = 3;
+}
+
+message BrainTopologyDeltaProto {
+  repeated BrainNodeProto upserted_nodes = 1;
+  repeated string removed_node_ids = 2;
+  repeated BrainEdgeProto upserted_edges = 3;
+  repeated string removed_edge_ids = 4;
+  int64 server_time_ms = 5;
+}
+
+message SignalFlightProto {
+  string id = 1;
+  string kind = 2;
+  string source_id = 3;
+  string target_id = 4;
+  string label = 5;
+  string trace_id = 6;
+  int64 duration_us = 7;
+  bool is_error = 8;
+  int64 timestamp_ms = 9;
+}
+
+message SignalFlightBatchProto {
+  repeated SignalFlightProto flights = 1;
+  int64 server_time_ms = 2;
+}
+
+message BrainActivityFrameProto {
+  oneof payload {
+    BrainGraphSnapshotProto snapshot = 1;
+    BrainTopologyDeltaProto delta = 2;
+    SignalFlightBatchProto flights = 3;
+  }
+}
+
+message InspectBrainElementRequest {
+  string brain_id = 1;
+  string element_id = 2;
+  string element_kind = 3;
+  string trace_id = 4;
+}
+
+message CausalHopProto {
+  string source_id = 1;
+  string target_id = 2;
+  string kind = 3;
+  string label = 4;
+  int64 duration_us = 5;
+  bool is_error = 6;
+  int64 timestamp_ms = 7;
+}
+
+message InspectBrainElementReply {
+  string element_id = 1;
+  string title = 2;
+  string kind = 3;
+  string state_json = 4;
+  string payload_json = 5;
+  string csharp_source = 6;
+  string feature_source = 7;
+  repeated CausalHopProto causal_chain = 8;
 }

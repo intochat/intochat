@@ -48,14 +48,21 @@ public sealed class VaultCallerFacts : IAsyncLifetime
 
     private async Task<SecretRef> Stored()
     {
-        using (Edge.Enter(Edge.Person("alice", "acc-1", Brain))) { return await Vault.Set("pat", "PAT", "s3cret"); }
+        using (Edge.EnterKernel(Brain)) { return await Vault.Set("pat", "PAT", "s3cret"); }
     }
 
     [Fact]
-    public async Task SetRefusesAnotherPerson()
+    public async Task SetRefusesDirectEdgePersonCallerBecauseVaultIsInternal()
     {
-        using var _ = Edge.Enter(Edge.Person("bob", "acc-2", Brain));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Vault.Set("pat", "PAT", "x"));
+        using (Edge.Enter(Edge.Person("alice", "acc-1", Brain)))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Set("pat", "PAT", "x"));
+        }
+
+        using (Edge.Enter(Edge.Person("bob", "acc-2", Brain)))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Set("pat", "PAT", "x"));
+        }
     }
 
     [Fact]
@@ -75,11 +82,21 @@ public sealed class VaultCallerFacts : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ResolveAllowsAnAppAndRefusesAPerson()
+    public async Task ResolveRefusesAnAppAndAPersonAndAllowsOnlyKernel()
     {
         var secret = await Stored();
-        using (Edge.Enter(Edge.App("assistant", Alice, Brain))) { Assert.Equal("s3cret", await Vault.Resolve(secret)); }
-        using (Edge.Enter(Edge.Person("alice", "acc-1", Brain))) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Resolve(secret)); }
+        var app = Edge.App("assistant", Alice, Brain);
+        var person = Edge.Person("alice", "acc-1", Brain);
+        var kernel = Edge.Kernel(Brain);
+
+        Assert.False(VaultPolicy.CanResolve(app, "alice"));
+        Assert.False(VaultPolicy.CanResolve(person, "alice"));
+        Assert.False(VaultPolicy.CanResolve(Edge.Agent(Alice, Brain), "alice"));
+        Assert.True(VaultPolicy.CanResolve(kernel, "alice"));
+
+        using (Edge.Enter(app)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Resolve(secret)); }
+        using (Edge.Enter(person)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Resolve(secret)); }
+        using (Edge.EnterKernel(Brain)) { Assert.Equal("s3cret", await Vault.Resolve(secret)); }
     }
 
     [Fact]
@@ -87,7 +104,7 @@ public sealed class VaultCallerFacts : IAsyncLifetime
     {
         await Stored();
         using var _ = Edge.Enter(Edge.App("assistant", Alice, Brain));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Vault.Remove("pat"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Remove("pat"));
     }
 
     [Fact]
@@ -96,7 +113,7 @@ public sealed class VaultCallerFacts : IAsyncLifetime
         var secret = await Stored();
         using var _ = Edge.Enter(Edge.App("assistant", new Actor.Person("bob", "acc-2"), Brain));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Resolve(secret));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Vault.Set("pat", "PAT", "x"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Set("pat", "PAT", "x"));
     }
 
     // A vault belongs to a person or a module: the kernel or the scheduler acting for no owner is refused, not mistaken for a bug.

@@ -1,7 +1,6 @@
 using System.Globalization;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Host.Devices;
 
@@ -35,7 +34,7 @@ public static class NvidiaSmi
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or TimeoutException)
         {
-            OsConsoleLog.For(typeof(NvidiaSmi)).LogSwallowed(error, "querying nvidia-smi for NVIDIA GPUs");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "querying nvidia-smi for NVIDIA GPUs");
             return [];
         }
     }

@@ -4,7 +4,7 @@ namespace IntoChat.OS.Modules.ArtCraft;
 
 // One per brain, keyed {brain}/artcraft. Open connects the brain to the app's MCP server (its tools then
 // appear in search) and answers where the app's own page is served for the shell's browser.
-[NeuronAlias("artcraft.studio"), DefaultNeuronType("artcraft.studio")]
+[NeuronAlias("artcraft.studio"), DefaultNeuronType("artcraft.studio"), DefaultNeuronKey(StudioKey)]
 public interface IArtCraftStudio
 {
     // The studio neuron's key within a brain.

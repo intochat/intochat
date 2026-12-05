@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
 
@@ -11,7 +10,7 @@ namespace IntoChat.OS.Modules.Apps;
 /// </summary>
 internal static class ArtCraftWasmBundleManager
 {
-    private static readonly ILogger Log = OsConsoleLog.For(typeof(ArtCraftWasmBundleManager));
+    private static readonly ILogger Log = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     private static readonly SemaphoreSlim InstallGate = new(1, 1);
     private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromMinutes(3) };
 

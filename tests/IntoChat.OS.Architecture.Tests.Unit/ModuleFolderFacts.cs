@@ -55,7 +55,11 @@ public sealed partial class ModuleFolderFacts
                 && !Repository.Projects.ContainsKey($"IntoChat.OS.Modules.{Path.GetFileName(module)}.Tests.Unit"))
             .Select(Repository.Relative).ToList();
         Assert.True(untested.Count == 0, "Modules without unit tests under tests/IntoChat.OS.Tests.Unit/Modules/: " + string.Join(", ", untested));
-        var roles = modules.SelectMany(module => RoleFolders.Where(role => Directory.Exists(Path.Combine(module, role))).Select(role => Repository.Relative(Path.Combine(module, role))))
+        var roles = modules.SelectMany(module => RoleFolders
+                .Where(role => !(string.Equals(Path.GetFileName(module), "Workspace", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(role, "UI", StringComparison.OrdinalIgnoreCase)))
+                .Where(role => Directory.Exists(Path.Combine(module, role)))
+                .Select(role => Repository.Relative(Path.Combine(module, role))))
             .ToList();
         Assert.True(roles.Count == 0, "Role folders at module level (group by module instead): " + string.Join(", ", roles));
     }

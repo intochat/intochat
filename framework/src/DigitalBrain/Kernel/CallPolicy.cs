@@ -95,6 +95,11 @@ internal static class CallPolicy
         => contractMethod.IsDefined(typeof(TAttribute), false)
         || (implementationMethod?.IsDefined(typeof(TAttribute), false) ?? false);
 
+    /// <summary>Whether <paramref name="method"/> or <paramref name="contract"/> requires a direct person or kernel caller.</summary>
+    internal static bool IsPersonOnly(Type contract, MethodInfo method, MethodInfo? implementation)
+        => Marked<PersonOnlyAttribute>(method, implementation)
+        || contract.IsDefined(typeof(PersonOnlyAttribute), inherit: false);
+
     /// <summary>Resolves the access level required to invoke <paramref name="method"/> on <paramref name="contract"/>.</summary>
     public static OperationAccess AccessOf(Type contract, MethodInfo method)
         => AccessOf(contract, method, implementation: null);

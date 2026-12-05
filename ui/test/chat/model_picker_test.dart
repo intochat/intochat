@@ -108,6 +108,8 @@ List<Map<String, dynamic>> _sampleModels({
 
 Future<List<Map<String, dynamic>>> _pumpPicker(
   WidgetTester tester, {
+  String activeModelId = 'qwen3.5:4b',
+  String activeModelLabel = 'Qwen 3.5 4B',
   double? progressOnLocal,
   Map<String, double>? progress,
 }) async {
@@ -130,8 +132,8 @@ Future<List<Map<String, dynamic>>> _pumpPicker(
             childPath: 'conversation',
             childProps: {
               'placeholder': 'Ask anything.',
-              'activeModelId': 'qwen3.5:4b',
-              'activeModelLabel': 'Qwen 3.5 4B',
+              'activeModelId': activeModelId,
+              'activeModelLabel': activeModelLabel,
               'activeProviderIcon': 'provider:ollama',
               'models': _sampleModels(
                 progressOnLocal: progressOnLocal,
@@ -153,29 +155,74 @@ Future<List<Map<String, dynamic>>> _pumpPicker(
 
 Future<List<Map<String, dynamic>>> _openPicker(
   WidgetTester tester, {
+  String activeModelId = 'qwen3.5:4b',
+  String activeModelLabel = 'Qwen 3.5 4B',
   double? progressOnLocal,
   Map<String, double>? progress,
 }) async {
   final sent = await _pumpPicker(
     tester,
+    activeModelId: activeModelId,
+    activeModelLabel: activeModelLabel,
     progressOnLocal: progressOnLocal,
     progress: progress,
   );
-  await tester.tap(find.byKey(const ValueKey('thread-header-menu')));
+  await tester.tap(find.byKey(const ValueKey('thread-header-model-pill')));
   await tester.pumpAndSettle();
   return sent;
 }
 
 void main() {
-  testWidgets('the header menu opens a popover with Local and Cloud sections', (
+  testWidgets(
+    'renders an always-visible active Model Pill (not hidden behind ellipsis)',
+    (tester) async {
+      await _pumpPicker(tester);
+
+      final pill = find.byKey(const ValueKey('thread-header-model-pill'));
+      expect(pill, findsOneWidget);
+      expect(
+        find.descendant(
+          of: pill,
+          matching: find.byKey(const ValueKey('model-pill-label')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Qwen 3.5 4B'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.ellipsis), findsNothing);
+      expect(
+        find.byKey(const ValueKey('model-pill-warning-icon')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('shows warning indicator when active model is unavailable', (
+    tester,
+  ) async {
+    await _pumpPicker(
+      tester,
+      activeModelId: 'claude-opus-5',
+      activeModelLabel: 'Claude Opus 5',
+    );
+
+    expect(
+      find.byKey(const ValueKey('model-pill-warning-icon')),
+      findsOneWidget,
+    );
+    expect(find.text('Claude Opus 5'), findsOneWidget);
+  });
+
+  testWidgets('the model pill opens a popover with Local and Cloud sections', (
     tester,
   ) async {
     await _pumpPicker(tester);
-    await tester.tap(find.byKey(const ValueKey('thread-header-menu')));
+    await tester.tap(find.byKey(const ValueKey('thread-header-model-pill')));
     await tester.pumpAndSettle();
 
     expect(find.text('Local'), findsOneWidget);
     expect(find.text('Cloud'), findsOneWidget);
+    expect(find.text('This chat'), findsOneWidget);
+    expect(find.text('Default'), findsWidgets);
     expect(find.byKey(const ValueKey('model-row:qwen3.5:4b')), findsOneWidget);
     expect(find.byKey(const ValueKey('model-row:gpt-5.4')), findsOneWidget);
     expect(
@@ -220,17 +267,27 @@ void main() {
     expect(sent, isEmpty);
   });
 
-  testWidgets('choosing activates composer-model with the id', (tester) async {
-    final sent = await _openPicker(tester);
+  testWidgets(
+    'choosing activates composer-model and updates the visible pill immediately',
+    (tester) async {
+      final sent = await _openPicker(tester);
 
-    await tester.tap(find.byKey(const ValueKey('model-row:gpt-5.4')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('model-row:gpt-5.4')));
+      await tester.pumpAndSettle();
 
-    expect(sent, hasLength(1));
-    expect(sent.single['kind'], 'act');
-    expect(sent.single['signal'], 'control.selectModel');
-    expect(sent.single['value'], 'gpt-5.4');
-  });
+      expect(sent, hasLength(1));
+      expect(sent.single['kind'], 'act');
+      expect(sent.single['signal'], 'control.selectModel');
+      expect(sent.single['value'], 'gpt-5.4');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('thread-header-model-pill')),
+          matching: find.text('GPT-5.4'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('the pin activates composer-model-default', (tester) async {
     final sent = await _openPicker(tester);

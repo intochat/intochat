@@ -5,17 +5,16 @@ Shipped: true
 Operations: open, read, refresh-connections, save-preferences, reload-preferences, reconcile-preferences, navigate, go-back, export-brain, import-brain, set-variable, set-budget, connection-probe, connection-disconnect, device-flow-start, device-flow-complete, mcp-add, mcp-remove, app-setting, mint-friend-code, redeem-friend-code, unfriend, lookup-handle, set-friend-permission
 
 Thin declarative System Settings navigation shell for IntoChat OS (`Item #642` Wave 1A).
-Composes 5 bounded-context AggregateScreen sub-screens (`GeneralAppearanceSettings`, `DevicesSettings`,
-`ConnectionsSettings`, `ModelsBillingSettings`, `WorkspacePrivacySettings`) with <= 5 [Slot]s each,
+Composes bounded-context AggregateScreen sub-screens (`GeneralAppearanceSettings`, `DevicesSettings`,
+`ConnectionsSettings`, `ModelsBillingSettings`, `WorkspacePrivacySettings`) wired directly via `IBrain`,
 zero mutable grain fields, and pure UI navigation state (`SettingsAppState`).
 */
 using DigitalBrain;
-using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.UI.Controls;
@@ -27,15 +26,21 @@ namespace IntoChat.OS.Apps.Settings;
 [Neuron("app.settings")]
 [DigitalBrain.Access.OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
-public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
+public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
 {
     public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
     public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;
     public const string FriendGrantsVariable = SettingsRules.FriendGrantsVariable;
 
-    [Slot(Required = false)] private partial SlotCollection<IScreen> SubScreens { get; }
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = FriendsDefaults.KeyPart, Required = false)] private partial IFriends? Friends { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IFriends? Friends
+    {
+        get
+        {
+            var type = DefaultNeuronTypeAttribute.Of(typeof(IFriends));
+            return type is not null && Context.ClassOf(type) is not null ? Brain.Get<IFriends>(FriendsDefaults.KeyPart) : null;
+        }
+    }
 
     public SettingsApp() { }
 
@@ -97,7 +102,6 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowSubScreen<GeneralAppearanceSettings>("general");
         await FollowSubScreen<DevicesSettings>("devices");
@@ -399,9 +403,165 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
     }
 
     [On] public Task ApplyAppSetting(SettingsAppSettingApply req) => ForwardAsync("apps", req);
+    [On] public Task MemorySearch(SettingsMemorySearch req) => ForwardAsync("apps", req);
+    [On] public Task MemorySetScope(SettingsMemorySetScope req) => ForwardAsync("apps", req);
+    [On] public Task MemoryBeginEdit(SettingsMemoryBeginEdit req) => ForwardAsync("apps", req);
+    [On] public Task MemoryCancelEdit(SettingsMemoryCancelEdit req) => ForwardAsync("apps", req);
+    [On] public Task MemorySaveRule(SettingsMemorySaveRule req) => ForwardAsync("apps", req);
+    [On] public Task MemorySaveFact(SettingsMemorySaveFact req) => ForwardAsync("apps", req);
+    [On] public Task MemoryDelete(SettingsMemoryDelete req) => ForwardAsync("apps", req);
+    [On] public Task MemoryUndoDelete(SettingsMemoryUndoDelete req) => ForwardAsync("apps", req);
+    [On] public Task MemoryExport(SettingsMemoryExport req) => ForwardAsync("apps", req);
+    [On] public Task MemoryClearExport(SettingsMemoryClearExport req) => ForwardAsync("apps", req);
+    [On] public Task MemoryClearInput(SettingsMemoryClearInput req) => ForwardAsync("apps", req);
+    [On] public Task MemoryBulkClear(SettingsMemoryBulkClear req) => ForwardAsync("apps", req);
 
     [On] public Task LookupHandle(SettingsLookupHandle req) => ForwardAsync("workspace", req);
     [On] public Task SetFriendPermission(SettingsSetFriendPermission req) => ForwardAsync("workspace", req);
+
+    [On]
+    public async Task OnSetConflictPolicy(SettingsSetConflictPolicy request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var policy = (request.Policy ?? "").Trim().ToLowerInvariant();
+        if (policy is not ("fail" or "rename" or "overwrite"))
+        {
+            await RejectAsync(new Rejected("set-conflict-policy", ["invalid_conflict_policy"], ["Conflict policy must be 'fail', 'rename', or 'overwrite'."]));
+            return;
+        }
+
+        await UserSettings.SetVariable("files.conflict-policy", policy);
+        await UpdateAsync(State with { Sheet = null, Status = $"Saved file conflict policy: {policy}." });
+    }
+
+    [On]
+    public async Task OnSubmitSheet(SettingsSubmitSheet request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var sheet = string.IsNullOrWhiteSpace(request.Sheet) ? (State.Sheet ?? "") : request.Sheet.Trim();
+        var values = request.Values;
+        string Val(string key) => values is not null && values.TryGetValue(key, out var v) ? v?.Trim() ?? "" : "";
+
+        switch (sheet)
+        {
+            case "install-link":
+                var link = Val("link");
+                if (Decision.Check("install-link", SettingsRules.InstallLinkUrlRule(link)) is { } refusedLink)
+                {
+                    await RejectAsync(refusedLink.Rejection);
+                    return;
+                }
+
+                await UserSettings.SetVariable("apps.last-install-link", link);
+                await UpdateAsync(State with { Sheet = null, Status = $"Inspecting Smart App manifest from {link}." });
+                return;
+
+            case "add-connection":
+            case "google-drive":
+            case "google_drive":
+                var connectorId = Val("connectorId");
+                if (string.IsNullOrWhiteSpace(connectorId))
+                {
+                    connectorId = sheet is "google-drive" or "google_drive" ? "google-drive" : "";
+                }
+
+                if (Decision.Check("add-connection", SettingsRules.ValidateConnectionKey(connectorId)) is { } refusedConn)
+                {
+                    await RejectAsync(refusedConn.Rejection);
+                    return;
+                }
+
+                var connectionId = SettingsRules.NormalizeConnectionSlug(Val("connectionId"), fallback: "main");
+                await ForwardAsync("connections", new SettingsRefreshConnections($"{connectorId}/{connectionId}"));
+                await UpdateAsync(State with { Sheet = null, Status = $"Registered connection '{connectorId}/{connectionId}'." });
+                return;
+
+            case "ollama-config":
+                var endpoint = Val("endpoint");
+                if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                {
+                    await RejectAsync(new Rejected("ollama-config", ["invalid_endpoint"], ["Local server endpoint must be an absolute http or https URL."]));
+                    return;
+                }
+
+                await UserSettings.SetVariable("OLLAMA_HOST", endpoint);
+                var effort = SettingsControls.TryNormalizeReasoningEffort(Val("reasoningEffort"));
+                if (effort is not null)
+                {
+                    await UserSettings.SetVariable(SettingsControls.ReasoningEffortVariable, effort);
+                }
+
+                await SyncActiveSubScreenAsync(State.Section, State.SubPage);
+                await UpdateAsync(State with { Sheet = null, Status = $"Saved local model endpoint {endpoint}." });
+                return;
+
+            case "invite":
+                var handle = Val("handle");
+                if (string.IsNullOrWhiteSpace(handle))
+                {
+                    await RejectAsync(new Rejected("invite-teammate", ["handle_required"], ["Enter a teammate @handle to invite."]));
+                    return;
+                }
+
+                var role = Val("role");
+                if (!string.IsNullOrWhiteSpace(role))
+                {
+                    await UserSettings.SetVariable("team.last-invite-role", role);
+                }
+
+                await ForwardAsync("workspace", new SettingsLookupHandle(handle));
+                await UpdateAsync(State with { Sheet = null, Status = $"Looked up {handle} for invite." });
+                return;
+
+            case "export-archive":
+                var archiveJson = Val("archiveJson");
+                if (string.IsNullOrWhiteSpace(archiveJson))
+                {
+                    await ForwardAsync("general", new SettingsExportBrain());
+                }
+                else
+                {
+                    await ForwardAsync("general", new SettingsImportBrain(archiveJson));
+                }
+
+                await UpdateAsync(State with { Sheet = null });
+                return;
+
+            case "confirm-delete":
+                var confirmation = Val("confirmation");
+                if (Decision.Check("confirm-delete", SettingsRules.SheetResetConfirmationRule(confirmation)) is { } refusedReset)
+                {
+                    await RejectAsync(refusedReset.Rejection);
+                    return;
+                }
+
+                try
+                {
+                    await ForwardAsync("general", new SettingsStopIno(CancelFlows: true, Confirmed: true));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.LogDebug(ex, "Security posture stop optional during brain reset confirmation.");
+                }
+
+                await UpdateAsync(State with { Sheet = null, Status = "Brain reset confirmed." });
+                return;
+
+            case "conflict":
+                await OnSetConflictPolicy(new SettingsSetConflictPolicy(Val("policy")));
+                return;
+
+            default:
+                var value = Val("value");
+                if (!string.IsNullOrWhiteSpace(sheet) && !string.IsNullOrWhiteSpace(value))
+                {
+                    await UserSettings.SetVariable($"settings.sheet.{SettingsControls.SheetFormKey(sheet)}", value);
+                }
+
+                await UpdateAsync(State with { Sheet = null, Status = $"Applied {sheet} configuration." });
+                return;
+        }
+    }
 
     protected override Node Render(SettingsAppState state)
     {
@@ -415,7 +575,11 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             _ => Child<WorkspacePrivacySettings>("workspace"),
         };
 
-        return SettingsViewRenderer.RenderRoot(state, activeChild, state.LastRejection ?? base.LastRejection);
+        return SettingsViewRenderer.RenderRoot(
+            state,
+            activeChild,
+            state.LastRejection ?? base.LastRejection,
+            Child<IFormControl, FormProps>);
     }
 
     // The child key of the sub-screen that draws a section; its neuron type is "settings.<key>".
@@ -452,7 +616,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         var brain = ResolveBrainId(err => Log.LogWarning(err, "Settings brain id unavailable."))
             ?? throw new InvalidOperationException($"Settings cannot reach its '{childKey}' sub-screen without a brain.");
         var childId = new NeuronId(brain, $"settings.{childKey}", ScreenExtensions.ChildAddress(Id, childKey));
-        return SubScreens[childId].Dispatch(Sends(payload));
+        return Brain.Get<IScreen>(childId).Dispatch(Sends(payload));
     }
 
     private async Task RejectAsync(Rejected rejection)

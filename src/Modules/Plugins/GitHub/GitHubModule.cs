@@ -4,6 +4,7 @@ using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Webhooks;
+using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using Microsoft.Extensions.Configuration;
@@ -17,34 +18,39 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
 {
     internal const string ManifestName = "github";
 
-    public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
+    public static ModuleManifest Manifest { get; } = new(
         Provides: [],
         Requires: [],
         Needs:
         [
-            DigitalBrain.Modules.Need.HttpClient("github", requestsPerMinute: 120),
-            DigitalBrain.Modules.Need.Webhook("/hooks/github/{hook}", "github.repository"),
+            Need.HttpClient("github", requestsPerMinute: 120),
+            Need.Webhook("/hooks/github/{hook}", "github.repo"),
         ],
-        Settings: [DigitalBrain.Modules.Setting.Of<GitHubModuleOptions>(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(ManifestName))],
-        Secrets: [DigitalBrain.Modules.Secret.Named("private-key-pem"), DigitalBrain.Modules.Secret.Named("client-secret"), DigitalBrain.Modules.Secret.Named("webhook-secret")])
+        Settings: [Setting.Of<GitHubModuleOptions>(ModuleConfiguration.ModuleOptionsSection(ManifestName))],
+        Secrets: [Secret.Named("private-key-pem"), Secret.Named("client-secret"), Secret.Named("webhook-secret")])
     {
-        Auth = new DigitalBrain.Modules.ModuleAuth("github", []),
+        Auth = new ModuleAuth("github", []),
         Actions =
         [
             new("github.branch.push", "push a GitHub branch", null),
             new("github.pull-request.create", "create a GitHub pull request", null),
+            new("github.pull-request.ready", "mark a GitHub pull request ready for review", null),
+            new("github.pull-request.close", "close a GitHub pull request", null),
+            new("github.pull-request.merge", "merge a GitHub pull request", null),
             new("github.review.reply", "reply to a GitHub review comment", null),
             new("github.review.submit", "submit a GitHub pull request review", null),
-            new("github.pull-request.merge", "merge a GitHub pull request", null),
             new("github.issue.create", "create a GitHub issue", null),
-            new("github.issue.comment", "comment on a GitHub issue", null),
-            new("github.issue.label", "add labels to a GitHub issue", null),
+            new("github.issue.comment", "comment on a GitHub issue or pull request", null),
+            new("github.issue.edit", "edit a GitHub issue", null),
+            new("github.issue.label", "add or remove labels on a GitHub issue", null),
+            new("github.issue.assign", "assign a GitHub issue", null),
+            new("github.issue.close", "close a GitHub issue", null),
+            new("github.issue.reopen", "reopen a GitHub issue", null),
         ],
     };
 
-    public static System.Reflection.Assembly? Contracts => typeof(IRepository).Assembly;
+    public static System.Reflection.Assembly? Contracts => typeof(IGitHubRepo).Assembly;
 
-    // ClientId sits beside ClientSecret so the Platform's OAuth flow reads both from one release.
     public static IntegrationSchema Integration { get; } = IntegrationSchema.For("github", "GitHub")
         .RequiresSecret("PrivateKeyPem")
         .RequiresSetting("AppId")
@@ -52,14 +58,25 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
         .OffersSecret("ClientSecret")
         .OffersSecret("WebhookSecret");
 
-    // GitHub App permissions belong to the installation, so neither the user authorization nor Device Login (RFC 8628) asks
-    // for scopes. Device Login reads the App's public ClientId from IntoChatOS:Integrations:github:ClientId; a host without it
-    // offers OAuth (where the secret is configured) and the Fine-Grained PAT.
     public static ConnectorDefinition Connector => new("github", "GitHub", ["oauth", "device", "pat"], [])
     {
         OptionalIntegrations = ["github"],
-        Neurons = [typeof(IRepository)],
-        Signals = [typeof(Signals.PullRequestChanged), typeof(Signals.IssueChanged), typeof(Signals.IssueReplyDrafted)],
+        Neurons = [typeof(IGitHubRepo), typeof(IGitHubIssue), typeof(IGitHubPullRequest)],
+        Signals =
+        [
+            typeof(GitHubIssueOpened),
+            typeof(GitHubIssueEdited),
+            typeof(GitHubIssueCommented),
+            typeof(GitHubIssueLabeled),
+            typeof(GitHubIssueClosed),
+            typeof(GitHubPrOpened),
+            typeof(GitHubPrSynchronized),
+            typeof(GitHubPrReviewed),
+            typeof(GitHubPrChecksChanged),
+            typeof(GitHubPrMerged),
+            typeof(GitHubPrReadyForReview),
+            typeof(GitHubPrClosed),
+        ],
         OAuthMethods = [new("oauth", "https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token", [], "github", "ClientId", "ClientSecret")],
         DeviceMethods = [new("device", "https://github.com/login/device/code", "https://github.com/login/oauth/access_token", [], IntegrationId: "github", ClientIdField: "ClientId", DisplayName: "GitHub Device Login")],
     };

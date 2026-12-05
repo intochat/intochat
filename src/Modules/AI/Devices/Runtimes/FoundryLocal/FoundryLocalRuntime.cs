@@ -3,7 +3,6 @@ using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Devices;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
 using Microsoft.Extensions.AI;
@@ -35,7 +34,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<FoundryLocalRuntime>().LogSwallowed(error, "probing Foundry Local runtime");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, "probing Foundry Local runtime");
             return new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: null);
         }
     }
@@ -53,7 +52,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<FoundryLocalRuntime>().LogSwallowed(error, "listing Foundry Local catalog");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, "listing Foundry Local catalog");
             yield break;
         }
 
@@ -82,7 +81,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<FoundryLocalRuntime>().LogSwallowed(error, "listing cached Foundry Local models");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, "listing cached Foundry Local models");
             yield break;
         }
 
@@ -105,7 +104,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<FoundryLocalRuntime>().LogSwallowed(error, "listing loaded Foundry Local models");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, "listing loaded Foundry Local models");
             return [];
         }
     }
@@ -129,7 +128,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<FoundryLocalRuntime>().LogSwallowed(error, $"reading Foundry Local model size for '{id.Value}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, $"reading Foundry Local model size for '{id.Value}'");
         }
 
         var channel = Channel.CreateUnbounded<InstallProgress>();
@@ -164,7 +163,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
             }
             catch (Exception error)
             {
-                OsConsoleLog.For<FoundryLocalRuntime>().LogSwallowed(error, $"installing Foundry Local model '{id.Value}'");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, $"installing Foundry Local model '{id.Value}'");
                 channel.Writer.TryWrite(new InstallProgress(
                     id,
                     InstallState.Failed,

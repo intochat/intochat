@@ -49,6 +49,8 @@ final class JournalTailClient {
   /// The signals journaled after [since], then each new one, in batches. Cancelling the subscription ends the request.
   Stream<List<JournalTailSignal>> watch(String brainId, {int since = 0}) {
     final abort = Completer<void>();
+    Timer? retryTimer;
+    Completer<void>? retryWait;
     late StreamController<List<JournalTailSignal>> controller;
     controller = StreamController<List<JournalTailSignal>>(
       onListen: () async {
@@ -76,15 +78,29 @@ final class JournalTailClient {
               delay = backoff(failures);
             }
             if (abort.isCompleted) break;
-            await Future.any([Future<void>.delayed(delay), abort.future]);
+            final wait = Completer<void>();
+            retryWait = wait;
+            retryTimer = Timer(delay, () {
+              retryTimer = null;
+              if (!wait.isCompleted) wait.complete();
+            });
+            await wait.future;
+            retryWait = null;
           }
         } catch (error, stack) {
           if (!abort.isCompleted) controller.addError(error, stack);
         } finally {
+          retryTimer?.cancel();
+          retryTimer = null;
           if (!controller.isClosed) await controller.close();
         }
       },
       onCancel: () {
+        retryTimer?.cancel();
+        retryTimer = null;
+        final pending = retryWait;
+        retryWait = null;
+        if (pending != null && !pending.isCompleted) pending.complete();
         if (!abort.isCompleted) abort.complete();
       },
     );

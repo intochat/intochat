@@ -3,6 +3,7 @@ using DigitalBrain.Caching;
 using DigitalBrain.Contracts;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;
@@ -17,7 +18,7 @@ public sealed class ToolRouterFacts
 
     private static IReadOnlyList<AIFunction> InoLikeTools()
     {
-        Type[] contracts = [typeof(IFiles), typeof(IFocus), typeof(IData), typeof(IStudio), typeof(IUserSettings)];
+        Type[] contracts = [typeof(IFiles), typeof(IFocus), typeof(IData), typeof(IBehaviorHost), typeof(IUserSettings)];
         return
         [
             .. contracts.SelectMany(ToolSchemas.Of).Select(schema =>

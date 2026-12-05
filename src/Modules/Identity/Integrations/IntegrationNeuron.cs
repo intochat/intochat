@@ -5,6 +5,7 @@ using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Connections.Sealing;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Runtime.Orleans.Capabilities;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Integrations;
@@ -25,18 +26,21 @@ internal sealed class IntegrationNeuron : Grain, IIntegration
     private readonly IReadOnlyList<IntegrationSchema> _definitions;
     private readonly ISecretSealer _sealer;
     private readonly ILogger<IntegrationNeuron> _logger;
+    private readonly IConfiguration? _configuration;
     private IntegrationSchema? _definition;
 
     public IntegrationNeuron(
         [PersistentState("registration", IntoChatOSNames.PlatformGrainStorage)] IPersistentState<IntegrationState> store,
         IReadOnlyList<IntegrationSchema> definitions,
-        ISecretSealer sealer, ILogger<IntegrationNeuron> logger, ICallerAmbient callers)
+        ISecretSealer sealer, ILogger<IntegrationNeuron> logger, ICallerAmbient callers,
+        IConfiguration? configuration = null)
     {
         _callers = callers;
         _store = store;
         _definitions = definitions;
         _sealer = sealer;
         _logger = logger;
+        _configuration = configuration;
     }
 
     private IntegrationSchema Definition => _definition ??= Resolve();
@@ -52,63 +56,12 @@ internal sealed class IntegrationNeuron : Grain, IIntegration
         {
             Audit("store", field);
             Write(next, field, value);
-            // A person owns this field now: it may not be reconciled and it may not stay cleared.
+            // A person owns this field now: it may not stay cleared.
             next.PersonFields = [.. next.PersonFields.Where(owned => owned != field), field];
             next.ClearedFields = [.. next.ClearedFields.Where(cleared => cleared != field)];
         }
 
         return await Commit(next);
-    }
-
-    public async Task<IntegrationSnapshot> Seed(ConfigureIntegration request)
-    {
-        RefuseAppCalls();
-        var values = Validate(request);
-        var next = CopyOf(_store.State);
-        var changed = false;
-        foreach (var (field, value) in values)
-        {
-            if (!ShouldSeed(next, field, value))
-            {
-                continue;
-            }
-
-            Audit("seed", field);
-            Write(next, field, value);
-            changed = true;
-        }
-
-        // Nothing to reconcile: leave revision and storage untouched.
-        return changed ? await Commit(next) : SnapshotOf(next);
-    }
-
-    // A field is seeded when it is absent, or when no person set it and the deployment's value has
-    // moved. A cleared field stays cleared; a person-set field is never a candidate.
-    private bool ShouldSeed(IntegrationState state, string field, string value)
-    {
-        if (state.ClearedFields.Contains(field, StringComparer.Ordinal))
-        {
-            return false;
-        }
-
-        if (!Has(state, field))
-        {
-            return true;
-        }
-
-        return !state.PersonFields.Contains(field, StringComparer.Ordinal) && Differs(state, field, value);
-    }
-
-    // Settings compare as plaintext; secrets are opened with the sealer and compared in the clear.
-    private bool Differs(IntegrationState state, string field, string value)
-    {
-        if (Definition.IsSetting(field))
-        {
-            return state.Settings.TryGetValue(field, out var stored) && !string.Equals(stored, value, StringComparison.Ordinal);
-        }
-
-        var entry = state.Secrets.FirstOrDefault(secret => secret.Key == field);
-        return entry.Value is null || !string.Equals(_sealer.Open(entry.Value), value, StringComparison.Ordinal);
     }
 
     private Dictionary<string, string> Validate(ConfigureIntegration request)
@@ -191,27 +144,35 @@ internal sealed class IntegrationNeuron : Grain, IIntegration
             throw new InvalidOperationException("Only trusted platform code can release a registration.");
         }
 
-        if (SnapshotOf(_store.State).Status != IntegrationStatus.Ready)
+        var snapshot = SnapshotOf(_store.State);
+        if (snapshot.Status != IntegrationStatus.Ready)
         {
             throw new InvalidOperationException("The registration is not fully configured.");
         }
 
-        var values = new Dictionary<string, string>(_store.State.Settings, StringComparer.Ordinal);
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in Definition.AllFields)
+        {
+            if (_store.State.ClearedFields.Contains(field, StringComparer.Ordinal)) { continue; }
+            if (ResolveConfigValue(field) is { Length: > 0 } configured) { values[field] = configured; }
+        }
+        foreach (var (name, setting) in _store.State.Settings)
+        {
+            values[name] = setting;
+        }
         foreach (var (name, secret) in _store.State.Secrets)
         {
             values[name] = _sealer.Open(secret);
         }
 
-        return Task.FromResult(new ReleasedIntegration { Values = values, Snapshot = SnapshotOf(_store.State) });
+        return Task.FromResult(new ReleasedIntegration { Values = values, Snapshot = snapshot });
     }
 
-    // Scripts run under an App stamp; nothing an installed app does may touch a provider registration,
-    // whatever parameters it passes. Platform HTTP paths carry a person and startup work enters the kernel.
     private void RefuseAppCalls()
     {
-        if (_callers.Current is { } ambient && IntoChat.OS.Modules.Identity.Grants.GrantRules.IsAppCaller(ambient))
+        if (Grants.CapabilityGrantPolicy.IsAppCaller(_callers.Current))
         {
-            throw new InvalidOperationException("Installed apps cannot use provider registrations.");
+            throw new UnauthorizedAccessException("Installed apps cannot use provider registrations.");
         }
     }
 
@@ -235,13 +196,45 @@ internal sealed class IntegrationNeuron : Grain, IIntegration
         ClearedFields = [.. state.ClearedFields],
     };
 
+    private bool HasEffective(IntegrationState state, string field)
+        => Has(state, field)
+            || (!state.ClearedFields.Contains(field, StringComparer.Ordinal) && ResolveConfigValue(field) is { Length: > 0 });
+
+    private string? ResolveConfigValue(string field)
+    {
+        if (_configuration is null) { return null; }
+        var configured = _configuration[Definition.Key(field)];
+        if (!string.IsNullOrWhiteSpace(configured)) { return configured; }
+
+        return (Definition.Id, field) switch
+        {
+            ("google-oauth", "ClientId") => _configuration["IntoChatOS:Modules:auth:Secrets:google-client-id"],
+            ("google-oauth", "ClientSecret") => _configuration["IntoChatOS:Modules:auth:Secrets:google-client-secret"],
+            ("github", "ClientId") => _configuration["IntoChatOS:Modules:github:ClientId"],
+            _ => null,
+        };
+    }
+
     private IntegrationSnapshot SnapshotOf(IntegrationState state)
     {
-        var missing = Definition.RequiredFields.Where(field => !Has(state, field)).ToArray();
+        var missing = Definition.RequiredFields.Where(field => !HasEffective(state, field)).ToArray();
+        var mergedSettings = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in Definition.AllFields)
+        {
+            if (Definition.IsSetting(field) && !state.ClearedFields.Contains(field, StringComparer.Ordinal) && ResolveConfigValue(field) is { Length: > 0 } configured)
+            {
+                mergedSettings[field] = configured;
+            }
+        }
+        foreach (var (name, setting) in state.Settings)
+        {
+            mergedSettings[name] = setting;
+        }
+        var hasAny = Definition.AllFields.Any(field => HasEffective(state, field));
         var status = missing.Length == 0 ? IntegrationStatus.Ready
-            : state.Secrets.Length == 0 && state.Settings.Count == 0 ? IntegrationStatus.Unconfigured
+            : !hasAny ? IntegrationStatus.Unconfigured
             : IntegrationStatus.Partial;
-        return new IntegrationSnapshot { IntegrationId = Definition.Id, Status = status, MissingFields = missing, Settings = new(state.Settings, StringComparer.Ordinal), Revision = state.Revision };
+        return new IntegrationSnapshot { IntegrationId = Definition.Id, Status = status, MissingFields = missing, Settings = mergedSettings, Revision = state.Revision };
     }
 
     private IntegrationSchema Resolve()

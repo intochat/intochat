@@ -12,7 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Orleans.Storage;
 using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Callers;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 

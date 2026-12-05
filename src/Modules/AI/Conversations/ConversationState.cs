@@ -31,6 +31,7 @@ internal sealed record ConversationState
     public string? HandoffLimitNotice { get; init; }
     public PinnedScreen[] PinnedScreens { get; init; } = [];
     public SeatedMember[] Members { get; init; } = [];
+    public bool Archived { get; init; }
 }
 
 internal sealed record SeatedAgent(string AgentId, AgentDefinition Definition);

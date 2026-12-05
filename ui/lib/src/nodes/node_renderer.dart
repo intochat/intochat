@@ -5,6 +5,8 @@ import 'app_shell_view.dart';
 import 'surface_nodes.dart';
 
 import 'card_nodes.dart';
+import 'canvas_view.dart';
+import 'diff_view.dart';
 import 'text_nodes.dart';
 import 'node_common.dart' show keyedControl;
 import 'brain_scene.dart';
@@ -41,7 +43,9 @@ abstract final class NodeRenderer {
     ChatThreadViewNode() => true,
     SplitPaneNode() => true,
     AppShellNode() => true,
+    QueryTableViewNode() => true,
     BrainSceneNode() => true,
+    CanvasViewNode() => true,
     WebBrowserNode() => true,
     NeuronRefNode(:final refKind) => isFillingNeuronRefKind(refKind),
     CollectionNode(:final entries) =>
@@ -77,35 +81,37 @@ abstract final class NodeRenderer {
   /// The wire `key` of the nodes whose generated model declares one (every such
   /// model is covered; `showcase_catalog_test.dart` fails when a new one is not).
   static String? keyOf(Node node) => switch (node) {
-    AppShellNode(:final key) ||
-    AppTileNode(:final key) ||
-    ApprovalCardNode(:final key) ||
-    ButtonNode(:final key) ||
-    ButtonViewNode(:final key) ||
-    CheckBoxViewNode(:final key) ||
-    ExpanderViewNode(:final key) ||
-    TabStripViewNode(:final key) ||
-    ComboBoxViewNode(:final key) ||
-    FormViewNode(:final key) ||
-    ListBoxViewNode(:final key) ||
-    LiveChartViewNode(:final key) ||
-    ChatThreadViewNode(:final key) ||
-    QueryTableViewNode(:final key) ||
-    KanbanViewNode(:final key) ||
-    StepperViewNode(:final key) ||
-    TreeViewNode(:final key) ||
-    SliderViewNode(:final key) ||
-    ConversationNode(:final key) ||
-    FieldNode(:final key) ||
-    IconButtonNode(:final key) ||
-    InfoBarNode(:final key) ||
-    NavItemNode(:final key) ||
-    StatCardNode(:final key) ||
-    ToggleSwitchViewNode(:final key) ||
-    SettingsPageNode(:final key) ||
-    SettingsSectionNode(:final key) ||
-    SettingRowNode(:final key) ||
-    ThreadRowNode(:final key) ||
+    AppShellNode(:final key) => key,
+    AppTileNode(:final key) => key,
+    ApprovalCardNode(:final key) => key,
+    ButtonNode(:final key) => key,
+    ButtonViewNode(:final key) => key,
+    CanvasViewNode(:final key) => key,
+    CheckBoxViewNode(:final key) => key,
+    CodeDiffViewNode(:final key) => key,
+    ExpanderViewNode(:final key) => key,
+    TabStripViewNode(:final key) => key,
+    ComboBoxViewNode(:final key) => key,
+    FormViewNode(:final key) => key,
+    ListBoxViewNode(:final key) => key,
+    LiveChartViewNode(:final key) => key,
+    ChatThreadViewNode(:final key) => key,
+    QueryTableViewNode(:final key) => key,
+    KanbanViewNode(:final key) => key,
+    StepperViewNode(:final key) => key,
+    TreeViewNode(:final key) => key,
+    SliderViewNode(:final key) => key,
+    ConversationNode(:final key) => key,
+    FieldNode(:final key) => key,
+    IconButtonNode(:final key) => key,
+    InfoBarNode(:final key) => key,
+    NavItemNode(:final key) => key,
+    StatCardNode(:final key) => key,
+    ToggleSwitchViewNode(:final key) => key,
+    SettingsPageNode(:final key) => key,
+    SettingsSectionNode(:final key) => key,
+    SettingRowNode(:final key) => key,
+    ThreadRowNode(:final key) => key,
     WebBrowserNode(:final key) => key,
     _ => null,
   };
@@ -156,7 +162,9 @@ abstract final class NodeRenderer {
       AppTileNode() => renderAppTile(node, ctx),
       DiffCardNode() => renderDiffCard(node, ctx),
       ButtonViewNode() => renderButtonView(node, ctx),
+      CanvasViewNode() => renderCanvasView(node, ctx),
       CheckBoxViewNode() => renderCheckBoxView(node, ctx),
+      CodeDiffViewNode() => renderCodeDiffView(node, ctx),
       ToggleSwitchViewNode() => renderToggleSwitchView(node, ctx),
       ExpanderViewNode() => renderExpanderView(node, ctx),
       TabStripViewNode() => renderTabStripView(node, ctx),

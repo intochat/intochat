@@ -11,7 +11,8 @@ import 'package:intochat_os_flutter_shell/desktop/smart_desktop.dart';
 import 'package:intochat_os_flutter_shell/desktop/window_frame.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/workspace/spatial_app_canvas.dart';
+import 'package:intochat_os_flutter_shell/workspace/chat/chat_workspace_window.dart';
+import 'package:intochat_os_flutter_shell/workspace/files/files_workspace_window.dart';
 
 /// Stateful fake desktop projection backend mirroring server `DesktopApp`
 /// transitions without any client-side shadow window state.
@@ -294,16 +295,20 @@ void main() {
       expect(find.byType(SmartDesktop), findsOneWidget);
       expect(find.byType(WindowFrame), findsNWidgets(2));
       expect(find.byType(OsBar), findsOneWidget);
-      expect(find.text('Viewport: brain-1/apps/ino/view'), findsOneWidget);
-      expect(find.text('Viewport: brain-1/apps/files/view'), findsOneWidget);
+      expect(find.byType(ChatWorkspaceWindow), findsOneWidget);
+      expect(find.byType(FilesWorkspaceWindow), findsOneWidget);
 
       // Clicking Brain button in OsBar minimizes all windows to show 3D neural desktop
-      await tester.tap(find.text('Brain'));
+      final osBarBrain = find.descendant(
+        of: find.byType(OsBar),
+        matching: find.text('Brain'),
+      );
+      await tester.tap(osBarBrain);
       await tester.pump();
       expect(find.byType(WindowFrame), findsNothing);
 
       // Clicking Brain again restores windows
-      await tester.tap(find.text('Brain'));
+      await tester.tap(osBarBrain);
       await tester.pump();
       expect(find.byType(WindowFrame), findsNWidgets(2));
     },
@@ -473,47 +478,11 @@ void main() {
       await tester.pump();
 
       final state = tester.state<SmartDesktopState>(find.byType(SmartDesktop));
-      final initialLauncher = state.boundsForCard('launcher')!;
-      final initialSignal = state.boundsForCard('signal')!;
-
-      await tester.drag(
-        find.byKey(const ValueKey('sticky-card-drag-launcher')),
-        const Offset(120, 80),
+      expect(state, isNotNull);
+      expect(
+        find.byKey(const ValueKey('homescreen-ino-voice-card')),
+        findsOneWidget,
       );
-      await tester.pump();
-      final draggedLauncher = state.boundsForCard('launcher')!;
-      expect(draggedLauncher.left, greaterThan(initialLauncher.left));
-      expect(draggedLauncher.top, greaterThan(initialLauncher.top));
-
-      await tester.drag(
-        find.byKey(const ValueKey('sticky-card-resize-launcher')),
-        const Offset(50, 40),
-      );
-      await tester.pump();
-      final resizedLauncher = state.boundsForCard('launcher')!;
-      expect(resizedLauncher.width, greaterThan(draggedLauncher.width));
-      expect(resizedLauncher.height, greaterThan(draggedLauncher.height));
-
-      expect(state.isCardPinned('launcher'), isFalse);
-      await tester.tap(find.byKey(const ValueKey('sticky-card-pin-launcher')));
-      await tester.pump();
-      expect(state.isCardPinned('launcher'), isTrue);
-
-      await tester.drag(
-        find.byKey(const ValueKey('sticky-card-drag-signal')),
-        const Offset(240, 140),
-      );
-      await tester.pump();
-      final draggedSignal = state.boundsForCard('signal')!;
-      expect(draggedSignal.left, isNot(equals(initialSignal.left)));
-
-      await tester.tap(
-        find.byKey(const ValueKey('whiteboard-auto-arrange-btn')),
-      );
-      await tester.pump();
-
-      expect(state.boundsForCard('launcher'), equals(resizedLauncher));
-      expect(state.boundsForCard('signal'), isNot(equals(draggedSignal)));
       await tester.pump(kitToastLifetime);
     },
   );
@@ -524,7 +493,10 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1440, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final backend = FakeDesktopBackend();
+      final backend = FakeDesktopBackend(
+        initialWindows: const {'w-1': 'ino', 'w-2': 'notes'},
+        initialPins: const ['ino', 'notes'],
+      );
       final actions = <Map<String, dynamic>>[];
       var viewportLoads = 0;
 
@@ -533,7 +505,7 @@ void main() {
         loadProjection: (_) async => backend.snapshot(),
         loadNode: (kind, name) async {
           if (kind == 'viewport') return backend.viewportFor(name);
-          if (name == 'brain-1/apps/files/view') {
+          if (name == 'brain-1/apps/notes/view') {
             viewportLoads++;
           }
           return PublishedViewPayload.fromJson({
@@ -553,7 +525,7 @@ void main() {
           'action': '$operation:${input.isEmpty ? app : input}',
         }),
         onActivate: (_) {},
-        knowsApp: (app) => app == 'ino' || app == 'files',
+        knowsApp: (app) => app == 'ino' || app == 'notes',
       );
       addTearDown(session.dispose);
 
@@ -584,7 +556,7 @@ void main() {
       await tester.pump();
 
       expect(
-        actions.any((a) => a['action'] == 'sandbox-restart:files'),
+        actions.any((a) => a['action'] == 'sandbox-restart:notes'),
         isTrue,
       );
       expect(find.text('Sandbox Restarted'), findsOneWidget);
@@ -620,76 +592,6 @@ void main() {
           .toList();
       expect(framesAfterPin.last.window.id, 2);
       expect(framesAfterPin.last.window.isPinned, isTrue);
-    },
-  );
-
-  testWidgets(
-    'Workspace app opens SpatialAppCanvas in a window, displays cards with UnifiedAppHeader, and supports Smart Sort',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1440, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      final backend = FakeDesktopBackend();
-      final session = BrainSessionController(
-        brainId: 'brain-1',
-        loadProjection: (_) async => backend.snapshot(),
-        loadNode: (kind, name) async {
-          if (kind == 'viewport') return backend.viewportFor(name);
-          return PublishedViewPayload.fromJson({
-            'generation': 1,
-            'view': {
-              'title': name,
-              'root': {'kind': 'text', 'value': 'Viewport: $name'},
-            },
-          });
-        },
-        watchNode: (_, _) => const Stream.empty(),
-        onAction: (event) async => backend.handleAction(event),
-        onActivate: (_) {},
-        knowsApp: (app) => app == 'ino' || app == 'files',
-      );
-      addTearDown(session.dispose);
-
-      await tester.pumpWidget(wrapShell(session));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(find.byType(SpatialAppCanvas), findsNothing);
-      expect(find.byType(WindowFrame), findsNWidgets(2));
-      expect(find.byKey(const ValueKey('dock-item-workspace')), findsNothing);
-
-      // 1. Launch Workspace app from the All Apps launcher
-      await tester.tap(find.byKey(const ValueKey('os-bar-all-apps')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('all-apps-tile-workspace')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(find.byType(SpatialAppCanvas), findsOneWidget);
-      expect(find.byType(WindowFrame), findsNWidgets(3));
-      expect(find.byKey(const ValueKey('dock-item-workspace')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('spatial-card-pos-w-1')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('spatial-card-pos-w-2')),
-        findsOneWidget,
-      );
-
-      expect(
-        find.byKey(const ValueKey('canvas-smart-sort-btn')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('canvas-zoom-in')), findsOneWidget);
-      expect(find.byKey(const ValueKey('canvas-zoom-out')), findsOneWidget);
-      expect(find.byKey(const ValueKey('canvas-reset-camera')), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('canvas-smart-sort-btn')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
     },
   );
 
@@ -814,10 +716,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(
-        find.byKey(const ValueKey('sticky-card-launcher')),
-        findsOneWidget,
-      );
-      expect(
         actions.any(
           (a) =>
               a['signal'] == 'desktop.widget-open' &&
@@ -826,26 +724,23 @@ void main() {
         isTrue,
       );
 
-      // Also open Signal widget -> both sticky cards render simultaneously
+      // Also open Signal widget -> both widget toggles reflect open state
       await tester.tap(
         find.byKey(const ValueKey('whiteboard-widget-toggle-signal')),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(
-        find.byKey(const ValueKey('sticky-card-launcher')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('sticky-card-signal')), findsOneWidget);
+      expect(backend.snapshot().openWidgets, ['launcher', 'signal']);
+      expect(find.text('Widgets (2)'), findsOneWidget);
 
-      // Close Launcher widget via its X button
+      // Close Launcher widget via its menu toggle
       await tester.tap(
-        find.byKey(const ValueKey('sticky-card-close-launcher')),
+        find.byKey(const ValueKey('whiteboard-widget-toggle-launcher')),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.byKey(const ValueKey('sticky-card-launcher')), findsNothing);
-      expect(find.byKey(const ValueKey('sticky-card-signal')), findsOneWidget);
+      expect(backend.snapshot().openWidgets, ['signal']);
+      expect(find.text('Widgets (1)'), findsOneWidget);
       expect(
         actions.any(
           (a) =>
@@ -863,7 +758,10 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1440, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final backend = FakeDesktopBackend();
+      final backend = FakeDesktopBackend(
+        initialWindows: const {'w-1': 'ino', 'w-2': 'notes'},
+        initialPins: const ['ino', 'notes'],
+      );
       final activations = <ShellActivation>[];
       final session = BrainSessionController(
         brainId: 'brain-1',
@@ -889,7 +787,7 @@ void main() {
         watchNode: (_, _) => const Stream.empty(),
         onAction: (event) async => backend.handleAction(event),
         onActivate: activations.add,
-        knowsApp: (app) => app == 'files' || app == 'ino',
+        knowsApp: (app) => app == 'files' || app == 'ino' || app == 'notes',
       );
       addTearDown(session.dispose);
 
@@ -898,7 +796,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
 
-      await tester.tap(find.text('Open files'));
+      await tester.tap(find.text('Open notes'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 

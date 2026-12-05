@@ -19,6 +19,18 @@ public sealed class DefaultNeuronTypeAttribute(string type) : Attribute
 {
     /// <summary>The default neuron type name.</summary>
     public string Type { get; } = type;
+
+    /// <summary>
+    /// The neuron type <paramref name="contract"/> resolves to: its own attribute, else the first on an interface it extends;
+    /// null when none declares one.
+    /// </summary>
+    public static string? Of(Type contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return Declared(contract) ?? contract.GetInterfaces().Select(Declared).FirstOrDefault(static item => item is not null);
+
+        static string? Declared(Type candidate) => candidate.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type;
+    }
 }
 
 /// <summary>The canonical neuron key an interface resolves to when a caller omits the key (e.g. <c>brain.Get&lt;ITasks&gt;()</c>).</summary>

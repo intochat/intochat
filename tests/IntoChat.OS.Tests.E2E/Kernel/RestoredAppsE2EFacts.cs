@@ -15,13 +15,10 @@ using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Views;
 using DigitalBrain.UI;
+using IntoChat.CreativeStudio.Screens;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Desktop;
-using IntoChat.OS.Apps.FilmCraft;
 using IntoChat.OS.Apps.Gallery;
-using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Markdraw;
-using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
@@ -58,34 +55,7 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Equal("ada", profileState.Handle);
         Assert.Equal("Analytical Engine Architect", profileState.Bio);
 
-        // 1. DesktopApp lifecycle on the real silo (DesktopStartFacts + ShippedAppJourneys).
-        var desktop = fixture.AttachSilo<DesktopApp>(brain);
-        await desktop.Start(new DesktopStart());
-        Assert.Equal("smart-desktop", desktop.State.LayoutMode);
-        Assert.Equal("spatial-glass", desktop.State.StylePreset);
-        Assert.Equal("compact-pill", desktop.State.BarLayout);
-        Assert.True(desktop.State.ActiveNeurons >= 1);
-        Assert.Contains("ino", desktop.State.PinnedApps);
-        Assert.DoesNotContain("creator", desktop.State.PinnedApps);
-
-        await desktop.Layout(new DesktopLayoutChoice());
-        Assert.Equal("spatial-grid", desktop.State.LayoutMode);
-
-        await desktop.Narrow(new DesktopNarrow("true"));
-        Assert.True(desktop.State.IsNarrow);
-
-        await desktop.Pin(new DesktopPinApp("photocraft", Pinned: true));
-        Assert.Contains("photocraft", desktop.State.PinnedApps);
-
-        await desktop.AutoArrange(new DesktopAutoArrange());
-        Assert.Equal("whiteboard-auto-arranged", desktop.State.LayoutMode);
-        Assert.Contains("photocraft", desktop.State.PinnedApps);
-
-        await fixture.PublishAppViewToSiloAsync(brain, "desktop", null, desktop.Render());
-        var desktopView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/desktop/view").Read();
-        Assert.NotNull(desktopView);
-
-        // 2. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
+        // 1. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
         var settingsApp = fixture.AttachSilo<SettingsApp>(brain);
         var settingsId = new NeuronId(new BrainId(brain), "settingsapp", "settingsapp");
         async Task<string> SettingsChildView(string type, string key)
@@ -136,44 +106,32 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.NotNull(galleryView);
         Assert.DoesNotContain("\"ui.", galleryView.View.GetRawText(), StringComparison.Ordinal);
 
-        // 4. PhotoCraftApp honest disconnected backend + local UI mode/layer lifecycle on the real silo.
-        var photo = fixture.AttachSilo<PhotoCraftApp>(brain);
-        await photo.Open(new PhotoCraftStudioOpen("/work/hero-product.png", "native-linux"));
-        Assert.Contains("not connected", photo.State.Status, StringComparison.OrdinalIgnoreCase);
+        // 4. CreativeStudioApp (PhotoCraft + FilmCraft profiles) honest disconnected backend + local UI mode/layer lifecycle on the real silo.
+        var studio = fixture.AttachSilo<CreativeStudioApp>(brain);
+        await studio.Open(new CreativeStudioOpen("photocraft", "/work/hero-product.png", "native-linux"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
 
-        await photo.RemoveBackground(new PhotoCraftRemoveBackground("/work/hero-product.png", "native-linux"));
-        // The retired native-linux mode reads as mcp.
-        Assert.Equal("mcp", photo.State.ExecutionMode);
-        Assert.Contains("not connected", photo.State.Status, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(photo.State.History);
+        await studio.ApplyPreset(new CreativeStudioApplyPreset("cutout", "photocraft", "/work/hero-product.png", "native-linux"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
+        Assert.Contains("not connected", studio.State.Status, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(studio.State.History);
 
-        await photo.SwitchMode(new PhotoCraftSwitchMode("mcp"));
-        Assert.Equal("mcp", photo.State.ExecutionMode);
-        await photo.ToggleLayer(new PhotoCraftToggleLayer(LayerIndex: 0));
-        Assert.Contains(0, photo.State.HiddenLayerIndices!);
+        await studio.SwitchMode(new CreativeStudioSwitchMode("mcp"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
+        await studio.ToggleLayer(new CreativeStudioToggleLayer(LayerIndex: 0));
+        Assert.Contains(0, studio.State.HiddenLayerIndices!);
 
-        await fixture.PublishAppViewToSiloAsync(brain, "photocraft", null, photo.Render());
-        var photoView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/photocraft/view").Read();
-        Assert.NotNull(photoView);
+        await studio.Open(new CreativeStudioOpen("filmcraft", "/work/launch-trailer.fcproj", "native-linux"));
+        await studio.Edit(new CreativeStudioEdit("razor split timeline at 00:00:03:12", "filmcraft", "/work/launch-trailer.fcproj", "native-linux"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
+        Assert.Contains("not connected", studio.State.Status, StringComparison.OrdinalIgnoreCase);
 
-        // 5. FilmCraftApp honest disconnected backend + local UI mode lifecycle on the real silo.
-        var film = fixture.AttachSilo<FilmCraftApp>(brain);
-        await film.Open(new FilmCraftStudioOpen("/work/launch-trailer.fcproj", "native-linux"));
-        Assert.Contains("not connected", film.State.Status, StringComparison.OrdinalIgnoreCase);
+        await studio.RunCommand(new CreativeStudioRunCommand("sequence.exportMp4", null, "filmcraft", "/work/launch-trailer.fcproj", "mcp"));
+        Assert.Contains("MCP server 'filmcraft-mcp' is not connected", studio.State.Status, StringComparison.Ordinal);
 
-        await film.Edit(new FilmCraftStudioEdit("razor split timeline at 00:00:03:12", "/work/launch-trailer.fcproj", "native-linux"));
-        Assert.Equal("mcp", film.State.ExecutionMode);
-        Assert.Contains("not connected", film.State.Status, StringComparison.OrdinalIgnoreCase);
-
-        await film.SwitchMode(new FilmCraftSwitchMode("mcp"));
-        Assert.Equal("mcp", film.State.ExecutionMode);
-        await film.Export(new FilmCraftExport("h264-1080p60", "/work/launch-trailer.fcproj", "mcp"));
-        Assert.Contains("MCP server 'filmcraft-mcp' is not connected", film.State.Status, StringComparison.Ordinal);
-        Assert.Equal("/work/launch-trailer.cut.mp4", film.State.OutputFile);
-
-        await fixture.PublishAppViewToSiloAsync(brain, "filmcraft", null, film.Render());
-        var filmView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/filmcraft/view").Read();
-        Assert.NotNull(filmView);
+        await fixture.PublishAppViewToSiloAsync(brain, "creative-studio", null, studio.Render());
+        var studioView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/creative-studio/view").Read();
+        Assert.NotNull(studioView);
 
         // 6. MarkdrawApp and DataStudioApp lifecycle on the real silo.
         var markdraw = fixture.AttachSilo<MarkdrawApp>(brain);
@@ -203,24 +161,14 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         await settings.SetProfile("Astrid Lindqvist", "dark", "qwen3.5:4b");
         await memory.RememberFact("preference", "Astrid oversees Nordlys Q4 enterprise renewals.", importance: 9);
 
-        var ino = fixture.AttachSilo<InoApp>(brain);
-        await ino.Open(new InoOpen("greet"));
-        Assert.Contains("Astrid Lindqvist", ino.State.Status, StringComparison.Ordinal);
+        var chat = SiloNeurons.Get<IChatWorkspace>(fixture.Services, ChatWorkspaceDefaults.Id(brain));
+        var shelf = await chat.GetShelf(ct: Ct);
+        Assert.NotNull(shelf);
+        Assert.Equal("main", shelf.ActiveThreadId);
 
-        // Live settings synchronization into InoApp.
         var updatedSettings = await settings.SetProfile("ElonWatcher", "dark", "qwen3.5:4b");
-        await ino.OnSettingsChanged(new UserSettingsChanged(
-            updatedSettings.DisplayName,
-            updatedSettings.Theme,
-            updatedSettings.DefaultModel,
-            updatedSettings.StylePreset,
-            updatedSettings.BarLayout));
-        Assert.Contains("Synced settings: ElonWatcher (qwen3.5:4b)", ino.State.Status, StringComparison.Ordinal);
-
-        var renderedView = ino.Render();
-        await fixture.PublishAppViewToSiloAsync(brain, "ino", null, renderedView);
-        var inoSiloView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/ino/view").Read();
-        Assert.NotNull(inoSiloView);
+        Assert.Equal("ElonWatcher", updatedSettings.DisplayName);
+        Assert.Equal("qwen3.5:4b", updatedSettings.DefaultModel);
     }
 
     [Fact]
@@ -233,54 +181,45 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         using (fixture.Edge.Enter(fixture.Edge.App(appKey, new Actor.Person("user-owner", "user-owner"), new BrainId(brain))))
         {
             var broker = fixture.Services.GetRequiredService<ICapabilityBroker>();
-            var files = new FilesApp(
-                broker is CapabilityBroker runtimeBroker ? runtimeBroker.ForApp(appKey) : broker,
-                brainId,
-                new FilesState());
+            var scopedBroker = broker is CapabilityBroker runtimeBroker ? runtimeBroker.ForApp(appKey) : broker;
+            var queries = new FilesQueryService(scopedBroker);
 
-            await files.Open(new FilesOpened(), Ct);
-            Assert.NotEmpty(files.Snapshot.Storages);
-            var storageEntry = Assert.Single(files.Snapshot.Storages, s => s.Connection == "local-disk");
+            var storages = await queries.ListStoragesAsync(brainId, Ct);
+            Assert.NotEmpty(storages);
+            var storageEntry = Assert.Single(storages, s => s.Connection == "local-disk");
             Assert.Null(storageEntry.Error);
-            Assert.NotEmpty(files.Snapshot.Items);
+
+            var rootsPage = await queries.BrowseAsync(brainId, "local-disk", ct: Ct);
+            Assert.Null(rootsPage.Error);
+            Assert.NotEmpty(rootsPage.Items);
 
             // Browse into the root folder and write a test file through the brokered storage.
-            var rootItem = files.Snapshot.Items[0];
-            await files.Browse(new FilesLocation(rootItem.Connection, rootItem.Item.Id), Ct);
-            Assert.Equal("local-disk", files.Snapshot.Connection);
-            Assert.Equal(rootItem.Item.Id, files.Snapshot.Folder);
+            var rootItem = rootsPage.Items[0];
+            var folderPage = await queries.BrowseAsync(brainId, rootItem.Connection, rootItem.ItemId, ct: Ct);
+            Assert.Equal("local-disk", folderPage.Connection);
+            Assert.Equal(rootItem.ItemId, folderPage.FolderId);
 
-            var writePlan = files.Plan(
-                "write",
+            var writePlan = WritePlan.WriteFile(
+                new ItemId(rootItem.ItemId),
                 "architecture-notes.md",
-                "# IntoChat OS\nAll E2E workflows run on the real DigitalBrain silo.");
+                "# IntoChat OS\nAll E2E workflows run on the real DigitalBrain silo."u8.ToArray());
             var resolved = Assert.Single(await broker.ResolveAll<IStorage>(brainId, Ct));
             var writeOpId = await resolved.Capability.Write(writePlan, Ct);
             Assert.False(string.IsNullOrWhiteSpace(writeOpId.Value));
 
-            // Re-browse, search, select, preview, and hand off to Ino with a canonical neuron:// URI.
-            await files.Browse(new FilesLocation(rootItem.Connection, rootItem.Item.Id), Ct);
-            Assert.Contains(files.Snapshot.Items, item => item.Item.Name == "architecture-notes.md");
+            // Re-browse, search, and preview with a canonical neuron:// URI.
+            var updatedPage = await queries.BrowseAsync(brainId, rootItem.Connection, rootItem.ItemId, ct: Ct);
+            var writtenEntry = Assert.Single(updatedPage.Items, item => item.Name == "architecture-notes.md");
+            Assert.Equal($"neuron://{brain}/local-disk.files/architecture-notes.md", writtenEntry.NeuronUri);
 
-            await files.Search(new FilesSearch("architecture-notes", Everywhere: true), Ct);
-            var foundItem = Assert.Single(files.Snapshot.Items, item => item.Item.Name == "architecture-notes.md");
+            var search = await queries.SearchAsync(brainId, "architecture-notes", everywhere: true, ct: Ct);
+            var group = Assert.Single(search.Groups, g => g.Connection == "local-disk");
+            Assert.Contains(group.Items, item => item.Name == "architecture-notes.md");
 
-            await files.OpenResult(foundItem, Ct);
-            Assert.NotNull(files.Snapshot.Selected);
-            Assert.Equal("architecture-notes.md", files.Snapshot.Selected.Item.Name);
-            Assert.Contains("# IntoChat OS", files.Snapshot.Preview, StringComparison.Ordinal);
-            Assert.Equal($"neuron://{brain}/local-disk.files/architecture-notes.md", files.Snapshot.SelectedNeuronUri);
-
-            var handoffPrompt = files.AskIno();
-            Assert.Contains($"neuron://{brain}/local-disk.files/architecture-notes.md", handoffPrompt, StringComparison.Ordinal);
-
-            // Verify safe write planning (mkdir, rename, delete) and brokered connection binding on the silo.
-            var mkdirPlan = files.Plan("mkdir", name: "docs");
-            Assert.Equal(WriteKind.CreateFolder, mkdirPlan.Kind);
-            var renamePlan = files.Plan("rename", name: "architecture-notes-v2.md");
-            Assert.Equal(WriteKind.Rename, renamePlan.Kind);
-            var deletePlan = files.Plan("delete");
-            Assert.Equal(WriteKind.Delete, deletePlan.Kind);
+            var preview = await queries.PreviewAsync(brainId, writtenEntry.Connection, writtenEntry.ItemId, Ct);
+            Assert.Equal("architecture-notes.md", preview.Name);
+            Assert.Equal("markdown", preview.Kind);
+            Assert.Contains("# IntoChat OS", preview.TextContent, StringComparison.Ordinal);
 
             Assert.Contains(
                 fixture.BoundStorageCalls,

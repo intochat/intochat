@@ -226,15 +226,14 @@ public sealed class PresenceProofAndEdgeAuthFacts
     public async Task GrantPolicySource_AllowsProvenPersonInOpenPosture_WhileZeroTokenGuardStillDeniesVault()
     {
         var identity = new StubIdentityClient();
-        var mirror = new AuthorityMirror(new EdgeGrantsCache());
+        var mirror = new AuthorityMirror();
         var auth = Options.Create(new AuthOptions { Posture = IdentityPosture.Open });
         var source = new GrainGrantPolicySource(identity, mirror, auth);
-        var stage = new GrantCallFilterStage(source);
 
         var edge = IntoChat.OS.Tests.TestEdge.Authority;
         var owner = new DigitalBrain.BrainId(AccountSession.DefaultLogin);
         var personCaller = edge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, owner);
-        var uiDecision = await stage.EvaluateAsync(personCaller, new CallRequest
+        var uiDecision = await source.AuthorizeAsync(personCaller, new CallRequest
         {
             TargetNeuron = "app.view/owner/main",
             Operation = "IView.Read",
@@ -246,18 +245,23 @@ public sealed class PresenceProofAndEdgeAuthFacts
         Assert.True(uiDecision.Allowed);
 
         var untrustedAppCaller = edge.App("untrusted-app", new Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin), owner);
+        var admission = new GrantAccessAdmissionStage(source, new Ambient(untrustedAppCaller));
 
-        var vaultDecision = await stage.EvaluateAsync(untrustedAppCaller, new CallRequest
-        {
-            TargetNeuron = "identity.vault/owner/main",
-            Operation = "IVault.Resolve",
-            TargetScope = "owner",
-            EnforceTarget = true,
-            SemanticTypeIds = ["identity.vault"],
-        }, Ct);
-        Assert.NotNull(vaultDecision);
-        Assert.False(vaultDecision.Allowed);
-        Assert.Equal(CallDenial.UntrustedCaller, vaultDecision.Denial);
+        var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => admission.AdmitAsync(
+            new DigitalBrain.NeuronId(owner, "identity.vault", "main"),
+            new AccessCall(typeof(IVaultProbe), nameof(IVaultProbe.Resolve), OperationAccess.Owner, ReadOnly: false),
+            Ct).AsTask());
+        Assert.Contains("Zero-token auth enforcement", denied.Message, StringComparison.Ordinal);
+    }
+
+    public interface IVaultProbe
+    {
+        Task Resolve();
+    }
+
+    private sealed class Ambient(Caller? current) : ICallerAmbient
+    {
+        public Caller? Current => current;
     }
 
     // The Aspire dashboard's "Open DevUI" command (KernelPageCommands) mints a ticket with the AppHost's presence header; the
@@ -390,7 +394,6 @@ public sealed class PresenceProofAndEdgeAuthFacts
         public Task<CallDecision?> Authorize(Caller? caller, CallRequest request) => Task.FromResult<CallDecision?>(CallDecision.Allow());
         public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult<Grant[]>([]);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => Task.FromResult(grant);
-        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => Task.FromResult(grants);
         public Task RevokeAsOwner(string brainId, string grantId) => Task.CompletedTask;
         public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => Task.CompletedTask;
         public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw new NotSupportedException();

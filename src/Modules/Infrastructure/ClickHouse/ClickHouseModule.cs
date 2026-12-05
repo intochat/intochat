@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.OS.Modules.ClickHouse;
 
 [DigitalBrain.Modules.Module(ClickHouseModule.ManifestName)]
-public sealed class ClickHouseModule : DigitalBrain.Modules.Module
+public sealed class ClickHouseModule : DigitalBrain.Modules.Module, IntoChat.OS.Host.Modules.IOsModule
 {
     internal const string ManifestName = "clickhouse";
 
@@ -21,8 +21,11 @@ public sealed class ClickHouseModule : DigitalBrain.Modules.Module
         Secrets: [DigitalBrain.Modules.Secret.Named("connection-string")]);
 
     public static bool RequiresContainer => true;
+    bool IntoChat.OS.Host.Modules.IOsModule.RequiresContainer => RequiresContainer;
 
     public static System.Reflection.Assembly? Contracts => typeof(Query.IClickHouse).Assembly;
+    System.Reflection.Assembly? IntoChat.OS.Host.Modules.IOsModule.Contracts => Contracts;
+    void IntoChat.OS.Host.Modules.IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration) => ConfigureServices(services, configuration);
 
     public static IntegrationSchema Integration => IntegrationSchema.For("clickhouse", "ClickHouse").RequiresSecret("ConnectionString");
     public static ConnectorDefinition Connector => new("clickhouse", "ClickHouse", ["connection-string"], ["clickhouse"]) { Neurons = [typeof(Query.IClickHouse)], Signals = [] };

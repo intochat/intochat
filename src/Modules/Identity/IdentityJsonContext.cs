@@ -22,4 +22,5 @@ internal sealed record ClaimPromptPayload(
 [JsonSerializable(typeof(IdentityCodePayload))]
 [JsonSerializable(typeof(ClaimPromptPayload))]
 [JsonSerializable(typeof(DeploymentStorageIdentity.StorageBinding))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class IdentityJsonContext : JsonSerializerContext;

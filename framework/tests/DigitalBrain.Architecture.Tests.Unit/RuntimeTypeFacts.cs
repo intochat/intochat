@@ -78,7 +78,8 @@ public sealed partial class RuntimeTypeFacts
             {
                 if (match.Groups["literal"].Success) { names.Add(match.Groups["literal"].Value); continue; }
                 var reference = match.Groups["constant"].Value;
-                Assert.True(constants.TryGetValue(reference, out var values) && values.Count == 1,
+                var shortRef = reference.Split('.') is { Length: > 2 } parts ? $"{parts[^2]}.{parts[^1]}" : reference;
+                Assert.True((constants.TryGetValue(reference, out var values) || constants.TryGetValue(shortRef, out values)) && values.Count == 1,
                     $"{Path.GetFileName(path)}: the constant {reference} does not resolve to one string.");
                 names.Add(values![0]);
             }

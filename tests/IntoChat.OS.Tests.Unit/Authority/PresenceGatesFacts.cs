@@ -65,7 +65,7 @@ public sealed class PresenceGatesFacts
     public void AThreadsHostCallerIsNotInPerson()
     {
         var thread = new NeuronId(Brain, "conversation", "room-1");
-        var host = ConversationNeuron.HostCaller(Edge, "owner", thread);
+        var host = ConversationSupport.HostCaller(Edge, "owner", thread);
         Assert.Equal(Brain, host.Brain);
         Assert.Equal(thread, host.Via);
         Assert.False(host.IsPersonInPerson(Brain));

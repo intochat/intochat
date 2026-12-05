@@ -1,14 +1,19 @@
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections.Requests;
+using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Units;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Idn = DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Capabilities.Identity;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -19,6 +24,8 @@ namespace IntoChat.OS.Modules.Apps;
 public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
     ICapabilitySatisfaction capabilities, ICapabilityBroker? directory = null)
 {
+    private static readonly ILogger Logger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AppInstaller>.Instance;
+
     // The caller the edge stamped for this install.
     internal DigitalBrain.Access.Caller? Caller => (plain.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient)?.Current;
 
@@ -84,7 +91,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
 
         // A retried exact install resumes a copy that exists already; only a copy this call created is rolled back.
         var key = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
-        var app = SiloNeurons.Get<IApp>(plain, key);
+        IApp app = AppIn(scope, name);
         var existed = exact && (await app.Read().WaitAsync(ct)).Manifest.Title.Length > 0;
         var consented = origin with { Consented = Recorded(requires) };
         _ = exact
@@ -95,17 +102,13 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
             await Grant(key, requires.SemanticTypes, caller, ct);
             if (resolvedBindings is { Count: > 0 })
             {
-                var outcome = await app.BindSlots(resolvedBindings, ct).WaitAsync(ct);
-                if (outcome.Status != SlotBindingStatus.Ok)
-                {
-                    throw new InvalidOperationException(outcome.Reason ?? "Could not bind app connection slots.");
-                }
+                _ = await app.Configure([], resolvedBindings).WaitAsync(ct);
             }
         }
         catch
         {
             // No half-granted state: the copy and whatever was granted to it go, and the person sees the failure.
-            if (!existed) { await RollBack(key, requires.SemanticTypes, caller); }
+            if (!existed) { await RollBack(scope, name, key, requires.SemanticTypes, caller); }
             throw;
         }
         return AppInstallOutcome.Installed(name);
@@ -159,7 +162,13 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     }
 
     // The app of that name in a brain: the one place this installer reaches an app by brain and name.
-    private IApp AppIn(string scope, string name) => SiloNeurons.Get<IApp>(plain, IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key);
+    private IApp AppIn(string scope, string name)
+    {
+        var app = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name);
+        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+            ? proxies.Get<IApp>(app.Neuron)
+            : SiloNeurons.Get<IApp>(plain, app.Neuron);
+    }
 
     // The brain of the stamped caller when that caller is a person; an app, an agent, a guest or no caller is refused.
     private string RequirePerson(string refusal)
@@ -219,7 +228,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     }
 
     // Grants are revoked under the stamped caller that granted them (still ambient for this install).
-    private async Task RollBack(string appKey, string[]? types, DigitalBrain.Access.Caller? caller)
+    private async Task RollBack(string scope, string name, string appKey, string[]? types, DigitalBrain.Access.Caller? caller)
     {
         if (directory is not null && caller is not null)
         {
@@ -230,7 +239,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                 catch (UnauthorizedAccessException) { break; }
             }
         }
-        await SiloNeurons.Get<IApp>(plain, appKey).Delete();
+        await AppIn(scope, name).Delete();
     }
 
     // Installing is the one consent the install view asks for: the owner grants the app every semantic type it reads, always.
@@ -271,7 +280,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         var name = request.Name;
         var scope = BrainScope.CurrentId();
         var key = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name).Key;
-        var target = SiloNeurons.Get<IApp>(plain, key);
+        var target = AppIn(scope, name);
         var current = await target.Read().WaitAsync(ct);
         if (current.Origin is not { } origin)
         { throw new InvalidOperationException($"{name} was not installed from the Marketplace."); }
@@ -318,4 +327,318 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     private static Exception Gone(AppSource source, string publisher, string name) => source is AppSource.Shipped
         ? new InvalidOperationException($"{publisher}/{name} no longer ships.")
         : new KeyNotFoundException($"{publisher}/{name} is not in the Marketplace.");
+
+    /// <summary>
+    /// Installs a Marketplace <see cref="ExperienceBundle"/> after verifying its deterministic SHA-256 digest against
+    /// <paramref name="approvedSha256"/>, mounting all included C# behavior scripts on <see cref="IBehaviorHost"/>,
+    /// activating included Screen apps in <see cref="IInstalledApps"/>, and seeding <see cref="ExperienceOwnerRule"/>s
+    /// into <see cref="IMemory"/> under <c>scope: $"experience:{experienceId}"</c>.
+    /// </summary>
+    [PersonOnly("Installing an Experience requires a signed-in person.")]
+    public async Task<ExperienceInstallOutcome> InstallExperience(string experienceId, string approvedSha256, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
+        var normalizedId = experienceId.Trim();
+        _ = RequirePerson("Installing an Experience requires a signed-in person.");
+        var bundle = await marketplace.ReadExperience(normalizedId, ct).ConfigureAwait(true)
+            ?? throw new KeyNotFoundException($"Experience '{normalizedId}' is not in the Marketplace.");
+        return await InstallExperience(bundle, approvedSha256, ct).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Installs an explicit <see cref="ExperienceBundle"/> after verifying its SHA-256 digest against
+    /// <paramref name="approvedSha256"/>.
+    /// </summary>
+    [PersonOnly("Installing an Experience requires a signed-in person.")]
+    public async Task<ExperienceInstallOutcome> InstallExperience(
+        ExperienceBundle bundle,
+        string approvedSha256,
+        CancellationToken ct = default,
+        IBehaviorHost? explicitBehaviorHost = null)
+    {
+        ArgumentNullException.ThrowIfNull(bundle);
+        ArgumentNullException.ThrowIfNull(bundle.Manifest);
+        var experienceId = bundle.Manifest.ExperienceId;
+        ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
+
+        var scope = RequirePerson("Installing an Experience requires a signed-in person.");
+        var computedSha = bundle.ComputeSha256();
+        if (!string.Equals(bundle.Sha256, computedSha, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(bundle.Manifest.Sha256, computedSha, StringComparison.OrdinalIgnoreCase))
+        {
+            return ExperienceInstallOutcome.Refused(experienceId, $"Experience bundle '{experienceId}' failed SHA-256 integrity verification.");
+        }
+
+        if (string.IsNullOrWhiteSpace(approvedSha256))
+        {
+            return ExperienceInstallOutcome.NeedsConsent(experienceId, computedSha, bundle.RequiredContracts ?? []);
+        }
+
+        if (!string.Equals(approvedSha256.Trim(), computedSha, StringComparison.OrdinalIgnoreCase))
+        {
+            return ExperienceInstallOutcome.Refused(
+                experienceId,
+                $"SHA-256 digest mismatch for '{experienceId}': approved '{approvedSha256}', expected '{computedSha}'.");
+        }
+
+        if (directory is not null && !await IsOwner(scope, Caller).ConfigureAwait(true))
+        {
+            return ExperienceInstallOutcome.Refused(experienceId, OwnerOnly);
+        }
+
+        var brainId = new BrainId(scope);
+        var mountedScripts = new List<string>();
+        var activatedScreens = new List<string>();
+        var seededRuleIds = new List<string>();
+
+        var behaviorHost = explicitBehaviorHost ?? BehaviorHostIn(brainId);
+        try
+        {
+            foreach (var script in bundle.Scripts ?? [])
+            {
+                if (string.IsNullOrWhiteSpace(script.ScriptId))
+                {
+                    continue;
+                }
+
+                var source = script.Source ?? string.Empty;
+                var scriptSha = AppPackageCompiler.ComputeSha256(source);
+                if (!string.IsNullOrWhiteSpace(script.Sha256)
+                    && !string.Equals(script.Sha256, scriptSha, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Script '{script.ScriptId}' digest did not match its source.");
+                }
+
+                var mountResult = await behaviorHost.Mount(
+                    script.ScriptId,
+                    source,
+                    scriptSha,
+                    experienceId: experienceId,
+                    ct: ct).WaitAsync(ct).ConfigureAwait(true);
+
+                if (!mountResult.Succeeded)
+                {
+                    var errorText = mountResult.Errors.Length > 0 ? string.Join("; ", mountResult.Errors) : "Behavior mount failed.";
+                    throw new InvalidOperationException($"Could not mount script '{script.ScriptId}': {errorText}");
+                }
+
+                mountedScripts.Add(mountResult.Manifest?.ScriptId ?? script.ScriptId);
+            }
+
+            foreach (var rawScreenKey in bundle.ScreenAppKeys ?? [])
+            {
+                var screenKey = rawScreenKey?.Trim();
+                if (string.IsNullOrWhiteSpace(screenKey))
+                {
+                    continue;
+                }
+
+                await ActivateExperienceScreenAsync(scope, bundle, screenKey, ct).ConfigureAwait(true);
+                activatedScreens.Add(screenKey);
+            }
+
+            if (activatedScreens.Count > 0)
+            {
+                _ = await InstalledAppsIn(brainId)
+                    .List().WaitAsync(ct).ConfigureAwait(true);
+            }
+
+            if (bundle.OwnerRules is { Length: > 0 })
+            {
+                var memory = MemoryIn(brainId);
+                var memoryScope = $"experience:{experienceId}";
+                var existingRules = await memory.ListRules(memoryScope, ct).WaitAsync(ct).ConfigureAwait(true);
+                foreach (var oldRule in existingRules)
+                {
+                    await memory.Delete(oldRule.Id, ct).WaitAsync(ct).ConfigureAwait(true);
+                }
+
+                foreach (var rule in bundle.OwnerRules)
+                {
+                    if (string.IsNullOrWhiteSpace(rule.Subject) || string.IsNullOrWhiteSpace(rule.RuleText))
+                    {
+                        continue;
+                    }
+
+                    var importance = Math.Clamp(rule.Importance, 1, 10);
+                    var savedRule = await memory.RememberRule(rule.Subject.Trim(), rule.RuleText.Trim(), scope: memoryScope, importance: importance)
+                        .WaitAsync(ct).ConfigureAwait(true);
+                    seededRuleIds.Add(savedRule.Id);
+                }
+            }
+        }
+        catch (Exception error) when (error is InvalidOperationException or InvalidDataException)
+        {
+            foreach (var scriptId in mountedScripts)
+            {
+                try
+                {
+                    await behaviorHost.Unmount(scriptId, ct).WaitAsync(ct).ConfigureAwait(true);
+                }
+                catch (Exception cleanupError) when (cleanupError is not OperationCanceledException)
+                {
+                    Logger.LogSwallowed(cleanupError, "Failed to unmount script during Experience install rollback.");
+                }
+            }
+
+            return ExperienceInstallOutcome.Refused(experienceId, error.Message);
+        }
+
+        return ExperienceInstallOutcome.Installed(
+            experienceId,
+            computedSha,
+            [.. mountedScripts],
+            [.. activatedScreens],
+            [.. seededRuleIds]);
+    }
+
+    /// <summary>
+    /// Uninstalls an Experience from the current person's brain, unmounting its behavior scripts from
+    /// <see cref="IBehaviorHost"/> and removing its seeded <c>OwnerRules</c> from <see cref="IMemory"/>.
+    /// </summary>
+    [PersonOnly("Uninstalling an Experience requires a signed-in person.")]
+    public async Task<bool> UninstallExperience(
+        string experienceId,
+        InstalledExperienceRecord? record = null,
+        CancellationToken ct = default,
+        IBehaviorHost? explicitBehaviorHost = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
+        var normalizedId = experienceId.Trim();
+        var scope = RequirePerson("Only you can uninstall Experiences.");
+        var brainId = new BrainId(scope);
+
+        var behaviorHost = explicitBehaviorHost ?? BehaviorHostIn(brainId);
+        var mounted = await behaviorHost.ListMounted(ct).WaitAsync(ct).ConfigureAwait(true);
+        var scriptIds = new HashSet<string>(record?.MountedScripts ?? [], StringComparer.OrdinalIgnoreCase);
+        foreach (var item in mounted)
+        {
+            if (string.Equals(item.ExperienceId, normalizedId, StringComparison.OrdinalIgnoreCase))
+            {
+                scriptIds.Add(item.ScriptId);
+            }
+        }
+
+        var removedAny = false;
+        foreach (var scriptId in scriptIds)
+        {
+            if (await behaviorHost.Unmount(scriptId, ct).WaitAsync(ct).ConfigureAwait(true))
+            {
+                removedAny = true;
+            }
+        }
+
+        try
+        {
+            var memory = MemoryIn(brainId);
+            var memoryScope = $"experience:{normalizedId}";
+            var rules = await memory.ListRules(memoryScope, ct).WaitAsync(ct).ConfigureAwait(true);
+            var ruleIds = new HashSet<string>(record?.SeededRuleIds ?? [], StringComparer.Ordinal);
+            foreach (var r in rules)
+            {
+                ruleIds.Add(r.Id);
+            }
+            foreach (var ruleId in ruleIds)
+            {
+                if (await memory.Delete(ruleId, ct).WaitAsync(ct).ConfigureAwait(true))
+                {
+                    removedAny = true;
+                }
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Logger.LogSwallowed(error, "Memory neuron is optional in minimal test hosts.");
+        }
+
+        foreach (var screenKey in record?.ActivatedScreens ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(screenKey) || ShippedApps.Roots.Contains(screenKey))
+            {
+                continue;
+            }
+
+            var existing = await AppIn(scope, screenKey).Read().WaitAsync(ct).ConfigureAwait(true);
+            if (existing.Origin is { Publisher: var pub } && string.Equals(pub, record?.Publisher, StringComparison.OrdinalIgnoreCase))
+            {
+                await AppIn(scope, screenKey).Delete().WaitAsync(ct).ConfigureAwait(true);
+                removedAny = true;
+            }
+        }
+
+        return removedAny || record is not null;
+    }
+
+    private IBehaviorHost BehaviorHostIn(BrainId brainId)
+    {
+        var id = new NeuronId(brainId, "behavior.host", IBehaviorHost.DefaultKey);
+        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+            ? proxies.Get<IBehaviorHost>(id)
+            : SiloNeurons.Get<IBehaviorHost>(plain, id);
+    }
+
+    private IInstalledApps InstalledAppsIn(BrainId brainId)
+    {
+        var id = new NeuronId(brainId, "apps.installed", IInstalledApps.DefaultKey);
+        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+            ? proxies.Get<IInstalledApps>(id)
+            : SiloNeurons.Get<IInstalledApps>(plain, id);
+    }
+
+    private IMemory MemoryIn(BrainId brainId)
+    {
+        var id = new NeuronId(brainId, "ai.memory", IMemory.DefaultKey);
+        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+            ? proxies.Get<IMemory>(id)
+            : SiloNeurons.Get<IMemory>(plain, id);
+    }
+
+    private async Task ActivateExperienceScreenAsync(
+        string scope,
+        ExperienceBundle bundle,
+        string screenKey,
+        CancellationToken ct)
+    {
+        if (await catalog.Find(ShippedApps.Publisher, screenKey).ConfigureAwait(true) is { } shippedBundle)
+        {
+            await loader.Load(scope, screenKey, shippedBundle, new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), screenKey, shippedBundle.Version), ct).ConfigureAwait(true);
+            return;
+        }
+
+        if (await marketplace.Read(bundle.Manifest.Publisher, screenKey, ct).ConfigureAwait(true) is { } listed)
+        {
+            var listedBundle = await Bundle(listed.Source, listed.Publisher, screenKey, ct).ConfigureAwait(true);
+            await loader.Load(scope, screenKey, listedBundle, new AppOrigin(listed.Publisher, listed.Source, screenKey, listedBundle.Version), ct).ConfigureAwait(true);
+            return;
+        }
+
+        var existing = await AppIn(scope, screenKey).Read().WaitAsync(ct).ConfigureAwait(true);
+        if (existing.Manifest.Title.Length > 0)
+        {
+            return;
+        }
+
+        var title = string.Join(' ', screenKey.Split(['-', '_', '.'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(static p => char.ToUpperInvariant(p[0]) + p[1..]));
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            title = bundle.Manifest.Title;
+        }
+
+        var screenBundle = new AppBundle(
+            screenKey,
+            bundle.Manifest.Version,
+            new AppManifest(
+                title,
+                bundle.Manifest.Summary,
+                [],
+                [],
+                [],
+                Icon: bundle.Manifest.Icon,
+                Category: string.IsNullOrWhiteSpace(bundle.Manifest.Category) ? "Experience" : bundle.Manifest.Category),
+            string.Empty,
+            new Dictionary<string, string>(StringComparer.Ordinal));
+        var origin = new AppOrigin(bundle.Manifest.Publisher, new AppSource.Brain(bundle.Manifest.Publisher, scope), screenKey, bundle.Manifest.Version);
+        await AppIn(scope, screenKey).Import(screenBundle, origin).WaitAsync(ct).ConfigureAwait(true);
+    }
 }

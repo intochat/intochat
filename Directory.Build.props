@@ -1,8 +1,6 @@
 <Project>
   <Import Project="$(MSBuildThisFileDirectory)Directory.Build.local.props" Condition="Exists('$(MSBuildThisFileDirectory)Directory.Build.local.props')" />
   <PropertyGroup>
-    <IntoChatOSRepoRoot Condition="'$(IntoChatOSRepoRoot)' == ''">$(MSBuildThisFileDirectory)</IntoChatOSRepoRoot>
-    <IntoChatOSUseProjectReferences Condition="'$(IntoChatOSUseProjectReferences)' == ''">false</IntoChatOSUseProjectReferences>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>

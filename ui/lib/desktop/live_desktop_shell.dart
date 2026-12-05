@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import '../workspace/chat/chat_workspace_controller.dart';
+import '../workspace/chat/chat_workspace_window.dart';
+import '../workspace/files/files_workspace_window.dart';
+import '../workspace/friends/friends_controller.dart';
 import '../workspace/shell_activation_router.dart';
-import '../workspace/spatial_app_canvas.dart';
 import 'desktop_adaptive_shell.dart';
 import 'desktop_overlays.dart';
 import 'guest_status_pill.dart';
@@ -89,6 +92,35 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   bool _switcherOpen = false;
   int _switcherIndex = 0;
   Size? _pendingDeskSize;
+  ChatWorkspaceMode _chatInitialMode = ChatWorkspaceMode.thread;
+  String? _chatInitialThreadId;
+  FriendsTab? _chatInitialFriendsTab;
+  int _chatNavigationNonce = 0;
+
+  void _handleChatNavigate({
+    required String mode,
+    String? threadId,
+    String? section,
+  }) {
+    final nextMode = switch (mode) {
+      'people' => ChatWorkspaceMode.people,
+      'history' => ChatWorkspaceMode.history,
+      _ => ChatWorkspaceMode.thread,
+    };
+    final nextFriendsTab = switch (section?.trim().toLowerCase()) {
+      'requests' => FriendsTab.requests,
+      'code' || 'codes' => FriendsTab.codes,
+      'add' || 'connected' => FriendsTab.connected,
+      _ => null,
+    };
+    if (!mounted) return;
+    setState(() {
+      _chatInitialMode = nextMode;
+      _chatInitialThreadId = threadId;
+      _chatInitialFriendsTab = nextFriendsTab;
+      _chatNavigationNonce++;
+    });
+  }
 
   BrainSessionController get _session => BrainSessionScope.readOf(context)!;
   DesktopWindowController get _windows => _windowController!;
@@ -193,6 +225,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
           _windows.bumpReloadEpoch(windowId: windowId, appId: appId),
       requestShellOperation: (app, op, input) =>
           (_attachedSession ?? session).requestShellOperation(app, op, input),
+      onChatNavigate: _handleChatNavigate,
       onNotifyStandaloneActivation: isStandalone
           ? (action) => (_attachedSession ?? session).activate(action)
           : null,
@@ -360,6 +393,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     });
     if (_popover == DesktopPopoverKind.notifications) {
       unawaited(_session.loadNotifications());
+    } else if (_popover == DesktopPopoverKind.tokens) {
+      unawaited(_session.loadCompute());
     }
   }
 
@@ -380,21 +415,64 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   Widget _buildWindowViewHost(
     DesktopWindowProjection spec, {
     required String keyPrefix,
-  }) => WindowStatusScope(
-    onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-    child: ViewHost(
-      key: ValueKey(
-        '$keyPrefix:${spec.viewportUri}:${_windows.stateFor(spec.id)?.reloadEpoch ?? 0}',
+  }) {
+    if (spec.appId == 'files' || spec.appId == 'app.files') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: FilesWorkspaceWindow(
+          key: ValueKey('$keyPrefix:files:${spec.id}'),
+          session: _session,
+          onAskIno: (item) {
+            _launchOrFocusApp('ino');
+          },
+          onOpenSettings: () => _launchOrFocusApp('settings'),
+        ),
+      );
+    }
+    if (spec.appId == 'ino' ||
+        spec.appId == 'app.ino' ||
+        spec.appId == 'chat' ||
+        spec.appId == 'app.chat') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: ChatWorkspaceWindow(
+          key: ValueKey('$keyPrefix:chat:${spec.id}'),
+          session: _session,
+          initialMode: _chatInitialMode,
+          initialThreadId: _chatInitialThreadId,
+          initialFriendsTab: _chatInitialFriendsTab,
+          navigationNonce: _chatNavigationNonce,
+        ),
+      );
+    }
+    if (spec.appId == 'friends' || spec.appId == 'app.friends') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: ChatWorkspaceWindow(
+          key: ValueKey('$keyPrefix:friends-chat:${spec.id}'),
+          session: _session,
+          initialMode: ChatWorkspaceMode.people,
+          initialFriendsTab: _chatInitialFriendsTab,
+          navigationNonce: _chatNavigationNonce,
+        ),
+      );
+    }
+    return WindowStatusScope(
+      onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+      child: ViewHost(
+        key: ValueKey(
+          '$keyPrefix:${spec.viewportUri}:${_windows.stateFor(spec.id)?.reloadEpoch ?? 0}',
+        ),
+        kind: 'viewport',
+        name: spec.viewportUri,
+        signals: _session.journalFor(spec.viewportUri),
+        overrides: ViewHostOverrides(
+          onActivate: (activation) =>
+              unawaited(_router.activate(activation, sourceAppId: spec.appId)),
+        ),
       ),
-      kind: 'viewport',
-      name: spec.viewportUri,
-      signals: _session.journalFor(spec.viewportUri),
-      overrides: ViewHostOverrides(
-        onActivate: (activation) =>
-            unawaited(_router.activate(activation, sourceAppId: spec.appId)),
-      ),
-    ),
-  );
+    );
+  }
 
   Widget _buildPresenceLayer(BrainSessionController session) => PresenceLayer(
     presence: session.presenceStream,
@@ -498,14 +576,30 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             size.width < kDesktopExpandedBreakpoint;
         final focusMode =
             size.width < kDesktopExpandedBreakpoint || size.height < 640;
+        final isSplitTop = widget.barLayout == BarLayout.splitTop;
+        final hasFloatingSplitDock =
+            isSplitTop &&
+            launcherApps.any((spec) => openAppIds.contains(spec.id));
+        final topInset = isSplitTop ? kOsBarHeight : 0.0;
+        final bottomReserve = isSplitTop
+            ? (hasFloatingSplitDock ? kOsBarHeight + 8.0 : 0.0)
+            : (kOsBarHeight + 8.0);
+        final rawDeskHeight = size.height - topInset - bottomReserve;
         final desk = Size(
           size.width,
-          size.height - kOsBarHeight - 8 < 320.0
-              ? 320.0
-              : size.height - kOsBarHeight - 8,
+          rawDeskHeight < 320.0 ? 320.0 : rawDeskHeight,
         );
         _scheduleDeskSizeSync(desk);
         final guestChrome = _guestChromeFor(session.brainId);
+        OsNotificationItem? pendingSignal;
+        for (final item in session.notifications) {
+          if (!item.read &&
+              (item.priority == OsNotificationPriority.urgent ||
+                  item.priority == OsNotificationPriority.high)) {
+            pendingSignal = item;
+            break;
+          }
+        }
 
         if (isCompact || isMedium) {
           return DesktopAdaptiveShell(
@@ -558,14 +652,17 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               // SmartDesktop (3D Orbital Neural Graph + Whiteboard Sticky Cards)
               Positioned(
                 left: 0,
-                top: 0,
+                top: topInset,
                 width: desk.width,
                 height: desk.height,
                 child: SmartDesktop(
                   hasOpenWindows: visibleWindows.isNotEmpty,
                   openAppIds: openAppIds,
+                  brainDataSource: session.brainTelemetry,
                   stylePreset: widget.stylePreset,
                   barLayout: widget.barLayout,
+                  pendingSignalTitle: pendingSignal?.title,
+                  pendingSignalDetail: pendingSignal?.body,
                   apps: dockApps,
                   totalAppsCount: launcherApps.length,
                   openCardIds: openWidgets,
@@ -587,7 +684,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               // Floating, Draggable, Resizable Acrylic Windows
               Positioned(
                 left: 0,
-                top: 0,
+                top: topInset,
                 width: desk.width,
                 height: desk.height,
                 child: Stack(
@@ -603,33 +700,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                           desk: desk,
                           actions: windowActionsById[spec.id],
                           tabs: _buildWindowTabs(spec),
-                          child: spec.appId == 'workspace'
-                              ? SpatialAppCanvas(
-                                  windows: [
-                                    for (final w in visibleWindows)
-                                      if (w.id != spec.id) w.id,
-                                  ],
-                                  windowStates: wc.windowStates,
-                                  windowActions: windowActionsById,
-                                  topWindowId: topWindow?.id,
-                                  tabs: {
-                                    for (final w in visibleWindows)
-                                      if (w.id != spec.id)
-                                        w.id: _buildWindowTabs(w),
-                                  },
-                                  windowBuilders: {
-                                    for (final w in visibleWindows)
-                                      if (w.id != spec.id)
-                                        w.id: (context) => _buildWindowViewHost(
-                                          w,
-                                          keyPrefix: 'canvas-viewport',
-                                        ),
-                                  },
-                                )
-                              : _buildWindowViewHost(
-                                  spec,
-                                  keyPrefix: 'viewport',
-                                ),
+                          child: _buildWindowViewHost(
+                            spec,
+                            keyPrefix: 'viewport',
+                          ),
                         ),
                   ],
                 ),
@@ -639,7 +713,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               if (session.smart)
                 Positioned(
                   left: 0,
-                  top: 0,
+                  top: topInset,
                   width: desk.width,
                   height: desk.height,
                   child: _buildPresenceLayer(session),
@@ -649,7 +723,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: widget.barLayout == BarLayout.classicBottom ? 0 : 6,
+                top: isSplitTop ? 0 : null,
+                bottom: isSplitTop
+                    ? null
+                    : (widget.barLayout == BarLayout.classicBottom ? 0 : 6),
                 height: kOsBarHeight,
                 child: OsBar(
                   barLayout: widget.barLayout,
@@ -663,6 +740,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                   themeStudioOpen: _themeStudioOpen,
                   notifications: session.unreadNotifications,
                   presence: session.smart ? session.presenceState : null,
+                  computeSummary: session.computeSummary,
+                  showDock: !isSplitTop,
                   profileMenu: widget.profileMenu,
                   statusChip: guestChrome.showPill
                       ? GuestStatusPill(
@@ -739,6 +818,42 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                 ),
               ),
 
+              if (hasFloatingSplitDock)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 6,
+                  height: kOsBarHeight,
+                  child: Center(
+                    child: OsFloatingDock(
+                      apps: launcherApps,
+                      openAppIds: openAppIds,
+                      focusedAppId: topWindow?.appId,
+                      onLaunchApp: (appId) {
+                        setState(() {
+                          _popover = DesktopPopoverKind.none;
+                          _allAppsOpen = false;
+                        });
+                        _launchOrFocusApp(appId);
+                      },
+                      onSecondaryTapApp: (appId, globalPos) => _togglePopover(
+                        DesktopPopoverKind.dockMenu,
+                        anchorX: globalPos.dx,
+                        appId: appId,
+                      ),
+                      onHoverTooltip: (label, anchorX) {
+                        if (_barTooltipLabel != label ||
+                            _barTooltipAnchorX != anchorX) {
+                          setState(() {
+                            _barTooltipLabel = label;
+                            _barTooltipAnchorX = anchorX;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                ),
+
               // Hover Tooltip Above OsBar
               Positioned.fill(
                 child: IgnorePointer(
@@ -768,6 +883,18 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                           dockAppTitle: _dockMenuAppId == null
                               ? null
                               : session.titleForAppId(_dockMenuAppId!),
+                          computeSummary: session.computeSummary,
+                          computeLoading: session.computeLoading,
+                          backdropTop:
+                              isSplitTop &&
+                                  _popover != DesktopPopoverKind.dockMenu
+                              ? kOsBarHeight
+                              : 0,
+                          backdropBottom:
+                              isSplitTop &&
+                                  _popover != DesktopPopoverKind.dockMenu
+                              ? 0
+                              : kOsBarHeight,
                           notificationsCount: session.unreadNotifications,
                           notifications: session.notifications,
                           notificationsLoaded: session.notificationsLoaded,
@@ -828,11 +955,13 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                   themeStudioOpen: _themeStudioOpen,
                   onCloseThemeStudio: () =>
                       setState(() => _themeStudioOpen = false),
-                  themeStudioBottom:
-                      (widget.barLayout == BarLayout.classicBottom ? 0 : 6) +
-                      kOsBarHeight +
-                      8,
-                  themeStudioBackdropBottom: kOsBarHeight,
+                  themeStudioTop: isSplitTop ? kOsBarHeight + 8.0 : null,
+                  themeStudioBottom: isSplitTop
+                      ? null
+                      : (widget.barLayout == BarLayout.classicBottom ? 0 : 6) +
+                            kOsBarHeight +
+                            8,
+                  themeStudioBackdropBottom: isSplitTop ? 0 : kOsBarHeight,
                   // The expanded desktop docks the guest chip into the OS bar.
                 ),
               ),

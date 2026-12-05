@@ -20,11 +20,16 @@ internal interface IAiCredentials
     Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default);
 }
 
-internal sealed class RegistrationCredentials(IModuleIntegrations<AIModule> integrations, TimeProvider time, IBrainProviderKeys? brainKeys = null) : IAiCredentials
+internal sealed class RegistrationCredentials(
+    IModuleIntegrations<AIModule> integrations,
+    TimeProvider time,
+    IBrainProviderKeys? brainKeys = null,
+    DigitalBrain.Access.EdgeAuthority? edge = null) : IAiCredentials
 {
     public async Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default)
     {
         if (brainKeys is null || !BrainScope.IsValidId(brainId) || !AiIntegrations.KeyedProviders.Contains(provider)) { return null; }
+        using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new DigitalBrain.BrainId(brainId)));
         try { return await brainKeys.Release(brainId, AiIntegrations.IdOf(provider), cancellationToken).ConfigureAwait(false); }
         catch (ArgumentException) { return null; }
     }
@@ -42,6 +47,7 @@ internal sealed class RegistrationCredentials(IModuleIntegrations<AIModule> inte
 
     public async Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default)
     {
+        using var own = edge?.Enter(edge.Module(AIModule.ModuleName, DigitalBrain.BrainId.Kernel));
         var handle = integrations.Get(integrationId);
         var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (snapshot.Status != IntegrationStatus.Ready)
@@ -67,6 +73,7 @@ internal sealed class RegistrationCredentials(IModuleIntegrations<AIModule> inte
         {
             var now = time.GetUtcNow();
             if (_statuses.TryGetValue(integrationId, out var cached) && now - cached.ReadAt < StatusLifetime) { return cached.Snapshot; }
+            using var own = edge?.Enter(edge.Module(AIModule.ModuleName, DigitalBrain.BrainId.Kernel));
             var snapshot = await integrations.Get(integrationId).ReadAsync(cancellationToken).ConfigureAwait(false);
             var generation = _statuses.TryGetValue(integrationId, out var previous) && SameRegistration(previous.Snapshot, snapshot)
                 ? previous.Generation : Interlocked.Increment(ref _generation);

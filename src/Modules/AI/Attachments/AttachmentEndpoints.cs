@@ -1,7 +1,6 @@
 using System.Globalization;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Voice;
 using Microsoft.AspNetCore.Http;
@@ -393,7 +392,7 @@ internal static class AttachmentEndpoints
         catch (Exception error) when (error is not OperationCanceledException)
         {
             // Persist the voice clip cleanly with Transcript = null on transient STT/conversion failures.
-            OsConsoleLog.For<FileAttachmentStore>().LogSwallowed(error, "auto-transcribing uploaded voice-note clip");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FileAttachmentStore>.Instance.LogSwallowed(error, "auto-transcribing uploaded voice-note clip");
             return null;
         }
         finally

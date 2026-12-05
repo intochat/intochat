@@ -28,8 +28,8 @@ internal sealed class ConnectorCatalog(IReadOnlyList<ConnectorDefinition> connec
         try
         {
             // Read every distinct dependency for freshness; only replace its cached snapshot on change.
-            // Startup lists the catalog before any caller exists: the read then runs as the identity module.
-            using var own = neurons.Own();
+            // Connector readiness (Status/MissingFields — never secret values) is read as the identity module.
+            using var own = neurons.AsIdentityModule();
             var dependencies = connectors
                 .SelectMany(c => c.RequiredIntegrations
                     .Concat(c.OptionalIntegrations)

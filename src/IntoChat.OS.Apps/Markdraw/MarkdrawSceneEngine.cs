@@ -3,54 +3,21 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using DigitalBrain.UI;
+using IntoChat.Markdraw.Screens;
+using IntoChat.OS.Host.Primitives;
 
-namespace IntoChat.OS.Apps.Markdraw;
+namespace IntoChat.Markdraw;
 
 public static partial class MarkdrawSceneEngine
 {
-    public static Card BuildMarkdrawCanvasCard(
-        string key,
-        string title,
-        string activeDocument,
-        string format,
-        string content,
-        int revision,
-        string status,
-        MarkdrawElementSummary[] elements,
-        string[] workspaceDrawings,
-        string? lastExportPath = null,
-        int height = 560)
+    public static string StoredPath(string? raw, string fallback, string extension)
     {
-        var metaJson = new JsonObject
-        {
-            ["_ui"] = "markdraw",
-            ["key"] = key,
-            ["title"] = title,
-            ["activeDocument"] = activeDocument,
-            ["format"] = format,
-            ["content"] = content,
-            ["revision"] = revision,
-            ["status"] = status,
-            ["lastExportPath"] = lastExportPath,
-            ["height"] = height,
-            ["workspaceDrawings"] = new JsonArray([.. workspaceDrawings.Select(drawing => (JsonNode?)drawing)]),
-            ["elements"] = new JsonArray([.. elements.Select(e => (JsonNode?)new JsonObject
-            {
-                ["id"] = e.Id,
-                ["kind"] = e.Kind,
-                ["label"] = e.Label,
-                ["x"] = e.X,
-                ["y"] = e.Y,
-                ["width"] = e.Width,
-                ["height"] = e.Height,
-                ["fromId"] = e.FromId,
-                ["toId"] = e.ToId,
-                ["color"] = e.Color,
-            })]),
-        }.ToJsonString();
-
-        return new Card(title, metaJson, [new Text($"{status} · {activeDocument} (rev {revision})") { Tone = "muted", Tabular = true }]);
+        var text = (raw ?? string.Empty).Trim().Trim('"', '\'', '`').Replace('\\', '/');
+        if (text.StartsWith("/work/", StringComparison.OrdinalIgnoreCase)) { text = text["/work/".Length..]; }
+        if (!SafeRelativePath.TryParse(text.TrimStart('/'), out var safe) || safe.Value.Length == 0) { return fallback; }
+        var clean = safe.Value;
+        if (!Path.HasExtension(clean)) { clean += extension; }
+        return $"/work/{clean}";
     }
 
     public static (string MergedContent, string Summary) ApplyCoDrawingPatch(
@@ -135,6 +102,125 @@ public static partial class MarkdrawSceneEngine
         if (summaryParts.Count == 0) { summaryParts.Add("inspected canvas"); }
 
         return (builder.ToString().Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd(), $"Co-drawing patch ({string.Join(", ", summaryParts)})");
+    }
+
+    public static string ReconcileCanvasSnapshot(
+        string currentContent,
+        IReadOnlyList<DigitalBrain.UI.CanvasElement> canvasElements,
+        IReadOnlyList<DigitalBrain.UI.CanvasEdge> canvasEdges)
+    {
+        ArgumentNullException.ThrowIfNull(canvasElements);
+        ArgumentNullException.ThrowIfNull(canvasEdges);
+
+        var baseContent = string.IsNullOrWhiteSpace(currentContent) ? MarkdrawApp.DefaultArchitectureScene : currentContent;
+        var (header, bodyLines, footer) = SplitMarkdrawBlock(baseContent);
+
+        var elementsById = canvasElements.ToDictionary(static e => e.Id, StringComparer.OrdinalIgnoreCase);
+        var seenElementIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenEdgeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenEdgePairs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var updatedLines = new List<string>(bodyLines.Count + canvasElements.Count + canvasEdges.Count);
+        for (var i = 0; i < bodyLines.Count; i++)
+        {
+            var line = bodyLines[i];
+            if (TryParseDslLine(line, i + 1) is { } parsed)
+            {
+                if (parsed.Kind is "arrow" or "line")
+                {
+                    seenEdgeIds.Add(parsed.Id);
+                    if (!string.IsNullOrWhiteSpace(parsed.FromId) && !string.IsNullOrWhiteSpace(parsed.ToId))
+                    {
+                        seenEdgePairs.Add($"{parsed.FromId}->{parsed.ToId}");
+                    }
+                    updatedLines.Add(line);
+                    continue;
+                }
+
+                if (elementsById.TryGetValue(parsed.Id, out var liveEl))
+                {
+                    seenElementIds.Add(parsed.Id);
+                    updatedLines.Add(RewriteShapeLineGeometry(line, parsed, liveEl));
+                    continue;
+                }
+            }
+
+            updatedLines.Add(line);
+        }
+
+        foreach (var liveEl in canvasElements)
+        {
+            if (!seenElementIds.Add(liveEl.Id))
+            {
+                continue;
+            }
+
+            var kind = liveEl.Shape.ToString().ToLowerInvariant();
+            if (kind == "rectangle") { kind = "rect"; }
+            var safeLabel = (string.IsNullOrWhiteSpace(liveEl.Label) ? liveEl.Id : liveEl.Label).Replace("\"", "'", StringComparison.Ordinal);
+            var x = (int)Math.Round(liveEl.X);
+            var y = (int)Math.Round(liveEl.Y);
+            var w = Math.Max(40, (int)Math.Round(liveEl.Width));
+            var h = Math.Max(32, (int)Math.Round(liveEl.Height));
+            var color = string.IsNullOrWhiteSpace(liveEl.Color) ? "#10b981" : liveEl.Color;
+            updatedLines.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{kind} \"{safeLabel}\" id={liveEl.Id} at {x},{y} size {w}x{h} color={color}"));
+        }
+
+        foreach (var edge in canvasEdges)
+        {
+            var pairKey = $"{edge.FromNodeId}->{edge.ToNodeId}";
+            if (seenEdgeIds.Contains(edge.Id) || seenEdgePairs.Contains(pairKey))
+            {
+                continue;
+            }
+
+            seenEdgeIds.Add(edge.Id);
+            seenEdgePairs.Add(pairKey);
+            var labelSuffix = string.IsNullOrWhiteSpace(edge.Label)
+                ? string.Empty
+                : $" \"{edge.Label.Replace("\"", "'", StringComparison.Ordinal)}\"";
+            updatedLines.Add($"arrow {edge.FromNodeId} -> {edge.ToNodeId}{labelSuffix} id={edge.Id}");
+        }
+
+        var builder = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(header)) { builder.AppendLine(header.TrimEnd()).AppendLine(); }
+        builder.AppendLine("```markdraw");
+        foreach (var line in updatedLines) { builder.AppendLine(line); }
+        builder.AppendLine("```");
+        if (!string.IsNullOrWhiteSpace(footer)) { builder.AppendLine().AppendLine(footer.Trim()); }
+        return builder.ToString().Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd();
+    }
+
+    private static string RewriteShapeLineGeometry(
+        string originalLine,
+        MarkdrawElementSummary parsed,
+        DigitalBrain.UI.CanvasElement liveEl)
+    {
+        var x = (int)Math.Round(liveEl.X);
+        var y = (int)Math.Round(liveEl.Y);
+        var w = Math.Max(40, (int)Math.Round(liveEl.Width));
+        var h = Math.Max(32, (int)Math.Round(liveEl.Height));
+        var updated = originalLine;
+
+        if (!string.IsNullOrWhiteSpace(liveEl.Label) && !string.Equals(liveEl.Label, parsed.Label, StringComparison.Ordinal))
+        {
+            var safeLabel = liveEl.Label.Replace("\"", "'", StringComparison.Ordinal);
+            updated = ShapeLineRegex().Replace(updated, $"{parsed.Kind} \"{safeLabel}\"", 1);
+        }
+
+        var atToken = string.Create(CultureInfo.InvariantCulture, $"at {x},{y}");
+        updated = AtCoordsRegex().IsMatch(updated)
+            ? AtCoordsRegex().Replace(updated, atToken, 1)
+            : $"{updated} {atToken}";
+
+        var sizeToken = string.Create(CultureInfo.InvariantCulture, $"size {w}x{h}");
+        updated = SizeDimsRegex().IsMatch(updated)
+            ? SizeDimsRegex().Replace(updated, sizeToken, 1)
+            : $"{updated} {sizeToken}";
+
+        return updated;
     }
 
     public static string BuildDataLineageMarkdraw(string title, IReadOnlyList<string> columns, string rowsSummary, string sourceUri)
@@ -418,7 +504,10 @@ public static partial class MarkdrawSceneEngine
 
     private static string? MatchTokenValue(string line, string key)
     {
-        var m = Regex.Match(line, $@"\b{Regex.Escape(key)}=(?<val>[^\s]+)", RegexOptions.IgnoreCase);
+        var pattern = key is "at" or "size"
+            ? $@"\b{Regex.Escape(key)}(?:=|\s+)(?<val>[^\s]+)"
+            : $@"\b{Regex.Escape(key)}=(?<val>[^\s]+)";
+        var m = Regex.Match(line, pattern, RegexOptions.IgnoreCase);
         return m.Success ? m.Groups["val"].Value.Trim('"', '\'') : null;
     }
 
@@ -445,4 +534,10 @@ public static partial class MarkdrawSceneEngine
 
     [GeneratedRegex(@"\b(?:remove|delete|drop)\s+(?:node|box|shape|element)?\s*(?<id>[a-zA-Z0-9_\-]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex RemoveNodeRegex();
+
+    [GeneratedRegex(@"\bat\s+-?\d+\s*,\s*-?\d+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex AtCoordsRegex();
+
+    [GeneratedRegex(@"\bsize\s+\d+\s*x\s*\d+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SizeDimsRegex();
 }

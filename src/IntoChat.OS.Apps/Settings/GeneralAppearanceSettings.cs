@@ -1,5 +1,10 @@
+/*
+# GeneralAppearanceSettings
+Sub-screen for profile preferences, theme, regional format, and Ino pause controls under System Settings.
+*/
 using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -7,6 +12,7 @@ using DigitalBrain.UI.Commands;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,8 +46,8 @@ public sealed record GeneralAppearanceState(
     {
     }
 
-    // An unset model is the catalog's device chat default; the literal lives only in models.json.
-    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
+    // An unset model stays empty so preference saves never overwrite the brain's active chat role with a device default.
+    public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
     [Invariant("Display name and appearance tokens remain valid."), JsonIgnore]
     public bool ValidAppearanceInvariant =>
@@ -138,18 +144,30 @@ public sealed record InoStopStatus(DateTimeOffset At, string Reason, bool Cancel
 /// <summary>
 /// Bounded-context Settings sub-screen for General (Appearance &amp; Regional Preferences),
 /// Desktop &amp; Dock, and the Danger zone with its portable brain archive export/import.
-/// Binds directly to <see cref="IUserSettings"/> (<c>&lt;= 5 [Slot]</c>s, zero mutable grain fields).
+/// Binds directly to <see cref="IUserSettings"/> via <see cref="IBrain"/> (zero mutable grain fields).
 /// </summary>
 [Neuron("settings.general")]
 [DigitalBrain.Access.OwnerSurface]
-public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanceState>
+public sealed class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanceState>
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "profile", Required = false)] private partial IProfile? Profile { get; }
-    [Slot(Key = "ino/synapses", Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
-    [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Social.IPosts? Posts { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IProfile? Profile => OptionalNeuron<IProfile>("profile");
+    private IBehaviorHost? BehaviorHost => OptionalNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
+    private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
     // The security posture: Stop Ino writes the owner's interrupt there as the person, and only the owner's is accepted.
-    [Slot(Key = SecurityPosture.Key, Required = false)] private partial IAgentContext? Posture { get; }
+    private IAgentContext? Posture => OptionalNeuron<IAgentContext>(SecurityPosture.Key);
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
+
+    private T? OptionalSingleton<T>() where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>() : null;
+    }
 
     public BrainPreferenceStore? PreferenceStore { get; }
 
@@ -260,7 +278,7 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
     public async Task<SettingsActionResult> ExportBrain()
     {
         var brainId = ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable for export."))?.Value ?? string.Empty;
-        var snapshot = await PortableBrainArchive.ExportAsync(brainId, UserSettings, RequireProfile(), RequireSynapseStudio(), Posts);
+        var snapshot = await PortableBrainArchive.ExportAsync(brainId, UserSettings, RequireProfile(), BehaviorHost, Posts);
         var json = PortableBrainArchive.ToJson(snapshot);
         await Show(State with { ExportedArchiveJson = json });
         return new SettingsActionResult(
@@ -279,7 +297,7 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
 
         var archiveJson = string.IsNullOrWhiteSpace(request.ArchiveJson) ? State.ExportedArchiveJson! : request.ArchiveJson;
         var snapshot = PortableBrainArchive.FromJson(archiveJson);
-        await PortableBrainArchive.ImportAsync(snapshot, UserSettings, RequireProfile(), RequireSynapseStudio(), Posts);
+        await PortableBrainArchive.ImportAsync(snapshot, UserSettings, RequireProfile(), BehaviorHost, Posts);
         var user = await UserSettings.Read();
         var next = State.HydrateFrom(user, archiveJson: archiveJson);
         await Show(next);
@@ -409,10 +427,8 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
         _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state, ChildBuilders),
     };
 
-    // The archive spans the profile and the deployed units: a host without them cannot export or restore one.
+    // The archive spans the profile and optional mounted behaviors: a host without a profile cannot export or restore one.
     private IProfile RequireProfile() => Profile ?? throw new InvalidOperationException("The profile is unavailable, so the brain archive cannot be exported or restored.");
-
-    private ISynapseStudio RequireSynapseStudio() => SynapseStudio ?? throw new InvalidOperationException("Synapse Studio is unavailable, so the brain archive cannot be exported or restored.");
 
     private IAgentContext RequirePosture() => Posture ?? throw new InvalidOperationException("The security posture is unavailable, so Ino cannot be stopped or resumed here.");
 

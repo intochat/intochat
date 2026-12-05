@@ -1,7 +1,6 @@
-using DigitalBrain.Units;
 using System.Reflection;
-using DigitalBrain.Capabilities;
 using DigitalBrain.Time;
+using DigitalBrain.Units;
 
 namespace DigitalBrain.Tests.Unit.Synapses;
 
@@ -26,7 +25,6 @@ public static class Registered
     public static string View(WeekSpend w) => w.Spent.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
-// Unattributed fixtures: the facts pass the attribute so the assembly-wide scan does not trip on the refused ones.
 public sealed class Shapes
 {
     public static WeekSpend React(Charging s, WeekSpend w) => w;
@@ -53,29 +51,9 @@ public sealed class Shapes
 
     public static WeekSpend WithServices(Charging s, WeekSpend w, IServiceProvider sp) => w;
 
-    public static Task<WeekSpend> WithSlot(Charging s, WeekSpend w, [Slot] ISqlRead db) => Task.FromResult(w);
-
-    public static Task<WeekSpend> NamedSlot(Charging s, [Slot(Name = "Ledger")] ISqlRead db, WeekSpend w, CancellationToken ct) => Task.FromResult(w);
-
-    public static WeekSpend NotAContract(Charging s, WeekSpend w, [Slot] string notAContract) => w;
-
-    public static WeekSpend UnmarkedContract(Charging s, WeekSpend w, [Slot] IUnmarked db) => w;
-
     public static WeekSpend Daily(Tick t, WeekSpend w) => w;
 
-    public static Reaction<WeekSpend> AsksOnAlias(SignalEnvelope s, WeekSpend w, [Slot] Asks<IProbe> feed) => Reaction<WeekSpend>.Of(w);
-
     public static Reaction<WeekSpend> AnswerOnAlias(SignalEnvelope s, Answer one, WeekSpend w) => Reaction<WeekSpend>.Of(w);
-
-    public static Reaction<WeekSpend> AsksPoll(Charging s, WeekSpend w, [Slot] Asks<IProbe> feed) => Reaction<WeekSpend>.Of(w);
-
-    public static Task<Reaction<WeekSpend>> AsksAsync(Charging s, WeekSpend w, [Slot] Asks<IProbe> feed) => Task.FromResult(Reaction<WeekSpend>.Of(w));
-
-    public static Reaction<WeekSpend> AsksWithToken(Charging s, WeekSpend w, [Slot] Asks<IProbe> feed, CancellationToken ct) => Reaction<WeekSpend>.Of(w);
-
-    public static Reaction<WeekSpend> AsksAndCalling(Charging s, WeekSpend w, [Slot] Asks<IProbe> feed, [Slot] ISqlRead db) => Reaction<WeekSpend>.Of(w);
-
-    public static Reaction<WeekSpend> AsksOfPlainInterface(Charging s, WeekSpend w, [Slot] Asks<IDisposable> d) => Reaction<WeekSpend>.Of(w);
 
     public static Reaction<WeekSpend> PerAnswer(Answered all, Answer one, WeekSpend w) => Reaction<WeekSpend>.Of(w);
 
@@ -97,7 +75,6 @@ public sealed class SynapseShapeFacts
         var attribute = name switch
         {
             nameof(Shapes.View) or nameof(Shapes.NoSignal) => new SynapseAttribute("week"),
-            nameof(Shapes.AsksOnAlias) => new SynapseAttribute("x.go", "week"),
             nameof(Shapes.AnswerOnAlias) => new SynapseAttribute("unit.answered", "week"),
             nameof(Shapes.PerAnswer) or nameof(Shapes.TwoAnswers) or nameof(Shapes.AnswerAsync) => new SynapseAttribute(typeof(Answered), "week"),
             _ => new SynapseAttribute(typeof(Charging), "week"),
@@ -135,41 +112,10 @@ public sealed class SynapseShapeFacts
     }
 
     [Fact]
-    public void ASlotParameterIsReadWithItsCapability()
-    {
-        var d = Read(nameof(Shapes.WithSlot));
-        var slot = Assert.Single(d.Slots);
-        Assert.Equal("db", slot.Name);
-        Assert.Equal(typeof(ISqlRead), slot.Contract);
-        Assert.Equal(new CapabilityId("sql-read", 1), slot.Capability);
-        Assert.Equal(2, slot.ParameterIndex);
-        Assert.Null(d.Every);
-    }
-
-    [Fact]
-    public void ASlotNameComesFromTheAttributeAndMayPrecedeTheState()
-    {
-        var d = Read(nameof(Shapes.NamedSlot));
-        Assert.Equal("Ledger", Assert.Single(d.Slots).Name);
-        Assert.Equal(1, d.Slots[0].ParameterIndex);
-        Assert.True(d.TakesCancellation);
-    }
-
-    [Theory]
-    [InlineData(nameof(Shapes.NotAContract))]
-    [InlineData(nameof(Shapes.UnmarkedContract))]
-    public void ASlotWithoutACapabilityContractIsRefused(string name)
-    {
-        var e = Assert.Throws<SynapseShapeException>(() => Read(name));
-        Assert.Contains("slot contract needs [Capability]", e.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void EveryOnATickReactionYieldsTheSchedule()
     {
         var d = SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.Daily))!, States, new SynapseAttribute(typeof(Tick), "week") { Every = "07:00" });
         Assert.Equal(ScheduleKind.Daily, d.Every!.Kind);
-        Assert.Empty(d.Slots);
     }
 
     [Fact]
@@ -203,42 +149,17 @@ public sealed class SynapseShapeFacts
         Assert.Equal("public static", SynapseReasons.PublicStatic);
         Assert.Equal("not a signal, the state or CancellationToken", SynapseReasons.UnknownParameter);
         Assert.Equal("declared signal type must be assignable to the signal parameter", SynapseReasons.SignalFitsParameter);
-        Assert.Equal("slot contract needs [Capability]", SynapseReasons.SlotContractNeedsCapability);
         Assert.Equal("schedule", SynapseReasons.Schedule);
         Assert.Equal("every needs a Tick reaction", SynapseReasons.EveryNeedsTick);
-        Assert.Equal("slot", SynapseReasons.SlotBoundTwice);
         Assert.Equal("alias reaction takes a SignalEnvelope, not a signal type", SynapseReasons.AliasNeedsEnvelope);
-        Assert.Equal("Asks<> slot needs a synchronous reaction", SynapseReasons.AsksNeedSyncReaction);
-        Assert.Equal("Asks<> slot cannot share a function with a calling slot", SynapseReasons.AsksExcludeCallingSlot);
         Assert.Equal("Answer parameter needs a synchronous reaction to Answered", SynapseReasons.AnswerNeedsAnswered);
-    }
-
-    [Fact]
-    public void AnAsksSlotIsADeferredSlotOfItsContract()
-    {
-        var d = Read(nameof(Shapes.AsksPoll));
-        var slot = Assert.Single(d.Slots);
-        Assert.Equal(("feed", typeof(IProbe), new CapabilityId("probe", 1), true), (slot.Name, slot.Contract, slot.Capability, slot.Deferred));
-        Assert.Equal(SynapseKind.Reaction, d.Kind);
-        Assert.False(d.PerAnswer);
     }
 
     [Fact]
     public void AReactionToAnsweredMayTakeOneAnswer() => Assert.True(Read(nameof(Shapes.PerAnswer)).PerAnswer);
 
-    [Fact]
-    public void AnAliasReactionMayTakeAnAsksSlot()
-    {
-        var d = Read(nameof(Shapes.AsksOnAlias));
-        Assert.Equal(("x.go", true, false), (d.SignalAlias, Assert.Single(d.Slots).Deferred, d.PerAnswer));
-    }
-
     [Theory]
     [InlineData(nameof(Shapes.AnswerOnAlias), "Answer parameter needs a synchronous reaction to Answered")]
-    [InlineData(nameof(Shapes.AsksAsync), "Asks<> slot needs a synchronous reaction")]
-    [InlineData(nameof(Shapes.AsksWithToken), "Asks<> slot needs a synchronous reaction")]
-    [InlineData(nameof(Shapes.AsksAndCalling), "Asks<> slot cannot share a function with a calling slot")]
-    [InlineData(nameof(Shapes.AsksOfPlainInterface), "slot contract needs [Capability]")]
     [InlineData(nameof(Shapes.AnswerOnCharging), "Answer parameter needs a synchronous reaction to Answered")]
     [InlineData(nameof(Shapes.TwoAnswers), "Answer parameter needs a synchronous reaction to Answered")]
     [InlineData(nameof(Shapes.AnswerAsync), "Answer parameter needs a synchronous reaction to Answered")]

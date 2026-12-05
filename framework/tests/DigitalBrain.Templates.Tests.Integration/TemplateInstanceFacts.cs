@@ -14,10 +14,12 @@ public sealed class TemplateInstanceFacts
 {
     private static readonly string[] Packed =
     [
-        "DigitalBrain", "DigitalBrain.UI", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Silo", "DigitalBrain.Runtime.Orleans",
-        "DigitalBrain.Capabilities.Storage", "DigitalBrain.Capabilities.Secrets", "DigitalBrain.Capabilities.Identity",
-        "DigitalBrain.Capabilities.Compute", "DigitalBrain.Capabilities.Connections", "DigitalBrain.Identity.Local", "DigitalBrain.Runtime.Synapses",
-        "DigitalBrain.Capabilities.Http", "DigitalBrain.Capabilities.Tools",
+        "DigitalBrain",
+        "DigitalBrain.Simulation",
+        "DigitalBrain.Testing",
+        "DigitalBrain.Testing.Silo",
+        "DigitalBrain.Runtime.Orleans",
+        "DigitalBrain.Identity.Local",
     ];
 
     [Theory]
@@ -107,12 +109,15 @@ public sealed class TemplateInstanceFacts
     {
         if (Environment.GetEnvironmentVariable("DIGITALBRAIN_TEMPLATE_PACKAGES") is { Length: > 0 } given)
         {
-            var testing = Directory.GetFiles(given, "DigitalBrain.Testing.*.nupkg")
+            const string prefix = "DigitalBrain.Testing.";
+            var testing = Directory.GetFiles(given, prefix + "*.nupkg")
                 .Where(path => !path.EndsWith(".snupkg", StringComparison.Ordinal)
-                    && !Path.GetFileName(path).StartsWith("DigitalBrain.Testing.Silo.", StringComparison.Ordinal))
+                    && Path.GetFileName(path) is { } fileName
+                    && fileName.Length > prefix.Length
+                    && char.IsAsciiDigit(fileName[prefix.Length]))
                 .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault()
                 ?? throw new InvalidOperationException($"No DigitalBrain.Testing package in {given}.");
-            return (Path.GetFullPath(given), Path.GetFileNameWithoutExtension(testing)["DigitalBrain.Testing.".Length..]);
+            return (Path.GetFullPath(given), Path.GetFileNameWithoutExtension(testing)[prefix.Length..]);
         }
         var suffix = "templatetest." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
         var feed = Path.Combine(work, "feed");

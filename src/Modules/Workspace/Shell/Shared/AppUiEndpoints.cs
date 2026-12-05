@@ -11,8 +11,8 @@ using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -34,7 +34,7 @@ namespace IntoChat.OS.Modules.Flutter;
 
 internal static class AppUiEndpoints
 {
-    private static readonly ILogger ConsoleLog = ShellConsoleLog.For(typeof(AppUiEndpoints));
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
     // Retained for test callers serializing view payloads with the same depth limit as ShellUiJsonContext.
     internal static readonly JsonSerializerOptions ViewJson = new(JsonSerializerDefaults.Web) { MaxDepth = 128 };
@@ -50,17 +50,60 @@ internal static class AppUiEndpoints
         {
             var provider = providers.SingleOrDefault();
             return OkJson(
-                new ConnectResponse(provider is null ? null : await provider.Connect(ct), provider?.ActivationApp),
+                new ConnectResponse(provider is null ? null : await provider.Connect(ct), provider?.ActivationApp, provider?.ShellMode),
                 ShellUiJsonContext.Default.ConnectResponse);
         });
-        apps.MapGet("/desktop/projection", (HttpContext http, INeuronProxies brain, CancellationToken ct)
-            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         apps.MapGet("/node", (HttpContext http, string kind, string name, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
             => ReadNode(kind, name, brain, BrainScope.CurrentId(), ct, logger, hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
         apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
             => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
-        BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard).MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
+        var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
+        brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain, CancellationToken ct)
+            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)))
+            .WithMetadata(IntoChat.OS.Modules.Identity.Contracts.Accounts.GuestSurface.Door.Instance);
+        brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
+            => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
+            => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapGet("/compute/recent", (HttpContext http)
+            => ReadComputeRecent(BrainScope.CurrentId(), HttpCaller.Current(http)));
+        brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
             => Act(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+    }
+
+    internal static async Task<IResult> ReadComputeSummary(
+        INeuronProxies brain,
+        string scope,
+        CancellationToken ct,
+        DigitalBrain.Access.Caller? caller)
+    {
+        if (caller?.For?.Principal is not { Length: > 0 })
+        {
+            throw new UnauthorizedAccessException("Only a signed-in person reads compute usage.");
+        }
+        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope))
+        {
+            throw new UnauthorizedAccessException("The compute summary belongs to another brain.");
+        }
+        var computeId = new NeuronId(new BrainId(scope), "ui.compute", "compute");
+        var state = await brain.Get<IntoChat.OS.Modules.Flutter.Compute.ICompute>(computeId).Read().WaitAsync(ct);
+        var balance = Math.Max(0L, state.MonthlyBudgetMicros - state.SpentMicros);
+        return OkJson(
+            new ComputeSummaryResponse(balance, state.SpentMicros, state.Rows ?? []),
+            ShellUiJsonContext.Default.ComputeSummaryResponse);
+    }
+
+    internal static IResult ReadComputeRecent(string scope, DigitalBrain.Access.Caller? caller)
+    {
+        if (caller?.For?.Principal is not { Length: > 0 })
+        {
+            throw new UnauthorizedAccessException("Only a signed-in person reads compute usage.");
+        }
+        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope))
+        {
+            throw new UnauthorizedAccessException("The compute log belongs to another brain.");
+        }
+        return OkJson(Array.Empty<IntoChat.OS.Modules.Flutter.Compute.ComputeRow>(), ShellUiJsonContext.Default.ComputeRowArray);
     }
 
     internal static async Task<IResult> ReadDesktopProjection(
@@ -77,9 +120,145 @@ internal static class AppUiEndpoints
         {
             throw new UnauthorizedAccessException("The desktop projection belongs to another brain.");
         }
-        var screenId = new NeuronId(new BrainId(scope), "app.desktop", IDesktopShell.DefaultKey);
-        var projection = await brain.Get<IDesktopShell>(screenId).ReadProjection().WaitAsync(ct);
+
+        var brainId = new BrainId(scope);
+        AppTile[] tiles = [];
+        try
+        {
+            tiles = await brain.Get<IInstalledApps>(new NeuronId(brainId, "apps.installed", IInstalledApps.DefaultKey)).List().WaitAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ConsoleLog.LogDebug(ex, "Optional IInstalledApps unavailable when projecting shell.");
+        }
+
+        IntoChat.OS.Modules.Flutter.Workspace.WorkspaceState? ws = null;
+        try
+        {
+            ws = await brain.Get<IntoChat.OS.Modules.Flutter.Workspace.IWorkspace>(new NeuronId(brainId, IntoChat.OS.Modules.Flutter.Workspace.IWorkspace.Type, "main")).Read().WaitAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ConsoleLog.LogDebug(ex, "Optional IWorkspace unavailable when projecting shell.");
+        }
+
+        var stylePreset = "warm-paper";
+        var barLayout = "floating-dock";
+        try
+        {
+            var settings = await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", "settings")).Read().WaitAsync(ct);
+            if (!string.IsNullOrWhiteSpace(settings.StylePreset)) { stylePreset = settings.StylePreset; }
+            if (!string.IsNullOrWhiteSpace(settings.BarLayout)) { barLayout = settings.BarLayout; }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ConsoleLog.LogDebug(ex, "Optional IUserSettings unavailable when projecting shell.");
+        }
+
+        var tilesById = new Dictionary<string, AppTile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tile in tiles) { if (tile is not null && !string.IsNullOrWhiteSpace(tile.Id)) { tilesById.TryAdd(tile.Id, tile); } }
+
+        string TitleFor(string id) => tilesById.TryGetValue(id, out var known) && !string.IsNullOrWhiteSpace(known.Title)
+            ? known.Title
+            : (string.IsNullOrWhiteSpace(id) ? "App" : char.ToUpperInvariant(id[0]) + id[1..]);
+
+        string AppIdFor(IntoChat.OS.Modules.Flutter.Workspace.WorkspaceViewRef tab)
+            => IntoChat.OS.Host.Primitives.AppRef.NameOf(scope, tab.App) ?? tab.Id;
+
+        var activeWindows = (ws?.Windows ?? []).Where(static w => w.Tabs is { Length: > 0 }).ToArray();
+        var windows = new DesktopWindowProjection[activeWindows.Length];
+        for (var i = 0; i < activeWindows.Length; i++)
+        {
+            var window = activeWindows[i];
+            var activeIndex = Math.Max(0, Array.FindIndex(window.Tabs, t => t.Id == window.ActiveTabId));
+            var activeTab = window.Tabs[activeIndex];
+            var appId = AppIdFor(activeTab);
+            var isPinned = (ws?.Pins ?? []).Any(p => string.Equals(p.Id, appId, StringComparison.OrdinalIgnoreCase));
+            var isFav = (ws?.Favourites ?? []).Any(f => string.Equals(f.App, activeTab.App, StringComparison.OrdinalIgnoreCase));
+            var viewportUri = HostAppRef.Of(brainId, appId).Key;
+
+            var tabs = new DesktopTabProjection[window.Tabs.Length];
+            for (var j = 0; j < window.Tabs.Length; j++)
+            {
+                var tab = window.Tabs[j];
+                var tabAppId = AppIdFor(tab);
+                tabs[j] = new DesktopTabProjection(tab.Id, tabAppId, TitleFor(tabAppId), Selected: j == activeIndex);
+            }
+
+            windows[i] = new DesktopWindowProjection(window.Id, appId, TitleFor(appId), viewportUri, tabs, activeTab.Id, isPinned, isFav);
+        }
+
+        var pins = (ws?.Pins ?? [])
+            .Select(static p => p.Id?.Trim())
+            .Where(static id => !string.IsNullOrWhiteSpace(id))
+            .Select(static id => id!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var projection = new DesktopShellProjection(
+            Windows: windows,
+            FocusedViewId: ws?.FocusedViewId,
+            Pins: pins,
+            Tiles: tiles,
+            OpenWidgets: [],
+            StylePreset: stylePreset,
+            BarLayout: barLayout);
+
         return OkJson(projection, ShellUiJsonContext.Default.DesktopShellProjection);
+    }
+
+    internal static async Task<IResult> ExecuteWorkspaceCommand(
+        WorkspaceCommandRequest input,
+        INeuronProxies brain,
+        string scope,
+        CancellationToken ct,
+        DigitalBrain.Access.Caller? caller)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (caller?.For?.Principal is not { Length: > 0 })
+        {
+            throw new UnauthorizedAccessException("Only a signed-in person mutates workspace windows.");
+        }
+        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope))
+        {
+            throw new UnauthorizedAccessException("The workspace belongs to another brain.");
+        }
+
+        var ws = brain.Get<IntoChat.OS.Modules.Flutter.Workspace.IWorkspace>(
+            new NeuronId(new BrainId(scope), IntoChat.OS.Modules.Flutter.Workspace.IWorkspace.Type, "main"));
+        var op = (input.Operation ?? string.Empty).Trim().ToLowerInvariant();
+        var state = op switch
+        {
+            "open" or "desktop.open" => await ws.OpenWindow(input.AppId ?? "ino").WaitAsync(ct),
+            "settings" or "desktop.settings" => await ws.OpenWindow("settings").WaitAsync(ct),
+            "focus" or "desktop.focus" => await ws.FocusWindow(input.WindowId ?? string.Empty).WaitAsync(ct),
+            "close" or "desktop.close" => await ws.CloseWindow(input.Target ?? input.WindowId ?? string.Empty).WaitAsync(ct),
+            "close-app" or "desktop.close-app" => await ws.Close(
+                HostAppRef.Of(new BrainId(scope), (input.AppId ?? string.Empty).Trim()).Key,
+                $"close-app-{Guid.NewGuid():N}",
+                (await ws.Read().WaitAsync(ct)).Revision).WaitAsync(ct),
+            "tab" or "desktop.tab" when input.WindowId is { Length: > 0 } && input.TabIndex is { } idx
+                => await ws.SelectTab(input.WindowId, idx).WaitAsync(ct),
+            "tab" or "desktop.tab" when ParseWindowTabTarget(input.Target, out var parsedWin, out var parsedIdx)
+                => await ws.SelectTab(parsedWin, parsedIdx).WaitAsync(ct),
+            "newtab" or "desktop.newtab" => await ws.NewTab(input.WindowId, input.AppId ?? "ino").WaitAsync(ct),
+            "pin" or "desktop.pin" => await ws.SetPinned(input.AppId ?? string.Empty, input.Pinned ?? true).WaitAsync(ct),
+            "unpin" or "desktop.unpin" => await ws.SetPinned(input.AppId ?? string.Empty, false).WaitAsync(ct),
+            "favourite" or "desktop.favourite" => await ws.ToggleFavourite(input.WindowId ?? string.Empty).WaitAsync(ct),
+            _ => await ws.Read().WaitAsync(ct),
+        };
+        return OkJson(state, ShellUiJsonContext.Default.WorkspaceState);
+    }
+
+    private static bool ParseWindowTabTarget(string? raw, out string windowId, out int tabIndex)
+    {
+        windowId = string.Empty;
+        tabIndex = 0;
+        if (string.IsNullOrWhiteSpace(raw)) { return false; }
+        var slash = raw.LastIndexOf('/');
+        if (slash <= 0 || !int.TryParse(raw[(slash + 1)..], out tabIndex)) { return false; }
+        windowId = raw[..slash];
+        return true;
     }
 
     // POST /act: one command to a neuron address, the only route a person's action takes onto a screen. The request names a

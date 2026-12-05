@@ -3,7 +3,6 @@ using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Tests.Unit.Desktop;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.Flutter.Screens;
@@ -19,7 +18,6 @@ namespace IntoChat.OS.Modules.Flutter;
 
 // POST /act is the one route a person's action takes: a synapse unit and a sandboxed app's view neuron take commands through
 // IScreen.Dispatch as a compiled screen and an agent app do (ActEndpointFacts, AgentAppJourneyFacts). There is no event route.
-[Collection(nameof(RecordingApp))]
 public sealed class ActReachesEveryHostFacts
 {
     private const string Scope = "owner";
@@ -43,8 +41,11 @@ public sealed class ActReachesEveryHostFacts
                 "GET /brains/{brainId}/apps/desktop/projection",
                 "GET /brains/{brainId}/apps/node",
                 "GET /brains/{brainId}/apps/{name}/children/{**path}",
+                "GET /brains/{brainId}/compute",
+                "GET /brains/{brainId}/compute/recent",
                 "POST /brains/{brainId}/act",
                 "POST /brains/{brainId}/apps/connect",
+                "POST /brains/{brainId}/workspace/command",
             ],
             routes);
     }
@@ -247,7 +248,7 @@ public sealed class ActReachesEveryHostFacts
     [Fact]
     public void AFieldValueOverANullOptionalValueSucceeds()
     {
-        var command = IntoChat.OS.UI.Kit.Sends(new IntoChat.OS.Apps.Ino.InoSend());
+        var command = IntoChat.OS.UI.Kit.Sends(new IntoChat.OS.Apps.Data.DataStudioEditQuery());
         Assert.False(command.Args!.Value.TryGetProperty("value", out _));
         Assert.False(command.Args!.Value.TryGetProperty("Value", out _));
 
@@ -334,5 +335,30 @@ public sealed class ActReachesEveryHostFacts
                 public void Dispose() { }
             }
         }
+    }
+
+    [Neuron("apps.app2")]
+    private sealed class RecordingApp : Neuron, IApp
+    {
+        public static List<(string Key, string Operation, string Input)> Requests { get; } = [];
+
+        public Task<AppSnapshot> Read() => throw new NotSupportedException();
+        public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => throw new NotSupportedException();
+        public Task<AppSnapshot> Rollback(string version) => throw new NotSupportedException();
+        public Task<AppBundle> Export() => throw new NotSupportedException();
+        public Task<AppSnapshot> Publish() => throw new NotSupportedException();
+        public Task<AppBundle> ExportPublished() => throw new NotSupportedException();
+        public Task<AppBundle> ExportRelease(string version, string digest) => throw new NotSupportedException();
+        public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
+        public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null) => throw new NotSupportedException();
+        public Task Delete() => throw new NotSupportedException();
+
+        public Task<Guid> Request(string operation, string input)
+        {
+            Requests.Add((Id.Key, operation, input));
+            return Task.FromResult(Guid.NewGuid());
+        }
+
+        public Task<Guid> Emit(string signal, string args) => Request(signal, args);
     }
 }

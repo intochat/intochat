@@ -6,6 +6,7 @@ using Aspire.Hosting.Testing;
 using DigitalBrain.Brains;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Tests.Support;
 using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;
@@ -85,6 +86,12 @@ public sealed class OsAppHostFixture : IAsyncLifetime
         try
         {
             _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_OS_AppHost>([.. args]);
+            _builder.RemoveResources<QdrantResource>();
+            _builder.RemoveResources<LiveKitResource>();
+            if (_builder.Resources.FirstOrDefault(r => string.Equals(r.Name, "os", StringComparison.Ordinal)) is IResourceWithEnvironment osResource)
+            {
+                _builder.CreateResourceBuilder(osResource).WithEnvironment("INTOCHAT_E2E_PERSON_MCP", "1");
+            }
             App = await _builder.BuildAsync();
             using var startTimeout = new CancellationTokenSource(_startTimeout);
             await App.StartAsync(startTimeout.Token);

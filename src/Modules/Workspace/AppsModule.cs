@@ -13,7 +13,6 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Apps.Routing;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.AspNetCore.Builder;
@@ -47,8 +46,11 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         DigitalBrain.Invocation.RuntimeProtocol.Register(CatalogContractsJson.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(FilesBrowserJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(ChatWorkspaceJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(MarketplaceContractsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(FriendsJson.Default);
-        DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.ScriptHostJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.BehaviorHostJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
         services.AddSingleton(new CompiledAppsRegistration(typeof(AppsModule).Assembly));
@@ -57,9 +59,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IHostedAppTypes, CatalogHostedAppTypes>();
         services.TryAddSingleton<FeatureLoader>();
         services.TryAddSingleton<AppPackageCompiler>();
-        services.TryAddSingleton<Flows.CodeOrchestrationCompiler>();
-        services.TryAddSingleton<Flows.ICodeOrchestrationModel, Flows.ModelInferenceCodeOrchestrationModel>();
-        services.TryAddSingleton<SlotResolver>();
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
         services.AddBuiltIn<IWorkspaceSandbox, ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<WorkspaceSandboxRouter>();
@@ -71,15 +70,13 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
         services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
 
-        services.AddEngineering();
-        services.TryAddSingleton<ICodeOrchestrationAstSanitizer>(UnavailableCodeOrchestrationAstSanitizer.Instance);
         services.AddHostedService<AppMenuHost>();
         services.AddNeuronProxies();
         StorageContentHosting.AddServices(services);
         services.TryAddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults(
             DefaultAgentId: "ino",
             LegacyAgentKeyPrefix: "ino/conversations/",
-            AllowedInviteSurfaces: ["app.ino", "app.settings"]));
+            AllowedInviteSurfaces: ["chat.workspace", "friends.links", "app.settings"]));
         // FeatureBoot runs once the silo is active, as an Orleans startup task did.
         services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FeatureBootLifecycle>();
         services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FilesLifecycle>();

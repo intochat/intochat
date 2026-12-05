@@ -1,8 +1,6 @@
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
-using DigitalBrain.Testing.Tests.Unit.Host;
-using DigitalBrain.Testing.Tests.Unit.Slots;
 using OS = DigitalBrain.Testing.TestOS;
 using Xunit;
 
@@ -18,7 +16,7 @@ public sealed class StagedUpdateSurvivesRestartFacts
     public async Task StagedBuildSurvivesRestartAndPromotesOnApproval()
     {
         using var platform = TestStamp.Kernel();
-        await using var os = OS.Local().Register<HsPayments>().With<ISqlRead>("analytics", new FakeSqlRead(1));
+        await using var os = OS.Local().Register<HsPayments>();
         var brain = Brain("staged-test");
 
         // 1. Initial version deployed and approved
@@ -27,12 +25,8 @@ public sealed class StagedUpdateSurvivesRestartFacts
         await os.Confirmations.Approve(outcome1.Installs["hs.week"].Reason!);
         await os.Idle();
 
-        // 2. Propose update requiring slot consent (WithDb)
-        var bindings = new Dictionary<string, IReadOnlyDictionary<string, string>>
-        {
-            ["hs.week"] = new Dictionary<string, string> { ["Db"] = "analytics" }
-        };
-        var outcome2 = await os.Synapses.Deploy(brain, HsSource.Of(HsSource.WithDb), bindings, Ct);
+        // 2. Propose update requiring schedule consent (WithDailySchedule)
+        var outcome2 = await os.Synapses.Deploy(brain, HsSource.Of(HsSource.WithDailySchedule), new Dictionary<string, IReadOnlyDictionary<string, string>>(), Ct);
         Assert.Equal(DeployStatus.Staged, outcome2.Status);
         var planId = outcome2.Installs["hs.week"].Reason!;
         Assert.NotNull(planId);

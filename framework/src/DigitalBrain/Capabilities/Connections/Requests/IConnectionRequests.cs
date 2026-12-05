@@ -6,7 +6,7 @@ namespace DigitalBrain.Capabilities.Connections.Requests;
 
 // Request an account of a kind. The secret stays in the platform ring; the script holds a ConnectionRef.
 // A plain neuron (06-08), the brain's singleton "{brain}/main" (R4-19).
-[NeuronAlias("integrations.accounts"), DefaultNeuronType("integrations.accounts")]
+[NeuronAlias("integrations.accounts"), DefaultNeuronType("integrations.accounts"), DefaultNeuronKey("main")]
 public interface IConnectionRequests
 {
     static string Key(string brainId) => $"{brainId}/main";

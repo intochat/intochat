@@ -285,7 +285,7 @@ final class UiThemeSeeds {
   /// Compact Pro (Linear Carbon high-density dark workspace with crisp corners).
   static const compactPro = UiThemeSeeds(
     preset: IcStylePreset.linearCarbon,
-    accent: Color(0xFF6366F1),
+    accent: Color(0xFFC96442),
     brightness: Brightness.dark,
     density: UiDensity.compact,
     radiusScale: UiRadiusScale.sharp,

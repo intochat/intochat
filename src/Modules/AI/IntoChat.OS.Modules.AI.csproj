@@ -32,11 +32,13 @@
     <PackageReference Include="Microsoft.Orleans.Serialization.SystemTextJson" />
     <PackageReference Include="Concentus" />
     <PackageReference Include="Concentus.Oggfile" />
+    <PackageReference Include="Livekit.Rtc.Dotnet" />
     <PackageReference Include="NAudio" />
     <PackageReference Include="NLayer" />
     <PackageReference Include="OllamaSharp" />
     <PackageReference Include="Microsoft.AI.Foundry.Local" PrivateAssets="contentfiles;analyzers;build;buildTransitive" />
     <PackageReference Include="org.k2fsa.sherpa.onnx" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <ProjectReference Include="../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../../framework/src/DigitalBrain.Identity.Local/DigitalBrain.Identity.Local.csproj" />
     <ProjectReference Include="../../../framework/src/DigitalBrain.Runtime.Http/DigitalBrain.Runtime.Http.csproj" />

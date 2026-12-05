@@ -5,7 +5,6 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using MicrosoftSdk = Microsoft;
 using PlaywrightSdk = Microsoft.Playwright;
-using IntoChat.OS.Host.Logging;
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
 // Connects to a page owned by the desktop. It never creates or closes native pages.
@@ -335,7 +334,7 @@ internal sealed partial class PlaywrightSessionProvider(MicrosoftSdk.Extensions.
             catch (Exception error) when (error is HttpRequestException or IOException or System.Net.Sockets.SocketException or ArgumentException
                 or InvalidOperationException or OperationCanceledException or PlaywrightSdk.PlaywrightException)
             {
-                OsConsoleLog.For<PlaywrightSessionProvider>().LogSwallowed(error, "aborting routed Playwright browser request");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PlaywrightSessionProvider>.Instance.LogSwallowed(error, "aborting routed Playwright browser request");
                 await Task.WhenAny(route.AbortAsync("blockedbyclient")).ConfigureAwait(false);
             }
         }

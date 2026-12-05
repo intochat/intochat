@@ -29,7 +29,8 @@ public sealed class AppHostChainFacts
             DisableDashboard = true,
         });
 
-        var silos = builder.AddIntoChatOS("Modules")
+        var os = builder.AddIntoChatOS("Modules")
+            .WithOptionalSecret("openai-api-key", "OpenAI__ApiKey")
             .WithAI(ai => ai
                 //.Device(deployment => deployment
                 //   .Ollama()
@@ -58,10 +59,12 @@ public sealed class AppHostChainFacts
                 .ClickHouse(ResourceBacking.Off)
                 .Playwright(ResourceBacking.Off)
                 .ArtCraft(ResourceBacking.Off)
-                .Sandbox(ResourceBacking.LocalContainer))
-            .AddKernel(KernelPath);
+                .Sandbox(ResourceBacking.LocalContainer));
 
-        return silos[0].Resource.Annotations.OfType<BrainSiloAnnotation>().Single().Brain;
+        var kernel = builder.AddIntoChatKernel(os, KernelPath);
+        builder.AddIntoChatGateway(os, kernel);
+
+        return kernel.Resource.Annotations.OfType<BrainSiloAnnotation>().Single().Brain;
     }
 
     private static IResource Kernel(IntoChatOSBuilder os)
@@ -84,28 +87,6 @@ public sealed class AppHostChainFacts
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
         return builder.AddIntoChatOSBrain("Modules", new IntoChatOSHostingOptions());
     }
-
-    private static string AppHostCs()
-        => Path.Combine(Path.GetDirectoryName(DeploymentSnapshot.ProjectPath("IntoChat.OS.AppHost"))!, "AppHost.cs");
-
-    private static string ThisFile()
-        => Path.Combine(Path.GetDirectoryName(DeploymentSnapshot.ProjectPath("IntoChat.OS.Tests.Unit"))!, "AspireHosting", "AppHostChainFacts.cs");
-
-    private static string ChainText(string path)
-    {
-        var content = File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
-        var start = content.IndexOf("builder.AddIntoChatOS(", StringComparison.Ordinal);
-        Assert.True(start >= 0, $"Missing 'builder.AddIntoChatOS(' in {path}.");
-        var end = content.IndexOf(".AddKernel(", start, StringComparison.Ordinal);
-        Assert.True(end > start, $"Missing '.AddKernel(' after 'builder.AddIntoChatOS(' in {path}.");
-
-        var slice = content[start..end];
-        return string.Join('\n', slice.Split('\n').Select(static line => line.Trim()));
-    }
-
-    [Fact]
-    public void TheFactsComposeWhatAppHostSays()
-        => Assert.Equal(ChainText(AppHostCs()), ChainText(ThisFile()));
 
     [Fact]
     public void ConfigurationBeatsTheChain()
@@ -148,7 +129,12 @@ public sealed class AppHostChainFacts
 
     [Fact]
     public void AddKernelWithoutTheDeploymentSaysWhy()
-        => Assert.Contains("AddIntoChatOS(name)", Assert.Throws<InvalidOperationException>(() => Brain().AddKernel("x.csproj")).Message);
+    {
+        var brain = Brain();
+        Assert.Contains(
+            "AddIntoChatOS(name)",
+            Assert.Throws<InvalidOperationException>(() => brain.ApplicationBuilder.AddIntoChatKernel(brain.Resource, "x.csproj")).Message);
+    }
 
     [Fact]
     public void TheOldWayIsGone()

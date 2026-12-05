@@ -11,7 +11,7 @@ using IntoChat.OS.Kernel.AspireServer;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Orleans.Testing;
 using Grpc.Core;
-using IntoChat.OS.Cli;
+using IntoChat.OS.Client;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.Composition.Machine;
@@ -232,9 +232,9 @@ public sealed class ScriptClientJourneys
     // examples/scripts/review-pull-requests.cs against FakeGitHub through the real signed webhook ingress and the repository connection.
     private const string Secret = "script-github-webhook-secret-0123456789";
     private const string Review = "review-pull-requests.cs";
-    // What the person approves: the script's position, the repository connection, the agent call, and the policies neuron the
+    // What the person approves: the script's position, the pull request twin, the repository connection, the agent call, and the policies neuron the
     // github.review.submit guard asks (Allow and Release; changing rules stays person-only).
-    private static readonly string[] ReviewGrants = ["script.cursor/{0}/pr-review", "github/{0}/connection/github/main", "ai.ask/{0}/*", "policies/{0}/default"];
+    private static readonly string[] ReviewGrants = ["script.cursor/{0}/pr-review", "github.pr/{0}/*", "github/{0}/connection/github/main", "ai.ask/{0}/*", "policies/{0}/default"];
     private static readonly Dictionary<string, string> TestModelChoice = new() { ["REVIEW_MODEL"] = "" };   // "" = the brain's default
 
     private static string Sha(char c) => new(c, 40);
@@ -306,7 +306,7 @@ public sealed class ScriptClientJourneys
         await Task.Delay(3000, Ct);
 
         var reviews = kernel.GitHub.SubmittedReviews;
-        foreach (var review in reviews) { Log($"review #{review.Number} head {review.HeadSha[..7]} {review.Verdict}: {review.Body.Replace('\n', ' ')}"); }
+        foreach (var review in reviews) { Log($"review #{review.Id} head {review.HeadSha[..7]} {review.Verdict}: {review.Body.Replace('\n', ' ')}"); }
         Log($"reviews {reviews.Count}, model calls {model.Calls}, script starts {script.Starts}\nscript output: {script.Output}");
         Assert.Equal(2, reviews.Count);
         Assert.Equal([Sha('b'), Sha('e')], reviews.Select(r => r.HeadSha));
@@ -381,9 +381,9 @@ public sealed class ScriptClientJourneys
         await kernel.Until(() => kernel.GitHub.SubmittedReviews.Count >= count, "not every pull request was reviewed", TimeSpan.FromMinutes(3));
         await Task.Delay(3000, Ct);
         var reviews = kernel.GitHub.SubmittedReviews;
-        Log($"burst: {count} opened, {reviews.Count} reviews, {reviews.Select(r => r.Number).Distinct().Count()} distinct pull requests, {model.Calls} model calls, {clock.ElapsedMilliseconds} ms");
+        Log($"burst: {count} opened, {reviews.Count} reviews, {reviews.Select(r => r.Url).Distinct().Count()} distinct pull requests, {model.Calls} model calls, {clock.ElapsedMilliseconds} ms");
         Assert.Equal(count, reviews.Count);
-        Assert.Equal(count, reviews.Select(r => r.Number).Distinct().Count());
+        Assert.Equal(count, reviews.Select(r => r.Url).Distinct().Count());
     }
 
     // A script hears only publishers it is approved for: without the repository grant it receives no pull request signal, while
@@ -399,21 +399,21 @@ public sealed class ScriptClientJourneys
         var heard = new List<long>();
         var listening = Task.Run(async () =>
         {
-            try { await foreach (var e in deaf.On<PullRequestChanged>(ct: stop.Token)) { heard.Add(e.Id); } }
+            try { await foreach (var e in deaf.On<GitHubPrOpened>(ct: stop.Token)) { heard.Add(e.Id); } }
             catch (OperationCanceledException) { }
             catch (RpcException error) when (error.StatusCode == StatusCode.Cancelled) { }
         }, Ct);
         await Deliver(kernel, "opened", 1, Sha('b'));
         await listening;
         using var approved = kernel.Script("pr-review");
-        var first = await approved.On<PullRequestChanged>(ct: Ct).FirstAsync(Ct);
+        var first = await approved.On<GitHubPrOpened>(ct: Ct).FirstAsync(Ct);
         Log($"not approved for the repository: heard {heard.Count} pull request signals");
         Log($"approved script: heard #{first.Signal.Number} from {first.Publisher}");
         Assert.Empty(heard);
         Assert.Equal(1, first.Signal.Number);
     }
 
-    // Phase 4 Scrum Master journey: LinearIssueChanged with Blocks -> RelateDB Cypher 25 graph -> ReplyRequested
+    // Phase 4 Scrum Master journey: LinearIssueCreated with BlockedBy -> RelateDB Cypher 25 graph -> ReplyRequested
     // -> Scrum Master queries RelateDB + calls IAgentAsk (with Linear MCP toolSources) + replies via Post(..., runId),
     // and appears in IDebuggerReads.Topology() as script.scrum-master.
     [Fact]
@@ -444,33 +444,33 @@ public sealed class ScriptClientJourneys
             {
                 await foreach (var e in scrumBrain.On(
                     from: null,
-                    [typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(ReplyRequested)],
+                    [typeof(LinearIssueCreated), typeof(LinearCommentAdded), typeof(ReplyRequested)],
                     ct: stop.Token))
                 {
                     switch (e.Signal)
                     {
-                        case LinearIssueChanged issue:
-                            await graph.QueryAsync(
+                        case LinearIssueCreated issue:
+                            await graph.Mutate(
                                 "MERGE (i:Issue {identifier: $identifier}) SET i.title = $title, i.state = $state RETURN i",
                                 new Dictionary<string, object?>
                                 {
                                     ["identifier"] = issue.Identifier,
                                     ["title"] = issue.Title,
-                                    ["state"] = issue.State ?? "",
+                                    ["state"] = issue.Status ?? "",
                                 },
                                 stop.Token);
-                            foreach (var blocked in issue.Blocks ?? [])
+                            foreach (var blocker in issue.BlockedBy ?? [])
                             {
-                                await graph.QueryAsync(
+                                await graph.Mutate(
                                     "MERGE (a:Issue {identifier: $from}) MERGE (b:Issue {identifier: $to}) MERGE (a)-[:BLOCKS]->(b) RETURN a, b",
-                                    new Dictionary<string, object?> { ["from"] = issue.Identifier, ["to"] = blocked },
+                                    new Dictionary<string, object?> { ["from"] = blocker, ["to"] = issue.Identifier },
                                     stop.Token);
                             }
                             syncedIssue.TrySetResult();
                             break;
 
                         case ReplyRequested msg when string.Equals(msg.AgentId, "scrum-master", StringComparison.OrdinalIgnoreCase):
-                            var blockers = await graph.QueryAsync(
+                            var blockers = await graph.QueryRead(
                                 "MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked",
                                 ct: stop.Token);
                             var summary = blockers.Succeeded && blockers.Rows.Count > 0
@@ -497,23 +497,22 @@ public sealed class ScriptClientJourneys
             return topology.Nodes.Any(n => n.Role == BrainTopologyNode.ScriptRole && n.Label == "scrum-master");
         }, "the scrum-master script never appeared in IDebuggerReads.Topology()", TimeSpan.FromSeconds(20));
 
-        // 1. Publish a LinearIssueChanged signal with a [:BLOCKS] relation into the brain journal.
+        // 1. Publish a LinearIssueCreated signal with a [:BLOCKS] relation into the brain journal.
         var journal = kernel.Runtime.Services.GetRequiredService<IBrainJournalWriter>();
         var linearPublisher = new NeuronId(kernel.Runtime.Brain, "linear", "connection/linear/main");
-        var issueChanged = new LinearIssueChanged(
-            IssueId: "issue-1",
-            Identifier: "ENG-1",
-            Action: "update",
-            Version: "1",
-            SubjectKey: "linear:org-1:issue:issue-1",
+        var issueChanged = new LinearIssueCreated(
+            IssueId: "issue-2",
+            Identifier: "ENG-2",
             Title: "Fix token refresh",
-            Url: "https://linear.app/acme/issue/ENG-1",
-            State: "In Progress",
+            Version: "1",
+            SubjectKey: "linear:org-1:issue:issue-2",
+            Url: "https://linear.app/acme/issue/ENG-2",
+            Status: "In Progress",
             Assignee: "Ada",
             Team: "ENG",
-            Blocks: ["ENG-2"]);
+            BlockedBy: ["ENG-1"]);
         var encodedSignal = new JournalSignalWrite(
-            "linear.issue-changed",
+            "linear.issue.created",
             System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(issueChanged, DigitalBrain.Invocation.RuntimeProtocol.Json));
         await journal.Claim(kernel.Scope, Ct);
         await journal.Append(kernel.Scope, null, linearPublisher.ToString(), [encodedSignal], Ct);
@@ -522,7 +521,7 @@ public sealed class ScriptClientJourneys
 
         // 2. Verify RelateDB now contains the [:BLOCKS] relationship via Cypher 25.
         var relate = scrumBrain.Get<IRelateGraph>();
-        var graphCheck = await relate.QueryAsync("MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked", ct: Ct);
+        var graphCheck = await relate.QueryRead("MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked", ct: Ct);
         if (graphCheck.Succeeded)
         {
             var row = Assert.Single(graphCheck.Rows);

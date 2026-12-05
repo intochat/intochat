@@ -129,8 +129,10 @@ internal sealed class BrainEntriesNeuron : Grain, IBrainEntries
 
     private void RefuseAppCalls()
     {
-        if (_callers.Current is { } ambient && IntoChat.OS.Modules.Identity.Grants.GrantRules.IsAppCaller(ambient))
-        { throw new UnauthorizedAccessException("Installed apps cannot use brain entries."); }
+        if (Grants.CapabilityGrantPolicy.IsAppCaller(_callers.Current))
+        {
+            throw new UnauthorizedAccessException("Installed apps cannot use brain entries.");
+        }
     }
 
     private void Audit(string operation, string name, EntryKind kind)

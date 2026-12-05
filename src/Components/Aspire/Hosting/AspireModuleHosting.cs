@@ -7,9 +7,9 @@ using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS;
 using IntoChat.OS.Aspire.Hosting;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.Aspire;
 using AspireSdk = Aspire;
-using IntoChat.OS.Host.ServiceDefaults;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.Aspire.Hosting;
@@ -109,7 +109,7 @@ public sealed class AspireModuleHosting : ModuleHosting<IntoChat.Aspire.AspireMo
             .WithConfiguration(yarp =>
             {
                 var all = Probed(yarp.AddCluster(allInstances, [.. endpoints.Cast<object>()]));
-                yarp.AddRoute("/{**catch-all}", all);
+                yarp.AddRoute("/{**catch-all}", all).WithTransformUseOriginalHostHeader();
                 yarp.AddRoute(HealthProbes.ReadyPath, all).WithTransformPathSet(HealthProbes.AlivePath);
                 foreach (var endpoint in endpoints)
                 {
@@ -165,7 +165,7 @@ public sealed class AspireModuleHosting : ModuleHosting<IntoChat.Aspire.AspireMo
     public static readonly TimeSpan DrainDelay = (ProbeInterval + ProbeTimeout) * ConsecutiveFailures;
     public static string DrainDelayVariable => ModuleConfiguration.EnvironmentName(HealthProbes.DrainDelayKey);
 
-    public const string OtlpHttpEndpoint = IntoChat.Aspire.CandidateEnvironment.OtlpHttpEndpoint;
+    public const string OtlpHttpEndpoint = "ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL";
     public const string AspNetCoreContentRoot = "ASPNETCORE_CONTENTROOT";
     public const string DotnetContentRoot = "DOTNET_CONTENTROOT";
 

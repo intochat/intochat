@@ -6,7 +6,6 @@ using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.Aspire;
-using IntoChat.Aspire.Candidates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Host.Execution;
@@ -58,25 +57,6 @@ public sealed class ChildEnvironmentHostingFacts
             Environment.SetEnvironmentVariable(PresenceTokenEnvVar, previousPresence);
             tempDir.Delete(recursive: true);
         }
-    }
-
-    [Fact]
-    public void CandidateWorkspace_ScrubsLiveMasterKeyAndPresenceTokenFromCopiedHostConfiguration()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [IntoChatOSNames.MasterKeyConfigurationKey] = "host-master-secret",
-                [PresenceProof.TokenHashConfigurationKey] = "host-presence-hash",
-                [PresenceTokenEnvVar] = "host-presence-secret",
-                ["IntoChatOS:Home"] = "/live/home",
-            })
-            .Build();
-
-        var copiedEnv = CandidateWorkspace.CopySafeHostConfiguration(config, rewriteLoopbackForContainer: true);
-        Assert.False(copiedEnv.ContainsKey(IntoChatOSNames.MasterKeyEnvironmentVariable));
-        Assert.False(copiedEnv.ContainsKey(PresenceTokenEnvVar));
-        Assert.False(copiedEnv.ContainsKey(PresenceProof.TokenHashEnvironmentVariable));
     }
 
     [Fact]

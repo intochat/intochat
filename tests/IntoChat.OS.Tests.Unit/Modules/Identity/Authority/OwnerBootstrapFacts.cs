@@ -23,12 +23,10 @@ public sealed class OwnerBootstrapFacts
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
-        services.AddSingleton<IEdgeGrantsCache, EdgeGrantsCache>();
         services.AddSingleton<AuthorityMirror>();
         services.AddSingleton<IDirectoryChangeObserver>(sp => sp.GetRequiredService<AuthorityMirror>());
         await using var os = TestOS.Local(o => o.Services = services.BuildServiceProvider())
-            .Register<DirectoryNeuron>()
-            .Register<GrantsNeuron>();
+            .Register<DirectoryNeuron>();
 
         var directoryId = new NeuronId(new BrainId("system"), IDirectory.Type, "main");
         // Seed an upgraded 0.11 home where "owner" account exists and "owner" brain has no members:
@@ -68,12 +66,10 @@ public sealed class OwnerBootstrapFacts
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
-        services.AddSingleton<IEdgeGrantsCache, EdgeGrantsCache>();
         services.AddSingleton<AuthorityMirror>();
         services.AddSingleton<IDirectoryChangeObserver>(sp => sp.GetRequiredService<AuthorityMirror>());
         await using var os = TestOS.Local(o => o.Services = services.BuildServiceProvider())
-            .Register<DirectoryNeuron>()
-            .Register<GrantsNeuron>();
+            .Register<DirectoryNeuron>();
 
         var directoryId = new NeuronId(new BrainId("system"), IDirectory.Type, "main");
         var directory = os.Get<IDirectory>(directoryId);
@@ -161,13 +157,10 @@ public sealed class OwnerBootstrapFacts
             => BrainAuthorityDecisions.Authorize(
                 caller,
                 request,
-                (brain, _) => AsDirectory(() => directory.SnapshotOf(brain)),
-                (_, grantsBrain, ids) => AsDirectory(() => directory.SpendOnce(grantsBrain, ids)),
-                new EdgeGrantsCache());
+                (brain, _) => AsDirectory(() => directory.SnapshotOf(brain)));
         public Task<Grant[]> ListGrants(string brainScopeId) => AsDirectory(() => directory.ListGrants(brainScopeId));
         public async Task<Grant> GrantAsOwner(string brainId, Grant grant)
             => await directory.GrantAsOwner(brainId, grant) ?? throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
-        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => AsDirectory(() => directory.GrantShipped(brainScopeId, grants));
         public async Task RevokeAsOwner(string brainId, string grantId)
         {
             if (!await directory.RevokeGrantAsOwner(brainId, grantId))

@@ -1,8 +1,7 @@
+using System.Diagnostics;
 using DigitalBrain;
 using DigitalBrain.Testing;
-using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire;
-using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
@@ -11,13 +10,6 @@ public sealed class AspireFacts
     [Fact]
     public void TheDefaultOptionsValidate()
         => new AspireOptions().Validate();
-
-    [Fact]
-    public void ARollStepBudgetOfZeroOrLessIsRefused()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new AspireOptions { SiloStepBudget = TimeSpan.Zero }.Validate());
-        Assert.Throws<ArgumentOutOfRangeException>(() => new AspireOptions { SiloStepBudget = TimeSpan.FromSeconds(-1) }.Validate());
-    }
 
     [Fact]
     public void TheCommandConfirmationExpiryDefaultsToTheFrameworksDefaultExpiry()
@@ -44,33 +36,6 @@ public sealed class AspireFacts
     }
 
     [Fact]
-    public void AClusterSamplingIntervalOfZeroOrLessIsRefused()
-        => Assert.Throws<ArgumentOutOfRangeException>(() => new AspireOptions { ClusterSampling = TimeSpan.Zero }.Validate());
-
-    [Fact]
-    public void ANewCandidateQueueHasNothingLiveAndNothingQueued()
-    {
-        var state = new CandidateQueueState();
-
-        Assert.Null(state.Live);
-        Assert.Empty(state.Queue);
-    }
-
-    [Fact]
-    public void AQueueStateChangesByCopyingAndNeverMutatesTheOriginal()
-    {
-        var idle = new CandidateQueueState();
-
-        var queued = idle with { Queue = ["c1", "c2"] };
-        var promoted = queued with { Live = "c1", Queue = [.. queued.Queue.Skip(1)] };
-
-        Assert.Empty(idle.Queue);
-        Assert.Equal(["c1", "c2"], queued.Queue);
-        Assert.Equal("c1", promoted.Live);
-        Assert.Equal(["c2"], promoted.Queue);
-    }
-
-    [Fact]
     public async Task AspireNeuronRecordsLogsAndTracesAndReportsDisconnectedWithoutABridge()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -84,6 +49,34 @@ public sealed class AspireFacts
 
         await aspire.RecordLogAsync(new AspireLogEntry(DateTimeOffset.UtcNow, "os", "Error", "NullReferenceException in CalculatorApp", "System.NullReferenceException"));
         await aspire.RecordTraceAsync(new AspireTraceSpan("trace-1", "span-1", "os", "calculator.add", "Error", 1250, "DivideByZeroException"));
+    }
+
+    [Fact]
+    public void AspireLiveTelemetryConvertsActivityDurationToExactMicroseconds()
+    {
+        var start = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        using var subMillisecond = new Activity("sub-ms");
+        subMillisecond.SetStartTime(start);
+        subMillisecond.SetEndTime(start + TimeSpan.FromTicks(7_500)); // 0.75 ms = 750 us
+        Assert.Equal(750, AspireLiveTelemetry.ToSpan(subMillisecond).DurationMicroseconds);
+
+        using var multiMillisecond = new Activity("multi-ms");
+        multiMillisecond.SetStartTime(start);
+        multiMillisecond.SetEndTime(start + TimeSpan.FromTicks(123_450)); // 12.345 ms = 12345 us
+        Assert.Equal(12345, AspireLiveTelemetry.ToSpan(multiMillisecond).DurationMicroseconds);
+
+        AspireLiveTelemetry.EnsureListener();
+        var opName = $"AspireDurationProbe-{Guid.NewGuid():N}";
+        using var source = new ActivitySource("IntoChat.OS.AspireDurationTest");
+        using (var live = source.StartActivity(opName, ActivityKind.Internal))
+        {
+            Assert.NotNull(live);
+            live!.SetStartTime(start);
+            live.SetEndTime(start + TimeSpan.FromTicks(25_000)); // 2.5 ms = 2500 us
+        }
+
+        var captured = Assert.Single(AspireLiveTelemetry.SnapshotSpans(), s => s.Name == opName);
+        Assert.Equal(2500, captured.DurationMicroseconds);
     }
 
     [Fact]
@@ -101,98 +94,5 @@ public sealed class AspireFacts
         Assert.Equal("os", KernelNames.RoleOf("os"));
         Assert.Equal("os", KernelNames.RoleOf("os-a"));
         Assert.Equal("OperatingSystem", KernelNames.RoleOf("OperatingSystem-a"));
-        Assert.Equal(["os-a", "os-b"], IntoChat.Aspire.Deployment.AspireCliClusterHost.Silos(["os-a", "os-gateway", "os-b", "ai"]));
-    }
-
-    [Fact]
-    public void LocalSlotCandidateSandboxExposesContainerResourceLimits()
-    {
-        Assert.Equal("2g", LocalSlotCandidateSandbox.CandidateMemoryLimit);
-        Assert.Equal("2", LocalSlotCandidateSandbox.CandidateCpuLimit);
-    }
-
-    [Fact]
-    public async Task LocalSlotCandidateSandboxEnforcesMemoryAndCpuCapsAndCanaryRollback()
-    {
-        var runner = new RecordingCandidateProcessRunner();
-        using var http = new HttpClient(new AlwaysHealthyHttpMessageHandler());
-        var config = new global::Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
-        var tempWorkdir = Path.Combine(Path.GetTempPath(), "intochat-aspire-facts-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(tempWorkdir);
-        try
-        {
-            await using var pool = new CandidateSlotLeasePool(
-                new CandidateSlotPoolOptions { MaxSlots = 2, BasePort = 6600, EnableWarmSlotReuse = false },
-                isPortInUse: _ => false);
-            await using var host = new LocalSlotCandidateSandbox(
-                runner,
-                config,
-                pool,
-                _ => Task.FromResult(tempWorkdir),
-                _ => Task.FromResult(new CandidateSecrets(new Dictionary<string, string>())),
-                http,
-                new CandidateSlotPoolOptions { MaxSlots = 2, BasePort = 6600, EnableWarmSlotReuse = false },
-                dependenciesReady: (_, _) => Task.CompletedTask);
-
-            var running = await host.Run("a1b2c3d", TestContext.Current.CancellationToken);
-            Assert.Equal("a1b2c3d", running.Sha);
-            Assert.Equal("devslot-slot-00-candidate-a1b2c3d", running.Container);
-
-            var osRun = Assert.Single(runner.Calls, c => c.File == "docker" && c.Args.Contains("devslot-slot-00-candidate-a1b2c3d") && c.Args.Contains("--hostname"));
-            Assert.Contains("--memory", osRun.Args);
-            Assert.Contains("2g", osRun.Args);
-            Assert.Contains("--cpus", osRun.Args);
-            Assert.Contains("2", osRun.Args);
-
-            Assert.NotNull(running.Endpoints.Mcp);
-            Assert.Equal(running.Endpoints.Mcp, running.Endpoints.Ui);
-
-            await host.WaitHealthy("a1b2c3d", TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-
-            await new CandidateWorkspace(runner, _ => Task.FromResult(tempWorkdir)).Uncommit("a1b2c3d", "0123456", TestContext.Current.CancellationToken);
-            Assert.Contains(runner.Calls, c => c.File == "git" && c.Args.Contains("update-ref") && c.Args.Contains(CandidateWorkspace.LiveRef) && c.Args.Contains("0123456"));
-
-            await host.Remove("a1b2c3d", TestContext.Current.CancellationToken);
-        }
-        finally
-        {
-            if (Directory.Exists(tempWorkdir))
-            {
-                Directory.Delete(tempWorkdir, recursive: true);
-            }
-        }
-    }
-
-    private sealed record RecordedCall(string File, string[] Args);
-
-    private sealed class RecordingCandidateProcessRunner : IProcessRunner
-    {
-        public List<RecordedCall> Calls { get; } = [];
-
-        public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
-        {
-            Calls.Add(new RecordedCall(file, args));
-            if (file == "docker" && args is ["inspect", "-f", "{{.State.Running}}", _])
-            {
-                return Task.FromResult(new HostProcessResult(0, "true\n", ""));
-            }
-            if (file == "dotnet" && args.Contains("-getProperty:ContainerBaseImage"))
-            {
-                return Task.FromResult(new HostProcessResult(0, "mcr.microsoft.com/dotnet/aspnet:10.0", ""));
-            }
-            if (file == "git" && args.Contains("rev-parse"))
-            {
-                return Task.FromResult(new HostProcessResult(0, "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4\n", ""));
-            }
-            return Task.FromResult(new HostProcessResult(0, "", ""));
-        }
-
-        public int Detach(string file, string[] args, string workingDirectory) => 1;
-    }
-
-    private sealed class AlwaysHealthyHttpMessageHandler : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
     }
 }

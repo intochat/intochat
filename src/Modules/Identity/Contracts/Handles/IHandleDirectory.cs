@@ -6,6 +6,7 @@ using DigitalBrain.Contracts;
 namespace IntoChat.OS.Modules.Identity.Contracts.Handles;
 
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
+[DigitalBrain.Brains.GuestDenied]
 public interface IHandleDirectory
 {
     const string TypeName = "identity.handles";

@@ -5,7 +5,6 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -73,7 +72,7 @@ public sealed class NeuronTypeSearch(
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            (logger ?? OsConsoleLog.For<NeuronTypeSearch>()).LogWarning(
+            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<NeuronTypeSearch>.Instance).LogWarning(
                 error,
                 "Embedding search failed; falling back to lexical search.");
             return ByWords(entries, query, take);

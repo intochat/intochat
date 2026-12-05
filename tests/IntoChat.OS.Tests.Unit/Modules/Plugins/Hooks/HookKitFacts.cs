@@ -154,6 +154,19 @@ public sealed class HookKitFacts
             Revoked.TrySetResult();
             return Task.CompletedTask;
         }
+
+        public Task<string?> BeginSignIn(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearConnectionView> Sync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearConnectionView> ReadConnection(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearIssueState?> CreateIssue(string teamKey, string title, string description, string? project, string? milestone, string? parentId, int priority, string[]? labels, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.Linear.LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed class Ingress : IPublicIngress

@@ -1,0 +1,50 @@
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Contracts;
+
+namespace IntoChat.OS.Modules.AI.Calls;
+
+[NeuronAlias(ICallRoom.Type), DefaultNeuronType(ICallRoom.Type), Shareable]
+public interface ICallRoom
+{
+    const string Type = "ai.call-room";
+    static NeuronId IdOf(BrainId hostBrain, string roomId) => new(hostBrain, Type, roomId);
+
+    [Shared, ReadOnlyCall]
+    Task<CallRoomSnapshot?> GetSnapshotAsync(CancellationToken ct = default);
+
+    Task<CallRoomSnapshot> ConfigureAsync(
+        string conversationId,
+        bool includeIno,
+        CallMediaKind media = CallMediaKind.Audio,
+        CancellationToken ct = default);
+
+    [Shared]
+    Task<CallRoomJoinResult> JoinAsync(
+        string conversationId,
+        string participantId,
+        string displayName,
+        bool isHuman,
+        bool? includeIno = null,
+        string? inviteCode = null,
+        CancellationToken ct = default);
+
+    [Shared]
+    Task LeaveAsync(string participantId, CancellationToken ct = default);
+
+    Task MarkAgentDispatchedAsync(bool dispatched, string? error = null, CancellationToken ct = default);
+
+    Task<CallRoomInvite> IssueInviteAsync(
+        string conversationId,
+        string code,
+        DateTimeOffset expiresAtUtc,
+        CancellationToken ct = default);
+
+    [Shared, ReadOnlyCall]
+    Task<bool> IsInviteValidAsync(string code, DateTimeOffset nowUtc, CancellationToken ct = default);
+
+    [Shared, ReadOnlyCall]
+    Task<bool> ShouldInoRespond(string? transcript, bool pushToAsk, int? fallbackHumanCount = null, CancellationToken ct = default);
+
+    Task PublishTranscriptAsync(CallTranscriptSpoken spoken, CancellationToken ct = default);
+}

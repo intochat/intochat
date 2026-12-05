@@ -22,8 +22,8 @@ enum _AbilityFilter {
   final WireModelAbility? ability;
 }
 
-/// Composer model chip that opens a [ModelPickerPopover] anchored via
-/// [MenuAnchor] when model choices are available.
+/// Always-visible active model pill that opens a [ModelPickerPopover] anchored
+/// via [MenuAnchor] when model choices are available.
 class ModelPickerButton extends StatefulWidget {
   const ModelPickerButton({
     super.key,
@@ -32,12 +32,15 @@ class ModelPickerButton extends StatefulWidget {
     this.activeModelLabel,
     this.activeProviderIcon,
     this.enabled = true,
+    this.hasWarning = false,
+    this.maxTriggerWidth = 200,
     this.onSelect,
     this.onPin,
     this.trigger,
   });
 
-  /// Draws what opens the picker (a header "…" button) instead of the model chip.
+  /// Optional custom trigger widget. When omitted, renders the always-visible
+  /// Warm Ink & Paper model pill chip.
   final Widget Function(BuildContext context, bool open)? trigger;
 
   final List<ModelChoice> models;
@@ -45,6 +48,15 @@ class ModelPickerButton extends StatefulWidget {
   final String? activeModelLabel;
   final String? activeProviderIcon;
   final bool enabled;
+
+  /// Shows an unavailable/warning indicator on the pill (e.g. when the active
+  /// model or provider is not ready).
+  final bool hasWarning;
+
+  /// Maximum width of the default model pill chip so narrow headers/composers
+  /// never overflow.
+  final double maxTriggerWidth;
+
   final ValueChanged<String>? onSelect;
   final ValueChanged<String>? onPin;
 
@@ -84,18 +96,33 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
     final c = UiColors.of(context);
     final activeChoice = _findActiveChoice();
     final rawLabel = widget.activeModelLabel?.trim();
-    final displayLabel = (rawLabel != null && rawLabel.isNotEmpty)
-        ? rawLabel
-        : (activeChoice?.label ?? 'Choose model');
+    final displayLabel =
+        activeChoice?.label ??
+        ((rawLabel != null && rawLabel.isNotEmpty) ? rawLabel : 'Choose model');
     final rawIcon = widget.activeProviderIcon?.trim();
-    final iconKey = (rawIcon != null && rawIcon.isNotEmpty)
-        ? rawIcon
-        : activeChoice?.icon;
+    final iconKey =
+        activeChoice?.icon ??
+        ((rawIcon != null && rawIcon.isNotEmpty) ? rawIcon : null);
     final spec = BrandVisuals.fromNode(label: displayLabel, iconKey: iconKey);
+    final unavailable =
+        widget.hasWarning || (activeChoice != null && !activeChoice.available);
+    final unavailableNote = activeChoice?.note?.trim();
+    final tooltipText = unavailable
+        ? (unavailableNote != null && unavailableNote.isNotEmpty
+              ? '$displayLabel — $unavailableNote'
+              : '$displayLabel — unavailable (click to switch model)')
+        : 'Model: $displayLabel (click to switch)';
 
     if (!_canOpen) {
       return widget.trigger?.call(context, false) ??
-          IcBrandChip(spec: spec, compact: true);
+          _PickerChipTrigger(
+            spec: spec,
+            open: false,
+            unavailable: unavailable,
+            interactive: false,
+            maxWidth: widget.maxTriggerWidth,
+            tooltip: tooltipText,
+          );
     }
 
     return MenuAnchor(
@@ -139,7 +166,9 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
         container: true,
         button: true,
         enabled: true,
-        label: 'Choose model: $displayLabel',
+        label: unavailable
+            ? 'Model unavailable: $displayLabel. Choose model'
+            : 'Choose model: $displayLabel',
         child: FocusableActionDetector(
           mouseCursor: SystemMouseCursors.click,
           actions: {
@@ -155,7 +184,14 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
             onTap: _toggle,
             child: widget.trigger != null
                 ? widget.trigger!(context, controller.isOpen)
-                : _PickerChipTrigger(spec: spec, open: controller.isOpen),
+                : _PickerChipTrigger(
+                    spec: spec,
+                    open: controller.isOpen,
+                    unavailable: unavailable,
+                    interactive: true,
+                    maxWidth: widget.maxTriggerWidth,
+                    tooltip: tooltipText,
+                  ),
           ),
         ),
       ),
@@ -163,56 +199,102 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
   }
 }
 
-class _PickerChipTrigger extends StatelessWidget {
-  const _PickerChipTrigger({required this.spec, required this.open});
+class _PickerChipTrigger extends StatefulWidget {
+  const _PickerChipTrigger({
+    required this.spec,
+    required this.open,
+    required this.unavailable,
+    required this.interactive,
+    required this.maxWidth,
+    required this.tooltip,
+  });
 
   final BrandVisualSpec spec;
   final bool open;
+  final bool unavailable;
+  final bool interactive;
+  final double maxWidth;
+  final String tooltip;
+
+  @override
+  State<_PickerChipTrigger> createState() => _PickerChipTriggerState();
+}
+
+class _PickerChipTriggerState extends State<_PickerChipTrigger> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final tint = spec.accent ?? c.accent;
+    final tokens = UiTokens.of(context);
+    final unavailable = widget.unavailable;
+    final bg = unavailable
+        ? c.errorBg
+        : (widget.open || _hovered ? c.surfaceSunk : c.surfaceCard);
+    final borderColor = unavailable
+        ? c.error.withValues(alpha: 0.45)
+        : (widget.open ? c.accent : c.borderInput);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          tint.withValues(alpha: c.isDark ? 0.12 : 0.08),
-          c.surfaceSunk,
-        ),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: open
-              ? c.accent
-              : tint.withValues(alpha: c.isDark ? 0.28 : 0.22),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IcBrandIcon(spec: spec, size: 13),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              spec.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(
-                12,
-                weight: FontWeight.w600,
-                color: c.textStrong,
-                height: 1.2,
-              ),
+    return Tooltip(
+      message: widget.tooltip,
+      child: MouseRegion(
+        onEnter: widget.interactive
+            ? (_) => setState(() => _hovered = true)
+            : null,
+        onExit: widget.interactive
+            ? (_) => setState(() => _hovered = false)
+            : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: widget.maxWidth, minHeight: 30),
+          child: AnimatedContainer(
+            duration: tokens.fast,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(tokens.button),
+              border: Border.all(color: borderColor),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (unavailable)
+                  Icon(
+                    LucideIcons.triangleAlert,
+                    key: const ValueKey('model-pill-warning-icon'),
+                    size: 13,
+                    color: c.error,
+                  )
+                else
+                  IcBrandIcon(spec: widget.spec, size: 14),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    widget.spec.label,
+                    key: const ValueKey('model-pill-label'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: UiType.textStyle(
+                      12.5,
+                      weight: FontWeight.w600,
+                      color: unavailable ? c.error : c.textStrong,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+                if (widget.interactive) ...[
+                  const SizedBox(width: 5),
+                  Icon(
+                    widget.open
+                        ? LucideIcons.chevronUp
+                        : LucideIcons.chevronDown,
+                    size: 13,
+                    color: unavailable ? c.error : c.textMuted,
+                  ),
+                ],
+              ],
             ),
           ),
-          const SizedBox(width: 3),
-          Icon(
-            open ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-            size: 11,
-            color: c.textMuted,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -285,12 +367,22 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
             child: _AbilityFilterBar(
               selected: _filter,
               onChanged: (next) => setState(() => _filter = next),
             ),
           ),
+          if (widget.onSelect != null || widget.onPin != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Text(
+                widget.onPin != null
+                    ? 'Click a model to use for this chat, or set as default.'
+                    : 'Click a model to use for this chat.',
+                style: UiType.textStyle(11.5, color: c.textMuted),
+              ),
+            ),
           Container(height: 1, color: c.borderHairline),
           ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxListHeight),
@@ -547,6 +639,15 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
                                               size: 13,
                                               color: c.accent,
                                             ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'This chat',
+                                              style: UiType.textStyle(
+                                                11.5,
+                                                weight: FontWeight.w600,
+                                                color: c.accent,
+                                              ),
+                                            ),
                                           ],
                                         ],
                                       ),
@@ -652,14 +753,14 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
                     ),
                   if (widget.onPin != null)
                     Padding(
-                      padding: const EdgeInsets.only(right: 4),
+                      padding: const EdgeInsets.only(right: 6),
                       child: Tooltip(
-                        message: 'Make default',
+                        message: 'Set ${choice.label} as default for new chats',
                         child: Semantics(
                           container: true,
                           button: true,
                           enabled: canPin,
-                          label: 'Make ${choice.label} default',
+                          label: 'Set ${choice.label} as default',
                           child: MouseRegion(
                             cursor: canPin
                                 ? SystemMouseCursors.click
@@ -670,17 +771,52 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
                               onTap: canPin
                                   ? () => widget.onPin!(choice.id)
                                   : null,
-                              child: SizedBox(
-                                width: 28,
-                                height: 28,
-                                child: Center(
-                                  child: Icon(
-                                    LucideIcons.pin,
-                                    size: 13,
-                                    color: canPin
-                                        ? c.textMuted
-                                        : c.textSubtle.withValues(alpha: 0.45),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _hovered && canPin
+                                      ? c.surfaceCard
+                                      : c.surfaceSunk,
+                                  borderRadius: BorderRadius.circular(
+                                    UiTokens.of(context).xs,
                                   ),
+                                  border: Border.all(
+                                    color: canPin
+                                        ? c.borderHairline
+                                        : c.borderHairline.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      LucideIcons.pin,
+                                      size: 11.5,
+                                      color: canPin
+                                          ? c.textMuted
+                                          : c.textSubtle.withValues(
+                                              alpha: 0.45,
+                                            ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Default',
+                                      style: UiType.textStyle(
+                                        11.5,
+                                        weight: FontWeight.w500,
+                                        color: canPin
+                                            ? c.textMuted
+                                            : c.textSubtle.withValues(
+                                                alpha: 0.45,
+                                              ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),

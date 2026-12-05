@@ -9,7 +9,6 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 using IntoChat.OS.Kernel.Mcp;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Kernel.Mcp.Tools;
@@ -22,7 +21,6 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 [McpServerToolType]
 internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, DigitalBrain.Brains.IBrainCapabilityPolicy? capabilityPolicy = null)
 {
-    private const int MaxMappedErrorLength = 500;
     private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
 
     private const string ListName = "screen_list";
@@ -61,12 +59,12 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
             {
                 screens = [.. screens.Where(screen => GuestSurface.MayOpen(screen.AppId))];
             }
-            return Text(JsonSerializer.Serialize(screens, Json));
+            return McpToolResults.Text(JsonSerializer.Serialize(screens, Json));
         }
-        catch (Exception error) when (Mapped(error))
+        catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<ScreenTools>().LogSwallowed(error, "MCP screen tool invocation failed.");
-            return Failure(error);
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
+            return McpToolResults.Failure(error);
         }
     }
 
@@ -82,12 +80,12 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
             var snapshot = await Directory(ReadName).Read(appId, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new KeyNotFoundException($"Screen '{appId}' was not found.");
 
-            return Text(JsonSerializer.Serialize(snapshot, Json));
+            return McpToolResults.Text(JsonSerializer.Serialize(snapshot, Json));
         }
-        catch (Exception error) when (Mapped(error))
+        catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<ScreenTools>().LogSwallowed(error, "MCP screen tool invocation failed.");
-            return Failure(error);
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
+            return McpToolResults.Failure(error);
         }
     }
 
@@ -104,37 +102,12 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
         {
             await AdmitAsync(ActName, appId, cancellationToken).ConfigureAwait(false);
             var result = await Directory(ActName).Act(appId, key, value, generation, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false);
-            return Text(JsonSerializer.Serialize(result, Json));
+            return McpToolResults.Text(JsonSerializer.Serialize(result, Json));
         }
-        catch (Exception error) when (Mapped(error))
+        catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<ScreenTools>().LogSwallowed(error, "MCP screen tool invocation failed.");
-            return Failure(error);
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
+            return McpToolResults.Failure(error);
         }
-    }
-
-    private static CallToolResult Text(string text) => new() { Content = [new TextContentBlock { Text = text }] };
-
-    private static bool Mapped(Exception error)
-    {
-        for (var cause = error; cause is not null; cause = cause.InnerException)
-        {
-            if (cause is ArgumentException or InvalidOperationException or KeyNotFoundException or JsonException or TypeLoadException or UnauthorizedAccessException) { return true; }
-            if (cause.GetType().FullName?.StartsWith("Orleans.", StringComparison.Ordinal) == true) { return true; }
-        }
-        return false;
-    }
-
-    private static CallToolResult Failure(Exception error)
-    {
-        var cause = error;
-        for (var candidate = error; candidate is not null; candidate = candidate.InnerException)
-        {
-            if (candidate is ArgumentException or InvalidOperationException or KeyNotFoundException or JsonException or UnauthorizedAccessException) { cause = candidate; break; }
-            cause = candidate;
-        }
-        var text = $"{cause.GetType().Name}: {cause.Message}";
-        if (text.Length > MaxMappedErrorLength) { text = text[..MaxMappedErrorLength]; }
-        return new CallToolResult { IsError = true, Content = [new TextContentBlock { Text = text }] };
     }
 }

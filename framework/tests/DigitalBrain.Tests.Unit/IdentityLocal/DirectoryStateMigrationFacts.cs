@@ -254,7 +254,10 @@ public sealed class DirectoryStateMigrationFacts
                 Target = "try-123/apps/notes",
                 Scope = "os.notes",
             };
-            await directory.GrantShipped("try-123", [onceGrant]);
+            using (os.Edge.Enter(os.Edge.Person("alice", registered.Member.AccountId, new BrainId("try-123"))))
+            {
+                Assert.NotNull(await directory.GrantAsOwner("try-123", onceGrant));
+            }
             Assert.True(await directory.SpendOnce("try-123", ["once-1"]));
             Assert.False(await directory.SpendOnce("try-123", ["once-1"]));
         }

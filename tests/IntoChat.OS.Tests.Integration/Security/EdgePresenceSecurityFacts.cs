@@ -51,10 +51,7 @@ public sealed class EdgePresenceSecurityFacts
         var target = new NeuronId(new BrainId(AccountSession.DefaultLogin), "app.view", "main");
         var call = new AccessCall(typeof(IProbe), nameof(IProbe.Read), OperationAccess.Owner, ReadOnly: true);
 
-        var noStages = new GrantAccessAdmissionStage([], ambient);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => noStages.AdmitAsync(target, call, Ct).AsTask());
-
-        var undecided = new GrantAccessAdmissionStage([new NullDecisionStage()], ambient);
+        var undecided = new GrantAccessAdmissionStage(new NullDecisionStage(), ambient);
         var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => undecided.AdmitAsync(target, call, Ct).AsTask());
         Assert.Contains("No authorization stage returned a decision", denied.Message, StringComparison.Ordinal);
     }
@@ -64,7 +61,7 @@ public sealed class EdgePresenceSecurityFacts
     {
         var auth = Options.Create(new AuthOptions { Posture = IdentityPosture.Open });
         var denyingIdentity = new RecordingDenyIdentityClient();
-        var mirror = new AuthorityMirror(new EdgeGrantsCache());
+        var mirror = new AuthorityMirror();
         var source = new GrainGrantPolicySource(denyingIdentity, mirror, auth);
 
         // 1. Proven Owner person skips Open posture grant check and returns explicit Allow (never null).
@@ -216,10 +213,9 @@ public sealed class EdgePresenceSecurityFacts
         Task Read();
     }
 
-    private sealed class NullDecisionStage : ICallFilterStage
+    private sealed class NullDecisionStage : IGrantPolicySource
     {
-        public int Order => 0;
-        public ValueTask<CallDecision?> EvaluateAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
+        public ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
             => ValueTask.FromResult<CallDecision?>(null);
     }
 
@@ -249,7 +245,6 @@ public sealed class EdgePresenceSecurityFacts
         }
         public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult<Grant[]>([]);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => Task.FromResult(grant);
-        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => Task.FromResult(grants);
         public Task RevokeAsOwner(string brainId, string grantId) => Task.CompletedTask;
         public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => Task.CompletedTask;
         public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw new NotSupportedException();
@@ -284,7 +279,6 @@ public sealed class EdgePresenceSecurityFacts
         public Task<CallDecision?> Authorize(Caller? caller, CallRequest request) => Task.FromResult<CallDecision?>(CallDecision.Allow());
         public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult<Grant[]>([]);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => Task.FromResult(grant);
-        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => Task.FromResult(grants);
         public Task RevokeAsOwner(string brainId, string grantId) => Task.CompletedTask;
         public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => Task.CompletedTask;
         public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw new NotSupportedException();

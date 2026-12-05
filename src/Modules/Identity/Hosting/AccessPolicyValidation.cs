@@ -3,7 +3,6 @@ using Microsoft.Extensions.Hosting;
 using Orleans;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Grants;
-using IntoChat.OS.Modules.Identity.Contracts.Grants;
 
 namespace IntoChat.OS.Modules.Identity.Hosting;
 
@@ -25,34 +24,23 @@ public sealed class AccessPolicyValidation(IServiceProvider services) : IStartup
         _ = services.GetService<IPresenceProof>();
         _ = services.GetService<DigitalBrain.Runtime.Http.Surface.IBrainAccess>();
 
-        // 2. Required call filter stage verification (fail closed)
-        var stages = services.GetServices<ICallFilterStage>().ToArray();
-        if (stages.Length == 0)
-        {
-            throw new InvalidOperationException("Register an authorization policy or AddIntoChatOSPlatform before starting the server.");
-        }
-
-        // 3. Grain call filter verification (fail closed)
+        // 2. Grain call filter verification (fail closed)
         var grainFilters = services.GetServices<IIncomingGrainCallFilter>().ToArray();
         if (!grainFilters.OfType<SiloAccessCallFilter>().Any())
         {
             throw new InvalidOperationException("Fail-closed security check: SiloAccessCallFilter is not registered as an IIncomingGrainCallFilter on the silo.");
         }
 
-        // 4. The one grant admission path: the AccessGate runs GrantAccessAdmissionStage for every neuron operation (fail closed)
+        // 3. The one grant admission path: the AccessGate runs GrantAccessAdmissionStage for every neuron operation (fail closed)
         if (!services.GetServices<DigitalBrain.Access.IAccessAdmissionStage>().OfType<GrantAccessAdmissionStage>().Any())
         {
             throw new InvalidOperationException("Fail-closed security check: GrantAccessAdmissionStage is not registered as an IAccessAdmissionStage.");
         }
 
-        // 5. Grant policy source check if GrantCallFilterStage is registered
-        if (stages.OfType<GrantCallFilterStage>().Any())
+        // 4. Grant policy source check (fail closed)
+        if (services.GetService<IGrantPolicySource>() is null)
         {
-            var source = services.GetService<IGrantPolicySource>();
-            if (source is null)
-            {
-                throw new InvalidOperationException("Fail-closed security check: GrantCallFilterStage is registered but IGrantPolicySource is missing.");
-            }
+            throw new InvalidOperationException("Fail-closed security check: GrantAccessAdmissionStage is registered but IGrantPolicySource is missing.");
         }
 
         return Task.CompletedTask;

@@ -1,39 +1,28 @@
 # Sandbox and live behaviors
 
-Code made at run time is C# source held in a brain, not in this repository. The kernel compiles it, checks it and runs it. There are two shapes of such code, and they run in different places:
-
-- A **unit** is synapse source: state records and `[Synapse]` methods. See [neurons and synapses](../framework/docs/neurons-and-synapses.md). A deployed unit is loaded inside the kernel process, behind an allow-list.
-- An **app package** is a class that derives from `BrainApp<TState, TSettings>` in `src/IntoChat.OS/Sdk`. It runs in the sandbox worker, outside the kernel process.
-
-Both are compiled by the same compiler.
+Code made at run time is C# source held in a brain, not in this repository. The kernel compiles it, checks it and runs it. Behavior scripts use top-level C# statements subscribing to signals via `Brain.On<TSignal>()` and executing inside the sandboxed runtime behind an allow-list.
 
 ## Compiling
 
-`SynapseCompiler` (`framework/src/DigitalBrain.Simulation/RuntimeSynapses`) takes a `SynapseSource`: a key and its files.
+`AppPackageCompiler` compiles and validates C# behavior scripts using Roslyn and the DigitalBrain/OS analyzers:
 
-- Only `.cs` files compile. Other files, such as `spec.md` and `scenarios.json`, travel with the source and count toward its hash.
-- Every DigitalBrain analyzer and the synapse rules run over the code. Any error fails the build, with file, id, line and message. A crashed analyzer also fails the build.
 - Unsafe code is off. The compiled assembly has a size cap.
-- A successful build is cached by a hash of the key, the files and the references.
+- Disallowed types (file, process, socket, `HttpClient`, reflection/assembly loading) are rejected before emission.
+- Capability inspection extracts exact `ScopedContracts` (`Brain.Get<T>`), subscribed signal aliases (`Brain.On<T>`), `[PersonOnly]` calls, and the SHA-256 digest.
 
-The Roslyn module in `src/Modules/Roslyn` is a different thing. It is a workspace over a solution on disk, used to read and edit a repository. It does not compile units.
+The Roslyn module in `src/Modules/Roslyn` is a different thing. It is a workspace over a solution on disk, used to read and edit a repository. It does not compile behavior scripts.
 
-## Units: deploy and load
+## Behavior host: mount and run
 
-`ISynapseStudio` is the neuron contract that deploys a unit; Ino and Creator both use it. It hands the source to the framework's `UnitDeployer`, which does this in order:
+`IBehaviorHost` (`BehaviorHostNeuron`) is the neuron contract that inspects, mounts, unmounts, and lists live C# behavior scripts. When mounting a script:
 
-1. Compile. A failed build returns its diagnostics and nothing is loaded.
-2. Verify. `SynapseCompiler.Verify` refuses a build that references anything outside the surface a synapse assembly may use.
-3. Load. `UnitLoader` checks the allow-list again, before any assembly load, then loads the build into a collectible `SynapseLoadContext`. One context serves every brain that runs the same build.
-4. Propose. The unit's deployment neuron records the build and the unit's needs. A new unit, or a new version that changes its needs, waits for your consent. Until then the old version stays live. The product never approves for you.
+1. Verify the caller's SHA-256 digest matches the source.
+2. Compile and run API safety checks.
+3. Dispatch the compiled assembly to the out-of-process sandbox worker via `IBehaviorSandboxExecutor` / `ISandboxRuntimeBridge` and register durable `IHeldSynapses` cursors.
 
-A unit's reactions run as synapses, on the signals they name. That is what makes a unit's behavior live: no restart is needed after a deploy.
+## The sandbox worker
 
-Creator can run a unit's kept scenarios from `scenarios.json` through `ScenarioTranscripts` and show the transcript.
-
-## App packages: the sandbox worker
-
-`AppNeuron` in the Catalog module holds an installed app. When the app's files contain a `BrainApp` class or a package manifest, `AppPackageCompiler` compiles them and then reads the compiled metadata. It refuses the package if it uses a banned type, such as file, process, socket or `HttpClient` types.
+`AppNeuron` in the Catalog module holds an installed app. When the app's files contain C# behavior scripts or a package manifest, `AppPackageCompiler` compiles them and reads the compiled metadata.
 
 The kernel then deploys the assembly through `ISandboxRuntimeBridge`, implemented by `HttpSandboxRuntimeBridge`. Where it runs depends on `SandboxOptions`:
 
@@ -44,16 +33,9 @@ Both sides use one wire: the records and the two source-generated JSON contexts 
 
 Inside the worker, `AppSandboxHost` loads each app into its own collectible `AppLoadContext`. That context refuses to load process, networking, kernel and Orleans runtime assemblies. From the OS it admits `IntoChat.OS`, `IntoChat.OS.UI`, `IntoChat.OS.Contracts` (the sandbox wire, and the forwarders to the context assemblies), and each module's `Contracts` assembly (except identity's), never a module implementation. The `notifications@1` slot interface is in `IntoChat.OS.Modules.Workspace.Contracts` for that reason.
 
-## What a sandboxed app can do
+## What a sandboxed behavior can do
 
-On deploy the worker finds the app's handlers and reports them to the kernel:
-
-- `[OnSignal]` handles a brain signal by name.
-- `[Every]` runs on a schedule.
-- `[OnCommand]` is a command the shell, an agent or MCP can call.
-- `Render` returns the app's `View`.
-
-The kernel dispatches signals, schedule ticks and commands to the worker, and publishes each new view to the shell.
+The kernel dispatches signals and commands to the worker, and publishes each new view to the shell.
 
 The app reaches the brain only through `IntoChatClient`, which calls back to the kernel's sandbox edge, mapped by `SandboxEdgeEndpoints`:
 
