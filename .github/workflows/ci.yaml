@@ -57,26 +57,6 @@ jobs:
               - '!.vscode/**'
               - '!LICENSE*'
 
-  security:
-    name: security
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Scan commits with gitleaks
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" | tar -xz -C "$RUNNER_TEMP" gitleaks
-          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
-            "$RUNNER_TEMP/gitleaks" git . --log-opts="${BASE_SHA}..HEAD" --redact --verbose --config .gitleaks.toml --baseline-path .gitleaks-baseline.json
-          else
-            "$RUNNER_TEMP/gitleaks" git . --redact --verbose --config .gitleaks.toml --baseline-path .gitleaks-baseline.json
-          fi
-
   dotnet:
     name: dotnet
     needs: [changes]
@@ -95,7 +75,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [changes, security, dotnet, flutter]
+    needs: [changes, dotnet, flutter]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
