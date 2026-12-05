@@ -3,7 +3,7 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Components;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
-using IntoChat.OS.Apps.Social;
+using IntoChat.OS.Tests.Integration.Social;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;

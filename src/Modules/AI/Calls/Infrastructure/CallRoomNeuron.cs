@@ -163,18 +163,15 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
 
     public Task<bool> ShouldInoRespond(string? transcript, bool pushToAsk, int? fallbackHumanCount = null, CancellationToken ct = default)
     {
+        if (!State.Initialized && !State.IncludeIno) { return Task.FromResult(false); }
         if (!State.IncludeIno) { return Task.FromResult(false); }
         var persistedHumans = State.Participants.Count(static p => p.IsHuman);
         var humanCount = persistedHumans > 0 ? persistedHumans : (fallbackHumanCount ?? 0);
         if (pushToAsk || humanCount <= 1) { return Task.FromResult(true); }
         if (string.IsNullOrWhiteSpace(transcript)) { return Task.FromResult(false); }
 
-        var lower = transcript.Trim().ToLowerInvariant();
-        var addressed = lower.Contains("hey ino", StringComparison.Ordinal)
-            || lower.StartsWith("ino,", StringComparison.Ordinal)
-            || lower.StartsWith("ino ", StringComparison.Ordinal)
-            || lower.Contains("@ino", StringComparison.Ordinal);
-        return Task.FromResult(addressed);
+        var defaultAgent = (_services?.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic).DefaultAgentId;
+        return Task.FromResult(CallRoom.MatchesWakeAddress(transcript, defaultAgent));
     }
 
     public Task PublishTranscriptAsync(CallTranscriptSpoken spoken, CancellationToken ct = default)

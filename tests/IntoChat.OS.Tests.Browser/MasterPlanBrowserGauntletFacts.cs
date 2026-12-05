@@ -9,8 +9,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.AgentApp;
-using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Social;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Tasks;
@@ -70,7 +68,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
             await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
 
-            await page.KeyedNode(InoArcSidebar.InoRowKey).First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
+            await page.KeyedNode("ino:row:main").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
             await WaitForSemanticsTextContainsAsync(page, "Ino", ct);
             await WaitForSemanticsTextContainsAsync(page, "Pinned", ct);
             await WaitForSemanticsTextContainsAsync(page, "Pinned Architecture", ct);
@@ -79,14 +77,14 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await WaitForSemanticsTextContainsAsync(page, "History", ct);
 
             // 2. Open the "+ New" split menu in Chromium and verify New Specialist / New Squad triggers render.
-            await page.ClickButtonAsync(InoArcSidebar.NewSplitMenuKey, ct);
+            await page.ClickButtonAsync("ino:new-split-menu", ct);
             await page.KeyedNode("ino:new-specialist").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
             await page.KeyedNode("ino:menu-new-squad").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
             await WaitForSemanticsTextContainsAsync(page, "New specialist", ct);
             await WaitForSemanticsTextContainsAsync(page, "New squad", ct);
 
             // Close the split menu cleanly.
-            await page.ClickButtonAsync(InoArcSidebar.NewSplitMenuKey, ct);
+            await page.ClickButtonAsync("ino:new-split-menu", ct);
 
             // 3. Assign a folder via ino.set-folder and verify the rendered Arc sidebar updates live under Squads & Projects.
             using (var kernel = host.CreateKernelClient())
@@ -216,7 +214,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await WaitForSemanticsTextContainsAsync(page, specialistHandle, ct);
 
             // 4. Open the Plan / Board right-hand SplitPane drawer and verify all 5 canonical KanbanNeuron columns + CheckBoxNeuron checklist.
-            await page.ClickButtonAsync(InoSquads.OpenPlanButtonKey, ct);
+            await page.ClickButtonAsync("ino:open-plan", ct);
             foreach (var column in new[] { "Planned", "In Progress", "Needs You", "Waiting", "Done" })
             {
                 await WaitForSemanticsTextContainsAsync(page, column, ct);
@@ -497,7 +495,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
 
             await WaitForSemanticsTextContainsAsync(page, "End-to-end encrypted", ct);
-            await page.ClickButtonAsync(InoArcSidebar.OpenPinnedAppsKey, ct);
+            await page.ClickButtonAsync("ino:open-pinned-apps", ct);
 
             // Verify live [Shareable] RoomChecklistApp renders inside the Pinned Apps drawer with both host and guest items.
             await WaitForSemanticsTextContainsAsync(page, "Shared Checklist", ct);

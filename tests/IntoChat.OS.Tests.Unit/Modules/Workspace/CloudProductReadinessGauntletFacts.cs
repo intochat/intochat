@@ -5,7 +5,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Testing;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Usage;
 using IntoChat.OS.Modules.ArtCraft;
@@ -88,9 +87,9 @@ public sealed class CloudProductReadinessGauntletFacts : IDisposable
     public void ChatsAddFriendLandsOnTheTeamSectionThatTakesAnAtHandleAndAFriendCode()
     {
         Assert.Equal("team", SettingsAppState.NormalizeSection("friends"));
-        Assert.Equal("Friends & Rooms", InoArcSidebar.FriendsSectionTitle);
-        Assert.Equal("app.ino", typeof(InoApp).GetCustomAttribute<ScreenAttribute>()!.Alias);
-        Assert.Equal("Chat", typeof(InoApp).GetCustomAttribute<ScreenAttribute>()!.Title);
+        Assert.Equal("ino", ChatWorkspaceNeuron.Bundle.Name);
+        Assert.Equal("Chat", ChatWorkspaceNeuron.Bundle.Manifest.Title);
+        Assert.Equal(1, ChatWorkspaceNeuron.Bundle.Manifest.Dock);
         Assert.NotEqual(SettingsControls.FriendHandle, SettingsControls.FriendRedeem);
     }
 

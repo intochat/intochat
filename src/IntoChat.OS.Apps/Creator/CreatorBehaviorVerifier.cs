@@ -8,7 +8,6 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Kernel;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Bdd;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;

@@ -14,7 +14,6 @@ using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw;
 using IntoChat.OS.Apps;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Primitives;

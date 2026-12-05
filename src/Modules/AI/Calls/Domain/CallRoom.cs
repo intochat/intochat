@@ -92,7 +92,7 @@ public static class CallInviteCode
 }
 
 /// <summary>
-/// Aggregate root for a voice/video call room (both 1:1 You + Ino and multi-party You + Friends + Ino).
+/// Aggregate root for a voice/video call room (both 1:1 You + Assistant and multi-party You + Friends + Assistant).
 /// Pure domain model: zero WebSocket, PCM, LiveKit, or AI provider dependencies.
 /// </summary>
 public sealed class CallRoom
@@ -182,18 +182,32 @@ public sealed class CallRoom
 
     /// <summary>
     /// Domain invariant:
-    /// - 1-on-1 (1 human): full-duplex turn-taking with Ino is always active.
-    /// - Group (&gt;= 2 humans): Ino stays silent unless addressed by wake-word or Push-to-Ask.
+    /// - 1-on-1 (1 human): full-duplex turn-taking with the assistant is always active.
+    /// - Group (&gt;= 2 humans): assistant stays silent unless addressed by wake-word or Push-to-Ask.
     /// </summary>
-    public bool ShouldInoRespond(string? transcript, bool pushToAsk)
+    public bool ShouldInoRespond(string? transcript, bool pushToAsk, string? assistantHandle = null)
     {
         if (pushToAsk || HumanCount <= 1) { return true; }
         if (string.IsNullOrWhiteSpace(transcript)) { return false; }
 
+        var wake = string.IsNullOrWhiteSpace(assistantHandle)
+            ? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic.DefaultAgentId
+            : assistantHandle.Trim().TrimStart('@').ToLowerInvariant();
+        return MatchesWakeAddress(transcript, wake);
+    }
+
+    public static bool MatchesWakeAddress(string? transcript, string assistantHandle)
+    {
+        if (string.IsNullOrWhiteSpace(transcript) || string.IsNullOrWhiteSpace(assistantHandle))
+        {
+            return false;
+        }
+
+        var wake = assistantHandle.Trim().TrimStart('@').ToLowerInvariant();
         var lower = transcript.Trim().ToLowerInvariant();
-        return lower.Contains("hey ino", StringComparison.Ordinal)
-            || lower.StartsWith("ino,", StringComparison.Ordinal)
-            || lower.StartsWith("ino ", StringComparison.Ordinal)
-            || lower.Contains("@ino", StringComparison.Ordinal);
+        return lower.Contains($"hey {wake}", StringComparison.Ordinal)
+            || lower.StartsWith($"{wake},", StringComparison.Ordinal)
+            || lower.StartsWith($"{wake} ", StringComparison.Ordinal)
+            || lower.Contains($"@{wake}", StringComparison.Ordinal);
     }
 }

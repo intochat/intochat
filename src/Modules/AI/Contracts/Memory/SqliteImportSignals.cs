@@ -2,7 +2,7 @@ using DigitalBrain;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-/// <summary>Emitted when a user or Ino requests importing a SQLite export (Calendar, Plaud, etc.) into RelateDB + Qdrant.</summary>
+/// <summary>Emitted when a user or assistant requests importing a SQLite export (Calendar, Plaud, etc.) into RelateDB + Qdrant.</summary>
 public sealed record SqliteImportRequested(
     string BrainId,
     string SourceKind,

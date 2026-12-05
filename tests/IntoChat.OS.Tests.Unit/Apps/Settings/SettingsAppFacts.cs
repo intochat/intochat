@@ -319,7 +319,6 @@ public sealed class SettingsAppFacts
 
         View[] initialViews =
         [
-            ScreenPreview.With<IntoChat.OS.Apps.Ino.InoApp, View>(app => app.Render()),
             ScreenPreview.With<SettingsApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Usage.UsageApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Data.DataStudioApp, View>(app => app.Render()),

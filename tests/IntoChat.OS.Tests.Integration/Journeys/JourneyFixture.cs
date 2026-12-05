@@ -28,6 +28,7 @@ public static class Journey
         typeof(IdentityModule),
         typeof(ShippedShellAppsModule),
         typeof(IntoChat.OS.Modules.UI.UiModule),
+        typeof(IntoChat.OS.Tests.Integration.Social.TestRoomChecklistModule),
     ];
 
     /// <summary>Starts a <see cref="JourneyOS"/> with <see cref="SliceModules"/> and the configured edge fakes.</summary>

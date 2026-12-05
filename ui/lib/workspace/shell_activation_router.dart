@@ -44,6 +44,7 @@ class DesktopActivationDelegate {
     required this.onShowDesktopCleared,
     required this.onWindowNavigated,
     required this.requestShellOperation,
+    this.onChatNavigate,
     this.onNotifyStandaloneActivation,
   });
 
@@ -54,6 +55,15 @@ class DesktopActivationDelegate {
   final void Function({String? windowId, String? appId}) onWindowNavigated;
   final Future<void> Function(String app, String operation, String input)
   requestShellOperation;
+
+  /// Optional native Chat & Friends workspace deep-link callback.
+  /// `mode` is `'thread'`, `'people'`, or `'history'`.
+  final void Function({
+    required String mode,
+    String? threadId,
+    String? section,
+  })?
+  onChatNavigate;
 
   /// Optional callback used ONLY when `LiveDesktopShell` runs standalone
   /// (outside `WorkspaceApp`) so tests observing `BrainSessionController.onActivate`
@@ -581,12 +591,42 @@ class ShellActivationRouter {
       );
     }
 
-    final existing = desktop.findOpenWindow(app);
+    final normalizedApp = app.trim().toLowerCase();
+    final isFriendsApp =
+        normalizedApp == 'friends' || normalizedApp == 'app.friends';
+    final isChatApp =
+        normalizedApp == 'ino' ||
+        normalizedApp == 'app.ino' ||
+        normalizedApp == 'chat' ||
+        normalizedApp == 'app.chat';
+
+    var targetApp = app;
+    if (isFriendsApp) {
+      targetApp = 'ino';
+      final section =
+          _nonEmptyField(settingsSection) ??
+          _extractRouteField(input, const ['section', 'tab']) ??
+          _extractRouteField(argsJson, const ['section', 'tab']);
+      desktop.onChatNavigate?.call(mode: 'people', section: section);
+    } else if (isChatApp) {
+      final threadId =
+          _extractRouteField(input, const ['threadId', 'conversationId', 'args']) ??
+          _extractRouteField(argsJson, const ['threadId', 'conversationId', 'args']);
+      if (threadId != null) {
+        desktop.onChatNavigate?.call(mode: 'thread', threadId: threadId);
+      }
+    }
+
+    final existing =
+        desktop.findOpenWindow(targetApp) ??
+        ((isFriendsApp || isChatApp)
+            ? (desktop.findOpenWindow('ino') ?? desktop.findOpenWindow('chat'))
+            : null);
     final focusedExisting = existing != null;
     if (existing != null) {
       desktop.focusWindow(existing);
     } else {
-      unawaited(desktop.openApp(app));
+      unawaited(desktop.openApp(targetApp));
     }
 
     if (!state.hasExplicitRoot && neuron != null && !changingBrain) {
@@ -758,4 +798,25 @@ class ShellActivationRouter {
       dispatchedNavigateTo: navDelivered,
     );
   }
+}
+
+String? _extractRouteField(String? argsJson, List<String> keys) {
+  final trimmed = argsJson?.trim();
+  if (trimmed == null || trimmed.isEmpty) return null;
+  try {
+    final decoded = jsonDecode(trimmed);
+    if (decoded is String) {
+      final clean = decoded.trim();
+      return clean.isEmpty ? null : clean;
+    }
+    if (decoded is Map) {
+      for (final key in keys) {
+        final raw = decoded[key];
+        if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+      }
+    }
+  } catch (_) {
+    return trimmed;
+  }
+  return null;
 }

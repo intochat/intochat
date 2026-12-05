@@ -19,7 +19,6 @@ using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Gallery;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
@@ -162,24 +161,14 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         await settings.SetProfile("Astrid Lindqvist", "dark", "qwen3.5:4b");
         await memory.RememberFact("preference", "Astrid oversees Nordlys Q4 enterprise renewals.", importance: 9);
 
-        var ino = fixture.AttachSilo<InoApp>(brain);
-        await ino.Open(new InoOpen("greet"));
-        Assert.Contains("Astrid Lindqvist", ino.State.Status, StringComparison.Ordinal);
+        var chat = SiloNeurons.Get<IChatWorkspace>(fixture.Services, ChatWorkspaceDefaults.Id(brain));
+        var shelf = await chat.GetShelf(ct: Ct);
+        Assert.NotNull(shelf);
+        Assert.Equal("main", shelf.ActiveThreadId);
 
-        // Live settings synchronization into InoApp.
         var updatedSettings = await settings.SetProfile("ElonWatcher", "dark", "qwen3.5:4b");
-        await ino.OnSettingsChanged(new UserSettingsChanged(
-            updatedSettings.DisplayName,
-            updatedSettings.Theme,
-            updatedSettings.DefaultModel,
-            updatedSettings.StylePreset,
-            updatedSettings.BarLayout));
-        Assert.Contains("Synced settings: ElonWatcher (qwen3.5:4b)", ino.State.Status, StringComparison.Ordinal);
-
-        var renderedView = ino.Render();
-        await fixture.PublishAppViewToSiloAsync(brain, "ino", null, renderedView);
-        var inoSiloView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/ino/view").Read();
-        Assert.NotNull(inoSiloView);
+        Assert.Equal("ElonWatcher", updatedSettings.DisplayName);
+        Assert.Equal("qwen3.5:4b", updatedSettings.DefaultModel);
     }
 
     [Fact]

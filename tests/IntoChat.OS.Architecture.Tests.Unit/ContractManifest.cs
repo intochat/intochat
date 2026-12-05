@@ -49,6 +49,13 @@ internal sealed record ContractManifest(
         ("IntoChat.OS.Modules.Microsoft.GitHub.PullRequestView", "github.pull-request-view; Number=0, Title=1, Url=2, HeadSha=3, BaseSha=4, IsOpen=5, IsDraft=6, MergeSha=7"),
         ("IntoChat.OS.Modules.Microsoft.GitHub.PushBranchRequest", "github.push-branch-request; Branch=0, CommitSha=1, Force=2"),
         ("IntoChat.OS.Modules.Microsoft.GitHub.ReplyReviewComment", "github.reply-review-comment; PullRequestNumber=0, CommentId=1, Body=2"),
+        // Retired InoApp SDUI signals replaced by headless ChatWorkspaceNeuron (chat.workspace).
+        ("IntoChat.OS.Apps.Ino.InoMake", "ino.make; "),
+        ("IntoChat.OS.Apps.Ino.InoNew", "ino.new; "),
+        ("IntoChat.OS.Apps.Ino.InoNewConversation", "ino.new-conversation; "),
+        ("IntoChat.OS.Apps.Ino.InoOpen", "ino.open; "),
+        ("IntoChat.OS.Apps.Ino.InoQueryDb", "ino.query-db; "),
+        ("IntoChat.OS.Apps.Ino.InoSend", "ino.send; "),
     ];
 
     // OS types whose CLR name changed while their persisted identity did not (identity break-up, 2026-11-20: identity's

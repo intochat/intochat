@@ -11,8 +11,6 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Social;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Apps;
@@ -324,7 +322,7 @@ public sealed class Item350UnifiedProductResetBrowserFacts(Item350WebShellFixtur
             }
 
             // Open Pinned Apps drawer in Unified Messenger and verify live RoomChecklistApp renders
-            await page.ClickButtonAsync(InoArcSidebar.OpenPinnedAppsKey, ct);
+            await page.ClickButtonAsync("ino:open-pinned-apps", ct);
             await WaitForSemanticsTextContainsAsync(page, "Shared Checklist", ct);
 
             // Bob (Role.Editor) acts on the pinned RoomChecklistApp via IConversation.Act -> attributes Caller.For.Account ("bob")

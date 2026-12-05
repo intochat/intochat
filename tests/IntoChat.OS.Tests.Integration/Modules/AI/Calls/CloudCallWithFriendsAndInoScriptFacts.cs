@@ -4,7 +4,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.Ino;
+using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;

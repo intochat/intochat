@@ -3,6 +3,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Inference;
@@ -46,7 +47,7 @@ internal sealed class AgentTurnEngineNeuron(
         "context/personal.standing",
     ];
 
-    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnEngineNeuron>.Instance;
+    private ILogger Logger => (ILogger?)logger ?? GetLogger();
 
     [On]
     public Task On(AgentRequestRouted routed)
@@ -64,7 +65,7 @@ internal sealed class AgentTurnEngineNeuron(
             return new AgentTurnOutcome(false, Error: "UserMessage is required.");
         }
 
-        // Kernel-enforced security.posture gate: no Cortex script may bypass Stop Ino.
+        // Kernel-enforced security.posture gate: no Cortex script may bypass owner pause.
         try
         {
             var posture = await Brain.Get<IAgentContext>($"{Id.Brain.Value}/context/security.posture").Read().ConfigureAwait(true);
@@ -75,10 +76,11 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"ai.turn-engine posture check skipped: {ex.Message}");
+            Logger.LogDebug(ex, "ai.turn-engine posture check skipped.");
         }
 
-        var handle = string.IsNullOrWhiteSpace(request.AgentHandle) ? "ino" : request.AgentHandle.Trim().TrimStart('@');
+        var defaultAgent = (services?.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic).DefaultAgentId;
+        var handle = string.IsNullOrWhiteSpace(request.AgentHandle) ? defaultAgent : request.AgentHandle.Trim().TrimStart('@');
         var conversationKey = NormalizeConversationKey(request.ConversationKey, Id.Brain.Value);
         var conversation = Brain.Get<IConversation>(conversationKey);
 

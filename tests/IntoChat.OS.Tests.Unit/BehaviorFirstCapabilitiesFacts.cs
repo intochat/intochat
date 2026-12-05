@@ -8,7 +8,7 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.Ino;
+using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Conversations;

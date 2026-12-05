@@ -2,7 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Components;
 using DigitalBrain.Testing;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Social;
+using IntoChat.OS.Tests.Integration.Social;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Flutter.Conversations;

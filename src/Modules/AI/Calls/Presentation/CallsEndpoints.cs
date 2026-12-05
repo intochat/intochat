@@ -362,9 +362,11 @@ internal static class CallsEndpoints
             }
 
             var engine = brains.Get<IAgentTurnEngine>(new NeuronId(brainId, "ai.turn-engine", IAgentTurnEngine.DefaultKey));
+            var defaultAgent = (http.RequestServices.GetService<IntoChat.OS.Host.Conversations.ConversationDefaults>()
+                ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
             var prompt = $"[Call {req.RoomId.Trim()} | {req.SpeakerName}]: {req.Transcript.Trim()}";
             var outcome = await engine.ExecuteTurnAsync(
-                new AgentTurnRequest("ino", convKey, prompt, FormatCallMessageId(req.RoomId, turnId), ModelId: req.ModelId),
+                new AgentTurnRequest(defaultAgent, convKey, prompt, FormatCallMessageId(req.RoomId, turnId), ModelId: req.ModelId),
                 ct).ConfigureAwait(false);
 
             string? replyText = null;
@@ -401,8 +403,10 @@ internal static class CallsEndpoints
             using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
 
             var engine = brains.Get<IAgentTurnEngine>(new NeuronId(brainId, "ai.turn-engine", IAgentTurnEngine.DefaultKey));
+            var defaultAgent = (http.RequestServices.GetService<IntoChat.OS.Host.Conversations.ConversationDefaults>()
+                ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
             var outcome = await engine.ExecuteTurnAsync(
-                new AgentTurnRequest("ino", convKey, req.Request.Trim(), FormatCallMessageId(req.RoomId, callId), ModelId: req.ModelId),
+                new AgentTurnRequest(defaultAgent, convKey, req.Request.Trim(), FormatCallMessageId(req.RoomId, callId), ModelId: req.ModelId),
                 ct).ConfigureAwait(false);
 
             string? replyText = null;

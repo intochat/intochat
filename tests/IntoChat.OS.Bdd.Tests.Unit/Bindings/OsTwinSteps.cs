@@ -7,7 +7,7 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Bdd;
-using IntoChat.OS.Apps.Ino;
+using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Contracts.Infra;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Inference;

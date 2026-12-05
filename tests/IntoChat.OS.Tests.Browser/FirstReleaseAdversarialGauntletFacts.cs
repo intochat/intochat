@@ -17,7 +17,6 @@ using DigitalBrain.UI.Controls;
 using IntoChat.CreativeStudio;
 using IntoChat.Markdraw;
 using IntoChat.Markdraw.Screens;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;

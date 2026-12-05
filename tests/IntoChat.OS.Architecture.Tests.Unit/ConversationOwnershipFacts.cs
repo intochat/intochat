@@ -22,7 +22,11 @@ public sealed partial class ConversationOwnershipFacts
     [Fact]
     public void InoNeverCallsTheAgentToTalk()
     {
-        var inoApp = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Apps").Directory, "Ino", "InoApp.cs");
-        Assert.DoesNotContain("ILegacyAgent>(", File.ReadAllText(inoApp), StringComparison.Ordinal);
+        var chatDir = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Modules.Workspace").Directory, "Chat");
+        Assert.True(Directory.Exists(chatDir), $"Expected Chat workspace directory at {chatDir}.");
+        foreach (var file in Directory.EnumerateFiles(chatDir, "*.cs"))
+        {
+            Assert.DoesNotContain("ILegacyAgent>(", File.ReadAllText(file), StringComparison.Ordinal);
+        }
     }
 }

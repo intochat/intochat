@@ -2,7 +2,6 @@ using System.Text.Json;
 using DigitalBrain.Invocation;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -147,68 +146,5 @@ public sealed class SoftwareEngineeringComponentFacts
             Assert.NotEmpty(compiled.AssemblyBytes);
             Assert.NotEmpty(compiled.Capabilities.SubscribedSignals);
         }
-    }
-
-    [Fact]
-    public void InoArcSidebar_keeps_fresh_brain_clean_and_renders_SoftwareEngineering_hub_and_pr_rooms_when_active()
-    {
-        var now = new DateTimeOffset(2026, 12, 2, 16, 0, 0, TimeSpan.Zero);
-        var mainEntry = new ThreadEntry("main", "Ino", now, Archived: false, Preview: "Ready");
-        var freshShelf = new ThreadShelf(
-            Favourites: [],
-            Pinned: [mainEntry],
-            Folders: [],
-            Entries: [mainEntry],
-            TotalUnread: 0);
-
-        var freshNode = InoArcSidebar.RenderSidebar(
-            new InoAppState(),
-            freshShelf,
-            archived: null,
-            currentId: "main",
-            hostBrainId: "owner");
-        var freshJson = JsonSerializer.Serialize(freshNode, RuntimeProtocol.OptionsFor(typeof(Node)));
-
-        Assert.DoesNotContain(InoArcSidebar.SweExperienceHubTitle, freshJson, StringComparison.Ordinal);
-        Assert.DoesNotContain(InoArcSidebar.OpenSweBoardKey, freshJson, StringComparison.Ordinal);
-        Assert.DoesNotContain(InoArcSidebar.SweHubBoardKey, freshJson, StringComparison.Ordinal);
-
-        var activePrRoom = new ThreadEntry("pr-42-review", "#pr-42-review", now.AddMinutes(-2), Archived: false, Kind: ThreadKind.Squad);
-        var archivedPrRoom = new ThreadEntry("pr-41-review", "#pr-41-review", now.AddHours(-1), Archived: true, Kind: ThreadKind.Squad);
-        var sweShelf = new ThreadShelf(
-            Favourites: [],
-            Pinned: [mainEntry],
-            Folders: [InoArcSidebar.SweExperienceHubTitle],
-            Entries: [mainEntry, activePrRoom, archivedPrRoom],
-            TotalUnread: 0);
-        var sweState = new InoAppState(
-            "main",
-            "Ino",
-            "Ready",
-            "idle",
-            [],
-            GrantSummaries: ["software-engineering"])
-        {
-            HistoryOpen = true,
-        };
-
-        var activeNode = InoArcSidebar.RenderSidebar(
-            sweState,
-            sweShelf,
-            archived: new ThreadPage([archivedPrRoom], 1),
-            currentId: "main",
-            hostBrainId: "owner");
-        var activeJson = JsonSerializer.Serialize(activeNode, RuntimeProtocol.OptionsFor(typeof(Node)));
-
-        Assert.Contains(InoArcSidebar.SweExperienceHubTitle, activeJson, StringComparison.Ordinal);
-        Assert.Contains(InoArcSidebar.OpenSweBoardKey, activeJson, StringComparison.Ordinal);
-        Assert.Contains("Team Board", activeJson, StringComparison.Ordinal);
-        Assert.Contains("@architect", activeJson, StringComparison.Ordinal);
-        Assert.Contains("@scrum-master", activeJson, StringComparison.Ordinal);
-        Assert.Contains("@developer", activeJson, StringComparison.Ordinal);
-        Assert.Contains("@qa", activeJson, StringComparison.Ordinal);
-        Assert.Contains("session-swe-pr-pr-42-review", activeJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("session-swe-pr-pr-41-review", activeJson, StringComparison.Ordinal);
-        Assert.Contains("ino:archived:pr-41-review", activeJson, StringComparison.Ordinal);
     }
 }

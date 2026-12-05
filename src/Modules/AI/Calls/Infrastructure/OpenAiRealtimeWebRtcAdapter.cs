@@ -76,7 +76,7 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
                 type = "realtime",
                 model,
                 instructions = string.IsNullOrWhiteSpace(instructions)
-                    ? "You are Ino, a helpful voice assistant in IntoChat.OS. Keep spoken answers clear, natural, and concise."
+                    ? "You are a helpful voice assistant in IntoChat.OS. Keep spoken answers clear, natural, and concise."
                     : instructions,
                 audio = new
                 {

@@ -10,7 +10,6 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
@@ -548,7 +547,7 @@ public sealed class SettingsGitHubHubFacts
     [Fact]
     public void InoAgentDefinition_ReferencesGitHubMcpTools_WithoutRetiredSynapseHint()
     {
-        var def = InoAgentDefinition.For(new UserSettingsState("Ada", "dark", "qwen3.5:4b", []));
+        var def = ChatAssistantDefinition.For(new UserSettingsState("Ada", "dark", "qwen3.5:4b", []));
         Assert.Contains("GitHub MCP tools", def.Instructions, StringComparison.Ordinal);
         Assert.DoesNotContain("studio_create_issue_triage_synapse", def.Instructions, StringComparison.Ordinal);
     }

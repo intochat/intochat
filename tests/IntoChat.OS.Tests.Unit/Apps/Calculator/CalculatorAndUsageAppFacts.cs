@@ -135,29 +135,6 @@ public sealed class CalculatorAndUsageAppFacts
     };
 
     [Fact]
-    public async Task InoPausesExecutionWhenMonthlyComputeBudgetIsExceeded()
-    {
-        FakeComputeNeuron.Reset();
-        try
-        {
-            await using var os = TestOS.Local()
-                .RegisterCatalog()
-                .Register<FakeComputeNeuron>();
-            var ino = await os.Install<IntoChat.OS.Apps.Ino.InoApp>();
-
-            FakeComputeNeuron.Budget = 5_000_000L;
-            FakeComputeNeuron.Spent = 6_000_000L;
-
-            await ino.Request("send", new IntoChat.OS.Apps.Ino.InoSend("Summarize revenue"));
-            Assert.Contains("Monthly compute cap exceeded", ino.App.State.Status, StringComparison.Ordinal);
-        }
-        finally
-        {
-            FakeComputeNeuron.Reset();
-        }
-    }
-
-    [Fact]
     public void TraceReaderRedactsExtendedSecretFormats()
     {
         var raw = "key=AIzaSyD1234567890abcdef1234567890 token=xoxb-1234567890-abcdef123456 uri=vault://OPENAI_API_KEY";

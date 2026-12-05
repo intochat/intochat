@@ -13,7 +13,8 @@ namespace IntoChat.OS.Modules.AI;
 [Neuron("ai.systemone")]
 internal sealed class SystemOneNeuron(
     HttpSystemOne? client = null,
-    IModelInference? inference = null) : DigitalBrain.Neurons.Neuron, ISystemOne
+    IModelInference? inference = null,
+    IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null) : DigitalBrain.Neurons.Neuron, ISystemOne
 {
     private const int MaxSummaryChars = 2000;
     private const double LearnConfidenceThreshold = 0.6;
@@ -43,7 +44,7 @@ internal sealed class SystemOneNeuron(
         // 2. Fast System-1 classification (VENN <1ms -> Jev -> local fallback).
         var criteria = new Dictionary<string, string?>(StringComparer.Ordinal)
         {
-            ["DirectInoTurn"] = "General conversation or task for Ino",
+            ["DirectInoTurn"] = "General conversation or task for the default assistant",
             ["StandingOwnerRule"] = "Owner states a standing rule or preference to remember",
         };
         if (request.AvailableAgents is { Length: > 0 })
@@ -71,7 +72,8 @@ internal sealed class SystemOneNeuron(
             return new ConversationRouteDecision(label, TargetAgent: null, Confidence: chosen.Confidence, Model: result.Model);
         }
 
-        return new ConversationRouteDecision("DirectInoTurn", TargetAgent: "ino", Confidence: 0.5, Model: result.Model);
+        var defaultAgent = (defaults ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
+        return new ConversationRouteDecision("DirectInoTurn", TargetAgent: defaultAgent, Confidence: 0.5, Model: result.Model);
     }
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default)

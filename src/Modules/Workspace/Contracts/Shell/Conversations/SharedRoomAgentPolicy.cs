@@ -63,6 +63,7 @@ public static partial class SharedRoomAgentPolicy
         "app.files",
         "ino",
         "app.ino",
+        "chat.workspace",
         "settings",
         "app.settings",
         "tasks",

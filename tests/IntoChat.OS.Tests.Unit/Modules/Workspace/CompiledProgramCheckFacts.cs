@@ -95,7 +95,7 @@ public sealed class CompiledProgramCheckFacts
         await using var os = Os(hosted: true);
         var id = IdOf("ino");
         var app = os.Get<IApp>(id);
-        await app.Import(InoWith(typeof(IntoChat.OS.Apps.Ino.InoApp).AssemblyQualifiedName), Shipped("ino", "1.0.0"));
+        await app.Import(InoWith(typeof(ChatWorkspaceNeuron).AssemblyQualifiedName), Shipped("ino", "1.0.0"));
         await app.Rollback("1.0.0");
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Replace(InoWith(Stale) with { Version = "1.2.0" }));
@@ -130,7 +130,7 @@ public sealed class CompiledProgramCheckFacts
         await using var os = Os(hosted: false);
         var id = IdOf("ino");
 
-        var imported = await os.Get<IApp>(id).Import(InoWith(typeof(IntoChat.OS.Apps.Ino.InoApp).AssemblyQualifiedName));
+        var imported = await os.Get<IApp>(id).Import(InoWith(typeof(ChatWorkspaceNeuron).AssemblyQualifiedName));
 
         Assert.Equal(AppStatus.Live, imported.Status);
         Assert.DoesNotContain((await Restored(os, id)).Activity, line => line.StartsWith("restore failed:", StringComparison.Ordinal));
@@ -172,7 +172,7 @@ public sealed class CompiledProgramCheckFacts
         [
             IntoChat.CreativeStudio.Screens.CreativeStudioApp.Bundle,
             IntoChat.OS.Apps.Marketplace.MarketplaceApp.Bundle,
-            IntoChat.OS.Apps.Ino.InoModelSetup.BuildBundle(typeof(IntoChat.OS.Apps.Ino.InoApp)),
+            ChatWorkspaceNeuron.Bundle,
         ];
         foreach (var bundle in bundles)
         {

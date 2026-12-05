@@ -44,6 +44,9 @@ public sealed record TextDelta(ConversationId Id, EntryId Entry, string Delta) :
     public int At { get; init; }
 }
 
+[Signal("conversation.typing"), EphemeralSignal]
+public sealed record ConversationTyping(ConversationId Id, string Account, bool IsTyping) : Signal;
+
 [Signal("conversation.reply-requested")]
 public sealed record ReplyRequested(
     ConversationId Id,

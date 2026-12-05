@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Models;
 using Orleans;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
@@ -8,7 +10,8 @@ public sealed record SeatedAgentSummary(
     string DisplayName,
     string? Handle = null,
     string? MemoryScopeKey = null,
-    bool IsLead = false);
+    bool IsLead = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ModelId? Model = null);
 
 [GenerateSerializer, Alias("conversation.reply-handle")]
 public sealed record ReplyHandle(

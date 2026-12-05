@@ -229,6 +229,7 @@ public sealed class WaveDBoundedContextFacts
             ("IntoChat.OS.Modules.Workspace", "InstalledAppsNeuron", "apps.installed"),
             ("IntoChat.OS.Modules.Workspace", "ApprovalsNeuron", "approvals"),
             ("IntoChat.OS.Modules.Workspace", "FilesBrowserNeuron", "files.browser"),
+            ("IntoChat.OS.Modules.Workspace", "ChatWorkspaceNeuron", "chat.workspace"),
             ("IntoChat.OS.Modules.Workspace", "FriendsNeuron", "friends.links"),
             ("IntoChat.OS.Modules.Workspace", "PostsNeuron", "social.posts"),
             ("IntoChat.OS.Modules.Workspace", "ThreadDirectoryNeuron", "chat-index"),

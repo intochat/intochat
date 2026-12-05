@@ -1,7 +1,6 @@
 using DigitalBrain.Contracts;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Apps.AgentApp;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.AI.Agents;
@@ -32,7 +31,7 @@ public sealed class UniversalAgentCapabilityFacts
     [Fact]
     public void InoAndASpecialistShareTheBaselineAndDifferOnlyByPersonaScopeAndPreference()
     {
-        var ino = InoAgentDefinition.For(new UserSettingsState { DisplayName = "Ada" });
+        var ino = ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Ada" });
         var specialist = AgentAppPolicy.Definition(Specialist([typeof(IData).FullName!]), null, "analyst", "owner");
 
         Assert.Equal(UniversalAgentCapabilities.Contracts, specialist.Contracts);
@@ -58,7 +57,7 @@ public sealed class UniversalAgentCapabilityFacts
     public void EveryAgentReadsTheSecurityPostureContextSoTheKillSwitchStaysArmed()
     {
         const string disarmed = "removing security.posture disarms the owner's interrupt kill switch";
-        var ino = InoAgentDefinition.For(new UserSettingsState { DisplayName = "Ada" });
+        var ino = ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Ada" });
 
         Assert.True(UniversalAgentCapabilities.SharedContextNames.Contains("security.posture"), $"{disarmed}: SharedContextNames");
         Assert.True(UniversalAgentCapabilities.InoContexts.Contains("context/security.posture"), $"{disarmed}: InoContexts");

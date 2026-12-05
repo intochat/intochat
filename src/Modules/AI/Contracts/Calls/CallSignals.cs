@@ -4,7 +4,7 @@ namespace IntoChat.OS.Modules.AI.Calls;
 
 /// <summary>
 /// Signal published on the brain bus when a participant speaks during a voice/video call.
-/// Consumed by the <c>ino-call-orchestrator.cs</c> behavior script to decide whether Ino responds.
+/// Consumed by the call-orchestrator behavior script to decide whether the assistant responds.
 /// </summary>
 [Signal("call.transcript.spoken")]
 public sealed record CallTranscriptSpoken(
@@ -18,7 +18,7 @@ public sealed record CallTranscriptSpoken(
     string? TurnId = null) : Signal;
 
 /// <summary>
-/// Signal published when Ino produces a spoken reply for a call room.
+/// Signal published when the assistant produces a spoken reply for a call room.
 /// </summary>
 [Signal("call.reply.spoken")]
 public sealed record CallReplySpoken(

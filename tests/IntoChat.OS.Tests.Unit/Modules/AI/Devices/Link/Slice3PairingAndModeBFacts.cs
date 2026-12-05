@@ -10,7 +10,6 @@ using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Host.Configuration;
@@ -486,7 +485,7 @@ public sealed class Slice3PairingAndModeBFacts
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => remotePc.ReadFileTextAsync("Projects", "hello.txt", cancellationToken: Ct));
 
             // Ino agent definition includes IRemotePcResource & Mode B guidance
-            var ino = InoAgentDefinition.For(new UserSettingsState { DisplayName = "Vlad" });
+            var ino = ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Vlad" });
             Assert.Contains(typeof(IRemotePcResource).FullName!, ino.Contracts);
             Assert.Contains("devices_pc_resource_", ino.Instructions, StringComparison.Ordinal);
         }

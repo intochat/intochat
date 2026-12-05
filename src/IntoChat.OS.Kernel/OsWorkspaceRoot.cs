@@ -62,7 +62,7 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
         {
             var behaviorHost = brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(
                 new NeuronId(brainId, "behavior.host", IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey));
-            await IntoChat.OS.Apps.Ino.InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(behaviorHost, cancellationToken);
+            await IntoChat.OS.Apps.Creator.InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(behaviorHost, cancellationToken);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

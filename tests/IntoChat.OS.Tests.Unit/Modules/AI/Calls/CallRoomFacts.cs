@@ -60,11 +60,11 @@ public sealed class CallRoomFacts
         room.Join(new Participant(ParticipantId.From("bob"), "Bob", ParticipantKind.Human));
 
         Assert.True(room.IsGroupCall);
-        Assert.False(room.ShouldInoRespond("hey bob, did you see the PR?", pushToAsk: false));
-        Assert.True(room.ShouldInoRespond("Hey Ino, summarize the PR", pushToAsk: false));
-        Assert.True(room.ShouldInoRespond("Ino, what do you think?", pushToAsk: false));
-        Assert.True(room.ShouldInoRespond("can you check @ino?", pushToAsk: false));
-        Assert.True(room.ShouldInoRespond("quiet side comment", pushToAsk: true));
+        Assert.False(room.ShouldInoRespond("hey bob, did you see the PR?", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(room.ShouldInoRespond("Hey Ino, summarize the PR", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(room.ShouldInoRespond("Ino, what do you think?", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(room.ShouldInoRespond("can you check @ino?", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(room.ShouldInoRespond("quiet side comment", pushToAsk: true, assistantHandle: "ino"));
     }
 
     [Fact]

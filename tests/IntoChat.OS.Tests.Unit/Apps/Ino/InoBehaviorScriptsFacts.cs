@@ -5,7 +5,6 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Inference;
@@ -81,9 +80,10 @@ public sealed class InoBehaviorScriptsFacts
         await InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, Ct);
 
         var mounted = await host.ListMounted(Ct);
-        Assert.Equal(2, mounted.Length);
+        Assert.Equal(InoBehaviorScripts.DefaultScripts.Count, mounted.Length);
         Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.RouterScriptId);
         Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.InfraScriptId);
+        Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.CallOrchestratorScriptId);
 
         await using var replyPostedStream = os.Brain.On<AssistantReplyPosted>(ct: Ct).GetAsyncEnumerator(Ct);
 
@@ -109,7 +109,7 @@ public sealed class InoBehaviorScriptsFacts
     }
 
     [Fact]
-    public async Task InoApp_OnActivate_MountsDefaultBehaviorsForOwner_AndSkipsOrCatchesUnauthorizedCallers()
+    public async Task DefaultBehaviorsMountForOwnerAndAreBlockedForGuests()
     {
         var simServices = new ServiceCollection()
             .AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner())
@@ -121,36 +121,22 @@ public sealed class InoBehaviorScriptsFacts
             o.Services = simServices;
         });
         ownerOs.RegisterCatalog();
-        ownerOs.Register<InoApp>();
 
         using (ownerOs.Edge.Enter(TestCallers.Stand(ownerOs.Edge.Person("local", "local", localBrain), Standing.Owner)))
         {
-            _ = await ownerOs.Get<IScreen>(new NeuronId(localBrain, "app.ino", "default")).Read();
+            await InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(ownerOs.Brain.Get<IBehaviorHost>(), Ct);
             var mounted = await ownerOs.Brain.Get<IBehaviorHost>().ListMounted(Ct);
-            Assert.Equal(2, mounted.Length);
+            Assert.Equal(InoBehaviorScripts.DefaultScripts.Count, mounted.Length);
         }
 
         await using var guestOs = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
         guestOs.RegisterCatalog();
-        guestOs.Register<InoApp>();
 
         using (guestOs.Edge.Enter(guestOs.Edge.Guest("guest", "guest", OwnerBrain)))
         {
-            var screen = guestOs.Get<IScreen>(new NeuronId(OwnerBrain, "app.ino", "default"));
-            _ = await screen.Read();
+            await Assert.ThrowsAnyAsync<UnauthorizedAccessException>(
+                () => InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(guestOs.Brain.Get<IBehaviorHost>(), Ct));
             var mounted = await guestOs.Brain.Get<IBehaviorHost>().ListMounted(Ct);
-            Assert.Empty(mounted);
-        }
-
-        await using var moduleOs = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
-        moduleOs.RegisterCatalog();
-        moduleOs.Register<InoApp>();
-
-        using (moduleOs.Edge.Enter(moduleOs.Edge.Module("preview-module", OwnerBrain)))
-        {
-            var screen = moduleOs.Get<IScreen>(new NeuronId(OwnerBrain, "app.ino", "default"));
-            _ = await screen.Read();
-            var mounted = await moduleOs.Brain.Get<IBehaviorHost>().ListMounted(Ct);
             Assert.Empty(mounted);
         }
     }

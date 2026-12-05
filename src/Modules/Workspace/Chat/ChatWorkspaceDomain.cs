@@ -1,0 +1,356 @@
+using DigitalBrain;
+using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Flutter.Conversations;
+
+namespace IntoChat.OS.Modules.Apps;
+
+/// <summary>
+/// Pure DDD domain rules for the headless Chat workspace: shelf partitioning,
+/// <c>main</c> deduplication, <c>CanCall</c> computation, unread totals, model catalog projection,
+/// and conversation message / presence projection. Zero Orleans, HTTP, or storage dependencies.
+/// </summary>
+internal static class ChatWorkspaceDomain
+{
+    public const string MainThreadId = "main";
+    public static readonly TimeSpan TypingTtl = TimeSpan.FromSeconds(10);
+
+    public static bool IsMain(string? threadId)
+        => string.Equals(threadId?.Trim(), MainThreadId, StringComparison.OrdinalIgnoreCase);
+
+    public static bool ComputeCanCall(ThreadEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return !entry.Archived && entry.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad or ThreadKind.DirectPerson or ThreadKind.SharedRoom;
+    }
+
+    public static bool ShouldClearToday(ThreadEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return !entry.Archived
+            && !IsMain(entry.Id)
+            && !entry.IsPinned
+            && !entry.IsFavourite
+            && string.IsNullOrWhiteSpace(entry.Folder)
+            && entry.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad;
+    }
+
+    public static NeuronId ResolveConversationNeuronId(BrainId ownBrain, string threadId, ThreadEntry? entry)
+    {
+        if (entry?.Thread is { } thread)
+        {
+            return thread;
+        }
+
+        var clean = string.IsNullOrWhiteSpace(threadId) ? MainThreadId : threadId.Trim();
+        if (NeuronId.TryParse(clean, out var parsed))
+        {
+            return parsed;
+        }
+
+        var key = clean.StartsWith("conversations/", StringComparison.Ordinal) ? clean : "conversations/" + clean;
+        return new NeuronId(ownBrain, IConversation.Type, key);
+    }
+
+    public static ChatThreadSummaryDto ToSummary(
+        BrainId ownBrain,
+        ThreadEntry entry,
+        string? activeCallRoomId = null)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var isMain = IsMain(entry.Id);
+        var hostBrain = entry.Thread?.Brain.Value ?? ownBrain.Value;
+        return new ChatThreadSummaryDto(
+            Id: entry.Id,
+            Title: isMain && (string.IsNullOrWhiteSpace(entry.Title) || entry.Title is Threads.NewChat or Threads.Untitled)
+                ? "Ino"
+                : entry.Title,
+            Kind: entry.Kind,
+            TrustPosture: entry.TrustPosture,
+            UpdatedAt: entry.UpdatedAt,
+            Preview: entry.Preview,
+            UnreadCount: Math.Max(0, entry.UnreadCount),
+            IsPinned: entry.IsPinned || isMain,
+            IsFavourite: entry.IsFavourite,
+            Archived: entry.Archived,
+            Folder: entry.Folder,
+            IsHost: entry.IsHost,
+            ModelChoice: entry.ModelChoice,
+            HostBrainId: hostBrain,
+            CanCall: ComputeCanCall(entry),
+            ActiveCallRoomId: activeCallRoomId,
+            IsMain: isMain);
+    }
+
+    public static ChatThreadSummaryDto SynthesizeMainSummary(
+        BrainId ownBrain,
+        DateTimeOffset now,
+        string? activeCallRoomId = null)
+        => new(
+            Id: MainThreadId,
+            Title: "Ino",
+            Kind: ThreadKind.DirectAssistant,
+            TrustPosture: ThreadTrustPosture.OwnerTrusted,
+            UpdatedAt: now,
+            Preview: null,
+            UnreadCount: 0,
+            IsPinned: true,
+            IsFavourite: false,
+            Archived: false,
+            Folder: null,
+            IsHost: true,
+            ModelChoice: null,
+            HostBrainId: ownBrain.Value,
+            CanCall: true,
+            ActiveCallRoomId: activeCallRoomId,
+            IsMain: true);
+
+    public static ChatShelfDto BuildShelf(
+        BrainId ownBrain,
+        string? persistedActiveThreadId,
+        ThreadEntry[] activeEntries,
+        ThreadEntry[] archivedEntries,
+        int pendingFriendRequestCount,
+        ChatModelCatalogDto models,
+        IReadOnlyDictionary<string, string>? activeCallRooms,
+        DateTimeOffset now)
+    {
+        string? CallRoomFor(string id)
+            => activeCallRooms is not null && activeCallRooms.TryGetValue(id, out var roomId) ? roomId : null;
+
+        var activeSummaries = activeEntries
+            .Where(static e => !e.Archived)
+            .Select(e => ToSummary(ownBrain, e, CallRoomFor(e.Id)))
+            .ToList();
+
+        var mainSummary = activeSummaries.FirstOrDefault(static s => s.IsMain);
+        if (mainSummary is null)
+        {
+            mainSummary = SynthesizeMainSummary(ownBrain, now, CallRoomFor(MainThreadId));
+            activeSummaries.Insert(0, mainSummary);
+        }
+
+        var pinned = new List<ChatThreadSummaryDto> { mainSummary };
+        pinned.AddRange(activeSummaries
+            .Where(static s => !s.IsMain && s.IsPinned)
+            .OrderByDescending(static s => s.UpdatedAt)
+            .ThenBy(static s => s.Id, StringComparer.Ordinal));
+
+        var pinnedIds = pinned.Select(static s => s.Id).ToHashSet(StringComparer.Ordinal);
+
+        var favourites = activeSummaries
+            .Where(static s => !s.IsMain && s.IsFavourite)
+            .OrderByDescending(static s => s.UpdatedAt)
+            .ThenBy(static s => s.Id, StringComparer.Ordinal)
+            .ToArray();
+
+        var favouriteIds = favourites.Select(static s => s.Id).ToHashSet(StringComparer.Ordinal);
+
+        // "main" appears ONLY in Pinned, never duplicated into Today.
+        var today = activeSummaries
+            .Where(s => !s.IsMain
+                && !pinnedIds.Contains(s.Id)
+                && !favouriteIds.Contains(s.Id)
+                && s.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad)
+            .OrderByDescending(static s => s.UpdatedAt)
+            .ThenBy(static s => s.Id, StringComparer.Ordinal)
+            .ToArray();
+
+        var friendsAndRooms = activeSummaries
+            .Where(s => !s.IsMain
+                && !pinnedIds.Contains(s.Id)
+                && !favouriteIds.Contains(s.Id)
+                && s.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom)
+            .OrderByDescending(static s => s.UpdatedAt)
+            .ThenBy(static s => s.Id, StringComparer.Ordinal)
+            .ToArray();
+
+        var archived = archivedEntries
+            .Where(static e => e.Archived)
+            .Select(e => ToSummary(ownBrain, e, activeCallRoomId: null))
+            .OrderByDescending(static s => s.UpdatedAt)
+            .ThenBy(static s => s.Id, StringComparer.Ordinal)
+            .ToArray();
+
+        var folders = activeSummaries
+            .Where(static s => !string.IsNullOrWhiteSpace(s.Folder))
+            .Select(static s => s.Folder!)
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        var totalUnread = activeSummaries.Sum(static s => s.UnreadCount);
+
+        var resolvedActive = !string.IsNullOrWhiteSpace(persistedActiveThreadId)
+            && (activeSummaries.Any(s => string.Equals(s.Id, persistedActiveThreadId, StringComparison.Ordinal))
+                || archived.Any(s => string.Equals(s.Id, persistedActiveThreadId, StringComparison.Ordinal)))
+            ? persistedActiveThreadId!
+            : MainThreadId;
+
+        return new ChatShelfDto(
+            ActiveThreadId: resolvedActive,
+            Favourites: favourites,
+            Pinned: [.. pinned],
+            Folders: folders,
+            Today: today,
+            FriendsAndRooms: friendsAndRooms,
+            Archived: archived,
+            TotalUnread: totalUnread,
+            PendingFriendRequestCount: Math.Max(0, pendingFriendRequestCount),
+            Models: models);
+    }
+
+    public static ChatModelCatalogDto BuildModelCatalog(
+        UserSettingsState? settings,
+        ModelCard[] cards,
+        ModelAvailability[] availability)
+    {
+        var readyByModel = availability
+            .GroupBy(static a => a.Model.Value, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(static g => g.Key, static g => g.Any(static a => a.Ready), StringComparer.OrdinalIgnoreCase);
+
+        var roleChat = settings?.Roles?.FirstOrDefault(static r => r.Role == ModelRole.Chat)?.Model;
+        var defaultId = roleChat is { Value.Length: > 0 } rc && !string.IsNullOrWhiteSpace(rc.Value)
+            ? rc.Value.Trim()
+            : (!string.IsNullOrWhiteSpace(settings?.DefaultModel) ? settings.DefaultModel.Trim() : null);
+
+        var options = cards
+            .Where(static c => c.Can.HasFlag(Abilities.Text))
+            .Select(c =>
+            {
+                var ready = readyByModel.TryGetValue(c.Id.Value, out var isReady) && isReady;
+                var isDefault = defaultId is not null && string.Equals(c.Id.Value, defaultId, StringComparison.OrdinalIgnoreCase);
+                return new ChatModelOptionDto(
+                    Id: c.Id.Value,
+                    DisplayName: c.Name,
+                    Provider: c.Provider.ToString(),
+                    Ready: ready,
+                    IsLocal: c.Where == Where.Device,
+                    IsDefault: isDefault,
+                    SupportsVision: c.Can.HasFlag(Abilities.Vision),
+                    SupportsTools: c.Can.HasFlag(Abilities.Tools),
+                    SupportsReasoning: c.Can.HasFlag(Abilities.Reasoning));
+            })
+            .OrderByDescending(static o => o.IsDefault)
+            .ThenByDescending(static o => o.Ready)
+            .ThenBy(static o => o.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        return new ChatModelCatalogDto(defaultId, options);
+    }
+
+    public static ChatMessageDto[] ProjectMessages(ConversationView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var superseded = new HashSet<EntryId>();
+        foreach (var said in view.Entries.OfType<Said>())
+        {
+            if (said.Replaces is { } replaced)
+            {
+                superseded.Add(replaced);
+            }
+        }
+
+        var messages = new List<ChatMessageDto>();
+        foreach (var said in view.Entries.OfType<Said>())
+        {
+            if (superseded.Contains(said.Id))
+            {
+                continue;
+            }
+
+            var role = said.CallSummary is not null
+                ? "call_summary"
+                : said.By switch
+                {
+                    Participant.Assistant => "assistant",
+                    Participant.Human => "user",
+                    _ => "system",
+                };
+
+            var (authorId, authorName) = said.By switch
+            {
+                Participant.Human h => (said.Sender?.AccountId ?? h.Account.Value, said.Sender?.DisplayName ?? h.Account.Value),
+                Participant.Assistant a => (said.Sender?.AccountId ?? a.AgentId, said.Sender?.DisplayName ?? a.AgentId),
+                _ => ("system", "System"),
+            };
+
+            var reactions = (said.Reactions ?? [])
+                .Select(static r => new ChatReactionDto(r.Emoji, r.Accounts))
+                .ToArray();
+
+            messages.Add(new ChatMessageDto(
+                EntryId: said.Id.Value,
+                Role: role,
+                AuthorId: authorId,
+                AuthorName: authorName,
+                Text: said.Deleted ? string.Empty : said.Text,
+                At: said.At,
+                ModelId: said.Model?.Value,
+                ReplyToEntryId: said.ReplyTo?.Value,
+                Attachments: said.Attachments ?? [],
+                Reactions: reactions,
+                EditedAt: said.EditedAt,
+                Deleted: said.Deleted,
+                CallSummary: said.CallSummary));
+        }
+
+        return [.. messages];
+    }
+
+    public static ChatPresenceMemberDto[] ProjectPresence(
+        ConversationView view,
+        IReadOnlyDictionary<string, DateTimeOffset>? typingByAccount,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        var online = view.PresentAccounts.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var members = new Dictionary<string, ChatPresenceMemberDto>(StringComparer.OrdinalIgnoreCase);
+
+        bool IsTyping(string account)
+            => typingByAccount is not null
+                && typingByAccount.TryGetValue(account, out var at)
+                && now - at <= TypingTtl;
+
+        foreach (var human in view.Participants.OfType<Participant.Human>())
+        {
+            var account = human.Account.Value;
+            members[account] = new ChatPresenceMemberDto(
+                Account: account,
+                DisplayName: account,
+                IsOnline: online.Contains(account),
+                IsTyping: IsTyping(account),
+                IsAgent: false,
+                LastSeenAt: online.Contains(account) ? now : null);
+        }
+
+        foreach (var account in view.PresentAccounts)
+        {
+            if (!members.ContainsKey(account))
+            {
+                members[account] = new ChatPresenceMemberDto(
+                    Account: account,
+                    DisplayName: account,
+                    IsOnline: true,
+                    IsTyping: IsTyping(account),
+                    IsAgent: false,
+                    LastSeenAt: now);
+            }
+        }
+
+        foreach (var agent in view.SeatedAgents)
+        {
+            members[agent.AgentId] = new ChatPresenceMemberDto(
+                Account: agent.AgentId,
+                DisplayName: agent.DisplayName,
+                IsOnline: true,
+                IsTyping: view.Active is not null,
+                IsAgent: true,
+                LastSeenAt: now);
+        }
+
+        return [.. members.Values
+            .OrderByDescending(static m => m.IsAgent)
+            .ThenByDescending(static m => m.IsOnline)
+            .ThenBy(static m => m.DisplayName, StringComparer.OrdinalIgnoreCase)];
+    }
+}

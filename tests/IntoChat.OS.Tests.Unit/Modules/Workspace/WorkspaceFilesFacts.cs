@@ -7,7 +7,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Modules.LocalDisk;
 
@@ -120,12 +119,13 @@ public sealed class WorkspaceFilesFacts : IDisposable
     {
         await File.WriteAllTextAsync(Path.Combine(_workspace, "pipeline.csv"), "Owner,ARR\nMarte,100\nHenrik,40\nMarte,20\n", Ct);
         await using var os = Host("local");
-        var ino = await os.Install<InoApp>();
+        using var owner = os.Edge.Enter(os.Edge.Person("local", "local", new BrainId("local")));
+        var data = os.Get<IData>(new NeuronId(new BrainId("local"), "ino.data", "default"));
 
-        await ino.Request("query-db", new InoQueryDb("SELECT Owner, SUM(ARR) FROM /work/pipeline.csv GROUP BY Owner"));
+        var result = await data.Query("SELECT Owner, SUM(ARR) FROM /work/pipeline.csv GROUP BY Owner");
 
-        Assert.DoesNotContain("Could not run the query", ino.App.State.Status ?? "", StringComparison.Ordinal);
-        Assert.Contains("pipeline.csv", System.Text.Json.JsonSerializer.Serialize(ino.App.State), StringComparison.Ordinal);
+        Assert.True(result.Ok, result.Text);
+        Assert.Contains("pipeline.csv", System.Text.Json.JsonSerializer.Serialize(result), StringComparison.Ordinal);
     }
 
     [Fact]

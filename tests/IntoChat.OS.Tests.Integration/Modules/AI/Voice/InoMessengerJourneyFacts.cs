@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Tests.Support.Fakes.AI;
@@ -31,7 +30,7 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         var thread = SiloNeurons.Get<IConversation>(host.Services, new NeuronId(brain, IConversation.Type, IConversation.KeyOf(id)));
         var directory = SiloNeurons.Get<IThreadDirectory>(host.Services, new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey));
         await directory.Open(id.Value);
-        await thread.Seat("ino", InoAgentDefinition.For(new UserSettingsState { DisplayName = "Owner" }));
+        await thread.Seat("ino", ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Owner" }));
 
         // Person -> Ino, and Ino -> person.
         await thread.Say("Which leads are still open in Muncly?");
@@ -42,19 +41,19 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         Assert.Equal("Here are your 4 open leads.", Assert.Single(said, static s => s.By is Participant.Assistant).Text);
 
         // Ino -> person on its own (a call summary, a reminder): it lands in the same thread.
-        await thread.Post("📞 Voice call · 12 s", "ino-journey-post");
-        view = await WaitAsync(thread, v => v.Entries.OfType<Said>().Any(static s => s.Text.StartsWith("📞", StringComparison.Ordinal)));
+        await thread.Post("Voice call · 12 s", "ino-journey-post");
+        view = await WaitAsync(thread, v => v.Entries.OfType<Said>().Any(static s => s.Text.StartsWith("Voice call", StringComparison.Ordinal)));
         Assert.IsType<Participant.Assistant>(view.Entries.OfType<Said>().Last().By);
 
         // The sidebar row for the thread reads its latest line.
         ThreadEntry? entry = null;
-        for (var attempt = 0; attempt < 50 && entry?.Preview is not "📞 Voice call · 12 s"; attempt++)
+        for (var attempt = 0; attempt < 50 && entry?.Preview is not "Voice call · 12 s"; attempt++)
         {
             entry = await directory.Get(id.Value);
             await Task.Delay(100, Ct);
         }
 
-        Assert.Equal("📞 Voice call · 12 s", entry?.Preview);
+        Assert.Equal("Voice call · 12 s", entry?.Preview);
 
         // A deleted line never outlives itself in the sidebar: the preview falls back to the line before it.
         await thread.Delete(EntryIds.Post("ino-journey-post"));

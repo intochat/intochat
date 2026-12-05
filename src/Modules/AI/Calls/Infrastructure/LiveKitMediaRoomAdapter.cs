@@ -67,7 +67,8 @@ internal sealed class LiveKitMediaRoomAdapter(
     IConfiguration configuration,
     IHttpClientFactory httpClientFactory,
     TimeProvider clock,
-    ILogger<LiveKitMediaRoomAdapter> logger) : IMediaRoomPort
+    ILogger<LiveKitMediaRoomAdapter> logger,
+    IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null) : IMediaRoomPort
 {
     private LiveKitOptions ReadOptions()
     {
@@ -128,12 +129,19 @@ internal sealed class LiveKitMediaRoomAdapter(
         var modelId = string.IsNullOrWhiteSpace(options?.ModelId) ? null : options!.ModelId!.Trim();
         var videoEnabled = options?.VideoEnabled ?? false;
 
+        var voiceAgentName = configuration["LiveKit:VoiceAgentName"];
+        if (string.IsNullOrWhiteSpace(voiceAgentName))
+        {
+            var defaultAgent = (defaults ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
+            voiceAgentName = $"{defaultAgent}-voice";
+        }
+
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{httpBase}/twirp/livekit.AgentDispatchService/CreateDispatch")
         {
             Content = new StringContent(
                 JsonSerializer.Serialize(new
                 {
-                    agent_name = "ino-voice",
+                    agent_name = voiceAgentName,
                     room = roomId.Value,
                     metadata = JsonSerializer.Serialize(new
                     {

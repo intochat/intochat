@@ -72,8 +72,7 @@ class ConversationView extends StatefulWidget {
     this.callApi,
   });
 
-  /// Optional Direct WebRTC CallApi (`POST /ai/calls/realtime-session`).
-  /// When provided, voice mode uses Direct WebRTC (`DirectWebRtcCallView`) instead of legacy raw-PCM WebSocket.
+  /// Optional CallApi (`POST /ai/calls/start`, LiveKit rooms & invites).
   final CallApi? callApi;
 
   /// Optional multi-party Voice Huddle Strip shown at the top of the conversation.

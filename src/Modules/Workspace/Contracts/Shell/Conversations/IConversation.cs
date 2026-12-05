@@ -6,6 +6,7 @@ using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
@@ -145,5 +146,13 @@ public interface IConversation
 
     [Interleaves]
     Task RecordCallUtterance(string speakerName, string text, string callTurnId, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Interleaves]
+    Task PostCallSummary(CallSummaryDto summary, string id, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    [Shared, Interleaves]
+    Task SetTyping(bool isTyping, CancellationToken ct = default)
         => Task.CompletedTask;
 }

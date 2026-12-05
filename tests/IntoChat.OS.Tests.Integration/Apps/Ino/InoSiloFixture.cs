@@ -30,7 +30,6 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Controls;
 using DigitalBrain.Units;
 using IntoChat.OS.Apps;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Authority;
 using IntoChat.OS.Kernel;
@@ -204,24 +203,10 @@ public sealed class InoSiloFixture : IAsyncLifetime
 
     public EdgeAuthority Edge => Services.GetRequiredService<EdgeAuthority>();
 
-    public IScreen InoScreen(string brain)
-        => SiloNeurons.Get<IScreen>(Services, new NeuronId(new BrainId(brain), "app.ino", "default"));
+    public IChatWorkspace ChatWorkspace(string brain)
+        => SiloNeurons.Get<IChatWorkspace>(Services, ChatWorkspaceDefaults.Id(new BrainId(brain)));
 
     public IGrainFactory Grains => Services.GetRequiredService<IGrainFactory>();
-
-    // Ino's messages live in its conversation thread (a control.chatThread slot): the screen a person sees is Ino's view with the
-    // thread drawn in place of the slot, composed with the slot's props the way the client composes them.
-    public NeuronId ThreadOf(string brain)
-    {
-        var ino = new NeuronId(new BrainId(brain), "app.ino", "default");
-        return new NeuronId(ino.Brain, "control.chatThread", ScreenExtensions.ChildAddress(ino, InoView.ConversationKey));
-    }
-
-    public IScreen ThreadScreen(string brain) => SiloNeurons.Get<IScreen>(Services, ThreadOf(brain));
-
-    // Sends the command of a node of the conversation thread (the composer, a message's retry, the stop, the error line's retry) on its
-    // current view through Ino, as a client does: the thread takes commands only from its parent.
-    public Task ActOnThreadAsync(string brain, string key, string? value = null) => InoScreen(brain).ClickChild(InoView.ConversationKey, key, value);
 
     public async Task<PublishedView?> ReadComposedAsync(IScreen screen)
     {
@@ -313,7 +298,7 @@ public sealed class InoSiloFixture : IAsyncLifetime
             typeof(Activated).Assembly,
             typeof(InoWiringTestModule).Assembly,
             typeof(AppsModule).Assembly,
-            typeof(InoApp).Assembly,
+            typeof(ShippedShellAppsModule).Assembly,
             typeof(IApp).Assembly,
             typeof(IntoChat.OS.Modules.Apps.Signals.AppRequested).Assembly,
             typeof(IdentityModule).Assembly,

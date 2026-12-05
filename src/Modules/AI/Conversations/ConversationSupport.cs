@@ -214,7 +214,8 @@ internal sealed class ConversationSupport(
                 : a.AgentId.StartsWith("agent-", StringComparison.OrdinalIgnoreCase) && a.AgentId.Length > 6 ? a.AgentId[6..] : a.AgentId;
             var handle = "@" + token;
             var isLead = string.Equals(a.AgentId, leadToken, StringComparison.OrdinalIgnoreCase) || string.Equals(token, leadToken, StringComparison.OrdinalIgnoreCase);
-            return new SeatedAgentSummary(a.AgentId, string.IsNullOrWhiteSpace(a.Definition.DisplayName) ? a.AgentId : a.Definition.DisplayName, handle, a.Definition.MemoryScopeKey, isLead);
+            var model = a.Definition.Model?.Model is { Length: > 0 } m ? new ModelId(m) : (ModelId?)null;
+            return new SeatedAgentSummary(a.AgentId, string.IsNullOrWhiteSpace(a.Definition.DisplayName) ? a.AgentId : a.Definition.DisplayName, handle, a.Definition.MemoryScopeKey, isLead, model);
         })];
     }
 

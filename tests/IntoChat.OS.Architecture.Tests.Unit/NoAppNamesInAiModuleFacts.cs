@@ -9,10 +9,6 @@ public sealed partial class NoAppNamesInAiModuleFacts
     [GeneratedRegex(@"\bino\b|photocraft|filmcraft|chart\.|database\.query", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Forbidden();
 
-    // The one line allowed to name an app, exactly: the security posture lists the owner's screens the owner may stop the
-    // assistant through, and "app.ino" is a caller identity the interrupt rule matches (#809), so it cannot be renamed here.
-    private const string OwnerSurfaces = "public static readonly string[] OwnerSurfaces = [\"app.settings\", \"settings.general\", \"app.ino\"];";
-
     [Fact]
     public void TheAiModuleNamesNoApp()
     {
@@ -32,7 +28,6 @@ public sealed partial class NoAppNamesInAiModuleFacts
             var lines = File.ReadAllLines(path);
             for (var index = 0; index < lines.Length; index++)
             {
-                if (string.Equals(lines[index].Trim(), OwnerSurfaces, StringComparison.Ordinal)) { continue; }
                 var match = Forbidden().Match(lines[index]);
                 if (match.Success) { offenders.Add($"{Repository.Relative(path)}:{index + 1}: {match.Value}"); }
             }

@@ -8,7 +8,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tasks;
 using IntoChat.OS.Modules.Apps;
@@ -51,20 +50,7 @@ public sealed class OsAppsMixStyleFacts
     [Fact]
     public void FlagshipOsAppsEmitStructuredMixStylesWithZeroLegacyStringButtonStyles()
     {
-        // 1. Ino (sessions acrylic surface + "+ New" button + model setup card + CTA)
-        var inoNode = IntoChat.OS.Apps.Tests.Unit.Ino.InoDrawing.Screen(
-            new InoAppState
-            {
-                Status = InoModel.Ready,
-                ActiveSection = "chats",
-                Error = new InoError("no-provider", "Connect a model"),
-            },
-            sessions: new IntoChat.OS.Modules.Flutter.Conversations.ThreadPage(
-                [new IntoChat.OS.Modules.Flutter.Conversations.ThreadEntry("main", "Welcome", DateTimeOffset.UtcNow, false)],
-                1)).Root;
-        AssertStructuredMixStyles("Ino", inoNode, expectedMinStyles: 3);
-
-        // 2. Settings (shell + bounded sub-screens + no monospace regression)
+        // 1. Settings (shell + bounded sub-screens + no monospace regression)
         foreach (var entry in SettingsApp.SearchIndex)
         {
             var settingsNode = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState().Navigate(entry.SectionId));

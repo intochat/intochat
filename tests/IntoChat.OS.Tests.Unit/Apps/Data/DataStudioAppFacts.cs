@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Data;

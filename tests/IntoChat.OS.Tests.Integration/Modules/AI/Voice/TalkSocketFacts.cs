@@ -553,7 +553,7 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
 
                 // The call is with Ino, seated as the Chat app seats it.
                 var thread = SiloNeurons.Get<IConversation>(host.Services, new NeuronId(new BrainId(b), IConversation.Type, IConversation.KeyOf(callConversation)));
-                await thread.Seat("ino", IntoChat.OS.Apps.Ino.InoAgentDefinition.For(new IntoChat.OS.Modules.Apps.UserSettingsState { DisplayName = "Owner" }));
+                await thread.Seat("ino", IntoChat.OS.Modules.Apps.ChatAssistantDefinition.For(new IntoChat.OS.Modules.Apps.UserSettingsState { DisplayName = "Owner" }));
             }
             return new TalkVoice(realtime, KnownModels.GptRealtime.Id, RecordsItself: false, InputRate: 24_000, Unavailable: null);
         });

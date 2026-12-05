@@ -17,9 +17,9 @@ using DigitalBrain.Signals;
 using DigitalBrain.Testing;
 using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
+using IntoChat.OS.Apps;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Gallery;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Authority;
 using IntoChat.OS.Modules.AI;
@@ -60,10 +60,9 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
         Assert.Equal("dark", persistedSettings.Theme);
         Assert.Equal("qwen3.5:4b", persistedSettings.DefaultModel);
 
-        // 1. Import InoApp.Bundle and verify IApp manifest & snapshot on the silo.
+        // 1. Import ChatWorkspaceNeuron.Bundle and verify IApp manifest & snapshot on the silo.
         var inoApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/ino");
-        await inoApp.Import(InoApp.Bundle);
-        await inoApp.Request("open", "greet");
+        await inoApp.Import(ChatWorkspaceNeuron.Bundle);
 
         var inoSnapshot = await WaitUntilAsync(
             async () => await inoApp.Read(),
@@ -155,7 +154,7 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
                 typeof(Activated).Assembly,
                 typeof(RestoredKernelAppsTestModule).Assembly,
                 typeof(AppsModule).Assembly,
-                typeof(InoApp).Assembly,
+                typeof(ShippedShellAppsModule).Assembly,
                 typeof(IApp).Assembly,
                 typeof(IntoChat.OS.Modules.Apps.Signals.AppRequested).Assembly,
                 typeof(IdentityModule).Assembly,

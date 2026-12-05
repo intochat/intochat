@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../core/ui_client.dart';
-import 'direct_webrtc_voice_controller.dart';
 
 /// Parsed launch transport returned by `POST /ai/calls/start`.
 enum CallLaunchKind {
@@ -18,7 +17,6 @@ enum CallLaunchKind {
 final class CallLaunchPlan {
   const CallLaunchPlan({
     required this.kind,
-    this.directWebRtc,
     this.webSocketUrl,
     this.roomId,
     this.includeIno = true,
@@ -27,7 +25,6 @@ final class CallLaunchPlan {
   });
 
   final String kind;
-  final RealtimeWebRtcTicket? directWebRtc;
   final String? webSocketUrl;
   final String? roomId;
   final bool includeIno;
@@ -46,12 +43,8 @@ final class CallLaunchPlan {
   bool get isDirectWebRtc => launchKind == CallLaunchKind.directWebRtc;
 
   factory CallLaunchPlan.fromJson(Map<String, dynamic> json) {
-    final direct = json['directWebRtc'];
     return CallLaunchPlan(
       kind: json['kind'] as String? ?? 'unavailable',
-      directWebRtc: direct is Map<String, dynamic>
-          ? RealtimeWebRtcTicket.fromJson(direct)
-          : null,
       webSocketUrl: json['webSocketUrl'] as String?,
       roomId: json['roomId'] as String?,
       includeIno: json['includeIno'] as bool? ?? true,
@@ -133,40 +126,6 @@ final class CallApi {
   final http.Client _client;
   final Map<String, String> _headers;
   final IntoChatOSUiClient? _uiClient;
-
-  Future<RealtimeWebRtcTicket> mintRealtimeSession({
-    String? voice,
-    String? instructions,
-  }) async {
-    if (_uiClient != null) {
-      final json = await _uiClient.mintRealtimeSession(
-        voice: voice,
-        instructions: instructions,
-      );
-      return RealtimeWebRtcTicket.fromJson(json);
-    }
-
-    final uri = baseUri.resolve('/ai/calls/realtime-session');
-    final resp = await _client.post(
-      uri,
-      headers: {'Content-Type': 'application/json', ..._headers},
-      body: jsonEncode({
-        if (voice != null && voice.isNotEmpty) 'voice': voice,
-        if (instructions != null && instructions.isNotEmpty)
-          'instructions': instructions,
-      }),
-    );
-
-    if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      throw StateError(
-        'POST /ai/calls/realtime-session failed: ${resp.statusCode} ${resp.body}',
-      );
-    }
-
-    return RealtimeWebRtcTicket.fromJson(
-      jsonDecode(resp.body) as Map<String, dynamic>,
-    );
-  }
 
   Future<CallLaunchPlan> startCall({
     required String conversationId,

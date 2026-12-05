@@ -22,7 +22,6 @@ public sealed class ShippedShellAppsModule : Module
     public static void RegisterServices(IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        DigitalBrain.Invocation.RuntimeProtocol.Register(Ino.InoJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.SoftwareEngineering.Contracts.SweSignalsJsonContext.Default);
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.CreativeStudio.CreativeStudioExperience.ToExperienceBundle()));
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.SoftwareEngineering.SoftwareEngineeringExperience.ToExperienceBundle()));

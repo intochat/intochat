@@ -5,7 +5,6 @@ using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Yarp;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -294,7 +293,7 @@ public sealed class BootFacts(OsAppHostFixture host)
         throw new TimeoutException("Ino screen did not expose composer control within 30s.");
     }
 
-    private static string ComposerSlotKey => $"{InoView.ConversationKey}/{InoView.ComposerKey}";
+    private static string ComposerSlotKey => "conversation/composer";
 
     private static bool HasComposer(string? snapshot)
     {

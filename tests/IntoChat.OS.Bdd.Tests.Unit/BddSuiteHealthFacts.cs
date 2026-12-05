@@ -1,6 +1,6 @@
 using DigitalBrain.Testing.Bdd;
 using IntoChat.CreativeStudio;
-using IntoChat.OS.Apps.Ino;
+using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Bdd.Tests.Unit.Bindings;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;

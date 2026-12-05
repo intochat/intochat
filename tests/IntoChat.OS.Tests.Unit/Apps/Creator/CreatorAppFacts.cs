@@ -271,7 +271,7 @@ public sealed class CreatorAppFacts
         var rootSignal = new JournaledSignal(
             publisher1,
             10,
-            new IntoChat.OS.Apps.Ino.InoSend("Deploy with Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"),
+            new CreatorOpen("Deploy with Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"),
             T0,
             TraceId: "trace-correlate-1",
             CausationId: null);

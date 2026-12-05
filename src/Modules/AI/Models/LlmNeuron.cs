@@ -127,8 +127,10 @@ internal sealed class LlmNeuron(IModelInference inference, IServiceProvider? ser
             ? $"{BrainKey}/conversations/main"
             : (conversationKey.StartsWith(BrainKey + "/", StringComparison.Ordinal) ? conversationKey : $"{BrainKey}/{conversationKey}");
         var runId = Guid.NewGuid().ToString("N");
+        var defaultAgent = (scopedServices.GetService<IntoChat.OS.Host.Conversations.ConversationDefaults>()
+            ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
         var instructions = string.IsNullOrWhiteSpace(systemPrompt)
-            ? "You are Ino, the helpful reactive assistant of IntoChat OS."
+            ? "You are the helpful reactive assistant of IntoChat OS."
             : systemPrompt;
 
         var plan = new TurnPlan(
@@ -146,7 +148,7 @@ internal sealed class LlmNeuron(IModelInference inference, IServiceProvider? ser
             MaxModelCalls: 16,
             Streaming: true)
         {
-            AgentName = "ino",
+            AgentName = defaultAgent,
             IncludeComponentOperations = includeOpenAppOperations && allowedContracts.Length > 0,
         };
 

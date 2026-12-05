@@ -9,9 +9,9 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 
 /// <summary>
 /// Unified application service for starting any IntoChat voice call:
-/// - 1:1 Me + Ino (Cloud Direct WebRTC or Local Whisper+Chat+Kokoro)
+/// - 1:1 Me + Assistant (Cloud Direct WebRTC or Local Whisper+Chat+Kokoro)
 /// - 1:1 Me + Friend (Peer WebRTC room)
-/// - Group Me + Friend + Ino (Peer WebRTC room with CallRoom wake-word/Push-to-Ask policy)
+/// - Group Me + Friend + Assistant (Peer WebRTC room with CallRoom wake-word/Push-to-Ask policy)
 /// </summary>
 internal sealed class StartCallHandler(
     IRealtimeWebRtcTokenPort webRtc,

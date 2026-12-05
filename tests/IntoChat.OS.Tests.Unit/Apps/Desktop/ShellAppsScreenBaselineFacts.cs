@@ -12,7 +12,6 @@ using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Gallery;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tasks;
@@ -35,7 +34,6 @@ public sealed class ShellAppsScreenBaselineFacts
         typeof(DataStudioApp),
         typeof(IntoChat.OS.Apps.DevUI.DevUiApp),
         typeof(GalleryApp),
-        typeof(InoApp),
         typeof(MarkdrawApp),
         typeof(MarketplaceApp),
         typeof(IntoChat.OS.Apps.Orleans.OrleansApp),
@@ -73,7 +71,7 @@ public sealed class ShellAppsScreenBaselineFacts
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(21, concreteScreens.Count);
+        Assert.Equal(19, concreteScreens.Count);
         foreach (var expected in AllShellApps)
         {
             Assert.Contains(expected, concreteScreens);

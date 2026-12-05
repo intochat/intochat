@@ -247,7 +247,7 @@ public sealed class ActReachesEveryHostFacts
     [Fact]
     public void AFieldValueOverANullOptionalValueSucceeds()
     {
-        var command = IntoChat.OS.UI.Kit.Sends(new IntoChat.OS.Apps.Ino.InoSend());
+        var command = IntoChat.OS.UI.Kit.Sends(new IntoChat.OS.Apps.Data.DataStudioEditQuery());
         Assert.False(command.Args!.Value.TryGetProperty("value", out _));
         Assert.False(command.Args!.Value.TryGetProperty("Value", out _));
 

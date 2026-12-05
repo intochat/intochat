@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import '../workspace/chat/chat_workspace_controller.dart';
+import '../workspace/chat/chat_workspace_window.dart';
 import '../workspace/files/files_workspace_window.dart';
-import '../workspace/friends/friends_panel_view.dart';
+import '../workspace/friends/friends_controller.dart';
 import '../workspace/shell_activation_router.dart';
 import 'desktop_adaptive_shell.dart';
 import 'desktop_overlays.dart';
@@ -90,6 +92,35 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   bool _switcherOpen = false;
   int _switcherIndex = 0;
   Size? _pendingDeskSize;
+  ChatWorkspaceMode _chatInitialMode = ChatWorkspaceMode.thread;
+  String? _chatInitialThreadId;
+  FriendsTab? _chatInitialFriendsTab;
+  int _chatNavigationNonce = 0;
+
+  void _handleChatNavigate({
+    required String mode,
+    String? threadId,
+    String? section,
+  }) {
+    final nextMode = switch (mode) {
+      'people' => ChatWorkspaceMode.people,
+      'history' => ChatWorkspaceMode.history,
+      _ => ChatWorkspaceMode.thread,
+    };
+    final nextFriendsTab = switch (section?.trim().toLowerCase()) {
+      'requests' => FriendsTab.requests,
+      'code' || 'codes' => FriendsTab.codes,
+      'add' || 'connected' => FriendsTab.connected,
+      _ => null,
+    };
+    if (!mounted) return;
+    setState(() {
+      _chatInitialMode = nextMode;
+      _chatInitialThreadId = threadId;
+      _chatInitialFriendsTab = nextFriendsTab;
+      _chatNavigationNonce++;
+    });
+  }
 
   BrainSessionController get _session => BrainSessionScope.readOf(context)!;
   DesktopWindowController get _windows => _windowController!;
@@ -194,6 +225,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
           _windows.bumpReloadEpoch(windowId: windowId, appId: appId),
       requestShellOperation: (app, op, input) =>
           (_attachedSession ?? session).requestShellOperation(app, op, input),
+      onChatNavigate: _handleChatNavigate,
       onNotifyStandaloneActivation: isStandalone
           ? (action) => (_attachedSession ?? session).activate(action)
           : null,
@@ -397,24 +429,31 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
         ),
       );
     }
+    if (spec.appId == 'ino' ||
+        spec.appId == 'app.ino' ||
+        spec.appId == 'chat' ||
+        spec.appId == 'app.chat') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: ChatWorkspaceWindow(
+          key: ValueKey('$keyPrefix:chat:${spec.id}'),
+          session: _session,
+          initialMode: _chatInitialMode,
+          initialThreadId: _chatInitialThreadId,
+          initialFriendsTab: _chatInitialFriendsTab,
+          navigationNonce: _chatNavigationNonce,
+        ),
+      );
+    }
     if (spec.appId == 'friends' || spec.appId == 'app.friends') {
       return WindowStatusScope(
         onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-        child: FriendsPanelView(
-          key: ValueKey('$keyPrefix:friends:${spec.id}'),
+        child: ChatWorkspaceWindow(
+          key: ValueKey('$keyPrefix:friends-chat:${spec.id}'),
           session: _session,
-          onOpenThread: (friend) => _launchOrFocusApp(
-            'ino',
-            openInput: friend.dmConversationId,
-          ),
-          onStartAudioCall: (friend) => _launchOrFocusApp(
-            'ino',
-            openInput: friend.dmConversationId,
-          ),
-          onStartVideoCall: (friend) => _launchOrFocusApp(
-            'ino',
-            openInput: friend.dmConversationId,
-          ),
+          initialMode: ChatWorkspaceMode.people,
+          initialFriendsTab: _chatInitialFriendsTab,
+          navigationNonce: _chatNavigationNonce,
         ),
       );
     }
