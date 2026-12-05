@@ -111,19 +111,21 @@ jobs:
           AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
           AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
         run: |
+          acr_name="${AZURE_ACR_NAME}"
           server="${AZURE_CONTAINER_REGISTRY}"
-          if [ -z "${server}" ] && [ -n "${AZURE_ACR_NAME}" ]; then
-            server="${AZURE_ACR_NAME}.azurecr.io"
+          if [ -z "${server}" ] && [ -z "${acr_name}" ]; then
+            acr_name="acrintochattest"
           fi
-          if [ -z "${server}" ]; then
-            owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
-            server="ghcr.io/${owner}"
+          if [ -z "${server}" ] && [ -n "${acr_name}" ]; then
+            server="${acr_name}.azurecr.io"
           fi
           echo "server=${server}" >> "$GITHUB_OUTPUT"
-          echo "acr_name=${AZURE_ACR_NAME}" >> "$GITHUB_OUTPUT"
+          echo "acr_name=${acr_name}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to Azure
-        if: steps.registry.outputs.acr_name != '' && secrets.AZURE_CLIENT_ID != ''
+        if: steps.registry.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
         uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -131,7 +133,9 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Log in to Azure Container Registry
-        if: steps.registry.outputs.acr_name != '' && secrets.AZURE_CLIENT_ID != ''
+        if: steps.registry.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
         run: az acr login --name "${{ steps.registry.outputs.acr_name }}"
 
       - name: Publish IntoChat.OS.Kernel binary
