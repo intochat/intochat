@@ -320,7 +320,7 @@ internal sealed class TalkToolDispatcher(
             {
                 try
                 {
-                    if (await ExecuteCallsAsync(calls, peekHeard, markDelegated, nextCts.Token).ConfigureAwait(false)
+                    if (await ExecuteCallsAsync(calls, peekHeard, markDelegated, nextCts.Token, sessionCt).ConfigureAwait(false)
                         && !nextCts.IsCancellationRequested)
                     {
                         await session.SendAsync(new CreateResponseRealtimeClientMessage(), nextCts.Token).ConfigureAwait(false);
@@ -350,7 +350,8 @@ internal sealed class TalkToolDispatcher(
         IEnumerable<FunctionCallContent> calls,
         Func<string?> peekHeard,
         Action markDelegated,
-        CancellationToken ct)
+        CancellationToken ct,
+        CancellationToken sessionCt = default)
     {
         var executedAny = false;
         foreach (var call in calls)
@@ -364,8 +365,9 @@ internal sealed class TalkToolDispatcher(
             }
 
             executedAny = true;
-            await sendEvent(new TalkState("thinking"), ct).ConfigureAwait(false);
-            var resultText = await ExecuteSingleCallAsync(call, peekHeard, markDelegated, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            await sendEvent(new TalkState("thinking"), sessionCt).ConfigureAwait(false);
+            var resultText = await ExecuteSingleCallAsync(call, peekHeard, markDelegated, ct, sessionCt).ConfigureAwait(false);
 
             ct.ThrowIfCancellationRequested();
             await session.SendAsync(
@@ -402,7 +404,8 @@ internal sealed class TalkToolDispatcher(
         FunctionCallContent call,
         Func<string?> peekHeard,
         Action markDelegated,
-        CancellationToken ct)
+        CancellationToken ct,
+        CancellationToken sessionCt)
     {
         if (!string.Equals(call.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
         {
@@ -440,7 +443,11 @@ internal sealed class TalkToolDispatcher(
         try
         {
             markDelegated();
-            return await executeBrainTurn(request, ct, (tool, token) => sendEvent(tool, token)).ConfigureAwait(false);
+            return await executeBrainTurn(request, ct, (tool, token) =>
+            {
+                token.ThrowIfCancellationRequested();
+                return sendEvent(tool, sessionCt);
+            }).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception error)

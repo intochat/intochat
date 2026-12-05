@@ -103,7 +103,7 @@ internal static class TalkEndpoint
         var talk = await voice.Talk(caller!.Brain.Value, conversationId, ct).ConfigureAwait(false);
         if (talk.Client is null)
         {
-            using var errorTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false));
+            using var errorTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), ct);
             await SendErrorAndCloseAsync(errorTransport, talk.Unavailable ?? "Voice mode is unavailable.", ct).ConfigureAwait(false);
             return;
         }
@@ -117,9 +117,9 @@ internal static class TalkEndpoint
 
         var sessionOptions = BuildSessionOptions(talk, voicePersona, instructions, curatedTools);
 
-        using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false));
         using var sessionLimitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         sessionLimitCts.CancelAfter(MaxSessionDuration);
+        using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), sessionLimitCts.Token);
 
         IRealtimeClientSession session;
         try
