@@ -46,6 +46,10 @@ class MediaDeviceController extends ChangeNotifier {
   MediaDevice? get selectedVideoInput => _selectedVideoInput;
   String? get lastError => _lastError;
 
+  /// On Web, Safari/iOS and Firefox (without `speaker-selection`) report an
+  /// empty `audioOutputs` list; surface "System default" instead of an error.
+  bool get supportsSpeakerSelection => !kIsWeb || _audioOutputs.isNotEmpty;
+
   void attachRoom(Room? nextRoom) {
     room = nextRoom;
   }

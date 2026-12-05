@@ -13,7 +13,6 @@ import 'package:intochat_os_flutter_shell/src/chat/conversation_view.dart';
 import 'package:intochat_os_flutter_shell/src/nodes/node_context.dart';
 import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/talk_socket.dart';
-import 'package:intochat_os_flutter_shell/src/widgets/voice/voice_mode_view.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 class _StubRemoteParticipant implements RemoteParticipant {
@@ -373,7 +372,7 @@ void main() {
       expect(startRequests.first['videoEnabled'], isFalse);
       expect(find.text('LiveKit offline'), findsWidgets);
 
-      // Agent thread -> includeIno == true, websocket_talk routes to VoiceModeView
+      // Agent thread -> includeIno == true, websocket_talk routes through unified CallStageView overlay
       final talkClient = MockClient((request) async {
         startRequests.add(jsonDecode(request.body) as Map<String, dynamic>);
         return http.Response(
@@ -415,8 +414,11 @@ void main() {
 
       expect(startRequests.last['conversationId'], 'main');
       expect(startRequests.last['includeIno'], isTrue);
-      expect(find.byType(VoiceModeView), findsOneWidget);
-      expect(find.byKey(const ValueKey('voice-call:main')), findsOneWidget);
+      expect(find.byType(CallStageView), findsOneWidget);
+      expect(find.byKey(const ValueKey('call-audio-stage')), findsOneWidget);
+
+      await tester.tap(find.text('Leave'));
+      await tester.pumpAndSettle();
     });
   });
 

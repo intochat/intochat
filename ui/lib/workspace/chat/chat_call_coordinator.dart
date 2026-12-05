@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../../src/calls/call_api.dart';
 import '../../src/calls/call_overlay_shell.dart';
+import '../../src/calls/talk_call_session_controller.dart';
+import '../../src/calls/web_audio_unlock.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/core/friendly_error_formatter.dart';
 import '../../src/core/ui_client.dart';
@@ -12,29 +14,13 @@ import '../../src/widgets/voice/mic_stream.dart';
 import '../../src/widgets/voice/talk_socket.dart';
 import 'chat_workspace_client.dart';
 
-/// Active full-duplex `/ai/talk` WebSocket voice session rendered over a thread.
-final class ActiveVoiceTalkSession {
-  const ActiveVoiceTalkSession({
-    required this.threadId,
-    required this.callTitle,
-    required this.connect,
-    required this.mic,
-    required this.out,
-  });
-
-  final String threadId;
-  final String callTitle;
-  final Future<TalkSocket> Function() connect;
-  final MicStream mic;
-  final AudioOut out;
-}
-
 /// Unified call coordinator for [ChatWorkspaceWindow] (`DESIGN.md §13.5`).
 ///
-/// Routes voice & video call requests through `CallApi.startCall`, launches
-/// either `/ai/talk` [VoiceModeView] or LiveKit [showLiveKitCallOverlay] (with
-/// minimized [UiCallPill] PiP), cleanly falls back on retired `direct_webrtc`
-/// plans without throwing, and formats every error via [FriendlyErrorFormatter].
+/// Routes all voice & video call requests through `CallApi.startCall` into the
+/// single root-overlay [CallStageView] (`showCallOverlay` with minimized
+/// [MinimizedCallPill] PiP): LiveKit `peer_room` is primary for audio & video,
+/// while `/ai/talk` is adapted via [TalkCallSessionController] strictly for
+/// offline/local fallback.
 class ChatCallCoordinator extends ChangeNotifier {
   ChatCallCoordinator({
     this.session,
@@ -52,13 +38,12 @@ class ChatCallCoordinator extends ChangeNotifier {
 
   bool _starting = false;
   FriendlyError? _callError;
-  ActiveVoiceTalkSession? _voiceSession;
   String? _activeCallThreadId;
+  VoidCallback? _closeActiveCall;
   bool _disposed = false;
 
   bool get starting => _starting;
   FriendlyError? get callError => _callError;
-  ActiveVoiceTalkSession? get voiceSession => _voiceSession;
   String? get activeCallThreadId => _activeCallThreadId;
 
   CallApi? get _resolvedCallApi {
@@ -74,10 +59,11 @@ class ChatCallCoordinator extends ChangeNotifier {
     _notify();
   }
 
-  void closeVoiceSession() {
-    if (_voiceSession == null) return;
-    _voiceSession = null;
+  void closeActiveCall() {
+    final close = _closeActiveCall;
+    _closeActiveCall = null;
     _activeCallThreadId = null;
+    close?.call();
     _notify();
   }
 
@@ -87,6 +73,11 @@ class ChatCallCoordinator extends ChangeNotifier {
     required bool video,
   }) async {
     if (_starting || _disposed) return;
+
+    // Synchronously unlock Web AudioContext inside the user's button gesture
+    // BEFORE awaiting HTTP calls (`POST /ai/calls/start`).
+    primeWebAudioFromUserGesture();
+
     _starting = true;
     _callError = null;
     _notify();
@@ -98,7 +89,7 @@ class ChatCallCoordinator extends ChangeNotifier {
     try {
       if (api == null) {
         if (!video && _canStartTalk(thread.threadId)) {
-          _openVoiceTalk(thread.threadId, thread.title);
+          _openVoiceTalkOverlay(context, thread.threadId, thread.title);
           return;
         }
         _callError = FriendlyErrorFormatter.format(
@@ -120,7 +111,7 @@ class ChatCallCoordinator extends ChangeNotifier {
         case CallLaunchKind.peerRoom:
           final threadId = thread.threadId;
           _activeCallThreadId = threadId;
-          showLiveKitCallOverlay(
+          _closeActiveCall = showLiveKitCallOverlay(
             context: context,
             api: api,
             conversationId: threadId,
@@ -131,6 +122,7 @@ class ChatCallCoordinator extends ChangeNotifier {
             onClosed: () {
               if (_activeCallThreadId == threadId) {
                 _activeCallThreadId = null;
+                _closeActiveCall = null;
                 _notify();
               }
             },
@@ -139,10 +131,10 @@ class ChatCallCoordinator extends ChangeNotifier {
 
         case CallLaunchKind.websocketTalk:
         case CallLaunchKind.directWebRtc:
-          // Legacy `direct_webrtc` cleanly falls back to `/ai/talk` when audio,
-          // or surfaces a friendly notice when video is requested.
+          // Offline/local `/ai/talk` fallback rendered inside the same unified
+          // CallStageView overlay.
           if (!video && _canStartTalk(thread.threadId)) {
-            _openVoiceTalk(thread.threadId, thread.title);
+            _openVoiceTalkOverlay(context, thread.threadId, thread.title);
             return;
           }
           _callError = FriendlyError(
@@ -187,23 +179,39 @@ class ChatCallCoordinator extends ChangeNotifier {
     return uiClient != null;
   }
 
-  void _openVoiceTalk(String threadId, String title) {
+  void _openVoiceTalkOverlay(
+    BuildContext context,
+    String threadId,
+    String title,
+  ) {
     final connector =
         talkConnector ??
         (id) {
           final uiClient = session!.client!;
           return uiClient.talk(id);
         };
-    final mic = (createMicStream ?? RecordMicStream.new)();
-    final out = (createAudioOut ?? SoLoudAudioOut.new)();
-    _voiceSession = ActiveVoiceTalkSession(
-      threadId: threadId,
+    final talkSession = TalkCallSessionController(
+      conversationId: threadId,
       callTitle: title,
-      connect: () => connector(threadId),
-      mic: mic,
-      out: out,
+      connectSocket: () => connector(threadId),
+      mic: (createMicStream ?? RecordMicStream.new)(),
+      out: (createAudioOut ?? SoLoudAudioOut.new)(),
     );
     _activeCallThreadId = threadId;
+    _closeActiveCall = showCallOverlay(
+      context: context,
+      session: talkSession,
+      callTitle: title,
+      includeIno: true,
+      onClosed: () {
+        if (_activeCallThreadId == threadId) {
+          _activeCallThreadId = null;
+          _closeActiveCall = null;
+          _notify();
+        }
+      },
+    );
+    unawaited(talkSession.connect());
     _notify();
   }
 

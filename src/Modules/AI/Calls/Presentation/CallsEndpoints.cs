@@ -1,23 +1,17 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -42,56 +36,6 @@ public sealed record StartCallRequest(
     string? RoomId = null,
     bool VideoEnabled = false,
     string? HostBrain = null);
-
-public sealed record WorkerTranscriptRequest(
-    string RoomId,
-    string BrainId,
-    string ConversationId,
-    string SpeakerName,
-    string Transcript,
-    int HumanCount = 1,
-    bool PushToAsk = false,
-    bool AlreadySpokenByRealtime = false,
-    string? TurnId = null,
-    string? ModelId = null);
-
-public sealed record WorkerTranscriptResponse(
-    bool ShouldRespond,
-    string? ReplyText = null);
-
-public sealed record WorkerBrainTurnRequest(
-    string BrainId,
-    string ConversationId,
-    string RoomId,
-    string Request,
-    string? CallId = null,
-    string? ModelId = null);
-
-public sealed record WorkerBrainTurnResponse(
-    bool Succeeded,
-    string? ReplyText = null,
-    string? Error = null);
-
-public sealed record WorkerExchangeRequest(
-    string BrainId,
-    string ConversationId,
-    string Heard,
-    string Reply,
-    string ModelId,
-    string TurnId);
-
-public sealed record WorkerToolCallRequest(
-    string BrainId,
-    string ToolName,
-    JsonElement? Arguments = null,
-    string? CallId = null,
-    string? RoomId = null,
-    string? ConversationId = null);
-
-public sealed record WorkerToolCallResponse(
-    bool Succeeded,
-    string? Result = null,
-    string? Error = null);
 
 internal static class CallsEndpoints
 {
@@ -335,204 +279,6 @@ internal static class CallsEndpoints
                 return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
             }
         });
-
-        endpoints.MapPost("/ai/calls/worker/transcript", async (
-            HttpContext http,
-            IConfiguration configuration,
-            INeuronProxies brains,
-            EdgeAuthority edge,
-            CancellationToken ct) =>
-        {
-            if (!IsValidWorkerKey(http, configuration)) { return Results.Unauthorized(); }
-
-            var req = await http.Request.ReadFromJsonAsync<WorkerTranscriptRequest>(ct).ConfigureAwait(false);
-            if (req is null || string.IsNullOrWhiteSpace(req.RoomId) || string.IsNullOrWhiteSpace(req.ConversationId))
-            {
-                return Results.BadRequest(new { error = "roomId and conversationId are required." });
-            }
-
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(req.BrainId) ? IntoChatOSNames.DefaultOwnerBrainId : req.BrainId.Trim());
-            var convKey = NormalizeConversationKey(req.ConversationId, brainId.Value);
-            var turnId = string.IsNullOrWhiteSpace(req.TurnId) ? Guid.NewGuid().ToString("N")[..12] : req.TurnId.Trim();
-
-            using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
-
-            if (!req.AlreadySpokenByRealtime && !string.IsNullOrWhiteSpace(req.Transcript))
-            {
-                var conv = brains.Get<IConversation>(new NeuronId(brainId, IConversation.Type, convKey));
-                await conv.RecordCallUtterance(req.SpeakerName, req.Transcript.Trim(), turnId, ct).ConfigureAwait(false);
-            }
-
-            if (req.AlreadySpokenByRealtime)
-            {
-                return Results.Ok(new WorkerTranscriptResponse(ShouldRespond: false));
-            }
-
-            var callRoom = brains.Get<ICallRoom>(ICallRoom.IdOf(brainId, req.RoomId.Trim()));
-            var shouldRespond = await callRoom.ShouldInoRespond(req.Transcript, req.PushToAsk, fallbackHumanCount: req.HumanCount, ct: ct).ConfigureAwait(false);
-            if (!shouldRespond)
-            {
-                return Results.Ok(new WorkerTranscriptResponse(ShouldRespond: false));
-            }
-
-            var engine = brains.Get<IAgentTurnEngine>(new NeuronId(brainId, "ai.turn-engine", IAgentTurnEngine.DefaultKey));
-            var defaultAgent = (http.RequestServices.GetService<IntoChat.OS.Host.Conversations.ConversationDefaults>()
-                ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
-            var prompt = $"[Call {req.RoomId.Trim()} | {req.SpeakerName}]: {req.Transcript.Trim()}";
-            var outcome = await engine.ExecuteTurnAsync(
-                new AgentTurnRequest(defaultAgent, convKey, prompt, FormatCallMessageId(req.RoomId, turnId), ModelId: req.ModelId),
-                ct).ConfigureAwait(false);
-
-            string? replyText = null;
-            if (outcome.Succeeded)
-            {
-                var conv = brains.Get<IConversation>(new NeuronId(brainId, IConversation.Type, convKey));
-                var view = await conv.Read().ConfigureAwait(false);
-                replyText = view.Entries.OfType<Said>()
-                    .LastOrDefault(static e => !e.Deleted && e.By is IntoChat.OS.Modules.Flutter.Conversations.Participant.Assistant)?.Text;
-            }
-
-            return Results.Ok(new WorkerTranscriptResponse(ShouldRespond: true, ReplyText: replyText));
-        }).AllowAnonymous();
-
-        endpoints.MapPost("/ai/calls/worker/brain-turn", async (
-            HttpContext http,
-            IConfiguration configuration,
-            INeuronProxies brains,
-            EdgeAuthority edge,
-            CancellationToken ct) =>
-        {
-            if (!IsValidWorkerKey(http, configuration)) { return Results.Unauthorized(); }
-
-            var req = await http.Request.ReadFromJsonAsync<WorkerBrainTurnRequest>(ct).ConfigureAwait(false);
-            if (req is null || string.IsNullOrWhiteSpace(req.ConversationId) || string.IsNullOrWhiteSpace(req.Request))
-            {
-                return Results.BadRequest(new { error = "conversationId and request are required." });
-            }
-
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(req.BrainId) ? IntoChatOSNames.DefaultOwnerBrainId : req.BrainId.Trim());
-            var convKey = NormalizeConversationKey(req.ConversationId, brainId.Value);
-            var callId = string.IsNullOrWhiteSpace(req.CallId) ? Guid.NewGuid().ToString("N")[..12] : req.CallId.Trim();
-
-            using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
-
-            var engine = brains.Get<IAgentTurnEngine>(new NeuronId(brainId, "ai.turn-engine", IAgentTurnEngine.DefaultKey));
-            var defaultAgent = (http.RequestServices.GetService<IntoChat.OS.Host.Conversations.ConversationDefaults>()
-                ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
-            var outcome = await engine.ExecuteTurnAsync(
-                new AgentTurnRequest(defaultAgent, convKey, req.Request.Trim(), FormatCallMessageId(req.RoomId, callId), ModelId: req.ModelId),
-                ct).ConfigureAwait(false);
-
-            string? replyText = null;
-            if (outcome.Succeeded)
-            {
-                var conv = brains.Get<IConversation>(new NeuronId(brainId, IConversation.Type, convKey));
-                var view = await conv.Read().ConfigureAwait(false);
-                replyText = view.Entries.OfType<Said>()
-                    .LastOrDefault(static e => !e.Deleted && e.By is IntoChat.OS.Modules.Flutter.Conversations.Participant.Assistant)?.Text;
-            }
-
-            return Results.Ok(new WorkerBrainTurnResponse(outcome.Succeeded, replyText, outcome.Error));
-        }).AllowAnonymous();
-
-        endpoints.MapPost("/ai/calls/worker/exchange", async (
-            HttpContext http,
-            IConfiguration configuration,
-            INeuronProxies brains,
-            EdgeAuthority edge,
-            CancellationToken ct) =>
-        {
-            if (!IsValidWorkerKey(http, configuration)) { return Results.Unauthorized(); }
-
-            var req = await http.Request.ReadFromJsonAsync<WorkerExchangeRequest>(ct).ConfigureAwait(false);
-            if (req is null || string.IsNullOrWhiteSpace(req.ConversationId) || string.IsNullOrWhiteSpace(req.TurnId))
-            {
-                return Results.BadRequest(new { error = "conversationId and turnId are required." });
-            }
-
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(req.BrainId) ? IntoChatOSNames.DefaultOwnerBrainId : req.BrainId.Trim());
-            var convKey = NormalizeConversationKey(req.ConversationId, brainId.Value);
-
-            using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
-
-            var conv = brains.Get<IConversation>(new NeuronId(brainId, IConversation.Type, convKey));
-            var model = new ModelId(string.IsNullOrWhiteSpace(req.ModelId) ? "gpt-realtime" : req.ModelId.Trim());
-            await conv.Voiced(req.Heard ?? string.Empty, req.Reply ?? string.Empty, model, req.TurnId.Trim()).ConfigureAwait(false);
-            return Results.Ok(new { recorded = true });
-        }).AllowAnonymous();
-
-        endpoints.MapPost("/ai/calls/worker/tool", async (
-            HttpContext http,
-            IConfiguration configuration,
-            INeuronProxies brains,
-            EdgeAuthority edge,
-            CancellationToken ct) =>
-        {
-            if (!IsValidWorkerKey(http, configuration)) { return Results.Unauthorized(); }
-
-            WorkerToolCallRequest? req;
-            try
-            {
-                req = await http.Request.ReadFromJsonAsync<WorkerToolCallRequest>(ct).ConfigureAwait(false);
-            }
-            catch (JsonException)
-            {
-                return Results.BadRequest(new { error = "Invalid JSON body." });
-            }
-
-            if (req is null || string.IsNullOrWhiteSpace(req.ToolName))
-            {
-                return Results.BadRequest(new { error = "toolName is required." });
-            }
-
-            var brainId = new BrainId(string.IsNullOrWhiteSpace(req.BrainId) ? IntoChatOSNames.DefaultOwnerBrainId : req.BrainId.Trim());
-            using var callerScope = edge.Enter(edge.Person(brainId.Value, brainId.Value, brainId));
-
-            try
-            {
-                var (found, result) = await TalkToolDispatcher.TryExecuteCuratedToolAsync(
-                    brains,
-                    brainId,
-                    req.ToolName,
-                    req.Arguments,
-                    ct).ConfigureAwait(false);
-                if (!found)
-                {
-                    return Results.BadRequest(new { error = $"Unknown worker tool '{req.ToolName.Trim()}'." });
-                }
-
-                return Results.Ok(new WorkerToolCallResponse(Succeeded: true, Result: result));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                return Results.Ok(new WorkerToolCallResponse(Succeeded: false, Error: ex.Message));
-            }
-        }).AllowAnonymous();
-    }
-
-    internal static bool IsValidWorkerKey(HttpContext http, IConfiguration configuration)
-    {
-        var expected = configuration[$"{LiveKitOptions.SectionName}:WorkerKey"];
-        if (string.IsNullOrWhiteSpace(expected))
-        {
-            return false;
-        }
-
-        if (!http.Request.Headers.TryGetValue("X-Call-Worker-Key", out var headerValues))
-        {
-            return false;
-        }
-
-        var provided = headerValues.ToString();
-        if (string.IsNullOrEmpty(provided))
-        {
-            return false;
-        }
-
-        var expectedBytes = Encoding.UTF8.GetBytes(expected);
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
-        return expectedBytes.Length == providedBytes.Length
-            && CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
     }
 
     private static bool TryResolveHostBrain(string? requestedHostBrain, BrainId callerBrain, out BrainId hostBrain)

@@ -32,6 +32,7 @@
     <PackageReference Include="Microsoft.Orleans.Serialization.SystemTextJson" />
     <PackageReference Include="Concentus" />
     <PackageReference Include="Concentus.Oggfile" />
+    <PackageReference Include="Livekit.Rtc.Dotnet" />
     <PackageReference Include="NAudio" />
     <PackageReference Include="NLayer" />
     <PackageReference Include="OllamaSharp" />

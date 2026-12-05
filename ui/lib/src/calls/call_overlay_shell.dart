@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../design/patterns/ui_call_pill.dart';
 import 'call_api.dart';
+import 'call_stage_view.dart';
 import 'livekit_call_controller.dart';
-import 'video_call_view.dart';
 
 /// Presentation state for an active call so users can minimize to a floating PiP bar
 /// while continuing to browse Chat, Memory, or Studios.
@@ -64,7 +66,8 @@ class CallOverlayController extends ChangeNotifier {
   }
 }
 
-/// Floating compact call pill shown when a call is minimized.
+/// Floating compact call pill shown when a call is minimized (`DESIGN.md §13.5`,
+/// matching `IcCallPill` in `intochat_design_ui` with Material hover tooltips).
 class MinimizedCallPill extends StatelessWidget {
   const MinimizedCallPill({
     super.key,
@@ -101,31 +104,27 @@ String? _formatOverlayDuration(Duration elapsed) {
   return elapsed.inHours > 0 ? '${elapsed.inHours}:$m:$s' : '$m:$s';
 }
 
-/// Launches a LiveKit voice or video call inside the root [Overlay] so the user can
-/// minimize it into [MinimizedCallPill] and keep using Chat, Memory, or Studios.
-void showLiveKitCallOverlay({
+/// Launches ANY unified [CallSessionController] (LiveKit voice/video or offline
+/// `/ai/talk` fallback) inside the root [Overlay], hosting [CallStageView]
+/// offstage across `expanded <-> minimizedPip` so timers and device selections
+/// are preserved while the user browses Chat, Memory, or Studios.
+VoidCallback showCallOverlay({
   required BuildContext context,
-  required CallApi api,
-  required String conversationId,
-  required String callTitle,
-  bool includeIno = true,
-  bool initialVideoEnabled = false,
-  String? roomId,
-  String? displayName,
+  required CallSessionController session,
+  CallApi? api,
+  String? callTitle,
+  bool? includeIno,
   VoidCallback? onClosed,
 }) {
   final overlay = Overlay.of(context, rootOverlay: true);
-  final callController = LiveKitCallController(
-    api: api,
-    conversationId: conversationId,
-    initialVideoEnabled: initialVideoEnabled,
-    displayName: displayName,
-  );
+  final resolvedTitle = (callTitle != null && callTitle.trim().isNotEmpty)
+      ? callTitle.trim()
+      : session.callTitle;
   final presentation = CallOverlayController()
     ..showExpanded(
-      title: callTitle,
-      micEnabled: true,
-      cameraEnabled: initialVideoEnabled,
+      title: resolvedTitle,
+      micEnabled: session.isMicEnabled,
+      cameraEnabled: session.isCameraEnabled,
     );
 
   late final OverlayEntry entry;
@@ -134,34 +133,30 @@ void showLiveKitCallOverlay({
   Future<void> closeCall() async {
     if (closing) return;
     closing = true;
-    await callController.disconnect();
+    await session.disconnect();
     presentation.hide();
     if (entry.mounted) {
       entry.remove();
     }
-    callController.dispose();
+    session.dispose();
     presentation.dispose();
     onClosed?.call();
   }
 
-  // Keep VideoCallView mounted across expanded <-> minimizedPip transitions
+  // Keep CallStageView mounted across expanded <-> minimizedPip transitions
   // so MediaDeviceController selections and call timer state are never lost.
-  final videoCallView = VideoCallView(
+  final stageView = CallStageView(
+    session: session,
     api: api,
-    conversationId: conversationId,
-    callTitle: callTitle,
-    roomId: roomId,
+    callTitle: resolvedTitle,
     includeIno: includeIno,
-    initialVideoEnabled: initialVideoEnabled,
-    displayName: displayName,
-    controller: callController,
     onMinimize: presentation.minimize,
     onClose: closeCall,
   );
 
   entry = OverlayEntry(
     builder: (ctx) => ListenableBuilder(
-      listenable: Listenable.merge([presentation, callController]),
+      listenable: Listenable.merge([presentation, session]),
       builder: (ctx, _) {
         final isMinimized =
             presentation.presentation == CallPresentation.minimizedPip;
@@ -173,7 +168,7 @@ void showLiveKitCallOverlay({
                 offstage: isMinimized,
                 child: IgnorePointer(
                   ignoring: isMinimized,
-                  child: videoCallView,
+                  child: stageView,
                 ),
               ),
             ),
@@ -182,14 +177,14 @@ void showLiveKitCallOverlay({
                 right: 20,
                 bottom: 48,
                 child: MinimizedCallPill(
-                  title: callTitle,
-                  durationLabel: callController.isConnected
-                      ? _formatOverlayDuration(callController.elapsed)
+                  title: resolvedTitle,
+                  durationLabel: session.isConnected
+                      ? _formatOverlayDuration(session.elapsed)
                       : null,
-                  micEnabled: callController.isMicEnabled,
-                  onToggleMic: callController.toggleMic,
+                  micEnabled: session.isMicEnabled,
+                  onToggleMic: () => unawaited(session.toggleMic()),
                   onExpand: presentation.expand,
-                  onHangUp: closeCall,
+                  onHangUp: () => unawaited(closeCall()),
                 ),
               ),
           ],
@@ -199,5 +194,37 @@ void showLiveKitCallOverlay({
   );
 
   overlay.insert(entry);
-  callController.connect(roomId: roomId, includeIno: includeIno);
+  return () => unawaited(closeCall());
+}
+
+/// Launches a LiveKit voice or video call inside the root [Overlay] via [showCallOverlay].
+VoidCallback showLiveKitCallOverlay({
+  required BuildContext context,
+  required CallApi api,
+  required String conversationId,
+  required String callTitle,
+  bool includeIno = true,
+  bool initialVideoEnabled = false,
+  String? roomId,
+  String? displayName,
+  VoidCallback? onClosed,
+}) {
+  final callController = LiveKitCallController(
+    api: api,
+    conversationId: conversationId,
+    callTitle: callTitle,
+    initialVideoEnabled: initialVideoEnabled,
+    displayName: displayName,
+  );
+
+  final close = showCallOverlay(
+    context: context,
+    session: callController,
+    api: api,
+    callTitle: callTitle,
+    includeIno: includeIno,
+    onClosed: onClosed,
+  );
+  unawaited(callController.connect(roomId: roomId, includeIno: includeIno));
+  return close;
 }

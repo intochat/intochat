@@ -8,17 +8,19 @@ using Microsoft.Extensions.Configuration;
 namespace IntoChat.OS.Modules.AI.Calls.Application;
 
 /// <summary>
-/// Unified application service for starting any IntoChat voice call:
-/// - 1:1 Me + Assistant (Cloud Direct WebRTC or Local Whisper+Chat+Kokoro)
-/// - 1:1 Me + Friend (Peer WebRTC room)
-/// - Group Me + Friend + Assistant (Peer WebRTC room with CallRoom wake-word/Push-to-Ask policy)
+/// Unified application service for starting any IntoChat voice or video call:
+/// - When LiveKit is configured: ALL calls (1:1 audio, 1:1 video, peer, and group) use LiveKit PeerRoom
+///   with the in-process pure-C# <see cref="IInoCallAgentHost"/>.
+/// - Offline / standalone fallback (when LiveKit is not configured): 1:1 audio calls with Ino fall back to
+///   <c>/ai/talk</c> WebSocket voice mode.
 /// </summary>
 internal sealed class StartCallHandler(
     IRealtimeWebRtcTokenPort webRtc,
     IVoiceClients voiceClients,
     TalkTicketStore tickets,
     IConfiguration configuration,
-    ICallRoomRepository? rooms = null)
+    ICallRoomRepository? rooms = null,
+    IMediaRoomPort? mediaRoom = null)
 {
     public async Task<VoiceReadiness> GetReadinessAsync(string brainId, CancellationToken ct)
     {
@@ -54,8 +56,15 @@ internal sealed class StartCallHandler(
         CancellationToken ct,
         bool videoEnabled = false)
     {
-        // Multi-party, Friend-to-Friend, or Video calls use a LiveKit PeerRoom
-        if (preference == VoiceModePreference.PeerRoom || !includeIno || videoEnabled)
+        var liveKitConfigured = mediaRoom?.IsConfigured
+            ?? !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]);
+
+        // Unified LiveKit PeerRoom path for ALL calls (voice + video, 1:1 + group) when LiveKit is configured,
+        // or whenever multi-party / peer / video is explicitly requested.
+        if (preference == VoiceModePreference.PeerRoom
+            || !includeIno
+            || videoEnabled
+            || (preference != VoiceModePreference.LocalPipeline && liveKitConfigured))
         {
             var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? $"call-{conversationId}" : roomId.Trim();
             if (rooms is not null)
@@ -71,41 +80,9 @@ internal sealed class StartCallHandler(
             return CallLaunchPlan.ForPeerRoom(resolvedRoom, includeIno, videoEnabled);
         }
 
-        var topology = (configuration["IntoChatOS:Topology"] ?? configuration["IntoChatOS:Profile"] ?? string.Empty).Trim();
-        var preferLocal = string.Equals(topology, "local", StringComparison.OrdinalIgnoreCase);
-
-        // When running in Local profile with Auto preference, try Local Pipeline (/ai/talk) first.
-        if (preference == VoiceModePreference.LocalPipeline || (preference == VoiceModePreference.Auto && preferLocal))
-        {
-            var localPlan = await TryStartLocalTalkAsync(caller, conversationId, ct).ConfigureAwait(false);
-            if (localPlan is not null) { return localPlan; }
-            if (preference == VoiceModePreference.LocalPipeline)
-            {
-                return CallLaunchPlan.Unavailable("No local voice model (Whisper + Chat + Kokoro) is ready.");
-            }
-        }
-
-        // 1:1 Cloud Direct WebRTC (when Auto or CloudWebRtc)
-        if (preference is VoiceModePreference.CloudWebRtc or VoiceModePreference.Auto)
-        {
-            try
-            {
-                var ticket = await webRtc.MintSessionAsync(caller.Brain.Value, voice: null, instructions: null, ct).ConfigureAwait(false);
-                return CallLaunchPlan.ForDirectWebRtc(ticket);
-            }
-            catch (InvalidOperationException) when (preference == VoiceModePreference.Auto)
-            {
-                // Fall through to LocalTalk / WebSocket pipeline when Auto
-            }
-            catch (InvalidOperationException ex)
-            {
-                return CallLaunchPlan.Unavailable(ex.Message);
-            }
-        }
-
-        // 1:1 Local Pipeline (Whisper + Chat + Kokoro) or Gemini Live over /ai/talk
+        // Offline / standalone fallback (LiveKit unconfigured or explicit LocalPipeline): 1:1 audio via /ai/talk WebSocket.
         return await TryStartLocalTalkAsync(caller, conversationId, ct).ConfigureAwait(false)
-            ?? CallLaunchPlan.Unavailable("No local or cloud voice model is ready.");
+            ?? CallLaunchPlan.Unavailable("No LiveKit media room or voice model is ready.");
     }
 
     private async Task<CallLaunchPlan?> TryStartLocalTalkAsync(Caller caller, string conversationId, CancellationToken ct)

@@ -207,29 +207,7 @@ public sealed class CallRoomFacts
     }
 
     [Fact]
-    public void WorkerKey_validation_rejects_missing_or_wrong_key_and_accepts_valid_key()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["LiveKit:WorkerKey"] = "super-secret-worker-key",
-            })
-            .Build();
-
-        var missingCtx = new DefaultHttpContext();
-        Assert.False(CallsEndpoints.IsValidWorkerKey(missingCtx, config));
-
-        var wrongCtx = new DefaultHttpContext();
-        wrongCtx.Request.Headers["X-Call-Worker-Key"] = "wrong-key";
-        Assert.False(CallsEndpoints.IsValidWorkerKey(wrongCtx, config));
-
-        var validCtx = new DefaultHttpContext();
-        validCtx.Request.Headers["X-Call-Worker-Key"] = "super-secret-worker-key";
-        Assert.True(CallsEndpoints.IsValidWorkerKey(validCtx, config));
-    }
-
-    [Fact]
-    public async Task CallsEndpoints_worker_and_join_by_invite_routes_have_IAllowAnonymous_metadata()
+    public async Task CallsEndpoints_join_by_invite_route_has_IAllowAnonymous_metadata_and_no_worker_routes_exist()
     {
         await using var os = TestOS.Local();
         var rooms = new InMemoryCallRoomRepository();
@@ -241,113 +219,14 @@ public sealed class CallRoomFacts
             .OfType<RouteEndpoint>()
             .ToDictionary(static ep => ep.RoutePattern.RawText ?? string.Empty, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var route in new[]
-        {
-            "/ai/calls/worker/transcript",
-            "/ai/calls/worker/brain-turn",
-            "/ai/calls/worker/exchange",
-            "/ai/calls/join-by-invite",
-        })
-        {
-            Assert.True(routeEndpoints.TryGetValue(route, out var endpoint), $"Expected route '{route}' to be mapped.");
-            Assert.NotNull(endpoint!.Metadata.GetMetadata<IAllowAnonymous>());
-        }
-    }
+        Assert.True(routeEndpoints.TryGetValue("/ai/calls/join-by-invite", out var endpoint), "Expected route '/ai/calls/join-by-invite' to be mapped.");
+        Assert.NotNull(endpoint!.Metadata.GetMetadata<IAllowAnonymous>());
 
-    [Fact]
-    public async Task CallsEndpoints_worker_routes_reject_missing_or_invalid_key_through_AccountSession()
-    {
-        await using var os = TestOS.Local();
-        var rooms = new InMemoryCallRoomRepository();
-        var transport = new RecordingCallTransport(new AgentDispatchResult(Dispatched: true));
-        var proxies = new RecordingNeuronProxies(os.Callers);
-        await using var app = await StartCallsAppAsync(os, rooms, transport, proxies, workerKey: "expected-worker-key");
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-
-        var routes = new (string Path, object Payload)[]
-        {
-            ("/ai/calls/worker/transcript", new WorkerTranscriptRequest("room-1", "alice", "conv-1", "Alice", "hello")),
-            ("/ai/calls/worker/brain-turn", new WorkerBrainTurnRequest("alice", "conv-1", "room-1", "summarize")),
-            ("/ai/calls/worker/exchange", new WorkerExchangeRequest("alice", "conv-1", "hi", "hello", "gpt-realtime", "turn-1")),
-        };
-
-        foreach (var (path, payload) in routes)
-        {
-            using var missingRes = await client.PostAsJsonAsync(path, payload, Ct);
-            Assert.Equal(HttpStatusCode.Unauthorized, missingRes.StatusCode);
-
-            using var wrongReq = new HttpRequestMessage(HttpMethod.Post, path)
-            {
-                Content = JsonContent.Create(payload),
-            };
-            wrongReq.Headers.Add("X-Call-Worker-Key", "wrong-key");
-            using var wrongRes = await client.SendAsync(wrongReq, Ct);
-            Assert.Equal(HttpStatusCode.Unauthorized, wrongRes.StatusCode);
-        }
-
-        Assert.Empty(proxies.ObservedCallers);
-    }
-
-    [Fact]
-    public async Task CallsEndpoints_worker_routes_pass_AccountSession_and_stamp_EdgeAuthority_for_brain()
-    {
-        await using var os = TestOS.Local();
-        var rooms = new InMemoryCallRoomRepository();
-        var transport = new RecordingCallTransport(new AgentDispatchResult(Dispatched: true));
-        var proxies = new RecordingNeuronProxies(os.Callers);
-        await using var app = await StartCallsAppAsync(os, rooms, transport, proxies, workerKey: "expected-worker-key");
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-        client.DefaultRequestHeaders.Add("X-Call-Worker-Key", "expected-worker-key");
-
-        using (var transcriptRes = await client.PostAsJsonAsync(
-            "/ai/calls/worker/transcript",
-            new WorkerTranscriptRequest("room-1", "alice", "conv-1", "Alice", "hello ino"),
-            Ct))
-        {
-            Assert.Equal(HttpStatusCode.OK, transcriptRes.StatusCode);
-        }
-
-        Assert.NotEmpty(proxies.ObservedCallers);
-        Assert.All(proxies.ObservedCallers, c =>
-        {
-            Assert.NotNull(c);
-            Assert.Equal("alice", c!.Brain.Value);
-            Assert.IsType<Actor.Person>(c.Actor);
-        });
-        proxies.ObservedCallers.Clear();
-
-        using (var turnRes = await client.PostAsJsonAsync(
-            "/ai/calls/worker/brain-turn",
-            new WorkerBrainTurnRequest("alice", "conv-1", "room-1", "summarize"),
-            Ct))
-        {
-            Assert.Equal(HttpStatusCode.OK, turnRes.StatusCode);
-        }
-
-        Assert.NotEmpty(proxies.ObservedCallers);
-        Assert.All(proxies.ObservedCallers, c =>
-        {
-            Assert.NotNull(c);
-            Assert.Equal("alice", c!.Brain.Value);
-            Assert.IsType<Actor.Person>(c.Actor);
-        });
-        proxies.ObservedCallers.Clear();
-
-        using (var exchangeRes = await client.PostAsJsonAsync(
-            "/ai/calls/worker/exchange",
-            new WorkerExchangeRequest("alice", "conv-1", "hi", "hello", "gpt-realtime", "turn-1"),
-            Ct))
-        {
-            Assert.Equal(HttpStatusCode.OK, exchangeRes.StatusCode);
-        }
-
-        Assert.NotEmpty(proxies.ObservedCallers);
-        Assert.All(proxies.ObservedCallers, c =>
-        {
-            Assert.NotNull(c);
-            Assert.Equal("alice", c!.Brain.Value);
-            Assert.IsType<Actor.Person>(c.Actor);
-        });
+        // Zero Python external worker callback routes exist in the pure-C# architecture.
+        Assert.DoesNotContain("/ai/calls/worker/transcript", routeEndpoints.Keys);
+        Assert.DoesNotContain("/ai/calls/worker/brain-turn", routeEndpoints.Keys);
+        Assert.DoesNotContain("/ai/calls/worker/exchange", routeEndpoints.Keys);
+        Assert.DoesNotContain("/ai/calls/worker/tool", routeEndpoints.Keys);
     }
 
     [Fact]
@@ -378,16 +257,6 @@ public sealed class CallRoomFacts
             Assert.DoesNotContain(':', c.Brain.Value);
             Assert.True(BrainScope.IsValidId(c.Brain.Value));
         });
-    }
-
-    [Fact]
-    public void WorkerKey_validation_fails_closed_when_unconfigured()
-    {
-        var emptyConfig = new ConfigurationBuilder().Build();
-
-        var ctx = new DefaultHttpContext();
-        ctx.Request.Headers["X-Call-Worker-Key"] = "dev-call-worker-key";
-        Assert.False(CallsEndpoints.IsValidWorkerKey(ctx, emptyConfig));
     }
 
     [Fact]
@@ -502,87 +371,11 @@ public sealed class CallRoomFacts
             IntoChat.OS.Modules.Flutter.Conversations.EntryIds.Reply(run2!));
     }
 
-    [Fact]
-    public async Task CallsEndpoints_worker_consecutive_brain_turns_and_transcripts_do_not_collide_on_EntryId()
-    {
-        var ownerBrain = new BrainId("owner");
-        var services = new ServiceCollection()
-            .AddSingleton<IntoChat.OS.Modules.AI.Memory.IMemoryEmbedder>(new IntoChat.OS.Modules.AI.Memory.HybridMemoryEmbedder())
-            .AddSingleton(TimeProvider.System)
-            .BuildServiceProvider();
-
-        await using var os = TestOS.Local(o =>
-        {
-            o.DefaultBrain = ownerBrain;
-            o.Services = services;
-        });
-        os.Register<IntoChat.OS.Modules.AI.Conversations.ConversationNeuron>();
-        os.Register<IntoChat.OS.Modules.AI.Memory.MemoryNeuron>();
-        os.Register<AgentTurnEngineNeuron>();
-        os.Register<CallRoomNeuron>();
-        os.Register<StubTurnLlmNeuron>();
-
-        var proxies = new TestOsNeuronProxies(os);
-        var rooms = new NeuronCallRoomRepository(proxies, os.Callers);
-        var transport = new RecordingCallTransport(new AgentDispatchResult(Dispatched: true));
-
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", ownerBrain)))
-        {
-            await rooms.ConfigureAsync(ownerBrain, CallId.From("room-multi"), "conv-multi", includeIno: true, CallMedia.Audio, Ct);
-        }
-
-        await using var app = await StartCallsAppAsync(os, rooms, transport, proxies, workerKey: "multi-turn-key");
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-        client.DefaultRequestHeaders.Add("X-Call-Worker-Key", "multi-turn-key");
-
-        // 2 consecutive /ai/calls/worker/brain-turn requests on the same conversationId
-        for (var i = 1; i <= 2; i++)
-        {
-            using var res = await client.PostAsJsonAsync(
-                "/ai/calls/worker/brain-turn",
-                new WorkerBrainTurnRequest("owner", "conv-multi", "room-multi", $"Question {i}", CallId: $"call-{i}"),
-                Ct);
-            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-            var body = await res.Content.ReadFromJsonAsync<WorkerBrainTurnResponse>(Ct);
-            Assert.NotNull(body);
-            Assert.True(body!.Succeeded);
-            Assert.False(string.IsNullOrWhiteSpace(body.ReplyText));
-        }
-
-        // 2 consecutive /ai/calls/worker/transcript requests on the same conversationId
-        for (var i = 1; i <= 2; i++)
-        {
-            using var res = await client.PostAsJsonAsync(
-                "/ai/calls/worker/transcript",
-                new WorkerTranscriptRequest("room-multi", "owner", "conv-multi", "Owner", $"Hey Ino, turn {i}", HumanCount: 1, TurnId: $"turn-{i}"),
-                Ct);
-            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-            var body = await res.Content.ReadFromJsonAsync<WorkerTranscriptResponse>(Ct);
-            Assert.NotNull(body);
-            Assert.True(body!.ShouldRespond);
-            Assert.False(string.IsNullOrWhiteSpace(body.ReplyText));
-        }
-
-        // All 4 turns must persist 4 distinct assistant reply EntryIds (no collision on call/reply).
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", ownerBrain)))
-        {
-            var view = await os.Get<IntoChat.OS.Modules.Flutter.Conversations.IConversation>(
-                new NeuronId(ownerBrain, IntoChat.OS.Modules.Flutter.Conversations.IConversation.Type, "conversations/conv-multi")).Read();
-            var assistantReplies = view.Entries
-                .OfType<IntoChat.OS.Modules.Flutter.Conversations.Said>()
-                .Where(static e => e.By is IntoChat.OS.Modules.Flutter.Conversations.Participant.Assistant)
-                .ToArray();
-            Assert.Equal(4, assistantReplies.Length);
-            Assert.Equal(4, assistantReplies.Select(static r => r.Id).Distinct().Count());
-        }
-    }
-
     private static async Task<WebApplication> StartCallsAppAsync(
         TestOS os,
         ICallRoomRepository rooms,
         ICallTransport transport,
-        INeuronProxies proxies,
-        string workerKey = "test-worker-key")
+        INeuronProxies proxies)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -595,7 +388,6 @@ public sealed class CallRoomFacts
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             [AuthKeys.Posture] = IdentityPosture.Secured.ToString(),
-            [$"{LiveKitOptions.SectionName}:WorkerKey"] = workerKey,
         });
         builder.Services.AddSingleton(os.Edge);
         builder.Services.AddSingleton<ICallerAmbient>(os.Callers);

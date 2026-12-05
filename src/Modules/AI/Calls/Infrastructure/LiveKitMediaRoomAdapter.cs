@@ -20,8 +20,6 @@ public sealed class LiveKitOptions
     public string? InternalUrl { get; set; }
     public string ApiKey { get; set; } = "devkey";
     public string ApiSecret { get; set; } = "secret";
-    // Empty by default so worker endpoints fail closed unless LiveKit:WorkerKey is explicitly configured.
-    public string WorkerKey { get; set; } = string.Empty;
     public TimeSpan TokenTtl { get; set; } = TimeSpan.FromHours(1);
 }
 
@@ -71,6 +69,8 @@ internal sealed class LiveKitMediaRoomAdapter(
     ILogger<LiveKitMediaRoomAdapter> logger,
     IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null) : IMediaRoomPort
 {
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]);
+
     private LiveKitOptions ReadOptions()
     {
         var options = new LiveKitOptions();

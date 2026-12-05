@@ -19,7 +19,7 @@ FROM debian:bookworm-slim AS ui-build
 RUN apt-get update \
     && apt-get install -y --no-install-recommends brotli ca-certificates curl git unzip xz-utils \
     && rm -rf /var/lib/apt/lists/*
-ARG FLUTTER_VERSION=3.47.2
+ARG FLUTTER_VERSION=3.47.6
 RUN curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz" \
         | tar -xJ -C /opt \
     && git config --global --add safe.directory /opt/flutter

@@ -4,18 +4,19 @@ namespace IntoChat.OS.Modules.RelateDb;
 
 /// <summary>
 /// Strictly read-only RelateDB neuron (<c>relate.graph.read</c>) exposed to Ino for safe Cypher 25 graph inspection.
-/// Enforces same-brain ownership, static read-only Cypher validation, bounded row/snapshot caps, <c>AllowWrites = false</c>,
-/// and a hard 10-second execution timeout.
+/// Delegates through the single brain-scoped <see cref="IRelateGraph"/> grain owner so only one Orleans activation
+/// opens each brain's embedded <c>relate.rl</c> file, while enforcing same-brain ownership, static read-only Cypher
+/// validation, bounded row/snapshot caps, <c>AllowWrites = false</c>, and a hard 10-second execution timeout.
 /// </summary>
 [Neuron(IRelateGraphRead.TypeName)]
-internal sealed class RelateGraphReadNeuron(IRelateGraphs graphs) : Neuron, IRelateGraphRead
+internal sealed class RelateGraphReadNeuron : Neuron, IRelateGraphRead
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
     private const int MaxBoundedRows = 500;
     private const int MaxSnapshotNodes = 500;
     private const int MaxSnapshotRelationships = 1_000;
 
-    private IRelateGraphStore Graph => graphs.For(Id.Brain);
+    private IRelateGraph Primary => Brain.Get<IRelateGraph>(IRelateGraph.DefaultKey);
 
     public async Task<RelateQueryResult> QueryRead(
         string cypher,
@@ -28,7 +29,7 @@ internal sealed class RelateGraphReadNeuron(IRelateGraphs graphs) : Neuron, IRel
         var boundedRows = Math.Clamp(maxRows, 1, MaxBoundedRows);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(DefaultQueryTimeout);
-        return await Graph.QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(boundedRows, AllowWrites: false), timeout.Token)
+        return await Primary.QueryRead(cypher, parameters, boundedRows, timeout.Token)
             .WaitAsync(timeout.Token)
             .ConfigureAwait(true);
     }
@@ -43,7 +44,7 @@ internal sealed class RelateGraphReadNeuron(IRelateGraphs graphs) : Neuron, IRel
         var boundedRels = Math.Clamp(maxRelationships, 1, MaxSnapshotRelationships);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(DefaultQueryTimeout);
-        return await Graph.SnapshotAsync(boundedNodes, boundedRels, timeout.Token)
+        return await Primary.SnapshotAsync(boundedNodes, boundedRels, timeout.Token)
             .WaitAsync(timeout.Token)
             .ConfigureAwait(true);
     }

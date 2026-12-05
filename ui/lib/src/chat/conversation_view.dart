@@ -30,8 +30,11 @@ import '../theme/brand_visuals.dart';
 import '../theme/wire_node_values.dart';
 import '../calls/call_api.dart';
 import '../calls/call_overlay_shell.dart';
+import '../calls/talk_call_session_controller.dart';
+import '../calls/web_audio_unlock.dart';
+import '../widgets/voice/audio_out.dart';
+import '../widgets/voice/mic_stream.dart';
 import '../widgets/voice/ui_voice_input.dart';
-import '../widgets/voice/voice_mode_view.dart';
 import 'conversation_controller.dart';
 import 'model_label.dart';
 import 'model_picker.dart';
@@ -608,29 +611,8 @@ class _ConversationViewState extends State<ConversationView> {
       ),
     );
 
-    // A call with the thread's agent covers the thread; its turns land in it.
-    final call = _conversation.voiceSession;
-    final framed = call == null
-        ? content
-        : Stack(
-            fit: StackFit.expand,
-            children: [
-              content,
-              Positioned.fill(
-                child: VoiceModeView(
-                  key: ValueKey('voice-call:${call.conversation}'),
-                  connect: call.connect,
-                  mic: call.mic,
-                  out: call.out,
-                  callTitle: _title,
-                  onClose: _conversation.closeVoiceMode,
-                ),
-              ),
-            ],
-          );
-
     final withStage = SplitStageCanvas(
-      chatPane: framed,
+      chatPane: content,
       stagePane: widget.stagePane,
       documentTitle: widget.stageTitle,
       activeAgentHandle: widget.stageAgentHandle,
@@ -692,20 +674,38 @@ class _ConversationViewState extends State<ConversationView> {
     });
   }
 
+  void _openTalkCallOverlay(String conversationId) {
+    final talk = widget.ctx.talk;
+    if (talk == null) return;
+    final talkSession = TalkCallSessionController(
+      conversationId: conversationId,
+      callTitle: _title,
+      connectSocket: () => talk(conversationId),
+      mic: (widget.ctx.createMicStream ?? RecordMicStream.new)(),
+      out: (widget.ctx.createAudioOut ?? SoLoudAudioOut.new)(),
+    );
+    showCallOverlay(
+      context: context,
+      session: talkSession,
+      callTitle: _title,
+      includeIno: true,
+    );
+    unawaited(talkSession.connect());
+  }
+
   Future<void> _startCall({required bool videoEnabled}) async {
     if (_startingCall) return;
-    final inCall = _conversation.voiceSession != null;
-    if (!videoEnabled && inCall) {
-      _conversation.closeVoiceMode();
-      return;
-    }
+
+    // Synchronously unlock Web AudioContext inside the user's button gesture
+    // BEFORE awaiting HTTP calls (`POST /ai/calls/start`).
+    primeWebAudioFromUserGesture();
 
     final api = widget.callApi;
     final canonicalId = _canonicalConversationId;
     if (api == null) {
       final talk = _talkConversation;
       if (!videoEnabled && talk != null) {
-        _conversation.toggleVoiceMode(talk);
+        _openTalkCallOverlay(talk);
       }
       return;
     }
@@ -735,7 +735,7 @@ class _ConversationViewState extends State<ConversationView> {
 
       switch (plan.launchKind) {
         case CallLaunchKind.websocketTalk:
-          _conversation.toggleVoiceMode(canonicalId);
+          _openTalkCallOverlay(canonicalId);
         case CallLaunchKind.peerRoom:
           showLiveKitCallOverlay(
             context: context,
@@ -749,7 +749,7 @@ class _ConversationViewState extends State<ConversationView> {
         case CallLaunchKind.directWebRtc:
           final talk = _talkConversation;
           if (!videoEnabled && talk != null) {
-            _conversation.toggleVoiceMode(talk);
+            _openTalkCallOverlay(talk);
           } else {
             _showCallError(
               'Direct cloud voice is unavailable in this view. Try starting a local voice or video call.',

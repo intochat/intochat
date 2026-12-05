@@ -13,6 +13,4 @@ var os = builder.AddIntoChatOS("os", AIProfile.Cloud)
 var kernel = builder.AddDotnetProject("kernel", "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
     .WithReference(os);
 
-builder.WithLiveKitWorker(kernel);
-
 builder.Build().Run();

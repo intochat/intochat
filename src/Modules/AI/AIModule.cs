@@ -68,7 +68,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
     {
         ArgumentNullException.ThrowIfNull(services);
         var vectorRoot = Path.Combine(
-            configuration["IntoChat:Home"] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
+            configuration[IntoChatOSNames.HomeKey] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
             "vectors");
         services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
@@ -114,6 +114,8 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<LiveKitMediaRoomAdapter>();
         services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
         services.TryAddSingleton<IMediaRoomPort>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
+        services.TryAddSingleton<InoLiveKitSessionHost>();
+        services.TryAddSingleton<IInoCallAgentHost>(static sp => sp.GetRequiredService<InoLiveKitSessionHost>());
         services.TryAddSingleton<IRealtimeWebRtcTokenPort, OpenAiRealtimeWebRtcAdapter>();
         services.TryAddSingleton<JoinCallHandler>();
         services.TryAddSingleton<StartCallHandler>();

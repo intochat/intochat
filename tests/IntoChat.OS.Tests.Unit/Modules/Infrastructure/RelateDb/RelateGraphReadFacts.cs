@@ -30,10 +30,16 @@ public sealed class RelateGraphReadFacts
             o.DefaultBrain = brain;
             o.Services = services;
         });
+        os.Register<RelateGraphNeuron>();
         os.Register<RelateGraphReadNeuron>();
 
         using var owner = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", brain), Standing.Owner));
         var reader = os.Get<IRelateGraphRead>(new NeuronId(brain, IRelateGraphRead.TypeName, IRelateGraphRead.DefaultKey));
+
+        // 0. RelateGraphReadNeuron does not inject IRelateGraphs directly — it delegates through the single IRelateGraph grain.
+        Assert.DoesNotContain(
+            typeof(RelateGraphReadNeuron).GetConstructors().SelectMany(static c => c.GetParameters()),
+            static p => p.ParameterType == typeof(IRelateGraphs));
 
         // 1. Valid read-only Cypher runs with AllowWrites = false and clamped maxRows (<= 500).
         var res = await reader.QueryRead("MATCH (p:Person) RETURN p.name LIMIT 10", maxRows: 9999, ct: Ct);

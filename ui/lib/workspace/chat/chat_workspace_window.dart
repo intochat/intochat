@@ -12,7 +12,6 @@ import '../../src/theme/ui_colors.dart';
 import '../../src/theme/ui_shadows.dart';
 import '../../src/theme/ui_theme.dart';
 import '../../src/theme/ui_tokens.dart';
-import '../../src/widgets/voice/voice_mode_view.dart';
 import '../friends/friends_client.dart';
 import '../friends/friends_controller.dart';
 import '../friends/friends_panel_view.dart';
@@ -252,8 +251,6 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
               ),
             };
 
-            final voiceSession = _callCoordinator.voiceSession;
-
             return ColoredBox(
               key: const ValueKey('chat-workspace-window'),
               color: c.surfacePage,
@@ -287,17 +284,6 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
                       ),
                     ),
                   ],
-                  if (voiceSession != null)
-                    Positioned.fill(
-                      child: VoiceModeView(
-                        key: ValueKey('chat-voice-mode:${voiceSession.threadId}'),
-                        connect: voiceSession.connect,
-                        mic: voiceSession.mic,
-                        out: voiceSession.out,
-                        callTitle: voiceSession.callTitle,
-                        onClose: _callCoordinator.closeVoiceSession,
-                      ),
-                    ),
                 ],
               ),
             );

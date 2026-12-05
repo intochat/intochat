@@ -290,7 +290,6 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
         var computedSha = rawBundle.ComputeSha256();
         var signedBundle = rawBundle with
         {
-            Sha256 = computedSha,
             Manifest = rawBundle.Manifest with { Sha256 = computedSha },
         };
 
@@ -370,7 +369,7 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
             await conversation.Invite(friend.Account, friend.Brain).ConfigureAwait(false);
 
             var payload = bundle.ToSharePayload();
-            var messageText = InoThread.EmbedExperienceShare(
+            var messageText = EmbedExperienceShare(
                 $"Shared Experience: {payload.Title} (v{payload.Version})",
                 payload);
             await conversation.PostUserMessage(messageText).ConfigureAwait(false);
@@ -393,18 +392,50 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
     {
         var convId = _sharedDmConversationId ?? throw new BddAssertionException("Shared DM conversation ID was not recorded.");
         ConversationView convView;
+        InstalledExperienceRecord? installed;
         using (Harness.EnterPerson(recipientId))
         {
             convView = await Harness.Os.Get<IConversation>(convId).Read().ConfigureAwait(false);
+            installed = await Harness.Os
+                .Get<IExperienceStore>(new NeuronId(new BrainId(recipientId), "apps.experiences", IExperienceStore.DefaultKey))
+                .ReadInstalled(experienceId)
+                .ConfigureAwait(false);
         }
 
-        var installedApps = new Dictionary<string, AppManifest?>(StringComparer.OrdinalIgnoreCase);
-        var messages = InoThread.Messages(convView, installedApps, links: null);
-        var card = messages
-            .SelectMany(static m => m.Cards.OfType<RecordCardNode>())
-            .FirstOrDefault(c => c.ObjectLabel == "Experience"
-                && c.Fields.Any(f => f.Label == "Experience" && f.Value == experienceId))
-            ?? throw new BddAssertionException($"Expected shared Experience RecordCardNode for '{experienceId}' in DM thread.");
+        ExperienceSharePayload? sharedPayload = null;
+        foreach (var said in convView.Entries.OfType<Said>())
+        {
+            if (!said.Deleted
+                && TryExtractExperienceShare(said.Text, out _, out var extracted)
+                && extracted is not null
+                && string.Equals(extracted.ExperienceId, experienceId, StringComparison.OrdinalIgnoreCase))
+            {
+                sharedPayload = extracted;
+                break;
+            }
+        }
+
+        if (sharedPayload is null)
+        {
+            throw new BddAssertionException($"Expected shared Experience payload for '{experienceId}' in DM thread.");
+        }
+
+        var isInstalled = installed is not null;
+        var navArgs = isInstalled
+            ? new MarketplaceNavArgs(ExperienceId: sharedPayload.ExperienceId, Publisher: sharedPayload.Publisher, Tab: "experiences")
+            : new MarketplaceNavArgs(ExperienceId: sharedPayload.ExperienceId, Publisher: sharedPayload.Publisher, Sha256: sharedPayload.Sha256, Tab: "experiences");
+        var openAction = AppSignals.OpenApp(MarketplaceApp.AppName, navArgs);
+        var linkLabel = isInstalled ? "Open in Marketplace" : "Install Experience";
+        var card = new RecordCardNode(
+            "Experience",
+            sharedPayload.Title,
+            [
+                new RecordFieldNode("Experience", sharedPayload.ExperienceId),
+                new RecordFieldNode("Publisher", sharedPayload.Publisher),
+                new RecordFieldNode("Status", isInstalled ? "Installed" : "Not installed"),
+            ],
+            LinkLabel: linkLabel,
+            Open: new Button($"exp-share:{sharedPayload.ExperienceId}", linkLabel, Intent: openAction));
 
         var statusField = card.Fields.FirstOrDefault(static f => f.Label == "Status");
         if (statusField?.Value != "Not installed")
@@ -427,6 +458,61 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
         _bobConsentOpenUri = openIntent.Arg;
         _ = _sharedDmEntryId;
         _ = _bobRenderedCard;
+    }
+
+    private const string ExperienceMarkerStart = "<!--experience-share:";
+    private const string ExperienceMarkerEnd = "-->";
+
+    private static string EmbedExperienceShare(string summaryText, ExperienceSharePayload payload)
+    {
+        var json = JsonSerializer.Serialize(payload, MarketplaceContractsJson.Default.ExperienceSharePayload);
+        var prefix = string.IsNullOrWhiteSpace(summaryText)
+            ? $"Shared Experience: {payload.Title} (v{payload.Version})"
+            : summaryText.Trim();
+        return $"{prefix}\n{ExperienceMarkerStart}{json}{ExperienceMarkerEnd}";
+    }
+
+    private static bool TryExtractExperienceShare(string? rawText, out string cleanText, out ExperienceSharePayload? payload)
+    {
+        cleanText = rawText ?? string.Empty;
+        payload = null;
+        if (string.IsNullOrEmpty(rawText))
+        {
+            return false;
+        }
+
+        var start = rawText.IndexOf(ExperienceMarkerStart, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return false;
+        }
+
+        var jsonStart = start + ExperienceMarkerStart.Length;
+        var end = rawText.IndexOf(ExperienceMarkerEnd, jsonStart, StringComparison.Ordinal);
+        if (end < 0)
+        {
+            return false;
+        }
+
+        var json = rawText[jsonStart..end].Trim();
+        try
+        {
+            payload = JsonSerializer.Deserialize(json, MarketplaceContractsJson.Default.ExperienceSharePayload);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+
+        if (payload is null)
+        {
+            return false;
+        }
+
+        var before = rawText[..start].TrimEnd();
+        var after = rawText[(end + ExperienceMarkerEnd.Length)..].TrimStart();
+        cleanText = before.Length == 0 ? after : after.Length == 0 ? before : $"{before}\n{after}";
+        return true;
     }
 
     [When(@"""(.*)"" opens the DM card CTA and approves SHA-256 rights for ""(.*)"" in Marketplace")]

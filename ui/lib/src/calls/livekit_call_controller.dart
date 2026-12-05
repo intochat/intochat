@@ -1,11 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 
 import 'call_api.dart';
+import 'call_session_controller.dart';
+import 'web_audio_unlock.dart';
+
+export 'call_session_controller.dart';
 
 /// DataChannel topic used by the `ino-voice` worker for live events.
 const String kInoCallEventsTopic = 'ino.call.events';
@@ -24,66 +29,6 @@ bool isInoParticipant(Participant participant) =>
 bool isInoIdentity(String identity) =>
     identity == 'agent-ino' || identity.startsWith('agent-');
 
-/// Live caption / transcript entry shown during a call.
-@immutable
-final class CallCaptionEntry {
-  const CallCaptionEntry({
-    required this.turnId,
-    required this.speaker,
-    required this.text,
-    required this.isFinal,
-  });
-
-  final String turnId;
-  final String speaker;
-  final String text;
-  final bool isFinal;
-
-  CallCaptionEntry copyWith({
-    String? turnId,
-    String? speaker,
-    String? text,
-    bool? isFinal,
-  }) {
-    return CallCaptionEntry(
-      turnId: turnId ?? this.turnId,
-      speaker: speaker ?? this.speaker,
-      text: text ?? this.text,
-      isFinal: isFinal ?? this.isFinal,
-    );
-  }
-}
-
-/// Live tool activity chip emitted by `ino-voice` over `ino.call.events`.
-@immutable
-final class CallToolActivity {
-  const CallToolActivity({
-    required this.callId,
-    required this.name,
-    required this.status,
-    required this.label,
-  });
-
-  final String callId;
-  final String name;
-  final String status;
-  final String label;
-
-  CallToolActivity copyWith({
-    String? callId,
-    String? name,
-    String? status,
-    String? label,
-  }) {
-    return CallToolActivity(
-      callId: callId ?? this.callId,
-      name: name ?? this.name,
-      status: status ?? this.status,
-      label: label ?? this.label,
-    );
-  }
-}
-
 /// Optional test seam for publishing DataChannel payloads without a live room.
 typedef CallDataPublisher = Future<void> Function(
   List<int> data, {
@@ -92,17 +37,22 @@ typedef CallDataPublisher = Future<void> Function(
 });
 
 /// Controller for peer and group audio/video calls over LiveKit.
-class LiveKitCallController extends ChangeNotifier {
+class LiveKitCallController extends ChangeNotifier
+    implements CallSessionController {
   LiveKitCallController({
     required this.api,
     required this.conversationId,
+    this.callTitle = 'Call',
     this.initialVideoEnabled = true,
     this.displayName,
     this.dataPublisher,
-  });
+  }) : _cameraEnabled = initialVideoEnabled;
 
   final CallApi api;
+  @override
   final String conversationId;
+  @override
+  final String callTitle;
   final bool initialVideoEnabled;
   final String? displayName;
   final CallDataPublisher? dataPublisher;
@@ -115,8 +65,13 @@ class LiveKitCallController extends ChangeNotifier {
   bool _connecting = false;
   bool _reconnecting = false;
   bool _micEnabled = true;
-  bool _cameraEnabled = true;
+  bool _speakerMuted = false;
+  bool _cameraEnabled;
   bool _canPlaybackAudio = true;
+  double _localAudioLevel = 0.0;
+  double _remoteAudioLevel = 0.0;
+  int _localTrackPublishRevision = 0;
+  DateTime _lastLevelNotifyAt = DateTime.fromMillisecondsSinceEpoch(0);
   CameraPosition _cameraPosition = CameraPosition.front;
   String? _error;
 
@@ -131,31 +86,97 @@ class LiveKitCallController extends ChangeNotifier {
   final List<CallToolActivity> _activeTools = <CallToolActivity>[];
 
   Room? get room => _room;
+  @override
+  Room? get liveKitRoom => _room;
+  @override
   String? get roomId => _roomId;
+  @override
   DateTime? get connectedAt => _connectedAt;
+  @override
   Duration get elapsed =>
       _connectedAt == null ? Duration.zero : DateTime.now().difference(_connectedAt!);
+  @override
   bool get isDisposed => _disposed;
+  @override
   bool get isConnecting => _connecting;
+  @override
   bool get isReconnecting => _reconnecting;
+  @override
   bool get isConnected => _room?.connectionState == ConnectionState.connected;
+  @override
   bool get isMicEnabled => _micEnabled;
+  @override
+  bool get isSpeakerMuted => _speakerMuted;
+  @override
   bool get isCameraEnabled => _cameraEnabled;
+  @override
   bool get canPlaybackAudio => _canPlaybackAudio;
+  @override
+  double get localAudioLevel => _localAudioLevel;
+  @override
+  double get remoteAudioLevel => _remoteAudioLevel;
+  @override
+  int get localTrackPublishRevision => _localTrackPublishRevision;
   CameraPosition get cameraPosition => _cameraPosition;
+  @override
   String? get error => _error;
 
+  @override
   bool get includeIno => _includeIno;
+  @override
   bool get agentDispatched => _agentDispatched;
+  @override
   String? get agentDispatchError => _agentDispatchError;
+  @override
   String? get inoState => _inoState;
+  @override
+  CallAgentPhase get inoPhase {
+    if (_agentDispatchError != null && _agentDispatchError!.trim().isNotEmpty) {
+      return CallAgentPhase.failed;
+    }
+    if (_inoError != null && _inoError!.trim().isNotEmpty) {
+      return CallAgentPhase.failed;
+    }
+    if (_connecting) return CallAgentPhase.connecting;
+    switch (_inoState) {
+      case 'speaking':
+        return CallAgentPhase.speaking;
+      case 'thinking':
+        return CallAgentPhase.thinking;
+      case 'listening':
+        return CallAgentPhase.listening;
+    }
+    if (isInoConnected) return CallAgentPhase.listening;
+    if (isConnected && _includeIno && !_agentDispatched) {
+      return CallAgentPhase.failed;
+    }
+    return CallAgentPhase.waiting;
+  }
+
+  @override
   String? get inoError => _inoError;
+  @override
   bool get pushToAskActive => _pushToAskActive;
+  @override
   List<CallCaptionEntry> get captions => List.unmodifiable(_captions);
+  @override
   List<CallToolActivity> get activeTools => List.unmodifiable(_activeTools);
 
+  @override
+  CallDeviceCapabilities get capabilities => CallDeviceCapabilities(
+    canSelectMic: true,
+    canSelectSpeaker: true,
+    canSelectCamera: true,
+    canToggleVideo: true,
+    canInvite: true,
+    canPushToAsk: _includeIno || isInoConnected,
+    canInterrupt: _includeIno || isInoConnected,
+  );
+
+  @override
   LocalParticipant? get localParticipant => _room?.localParticipant;
 
+  @override
   List<RemoteParticipant> get remoteParticipants =>
       _room?.remoteParticipants.values.toList(growable: false) ?? const [];
 
@@ -166,8 +187,10 @@ class LiveKitCallController extends ChangeNotifier {
     return null;
   }
 
+  @override
   bool get isInoConnected => inoParticipant != null;
 
+  @override
   List<Participant> get allParticipants {
     final local = localParticipant;
     return [
@@ -175,6 +198,23 @@ class LiveKitCallController extends ChangeNotifier {
       ...remoteParticipants,
     ];
   }
+
+  @override
+  bool get hasAnyActiveVideo {
+    if (_cameraEnabled) return true;
+    for (final p in allParticipants) {
+      for (final pub in p.videoTrackPublications) {
+        if (pub.track is VideoTrack && !pub.muted) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  @override
+  CallSurfaceMode get preferredSurfaceMode =>
+      hasAnyActiveVideo ? CallSurfaceMode.videoStage : CallSurfaceMode.audioStage;
 
   void _safeNotify() {
     if (!_disposed) {
@@ -266,7 +306,8 @@ class LiveKitCallController extends ChangeNotifier {
 
       try {
         await room.startAudio();
-        _canPlaybackAudio = room.canPlaybackAudio;
+        final webUnlocked = kIsWeb ? await unlockWebAudioPlayback() : true;
+        _canPlaybackAudio = room.canPlaybackAudio || webUnlocked;
       } catch (_) {
         // Browser autoplay policies may block startAudio until a user gesture;
         // surface via canPlaybackAudio without failing the call.
@@ -341,7 +382,10 @@ class LiveKitCallController extends ChangeNotifier {
       ..on<TrackUnsubscribedEvent>((_) => _safeNotify())
       ..on<TrackMutedEvent>((_) => _safeNotify())
       ..on<TrackUnmutedEvent>((_) => _safeNotify())
-      ..on<LocalTrackPublishedEvent>((_) => _safeNotify())
+      ..on<LocalTrackPublishedEvent>((_) {
+        _localTrackPublishRevision++;
+        _safeNotify();
+      })
       ..on<LocalTrackUnpublishedEvent>((_) => _safeNotify())
       ..on<ActiveSpeakersChangedEvent>((event) {
         final inoSpeaking = event.speakers.any(isInoParticipant);
@@ -350,18 +394,57 @@ class LiveKitCallController extends ChangeNotifier {
         } else if (_inoState == 'speaking') {
           _inoState = 'listening';
         }
-        _safeNotify();
+        var nextLocal = 0.0;
+        var nextRemote = 0.0;
+        for (final speaker in event.speakers) {
+          final level = speaker.audioLevel.clamp(0.0, 1.0);
+          if (speaker is LocalParticipant) {
+            nextLocal = math.max(nextLocal, level);
+          } else {
+            nextRemote = math.max(nextRemote, level);
+          }
+        }
+        _updateAudioLevels(
+          local: _micEnabled ? nextLocal : 0.0,
+          remote: _speakerMuted ? 0.0 : nextRemote,
+          forceNotify: true,
+        );
       });
+  }
+
+  void _updateAudioLevels({
+    required double local,
+    required double remote,
+    bool forceNotify = false,
+  }) {
+    final now = DateTime.now();
+    final changed =
+        (local - _localAudioLevel).abs() > 0.03 ||
+        (remote - _remoteAudioLevel).abs() > 0.03;
+    _localAudioLevel = local.clamp(0.0, 1.0);
+    _remoteAudioLevel = remote.clamp(0.0, 1.0);
+    if (forceNotify ||
+        (changed && now.difference(_lastLevelNotifyAt).inMilliseconds >= 80)) {
+      _lastLevelNotifyAt = now;
+      _safeNotify();
+    }
   }
 
   Future<void> _ensureRemoteAudioPlayback(RemoteAudioTrack track) async {
     if (_disposed) return;
     final room = _room;
     if (room == null) return;
+    if (_speakerMuted) {
+      try {
+        await track.disable();
+      } catch (_) {}
+      return;
+    }
     if (kIsWeb) {
       try {
         await room.startAudio();
-        _canPlaybackAudio = room.canPlaybackAudio;
+        final webUnlocked = await unlockWebAudioPlayback();
+        _canPlaybackAudio = room.canPlaybackAudio || webUnlocked;
       } catch (_) {
         _canPlaybackAudio = false;
       }
@@ -414,31 +497,64 @@ class LiveKitCallController extends ChangeNotifier {
   }
 
   /// Unlocks browser audio playback on a user gesture and retries subscribed remote audio tracks.
+  @override
   Future<void> enableAudioPlayback() async {
     if (_disposed) return;
     final room = _room;
-    if (room == null) return;
     try {
-      await room.startAudio();
-      for (final participant in room.remoteParticipants.values) {
-        for (final pub in participant.audioTrackPublications) {
-          final track = pub.track;
-          if (track != null) {
-            try {
-              await track.start();
-            } catch (_) {
-              // Individual track retry is best-effort.
+      final webUnlocked = kIsWeb ? await unlockWebAudioPlayback() : true;
+      if (room != null) {
+        await room.startAudio();
+        for (final participant in room.remoteParticipants.values) {
+          for (final pub in participant.audioTrackPublications) {
+            final track = pub.track;
+            if (track != null && !_speakerMuted) {
+              try {
+                await track.start();
+              } catch (_) {
+                // Individual track retry is best-effort.
+              }
             }
           }
         }
       }
-      _canPlaybackAudio = room.canPlaybackAudio;
+      _canPlaybackAudio = (room?.canPlaybackAudio ?? false) || webUnlocked;
       _safeNotify();
     } catch (error) {
       _canPlaybackAudio = false;
       _error = 'Audio playback error: $error';
       _safeNotify();
     }
+  }
+
+  /// Toggles remote audio playback mute across all subscribed remote audio tracks.
+  @override
+  Future<void> toggleSpeakerMute() async {
+    if (_disposed) return;
+    _speakerMuted = !_speakerMuted;
+    if (_speakerMuted) {
+      _remoteAudioLevel = 0.0;
+    }
+    final room = _room;
+    if (room != null) {
+      for (final participant in room.remoteParticipants.values) {
+        for (final pub in participant.audioTrackPublications) {
+          final track = pub.track;
+          if (track != null) {
+            try {
+              if (_speakerMuted) {
+                await track.disable();
+              } else {
+                await track.enable();
+              }
+            } catch (_) {
+              // Best-effort per-track mute toggle.
+            }
+          }
+        }
+      }
+    }
+    _safeNotify();
   }
 
   /// Handles speaking state changes for a participant (including Ino).
@@ -668,6 +784,7 @@ class LiveKitCallController extends ChangeNotifier {
   }
 
   /// Publishes a `push_to_ask` control payload on `ino.call.control`.
+  @override
   Future<void> sendPushToAsk({bool active = true}) async {
     if (_disposed) return;
     _pushToAskActive = active;
@@ -679,6 +796,7 @@ class LiveKitCallController extends ChangeNotifier {
   }
 
   /// Publishes an `interrupt` control payload on `ino.call.control`.
+  @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
     await _publishControlPayload(const <String, dynamic>{
@@ -707,6 +825,7 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
+  @override
   Future<void> toggleMic() async {
     if (_disposed) return;
     final local = _room?.localParticipant;
@@ -715,6 +834,9 @@ class LiveKitCallController extends ChangeNotifier {
     try {
       await local.setMicrophoneEnabled(next);
       _micEnabled = next;
+      if (!_micEnabled) {
+        _localAudioLevel = 0.0;
+      }
       _safeNotify();
     } catch (error) {
       _error = 'Microphone error: $error';
@@ -722,6 +844,7 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
+  @override
   Future<void> toggleCamera() async {
     if (_disposed) return;
     final local = _room?.localParticipant;
@@ -763,6 +886,7 @@ class LiveKitCallController extends ChangeNotifier {
     }
   }
 
+  @override
   Future<void> disconnect() async {
     final activeRoomId = _roomId;
     _roomId = null;
@@ -784,6 +908,8 @@ class LiveKitCallController extends ChangeNotifier {
     _room = null;
     await _teardownRoomResources(room: room, listener: listener);
     _connectedAt = null;
+    _localAudioLevel = 0.0;
+    _remoteAudioLevel = 0.0;
     _reconnecting = false;
   }
 

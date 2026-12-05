@@ -13,6 +13,7 @@ namespace IntoChat.OS.Modules.RelateDb;
 public sealed class RelateDbModule : DigitalBrain.Modules.Module
 {
     internal const string ManifestName = "relate";
+    internal const string AllowInCloudKey = "IntoChatOS:Modules:relate:AllowInCloud";
 
     public static ModuleManifest Manifest { get; } = new(
         Provides: [],
@@ -23,15 +24,15 @@ public sealed class RelateDbModule : DigitalBrain.Modules.Module
 
     public static Assembly? Contracts => typeof(IRelateGraph).Assembly;
 
-    // Registered only on a local topology: Ambystech.Relate loads its native librelate_ffi the first time a store opens, so a
-    // cloud kernel registers no IRelateGraphs or IRelateGraph and every caller fails closed (OWED.md).
-    // One store per brain under that brain's home folder (in memory when the host names no home), and the host graph the
-    // Studio reaches: the stamped caller's own brain.
+    // Registered by default on local/local+cloud topologies, and opt-in on cloud via IntoChatOS:Modules:relate:AllowInCloud=true
+    // (RelateDB Studio /relate/ remains strictly local-only via RelateDashboard.MapsOn).
+    // One store per brain under that brain's home folder (in memory when the host names no home).
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        if (!IntoChatOSNames.UsesLocalModuleDefaults(configuration[IntoChatOSNames.TopologyKey])) { return; }
+        var allowInCloud = string.Equals(configuration[AllowInCloudKey]?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        if (!IntoChatOSNames.UsesLocalModuleDefaults(configuration[IntoChatOSNames.TopologyKey]) && !allowInCloud) { return; }
 
         var runtime = RuntimeOptions.Resolve(services);
         services.TryAddSingleton<IRelateGraphs>(sp =>

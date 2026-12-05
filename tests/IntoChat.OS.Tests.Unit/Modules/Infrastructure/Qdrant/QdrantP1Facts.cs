@@ -4,7 +4,9 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Testing;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Infrastructure.Qdrant;
 using Microsoft.Extensions.Configuration;
@@ -312,6 +314,42 @@ public sealed class QdrantP1Facts
         var only = Assert.Single(hits);
         Assert.Equal("legacy-jsonl-1", only.Id);
         Assert.Equal("Pre-Qdrant Migration Notes", only.Title);
+    }
+
+    [Fact]
+    public async Task AIModule_UsesIntoChatOSHomeKey_ForLocalVectorFallbackPersistence()
+    {
+        var tempHome = Path.Combine(Path.GetTempPath(), $"intochat-vectors-home-{Guid.NewGuid():N}");
+        try
+        {
+            var services = new ServiceCollection();
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    [IntoChatOSNames.HomeKey] = tempHome,
+                })
+                .Build();
+            services.AddSingleton<IConfiguration>(config);
+            AIModule.ConfigureServices(services, config);
+
+            using var sp = services.BuildServiceProvider();
+            var localIndex = sp.GetRequiredService<LocalHybridVectorMemoryIndex>();
+            await localIndex.UpsertAsync(
+                "alice",
+                IVectorMemoryIndex.EpisodicSummariesCollection,
+                new VectorMemoryDocument("doc-1", "meeting", "Cloud Home", "Persisted under IntoChatOS:Home.", DateTimeOffset.UtcNow),
+                Ct);
+
+            var expectedPath = Path.Combine(tempHome, "vectors", "alice", "vectors.jsonl");
+            Assert.True(File.Exists(expectedPath), $"Expected vectors.jsonl under IntoChatOS:Home at '{expectedPath}'.");
+        }
+        finally
+        {
+            if (Directory.Exists(tempHome))
+            {
+                Directory.Delete(tempHome, recursive: true);
+            }
+        }
     }
 
     private sealed class AlwaysFailHttpHandler : HttpMessageHandler

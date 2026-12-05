@@ -6,10 +6,29 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 
 public sealed record AgentDispatchResult(bool Dispatched, string? Error = null);
 
+public sealed record CallVoicePreferences(string? ModelId = null, string? Voice = null);
+
 public sealed record CallAgentDispatchOptions(
     string? ModelId = null,
     string? Voice = null,
     bool VideoEnabled = false);
+
+/// <summary>
+/// In-process pure-C# LiveKit agent participant host that joins call rooms as Ino
+/// using <see cref="VoiceClients"/>, per-brain Vault credentials, and curated tools directly inside the Kernel.
+/// </summary>
+public interface IInoCallAgentHost
+{
+    Task<AgentDispatchResult> EnsureJoinedAsync(
+        BrainId hostBrain,
+        CallId roomId,
+        string conversationId,
+        bool videoEnabled,
+        CallVoicePreferences? voicePreferences,
+        CancellationToken ct = default);
+
+    Task LeaveAsync(CallId roomId, CancellationToken ct = default);
+}
 
 public sealed record RoomJoinToken(
     string ServerUrl,
@@ -163,13 +182,14 @@ public interface ICallTransport
 
 public interface IMediaRoomPort : ICallTransport
 {
+    bool IsConfigured => true;
     Task<RoomJoinToken> IssueJoinTokenAsync(CallId roomId, Participant participant, CancellationToken ct);
 
     Task<RoomJoinToken> ICallTransport.ConnectAsync(CallRoom room, Participant participant, CancellationToken ct)
         => IssueJoinTokenAsync(room.Id, participant, ct);
 }
 
-public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport transport)
+public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport transport, IInoCallAgentHost? agentHost = null)
 {
     public async Task<RoomJoinToken> HandleAsync(
         CallId callId,
@@ -201,11 +221,14 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
 
         if (isHostJoin && room.IncludeIno && (wasEmpty || !room.AgentDispatched))
         {
-            var dispatchOptions = new CallAgentDispatchOptions(
-                ModelId: modelId,
-                Voice: voice,
-                VideoEnabled: room.Media == CallMedia.Video);
-            var dispatch = await transport.DispatchAgentAsync(callId, resolvedHost.Value, conversationId, dispatchOptions, ct).ConfigureAwait(false);
+            var dispatch = await JoinInoAgentAsync(
+                resolvedHost,
+                callId,
+                conversationId,
+                room.Media == CallMedia.Video,
+                modelId,
+                voice,
+                ct).ConfigureAwait(false);
             room.MarkAgentDispatched(dispatch.Dispatched, dispatch.Error);
             await rooms.MarkAgentDispatchedAsync(resolvedHost, callId, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
         }
@@ -218,10 +241,18 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
         };
     }
 
-    public Task LeaveAsync(CallId callId, ParticipantId participantId, CancellationToken ct, BrainId? hostBrain = null)
+    public async Task LeaveAsync(CallId callId, ParticipantId participantId, CancellationToken ct, BrainId? hostBrain = null)
     {
         var resolvedHost = hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
-        return rooms.LeaveParticipantAsync(resolvedHost, callId, participantId, ct);
+        await rooms.LeaveParticipantAsync(resolvedHost, callId, participantId, ct).ConfigureAwait(false);
+        if (agentHost is not null)
+        {
+            var updated = await rooms.FindAsync(resolvedHost, callId, ct).ConfigureAwait(false);
+            if (updated is null || updated.HumanCount == 0)
+            {
+                await agentHost.LeaveAsync(callId, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     public async Task<CallRoomStatus?> GetRoomStatusAsync(CallId callId, CancellationToken ct, BrainId? hostBrain = null)
@@ -320,8 +351,14 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
 
         if (canDispatchHostAgent && room.IncludeIno && (wasEmpty || !room.AgentDispatched))
         {
-            var dispatchOptions = new CallAgentDispatchOptions(VideoEnabled: room.Media == CallMedia.Video);
-            var dispatch = await transport.DispatchAgentAsync(room.Id, hostBrain.Value, room.ConversationId, dispatchOptions, ct).ConfigureAwait(false);
+            var dispatch = await JoinInoAgentAsync(
+                hostBrain,
+                room.Id,
+                room.ConversationId,
+                room.Media == CallMedia.Video,
+                modelId: null,
+                voice: null,
+                ct).ConfigureAwait(false);
             room.MarkAgentDispatched(dispatch.Dispatched, dispatch.Error);
             await rooms.MarkAgentDispatchedAsync(hostBrain, room.Id, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
         }
@@ -332,5 +369,32 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
             AgentDispatched = room.AgentDispatched,
             AgentDispatchError = room.AgentDispatchError,
         };
+    }
+
+    private Task<AgentDispatchResult> JoinInoAgentAsync(
+        BrainId hostBrain,
+        CallId roomId,
+        string conversationId,
+        bool videoEnabled,
+        string? modelId,
+        string? voice,
+        CancellationToken ct)
+    {
+        if (agentHost is not null)
+        {
+            return agentHost.EnsureJoinedAsync(
+                hostBrain,
+                roomId,
+                conversationId,
+                videoEnabled,
+                new CallVoicePreferences(modelId, voice),
+                ct);
+        }
+
+        var dispatchOptions = new CallAgentDispatchOptions(
+            ModelId: modelId,
+            Voice: voice,
+            VideoEnabled: videoEnabled);
+        return transport.DispatchAgentAsync(roomId, hostBrain.Value, conversationId, dispatchOptions, ct);
     }
 }

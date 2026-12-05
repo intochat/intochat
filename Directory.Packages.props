@@ -105,6 +105,7 @@
     <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
     <PackageVersion Include="Concentus" Version="2.2.3" />
     <PackageVersion Include="Concentus.Oggfile" Version="1.0.7" />
+    <PackageVersion Include="Livekit.Rtc.Dotnet" Version="0.1.9" />
     <PackageVersion Include="NAudio" Version="3.3.0" />
     <PackageVersion Include="NLayer" Version="3.0.1" />
     <PackageVersion Include="MimeKit.Core" Version="5.0.0" />

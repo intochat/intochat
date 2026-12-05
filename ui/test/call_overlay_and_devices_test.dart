@@ -137,7 +137,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final stateBeforeMinimize = tester.state(find.byType(VideoCallView));
+    final stateBeforeMinimize = tester.state(find.byType(CallStageView));
 
     await tester.tap(find.text('Minimize'));
     await tester.pumpAndSettle();
@@ -147,10 +147,10 @@ void main() {
     await tester.tap(find.text('Underlying Action'));
     expect(underlyingClicks, 1);
 
-    // Expanding reuses the exact same VideoCallView State (preserves devices/timer).
+    // Expanding reuses the exact same CallStageView State (preserves devices/timer).
     await tester.tap(find.byTooltip('Expand call'));
     await tester.pumpAndSettle();
-    final stateAfterExpand = tester.state(find.byType(VideoCallView));
+    final stateAfterExpand = tester.state(find.byType(CallStageView));
     expect(identical(stateBeforeMinimize, stateAfterExpand), isTrue);
 
     // Hanging up invokes onClosed.

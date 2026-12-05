@@ -139,19 +139,12 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
 
         Assert.Equal(2, recording.CallCount);
 
-        // 4. Verify /ai/calls/worker/* X-Call-Worker-Key constant-time auth (401 on missing/wrong, 200 on valid).
-        var workerAuthConfig = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["LiveKit:WorkerKey"] = "integration-worker-key" })
-            .Build();
-        Assert.False(CallsEndpoints.IsValidWorkerKey(new DefaultHttpContext(), workerAuthConfig));
-        var wrongKeyCtx = new DefaultHttpContext();
-        wrongKeyCtx.Request.Headers["X-Call-Worker-Key"] = "wrong-key";
-        Assert.False(CallsEndpoints.IsValidWorkerKey(wrongKeyCtx, workerAuthConfig));
-        var validKeyCtx = new DefaultHttpContext();
-        validKeyCtx.Request.Headers["X-Call-Worker-Key"] = "integration-worker-key";
-        Assert.True(CallsEndpoints.IsValidWorkerKey(validKeyCtx, workerAuthConfig));
+        // 4. Verify in-process pure-C# LiveKit control command & URL resolution helpers (zero Python worker HTTP callbacks).
+        Assert.Equal("wss://intochat-prod.livekit.cloud", InoLiveKitSessionHost.ResolveConnectUrl(config));
+        Assert.True(InoLiveKitSessionHost.TryParseControlCommand(Encoding.UTF8.GetBytes("""{"type":"interrupt"}"""), out var ctrl));
+        Assert.Equal(CallControlCommandKind.Interrupt, ctrl.Kind);
 
-        // 6. Both participants leave -> room transitions to inactive.
+        // 5. Both participants leave -> room transitions to inactive.
         await joinHandler.LeaveAsync(callId, ParticipantId.From(alice.Account), Ct);
         await joinHandler.LeaveAsync(callId, ParticipantId.From(bob.Account), Ct);
         var endedStatus = await joinHandler.GetRoomStatusAsync(callId, Ct);
