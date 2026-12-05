@@ -15,9 +15,9 @@ inputs:
     required: false
     default: 'false'
   flutter-version:
-    description: Flutter SDK version (empty = latest stable)
+    description: Flutter SDK version (matches ui/pubspec.lock)
     required: false
-    default: ''
+    default: '3.47.6'
   flutter-flag:
     description: Optional flutter config flag (e.g. --enable-linux-desktop)
     required: false
