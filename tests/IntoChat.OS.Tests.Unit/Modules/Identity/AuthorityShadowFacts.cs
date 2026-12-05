@@ -124,10 +124,10 @@ public sealed class AuthorityShadowFacts
     // Site, caller, old decision, predicate, reason when they differ.
     private static readonly Row[] Table =
     [
-        // PersonActs.Require (file shares, friends): old surfaces app.files and app.settings.
+        // PersonActs.Require (file shares, friends): old surfaces files.browser and app.settings.
         new("person-acts", "owner direct", true, true, null),
         new("person-acts", "owner via app.settings", true, true, null),
-        new("person-acts", "owner via app.files", true, true, null),
+        new("person-acts", "owner via app.files", false, true, UnionOfSurfaces),
         new("person-acts", "owner via settings.general", false, true, UnionOfSurfaces),
         new("person-acts", "owner via app.ino", false, true, UnionOfSurfaces),
         new("person-acts", "owner via a plain neuron", false, false, null),

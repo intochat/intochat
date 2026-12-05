@@ -6,6 +6,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../workspace/files/files_workspace_window.dart';
+import '../workspace/friends/friends_panel_view.dart';
 import '../workspace/shell_activation_router.dart';
 import 'desktop_adaptive_shell.dart';
 import 'desktop_overlays.dart';
@@ -89,18 +90,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   bool _switcherOpen = false;
   int _switcherIndex = 0;
   Size? _pendingDeskSize;
-  ProfileViewModel? _socialVm;
-
-  ProfileViewModel _ensureSocialVm() {
-    final existing = _socialVm;
-    if (existing != null) return existing;
-    final vm = ProfileViewModel(
-      NeuronSocialRepository(callNeuron: _session.callNeuron),
-    );
-    unawaited(vm.loadAll());
-    _socialVm = vm;
-    return vm;
-  }
 
   BrainSessionController get _session => BrainSessionScope.readOf(context)!;
   DesktopWindowController get _windows => _windowController!;
@@ -411,32 +400,21 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     if (spec.appId == 'friends' || spec.appId == 'app.friends') {
       return WindowStatusScope(
         onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-        child: IntoChatUnifiedWindow(
-          key: ValueKey('$keyPrefix:unified-social:${spec.id}'),
-          viewModel: _ensureSocialVm(),
-          chatBuilder: (context, handle) => ViewHost(
-            key: ValueKey('$keyPrefix:unified-chat:$handle'),
-            kind: 'app',
-            name: 'ino',
-            overrides: ViewHostOverrides(
-              onActivate: (activation) => unawaited(
-                _router.activate(activation, sourceAppId: 'ino'),
-              ),
-            ),
+        child: FriendsPanelView(
+          key: ValueKey('$keyPrefix:friends:${spec.id}'),
+          session: _session,
+          onOpenThread: (friend) => _launchOrFocusApp(
+            'ino',
+            openInput: friend.dmConversationId,
           ),
-          workspaceBuilder: (context, workspaceId) => ViewHost(
-            key: ValueKey('$keyPrefix:unified-workspace:$workspaceId'),
-            kind: 'app',
-            name: workspaceId,
-            overrides: ViewHostOverrides(
-              onActivate: (activation) => unawaited(
-                _router.activate(activation, sourceAppId: workspaceId),
-              ),
-            ),
+          onStartAudioCall: (friend) => _launchOrFocusApp(
+            'ino',
+            openInput: friend.dmConversationId,
           ),
-          onRunLivingApp: (app) {
-            if (app.appId.isNotEmpty) _launchOrFocusApp(app.appId);
-          },
+          onStartVideoCall: (friend) => _launchOrFocusApp(
+            'ino',
+            openInput: friend.dmConversationId,
+          ),
         ),
       );
     }

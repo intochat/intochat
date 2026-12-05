@@ -63,19 +63,6 @@ public sealed class FriendsFacts
     }
 
     [Fact]
-    public async Task ConfirmedProfileFriendsAreImportedOnce()
-    {
-        await using var world = await World.Start(
-            seedProfileFriends:
-                """[{"brainId":"zoe","handle":"zoe","displayName":"Zoe","scope":"friends","account":"zoe","confirmed":true},{"brainId":"tom","handle":"tom","displayName":"Tom","scope":"friends","account":"","confirmed":false}]""",
-            forAccount: "kim");
-
-        using var kim = As("kim");
-        Assert.Equal(["zoe"], (await world.Friends("kim").List()).Select(f => f.Account.Value));
-        Assert.Equal(["zoe"], (await world.Friends("kim").List()).Select(f => f.Account.Value));
-    }
-
-    [Fact]
     public async Task AcceptedAndUnfriendedAreRefusedUnlessCalledThroughFriends()
     {
         await using var world = await World.Start();

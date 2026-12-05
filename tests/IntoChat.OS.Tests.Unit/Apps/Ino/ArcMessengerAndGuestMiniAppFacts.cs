@@ -325,57 +325,6 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
     }
 
     [Fact]
-    public async Task SocialFeedSyncRunsFriendsInParallelIsolatesErrorsAndPropagatesCancellation()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var inFlight = 0;
-        var maxConcurrent = 0;
-        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        var roster = new Friend[]
-        {
-            new(new AccountId("bob"), BobBrain, "Bob", DateTimeOffset.UtcNow),
-            new(new AccountId("carol"), new BrainId("carol"), "Carol", DateTimeOffset.UtcNow),
-            new(new AccountId("broken"), new BrainId("broken"), "Broken", DateTimeOffset.UtcNow),
-        };
-
-        var result = await SocialFeedSync.SyncAsync(
-            AliceBrain,
-            ownPosts: new StubPosts([MakePost("p-own", "alice", 2)], 2),
-            roster: roster,
-            resolveFriendPosts: brain =>
-            {
-                if (brain.Value == "broken")
-                {
-                    return new ThrowingPosts();
-                }
-
-                return new BarrierPosts(brain.Value, () =>
-                {
-                    var current = Interlocked.Increment(ref inFlight);
-                    int prev;
-                    do { prev = maxConcurrent; }
-                    while (current > prev && Interlocked.CompareExchange(ref maxConcurrent, current, prev) != prev);
-                    if (current >= 2) { gate.TrySetResult(); }
-                    return gate.Task;
-                });
-            },
-            cursors: new Dictionary<string, long>(StringComparer.Ordinal) { ["bob"] = 1 },
-            ct: ct);
-
-        Assert.True(maxConcurrent >= 2, $"Expected parallel Task.WhenAll fan-out, observed maxConcurrent={maxConcurrent}.");
-        Assert.Contains("broken", result.FailedBrains);
-        Assert.Equal(3, result.Posts.Length);
-        Assert.Equal(2, result.NextCursors[AliceBrain.Value]);
-        Assert.Equal(5, result.NextCursors["bob"]);
-
-        using var cts = new CancellationTokenSource();
-        cts.Cancel();
-        await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            SocialFeedSync.SyncAsync(AliceBrain, null, roster, _ => new StubPosts([], 0), ct: cts.Token));
-    }
-
-    [Fact]
     public async Task SettingsPeopleAndTeamHandlesFriendCodesRosterPermissionsAndUnfriend()
     {
         var sp = new ServiceCollection()

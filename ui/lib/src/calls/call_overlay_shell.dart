@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../design/patterns/ui_call_pill.dart';
 import 'call_api.dart';
 import 'livekit_call_controller.dart';
 import 'video_call_view.dart';
@@ -69,6 +69,7 @@ class MinimizedCallPill extends StatelessWidget {
   const MinimizedCallPill({
     super.key,
     required this.title,
+    this.durationLabel,
     required this.micEnabled,
     required this.onToggleMic,
     required this.onExpand,
@@ -76,68 +77,21 @@ class MinimizedCallPill extends StatelessWidget {
   });
 
   final String title;
+  final String? durationLabel;
   final bool micEnabled;
   final VoidCallback onToggleMic;
   final VoidCallback onExpand;
   final VoidCallback onHangUp;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      elevation: 8,
-      borderRadius: BorderRadius.circular(28),
-      color: const Color(0xFF17140F),
-      child: InkWell(
-        onTap: onExpand,
-        borderRadius: BorderRadius.circular(28),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(LucideIcons.radio, color: Color(0xFF12A150), size: 16),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 160),
-                child: Text(
-                  title,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                tooltip: micEnabled ? 'Mute microphone' : 'Unmute microphone',
-                icon: Icon(
-                  micEnabled ? LucideIcons.mic : LucideIcons.micOff,
-                  color: micEnabled ? Colors.white : Colors.redAccent,
-                  size: 18,
-                ),
-                onPressed: onToggleMic,
-                visualDensity: VisualDensity.compact,
-              ),
-              IconButton(
-                tooltip: 'Expand call',
-                icon: const Icon(LucideIcons.maximize2, color: Colors.white, size: 18),
-                onPressed: onExpand,
-                visualDensity: VisualDensity.compact,
-              ),
-              IconButton(
-                tooltip: 'End call',
-                icon: const Icon(LucideIcons.phoneOff, color: Colors.redAccent, size: 18),
-                onPressed: onHangUp,
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => UiCallPill(
+    title: title,
+    durationLabel: durationLabel,
+    micEnabled: micEnabled,
+    onToggleMic: onToggleMic,
+    onExpand: onExpand,
+    onHangUp: onHangUp,
+  );
 }
 
 /// Launches a LiveKit voice or video call inside the root [Overlay] so the user can

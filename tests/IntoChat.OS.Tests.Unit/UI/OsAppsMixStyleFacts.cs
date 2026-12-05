@@ -203,11 +203,6 @@ public sealed class OsAppsMixStyleFacts
                 new IntoChat.OS.Apps.Marketplace.MarketplaceAppState()),
             expectedMinStyles: 2);
         AssertStructuredMixStyles(
-            "Friends",
-            AggregateExplorer<IntoChat.OS.Apps.Friends.FriendsAppState>.PreviewNode<IntoChat.OS.Apps.Friends.FriendsApp>(
-                new IntoChat.OS.Apps.Friends.FriendsAppState()),
-            expectedMinStyles: 2);
-        AssertStructuredMixStyles(
             "Markdraw",
             AggregateExplorer<IntoChat.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.Markdraw.Screens.MarkdrawApp>(new IntoChat.Markdraw.MarkdrawAppState()),
             expectedMinStyles: 14);

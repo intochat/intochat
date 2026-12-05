@@ -14,7 +14,6 @@ using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw;
 using IntoChat.OS.Apps;
-using IntoChat.OS.Apps.Friends;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Apps.Settings;
@@ -86,7 +85,7 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
             .Select(static t => t.Id)
             .ToArray();
 
-        string[] expectedDock = ["ino", "files", "marketplace", "friends", "settings"];
+        string[] expectedDock = ["ino", "files", "marketplace", "settings"];
         if (!dock.SequenceEqual(expectedDock, StringComparer.Ordinal))
         {
             throw new BddAssertionException(
@@ -352,11 +351,30 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
     [When(@"""(.*)"" shares Experience ""(.*)"" in DM with ""(.*)""")]
     public async Task WhenPersonSharesExperienceInDmWith(string senderId, string experienceId, string recipientId)
     {
+        var bundle = await Harness.MarketplaceView.ReadExperience(experienceId, CancellationToken.None).ConfigureAwait(false)
+            ?? throw new BddAssertionException($"Experience '{experienceId}' was not found in Marketplace.");
+
         using (Harness.EnterPerson(senderId))
         {
-            var friendsScreen = Harness.Os.Get<IScreen>(new NeuronId(new BrainId(senderId), "app.friends", "default"));
-            _ = await friendsScreen.Open().ConfigureAwait(false);
-            await SendScreenSignalAsync(friendsScreen, "friends.share-experience", new FriendsShareExperience(recipientId, experienceId)).ConfigureAwait(false);
+            var friends = await Harness.Os.Get<IFriends>(FriendsDefaults.Id(senderId)).List().ConfigureAwait(false);
+            var friend = friends.FirstOrDefault(f =>
+                string.Equals(f.Account.Value, recipientId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(f.Brain.Value, recipientId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new BddAssertionException($"Friend '{recipientId}' was not found in '{senderId}' friends list.");
+
+            var senderBrain = new BrainId(senderId);
+            var threads = Harness.Os.Get<IThreadDirectory>(new NeuronId(senderBrain, Threads.Type, IThreadDirectory.DefaultKey));
+            var title = string.IsNullOrWhiteSpace(friend.Name) ? friend.Account.Value : friend.Name;
+            var roomId = await threads.CreateShared(title, ThreadKind.DirectPerson).ConfigureAwait(false);
+            var conversation = Harness.Os.Get<IConversation>(roomId);
+            await conversation.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.DirectPerson, title).ConfigureAwait(false);
+            await conversation.Invite(friend.Account, friend.Brain).ConfigureAwait(false);
+
+            var payload = bundle.ToSharePayload();
+            var messageText = InoThread.EmbedExperienceShare(
+                $"Shared Experience: {payload.Title} (v{payload.Version})",
+                payload);
+            await conversation.PostUserMessage(messageText).ConfigureAwait(false);
             await Harness.Os.Idle().ConfigureAwait(false);
         }
 

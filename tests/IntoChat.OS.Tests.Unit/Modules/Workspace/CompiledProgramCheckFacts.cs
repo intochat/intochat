@@ -172,7 +172,6 @@ public sealed class CompiledProgramCheckFacts
         [
             IntoChat.CreativeStudio.Screens.CreativeStudioApp.Bundle,
             IntoChat.OS.Apps.Marketplace.MarketplaceApp.Bundle,
-            IntoChat.OS.Apps.Friends.FriendsApp.Bundle,
             IntoChat.OS.Apps.Ino.InoModelSetup.BuildBundle(typeof(IntoChat.OS.Apps.Ino.InoApp)),
         ];
         foreach (var bundle in bundles)

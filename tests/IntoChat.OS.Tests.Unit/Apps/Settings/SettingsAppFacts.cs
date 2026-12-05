@@ -326,7 +326,6 @@ public sealed class SettingsAppFacts
             ScreenPreview.With<IntoChat.Markdraw.Screens.MarkdrawApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.CreativeStudio.Screens.CreativeStudioApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Marketplace.MarketplaceApp, View>(app => app.Render()),
-            ScreenPreview.With<IntoChat.OS.Apps.Friends.FriendsApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Tasks.TasksApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Creator.CreatorApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Gallery.GalleryApp, View>(app => app.Render()),

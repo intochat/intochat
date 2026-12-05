@@ -11,7 +11,6 @@ using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Friends;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Marketplace;
@@ -35,7 +34,6 @@ public sealed class ShellAppsScreenBaselineFacts
         typeof(CreativeStudioApp),
         typeof(DataStudioApp),
         typeof(IntoChat.OS.Apps.DevUI.DevUiApp),
-        typeof(FriendsApp),
         typeof(GalleryApp),
         typeof(InoApp),
         typeof(MarkdrawApp),

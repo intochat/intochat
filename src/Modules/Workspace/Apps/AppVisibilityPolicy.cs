@@ -18,9 +18,9 @@ internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
     internal static readonly string[] DeveloperApps = ["creator", "orleans", "aspire", "devui", "gallery"];
     internal static readonly string[] ToyApps = [];
 
-    // Apps folded into another app's surface: Usage lives in Settings > Billing & Usage. The launcher never lists them, but
-    // app.usage still opens by id (os://window/open?app=usage) from that section and from deep links.
-    internal static readonly string[] FoldedApps = ["usage"];
+    // Apps folded into another app's surface: Usage lives in Settings > Billing & Usage and Friends lives in the native
+    // Chat workspace. The launcher never lists them.
+    internal static readonly string[] FoldedApps = ["usage", "friends"];
 
     public bool Visible(string id, string? category, Caller? caller, string brain)
     {

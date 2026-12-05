@@ -14,15 +14,14 @@ public static class ShippedApps
     public const string FilmCraft = "filmcraft";
     public const string CreativeStudio = "creative-studio";
     public const string Marketplace = "marketplace";
-    public const string Friends = "friends";
     public const string Creator = "creator";
     public const string Ino = "ino";
 
     // The OS's own services.
     public static readonly IReadOnlySet<string> Services = new HashSet<string>(StringComparer.Ordinal);
 
-    // What the OS runs on, which Remove refuses: its services, Settings, Marketplace, Friends, Ino and Creator.
-    public static readonly IReadOnlySet<string> Roots = new HashSet<string>([.. Services, Settings, Ino, Creator, Marketplace, Friends], StringComparer.Ordinal);
+    // What the OS runs on, which Remove refuses: its services, Settings, Marketplace, Ino and Creator.
+    public static readonly IReadOnlySet<string> Roots = new HashSet<string>([.. Services, Settings, Ino, Creator, Marketplace], StringComparer.Ordinal);
 
     // The units a circle brain is born with: emptied as built-in legacy units are removed.
     public static readonly IReadOnlyList<string> CircleUnits = [];

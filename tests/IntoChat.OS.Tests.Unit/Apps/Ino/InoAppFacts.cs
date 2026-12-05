@@ -269,8 +269,6 @@ public sealed class InoAppFacts
         Assert.NotNull(await creativeStudioScreen.Read());
         var marketplaceScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.marketplace", "default"));
         Assert.NotNull(await marketplaceScreen.Read());
-        var friendsScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.friends", "default"));
-        Assert.NotNull(await friendsScreen.Read());
         var inoScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.ino", "default"));
         Assert.NotNull(await inoScreen.Read());
 

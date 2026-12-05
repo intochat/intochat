@@ -18,7 +18,6 @@ using DigitalBrain.Testing;
 using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Apps.Friends;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Marketplace;
@@ -73,7 +72,7 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
         Assert.Equal("Chat", inoSnapshot.Manifest.Title);
         Assert.Equal(AppStatus.Live, inoSnapshot.Status);
 
-        // 2. Import CreativeStudio, Marketplace, and Friends app bundles on the silo and verify snapshots.
+        // 2. Import CreativeStudio and Marketplace app bundles on the silo and verify snapshots.
         var studioApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/creative-studio");
         await studioApp.Import(CreativeStudioApp.Bundle);
         var studioSnapshot = await WaitUntilAsync(
@@ -91,15 +90,6 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
         Assert.NotNull(marketplaceSnapshot);
         Assert.Equal("Marketplace", marketplaceSnapshot.Manifest.Title);
         Assert.Equal(AppStatus.Live, marketplaceSnapshot.Status);
-
-        var friendsApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/friends");
-        await friendsApp.Import(FriendsApp.Bundle);
-        var friendsSnapshot = await WaitUntilAsync(
-            async () => await friendsApp.Read(),
-            snap => !string.IsNullOrWhiteSpace(snap?.Manifest?.Title));
-        Assert.NotNull(friendsSnapshot);
-        Assert.Equal("Friends", friendsSnapshot.Manifest.Title);
-        Assert.Equal(AppStatus.Live, friendsSnapshot.Status);
 
         // 3. Open Gallery and Creator via IApp on the silo and verify their app snapshots.
         foreach (var (appName, bundle) in new (string Name, AppBundle Bundle)[]

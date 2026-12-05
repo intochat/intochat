@@ -23,7 +23,8 @@ internal static class FriendInviteService
         TimeSpan validity,
         IBrainRelayClient? relay,
         IBrainKeySigner? signer,
-        string? relayHint)
+        string? relayHint,
+        bool isShortCode = false)
     {
         var code = Code.New();
         var expires = now + validity;
@@ -42,6 +43,6 @@ internal static class FriendInviteService
             await relay.PublishFriendCodeAsync(bundle).ConfigureAwait(true);
         }
 
-        return new MintedInvite(code, new PendingFriendCode(hash, expires, cloudCodeHash));
+        return new MintedInvite(code, new PendingFriendCode(hash, expires, cloudCodeHash, code.Value, isShortCode));
     }
 }
