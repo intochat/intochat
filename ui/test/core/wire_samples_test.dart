@@ -8,11 +8,11 @@ import 'package:test/test.dart';
 Directory _wireDir() {
   var dir = Directory.current.absolute;
   while (true) {
-    final candidate = Directory('${dir.path}/src/Assets/wire');
+    final candidate = Directory('${dir.path}/tests/fixtures/wire');
     if (candidate.existsSync()) return candidate;
     final parent = dir.parent;
     if (parent.path == dir.path) {
-      throw StateError('src/Assets/wire not found above ${Directory.current}');
+      throw StateError('tests/fixtures/wire not found above ${Directory.current}');
     }
     dir = parent;
   }

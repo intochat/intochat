@@ -1,0 +1,187 @@
+name: _release-containers
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      tag:
+        required: false
+        type: string
+        default: ''
+      commit:
+        required: true
+        type: string
+    outputs:
+      os_image:
+        description: Pinned digest reference for the OS image
+        value: ${{ jobs.manifest.outputs.os_image }}
+      sandbox_image:
+        description: Pinned digest reference for the Sandbox image
+        value: ${{ jobs.manifest.outputs.sandbox_image }}
+      devslot_image:
+        description: Pinned digest reference for the DevSlot image
+        value: ${{ jobs.manifest.outputs.devslot_image }}
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+jobs:
+  build-image:
+    name: image-${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: os
+            context: .
+            file: src/IntoChat.OS.Kernel/Dockerfile
+            needs_swap: true
+          - name: sandbox
+            context: .
+            file: src/IntoChat.OS.Sandbox/Dockerfile
+            needs_swap: false
+          - name: devslot
+            context: .devcontainer
+            file: .devcontainer/Dockerfile
+            needs_swap: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+
+      - uses: ./.github/actions/free-disk
+
+      # The OS image runs dotnet publish beside dart2js; cap BuildKit parallelism and add swap so peak memory pages instead of OOM.
+      - name: Provision swap for OS web build
+        if: matrix.needs_swap
+        run: |
+          sudo fallocate -l 12G /web-build.swap
+          sudo chmod 600 /web-build.swap
+          sudo mkswap /web-build.swap
+          sudo swapon /web-build.swap
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = ${{ matrix.needs_swap && '1' || '4' }}
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve container registry
+        id: registry
+        env:
+          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+          AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+        run: |
+          acr_name="${AZURE_ACR_NAME}"
+          server="${AZURE_CONTAINER_REGISTRY}"
+          if [ -z "${server}" ] && [ -z "${acr_name}" ]; then
+            acr_name="acrintochattest"
+          fi
+          if [ -z "${server}" ] && [ -n "${acr_name}" ]; then
+            server="${acr_name}.azurecr.io"
+          fi
+          echo "server=${server}" >> "$GITHUB_OUTPUT"
+          echo "acr_name=${acr_name}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Azure
+        if: steps.registry.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Log in to Azure Container Registry
+        if: steps.registry.outputs.acr_name != '' && env.AZURE_CLIENT_ID != ''
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        run: az acr login --name "${{ steps.registry.outputs.acr_name }}"
+
+      - name: Build and push ${{ matrix.name }} container image
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          build-args: |
+            GITHUB_ACTOR=${{ github.actor }}
+          tags: |
+            ${{ steps.registry.outputs.server }}/${{ matrix.name }}:${{ inputs.version }}
+            ${{ steps.registry.outputs.server }}/${{ matrix.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Record image digest
+        run: echo "${{ steps.registry.outputs.server }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}" > "digest-${{ matrix.name }}.txt"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.name }}
+          path: digest-${{ matrix.name }}.txt
+          retention-days: 1
+
+  manifest:
+    name: release-manifest
+    needs: [build-image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      os_image: ${{ steps.manifest.outputs.os_image }}
+      sandbox_image: ${{ steps.manifest.outputs.sandbox_image }}
+      devslot_image: ${{ steps.manifest.outputs.devslot_image }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: 'digest-*'
+          merge-multiple: true
+
+      - name: Write release manifest
+        id: manifest
+        run: |
+          OS_DIGEST="$(tr -d '[:space:]' < digest-os.txt)"
+          SANDBOX_DIGEST="$(tr -d '[:space:]' < digest-sandbox.txt)"
+          DEVSLOT_DIGEST="$(tr -d '[:space:]' < digest-devslot.txt)"
+          cat <<EOF > release-manifest.json
+          {
+            "version": "${{ inputs.version }}",
+            "commit": "${{ inputs.commit }}",
+            "osImage": "${OS_DIGEST}",
+            "sandboxImage": "${SANDBOX_DIGEST}",
+            "devSlotImage": "${DEVSLOT_DIGEST}"
+          }
+          EOF
+          cat release-manifest.json
+          {
+            echo "os_image=${OS_DIGEST}"
+            echo "sandbox_image=${SANDBOX_DIGEST}"
+            echo "devslot_image=${DEVSLOT_DIGEST}"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-manifest
+          path: release-manifest.json
+          retention-days: 30
+
+      - name: Attach release manifest to GitHub Release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" release-manifest.json --repo "${{ github.repository }}" --clobber

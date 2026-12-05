@@ -1,0 +1,98 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master, 'refactor/**']
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      dotnet: ${{ steps.filter.outputs.dotnet }}
+      flutter: ${{ steps.filter.outputs.flutter }}
+      architecture: ${{ steps.filter.outputs.architecture }}
+      packaging: ${{ steps.filter.outputs.packaging }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            flutter:
+              - 'ui/**'
+              - '.github/workflows/ci.yaml'
+            architecture:
+              - 'ui/lib/**'
+            packaging:
+              - 'intochat.cs'
+              - 'VERSION'
+              - 'global.json'
+              - 'Directory.*.props'
+              - '*.slnx'
+              - '*.csproj'
+              - 'src/IntoChat.OS.Desktop/**'
+              - 'eng/**'
+              - '.github/workflows/{ci,release}.yaml'
+            dotnet:
+              - '**'
+              - '!ui/**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!.agents/**'
+              - '!.vscode/**'
+              - '!LICENSE*'
+
+  security:
+    name: security
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  dotnet:
+    name: dotnet
+    needs: [changes]
+    if: needs.changes.outputs.dotnet == 'true'
+    uses: ./.github/workflows/_ci-dotnet.yaml
+    with:
+      packaging: ${{ needs.changes.outputs.packaging == 'true' }}
+
+  flutter:
+    name: flutter
+    needs: [changes]
+    if: needs.changes.outputs.flutter == 'true'
+    uses: ./.github/workflows/_ci-flutter.yaml
+    with:
+      run-architecture: ${{ needs.changes.outputs.dotnet != 'true' && needs.changes.outputs.architecture == 'true' }}
+
+  ci:
+    name: ci
+    needs: [changes, security, dotnet, flutter]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Gate
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

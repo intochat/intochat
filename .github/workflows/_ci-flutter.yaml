@@ -1,0 +1,48 @@
+name: _ci-flutter
+
+on:
+  workflow_call:
+    inputs:
+      run-architecture:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  flutter:
+    name: flutter
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          dotnet: 'false'
+          flutter: 'true'
+      - name: Format, analyze, and test
+        working-directory: ui
+        run: |
+          dart format --output=none --set-exit-if-changed lib test
+          dart analyze --fatal-infos
+          flutter test --no-pub --exclude-tags golden --concurrency=4
+
+  test-architecture:
+    name: test-architecture
+    if: inputs.run-architecture
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchain
+      - run: |
+          dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+          dotnet build tests/IntoChat.OS.Architecture.Tests.Unit/IntoChat.OS.Architecture.Tests.Unit.csproj -c Release --no-restore -p:CodeGraphRefresh=false -p:DebugType=none
+          dotnet test --test-modules "artifacts/bin/IntoChat.OS.Architecture.Tests.Unit/release/IntoChat.OS.Architecture.Tests.Unit.dll" --max-parallel-test-modules 8

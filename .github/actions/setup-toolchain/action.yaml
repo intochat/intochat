@@ -1,0 +1,61 @@
+name: Setup Toolchain
+description: Install pinned .NET, optional Java 17, and optional Flutter SDK with caching
+
+inputs:
+  dotnet:
+    description: Install .NET SDK from global.json
+    required: false
+    default: 'true'
+  dotnet-cache:
+    description: Enable NuGet cache
+    required: false
+    default: 'true'
+  flutter:
+    description: Install pinned Flutter SDK and run pub get
+    required: false
+    default: 'false'
+  flutter-version:
+    description: Flutter SDK version (empty = latest stable)
+    required: false
+    default: ''
+  flutter-flag:
+    description: Optional flutter config flag (e.g. --enable-linux-desktop)
+    required: false
+    default: ''
+  java:
+    description: Install Temurin Java 17 (for Android builds)
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - if: inputs.dotnet == 'true'
+      uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+        cache: ${{ inputs.dotnet-cache == 'true' }}
+        cache-dependency-path: Directory.Packages.props
+
+    - if: inputs.java == 'true'
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - if: inputs.flutter == 'true'
+      uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: ${{ inputs.flutter-version }}
+        cache: true
+
+    - name: Resolve Flutter dependencies
+      if: inputs.flutter == 'true'
+      shell: bash
+      working-directory: ui
+      run: |
+        if [ -n "${{ inputs.flutter-flag }}" ]; then
+          flutter config ${{ inputs.flutter-flag }}
+        fi
+        flutter pub get --enforce-lockfile

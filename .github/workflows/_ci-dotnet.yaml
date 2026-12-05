@@ -1,0 +1,193 @@
+name: _ci-dotnet
+
+on:
+  workflow_call:
+    inputs:
+      packaging:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;
+
+jobs:
+  lint:
+    name: dotnet-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchain
+      - name: Restore dependencies
+        run: dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+      - name: Check no Orleans in core framework packages
+        run: |
+          status=0
+          for name in DigitalBrain DigitalBrain.Identity.Local DigitalBrain.Simulation DigitalBrain.Testing DigitalBrain.Analyzers DigitalBrain.Runtime.Http; do
+            if dotnet list "framework/src/$name/$name.csproj" package --include-transitive | grep -i orleans; then
+              echo "::error::$name references Orleans"
+              status=1
+            fi
+          done
+          exit $status
+      - name: Format check
+        run: dotnet format whitespace Intochat.OS.slnx --verify-no-changes --no-restore --verbosity minimal
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/setup-toolchain
+      - name: Restore & build solution
+        run: |
+          dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
+          dotnet build Intochat.OS.slnx -c Release --no-restore -p:CodeGraphRefresh=false -p:DebugType=none
+          dotnet pack Intochat.OS.slnx -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
+      - name: Prune non-Linux native runtimes and browser tests
+        run: |
+          find artifacts/bin -mindepth 4 -maxdepth 4 -path '*/runtimes/*' -type d \
+            ! -name 'linux-x64' ! -name 'linux' ! -name 'unix' -exec rm -rf {} +
+          rm -rf artifacts/bin/*/*/.playwright/node/win* artifacts/bin/*/*/.playwright/node/darwin* artifacts/bin/*.Tests.Browser
+      - uses: actions/upload-artifact@v7
+        with: { name: packages, path: artifacts/packages, compression-level: 1, retention-days: 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-artifacts
+          path: |
+            artifacts/bin/*.Tests.Unit
+            artifacts/obj/*/project.assets.json
+          compression-level: 1
+          retention-days: 1
+      - run: rm -rf artifacts/bin/*.Tests.Unit
+      - uses: actions/upload-artifact@v7
+        with: { name: compiled-artifacts, path: artifacts/bin, compression-level: 1, retention-days: 1 }
+
+  openapi:
+    name: openapi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchain
+      - run: dotnet run eng/openapi.cs
+
+  test-unit:
+    name: test-unit
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: ./.github/actions/run-mtp-tests
+        with:
+          artifact: unit-test-artifacts
+          download-path: artifacts
+          modules: artifacts/bin/*.Architecture.Tests.Unit/release/*.Architecture.Tests.Unit.dll
+      - name: Test (Unit Tier — MTP)
+        run: |
+          rm -rf artifacts/bin/*.Architecture.Tests.Unit
+          dotnet test --test-modules "artifacts/bin/*.Tests.Unit/release/*.Tests.Unit.dll" --max-parallel-test-modules 8
+
+  test-integration-os:
+    name: test-integration-os (${{ matrix.shard }}/2)
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 1, filter_arg: '--filter-namespace',     filter_value: 'IntoChat.OS.Modules.*' }
+          - { shard: 2, filter_arg: '--filter-not-namespace', filter_value: 'IntoChat.OS.Modules.*' }
+    env:
+      INTOCHATOS_POSTGRES_TEST_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=intochat-test-password;Database=intochat
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: intochat-test-password
+          POSTGRES_USER: postgres
+          POSTGRES_DB: intochat
+        ports: [5432:5432]
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: ./.github/actions/run-mtp-tests
+        with:
+          artifact: compiled-artifacts
+          modules: artifacts/bin/IntoChat.OS.Tests.Integration/release/IntoChat.OS.Tests.Integration.dll
+          extra-args: -- ${{ matrix.filter_arg }} "${{ matrix.filter_value }}"
+          azurite: 'true'
+
+  test-framework:
+    name: test-framework
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: ./.github/actions/run-mtp-tests
+        with:
+          artifact: compiled-artifacts
+          modules: artifacts/bin/DigitalBrain.Framework.Tests.E2E/release/DigitalBrain.Framework.Tests.E2E.dll
+          azurite: 'true'
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: artifacts/packages }
+      - name: Test (DigitalBrain Integration Tier — MTP)
+        env:
+          DIGITALBRAIN_TEMPLATE_PACKAGES: ${{ github.workspace }}/artifacts/packages
+        run: dotnet test --test-modules "artifacts/bin/DigitalBrain*.Tests.Integration/release/DigitalBrain*.Tests.Integration.dll" --max-parallel-test-modules 8
+
+  e2e-os:
+    name: e2e-os
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      INTOCHATOS__KERNEL_BINARY: ${{ github.workspace }}/artifacts/bin/IntoChat.OS.Kernel/release/IntoChat.OS.Kernel
+    steps:
+      - name: Cache Aspire DCP
+        id: cache-dcp
+        uses: actions/cache@v6
+        with:
+          path: ~/.aspire/bundle/dcp
+          key: aspire-dcp-linux-x64-13.6.1
+      - name: Provision Aspire DCP
+        if: steps.cache-dcp.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.aspire/bundle/dcp
+          curl -sSL https://api.nuget.org/v3-flatcontainer/aspire.hosting.orchestration.linux-x64/13.6.1/aspire.hosting.orchestration.linux-x64.13.6.1.nupkg -o /tmp/dcp.zip
+          unzip -q -o -j /tmp/dcp.zip "tools/*" -d ~/.aspire/bundle/dcp/
+          chmod +x ~/.aspire/bundle/dcp/dcp ~/.aspire/bundle/dcp/dcptun_c
+          rm -f /tmp/dcp.zip
+      - uses: ./.github/actions/run-mtp-tests
+        with:
+          artifact: compiled-artifacts
+          modules: artifacts/bin/IntoChat.OS.Tests.E2E/release/IntoChat.OS.Tests.E2E.dll
+          azurite: 'true'
+
+  package-dry-run:
+    name: package-dry-run
+    if: inputs.packaging
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-toolchain
+      - uses: microsoft/setup-WinAppCli@v0.3
+      - name: Dry-run release packaging script
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          winapp --version
+          foreach ($p in 'win-x64','linux-x64','osx-arm64','android','ios') {
+            dotnet run eng/package.cs --platform $p --version 0.24.0 --dry-run
+          }

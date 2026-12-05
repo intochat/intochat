@@ -1,0 +1,42 @@
+name: Run MTP Tests
+description: Download compiled test artifacts and execute Microsoft.Testing.Platform test modules
+
+inputs:
+  artifact:
+    description: Artifact name containing artifacts/bin
+    required: true
+  download-path:
+    description: Target directory for downloaded artifact
+    required: false
+    default: artifacts/bin
+  modules:
+    description: Glob pattern for MTP test modules
+    required: true
+  extra-args:
+    description: Optional extra arguments passed after --
+    required: false
+    default: ''
+  azurite:
+    description: Start Azurite emulator before running tests
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+    - uses: ./.github/actions/free-disk
+    - if: inputs.azurite == 'true'
+      uses: ./.github/actions/start-azurite
+    - uses: ./.github/actions/setup-toolchain
+      with:
+        dotnet-cache: 'false'
+    - uses: actions/download-artifact@v8
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ inputs.download-path }}
+    - name: Run MTP tests
+      shell: bash
+      run: |
+        chmod -R +x artifacts/bin
+        dotnet test --test-modules "${{ inputs.modules }}" --max-parallel-test-modules 8 ${{ inputs.extra-args }}
