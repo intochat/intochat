@@ -1,24 +1,27 @@
 using IntoChat.OS.Tests;
-using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Limits;
+using DigitalBrain.Modules;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Testing;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Flows;
-using IntoChat.OS.Modules.Apps.Tests.Integration.Flows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Approvals;
+
+[DigitalBrain.Modules.Module("test.approvals-facts")]
+public sealed class ApprovalsFactsModule : DigitalBrain.Modules.Module
+{
+    public static ModuleManifest Manifest { get; } = new([], [], [], [], []);
+}
 
 // Raises confirmation plans as the storage gate and the installs neuron do.
 public interface IPlanRaiser
@@ -74,7 +77,7 @@ internal sealed class StagedHost : ISynapseHost
         => Task.FromResult<IReadOnlyList<DeployedSource>>([new DeployedSource("poller.cs", "h1", ["poller"], DeployStatus.Staged, "h2", DateTimeOffset.UnixEpoch)]);
 }
 
-// The approval list on a real silo: flow waits, staged synapses and storage actions arrive through the one confirmation inbox.
+// The approval list on a real silo: staged synapses and storage actions arrive through the one confirmation inbox.
 public sealed class ApprovalsFacts
 {
     private const string Diff = "poller now needs the calendar; it needed nothing before.";
@@ -83,15 +86,12 @@ public sealed class ApprovalsFacts
 
     private sealed class ApprovalsFixture : BothRuntimesFixture
     {
-        protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(FlowsFactsModule)];
+        protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(ApprovalsFactsModule)];
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
-            services.AddJournalPayloads(typeof(IFlows).Assembly);
             services.AddJournalPayloads(typeof(AppsModule).Assembly);
             services.AddJournalPayloads(typeof(IntoChat.OS.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
-            services.AddJournalPayloads(typeof(FlowStarted).Assembly);
-            services.AddJournalPayloads(typeof(TestFlow).Assembly);
             services.TryAddSingleton(TimeProvider.System);
             services.AddSingleton<ISynapseHost, StagedHost>();
         }
@@ -99,13 +99,9 @@ public sealed class ApprovalsFacts
 
     private static IApprovals Approvals(INeuronRuntime runtime) => runtime.Get<IApprovals>(IApprovals.Key(runtime.Brain.Value));
 
-    private static IFlows Flows(INeuronRuntime runtime) => runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
-
     private static IPlanRaiser Raiser(INeuronRuntime runtime) => runtime.Get<IPlanRaiser>(new NeuronId(runtime.Brain, PlanRaiser.Alias, "raiser"));
 
     private static IDisposable AsPerson(INeuronRuntime runtime) => runtime.Edge.Enter(runtime.Edge.Person("person", "person", runtime.Brain));
-
-    private static string Inner() => JsonSerializer.Serialize(new TestInner { WaitApproval = true }, TestFlow.Json);
 
     private static async Task<IReadOnlyList<Approval>> Eventually(INeuronRuntime runtime, Func<IReadOnlyList<Approval>, bool> done)
     {
@@ -121,33 +117,21 @@ public sealed class ApprovalsFacts
     }
 
     [Fact]
-    public async Task PendingShowsFlowWaitStagedSynapseAndStorageWriteFromOneInbox()
+    public async Task PendingShowsStagedSynapseAndStorageWriteFromOneInbox()
     {
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        var flowId = await Flows(runtime).Start(TestFlow.Alias, "Quarterly report", null, Inner(), Ct);
         await Raiser(runtime).Raise("install:poller:1", ConfirmationAction.Other, "poller", Diff, "poller");
         await Raiser(runtime).Raise("delete:1", ConfirmationAction.Delete, "Delete report.pdf?", "It cannot be undone.", "report.pdf");
 
-        var pending = await Eventually(runtime, list => list.Count == 3 && list.Any(a => a.Kind == ApprovalKind.FlowStep));
+        var pending = await Eventually(runtime, list => list.Count == 2);
 
-        var flow = Assert.Single(pending, a => a.Kind == ApprovalKind.FlowStep);
-        Assert.Equal(flowId, flow.Subject);
-        Assert.Equal("Quarterly report", flow.Title);
-        Assert.StartsWith("second: ", flow.Detail, StringComparison.Ordinal);
-        Assert.False(string.IsNullOrEmpty(flow.TraceId));
         var synapse = Assert.Single(pending, a => a.Kind == ApprovalKind.SynapseStaged);
         Assert.Equal("poller.cs", synapse.Subject);
         var storage = Assert.Single(pending, a => a.Kind == ApprovalKind.StorageWrite);
         Assert.Equal("report.pdf", storage.Subject);
         Assert.All(pending, a => Assert.True(a.Expires > a.Requested));
-    }
-
-    private static async Task<FlowStatus> EndOf(IFlows flows, string flowId)
-    {
-        for (var i = 0; i < 200 && (await flows.Read(flowId, Ct))?.Status is FlowStatus.Waiting or FlowStatus.Running or FlowStatus.Pending; i++) { await Task.Delay(50, Ct); }
-        return (await flows.Read(flowId, Ct))!.Status;
     }
 
     [Fact]
@@ -156,13 +140,11 @@ public sealed class ApprovalsFacts
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        var flows = Flows(runtime);
-        var flowId = await flows.Start(TestFlow.Alias, "Edge", null, Inner(), Ct);
-        var pending = await Eventually(runtime, list => list.Any(a => a.Kind == ApprovalKind.FlowStep));
+        await Raiser(runtime).Raise("delete:edge", ConfirmationAction.Delete, "Delete edge.txt?", "Permanent.", "edge.txt");
+        var pending = await Eventually(runtime, list => list.Count == 1);
 
-        await runtime.ApproveAsPerson(pending.Single(a => a.Kind == ApprovalKind.FlowStep).PlanId, Ct);
+        await runtime.ApproveAsPerson(pending.Single().PlanId, Ct);
 
-        Assert.Equal(FlowStatus.Completed, await EndOf(flows, flowId));
         using (AsPerson(runtime)) { Assert.Empty(await Approvals(runtime).Pending(Ct)); }
     }
 
@@ -172,10 +154,9 @@ public sealed class ApprovalsFacts
         await using var fixture = new ApprovalsFixture();
         await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
         using var person = runtime.As(Who.Person);
-        var flows = Flows(runtime);
-        var flowId = await flows.Start(TestFlow.Alias, "Self", null, Inner(), Ct);
-        var pending = await Eventually(runtime, list => list.Any(a => a.Kind == ApprovalKind.FlowStep));
-        var planId = pending.Single(a => a.Kind == ApprovalKind.FlowStep).PlanId;
+        await Raiser(runtime).Raise("delete:forged", ConfirmationAction.Delete, "Delete forged.txt?", "Permanent.", "forged.txt");
+        var pending = await Eventually(runtime, list => list.Count == 1);
+        var planId = pending.Single().PlanId;
         var resolver = runtime.Get<IPlanResolver>(new NeuronId(runtime.Brain, PlanResolver.Alias, "resolver"));
 
         using (AsPerson(runtime))
@@ -184,13 +165,10 @@ public sealed class ApprovalsFacts
         }
 
         // The forged neuron resolution is rejected without poisoning the human's pending plan
-        Assert.Equal(FlowStatus.Waiting, (await flows.Read(flowId, Ct))!.Status);
         using (AsPerson(runtime))
         {
             Assert.Contains(await Approvals(runtime).Pending(Ct), a => a.PlanId == planId);
         }
-
-        await flows.Cancel(flowId, "done", Ct);
     }
 
     [Fact]

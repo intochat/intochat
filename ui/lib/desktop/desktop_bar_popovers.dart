@@ -66,7 +66,9 @@ class DesktopBarPopover extends StatelessWidget {
     this.anchorX = 0,
     this.dockAppId,
     this.dockAppTitle,
-    this.tokensToday = 14800,
+    this.tokensToday = 0,
+    this.computeSummary,
+    this.computeLoading = false,
     this.notificationsCount = 0,
     this.notifications = const [],
     this.notificationsLoaded = false,
@@ -92,6 +94,8 @@ class DesktopBarPopover extends StatelessWidget {
   final String? dockAppId;
   final String? dockAppTitle;
   final int tokensToday;
+  final ComputeSummary? computeSummary;
+  final bool computeLoading;
   final int notificationsCount;
   final List<OsNotificationItem> notifications;
   final bool notificationsLoaded;
@@ -124,6 +128,8 @@ class DesktopBarPopover extends StatelessWidget {
         340.0,
         _TokensPopover(
           tokensToday: tokensToday,
+          computeSummary: computeSummary,
+          loading: computeLoading,
           onOpenCompute: () {
             onClose();
             if (onOpenComputeSettings != null) {
@@ -217,12 +223,15 @@ class DesktopBarPopover extends StatelessWidget {
             math.max(8.0, screen.width - width - 8.0),
           )
         : math.max(8.0, screen.width - width - 12.0);
+    final anchorTop =
+        barLayout == BarLayout.splitTop && kind != DesktopPopoverKind.dockMenu;
     final bottomOffset =
         kOsBarHeight + (barLayout == BarLayout.classicBottom ? 8.0 : 14.0);
 
     return Positioned(
       left: left,
-      bottom: bottomOffset,
+      top: anchorTop ? kOsBarHeight + 8.0 : null,
+      bottom: anchorTop ? null : bottomOffset,
       width: width,
       child: ClipRRect(
         key: popoverKey,
@@ -378,10 +387,14 @@ class _ClockPopover extends StatelessWidget {
 class _TokensPopover extends StatelessWidget {
   const _TokensPopover({
     required this.tokensToday,
+    this.computeSummary,
+    this.loading = false,
     required this.onOpenCompute,
   });
 
   final int tokensToday;
+  final ComputeSummary? computeSummary;
+  final bool loading;
   final VoidCallback onOpenCompute;
 
   static String _fmt(int n) {
@@ -394,15 +407,21 @@ class _TokensPopover extends StatelessWidget {
     return buf.toString();
   }
 
+  static String _dollars(int micros) {
+    final dollars = micros / 1e6;
+    return '\$${dollars.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    const sessions = [
-      ('Ino Assistant', '6,420'),
-      ('Workspace Canvas', '4,110'),
-      ('ArtCraft Studio', '2,890'),
-      ('Background tasks', '1,380'),
-    ];
+    final summary = computeSummary;
+    final rows = summary?.rows ?? const <ComputeRow>[];
+    final totalCalls = rows.fold<int>(0, (sum, r) => sum + r.count);
+    final headerValue = tokensToday > 0
+        ? _fmt(tokensToday)
+        : (summary != null && totalCalls > 0 ? '$totalCalls calls' : '0');
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -423,7 +442,7 @@ class _TokensPopover extends StatelessWidget {
                 ),
               ),
               Text(
-                _fmt(tokensToday),
+                headerValue,
                 style: UiType.textStyle(
                   15,
                   weight: FontWeight.w600,
@@ -440,38 +459,57 @@ class _TokensPopover extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  'Estimated cost',
+                  summary != null ? 'Spent today · Balance' : 'Estimated cost',
                   overflow: TextOverflow.ellipsis,
                   style: UiType.textStyle(12, color: c.textMuted),
                 ),
               ),
               Text(
-                '~\$0.18 · 412k/mo',
+                summary != null
+                    ? '${_dollars(summary.spentMicros)} · ${_dollars(summary.balanceMicros)}'
+                    : 'Idle',
                 style: UiType.textStyle(12, color: c.textMuted, tnum: true),
               ),
             ],
           ),
         ),
         const _PopoverDivider(),
-        for (final s in sessions)
+        if (loading && summary == null)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    s.$1,
-                    overflow: TextOverflow.ellipsis,
-                    style: UiType.textStyle(12.5, color: c.textBody),
-                  ),
-                ),
-                Text(
-                  s.$2,
-                  style: UiType.textStyle(12, color: c.textMuted, tnum: true),
-                ),
-              ],
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Text(
+              'Loading compute usage…',
+              style: UiType.textStyle(12, color: c.textMuted),
             ),
-          ),
+          )
+        else if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Text(
+              'No compute activity recorded today',
+              style: UiType.textStyle(12, color: c.textMuted),
+            ),
+          )
+        else
+          for (final row in rows.take(5))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      row.key,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.textStyle(12.5, color: c.textBody),
+                    ),
+                  ),
+                  Text(
+                    '${row.count} · ${_dollars(row.micros)}',
+                    style: UiType.textStyle(12, color: c.textMuted, tnum: true),
+                  ),
+                ],
+              ),
+            ),
         const _PopoverDivider(),
         _PopoverItem(
           key: const ValueKey('popover-tokens-open-compute'),

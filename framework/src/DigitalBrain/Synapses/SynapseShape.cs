@@ -1,5 +1,4 @@
 using System.Reflection;
-using DigitalBrain.Capabilities;
 using DigitalBrain.Time;
 
 namespace DigitalBrain.Units;
@@ -22,7 +21,6 @@ public enum SynapseKind
 /// <param name="StateAlias">The state alias from the attribute.</param>
 /// <param name="Key">The state key from the attribute.</param>
 /// <param name="TakesCancellation">Whether the function ends with a <see cref="CancellationToken"/>.</param>
-/// <param name="Slots">The capability slots the function takes, in parameter order.</param>
 /// <param name="Every">The schedule of a <see cref="Time.Tick"/> reaction; null otherwise.</param>
 public sealed record SynapseDescriptor(
     SynapseKind Kind,
@@ -32,7 +30,6 @@ public sealed record SynapseDescriptor(
     string StateAlias,
     string Key,
     bool TakesCancellation,
-    IReadOnlyList<SlotDescriptor> Slots,
     Schedule? Every)
 {
     /// <summary>The journal alias an alias reaction is fed by (its <see cref="Signal"/> is <see cref="SignalEnvelope"/>); null otherwise.</summary>
@@ -43,17 +40,6 @@ public sealed record SynapseDescriptor(
 
     /// <summary>The qualified function name.</summary>
     public string Name => Function.DeclaringType!.FullName + "." + Function.Name;
-}
-
-/// <summary>A capability slot parameter of a synapse function.</summary>
-/// <param name="Name">The slot name: the <c>[Slot]</c> name or the parameter name.</param>
-/// <param name="Contract">The capability interface type.</param>
-/// <param name="Capability">The capability the contract declares.</param>
-/// <param name="ParameterIndex">The zero-based parameter position.</param>
-public sealed record SlotDescriptor(string Name, Type Contract, CapabilityId Capability, int ParameterIndex)
-{
-    /// <summary>True for an <c>Asks&lt;TContract&gt;</c> slot: the function gets a handle that builds asks, and the capability is resolved only when the kernel carries an ask out.</summary>
-    public bool Deferred { get; init; }
 }
 
 /// <summary>The refusal fragments <see cref="SynapseShape"/> puts in its messages, shared so analyzers can mirror them.</summary>
@@ -80,9 +66,6 @@ public static class SynapseReasons
     /// <summary>The signal type declared by <c>[Synapse]</c> is not assignable to the signal parameter.</summary>
     public const string SignalFitsParameter = "declared signal type must be assignable to the signal parameter";
 
-    /// <summary>A <c>[Slot]</c> parameter whose type is not an interface carrying <c>[Capability]</c>.</summary>
-    public const string SlotContractNeedsCapability = "slot contract needs [Capability]";
-
     /// <summary>The <c>Every</c> text is not a schedule; followed by <c>: </c> and the text.</summary>
     public const string Schedule = "schedule";
 
@@ -92,16 +75,7 @@ public static class SynapseReasons
     /// <summary>An alias reaction whose signal parameter is not <see cref="SignalEnvelope"/>, or an alias synapse that is not a reaction.</summary>
     public const string AliasNeedsEnvelope = "alias reaction takes a SignalEnvelope, not a signal type";
 
-    /// <summary>The catalog found one slot name bound to two contracts.</summary>
-    public const string SlotBoundTwice = "slot";
-
-    /// <summary>An <c>Asks&lt;&gt;</c> slot on a function that is not a synchronous reaction.</summary>
-    public const string AsksNeedSyncReaction = "Asks<> slot needs a synchronous reaction";
-
-    /// <summary>An <c>Asks&lt;&gt;</c> slot and a calling <c>[Slot]</c> on the same function.</summary>
-    public const string AsksExcludeCallingSlot = "Asks<> slot cannot share a function with a calling slot";
-
-    /// <summary>An <see cref="Answer"/> parameter outside a synchronous reaction to <see cref="Answered"/> without calling slots, or more than one <see cref="Answer"/> parameter.</summary>
+    /// <summary>An <see cref="Answer"/> parameter outside a synchronous reaction to <see cref="Answered"/>, or more than one <see cref="Answer"/> parameter.</summary>
     public const string AnswerNeedsAnswered = "Answer parameter needs a synchronous reaction to Answered";
 }
 
@@ -149,23 +123,10 @@ public static class SynapseShape
         var unknown = false;
         var parameters = function.GetParameters();
         var misplacedToken = false;
-        var slots = new List<SlotDescriptor>();
         for (var i = 0; i < parameters.Length; i++)
         {
             var type = parameters[i].ParameterType;
-            if (parameters[i].GetCustomAttribute<SlotAttribute>() is { } slot)
-            {
-                var deferred = type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Asks<>);
-                var contract = deferred ? type.GetGenericArguments()[0] : type;
-                var capability = contract.IsInterface ? contract.GetCustomAttribute<CapabilityAttribute>() : null;
-                if (capability is null)
-                {
-                    throw new SynapseShapeException($"{name}: a {SynapseReasons.SlotContractNeedsCapability} (parameter '{parameters[i].Name}').");
-                }
-
-                slots.Add(new SlotDescriptor(slot.Name ?? parameters[i].Name!, contract, capability.Id, i) { Deferred = deferred });
-            }
-            else if (typeof(Signal).IsAssignableFrom(type))
+            if (typeof(Signal).IsAssignableFrom(type))
             {
                 signals++;
                 signal = type;
@@ -219,19 +180,8 @@ public static class SynapseShape
             ? SynapseKind.Reaction
             : SynapseKind.View;
         var isAsync = returned != function.ReturnType;
-        var hasDeferred = slots.Any(s => s.Deferred);
-        var hasCalling = slots.Any(s => !s.Deferred);
-        if (hasDeferred && (kind != SynapseKind.Reaction || isAsync || tokens > 0))
-        {
-            throw new SynapseShapeException($"{name}: an {SynapseReasons.AsksNeedSyncReaction}.");
-        }
 
-        if (hasDeferred && hasCalling)
-        {
-            throw new SynapseShapeException($"{name}: an {SynapseReasons.AsksExcludeCallingSlot}.");
-        }
-
-        if (answers > 0 && (answers > 1 || attribute.Signal != typeof(Answered) || kind != SynapseKind.Reaction || isAsync || tokens > 0 || hasCalling))
+        if (answers > 0 && (answers > 1 || attribute.Signal != typeof(Answered) || kind != SynapseKind.Reaction || isAsync || tokens > 0))
         {
             throw new SynapseShapeException($"{name}: an {SynapseReasons.AnswerNeedsAnswered}.");
         }
@@ -248,7 +198,7 @@ public static class SynapseShape
                 throw new SynapseShapeException($"{name}: {SynapseReasons.EveryNeedsTick}.");
             }
 
-            return new SynapseDescriptor(kind, function, typeof(SignalEnvelope), state, alias, attribute.Key, tokens == 1, slots, null) { SignalAlias = signalAlias, PerAnswer = answers == 1 };
+            return new SynapseDescriptor(kind, function, typeof(SignalEnvelope), state, alias, attribute.Key, tokens == 1, null) { SignalAlias = signalAlias, PerAnswer = answers == 1 };
         }
 
         if (kind == SynapseKind.View)
@@ -286,7 +236,7 @@ public static class SynapseShape
             }
         }
 
-        return new SynapseDescriptor(kind, function, signal, state, alias, attribute.Key, tokens == 1, slots, every) { PerAnswer = answers == 1 };
+        return new SynapseDescriptor(kind, function, signal, state, alias, attribute.Key, tokens == 1, every) { PerAnswer = answers == 1 };
     }
 
     private static Type Unwrap(Type returned) =>

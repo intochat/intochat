@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Signals;
-using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.OS.Modules.Apps.Tasks;
 
@@ -143,7 +142,7 @@ public interface ITasks
     /// <summary>
     /// Answers a pending multi-option question on a task. Enforces person-only authority: agents and apps are refused.
     /// </summary>
-    [RequiresPerson]
+    [DigitalBrain.Access.PersonOnly]
     Task<TaskRecord> AnswerAsk(
         string taskId,
         string selectedOption);

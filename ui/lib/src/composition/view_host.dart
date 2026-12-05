@@ -147,7 +147,7 @@ class ViewHost extends StatefulWidget {
 class _ViewHostState extends State<ViewHost> {
   UiNodePayload? _payload;
   Object? _error;
-  Timer? _timer, _resubscribe;
+  Timer? _timer, _resubscribe, _childReloadDelay;
   StreamSubscription<void>? _watch;
   String _watchedKind = '', _watchedName = '';
   int _watchGeneration = 0;
@@ -173,9 +173,6 @@ class _ViewHostState extends State<ViewHost> {
   Stream<void> Function(String kind, String name)? get _effectiveWatch {
     final explicit = _overrides?.watch;
     if (explicit != null) return explicit;
-    // A child has no watchable name of its own: it reloads with its parent's
-    // events and on the refresh timer rather than subscribing via session.watchNode.
-    if (widget.kind == 'child') return null;
     final session = _session;
     return session != null && session.hasNodeWatch ? session.watchNode : null;
   }
@@ -237,7 +234,23 @@ class _ViewHostState extends State<ViewHost> {
     }
   }
 
+  String? _childWatchRoot() {
+    final act = widget.actNeuron?.trim();
+    if (act != null && act.isNotEmpty) return act;
+    final idx = widget.name.indexOf('/children/');
+    if (idx > 0) return widget.name.substring(0, idx);
+    return null;
+  }
+
   (String, String) _initialWatchTarget() {
+    if (widget.kind == 'child') {
+      final root = _childWatchRoot();
+      final key = root == null
+          ? null
+          : IntoChatOSUiClient.screenNeuronKey('', root);
+      if (key != null) return ('screen', key);
+      if (root != null && root.isNotEmpty) return ('view', root);
+    }
     if (widget.kind == 'screen' ||
         (widget.kind == 'view' &&
             IntoChatOSUiClient.isExplicitScreenAddress(widget.name))) {
@@ -251,19 +264,25 @@ class _ViewHostState extends State<ViewHost> {
 
   void _syncWatchForPayload(UiNodePayload payload) {
     final watch = _effectiveWatch;
-    if (watch == null || (widget.kind != 'view' && widget.kind != 'screen')) {
+    if (watch == null ||
+        (widget.kind != 'view' &&
+            widget.kind != 'screen' &&
+            widget.kind != 'child')) {
       return;
     }
     if (payload is! PublishedViewPayload) return;
+    final targetName = widget.kind == 'child'
+        ? (_childWatchRoot() ?? widget.name)
+        : widget.name;
     final isScreen =
         payload.isScreenView ||
         widget.kind == 'screen' ||
-        IntoChatOSUiClient.isExplicitScreenAddress(widget.name);
+        IntoChatOSUiClient.isExplicitScreenAddress(targetName);
     if (!isScreen) return;
     final screenKey = IntoChatOSUiClient.screenNeuronKey(
       '',
-      widget.name,
-      alias: payload.alias,
+      targetName,
+      alias: widget.kind == 'child' ? null : payload.alias,
     );
     if (screenKey == null) return;
     if (_watchedKind == 'screen' && _watchedName == screenKey) return;
@@ -277,12 +296,25 @@ class _ViewHostState extends State<ViewHost> {
   ) {
     _resubscribe?.cancel();
     _resubscribe = null;
+    _childReloadDelay?.cancel();
+    _childReloadDelay = null;
     _watch?.cancel();
     _watchedKind = kind;
     _watchedName = name;
     final subGeneration = ++_watchGeneration;
     _watch = watch(kind, name).listen(
-      (_) => _reload(),
+      (_) {
+        if (widget.kind == 'child' && _overrides?.watch == null) {
+          _reload();
+          _childReloadDelay?.cancel();
+          _childReloadDelay = Timer(const Duration(milliseconds: 60), () {
+            _childReloadDelay = null;
+            if (mounted) _reload();
+          });
+        } else {
+          _reload();
+        }
+      },
       onError: (Object _) => _reopen(watch, subGeneration),
       onDone: () => _reopen(watch, subGeneration),
     );
@@ -321,7 +353,9 @@ class _ViewHostState extends State<ViewHost> {
       FocusRegistry.instance.register(_focusTarget, _focusKey);
     }
     if (moved || old.revision != widget.revision) _reload();
-    final watchChanged = old.overrides?.watch != widget.overrides?.watch;
+    final watchChanged =
+        old.overrides?.watch != widget.overrides?.watch ||
+        old.actNeuron != widget.actNeuron;
     if (moved || watchChanged) {
       _timer?.cancel();
       _timer = null;
@@ -502,9 +536,7 @@ class _ViewHostState extends State<ViewHost> {
       childProps: props,
       kind: isChild ? 'child' : 'view',
       name: resolvedName,
-      // A child has no watchable name of its own: it reloads with its parent's
-      // events and on the refresh timer.
-      overrides: isChild ? forwarded?.withoutWatch() : forwarded,
+      overrides: forwarded,
       events: _events,
       refreshEvery: widget.refreshEvery,
       ancestors: {...widget.ancestors, identity},
@@ -689,7 +721,63 @@ class _ViewHostState extends State<ViewHost> {
       }
       return motion;
     }
-    return Center(child: Text(error ?? ''));
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final detail = (error != null && error.trim().isNotEmpty)
+        ? error.trim()
+        : 'The requested surface could not be loaded or is no longer installed.';
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.layers_clear_outlined,
+                    size: 20,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'This app view is unavailable',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                detail,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: _reload,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Reload'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildWebBrowser(WebBrowserPayload payload, NeuronAction? action) {
@@ -739,6 +827,7 @@ class _ViewHostState extends State<ViewHost> {
     _unmountChild(widget);
     _timer?.cancel();
     _resubscribe?.cancel();
+    _childReloadDelay?.cancel();
     _watchGeneration++;
     _watch?.cancel();
     _events.removeListener(_reload);

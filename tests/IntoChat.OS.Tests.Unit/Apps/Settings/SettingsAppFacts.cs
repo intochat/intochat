@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Identity.Local.Machine;
@@ -9,6 +11,7 @@ using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.UI;
@@ -25,18 +28,29 @@ public sealed class FakeApprovalsNeuron : DigitalBrain.Neurons.Neuron, IntoChat.
         => Task.FromResult<IReadOnlyList<IntoChat.OS.Modules.Apps.Approvals.Approval>>(Items);
 }
 
-[DigitalBrain.Neurons.Neuron("ino.synapses"), DigitalBrain.Neurons.StatelessNeuron]
-public sealed class InMemoryPortableSynapseStudio : DigitalBrain.Neurons.Neuron, ISynapseStudio
+[DigitalBrain.Neurons.Neuron("behavior.host"), DigitalBrain.Neurons.StatelessNeuron]
+public sealed class InMemoryPortableBehaviorHost : DigitalBrain.Neurons.Neuron, IBehaviorHost
 {
-    public static Dictionary<string, Dictionary<string, string>> Store { get; } = new(StringComparer.Ordinal);
-    public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult(""));
-    public Task<InoToolResult> Deploy(string alias, string source) { Store[alias] = new(StringComparer.Ordinal) { [$"{alias}.cs"] = source }; return Task.FromResult(new InoToolResult("")); }
-    public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings) { Store[alias] = new(files, StringComparer.Ordinal); return Task.FromResult(new UnitDeployResult(true, "", DeployStatus.Deployed, "hash-1", new Dictionary<string, InstallOutcome>())); }
-    public Task<InoToolResult> Retire(string alias) { Store.Remove(alias); return Task.FromResult(new InoToolResult("")); }
-    public Task<DeployedSource[]> List() => Task.FromResult(Store.Keys.Select(alias => new DeployedSource(alias, "hash-1", [alias], DeployStatus.Deployed, null, DateTimeOffset.UnixEpoch)).ToArray());
-    public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(Store.TryGetValue(alias, out var files) ? files.Where(kv => !kv.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal) : new(StringComparer.Ordinal));
-    public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(Store.TryGetValue(alias, out var files) ? files.Where(kv => kv.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal) : new(StringComparer.Ordinal));
-    public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult($"{alias} has no recorded failures.", Ok: true));
+    public static Dictionary<string, string> Store { get; } = new(StringComparer.Ordinal);
+
+    public static string Sha256Of(string source)
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
+
+    public Task<BehaviorCapabilities> InspectCapabilities(string scriptId, string csharpSource, CancellationToken ct = default)
+        => Task.FromResult(new BehaviorCapabilities(scriptId, Sha256Of(csharpSource), [], [], [], true, []));
+
+    public Task<BehaviorMountResult> Mount(string scriptId, string csharpSource, string approvedSha256, string? experienceId = null, CancellationToken ct = default)
+    {
+        Store[scriptId] = csharpSource;
+        var manifest = new BehaviorScriptManifest(scriptId, Sha256Of(csharpSource), [], [], BehaviorMountStatus.Mounted, [], experienceId, CSharpSource: csharpSource);
+        return Task.FromResult(new BehaviorMountResult(true, manifest, []));
+    }
+
+    public Task<bool> Unmount(string scriptId, CancellationToken ct = default)
+        => Task.FromResult(Store.Remove(scriptId));
+
+    public Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default)
+        => Task.FromResult(Store.Select(kv => new BehaviorScriptManifest(kv.Key, Sha256Of(kv.Value), [], [], BehaviorMountStatus.Mounted, [], CSharpSource: kv.Value)).ToArray());
 }
 
 public sealed class SettingsAppFacts
@@ -170,18 +184,19 @@ public sealed class SettingsAppFacts
     public async Task SettingsExportAndImportBrainArchiveRestoresSettingsAndUnits()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
-        InMemoryPortableSynapseStudio.Store.Clear();
+        InMemoryPortableBehaviorHost.Store.Clear();
         try
         {
             await using var os = TestOS.Local()
                 .RegisterSettingsSubScreens()
                 .Register<UserSettingsNeuron>()
                 .Register<ProfileNeuron>()
-                .Register<InMemoryPortableSynapseStudio>();
+                .Register<InMemoryPortableBehaviorHost>();
 
             var settings = await os.Install<SettingsApp>();
-            await os.Get<ISynapseStudio>(new NeuronId(Brain, "ino.synapses", "ino/synapses"))
-                .DeployFiles("watch.web", IntoChat.OS.Apps.ShippedUnits.Files("watch.web"), new Dictionary<string, string>(StringComparer.Ordinal));
+            const string watchSource = "// watch.web";
+            await os.Get<IBehaviorHost>(new NeuronId(Brain, "behavior.host", IBehaviorHost.DefaultKey))
+                .Mount("watch.web", watchSource, InMemoryPortableBehaviorHost.Sha256Of(watchSource), ct: TestContext.Current.CancellationToken);
 
             await settings.Request("save-preferences", new SettingsSavePreferences(DisplayName: "Linus", Theme: "dark", DefaultModel: "claude-opus-4-6"));
             await settings.Request("set-variable", new SettingsSetVariable("ANTHROPIC_API_KEY", "vault://ANTHROPIC_API_KEY"));
@@ -198,12 +213,12 @@ public sealed class SettingsAppFacts
                 "local",
                 os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", "settings")),
                 os.Get<IProfile>(new NeuronId(Brain, "os.profile", "profile")),
-                os.Get<ISynapseStudio>(new NeuronId(Brain, "ino.synapses", "ino/synapses")));
+                os.Get<IBehaviorHost>(new NeuronId(Brain, "behavior.host", IBehaviorHost.DefaultKey)));
             var archiveJson = PortableBrainArchive.ToJson(exported);
 
-            InMemoryPortableSynapseStudio.Store.Clear();
+            InMemoryPortableBehaviorHost.Store.Clear();
             await settings.Request("save-preferences", new SettingsSavePreferences(DisplayName: "Wiped", Theme: "light", DefaultModel: "qwen3.5:4b"));
-            Assert.Empty(InMemoryPortableSynapseStudio.Store);
+            Assert.Empty(InMemoryPortableBehaviorHost.Store);
 
             await settings.Request("import-brain", new SettingsImportBrain(archiveJson));
 
@@ -212,11 +227,11 @@ public sealed class SettingsAppFacts
             Assert.Equal("dark", restored.Theme);
             Assert.Equal("claude-opus-4-6", restored.DefaultModel);
             Assert.Contains(restored.Variables ?? [], v => v.Key == "ANTHROPIC_API_KEY" && v.Value == "vault://ANTHROPIC_API_KEY");
-            Assert.Contains("WebWatch.cs", InMemoryPortableSynapseStudio.Store["watch.web"].Keys);
+            Assert.Equal(watchSource, InMemoryPortableBehaviorHost.Store["watch.web"]);
         }
         finally
         {
-            InMemoryPortableSynapseStudio.Store.Clear();
+            InMemoryPortableBehaviorHost.Store.Clear();
         }
     }
 
@@ -241,12 +256,12 @@ public sealed class SettingsAppFacts
 
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var initialKeysJson = await settings.ReadChildJsonAsync("models", Brain);
-        Assert.DoesNotContain("\"status\":\"saved\"", initialKeysJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Saved in vault", initialKeysJson, StringComparison.OrdinalIgnoreCase);
 
         await settings.Request("set-variable", new SettingsSetVariable("OPENAI_API_KEY", "vault://OPENAI_API_KEY"));
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var updatedKeysJson = await settings.ReadChildJsonAsync("models", Brain);
-        Assert.Contains("\"status\":\"saved\"", updatedKeysJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Saved in vault", updatedKeysJson, StringComparison.OrdinalIgnoreCase);
 
         await settings.Request("refresh-connections", new SettingsRefreshConnections("google-drive"));
         await settings.Request("navigate", new SettingsNavigate("files"));
@@ -304,13 +319,12 @@ public sealed class SettingsAppFacts
 
         View[] initialViews =
         [
-            ScreenPreview.With<IntoChat.OS.Apps.Ino.InoApp, View>(app => app.Render()),
-            ScreenPreview.With<IntoChat.OS.Apps.Desktop.DesktopApp, View>(app => app.Render()),
             ScreenPreview.With<SettingsApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Usage.UsageApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Data.DataStudioApp, View>(app => app.Render()),
-            ScreenPreview.With<IntoChat.OS.Apps.Markdraw.MarkdrawApp, View>(app => app.Render()),
-            ScreenPreview.With<IntoChat.OS.Apps.FilmCraft.FilmCraftApp, View>(app => app.Render()),
+            ScreenPreview.With<IntoChat.Markdraw.Screens.MarkdrawApp, View>(app => app.Render()),
+            ScreenPreview.With<IntoChat.CreativeStudio.Screens.CreativeStudioApp, View>(app => app.Render()),
+            ScreenPreview.With<IntoChat.OS.Apps.Marketplace.MarketplaceApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Tasks.TasksApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Creator.CreatorApp, View>(app => app.Render()),
             ScreenPreview.With<IntoChat.OS.Apps.Gallery.GalleryApp, View>(app => app.Render()),
@@ -338,13 +352,12 @@ public sealed class SettingsAppFacts
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var initialJson = await settings.ReadChildJsonAsync("models", Brain);
         Assert.Contains("Not set", initialJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"status\":\"saved\"", initialJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Saved in vault", initialJson, StringComparison.OrdinalIgnoreCase);
 
         keys.Seal("anthropic");
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var updatedJson = await settings.ReadChildJsonAsync("models", Brain);
-        Assert.Contains("Configured", updatedJson, StringComparison.Ordinal);
-        Assert.Contains("\"status\":\"saved\"", updatedJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Saved in vault", updatedJson, StringComparison.Ordinal);
 
         await settings.Request("set-variable", new SettingsSetVariable("SERVICE_SECRET_KEY", "sensitive-secret-token"));
         var varJson = await settings.ReadChildJsonAsync("workspace", Brain);
@@ -639,18 +652,19 @@ public sealed class SettingsAppFacts
     public async Task ExportAndImportBrainRoundTripsSeededUnitsVariablesAndFriendsAcrossReset()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
-        InMemoryPortableSynapseStudio.Store.Clear();
+        InMemoryPortableBehaviorHost.Store.Clear();
         try
         {
             await using var os = TestOS.Local()
                 .RegisterSettingsSubScreens()
                 .Register<UserSettingsNeuron>()
                 .Register<ProfileNeuron>()
-                .Register<InMemoryPortableSynapseStudio>();
+                .Register<InMemoryPortableBehaviorHost>();
 
             var settings = await os.Install<SettingsApp>();
-            await os.Get<ISynapseStudio>(new NeuronId(Brain, "ino.synapses", "ino/synapses"))
-                .DeployFiles("watch.web", IntoChat.OS.Apps.ShippedUnits.Files("watch.web"), new Dictionary<string, string>(StringComparer.Ordinal));
+            const string watchSource = "// watch.web";
+            await os.Get<IBehaviorHost>(new NeuronId(Brain, "behavior.host", IBehaviorHost.DefaultKey))
+                .Mount("watch.web", watchSource, InMemoryPortableBehaviorHost.Sha256Of(watchSource), ct: TestContext.Current.CancellationToken);
 
             await settings.Request("save-preferences", new SettingsSavePreferences(DisplayName: "Linus", Theme: "dark", DefaultModel: "claude-opus-4-6"));
             await settings.Request("set-variable", new SettingsSetVariable("ANTHROPIC_API_KEY", "vault://ANTHROPIC_API_KEY"));
@@ -671,11 +685,11 @@ public sealed class SettingsAppFacts
             Assert.Contains("watch.web", exported, StringComparison.Ordinal);
             Assert.Contains("vault://ANTHROPIC_API_KEY", exported, StringComparison.Ordinal);
 
-            // Wipe the deployed units and mutate the settings, then Restore with no JSON: the app restores its own last export.
-            InMemoryPortableSynapseStudio.Store.Clear();
+            // Wipe the mounted behaviors and mutate the settings, then Restore with no JSON: the app restores its own last export.
+            InMemoryPortableBehaviorHost.Store.Clear();
             await settings.Request("save-preferences", new SettingsSavePreferences(DisplayName: "Wiped", Theme: "light", DefaultModel: "qwen3.5:4b"));
             await settings.Request("navigate", new SettingsNavigate("danger"));
-            Assert.Empty(InMemoryPortableSynapseStudio.Store);
+            Assert.Empty(InMemoryPortableBehaviorHost.Store);
 
             await settings.SendChildCommandAsync("general", new SettingsImportBrain(), Brain);
 
@@ -686,7 +700,7 @@ public sealed class SettingsAppFacts
             Assert.Equal("dark", restored.Theme);
             Assert.Equal("claude-opus-4-6", restored.DefaultModel);
             Assert.Contains(restored.Variables ?? [], v => v.Key == "ANTHROPIC_API_KEY" && v.Value == "vault://ANTHROPIC_API_KEY");
-            Assert.Contains("WebWatch.cs", InMemoryPortableSynapseStudio.Store["watch.web"].Keys);
+            Assert.Equal(watchSource, InMemoryPortableBehaviorHost.Store["watch.web"]);
 
             // The same restore through the import-brain operation with no JSON is accepted too.
             await settings.Request("import-brain", new SettingsImportBrain());
@@ -694,7 +708,7 @@ public sealed class SettingsAppFacts
         }
         finally
         {
-            InMemoryPortableSynapseStudio.Store.Clear();
+            InMemoryPortableBehaviorHost.Store.Clear();
         }
     }
 
@@ -832,12 +846,12 @@ public sealed class SettingsAppFacts
         Assert.Contains("BRAVE_API_KEY", json, StringComparison.Ordinal);
         Assert.Contains("Tavily", json, StringComparison.Ordinal);
         Assert.Contains("TAVILY_API_KEY", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"status\":\"saved\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Saved in vault", json, StringComparison.OrdinalIgnoreCase);
 
         keys.Seal("brave");
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var updated = await settings.ReadChildJsonAsync("models", Brain);
-        Assert.Contains("\"status\":\"saved\"", updated, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Saved in vault", updated, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

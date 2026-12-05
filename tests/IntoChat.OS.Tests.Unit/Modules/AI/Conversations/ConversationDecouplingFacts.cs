@@ -19,94 +19,43 @@ public sealed class ConversationDecouplingFacts
     private static readonly BrainId Brain = new("owner");
     private static readonly NeuronId SessionListId = new(Brain, Threads.Type, IThreadDirectory.DefaultKey);
 
-    private static AgentState EmptyAgentState() => new(0, new AgentDefinition(), null, null, []);
-
     [Fact]
-    public async Task MigrationServiceSkipsNonConversationKeysAndEmptyPrefix()
+    public async Task MigrationServiceReturnsNothingToMigrateWithoutLegacyAgent()
     {
         var ct = TestContext.Current.CancellationToken;
-        var invoked = false;
-        var withPrefix = new ConversationMigrationService(new ConversationDefaults("ino", "ino/conversations/"));
-        var nonConv = await withPrefix.MigrateLegacyAgentAsync(
-            new NeuronId(Brain, IConversation.Type, "flow-conv/abc"),
-            new AccountId("owner"),
-            _ => { invoked = true; return new StubLegacyAgent(EmptyAgentState()); },
-            ct);
-
-        Assert.Equal(ConversationMigrationStatus.NothingToMigrate, nonConv.Status);
-        Assert.False(invoked);
-
-        var withoutPrefix = new ConversationMigrationService(new ConversationDefaults("ino", null));
-        var noPrefixResult = await withoutPrefix.MigrateLegacyAgentAsync(
-            new NeuronId(Brain, IConversation.Type, "conversations/main"),
-            new AccountId("owner"),
-            _ => { invoked = true; return new StubLegacyAgent(EmptyAgentState()); },
-            ct);
-
-        Assert.Equal(ConversationMigrationStatus.NothingToMigrate, noPrefixResult.Status);
-        Assert.False(invoked);
-    }
-
-    [Fact]
-    public async Task MigrationServiceReturnsNothingToMigrateWhenLegacyAgentIsEmpty()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var agent = new StubLegacyAgent(EmptyAgentState());
         var service = new ConversationMigrationService(new ConversationDefaults("ino", "ino/conversations/"));
 
         var result = await service.MigrateLegacyAgentAsync(
             new NeuronId(Brain, IConversation.Type, "conversations/main"),
             new AccountId("owner"),
-            id =>
-            {
-                Assert.Equal("ino/conversations/main", id.Key);
-                return agent;
-            },
             ct);
 
         Assert.Equal(ConversationMigrationStatus.NothingToMigrate, result.Status);
-        Assert.Equal(0, agent.TranscriptCalls);
     }
 
     [Fact]
-    public async Task MigrationServiceTransformsPopulatedLegacyAgentAndAppliesToState()
+    public void ApplyToStateMergesMigrationResultAndMarksImported()
     {
-        var ct = TestContext.Current.CancellationToken;
         var started = new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.Zero);
-        var ended = started.AddSeconds(2);
         var run = new AgentRun("r1", AgentRunStatus.Completed, "Plan Bergen trip", started)
         {
-            EndedAt = ended,
+            EndedAt = started.AddSeconds(2),
             Reply = "Here is your Bergen itinerary.",
         };
-        var legacyState = new AgentState(
-            2,
+        var migrated = new ConversationMigrationResult(
+            ConversationMigrationStatus.Migrated,
+            "ino",
             new AgentDefinition { Instructions = "Be helpful", Contexts = ["ctx/a"] },
-            null,
-            null,
-            [run])
-        {
-            Blocked = true,
-        };
-        var agent = new StubLegacyAgent(legacyState);
-        var service = new ConversationMigrationService(new ConversationDefaults("ino", "ino/conversations/"));
-
-        var result = await service.MigrateLegacyAgentAsync(
-            new NeuronId(Brain, IConversation.Type, "conversations/main"),
-            new AccountId("owner"),
-            _ => agent,
-            ct);
-
-        Assert.Equal(ConversationMigrationStatus.Migrated, result.Status);
-        Assert.Equal("ino", result.DefaultAgentId);
-        Assert.True(result.Blocked);
-        Assert.Equal(1, agent.TranscriptCalls);
-        Assert.NotNull(result.Entries);
-        Assert.Equal(["Plan Bergen trip", "Here is your Bergen itinerary."], result.Entries!.OfType<Said>().Select(s => s.Text));
+            [
+                new Said(EntryIds.Said("r1"), new Participant.Human(new AccountId("owner")), started, "Plan Bergen trip"),
+                new Said(EntryIds.Reply("r1"), new Participant.Assistant("ino"), started.AddSeconds(2), "Here is your Bergen itinerary."),
+            ],
+            [run],
+            Blocked: true);
 
         var applied = ConversationMigrationService.ApplyToState(
-            new ConversationState(),
-            result,
+            new IntoChat.OS.Modules.AI.Conversations.ConversationState(),
+            migrated,
             new AccountId("owner"),
             "assistant",
             keptRuns: 64);
@@ -119,21 +68,6 @@ public sealed class ConversationDecouplingFacts
         Assert.Contains(new Participant.Assistant("ino"), applied.Participants);
         Assert.Equal(2, applied.Log.Length);
         Assert.Single(applied.Runs);
-    }
-
-    [Fact]
-    public async Task MigrationServiceReturnsFailedWhenLegacyReadThrows()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var service = new ConversationMigrationService(new ConversationDefaults("ino", "ino/conversations/"));
-
-        var result = await service.MigrateLegacyAgentAsync(
-            new NeuronId(Brain, IConversation.Type, "conversations/main"),
-            new AccountId("owner"),
-            _ => new FailingLegacyAgent(),
-            ct);
-
-        Assert.Equal(ConversationMigrationStatus.Failed, result.Status);
     }
 
     [Fact]
@@ -192,19 +126,6 @@ public sealed class ConversationDecouplingFacts
 
         await os.Get<IStubConversationEmitter>(emitterId).Emit(convId, 1, "Best effort without session list");
         await os.Idle();
-    }
-
-    private sealed class StubLegacyAgent(AgentState state, AiMessage[]? transcript = null) : ILegacyAgent
-    {
-        public int TranscriptCalls { get; private set; }
-        public Task<AgentState> Read() => Task.FromResult(state);
-        public Task<AiMessage[]> Transcript() { TranscriptCalls++; return Task.FromResult(transcript ?? []); }
-    }
-
-    private sealed class FailingLegacyAgent : ILegacyAgent
-    {
-        public Task<AgentState> Read() => throw new InvalidOperationException("Simulated legacy store failure.");
-        public Task<AiMessage[]> Transcript() => throw new NotSupportedException();
     }
 
     public interface IStubConversationEmitter

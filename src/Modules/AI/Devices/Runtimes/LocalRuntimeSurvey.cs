@@ -1,5 +1,4 @@
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Modules.Devices;
@@ -37,7 +36,7 @@ internal static class LocalRuntimeSurvey
         }
         catch (Exception error) when (!IsCallerCancellation(error, ct))
         {
-            OsConsoleLog.For(typeof(LocalRuntimeSurvey)).LogSwallowed(error, $"probing local runtime '{runtime.Id.Value}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"probing local runtime '{runtime.Id.Value}'");
             return new RuntimeStatus(runtime.Id, Reachable: false, Version: null, Endpoint: null);
         }
     }
@@ -57,7 +56,7 @@ internal static class LocalRuntimeSurvey
         }
         catch (Exception error) when (!IsCallerCancellation(error, ct))
         {
-            OsConsoleLog.For(typeof(LocalRuntimeSurvey)).LogSwallowed(error, $"reading loaded models from runtime '{runtime.Id.Value}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"reading loaded models from runtime '{runtime.Id.Value}'");
             return [];
         }
     }
@@ -86,7 +85,7 @@ internal static class LocalRuntimeSurvey
         }
         catch (Exception error) when (!IsCallerCancellation(error, ct))
         {
-            OsConsoleLog.For(typeof(LocalRuntimeSurvey)).LogSwallowed(error, $"listing {kind} models on runtime '{runtime.Id.Value}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"listing {kind} models on runtime '{runtime.Id.Value}'");
         }
         return [.. list];
     }

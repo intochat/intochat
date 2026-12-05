@@ -109,14 +109,6 @@ public static class TestOsAppExtensions
                 .Register<IntoChat.OS.Apps.Settings.WorkspacePrivacySettings>()
                 .Register<IntoChat.OS.Apps.Settings.AppsSettings>();
         }
-        if (typeof(TApp) == typeof(IntoChat.OS.Apps.Ino.InoApp))
-        {
-            os.Register<IntoChat.OS.Apps.Ino.InoMessengerStore>()
-                .Register<IntoChat.OS.Apps.Ino.InoModelRuntime>()
-                .Register<IntoChat.OS.Apps.Ino.InoSpecialistsSquads>()
-                .Register<IntoChat.OS.Apps.Ino.InoPrPreviewDrawer>()
-                .Register<IntoChat.OS.Apps.Ino.InoWorkspaceTools>();
-        }
         // An app's views slot the shipped control neurons (the product registers them with the app assembly).
         os.Register<IntoChat.OS.Modules.UI.Controls.ToggleSwitchNeuron>().Register<IntoChat.OS.Modules.UI.Controls.ComboBoxNeuron>().Register<IntoChat.OS.Modules.UI.Controls.FormNeuron>()
             .Register<IntoChat.OS.Modules.UI.Controls.ChatThreadNeuron>().Register<IntoChat.OS.Modules.UI.Controls.TabStripNeuron>()
@@ -127,7 +119,7 @@ public static class TestOsAppExtensions
             ?? typeof(TApp).Name;
         var id = new NeuronId(new BrainId("local"), alias, "default");
         TApp? app = null;
-        using (IntoChat.OS.Host.Apps.AppActivationScope.Capture(neuron =>
+        using (DigitalBrain.Neurons.NeuronActivationScope.Capture(neuron =>
         {
             if (neuron is TApp typed)
             {

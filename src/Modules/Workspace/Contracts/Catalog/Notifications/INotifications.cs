@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.Apps.Notifications;
 
 /// <summary>
 /// Sandboxed notification slot capability (<c>notifications@1</c>) exposed to runtime synapse units
-/// via <c>[Slot] INotifications</c> or <c>[Slot] Asks&lt;INotifications&gt;</c>.
+/// via <c>Brain.Get&lt;INotifications&gt;()</c>.
 /// Uses only <see cref="string"/>, <see cref="CancellationToken"/>, and <see cref="JsonElement"/> so it passes
 /// closed-world unit PE metadata verification.
 /// </summary>

@@ -1,6 +1,4 @@
-using System.ComponentModel;
 using System.Reflection;
-using System.Text;
 
 namespace DigitalBrain.Units;
 
@@ -55,16 +53,11 @@ public sealed class SynapseCatalog
         }
 
         var own = For(alias);
-        var slots = own
-            .SelectMany(d => d.Slots)
-            .DistinctBy(s => s.Name, StringComparer.Ordinal)
-            .Select(s => new SlotNeed(s.Name, s.Capability, DisplayName(s.Contract)))
-            .ToList();
         var schedules = own.Where(d => d.Every is not null).Select(d => d.Every!).DistinctBy(s => s.Text, StringComparer.Ordinal).ToList();
         var reactions = own.Where(d => d.Kind == SynapseKind.Reaction)
             .Select(d => d.SignalAlias is { } signal ? SynapseNeeds.AliasPrefix + signal : d.Function.Name)
             .ToList();
-        return new SynapseNeeds(alias, slots, schedules, reactions, own.Any(d => d.Kind == SynapseKind.View));
+        return new SynapseNeeds(alias, schedules, reactions, own.Any(d => d.Kind == SynapseKind.View));
     }
 
     /// <summary>A new catalog holding both sets.</summary>
@@ -138,61 +131,11 @@ public sealed class SynapseCatalog
         }
 
         var synapses = methods.Select(m => SynapseShape.Of(m, states)).ToList();
-        foreach (var group in synapses.GroupBy(d => d.StateAlias, StringComparer.Ordinal))
-        {
-            var bound = new Dictionary<string, Type>(StringComparer.Ordinal);
-            foreach (var slot in group.SelectMany(d => d.Slots))
-            {
-                if (!bound.TryAdd(slot.Name, slot.Contract) && bound[slot.Name] != slot.Contract)
-                {
-                    throw new SynapseShapeException($"{group.Key}: {SynapseReasons.SlotBoundTwice} '{slot.Name}' is bound to two contracts ({bound[slot.Name].FullName} and {slot.Contract.FullName}).");
-                }
-            }
-        }
-
         return new SynapseCatalog(states, synapses);
-    }
-
-    private static string DisplayName(Type contract)
-    {
-        if (contract.GetCustomAttribute<DescriptionAttribute>() is { } description)
-        {
-            return description.Description;
-        }
-
-        var name = contract.Name;
-        if (name.Length > 1 && name[0] == 'I' && char.IsUpper(name[1]))
-        {
-            name = name[1..];
-        }
-
-        var words = new StringBuilder();
-        foreach (var c in name)
-        {
-            if (char.IsUpper(c) && words.Length > 0)
-            {
-                words.Append(' ');
-            }
-
-            words.Append(char.ToLowerInvariant(c));
-        }
-
-        return words.ToString();
     }
 
     private static bool CreatableEmpty(Type type) =>
         type.GetConstructor(Type.EmptyTypes) is not null;
-
-    private static int Depth(Type type)
-    {
-        var depth = 0;
-        for (var t = type.BaseType; t is not null; t = t.BaseType)
-        {
-            depth++;
-        }
-
-        return depth;
-    }
 
     private static SynapseShapeException Duplicate(string alias, Type first, Type second) =>
         new($"State alias '{alias}' is declared by both {first.FullName} and {second.FullName}.");

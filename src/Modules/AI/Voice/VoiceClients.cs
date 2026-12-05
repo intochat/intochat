@@ -4,7 +4,6 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Models;
@@ -105,7 +104,7 @@ internal sealed class VoiceClients : IVoiceClients
 
     private string? Topology => _configuration[IntoChatOSNames.TopologyKey];
 
-    private ILogger Logger => _loggerFactory?.CreateLogger<VoiceClients>() ?? OsConsoleLog.For<VoiceClients>();
+    private ILogger Logger => _loggerFactory?.CreateLogger<VoiceClients>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<VoiceClients>.Instance;
 
     public Task<Voice<ISpeechToTextClient>> Hear(string brain, CancellationToken ct)
         => ResolveVoiceAsync(

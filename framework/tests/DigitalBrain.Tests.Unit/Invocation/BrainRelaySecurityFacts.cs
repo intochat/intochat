@@ -163,6 +163,7 @@ public sealed class BrainRelaySecurityFacts
             Assert.True(posted.OneWay);
             Assert.Equal(clock.GetUtcNow(), posted.SentAtUtc);
             Assert.Empty(rpcSent);
+            await aliceOS.Idle();
 
             // 2. Request-response Read verifies the one-way write took effect.
             var read = await bobOS.Get<IRemoteSecretNote>(noteId).Read();

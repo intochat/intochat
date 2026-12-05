@@ -8,8 +8,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Desktop;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tasks;
 using IntoChat.OS.Modules.Apps;
@@ -52,20 +50,7 @@ public sealed class OsAppsMixStyleFacts
     [Fact]
     public void FlagshipOsAppsEmitStructuredMixStylesWithZeroLegacyStringButtonStyles()
     {
-        // 1. Ino (sessions acrylic surface + "+ New" button + model setup card + CTA)
-        var inoNode = IntoChat.OS.Apps.Tests.Unit.Ino.InoDrawing.Screen(
-            new InoAppState
-            {
-                Status = InoModel.Ready,
-                ActiveSection = "chats",
-                Error = new InoError("no-provider", "Connect a model"),
-            },
-            sessions: new IntoChat.OS.Modules.Flutter.Conversations.ThreadPage(
-                [new IntoChat.OS.Modules.Flutter.Conversations.ThreadEntry("main", "Welcome", DateTimeOffset.UtcNow, false)],
-                1)).Root;
-        AssertStructuredMixStyles("Ino", inoNode, expectedMinStyles: 3);
-
-        // 2. Settings (shell + bounded sub-screens + no monospace regression)
+        // 1. Settings (shell + bounded sub-screens + no monospace regression)
         foreach (var entry in SettingsApp.SearchIndex)
         {
             var settingsNode = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState().Navigate(entry.SectionId));
@@ -75,15 +60,10 @@ public sealed class OsAppsMixStyleFacts
         AssertStructuredMixStyles("Settings:General", AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState()), expectedMinStyles: 2);
         AssertStructuredMixStyles("Settings:Models", AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState()), expectedMinStyles: 2);
 
-        // 4. Desktop / Apps Catalog
-        var desktopNode = AggregateExplorer<DesktopAppState>.PreviewNode<DesktopApp>(new DesktopAppState());
-        AssertStructuredMixStyles("Desktop", desktopNode, expectedMinStyles: 2);
-
-        // 5. Creator
+        // 4. Creator
         var creatorNode = CreatorView.Render(
             new CreatorWorkspaceState(),
             new BrainTopology([new("local/ctr/default", "ctr", BrainGraph.Unit)], []),
-            [],
             [],
             Inspection.None).Root;
         AssertStructuredMixStyles("Creator", creatorNode, expectedMinStyles: 2);
@@ -98,32 +78,6 @@ public sealed class OsAppsMixStyleFacts
         // 8. Data Studio
         var dataNode = AggregateExplorer<DataStudioAppState>.PreviewNode<DataStudioApp>(new DataStudioAppState());
         AssertStructuredMixStyles("DataStudio", dataNode, expectedMinStyles: 4);
-    }
-
-    [Fact]
-    public async Task FilesAppAndShippedUnitsEmitStructuredMixStyles()
-    {
-        var storage = new InMemoryStorage("Workspace Disk", kind: "local");
-        var projectsDir = storage.AddFolder(storage.Root, "projects");
-        var specFile = storage.AddFile(projectsDir, "spec.md", "# Spec\n"u8.ToArray());
-
-        var broker = new SingleStorageBroker("disk", "Workspace Disk", storage);
-        var filesApp = new FilesApp(broker, new BrainId("owner"), new FilesState());
-        await filesApp.Browse(new FilesLocation("disk", projectsDir), Ct);
-        await filesApp.Select(new FilesSelected(new FilesItem("disk", await storage.Stat(specFile, Ct))), Ct);
-
-        var filesScreen = FilesScreen.Compose(filesApp.Snapshot, 1440, previewOpen: true, viewMode: "list");
-        var filesWire = AssertStructuredMixStyles("Files", filesScreen.Main, expectedMinStyles: 4);
-        Assert.DoesNotContain("\"mono\":true", filesWire, StringComparison.OrdinalIgnoreCase);
-
-        // Verify shipped interactive units author fluent Mix.Style() without legacy string styles
-        foreach (var alias in new[] { "helloworld", "fx.rates.monitor", "organizer.work.notes", "triage.github.issues", "watch.x.elonmusk" })
-        {
-            var files = IntoChat.OS.Apps.ShippedUnits.Files(alias);
-            var csSource = string.Join("\n", files.Where(kv => kv.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Value));
-            Assert.Contains("Mix.Style()", csSource, StringComparison.Ordinal);
-            Assert.DoesNotContain("Style = \"", csSource, StringComparison.Ordinal);
-        }
     }
 
     private static string AssertStructuredMixStyles(string appName, Node root, int expectedMinStyles)
@@ -220,41 +174,31 @@ public sealed class OsAppsMixStyleFacts
     {
         // Code-first verification of all flagship shell apps without committed static views/*/open.json dumps.
         AssertStructuredMixStyles(
-            "PhotoCraft",
-            AggregateExplorer<IntoChat.OS.Apps.PhotoCraft.PhotoCraftAppState>.PreviewNode<IntoChat.OS.Apps.PhotoCraft.PhotoCraftApp>(new IntoChat.OS.Apps.PhotoCraft.PhotoCraftAppState()),
+            "CreativeStudio:PhotoCraft",
+            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.CreativeStudioApp>(
+                IntoChat.CreativeStudio.CreativeStudioAppState.For("photocraft", "mcp")),
             expectedMinStyles: 1);
         AssertStructuredMixStyles(
-            "FilmCraft",
-            AggregateExplorer<IntoChat.OS.Apps.FilmCraft.FilmCraftAppState>.PreviewNode<IntoChat.OS.Apps.FilmCraft.FilmCraftApp>(new IntoChat.OS.Apps.FilmCraft.FilmCraftAppState()),
+            "CreativeStudio:FilmCraft",
+            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.CreativeStudioApp>(
+                IntoChat.CreativeStudio.CreativeStudioAppState.For("filmcraft", "mcp")),
             expectedMinStyles: 1);
+        AssertStructuredMixStyles(
+            "Marketplace",
+            AggregateExplorer<IntoChat.OS.Apps.Marketplace.MarketplaceAppState>.PreviewNode<IntoChat.OS.Apps.Marketplace.MarketplaceApp>(
+                new IntoChat.OS.Apps.Marketplace.MarketplaceAppState()),
+            expectedMinStyles: 2);
         AssertStructuredMixStyles(
             "Markdraw",
-            AggregateExplorer<IntoChat.OS.Apps.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.OS.Apps.Markdraw.MarkdrawApp>(new IntoChat.OS.Apps.Markdraw.MarkdrawAppState()),
+            AggregateExplorer<IntoChat.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.Markdraw.Screens.MarkdrawApp>(new IntoChat.Markdraw.MarkdrawAppState()),
             expectedMinStyles: 14);
-        AssertStructuredMixStyles(
-            "Desktop",
-            AggregateExplorer<DesktopAppState>.PreviewNode<DesktopApp>(new DesktopAppState()),
-            expectedMinStyles: 4);
         AssertStructuredMixStyles(
             "Creator",
             CreatorView.Render(
                 new CreatorWorkspaceState(),
                 new BrainTopology([new("local/ctr/default", "ctr", BrainGraph.Unit)], []),
                 [],
-                [],
                 Inspection.None).Root,
             expectedMinStyles: 8);
-    }
-
-    private sealed class SingleStorageBroker(string key, string label, IStorage storage) : ICapabilityBroker
-    {
-        public Task<TCapability> Resolve<TCapability>(BrainId brain, CancellationToken ct) where TCapability : class
-            => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<CapabilityConnection<TCapability>>> ResolveAll<TCapability>(BrainId brain, CancellationToken ct) where TCapability : class
-            => Task.FromResult<IReadOnlyList<CapabilityConnection<TCapability>>>(
-            [
-                new CapabilityConnection<TCapability>(key, label, (TCapability)(object)storage),
-            ]);
     }
 }

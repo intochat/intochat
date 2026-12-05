@@ -37,15 +37,22 @@ public sealed class OsVaultCallerFacts : IAsyncLifetime
 
     private async Task<SecretRef> Stored()
     {
-        using (Edge.Enter(Edge.Person("alice", "acc-1", Brain))) { return await Vault.Set("pat", "PAT", "s3cret"); }
+        using (Edge.EnterKernel(Brain)) { return await Vault.Set("pat", "PAT", "s3cret"); }
     }
 
     [Fact]
-    public async Task ResolveAllowsTheAssistantAppStampedByMcp()
+    public async Task ResolveAllowsOnlyKernelAndRefusesAssistantApp()
     {
         var secret = await Stored();
-        using var _ = Edge.Enter(TestCallers.Hop(Edge.App("assistant", Alice, Brain), Relay, fromClass: null));
-        Assert.Equal("s3cret", await Vault.Resolve(secret));
+        using (Edge.Enter(TestCallers.Hop(Edge.App("assistant", Alice, Brain), Relay, fromClass: null)))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Resolve(secret));
+        }
+
+        using (Edge.EnterKernel(Brain))
+        {
+            Assert.Equal("s3cret", await Vault.Resolve(secret));
+        }
     }
 
     [Fact]

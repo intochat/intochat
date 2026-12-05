@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using IntoChat.OS.Apps;
-using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Aspire.Journeys;
 
@@ -88,94 +88,91 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
             Assert.True(creatorAction.RootElement.GetProperty("accepted").GetBoolean());
         }
 
-        const string seededAlias = "organizer.work.notes";
-        string seedActionRaw;
-        using (var deployAction = await CallToolJsonAsync("neurons_call", new
+        const string scriptId = "organizer-work-notes";
+        const string behaviorSource = """
+            using IntoChat.OS.Modules.AI.Memory;
+
+            var memory = Brain.Get<IMemory>();
+            await memory.CaptureEpisode("organizer-work-notes", "mcp-journey-mounted", importance: 3);
+            """;
+
+        using var inspectDoc = await CallToolJsonAsync("neurons_call", new
         {
-            contract = typeof(ISynapseStudio).FullName,
-            key = $"{McpScope}/ino/synapses",
-            method = nameof(ISynapseStudio.DeployFiles),
-            arguments = JsonSerializer.Serialize(new object[] { seededAlias, ShippedUnits.Files(seededAlias), new Dictionary<string, string>(StringComparer.Ordinal) }, Json),
-        }, ct))
+            contract = typeof(IBehaviorHost).FullName,
+            key = $"{McpScope}/{IBehaviorHost.DefaultKey}",
+            method = nameof(IBehaviorHost.InspectCapabilities),
+            arguments = JsonSerializer.Serialize(new { scriptId, csharpSource = behaviorSource }, Json),
+        }, ct);
+        Assert.True(inspectDoc.RootElement.GetProperty("isValid").GetBoolean());
+        var sha256 = inspectDoc.RootElement.GetProperty("sha256").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(sha256));
+
+        // Mount the inspected behavior via owner-person MCP (PersonOnly authority) and verify ListMounted over /brains/{McpScope}/mcp.
+        await InitializeMcpAsync(ct, "/mcp/owner-person");
+        using (var mountDoc = await CallToolJsonAsync("neurons_call", new
         {
-            seedActionRaw = deployAction.RootElement.GetRawText();
+            contract = typeof(IBehaviorHost).FullName,
+            key = $"{host.Scope}/{IBehaviorHost.DefaultKey}",
+            method = nameof(IBehaviorHost.Mount),
+            arguments = JsonSerializer.Serialize(new { scriptId, csharpSource = behaviorSource, approvedSha256 = sha256 }, Json),
+        }, ct, "/mcp/owner-person"))
+        {
+            Assert.True(mountDoc.RootElement.GetProperty("succeeded").GetBoolean(), mountDoc.RootElement.GetRawText());
         }
 
-        // J2: Wait for confirmation gate to surface the staged unit install, then the person approves it on /confirmations/{planId}
-        string? installApprovalId = null;
-        string lastConfRaw = "";
-        for (var attempt = 0; attempt < 80; attempt++)
+        using (var mountedDoc = await CallToolJsonAsync("neurons_call", new
         {
-            using var confPending = await CallToolJsonAsync("screen_read", new { appId = "confirmations" }, ct);
-            lastConfRaw = confPending.RootElement.GetRawText();
-            if (confPending.RootElement.TryGetProperty("pendingApprovals", out var approvals))
+            contract = typeof(IBehaviorHost).FullName,
+            key = $"{host.Scope}/{IBehaviorHost.DefaultKey}",
+            method = nameof(IBehaviorHost.ListMounted),
+            arguments = "{}",
+        }, ct, "/mcp/owner-person"))
+        {
+            var mountedScripts = mountedDoc.RootElement.EnumerateArray()
+                .Select(m => m.GetProperty("scriptId").GetString())
+                .ToArray();
+            Assert.Contains(scriptId, mountedScripts);
+        }
+
+        // J2: Verify Marketplace Experience installation & Creative Studio screen interaction on /mcp/owner-person
+        const string experienceId = "into-chat/creative-studio";
+        using (var marketplaceSnapshot = await CallToolJsonAsync("screen_read", new { appId = "marketplace" }, ct, "/mcp/owner-person"))
+        {
+            var rawMarketplace = marketplaceSnapshot.RootElement.GetRawText();
+            if (rawMarketplace.Contains($"marketplace:install-exp:{experienceId}", StringComparison.Ordinal))
             {
-                foreach (var approval in approvals.EnumerateArray())
+                _ = await CallToolJsonAsync("screen_act", new
                 {
-                    var id = approval.GetProperty("approvalId").GetString() ?? "";
-                    var title = approval.TryGetProperty("title", out var t) ? t.GetString() ?? "" : "";
-                    var summary = approval.TryGetProperty("summary", out var s) ? s.GetString() ?? "" : "";
-                    if (id.Contains(seededAlias, StringComparison.OrdinalIgnoreCase)
-                        || title.Contains(seededAlias, StringComparison.OrdinalIgnoreCase)
-                        || summary.Contains(seededAlias, StringComparison.OrdinalIgnoreCase))
-                    {
-                        installApprovalId = id;
-                        break;
-                    }
-                }
+                    appId = "marketplace",
+                    key = $"marketplace:install-exp:{experienceId}",
+                }, ct, "/mcp/owner-person");
+                _ = await CallToolJsonAsync("screen_act", new
+                {
+                    appId = "marketplace",
+                    key = "marketplace:consent-confirm-exp",
+                }, ct, "/mcp/owner-person");
             }
-            if (!string.IsNullOrWhiteSpace(installApprovalId)) { break; }
-            await Task.Delay(250, ct);
         }
 
-        Assert.False(string.IsNullOrWhiteSpace(installApprovalId), $"No pending approval for {seededAlias}. Seed action: {seedActionRaw}. Last confirmations: {lastConfRaw}");
-
-        // Approve the staged unit install through the human presence-proved HTTP edge.
-        using (var personApproveReq = new HttpRequestMessage(HttpMethod.Post, $"/brains/{McpScope}/confirmations/{Uri.EscapeDataString(installApprovalId!)}")
+        JsonDocument? studioSnapshot = null;
+        for (var attempt = 0; attempt < 40; attempt++)
         {
-            Content = System.Net.Http.Json.JsonContent.Create(new { approve = true }),
-        })
-        {
-            using var personApproveRes = await host.Os.SendAsync(personApproveReq, ct);
-            Assert.Equal(HttpStatusCode.OK, personApproveRes.StatusCode);
-        }
-
-        // Poll screen_read for the deployed runtime unit until it has rendered controls
-        JsonDocument? unitSnapshot = null;
-        for (var attempt = 0; attempt < 80; attempt++)
-        {
-            unitSnapshot?.Dispose();
-            unitSnapshot = await TryCallToolJsonAsync("screen_read", new { appId = seededAlias }, ct);
-            if (unitSnapshot is not null &&
-                unitSnapshot.RootElement.TryGetProperty("controls", out var unitControls) &&
-                unitControls.GetArrayLength() > 0)
+            studioSnapshot?.Dispose();
+            studioSnapshot = await TryCallToolJsonAsync("screen_read", new { appId = "creative-studio" }, ct, "/mcp/owner-person");
+            if (studioSnapshot is not null &&
+                studioSnapshot.RootElement.TryGetProperty("controls", out var studioControls) &&
+                studioControls.GetArrayLength() > 0)
             {
                 break;
             }
             await Task.Delay(250, ct);
         }
 
-        Assert.NotNull(unitSnapshot);
-        using (unitSnapshot)
+        Assert.NotNull(studioSnapshot);
+        using (studioSnapshot)
         {
-            var controls = unitSnapshot!.RootElement.GetProperty("controls").EnumerateArray().ToArray();
-            Assert.True(controls.Length > 0, $"Expected controls for {seededAlias}, got snapshot: {unitSnapshot!.RootElement.GetRawText()}");
-            var actionKey = controls
-                .Select(c => c.GetProperty("key").GetString() ?? "")
-                .FirstOrDefault(k => !string.IsNullOrWhiteSpace(k));
-            Assert.False(string.IsNullOrWhiteSpace(actionKey));
-
-            var unitGen = unitSnapshot.RootElement.GetProperty("generation").GetInt64();
-            var unitAct = await CallToolJsonAsync("screen_act", new
-            {
-                appId = seededAlias,
-                key = actionKey!,
-                generation = unitGen,
-            }, ct);
-            var unitActText = unitAct.RootElement.GetRawText();
-            Assert.True(unitAct.RootElement.GetProperty("accepted").GetBoolean(), $"unitAct rejected: {unitActText}");
-            Assert.True(unitAct.RootElement.TryGetProperty("screen", out var updatedUnitScreen), $"unitAct missing screen: {unitActText}");
-            Assert.True(updatedUnitScreen.GetProperty("generation").GetInt64() > unitGen, $"Expected generation > {unitGen}: {unitActText}");
+            var controls = studioSnapshot!.RootElement.GetProperty("controls").EnumerateArray().ToArray();
+            Assert.True(controls.Length > 0, $"Expected controls for creative-studio, got snapshot: {studioSnapshot!.RootElement.GetRawText()}");
         }
 
         // J3 / J5 / J6: Navigate Settings and read Data, Ino, Confirmations via screen_read / screen_act
@@ -209,27 +206,27 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
 
     }
 
-    private async Task InitializeMcpAsync(CancellationToken ct)
+    private async Task InitializeMcpAsync(CancellationToken ct, string? path = null)
     {
         using var init = await SendMcpAsync("initialize", new
         {
             protocolVersion = "2025-03-26",
             capabilities = new { },
             clientInfo = new { name = "e2e-mcp-user", version = "1.0" },
-        }, ct);
+        }, ct, path);
         Assert.True(init.RootElement.TryGetProperty("result", out _));
     }
 
-    private async Task<JsonDocument> CallToolJsonAsync(string name, object arguments, CancellationToken ct)
+    private async Task<JsonDocument> CallToolJsonAsync(string name, object arguments, CancellationToken ct, string? path = null)
     {
-        var doc = await TryCallToolJsonAsync(name, arguments, ct);
+        var doc = await TryCallToolJsonAsync(name, arguments, ct, path);
         Assert.NotNull(doc);
         return doc!;
     }
 
-    private async Task<JsonDocument?> TryCallToolJsonAsync(string name, object arguments, CancellationToken ct)
+    private async Task<JsonDocument?> TryCallToolJsonAsync(string name, object arguments, CancellationToken ct, string? path = null)
     {
-        using var rpc = await SendMcpAsync("tools/call", new { name, arguments }, ct);
+        using var rpc = await SendMcpAsync("tools/call", new { name, arguments }, ct, path);
         if (!rpc.RootElement.TryGetProperty("result", out var result))
         {
             return null;
@@ -247,12 +244,12 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         return string.IsNullOrWhiteSpace(text) ? null : JsonDocument.Parse(text);
     }
 
-    private async Task<JsonDocument> SendMcpAsync(string method, object @params, CancellationToken ct)
+    private async Task<JsonDocument> SendMcpAsync(string method, object @params, CancellationToken ct, string? path = null)
     {
         var id = Interlocked.Increment(ref _requestId);
         var body = JsonSerializer.Serialize(new { jsonrpc = "2.0", id, method, @params }, Json);
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/brains/{McpScope}/mcp")
+        using var request = new HttpRequestMessage(HttpMethod.Post, path ?? $"/brains/{McpScope}/mcp")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
         };

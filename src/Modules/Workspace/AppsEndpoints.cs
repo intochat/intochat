@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Apps.AppRuns;
 using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
@@ -21,7 +20,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Host.Logging;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 using HostUnitAlias = IntoChat.OS.Host.Primitives.UnitAlias;
 
@@ -42,107 +40,38 @@ internal static class AppsEndpoints
     {
         var apps = BrainRouteGroups.Brain(endpoints, "/apps").AddEndpointFilter(ModuleRouteGuard.Guard);
         MapPackages(apps);
-        MapUnits(apps);
         MapRuns(apps);
         MapCatalog(apps);
-        MapAuthoring(apps);
         MapScreens(apps);
         MapMarketplace(apps);
     }
 
-    // Sandbox packages: the shipped samples and a compile check.
+    // Sandbox packages: compile check.
     private static void MapPackages(IEndpointRouteBuilder apps)
     {
-        apps.MapGet("/packages", () => Results.Ok(ShippedPackages.All));
-
         apps.MapPost("/packages/compile", (
             AppPackage package,
-            [FromServices] AppPackageCompiler compiler,
-            [FromServices] SlotResolver slots,
-            CancellationToken ct) => Respond(async () =>
+            [FromServices] AppPackageCompiler compiler) =>
         {
             ArgumentNullException.ThrowIfNull(package);
             var compiled = compiler.Compile(package);
             if (!compiled.Succeeded || compiled.EnrichedPackage is null)
             {
                 return JsonResult(
-                    new PackageCompileResponse(false, compiled.Errors, null, null),
+                    new PackageCompileResponse(false, compiled.Errors, null),
                     WorkspaceAppsJsonContext.Default.PackageCompileResponse,
                     StatusCodes.Status422UnprocessableEntity);
             }
 
-            var resolution = await slots.ResolveAsync(BrainScope.CurrentId(), compiled.EnrichedPackage, cancellationToken: ct).ConfigureAwait(false);
             return JsonResult(
-                new PackageCompileResponse(true, Array.Empty<string>(), compiled.EnrichedPackage, resolution),
+                new PackageCompileResponse(true, Array.Empty<string>(), compiled.EnrichedPackage),
                 WorkspaceAppsJsonContext.Default.PackageCompileResponse);
-        }));
+        });
     }
 
-    // Units: the skills Ino can use, and unit archives out and in.
-    private static void MapUnits(IEndpointRouteBuilder apps)
-    {
-        apps.MapGet("/skills", (INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            var studio = brain.Get<ISynapseStudio>(ISynapseStudio.Key(BrainScope.CurrentId()).ToString());
-            var skills = await SkillDiscovery.DiscoverAsync(studio, ct: ct).ConfigureAwait(false);
-            return Results.Ok(skills);
-        }));
-
-        apps.MapGet("/units/{alias}/export-zip", (string alias, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            var studio = brain.Get<ISynapseStudio>(ISynapseStudio.Key(BrainScope.CurrentId()).ToString());
-            var bytes = await AppPackageArchive.ExportZipAsync(alias, studio, ct).ConfigureAwait(false);
-            return Results.File(bytes, "application/zip", $"{alias}.zip");
-        }));
-
-        apps.MapPost("/units/import-zip", (
-            HttpRequest httpRequest,
-            INeuronProxies brain,
-            [FromServices] IUnitVerifier verifier,
-            CancellationToken ct) => Respond(async () =>
-        {
-            if (!IsPerson(HttpCaller.Current(httpRequest.HttpContext)))
-            {
-                return ErrorJson(StatusCodes.Status403Forbidden, "Only you can import app packages.");
-            }
-            using var ms = new MemoryStream();
-            await httpRequest.Body.CopyToAsync(ms, ct).ConfigureAwait(false);
-            var aliasOverride = httpRequest.Query.TryGetValue("alias", out var aliasVals) ? aliasVals.FirstOrDefault() : null;
-            var studio = brain.Get<ISynapseStudio>(ISynapseStudio.Key(BrainScope.CurrentId()).ToString());
-            var result = await AppPackageArchive.ImportZipAsync(
-                ms.ToArray(),
-                verifier,
-                studio,
-                aliasOverride,
-                ct: ct).ConfigureAwait(false);
-            return result.Succeeded
-                ? Results.Ok(result)
-                : Results.UnprocessableEntity(result);
-        }));
-    }
-
-    // Runs: a command or a signal sent to an app's program.
+    // Runs: signal dispatch to an app's program.
     private static void MapRuns(IEndpointRouteBuilder apps)
     {
-        apps.MapPost("/{name}/command/{command}", async (
-            string name,
-            string command,
-            HttpRequest httpRequest,
-            INeuronProxies brain,
-            CancellationToken ct) =>
-        {
-            using var reader = new StreamReader(httpRequest.Body);
-            var payload = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-            // Every command is a run of the app's synapse, so it shows on the runs index.
-            var brainId = BrainScope.CurrentId();
-            var brainScope = brainId is ['@', .. var sys] ? DigitalBrain.BrainId.System(sys) : new DigitalBrain.BrainId(brainId);
-            var run = brain.Get<IAppRun>(new DigitalBrain.NeuronId(brainScope, "app.run", $"commands/{name}/{Guid.NewGuid():N}").FullKey());
-            var result = await run.Start(AppTrigger.Command, name, command, string.IsNullOrWhiteSpace(payload) ? null : payload).WaitAsync(ct).ConfigureAwait(false);
-            return result.Status == AppRunStatus.Failed
-                ? Results.Conflict(result)
-                : Results.Ok(result);
-        });
-
         apps.MapPost("/{name}/signal", (
             string name,
             SignalDispatchRequest request,
@@ -193,9 +122,8 @@ internal static class AppsEndpoints
 
         apps.MapGet("/{name}", (string name, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
         {
-            var key = AppKey(name);
             var app = App(brain, name);
-            var snapshot = await AppBuildStatus.Of(await app.Read().WaitAsync(ct), app, brain.Get<Flows.IFlows>(Flows.IFlows.Key(BrainScope.CurrentId()).ToString()), ct);
+            var snapshot = await app.Read().WaitAsync(ct);
             return snapshot.Manifest.Title.Length == 0
                 ? throw new KeyNotFoundException($"No app named {name} exists in this brain.")
                 : JsonResult(View(snapshot), WorkspaceAppsJsonContext.Default.AppViewResponse);
@@ -232,31 +160,6 @@ internal static class AppsEndpoints
         }));
     }
 
-    // Authoring: create from a prompt, revise the definition, build.
-    private static void MapAuthoring(IEndpointRouteBuilder apps)
-    {
-        apps.MapPost("", (TextRequest request, [FromServices] ICreator creator, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(request?.Text);
-            return JsonResult(View(await creator.Author(brain, BrainScope.CurrentId(), null, request.Text, ct)), WorkspaceAppsJsonContext.Default.AppViewResponse);
-        }));
-
-        apps.MapPost("/{name}/author", (string name, TextRequest request, [FromServices] ICreator creator, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(request?.Text);
-            return JsonResult(View(await creator.Author(brain, BrainScope.CurrentId(), name, request.Text, ct)), WorkspaceAppsJsonContext.Default.AppViewResponse);
-        }));
-
-        apps.MapPost("/{name}/implement", (string name, TextRequest request, [FromServices] ICreator creator, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            var snapshot = await creator.Implement(brain, AppKey(name), request?.Text, ct);
-            return new AcceptedJsonResult<AppViewResponse>(
-                $"/brains/{BrainScope.CurrentId()}/apps/{name}",
-                View(snapshot),
-                WorkspaceAppsJsonContext.Default.AppViewResponse);
-        }));
-    }
-
     // The shell's transport: an app's live view and a request to it.
     private static void MapScreens(IEndpointRouteBuilder apps)
     {
@@ -286,7 +189,7 @@ internal static class AppsEndpoints
             CancellationToken ct) => Respond(async () =>
         {
             var operation = request?.Operation ?? "ask";
-            var input = request?.Input ?? "{}";
+            var input = string.IsNullOrWhiteSpace(request?.Input) ? "{}" : request.Input;
             var scope = BrainScope.CurrentId();
             var hostedApps = hosted.FirstOrDefault();
             var resolver = resolvers.FirstOrDefault();
@@ -410,7 +313,7 @@ internal static class AppsEndpoints
         }
         catch (JsonException error)
         {
-            OsConsoleLog.For(typeof(AppsEndpoints)).LogSwallowed(error, "Screen request input is not JSON; forwarding raw scalar.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Screen request input is not JSON; forwarding raw scalar.");
         }
 
         var op = operation.Contains('.', StringComparison.Ordinal)
@@ -442,7 +345,7 @@ internal static class AppsEndpoints
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var trimmed = name.Trim();
         var brainId = new BrainId(scope);
-        var log = OsConsoleLog.For(typeof(AppsEndpoints));
+        var log = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
         var resolved = await ScreenViewResolver.ResolveAsync(brainId, trimmed, resolver, hosted, ct, hostedNeurons).ConfigureAwait(false);
         if (resolved is { Kind: ScreenResolutionKind.NotLoaded })
@@ -537,7 +440,7 @@ internal static class AppsEndpoints
                 // Reading the screen activated it, which is all a parameterless open asks of a screen that declares no open.
                 try { await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false); }
                 catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
-                { OsConsoleLog.For(typeof(AppsEndpoints)).LogSwallowed(error, "A screen without an open operation was opened by reading it."); }
+                { global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "A screen without an open operation was opened by reading it."); }
                 return true;
             }
             await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false);
@@ -545,7 +448,7 @@ internal static class AppsEndpoints
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
         {
-            OsConsoleLog.For(typeof(AppsEndpoints)).LogSwallowed(error, "Screen request forwarding failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Screen request forwarding failed.");
             return false;
         }
     }

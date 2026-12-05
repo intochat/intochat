@@ -23,8 +23,8 @@ public sealed class AzureModule : DigitalBrain.Modules.Module
 
     public static ConnectorDefinition Connector { get; } = new("azure", "Azure", ["identity"], [])
     {
-        Neurons = [typeof(IAzure), typeof(IPulumi)],
-        Signals = [typeof(PulumiStackChanged)],
+        Neurons = [typeof(IAzure)],
+        Signals = [],
     };
 
     public static Assembly? Contracts => typeof(IAzure).Assembly;

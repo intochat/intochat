@@ -68,7 +68,6 @@ internal static class GitHubWebhookHandler
         if (!string.Equals(String(payload, "repository", "name"), repository.Name, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(String(payload, "repository", "owner", "login"), repository.Owner, StringComparison.OrdinalIgnoreCase))
         {
-            // A trusted rename/transfer requires explicit reauthorization of the coordinates.
             return new(null, true, null, eventName);
         }
 
@@ -90,7 +89,7 @@ internal static class GitHubWebhookHandler
                     : GitHubWebhookClassification.Fail(WebhookOutcome.Ignored, eventName);
 
             case "issues":
-                return action is "opened" or "reopened" or "edited" or "labeled" or "closed" or "assigned"
+                return action is "opened" or "reopened" or "edited" or "labeled" or "unlabeled" or "closed" or "assigned" or "unassigned"
                     ? NumberAt(payload, eventName, "issue", "number")
                     : GitHubWebhookClassification.Fail(WebhookOutcome.Ignored, eventName);
 
@@ -113,13 +112,11 @@ internal static class GitHubWebhookHandler
                     return GitHubWebhookClassification.Fail(WebhookOutcome.Ignored, eventName);
                 }
 
-                // A run names its PRs only when they live in this repository; otherwise every open PR is reconciled.
                 var numbers = payload.TryGetProperty("workflow_run", out var run) && run.TryGetProperty("pull_requests", out var prs) && prs.ValueKind == JsonValueKind.Array
                     ? prs.EnumerateArray().Select(pr => Number(pr, "number")).OfType<long>().Where(static n => n is > 0 and <= int.MaxValue).Distinct().ToArray()
                     : [];
                 return new(numbers.Length == 1 ? (int)numbers[0] : null, false, null, eventName);
 
-            // Check payloads may have no PR association for forks. Reconcile authoritative open PRs.
             case "check_run" or "check_suite" or "status":
                 return new(null, false, null, eventName);
 
@@ -128,7 +125,6 @@ internal static class GitHubWebhookHandler
         }
     }
 
-    // The receipt a classified delivery becomes, with the payload's detail fields; logins only, never comment text.
     internal static RepositoryEvent ToEvent(
         string delivery,
         GitHubWebhookClassification classification,
@@ -137,7 +133,10 @@ internal static class GitHubWebhookHandler
         long? installation,
         long? repository,
         long? app)
-        => new(
+    {
+        var merged = TryProperty(payload, ["pull_request", "merged"], out var mergedProp) && mergedProp.ValueKind == JsonValueKind.True;
+        var commentLine = Number(payload, "comment", "line") ?? Number(payload, "comment", "original_line");
+        return new(
             delivery,
             classification.Event,
             classification.Revoke ? "revoked" : String(payload, "action"),
@@ -146,7 +145,7 @@ internal static class GitHubWebhookHandler
             installation,
             repository,
             app,
-            Author: String(payload, "pull_request", "user", "login") ?? String(payload, "sender", "login"),
+            Author: String(payload, "pull_request", "user", "login") ?? String(payload, "issue", "user", "login") ?? String(payload, "sender", "login"),
             ReviewState: classification.Event == "pull_request_review"
                 ? String(payload, "action") == "dismissed" ? "dismissed" : String(payload, "review", "state")?.ToLowerInvariant()
                 : null,
@@ -155,7 +154,24 @@ internal static class GitHubWebhookHandler
                 ? String(payload, "comment", "user", "login")
                 : classification.Event == "pull_request_review" ? String(payload, "review", "user", "login") : null,
             Conclusion: String(payload, "workflow_run", "conclusion"),
-            Assignee: String(payload, "assignee", "login"));
+            Assignee: String(payload, "assignee", "login"),
+            CommentId: Number(payload, "comment", "id"),
+            CommentUrl: String(payload, "comment", "html_url"),
+            CommentBody: String(payload, "comment", "body"),
+            CommentPath: String(payload, "comment", "path"),
+            CommentLine: commentLine is > 0 and <= int.MaxValue ? (int)commentLine.Value : null,
+            CommentCreatedAt: Timestamp(payload, "comment", "created_at"),
+            ReviewId: Number(payload, "review", "id"),
+            ReviewUrl: String(payload, "review", "html_url"),
+            ReviewBody: String(payload, "review", "body"),
+            ReviewCommitSha: String(payload, "review", "commit_id"),
+            ReviewSubmittedAt: Timestamp(payload, "review", "submitted_at"),
+            Label: String(payload, "label", "name"),
+            Merged: merged,
+            MergeSha: String(payload, "pull_request", "merge_commit_sha"),
+            MergedBy: String(payload, "pull_request", "merged_by", "login"),
+            Actor: String(payload, "sender", "login"));
+    }
 
     private static GitHubWebhookClassification NumberAt(JsonElement payload, string eventName, params string[] path)
     {
@@ -167,6 +183,7 @@ internal static class GitHubWebhookHandler
 
     internal static string? String(JsonElement value, params string[] path) => TryProperty(value, path, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() : null;
     internal static long? Number(JsonElement value, params string[] path) => TryProperty(value, path, out var found) && found.ValueKind == JsonValueKind.Number && found.TryGetInt64(out var number) ? number : null;
+    internal static DateTimeOffset? Timestamp(JsonElement value, params string[] path) => TryProperty(value, path, out var found) && found.ValueKind == JsonValueKind.String && found.TryGetDateTimeOffset(out var dt) ? dt : null;
     internal static bool TryProperty(JsonElement value, string[] path, out JsonElement found)
     {
         foreach (var part in path)

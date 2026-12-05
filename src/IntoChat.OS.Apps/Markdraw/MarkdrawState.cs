@@ -1,9 +1,10 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using DigitalBrain.Rules;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.UI;
 
-namespace IntoChat.OS.Apps.Markdraw;
+namespace IntoChat.Markdraw;
 
 [GenerateSerializer, Alias("markdraw.element-summary")]
 public sealed record MarkdrawElementSummary(

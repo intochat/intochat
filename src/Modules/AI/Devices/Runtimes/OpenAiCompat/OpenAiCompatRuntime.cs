@@ -2,7 +2,6 @@ using System.ClientModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.OpenAiCompat;
 using Microsoft.Extensions.AI;
@@ -134,7 +133,7 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            OsConsoleLog.For<OpenAiCompatRuntime>().LogSwallowed(error, $"probing OpenAI-compatible runtime '{_name}' at {_modelsUri}");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiCompatRuntime>.Instance.LogSwallowed(error, $"probing OpenAI-compatible runtime '{_name}' at {_modelsUri}");
             return new CachedSnapshot(
                 new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: _baseUrl),
                 [],
@@ -156,7 +155,7 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         }
         catch (JsonException error)
         {
-            OsConsoleLog.For<OpenAiCompatRuntime>().LogSwallowed(error, $"listing models from OpenAI-compatible runtime '{_name}' at {_modelsUri}");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiCompatRuntime>.Instance.LogSwallowed(error, $"listing models from OpenAI-compatible runtime '{_name}' at {_modelsUri}");
             return [];
         }
 

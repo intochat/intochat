@@ -75,5 +75,5 @@ public static class SecurityPosture
     public static bool IsOwnerStop(ContextEntry? entry)
         => entry is { Name: StopEntry } && entry.EffectiveTags.Contains(ContextTags.Interrupt) && entry.Provenance?.Trust == ContextTrust.User;
 
-    public static readonly string[] OwnerSurfaces = ["app.settings", "settings.general", "app.ino"];
+    public static readonly string[] OwnerSurfaces = ["app.settings", "settings.general", "chat.workspace"];
 }

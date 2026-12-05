@@ -21,7 +21,7 @@ internal sealed class InoFilesNeuron(ICapabilityBroker? broker = null, IServiceP
 
     private ILogger Logger =>
         (ILogger?)(services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger<InoFilesNeuron>()
-        ?? global::IntoChat.OS.Host.Logging.OsConsoleLog.For<InoFilesNeuron>();
+        ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InoFilesNeuron>.Instance;
 
     private ICapabilityBroker Broker => broker ?? throw new InvalidOperationException("No storage is connected in this brain.");
 

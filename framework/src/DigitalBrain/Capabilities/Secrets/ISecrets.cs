@@ -9,6 +9,7 @@ namespace DigitalBrain.Capabilities.Secrets;
 /// cannot name another brain's caller. A caller that may not touch a secret gets <see cref="SecretDenied"/>.
 /// </remarks>
 [Capability("secrets", 1)]
+[DigitalBrain.Brains.RequiresCapability(DigitalBrain.Brains.BrainCapability.DurableSecrets)]
 public interface ISecrets
 {
     /// <summary>Stores <paramref name="value"/> under <paramref name="name"/>, replacing any earlier value.</summary>

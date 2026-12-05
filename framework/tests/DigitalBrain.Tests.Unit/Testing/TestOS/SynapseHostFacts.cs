@@ -1,14 +1,12 @@
+using DigitalBrain.Kernel;
 using DigitalBrain.Modules;
 using DigitalBrain.Neurons;
-using DigitalBrain.Kernel;
-using DigitalBrain.Units;
 using DigitalBrain.Testing;
-using DigitalBrain.Testing.Tests.Unit.Slots;
+using DigitalBrain.Units;
 using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Host;
 
-// Plan 1's weekly-cap file with its own aliases, deployed through the host as generated source.
 internal static class HsSource
 {
     internal const string Key = "Me.HostBudget";
@@ -47,21 +45,19 @@ internal static class HsSource
         }
         """;
 
-    // Need-neutral: only the spend accumulation changes.
     internal static readonly string Cap200 = Budget.Replace("Spent = t.Spent + s.Amount", "Spent = t.Spent + s.Amount * 2", StringComparison.Ordinal);
 
-    // A new need: the reaction takes a sql-read slot.
-    internal static readonly string WithDb = Budget
-        .Replace("namespace Me.HostBudget;", "using DigitalBrain.Testing.Tests.Unit.Slots;\n\nnamespace Me.HostBudget;", StringComparison.Ordinal)
-        .Replace("WeeklyCap(Charging s, WeekSpend t)", "WeeklyCap(Charging s, WeekSpend t, [Slot] ISqlRead Db)", StringComparison.Ordinal);
+    // Needs-changing update: adds a daily Tick schedule.
+    internal static readonly string WithDailySchedule = Budget.Replace(
+        "[Synapse(\"hs.week\")]",
+        "[Synapse(typeof(DigitalBrain.Time.Tick), \"hs.week\", Every = \"07:00\")]\n    public static WeekSpend MorningCheck(DigitalBrain.Time.Tick t, WeekSpend w) => w;\n\n    [Synapse(\"hs.week\")]",
+        StringComparison.Ordinal);
 
-    // A second needs-changing edit on top of WithDb.
-    internal static readonly string WithDbCap250 = WithDb.Replace("s.Amount", "s.Amount * 3", StringComparison.Ordinal);
+    // Second needs-changing update: changes daily schedule time.
+    internal static readonly string WithEveningSchedule = WithDailySchedule.Replace("07:00", "19:00", StringComparison.Ordinal);
 
-    // A compile error on line 22: the reaction loses its expression.
     internal static readonly string Broken = Budget.Replace("t.Spent + s.Amount", "t.Spent +", StringComparison.Ordinal);
 
-    // Another source key that declares the same state alias.
     internal static readonly string Rival = Budget.Replace("Me.HostBudget", "Me.Rival", StringComparison.Ordinal)
         .Replace("\"hs.charging\"", "\"hs.rival-charging\"", StringComparison.Ordinal)
         .Replace("\"hs.week-rolled\"", "\"hs.rival-rolled\"", StringComparison.Ordinal)
@@ -76,7 +72,6 @@ public interface IHsPayments
     Task Charge(decimal amount);
 }
 
-// Publishes the live generated Charging signal: its type is read from the catalog on each call, so no fact pins an old context.
 [Neuron("hs.payments")]
 public sealed class HsPayments(ISynapseCatalogSource? catalogSource = null, UnitResolver? resolver = null) : Neuron<HsPayments.Count>, IHsPayments
 {
@@ -86,10 +81,10 @@ public sealed class HsPayments(ISynapseCatalogSource? catalogSource = null, Unit
         if (resolver is not null)
         {
             using var handle = await resolver.Resolve(Id.Brain, "hs.week", UnitView.Live, CancellationToken.None).ConfigureAwait(true);
-            type = handle?.Catalog.For("hs.week").FirstOrDefault(d => d.Kind == SynapseKind.Reaction)?.Signal;
+            type = handle?.Catalog.For("hs.week").FirstOrDefault(d => d.Kind == SynapseKind.Reaction && d.Signal != typeof(DigitalBrain.Time.Tick))?.Signal;
         }
         type ??= (catalogSource ?? throw new InvalidOperationException("no catalog"))
-            .Static.For("hs.week").First(d => d.Kind == SynapseKind.Reaction).Signal!;
+            .Static.For("hs.week").First(d => d.Kind == SynapseKind.Reaction && d.Signal != typeof(DigitalBrain.Time.Tick)).Signal!;
         await Save(State with { N = State.N + 1 }, (Signal)Activator.CreateInstance(type, amount)!);
     }
 
@@ -101,14 +96,11 @@ public sealed class HsPayments(ISynapseCatalogSource? catalogSource = null, Unit
 
 public sealed class SynapseHostFacts
 {
-    private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> DbBindings =
-        new Dictionary<string, IReadOnlyDictionary<string, string>> { ["hs.week"] = new Dictionary<string, string> { ["Db"] = "analytics" } };
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> None => new Dictionary<string, IReadOnlyDictionary<string, string>>();
 
-    private static OS Start() => OS.Local().Register<HsPayments>().With<ISqlRead>("analytics", new FakeSqlRead(1));
+    private static OS Start() => OS.Local().Register<HsPayments>();
 
     private static BrainId Brain(string name) => NeuronId.Parse($"{name}/x/y").Brain;
 
@@ -120,8 +112,6 @@ public sealed class SynapseHostFacts
         return state!.Value.GetProperty("spent").GetDecimal();
     }
 
-    // An unloaded collectible context clears only once no thread still runs its code and no finalizer holds it, which
-    // takes longer under parallel load; collect until nothing lingers, within a budget so a real leak still fails the assertion.
     private static readonly TimeSpan UnloadBudget = TimeSpan.FromSeconds(30);
 
     private static void Collect(IUnitLoader loader)
@@ -136,7 +126,6 @@ public sealed class SynapseHostFacts
         }
     }
 
-    // Deploys the weekly cap and approves its first install.
     private static async Task<DeployOutcome> DeployApproved(OS os, string brain)
     {
         var outcome = await os.Synapses.Deploy(Brain(brain), HsSource.Of(HsSource.Budget), None, Ct);
@@ -214,13 +203,13 @@ public sealed class SynapseHostFacts
     }
 
     [Fact]
-    public async Task AnUpdateThatAddsASlotIsStagedUntilApproved()
+    public async Task AnUpdateThatAddsAScheduleIsStagedUntilApproved()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
         var first = await DeployApproved(os, "hs4");
 
-        var update = await os.Synapses.Deploy(Brain("hs4"), HsSource.Of(HsSource.WithDb), DbBindings, Ct);
+        var update = await os.Synapses.Deploy(Brain("hs4"), HsSource.Of(HsSource.WithDailySchedule), None, Ct);
         await os.Idle();
 
         Assert.Equal(DeployStatus.Staged, update.Status);
@@ -228,17 +217,17 @@ public sealed class SynapseHostFacts
         Assert.Equal(InstallStatus.Pending, install.Status);
         var listed = Assert.Single(await os.Synapses.List(Brain("hs4"), Ct));
         Assert.Equal((DeployStatus.Staged, first.Hash, update.Hash), (listed.Status, listed.Hash, listed.StagedHash));
-        Assert.Empty(os.Catalog.NeedsOf("hs.week").Slots);
+        Assert.Empty(os.Catalog.NeedsOf("hs.week").Schedules);
         var asked = Assert.Single(os.Confirmations.Waiting);
         Assert.Equal(install.Reason, asked.PlanId);
-        Assert.Contains("through Db", install.Sentence, StringComparison.Ordinal);
+        Assert.Contains("07:00 UTC", install.Sentence, StringComparison.Ordinal);
 
         await os.Confirmations.Approve(asked.PlanId);
         await os.Idle();
 
         listed = Assert.Single(await os.Synapses.List(Brain("hs4"), Ct));
         Assert.Equal((DeployStatus.Deployed, update.Hash, (string?)null), (listed.Status, listed.Hash, listed.StagedHash));
-        Assert.NotEmpty(os.Catalog.NeedsOf("hs.week").Slots);
+        Assert.NotEmpty(os.Catalog.NeedsOf("hs.week").Schedules);
         var deployment4 = os.Get<IUnitDeployment>(NeuronId.Parse($"hs4/synapse.deployment/{HsSource.Key}"));
         Assert.Equal(update.Hash, (await deployment4.Build(update.Hash!, Ct))?.Ref.Hash);
         Collect(os.Loader);
@@ -252,7 +241,7 @@ public sealed class SynapseHostFacts
         using var platform = TestStamp.Kernel();
         await using var os = Start();
         var first = await DeployApproved(os, "hs5");
-        var update = await os.Synapses.Deploy(Brain("hs5"), HsSource.Of(HsSource.WithDb), DbBindings, Ct);
+        var update = await os.Synapses.Deploy(Brain("hs5"), HsSource.Of(HsSource.WithDailySchedule), None, Ct);
         Assert.Equal(DeployStatus.Staged, update.Status);
 
         await os.Confirmations.Deny(update.Installs["hs.week"].Reason!);
@@ -260,7 +249,7 @@ public sealed class SynapseHostFacts
 
         var listed = Assert.Single(await os.Synapses.List(Brain("hs5"), Ct));
         Assert.Equal((DeployStatus.Deployed, first.Hash, (string?)null), (listed.Status, listed.Hash, listed.StagedHash));
-        Assert.Empty(os.Catalog.NeedsOf("hs.week").Slots);
+        Assert.Empty(os.Catalog.NeedsOf("hs.week").Schedules);
         var record = await os.Get<IInstalls>(NeuronId.Parse("hs5/synapse.installs/default")).Describe("hs.week", Ct);
         Assert.Equal(os.Catalog.NeedsOf("hs.week").Hash(), record?.NeedsHash);
         await Pay(os, "hs5").Charge(50m);
@@ -330,11 +319,11 @@ public sealed class SynapseHostFacts
         await using var os = Start();
         await DeployApproved(os, "hs8");
         var installs = NeuronId.Parse("hs8/synapse.installs/default");
-        var first = await os.Synapses.Deploy(Brain("hs8"), HsSource.Of(HsSource.WithDb), DbBindings, Ct);
+        var first = await os.Synapses.Deploy(Brain("hs8"), HsSource.Of(HsSource.WithDailySchedule), None, Ct);
         Assert.Equal(DeployStatus.Staged, first.Status);
         var firstPlan = first.Installs["hs.week"].Reason!;
 
-        var second = await os.Synapses.Deploy(Brain("hs8"), HsSource.Of(HsSource.WithDbCap250), DbBindings, Ct);
+        var second = await os.Synapses.Deploy(Brain("hs8"), HsSource.Of(HsSource.WithEveningSchedule), None, Ct);
         await os.Idle();
 
         Assert.Equal(DeployStatus.Staged, second.Status);
@@ -358,7 +347,7 @@ public sealed class SynapseHostFacts
 
         var deployed = await os.Synapses.Deploy(Brain("hs9"), HsSource.Of(HsSource.Budget), None, Ct);
         await os.Idle();
-        var staged = await os.Synapses.Deploy(Brain("hs9"), HsSource.Of(HsSource.WithDb), DbBindings, Ct);
+        var staged = await os.Synapses.Deploy(Brain("hs9"), HsSource.Of(HsSource.WithDailySchedule), None, Ct);
         await os.Idle();
 
         Assert.Equal(DeployStatus.Deployed, deployed.Status);

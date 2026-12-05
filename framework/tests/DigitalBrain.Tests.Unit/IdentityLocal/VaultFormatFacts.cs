@@ -92,10 +92,6 @@ public sealed class VaultFormatFacts
         using (os.Edge.EnterKernel(new BrainId("system")))
         {
             Assert.Equal(["other-v1-value", "s3cret-v1-value"], (await vault.Values()).Order(StringComparer.Ordinal));
-        }
-
-        using (os.Edge.Enter(os.Edge.App("assistant", new Actor.Person("alice", "acc-1"), new BrainId("system"))))
-        {
             Assert.Equal("s3cret-v1-value", await vault.Resolve(new SecretRef { Reference = "secret://alice/pat" }));
         }
 
@@ -112,7 +108,7 @@ public sealed class VaultFormatFacts
         os.SeedStoredState(Alice, V1State());
         var vault = os.Get<IVault>(Alice);
 
-        using (os.Edge.Enter(os.Edge.Person("alice", "acc-1", new BrainId("system"))))
+        using (os.Edge.EnterKernel(new BrainId("system")))
         {
             await vault.Set("new", "New", "new-v2-value");
         }
@@ -140,7 +136,7 @@ public sealed class VaultFormatFacts
         using var home = GoldenHome();
         await using var os = Os(home);
         var vault = os.Get<IVault>(Alice);
-        using (os.Edge.Enter(os.Edge.Person("alice", "acc-1", new BrainId("system"))))
+        using (os.Edge.EnterKernel(new BrainId("system")))
         {
             await vault.Set("github-token", "GitHub", "github-value");
             await vault.Set("openai-key", "OpenAI", "openai-value");
@@ -158,7 +154,7 @@ public sealed class VaultFormatFacts
         stored.Fields["openai-key"].SealedSecret = github;
         await using var swapped = Os(home);
         swapped.SeedStoredState(Alice, System.Text.Json.JsonSerializer.Serialize(stored, Web));
-        using (swapped.Edge.Enter(swapped.Edge.App("assistant", new Actor.Person("alice", "acc-1"), new BrainId("system"))))
+        using (swapped.Edge.EnterKernel(new BrainId("system")))
         {
             await Assert.ThrowsAnyAsync<CryptographicException>(() => swapped.Get<IVault>(Alice).Resolve(new SecretRef { Reference = "secret://alice/github-token" }));
             await Assert.ThrowsAnyAsync<CryptographicException>(() => swapped.Get<IVault>(Alice).Resolve(new SecretRef { Reference = "secret://alice/openai-key" }));

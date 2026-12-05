@@ -7,7 +7,6 @@ using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Orleans.Runtime;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -39,7 +38,7 @@ internal sealed class FilesHost(IServiceProvider services, DigitalBrain.Kernel.I
 
     internal static async Task EnsureDefaultLocalRootsAsync(IServiceProvider services, string brain)
     {
-        var logger = services.GetService<ILoggerFactory>()?.CreateLogger<FilesHost>() ?? OsConsoleLog.For<FilesHost>();
+        var logger = services.GetService<ILoggerFactory>()?.CreateLogger<FilesHost>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FilesHost>.Instance;
         // The files module of this brain seeds the default folder, whoever's request led here (the local disk takes root
         // changes only from the person of the brain or the host).
         var edge = services.GetService<EdgeAuthority>();

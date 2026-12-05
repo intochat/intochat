@@ -7,8 +7,8 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
@@ -98,12 +98,12 @@ internal static class TalkEndpoint
 
         using var _ = ticketCallerScope;
         var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("IntoChat.OS.Modules.AI.Voice.TalkEndpoint")
-            ?? OsConsoleLog.For<TalkEvent>();
+            ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TalkEvent>.Instance;
 
         var talk = await voice.Talk(caller!.Brain.Value, conversationId, ct).ConfigureAwait(false);
         if (talk.Client is null)
         {
-            using var errorTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false));
+            using var errorTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), ct);
             await SendErrorAndCloseAsync(errorTransport, talk.Unavailable ?? "Voice mode is unavailable.", ct).ConfigureAwait(false);
             return;
         }
@@ -113,21 +113,13 @@ internal static class TalkEndpoint
         var instructions = talk.RecordsItself ? null : await BuildCloudInstructionsAsync(conversation, logger, ct).ConfigureAwait(false);
         var voicePersona = await VoiceSettings.ReadVoicePersonaAsync(brain, caller.Brain, ct).ConfigureAwait(false);
 
-        var sessionOptions = new RealtimeSessionOptions
-        {
-            Model = talk.Model?.Value,
-            Voice = voicePersona,
-            InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
-            OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
-            VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
-            Instructions = instructions,
-            Tools = talk.RecordsItself ? null : [TalkToolDispatcher.CreateBrainTurnTool()],
-            ToolMode = talk.RecordsItself ? null : ChatToolMode.Auto,
-        };
+        var curatedTools = talk.RecordsItself ? null : TalkToolDispatcher.CreateCuratedVoiceTools(brain, caller.Brain);
 
-        using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false));
+        var sessionOptions = BuildSessionOptions(talk, voicePersona, instructions, curatedTools);
+
         using var sessionLimitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         sessionLimitCts.CancelAfter(MaxSessionDuration);
+        using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), sessionLimitCts.Token);
 
         IRealtimeClientSession session;
         try
@@ -144,10 +136,30 @@ internal static class TalkEndpoint
         await using (session.ConfigureAwait(false))
         {
             var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
-            var bridge = new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger);
+            var bridge = new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger, curatedTools);
             await bridge.RunAsync(sessionLimitCts.Token).ConfigureAwait(false);
         }
     }
+
+    internal static RealtimeSessionOptions BuildSessionOptions(
+        TalkVoice talk,
+        string? voicePersona,
+        string? instructions,
+        IReadOnlyList<AITool>? curatedTools)
+        => new()
+        {
+            Model = talk.Model?.Value,
+            Voice = voicePersona,
+            InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
+            OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
+            VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
+            TranscriptionOptions = talk.RecordsItself
+                ? null
+                : new TranscriptionOptions { ModelId = KnownModels.Gpt4oTranscribe.Id.Value },
+            Instructions = instructions,
+            Tools = curatedTools is null ? null : [.. curatedTools],
+            ToolMode = talk.RecordsItself ? null : ChatToolMode.Auto,
+        };
 
     internal static AITool CreateBrainTurnTool() => TalkToolDispatcher.CreateBrainTurnTool();
 

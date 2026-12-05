@@ -23,7 +23,6 @@ using Orleans.Hosting;
 using Orleans.Serialization;
 using TopologyHosting = DigitalBrain.Runtime.Orleans.TopologyHosting;
 using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.Client;
@@ -102,7 +101,6 @@ public static class ServerHostingExtensions
             .Concat(modules.Select(static module => module.Contracts).OfType<System.Reflection.Assembly>())
             .Append(typeof(DigitalBrain.Signal).Assembly)
             .Append(typeof(IBrain).Assembly)
-            .Append(typeof(IntoChat.Sdk.FileChanged).Assembly)
             .Append(typeof(DigitalBrain.Capabilities.Connections.IConnection).Assembly)
             // The Authority's connection requests publish ConnectionsChanged and ConnectionRequested (06-08).
             .Append(typeof(DigitalBrain.Capabilities.Connections.Requests.IConnectionRequests).Assembly)
@@ -121,6 +119,10 @@ public static class ServerHostingExtensions
             // The topology first; it runs the host-bound cluster store (BrainLog) last, then the legacy store and journal of
             // the unmigrated Framework neurons compose over the same logs, then the modules.
             TopologyHosting.ConfigureTopologySilo(silo);
+            silo.Services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>();
+            silo.Services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainActivityTap>(
+                static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>()));
+            silo.Services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.WholeBrainGraphService>();
             silo.Services.AddSerializer(serializer => serializer.AddAssembly(typeof(ServerHostingExtensions).Assembly));
             silo.AddStartupTask(static (provider, cancellationToken) =>
             {
@@ -168,8 +170,6 @@ public static class ServerHostingExtensions
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Auth.WebViewTickets>();
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.AppTokenService>();
-        builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.SdkAiAdapter>();
-        builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.SdkTablesAdapter>();
         builder.Services.TryAddSingleton<IntoChat.OS.Host.Execution.IConfinedProcessRunner>(static sp =>
             IntoChat.OS.Host.Execution.ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<ILoggerFactory>()));
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>();
@@ -177,7 +177,10 @@ public static class ServerHostingExtensions
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>()));
         builder.Services.TryAddSingleton<IntoChat.OS.Modules.Devices.ILocalSandboxExecutor>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>());
+        builder.Services.TryAddSingleton<IntoChat.OS.Modules.Apps.Scripts.IBehaviorSandboxExecutor>(
+            static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>());
         builder.Services.AddBuiltIn<IntoChat.OS.Modules.Apps.IWorkspaceSandbox, IntoChat.OS.Kernel.Sandbox.PairedPcWorkspaceAdapter>();
+        builder.Services.AddProblemDetails();
         builder.Services.AddResponseCompression(static options =>
         {
             options.EnableForHttps = true;
@@ -315,7 +318,7 @@ public static class ServerHostingExtensions
         }
         catch (Exception error)
         {
-            OsConsoleLog.For(typeof(ServerHostingExtensions)).LogSwallowed(error, $"Could not create fallback webroot directory '{baseWebRoot}'.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not create fallback webroot directory '{baseWebRoot}'.");
             return null;
         }
     }
@@ -352,7 +355,7 @@ public static class ServerHostingExtensions
         public Task StartAsync(CancellationToken cancellationToken)
         {
             _ = services.GetRequiredService<DigitalBrain.Runtime.Http.Surface.IBrainAccess>();
-            if (!services.GetServices<IntoChat.OS.Modules.Identity.Contracts.Grants.ICallFilterStage>().Any())
+            if (!services.GetServices<DigitalBrain.Access.IAccessAdmissionStage>().Any())
             { throw new InvalidOperationException("Register an authorization policy or AddIntoChatOSPlatform before starting the server."); }
             return Task.CompletedTask;
         }

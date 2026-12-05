@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
+import '../brain_viz/brain_viz_models.dart';
+import '../brain_viz/grpc_brain_telemetry_data_source.dart';
 import '../core/neuron_method_caller.dart';
 import '../design/app_tile.dart' show IcAppIcon;
 import '../design/smart_app_tile_spec.dart';
@@ -73,6 +75,7 @@ class BrainSessionController extends ChangeNotifier {
     SecretStore? storeSecret,
     ValueChanged<IcStylePreset>? onRemoteStylePreset,
     void Function(Object error)? onDesktopActionError,
+    BrainTelemetryDataSource? brainTelemetry,
     this.reconnectDelay = const Duration(seconds: 2),
     bool desktopEnabled = false,
   }) : _loadProjectionOverride = loadProjection,
@@ -92,7 +95,8 @@ class BrainSessionController extends ChangeNotifier {
        _speakOverride = speak,
        _storeSecretOverride = storeSecret,
        _onRemoteStylePresetCallback = onRemoteStylePreset,
-       _onDesktopActionErrorCallback = onDesktopActionError {
+       _onDesktopActionErrorCallback = onDesktopActionError,
+       _brainTelemetryOverride = brainTelemetry {
     if (desktopEnabled) {
       enableDesktopSession(true);
     }
@@ -125,6 +129,7 @@ class BrainSessionController extends ChangeNotifier {
   final SecretStore? _storeSecretOverride;
   final ValueChanged<IcStylePreset>? _onRemoteStylePresetCallback;
   final void Function(Object error)? _onDesktopActionErrorCallback;
+  final BrainTelemetryDataSource? _brainTelemetryOverride;
 
   final Duration reconnectDelay;
 
@@ -133,6 +138,8 @@ class BrainSessionController extends ChangeNotifier {
   bool _disposed = false;
   bool _desktopEnabled = false;
   Set<String> _installedApps;
+  BrainTelemetryDataSource? _brainTelemetry;
+  String? _brainTelemetryBrainId;
 
   DesktopShellProjection? _projection;
   Object? _desktopError;
@@ -155,6 +162,10 @@ class BrainSessionController extends ChangeNotifier {
   bool _notificationsLoaded = false;
   bool _notificationsLoading = false;
 
+  ComputeSummary? _computeSummary;
+  bool _computeLoaded = false;
+  bool _computeLoading = false;
+
   StreamSubscription<void>? _desktopSub;
   Timer? _desktopReopen;
   StreamSubscription<void>? _settingsSub;
@@ -173,6 +184,9 @@ class BrainSessionController extends ChangeNotifier {
   int get unreadNotifications => _unreadNotifications;
   bool get notificationsLoaded => _notificationsLoaded;
   bool get notificationsLoading => _notificationsLoading;
+  ComputeSummary? get computeSummary => _computeSummary;
+  bool get computeLoaded => _computeLoaded;
+  bool get computeLoading => _computeLoading;
   Set<String> get installedApps => Set.unmodifiable(_installedApps);
 
   /// Memoized catalog of all launchable apps (projection tiles, open windows,
@@ -288,7 +302,6 @@ class BrainSessionController extends ChangeNotifier {
     _catalogById = Map<String, SmartAppTileSpec>.unmodifiable(byId);
   }
 
-  SceneClient? get scenes => _client?.scenes(_brainId);
   VoiceTranscriber? get transcribe =>
       _transcribeOverride ?? _client?.transcribe;
   VoiceTalker? get talk => _talkOverride ?? _client?.talk;
@@ -298,7 +311,8 @@ class BrainSessionController extends ChangeNotifier {
   SecretStore? get storeSecret =>
       _storeSecretOverride ?? _client?.storeSecretReference;
 
-  bool get hasNodeWatch => _watchNodeOverride != null || _client != null;
+  bool get hasNodeWatch =>
+      _watchNodeOverride != null || (_client != null && _client.grpcLive);
 
   bool knowsApp(String app) {
     final norm = app.trim().toLowerCase();
@@ -385,7 +399,7 @@ class BrainSessionController extends ChangeNotifier {
   Stream<void> watchNode(String kind, String name) {
     if (_watchNodeOverride != null) return _watchNodeOverride(kind, name);
     final client = _client;
-    if (client == null) return const Stream.empty();
+    if (client == null || !client.grpcLive) return const Stream.empty();
     return client.watchNode(_brainId, kind, name).map((_) {});
   }
 
@@ -398,7 +412,7 @@ class BrainSessionController extends ChangeNotifier {
       return _watchSignalOverride(contract, key, signal);
     }
     final client = _client;
-    if (client == null) return const Stream.empty();
+    if (client == null || !client.grpcLive) return const Stream.empty();
     final scopedKey = key.startsWith('$_brainId/') ? key : '$_brainId/$key';
     return client
         .watches(_brainId)
@@ -454,7 +468,34 @@ class BrainSessionController extends ChangeNotifier {
   void activate(ShellActivation activation) =>
       _onActivateCallback?.call(activation);
 
-  /// Only the Creator's view gets the journal tail for live brain graph pulses.
+  /// Brain-wide live telemetry & inspection data source for `WholeBrainScene`.
+  BrainTelemetryDataSource? get brainTelemetry {
+    if (_brainTelemetryOverride != null) return _brainTelemetryOverride;
+    if (_client == null &&
+        _readContractOverride == null &&
+        _journalOverride == null) {
+      return null;
+    }
+    final activeBrain = _brainId.isEmpty ? 'local' : _brainId;
+    if (_brainTelemetry == null || _brainTelemetryBrainId != activeBrain) {
+      _brainTelemetryBrainId = activeBrain;
+      _brainTelemetry = GrpcBrainTelemetryDataSource(
+        brainId: activeBrain,
+        client: _client,
+        readContract: readContract,
+        watchJournal:
+            _journalOverride ??
+            (_client == null
+                ? null
+                : (String b, int since) =>
+                      _client.watchJournal(b, since: since)),
+      );
+    }
+    return _brainTelemetry;
+  }
+
+  /// Live journal tail stream for brain graph pulses across desktop, popover,
+  /// and Creator surfaces scoped to the active brain.
   Stream<List<JournalTailSignal>> Function()? journalFor(String view) {
     final watchJournal =
         _journalOverride ??
@@ -463,27 +504,77 @@ class BrainSessionController extends ChangeNotifier {
             : (String b, int since) => _client.watchJournal(b, since: since));
     if (watchJournal == null ||
         (_readContractOverride == null && _client == null) ||
-        !view.startsWith('$_brainId/apps/creator/')) {
+        (_brainId.isNotEmpty &&
+            view.isNotEmpty &&
+            view.contains('/') &&
+            !view.startsWith('$_brainId/'))) {
       return null;
     }
     final brain = _brainId;
-    return () async* {
-      Object? head;
-      try {
-        head = (await readContract(
-          _debuggerContract,
-          'creator/reads',
-          'Head',
-        ))?['value'];
-      } catch (_) {
-        return;
-      }
-      if (head is! num) return;
-      yield* watchJournal(brain, head.toInt());
+    return () {
+      StreamSubscription<List<JournalTailSignal>>? sub;
+      var cancelled = false;
+      late StreamController<List<JournalTailSignal>> controller;
+      controller = StreamController<List<JournalTailSignal>>(
+        onListen: () async {
+          Object? head;
+          try {
+            head = (await readContract(
+              _debuggerContract,
+              'creator/reads',
+              'Head',
+            ))?['value'];
+          } catch (_) {
+            if (!controller.isClosed) await controller.close();
+            return;
+          }
+          if (cancelled || head is! num) {
+            if (!controller.isClosed) await controller.close();
+            return;
+          }
+          sub = watchJournal(brain, head.toInt()).listen(
+            controller.add,
+            onError: controller.addError,
+            onDone: () {
+              if (!controller.isClosed) controller.close();
+            },
+          );
+        },
+        onCancel: () {
+          cancelled = true;
+          final active = sub;
+          sub = null;
+          return active?.cancel();
+        },
+      );
+      return controller.stream;
     };
   }
 
   // ── Typed Desktop Commands ───────────────────────────────────────────────
+
+  static const Set<String> _workspaceCommandOps = <String>{
+    'open',
+    'desktop.open',
+    'settings',
+    'desktop.settings',
+    'focus',
+    'desktop.focus',
+    'close',
+    'desktop.close',
+    'close-app',
+    'desktop.close-app',
+    'tab',
+    'desktop.tab',
+    'newtab',
+    'desktop.newtab',
+    'pin',
+    'desktop.pin',
+    'unpin',
+    'desktop.unpin',
+    'favourite',
+    'desktop.favourite',
+  };
 
   Future<void> dispatchDesktopSignal(
     String signal, [
@@ -491,14 +582,30 @@ class BrainSessionController extends ChangeNotifier {
   ]) async {
     final epoch = _epoch;
     try {
-      await sendAction(
-        ActAction(
-          neuron: '$_brainId/apps/desktop',
-          target: '.',
-          signal: signal,
-          args: args,
-        ),
-      );
+      final client = _client;
+      final normalized = signal.trim().toLowerCase();
+      if (_onActionOverride == null &&
+          client != null &&
+          _workspaceCommandOps.contains(normalized)) {
+        await client.workspaceCommand(
+          _brainId,
+          operation: signal,
+          appId: (args?['app'] ?? args?['appId']) as String?,
+          windowId: args?['windowId'] as String?,
+          target: args?['target'] as String?,
+          tabIndex: args?['tabIndex'] as int?,
+          pinned: args?['pinned'] as bool?,
+        );
+      } else {
+        await sendAction(
+          ActAction(
+            neuron: '$_brainId/apps/desktop',
+            target: '.',
+            signal: signal,
+            args: args,
+          ),
+        );
+      }
       if (!_disposed && epoch == _epoch) {
         await reloadDesktop();
       }
@@ -582,6 +689,7 @@ class BrainSessionController extends ChangeNotifier {
     _subscribeSettings(epoch);
     _subscribeNotifications(epoch);
     unawaited(loadNotifications(notifyStart: false));
+    unawaited(loadCompute(notifyStart: false));
   }
 
   void _teardownDesktopSubscriptions() {
@@ -612,13 +720,21 @@ class BrainSessionController extends ChangeNotifier {
     _unreadNotifications = 0;
     _notificationsLoaded = false;
     _notificationsLoading = false;
+    _computeSummary = null;
+    _computeLoaded = false;
+    _computeLoading = false;
+    _brainTelemetry = null;
+    _brainTelemetryBrainId = null;
   }
 
   void _subscribeDesktop(int epoch) {
     _desktopSub?.cancel();
     _desktopSub = null;
     if (!hasNodeWatch) return;
-    _desktopSub = watchNode('screen', '$_brainId/app.desktop/default').listen(
+    final stream = _watchNodeOverride != null
+        ? watchNode('screen', '$_brainId/app.desktop/default')
+        : watchNode('os.workspace', 'main');
+    _desktopSub = stream.listen(
       (_) {
         if (!_disposed && epoch == _epoch) unawaited(reloadDesktop());
       },
@@ -837,6 +953,35 @@ class BrainSessionController extends ChangeNotifier {
           }, onError: (Object _) {});
     } catch (_) {
       // Live watch is optional; opening the popover refreshes over HTTP.
+    }
+  }
+
+  Future<void> loadCompute({bool notifyStart = true}) async {
+    final client = _client;
+    if (client == null || _disposed) return;
+    final epoch = _epoch;
+    final brain = _brainId;
+    if (!_computeLoaded) {
+      _computeLoading = true;
+      if (notifyStart) _notify();
+    }
+    try {
+      final now = DateTime.now();
+      final dayStart = DateTime(now.year, now.month, now.day);
+      final summary = await client.readCompute(
+        brain,
+        by: 'app',
+        since: dayStart,
+      );
+      if (_disposed || epoch != _epoch) return;
+      _computeSummary = summary;
+      _computeLoaded = true;
+      _computeLoading = false;
+      _notify();
+    } catch (_) {
+      if (_disposed || epoch != _epoch) return;
+      _computeLoading = false;
+      _notify();
     }
   }
 

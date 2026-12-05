@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <Description>Brain workspace bounded context: workspace shell, screens, views, app catalog, runtime authoring, runs, diagnostics, files, social, flows, and Ino tools.</Description>
@@ -38,10 +38,8 @@
     <ProjectReference Include="../../IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
     <ProjectReference Include="../../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
-    <ProjectReference Include="../Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
-    <ProjectReference Include="../Plugins/IntoChat.OS.Modules.Plugins.csproj" />
+    <ProjectReference Include="../Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
     <ProjectReference Include="../AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="../Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
-    <ProjectReference Include="../UI/IntoChat.OS.Modules.UI.csproj" />
   </ItemGroup>
 </Project>

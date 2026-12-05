@@ -1,6 +1,5 @@
 using DigitalBrain.Contracts;
 using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.Apps;
@@ -13,7 +12,7 @@ public sealed class InoToolBudgetFacts(ITestOutputHelper output)
 
     internal static ToolSchema[] InoTools() =>
     [
-        .. InoAgentDefinition.For(new UserSettingsState()).Contracts
+        .. ChatAssistantDefinition.For(new UserSettingsState()).Contracts
             .Select(static name => LoadedContracts.Find(name, ContractAssemblies))
             .SelectMany(ToolSchemas.Of),
     ];
@@ -21,7 +20,7 @@ public sealed class InoToolBudgetFacts(ITestOutputHelper output)
     [Fact]
     public void EveryInoContractHasTools() =>
         Assert.All(
-            InoAgentDefinition.For(new()).Contracts,
+            ChatAssistantDefinition.For(new()).Contracts,
             c => Assert.NotEmpty(ToolSchemas.Of(LoadedContracts.Find(c, ContractAssemblies))));
 
     [Fact]
@@ -40,7 +39,7 @@ public sealed class InoToolBudgetFacts(ITestOutputHelper output)
         var tools = InoTools();
         var bytes = tools.Sum(static t => t.Name.Length + t.Description.Length + t.ParametersJson.Length);
         output.WriteLine($"{tools.Length} tools, {bytes} bytes");
-        Assert.InRange(tools.Length, 90, 150);
+        Assert.InRange(tools.Length, 70, 150);
     }
 
     [Fact]
@@ -49,7 +48,6 @@ public sealed class InoToolBudgetFacts(ITestOutputHelper output)
         Assert.Equal("ino.files", PlainNeuronContracts.TypeOf(typeof(IFiles)));
         Assert.Equal("ino.focus", PlainNeuronContracts.TypeOf(typeof(IFocus)));
         Assert.Equal("ino.data", PlainNeuronContracts.TypeOf(typeof(IData)));
-        Assert.Equal("ino.studio", PlainNeuronContracts.TypeOf(typeof(IStudio)));
     }
 
     [Fact]

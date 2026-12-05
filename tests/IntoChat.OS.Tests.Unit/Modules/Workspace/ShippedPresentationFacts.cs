@@ -4,16 +4,30 @@ namespace IntoChat.OS.Modules.Apps.Tests.Unit;
 // here changes on screen, so each is pinned.
 public sealed class ShippedPresentationFacts
 {
+    private static FeatureCatalog CreateCatalog()
+        => new(
+        [
+            typeof(AppsModule).Assembly,
+            typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly,
+            typeof(IntoChat.Markdraw.MarkdrawModule).Assembly,
+            typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly,
+            typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly,
+        ]);
+
     [Fact]
     public async Task EveryShippedAppShowsItsManifestTitleAndIcon()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly]);
+        var catalog = CreateCatalog();
         var manifests = await ShippedManifests.Of(catalog);
         (string App, string Title, string Icon)[] expected =
         [
-            ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"), ("desktop", "Desktop", "layout-grid"), ("files", "Files", "folder"),
-            ("filmcraft", "FilmCraft", "artcraft:filmcraft"), ("gallery", "UI Gallery", "layout-grid"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
-            ("photocraft", "PhotoCraft", "artcraft:photocraft"), ("post", "Post", "grid"), ("settings", "Settings", "settings"), ("tasks", "Tasks", "tasks"),
+            ("creative-studio", "Creative Studio", "artcraft:artcraft"), ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"),
+            ("files", "Files", "folder"),
+            ("gallery", "UI Gallery", "layout-grid"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
+            ("marketplace", "Marketplace", "store"), ("post", "Post", "grid"), ("settings", "Settings", "settings"),
+            ("swe-arch", "SWE Architect", "compass"), ("swe-board", "SWE Scrum Board", "kanban"),
+            ("swe-dev", "SWE Developer Workbench", "code-2"), ("swe-qa", "SWE QA & Release", "shield-check"),
+            ("tasks", "Tasks", "tasks"),
         ];
         foreach (var (app, title, icon) in expected)
         {
@@ -28,7 +42,7 @@ public sealed class ShippedPresentationFacts
     [Fact]
     public async Task OnlyCreatorAndGalleryWidenTheSidePanel()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly]);
+        var catalog = CreateCatalog();
         var widths = (await catalog.Bundles()).ToDictionary(entry => entry.Key.Name, entry => ShippedManifests.SideWidth(entry.Value.Manifest), StringComparer.Ordinal);
         Assert.Equal(340d, widths["creator"]);
         Assert.Equal(268d, widths["gallery"]);
@@ -36,16 +50,16 @@ public sealed class ShippedPresentationFacts
     }
 
     [Fact]
-    public async Task TheDockHoldsTheShellAppsInTheirOrderAndFourAppsAreStudios()
+    public async Task TheDockHoldsTheShellAppsInTheirOrderAndThreeAppsAreStudios()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly]);
+        var catalog = CreateCatalog();
         var manifests = await ShippedManifests.Of(catalog);
-        Assert.Equal(["ino", "files", "gridcraft", "settings"], manifests.DockApps());
-        Assert.Equal(["data", "filmcraft", "markdraw", "photocraft"], manifests.Studios().Select(studio => studio.App));
+        Assert.Equal(["ino", "files", "marketplace", "settings"], manifests.DockApps());
+        Assert.Equal(["creative-studio", "data", "markdraw"], manifests.Studios().Select(studio => studio.App));
         // A routed prompt goes to a studio that declares edit, and only with the dot after the app.
-        Assert.Equal("photocraft", manifests.StudioFor("routed:photocraft.edit"));
-        Assert.Equal("filmcraft", manifests.StudioFor("routed:filmcraft."));
-        Assert.Null(manifests.StudioFor("routed:photocraft"));
+        Assert.Equal("creative-studio", manifests.StudioFor("routed:creative-studio.edit"));
+        Assert.Equal("creative-studio", manifests.StudioFor("routed:creative-studio."));
+        Assert.Null(manifests.StudioFor("routed:creative-studio"));
         Assert.Null(manifests.StudioFor("routed:data.query"));
         Assert.Null(manifests.StudioFor("routed:markdraw."));
         Assert.Null(manifests.StudioFor("routed:creator.new"));
@@ -57,7 +71,7 @@ public sealed class ShippedPresentationFacts
         var services = new global::Microsoft.Extensions.DependencyInjection.ServiceCollection();
         global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(
             services,
-            new CompiledAppsRegistration(typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, [typeof(IntoChat.OS.Apps.Ino.InoApp), typeof(IntoChat.OS.Apps.Settings.SettingsApp)]));
+            new CompiledAppsRegistration(typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, [typeof(IntoChat.OS.Apps.Settings.SettingsApp)]));
         AppsModule.ConfigureServices(services, new global::Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
         using var provider = global::Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
 

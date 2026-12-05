@@ -56,6 +56,30 @@ class NeuronsClient extends $grpc.Client {
     return $createUnaryCall(_$readState, request, options: options);
   }
 
+  $grpc.ResponseStream<$0.SignalEnvelope> follow(
+    $0.FollowRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(_$follow, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
+  $grpc.ResponseStream<$0.BrainActivityFrameProto> streamBrainActivity(
+    $0.StreamBrainActivityRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createStreamingCall(
+        _$streamBrainActivity, $async.Stream.fromIterable([request]),
+        options: options);
+  }
+
+  $grpc.ResponseFuture<$0.InspectBrainElementReply> inspectBrainElement(
+    $0.InspectBrainElementRequest request, {
+    $grpc.CallOptions? options,
+  }) {
+    return $createUnaryCall(_$inspectBrainElement, request, options: options);
+  }
+
   // method descriptors
 
   static final _$call = $grpc.ClientMethod<$0.CallRequest, $0.CallReply>(
@@ -71,6 +95,21 @@ class NeuronsClient extends $grpc.Client {
           '/intochat.os.Neurons/ReadState',
           ($0.NeuronStateRequest value) => value.writeToBuffer(),
           $0.NeuronStateReply.fromBuffer);
+  static final _$follow =
+      $grpc.ClientMethod<$0.FollowRequest, $0.SignalEnvelope>(
+          '/intochat.os.Neurons/Follow',
+          ($0.FollowRequest value) => value.writeToBuffer(),
+          $0.SignalEnvelope.fromBuffer);
+  static final _$streamBrainActivity = $grpc.ClientMethod<
+          $0.StreamBrainActivityRequest, $0.BrainActivityFrameProto>(
+      '/intochat.os.Neurons/StreamBrainActivity',
+      ($0.StreamBrainActivityRequest value) => value.writeToBuffer(),
+      $0.BrainActivityFrameProto.fromBuffer);
+  static final _$inspectBrainElement = $grpc.ClientMethod<
+          $0.InspectBrainElementRequest, $0.InspectBrainElementReply>(
+      '/intochat.os.Neurons/InspectBrainElement',
+      ($0.InspectBrainElementRequest value) => value.writeToBuffer(),
+      $0.InspectBrainElementReply.fromBuffer);
 }
 
 @$pb.GrpcServiceName('intochat.os.Neurons')
@@ -100,6 +139,31 @@ abstract class NeuronsServiceBase extends $grpc.Service {
         ($core.List<$core.int> value) =>
             $0.NeuronStateRequest.fromBuffer(value),
         ($0.NeuronStateReply value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.FollowRequest, $0.SignalEnvelope>(
+        'Follow',
+        follow_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) => $0.FollowRequest.fromBuffer(value),
+        ($0.SignalEnvelope value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.StreamBrainActivityRequest,
+            $0.BrainActivityFrameProto>(
+        'StreamBrainActivity',
+        streamBrainActivity_Pre,
+        false,
+        true,
+        ($core.List<$core.int> value) =>
+            $0.StreamBrainActivityRequest.fromBuffer(value),
+        ($0.BrainActivityFrameProto value) => value.writeToBuffer()));
+    $addMethod($grpc.ServiceMethod<$0.InspectBrainElementRequest,
+            $0.InspectBrainElementReply>(
+        'InspectBrainElement',
+        inspectBrainElement_Pre,
+        false,
+        false,
+        ($core.List<$core.int> value) =>
+            $0.InspectBrainElementRequest.fromBuffer(value),
+        ($0.InspectBrainElementReply value) => value.writeToBuffer()));
   }
 
   $async.Future<$0.CallReply> call_Pre(
@@ -125,4 +189,30 @@ abstract class NeuronsServiceBase extends $grpc.Service {
 
   $async.Future<$0.NeuronStateReply> readState(
       $grpc.ServiceCall call, $0.NeuronStateRequest request);
+
+  $async.Stream<$0.SignalEnvelope> follow_Pre($grpc.ServiceCall $call,
+      $async.Future<$0.FollowRequest> $request) async* {
+    yield* follow($call, await $request);
+  }
+
+  $async.Stream<$0.SignalEnvelope> follow(
+      $grpc.ServiceCall call, $0.FollowRequest request);
+
+  $async.Stream<$0.BrainActivityFrameProto> streamBrainActivity_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.StreamBrainActivityRequest> $request) async* {
+    yield* streamBrainActivity($call, await $request);
+  }
+
+  $async.Stream<$0.BrainActivityFrameProto> streamBrainActivity(
+      $grpc.ServiceCall call, $0.StreamBrainActivityRequest request);
+
+  $async.Future<$0.InspectBrainElementReply> inspectBrainElement_Pre(
+      $grpc.ServiceCall $call,
+      $async.Future<$0.InspectBrainElementRequest> $request) async {
+    return inspectBrainElement($call, await $request);
+  }
+
+  $async.Future<$0.InspectBrainElementReply> inspectBrainElement(
+      $grpc.ServiceCall call, $0.InspectBrainElementRequest request);
 }

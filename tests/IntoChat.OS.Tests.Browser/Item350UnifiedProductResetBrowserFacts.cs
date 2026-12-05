@@ -7,17 +7,13 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
-using DigitalBrain.Flows;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Social;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -43,234 +39,6 @@ public sealed class Item350UnifiedProductResetBrowserFacts(Item350WebShellFixtur
 {
     private const int ViewportWidth = 1440;
     private const int ViewportHeight = 900;
-
-    private const string SafeTipCalculatorScript = """
-        using System.Collections.Generic;
-        using System.Threading;
-        using System.Threading.Tasks;
-        using IntoChat.Sdk;
-
-        public static class OrchestrationScript
-        {
-            public static async Task<OrchestrationResult> RunAsync(ISandboxBrain os, string inputJson, CancellationToken ct)
-            {
-                await os.Notifications.NotifyAsync("Tip Calculator", "Ready", NotificationPriority.Normal, ct);
-                return new OrchestrationResult(
-                    Status: "succeeded",
-                    Summary: "Tip Calculator compiled and verified in sandbox.",
-                    Artifacts: [new OrchestrationArtifact("tip-calculator.json", "json", "{}")],
-                    Metrics: new Dictionary<string, double> { ["checks"] = 1 });
-            }
-        }
-        """;
-
-    [Fact]
-    public async Task Journey1_Unified_Ino_Flow_DockCleanup_InlineDrawer_ActiveContextChip_PinAsApp_And_DockedChoiceCard()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var context = await host.NewBrowserContextAsync(ViewportWidth, ViewportHeight, ct);
-        var page = await context.NewPageAsync();
-        var httpErrors = TrackHttpErrors(page);
-
-        try
-        {
-            // 1. Default Dock cleanup: verify DesktopApp's published view + live Desktop Shell in Chromium
-            //    expose the 4 default apps (Ino, Files, GridCraft, Settings) and exclude retired Friends, Creator, Engineer, and Tasks.
-            using (var kernel = host.CreateKernelClient())
-            {
-                var desktopViewJson = await kernel.GetStringAsync($"/brains/{host.Scope}/apps/desktop/view", ct);
-                foreach (var requiredDockKey in new[] { "dock-ino", "dock-files", "dock-gridcraft", "dock-settings" })
-                {
-                    Assert.Contains($"\"{requiredDockKey}\"", desktopViewJson, StringComparison.Ordinal);
-                }
-
-                foreach (var excludedDockKey in new[] { "dock-friends", "dock-creator", "dock-engineer", "dock-tasks" })
-                {
-                    Assert.DoesNotContain($"\"{excludedDockKey}\"", desktopViewJson, StringComparison.Ordinal);
-                }
-            }
-
-            await page.GotoAsync(host.ShellFor("apps/desktop/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
-            await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
-            await WaitForSemanticsTextContainsAsync(page, "All Apps", ct);
-
-            // 2. Run a real CodeOrchestrationSynapse flow through the real Roslyn AST sanitizer + sandbox bridge
-            //    and link it to a real ITasks record so Ino surfaces the JobCard ("Open artifact") + docked ChoiceCard.
-            var brainId = new BrainId(host.Scope);
-            var flowKey = $"item350-tipcalc-{Guid.NewGuid():N}"[..24];
-            var orchId = new NeuronId(brainId, CodeOrchestrationSynapse.Alias, flowKey);
-            string taskId;
-
-            using (host.StampOwner())
-            {
-                var orch = SiloNeurons.Get<ICodeOrchestration>(host.Services, orchId);
-                var started = await orch.RunAsync(
-                    title: "Tip Calculator",
-                    goal: "Build an interactive tip calculator",
-                    allowedContracts: ["notifications"],
-                    preauthoredScript: SafeTipCalculatorScript,
-                    ct: ct);
-                Assert.NotNull(started);
-
-                var completedView = await WaitForCodeOrchestrationDoneAsync(orch, ct);
-                Assert.Equal(FlowStatus.Completed, completedView.Status);
-
-                var tasks = SiloNeurons.Get<ITasks>(host.Services, new NeuronId(brainId, "tasks", ITasks.DefaultKey));
-                var createdTask = await tasks.Create(
-                    title: "Build Tip Calculator",
-                    description: "Verify inline drawer, Pin as App, and docked ChoiceCard",
-                    tag: "App",
-                    flowId: flowKey,
-                    allowedContracts: ["notifications"]);
-                taskId = createdTask.TaskId;
-                await tasks.LinkArtifact(taskId, new TaskArtifactLink("code-orchestration", "Tip Calculator", $"apps/tip-calculator/view"));
-                await tasks.Ask(taskId, new TaskAskPrompt(
-                    Question: "Which environment should I deploy Tip Calculator to?",
-                    Options: ["Sandbox", "Staging"],
-                    RecommendedIndex: 0));
-            }
-
-            // 3. Switch InoApp to "main" (order-independent across journeys), open InoApp in Chromium, and verify JobCard + ChoiceCard render live.
-            using (var kernel = host.CreateKernelClient())
-            {
-                using var switchMain = await kernel.PostAsJsonAsync(
-                    $"/brains/{host.Scope}/act",
-                    new
-                    {
-                        neuron = $"{host.Scope}/apps/ino",
-                        target = ".",
-                        signal = "ino.switch-conversation",
-                        args = new { conversationId = "main" },
-                    },
-                    ct);
-                Assert.True(switchMain.IsSuccessStatusCode, $"Failed to switch InoApp to 'main': {(int)switchMain.StatusCode}");
-            }
-
-            await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
-
-            var openArtifactBtn = page.GetByRole(AriaRole.Button, new() { Name = "Open artifact" }).First;
-            await openArtifactBtn.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
-            await WaitForSemanticsTextContainsAsync(page, "Which environment should I deploy Tip Calculator to?", ct);
-
-            // 4. Click "Sandbox" option on the docked multi-option ChoiceCard (routes through root '/' target to InoApp -> ITasks.AnswerAsk).
-            //    Resolving the docked ChoiceCard restores the composer so ActiveContextChip ("Editing: ...") can render above it.
-            var choiceOptionKey = $"task-ask:{taskId}:0";
-            var keyedChoice = page.KeyedNode(choiceOptionKey).First;
-            if (await keyedChoice.CountAsync().WaitAsync(ct) > 0)
-            {
-                await page.ClickButtonAsync(choiceOptionKey, ct);
-            }
-            else
-            {
-                var sandboxOption = page.GetByRole(AriaRole.Button, new() { Name = "Sandbox" }).First;
-                await sandboxOption.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
-                await sandboxOption.ClickAsync(new() { Force = true, Timeout = 15_000 }).WaitAsync(ct);
-            }
-
-            await WaitForSemanticsNotContainsAsync(page, "Which environment should I deploy Tip Calculator to?", ct);
-
-            using (host.StampOwner())
-            {
-                var tasks = SiloNeurons.Get<ITasks>(host.Services, new NeuronId(brainId, "tasks", ITasks.DefaultKey));
-                var resolved = await tasks.Read(taskId);
-                Assert.NotNull(resolved);
-                Assert.Equal(TaskStatus.InProgress, resolved!.Status);
-                Assert.Null(resolved.PendingAsk);
-                Assert.Equal("Sandbox", resolved.LastAnswer?.SelectedOption);
-            }
-
-            // 5. Click "Open artifact" -> opens inline right-hand SplitPane drawer with Preview | Diff | Logs tabs
-            //    and renders ActiveContextChip ("Editing: Tip Calculator") above the composer.
-            await openArtifactBtn.ClickAsync(new() { Force = true, Timeout = 15_000 }).WaitAsync(ct);
-            await page.KeyedNode(InoView.DrawerTabPreviewKey).First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 20_000 }).WaitAsync(ct);
-            await page.KeyedNode(InoView.DrawerTabDiffKey).First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
-            await page.KeyedNode(InoView.DrawerTabLogsKey).First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
-            await WaitForSemanticsTextContainsAsync(page, "Editing: Tip Calculator", ct);
-
-            // Switch drawer tabs: Diff -> Logs -> Preview
-            await page.ClickButtonAsync(InoView.DrawerTabDiffKey, ct);
-            await WaitForSemanticsTextContainsAsync(page, "OrchestrationScript", ct);
-
-            await page.ClickButtonAsync(InoView.DrawerTabLogsKey, ct);
-            await WaitForSemanticsTextContainsAsync(page, "IntoChat.OS.Sandbox", ct);
-
-            await page.ClickButtonAsync(InoView.DrawerTabPreviewKey, ct);
-
-            // 6. Plain-English follow-up iteration while ActiveContextChip is active attaches [Active context: Tip Calculator (...)]
-            using (var kernel = host.CreateKernelClient())
-            {
-                using var sendFollowUp = await kernel.PostAsJsonAsync(
-                    $"/brains/{host.Scope}/act",
-                    new
-                    {
-                        neuron = $"{host.Scope}/apps/ino",
-                        target = ".",
-                        signal = "ino.send",
-                        args = new { message = "add a reset button" },
-                    },
-                    ct);
-                Assert.True(sendFollowUp.IsSuccessStatusCode, $"Failed to send follow-up prompt: {(int)sendFollowUp.StatusCode}");
-            }
-
-            await WaitForSemanticsTextContainsAsync(page, "add a reset button", ct);
-            using (host.StampOwner())
-            {
-                var conv = SiloNeurons.Get<IConversation>(
-                    host.Services,
-                    new NeuronId(brainId, IConversation.Type, IConversation.KeyOf(ConversationId.Parse("main"))));
-                var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15);
-                var foundContextual = false;
-                while (DateTimeOffset.UtcNow < deadline && !foundContextual)
-                {
-                    var convView = await conv.Read();
-                    foundContextual = convView.Entries.OfType<Said>().Any(static s =>
-                        s.Text.Contains("[Active context: Tip Calculator", StringComparison.Ordinal)
-                        && s.Text.Contains("add a reset button", StringComparison.Ordinal));
-                    if (!foundContextual)
-                    {
-                        await Task.Delay(100, ct);
-                    }
-                }
-
-                Assert.True(foundContextual, "Expected plain-English follow-up to attach [Active context: Tip Calculator (...)] in IConversation.");
-            }
-
-            // 7. Click "Pin as App" -> runs ICodeOrchestration.CrystallizeAsync in IntoChat.OS.Sandbox,
-            //    updates button to "Open Pinned App" and enables "Pop out".
-            await page.ClickButtonAsync(InoView.DrawerPinKey, ct);
-            await WaitForSemanticsTextContainsAsync(page, "Open Pinned App", ct);
-            await WaitForSemanticsTextContainsAsync(page, "Pinned as App", ct);
-
-            var popout = page.KeyedNode(InoView.DrawerPopoutKey).First;
-            await popout.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
-            var popoutDisabled = await popout.GetAttributeAsync("aria-disabled").WaitAsync(ct);
-            Assert.NotEqual("true", popoutDisabled);
-            Assert.Contains(host.Sandbox.ScopedDeployments, d =>
-                string.Equals(d.BrainId, host.Scope, StringComparison.Ordinal)
-                && d.AppKey.StartsWith("pinned-", StringComparison.Ordinal));
-
-            // 8. Click the × button on ActiveContextChip ("Clear active editing context") -> clears Editing: Tip Calculator
-            var clearChip = page.GetByRole(AriaRole.Button, new() { Name = "Clear active editing context" }).First;
-            await clearChip.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
-            await clearChip.ClickAsync(new() { Force = true, Timeout = 15_000 }).WaitAsync(ct);
-            await WaitForSemanticsNotContainsAsync(page, "Editing: Tip Calculator", ct);
-
-            // Close the SplitPane drawer so subsequent journeys have full conversation viewport width.
-            using (var kernel = host.CreateKernelClient())
-            {
-                using var _ = await kernel.PostAsJsonAsync(
-                    $"/brains/{host.Scope}/act",
-                    new { neuron = $"{host.Scope}/apps/ino", target = ".", signal = "ino.close-drawer", args = new { } },
-                    ct);
-            }
-        }
-        catch (Exception ex)
-        {
-            throw await BuildDiagnosticFailureAsync("Journey 1 (Unified Ino Flow)", page, httpErrors, ex, ct);
-        }
-
-        Assert.Empty(httpErrors);
-    }
 
     [Fact]
     public async Task Journey2_Ino_Voice_AuthGate_And_Multimodal_Attachments_With_SecretRedaction()
@@ -554,7 +322,7 @@ public sealed class Item350UnifiedProductResetBrowserFacts(Item350WebShellFixtur
             }
 
             // Open Pinned Apps drawer in Unified Messenger and verify live RoomChecklistApp renders
-            await page.ClickButtonAsync(InoArcSidebar.OpenPinnedAppsKey, ct);
+            await page.ClickButtonAsync("ino:open-pinned-apps", ct);
             await WaitForSemanticsTextContainsAsync(page, "Shared Checklist", ct);
 
             // Bob (Role.Editor) acts on the pinned RoomChecklistApp via IConversation.Act -> attributes Caller.For.Account ("bob")
@@ -634,23 +402,6 @@ public sealed class Item350UnifiedProductResetBrowserFacts(Item350WebShellFixtur
             var friendFriends = SiloNeurons.Get<IFriends>(host.Services, FriendsDefaults.Id(friendBrain.Value));
             _ = await friendFriends.Redeem(code);
         }
-    }
-
-    private static async Task<CodeOrchestrationView> WaitForCodeOrchestrationDoneAsync(ICodeOrchestration orch, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var view = await orch.ReadAsync(ct);
-            if (view is not null && view.Status is FlowStatus.Completed or FlowStatus.Failed)
-            {
-                return view;
-            }
-
-            await Task.Delay(50, ct);
-        }
-
-        throw new Xunit.Sdk.XunitException("Timed out waiting for CodeOrchestrationSynapse to complete.");
     }
 
     private static Uri BuildTalkWsUri(string httpOrigin, string conversation, string? ticket = null)

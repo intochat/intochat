@@ -3,7 +3,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -379,7 +378,7 @@ internal sealed class ConnectedComputeRouter(
             }
             catch (Exception error) when (IsDisconnectOrUnavailable(error, ct))
             {
-                (logger ?? OsConsoleLog.For<ConnectedComputeRouter>()).LogSwallowed(
+                (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConnectedComputeRouter>.Instance).LogSwallowed(
                     error,
                     $"connected client '{candidate.MachineId}' failed during {lane.Name} dispatch for brain '{brainId.Value}'; falling back");
                 await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
@@ -429,7 +428,7 @@ internal sealed class ConnectedComputeRouter(
         }
         catch (Exception error) when (IsDisconnectOrUnavailable(error, ct))
         {
-            (logger ?? OsConsoleLog.For<ConnectedComputeRouter>()).LogSwallowed(
+            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConnectedComputeRouter>.Instance).LogSwallowed(
                 error,
                 $"connected client '{candidate.MachineId}' unavailable or timed out ({availabilityBudget.TotalMilliseconds:F0} ms budget) for brain '{brainId.Value}'");
             return false;
@@ -498,7 +497,7 @@ internal sealed class ConnectedComputeRouter(
         {
             _relayRefreshedAt[brainId.Value] = now;
             _relaySnapshots[brainId.Value] = null;
-            (logger ?? OsConsoleLog.For<ConnectedComputeRouter>()).LogSwallowed(
+            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConnectedComputeRouter>.Instance).LogSwallowed(
                 error,
                 $"refreshing connected compute nodes from relay for brain '{brainId.Value}'");
         }

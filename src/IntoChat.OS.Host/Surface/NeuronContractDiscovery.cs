@@ -3,7 +3,6 @@ using System.Text;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
-using IntoChat.Sdk;
 
 namespace IntoChat.OS.Host.Surface;
 
@@ -13,17 +12,6 @@ public sealed class NeuronContractAttribute(string? alias = null) : Attribute
 {
     /// <summary>Optional canonical alias (for example <c>"github"</c> or <c>"notifications"</c>).</summary>
     public string? Alias { get; } = alias;
-}
-
-/// <summary>
-/// Marks a Neuron contract interface or method as requiring explicit Person confirmation
-/// before automated Plane 1 orchestration code may invoke it.
-/// </summary>
-[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Method, Inherited = false)]
-public sealed class PersonOnlyAttribute(string? reason = null) : Attribute
-{
-    /// <summary>Optional human-readable explanation surfaced in the confirmation prompt.</summary>
-    public string? Reason { get; } = reason;
 }
 
 /// <summary>One public method discovered on a typed Neuron contract.</summary>
@@ -46,7 +34,7 @@ public sealed record DiscoveredNeuronContract(
 
 /// <summary>
 /// Discovers typed Neuron contract interfaces (<see cref="NeuronContractAttribute"/>,
-/// <see cref="PlainNeuronContracts"/>, <see cref="NeuronAliasAttribute"/>, and Sandbox SDK built-ins)
+/// <see cref="PlainNeuronContracts"/>, and <see cref="NeuronAliasAttribute"/>)
 /// and enforces strict least-privilege scope matching for scoped <c>AppToken</c> grants.
 /// </summary>
 public static class NeuronContractDiscovery
@@ -55,17 +43,12 @@ public static class NeuronContractDiscovery
     [
         "DigitalBrain.Confirmation.",
         "DigitalBrain.Capabilities.Identity.",
+        "DigitalBrain.Capabilities.Secrets.",
+        "DigitalBrain.Capabilities.Connections.Sealing.",
+        "DigitalBrain.Identity.",
         "DigitalBrain.Policies.",
         "IntoChat.OS.Modules.Apps.Approvals.",
         "IntoChat.OS.Modules.Identity.",
-    ];
-
-    private static readonly (Type Type, string Alias, string[] ExtraAliases)[] SdkBuiltIns =
-    [
-        (typeof(IBrainNotifications), "notifications", ["notification", "notifications.inbox"]),
-        (typeof(IFolder), "folder", ["folders"]),
-        (typeof(IAi), "ai", ["sdk.ai"]),
-        (typeof(ITableHandle), "tables", ["table"]),
     ];
 
     /// <summary>Returns true when the contract name belongs to an authority surface that sandboxed scripts may never invoke.</summary>
@@ -108,11 +91,6 @@ public static class NeuronContractDiscovery
             return false;
         }
 
-        if (IsSdkBuiltIn(type))
-        {
-            return true;
-        }
-
         if (HasNeuronContractAttribute(type))
         {
             return true;
@@ -136,15 +114,6 @@ public static class NeuronContractDiscovery
 
         var discovered = new List<DiscoveredNeuronContract>();
         var seenTypes = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var builtIn in SdkBuiltIns)
-        {
-            var entry = Describe(builtIn.Type);
-            if (seenTypes.Add(entry.FullName))
-            {
-                discovered.Add(entry);
-            }
-        }
 
         foreach (var assembly in sourceAssemblies)
         {
@@ -187,12 +156,11 @@ public static class NeuronContractDiscovery
         var alias = CanonicalAliasOf(contractType);
         var defaultNeuronType = contractType.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type;
         var allAliases = AliasesOf(contractType);
-        var isBuiltIn = IsSdkBuiltIn(contractType);
         var interfacePersonOnly = TryGetPersonOnlyReason(contractType, out var interfaceReason);
 
         var methods = contractType
             .GetMethods(BindingFlags.Instance | BindingFlags.Public)
-            .Where(static method => !method.IsSpecialName)
+            .Where(static method => !method.IsSpecialName && !method.IsDefined(typeof(InternalAttribute), inherit: false))
             .OrderBy(static method => method.Name, StringComparer.Ordinal)
             .Select(method =>
             {
@@ -225,7 +193,7 @@ public static class NeuronContractDiscovery
             DefaultNeuronType: defaultNeuronType,
             AllAliases: allAliases,
             Methods: methods,
-            IsSdkBuiltIn: isBuiltIn);
+            IsSdkBuiltIn: false);
     }
 
     /// <summary>Returns the canonical alias for a contract type.</summary>
@@ -236,14 +204,6 @@ public static class NeuronContractDiscovery
         if (TryGetNeuronContractAlias(contractType) is { Length: > 0 } explicitAlias)
         {
             return explicitAlias.Trim().ToLowerInvariant();
-        }
-
-        foreach (var builtIn in SdkBuiltIns)
-        {
-            if (builtIn.Type == contractType || builtIn.Type.IsAssignableFrom(contractType))
-            {
-                return builtIn.Alias;
-            }
         }
 
         if (contractType.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias is { Length: > 0 } neuronAlias)
@@ -293,20 +253,6 @@ public static class NeuronContractDiscovery
             AddIfPresent(defaultTypeAttr.Type);
         }
 
-        foreach (var builtIn in SdkBuiltIns)
-        {
-            if (builtIn.Type == contractType || builtIn.Type.IsAssignableFrom(contractType))
-            {
-                AddIfPresent(builtIn.Alias);
-                AddIfPresent(builtIn.Type.FullName);
-                AddIfPresent(builtIn.Type.Name);
-                foreach (var extra in builtIn.ExtraAliases)
-                {
-                    AddIfPresent(extra);
-                }
-            }
-        }
-
         return [.. set.Order(StringComparer.OrdinalIgnoreCase)];
     }
 
@@ -354,23 +300,6 @@ public static class NeuronContractDiscovery
             var shortName = trimmed[(lastDot + 1)..];
             candidates.Add(shortName);
             candidates.Add(DeriveAliasFromInterfaceName(shortName));
-        }
-
-        foreach (var builtIn in SdkBuiltIns)
-        {
-            if (string.Equals(trimmed, builtIn.Type.FullName, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(trimmed, builtIn.Type.Name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(trimmed, builtIn.Alias, StringComparison.OrdinalIgnoreCase)
-                || builtIn.ExtraAliases.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
-            {
-                candidates.Add(builtIn.Alias);
-                candidates.Add(builtIn.Type.FullName!);
-                candidates.Add(builtIn.Type.Name);
-                foreach (var extra in builtIn.ExtraAliases)
-                {
-                    candidates.Add(extra);
-                }
-            }
         }
 
         if (resolvedContractType is not null)
@@ -442,9 +371,6 @@ public static class NeuronContractDiscovery
 
     private static bool MatchesAnyScope(IEnumerable<string> candidates, HashSet<string> normalizedAllowed)
         => candidates.Any(normalizedAllowed.Contains);
-
-    private static bool IsSdkBuiltIn(Type type)
-        => SdkBuiltIns.Any(entry => entry.Type == type);
 
     private static bool HasNeuronContractAttribute(Type type)
         => type.IsDefined(typeof(NeuronContractAttribute), inherit: false)

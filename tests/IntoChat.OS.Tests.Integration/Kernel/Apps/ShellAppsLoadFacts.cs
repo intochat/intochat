@@ -50,7 +50,6 @@ public sealed class ShellAppsLoadFacts : IAsyncLifetime
             services =>
             {
                 AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-                IntoChat.OS.Modules.Authoring.AuthoringModule.ConfigureServices(services, new ConfigurationBuilder().Build());
                 services.AddOperatingSystemBoot();
                 services.TryAddSingleton<ICapabilityConnections, EmptyCapabilityConnections>();
                 services.AddIdentityCapability<TestIdentityDirectoryPort>();
@@ -63,8 +62,6 @@ public sealed class ShellAppsLoadFacts : IAsyncLifetime
                 Modules =
                 [
                     typeof(AppsModule),
-                    typeof(IntoChat.OS.Modules.Runs.RunsModule),
-                    typeof(IntoChat.OS.Modules.Authoring.AuthoringModule),
                     typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule),
                     typeof(IdentityModule),
                     typeof(AuthorityPlainNeurons),

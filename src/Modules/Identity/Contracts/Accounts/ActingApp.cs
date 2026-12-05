@@ -11,6 +11,6 @@ public static class ActingApp
     public const string HeaderName = "X-IntoChat-App";
 
     // A script acts with only the grants its person gave it; none by default.
-    public static bool IsEdgeApp(string? key) => string.Equals(key, ShippedGrants.CliApp, StringComparison.Ordinal)
+    public static bool IsEdgeApp(string? key) => string.Equals(key, CallerApps.Cli, StringComparison.Ordinal)
         || (key is { Length: > 7 } && key.StartsWith("script.", StringComparison.Ordinal) && key.Skip(7).All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.'));
 }

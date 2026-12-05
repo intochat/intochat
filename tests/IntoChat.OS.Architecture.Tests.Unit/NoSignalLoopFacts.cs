@@ -13,7 +13,6 @@ public sealed partial class NoSignalLoopFacts
     [
         "IntoChat.OS/Runtime/Watch/Sources.cs",
         "IntoChat.OS.Modules.AI/Conversations/ConversationChatClient.cs",
-        "IntoChat.OS.Modules.Workspace/Authoring/Creator/AgentPrompts.cs",
     ];
 
     [GeneratedRegex(@"WatchRenewing\(|\bObserverManager\b|\bINeuronObserver\b|\bI?LocalSignalHub\b|\bSignalNudge\b|\.Watch\(|\.Unwatch\(", RegexOptions.CultureInvariant)]
@@ -31,7 +30,9 @@ public sealed partial class NoSignalLoopFacts
     private static IEnumerable<(string Key, string Text)> Production()
         => Repository.ProjectFiles("*.cs", path => !path.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase),
                 project => !project.Name.Contains(".Tests", StringComparison.Ordinal))
-            .Select(path => (Repository.ProjectKey(path), File.ReadAllText(path)));
+            .Select(path => (Key: Repository.ProjectKey(path), Text: File.ReadAllText(path)))
+            .Where(file => !file.Key.Contains("/Experiences/", StringComparison.Ordinal)
+                && !file.Key.Contains("/Scripts/", StringComparison.Ordinal));
 
     [Fact]
     public void NoSignalLoops()

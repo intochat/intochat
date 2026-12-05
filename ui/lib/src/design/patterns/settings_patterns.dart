@@ -1,4 +1,4 @@
-// Ported from the design prototype (E:\intochat\design, apps/os settings_widgets.dart). Copied, not depended on.
+// Aligned with the IntoChat Warm Ink & Paper design language (DESIGN.md).
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 

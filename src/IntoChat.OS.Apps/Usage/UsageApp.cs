@@ -7,7 +7,6 @@ Operations: open, refresh, set-budget
 Shows this brain's recorded compute spending over the last 30 days in USD, converted from micro-credits.
 Reads through the scope-checked compute neuron when available and falls back to default telemetry in standalone mode.
 */
-using IntoChat.OS.Host.Apps;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using DigitalBrain;
@@ -18,7 +17,6 @@ using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.UI;
-using IntoChat.OS.Host.Logging;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Usage;
@@ -77,9 +75,9 @@ public sealed record UsageAppState(
 }
 
 [Neuron("app.usage"), Screen("app.usage", Title = "Usage", Icon = "wallet", Category = "System")]
-public sealed partial class UsageApp : AggregateScreen<UsageAppState>
+public sealed class UsageApp : AggregateScreen<UsageAppState>
 {
-    [Slot(Key = "compute", Required = false)] private partial ICompute? Compute { get; }
+    private ICompute? Compute => Context.ClassOf("ui.compute") is not null ? Brain.Get<ICompute>("compute") : null;
     public static AppBundle Bundle => AppBundle.FromScreen<UsageApp>(
         "usage",
         "1.0.0",
@@ -96,10 +94,9 @@ public sealed partial class UsageApp : AggregateScreen<UsageAppState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken).ConfigureAwait(true);
         try { await Follow<ICompute, ComputeChanged>("compute").ConfigureAwait(true); }
-        catch (Exception ex) { OsConsoleLog.For<UsageApp>().LogSwallowed(ex, "Compute follow is optional when running in standalone mode."); }
+        catch (Exception ex) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UsageApp>.Instance.LogSwallowed(ex, "Compute follow is optional when running in standalone mode."); }
     }
 
     [On]
@@ -141,7 +138,7 @@ public sealed partial class UsageApp : AggregateScreen<UsageAppState>
         }
         catch (Exception ex)
         {
-            OsConsoleLog.For<UsageApp>().LogSwallowed(ex, "Failed to set compute budget; falling back to local state.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UsageApp>.Instance.LogSwallowed(ex, "Failed to set compute budget; falling back to local state.");
             await ApplyDecisionAsync(State.ApplyBudgetCap(cap));
         }
     }
@@ -162,7 +159,7 @@ public sealed partial class UsageApp : AggregateScreen<UsageAppState>
         }
         catch (Exception ex)
         {
-            OsConsoleLog.For<UsageApp>().LogSwallowed(ex, "Failed to read compute state; falling back to local state.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UsageApp>.Instance.LogSwallowed(ex, "Failed to read compute state; falling back to local state.");
             var usd = FormatUsd(State.SpentMicros);
             await Show(State with { FormattedUsd = usd, Status = $"{statusPrefix} Total: {usd}." });
         }

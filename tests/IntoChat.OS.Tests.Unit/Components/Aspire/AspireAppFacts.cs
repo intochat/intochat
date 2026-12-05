@@ -10,7 +10,6 @@ using DigitalBrain.Units;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Screens;
 using IntoChat.OS.Apps;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -28,13 +27,11 @@ public sealed class AspireAppFacts
     // typeof(AspireApp).AssemblyQualifiedName before the move, as every brain created before it stores in __CompiledType.
     private const string PreMoveCompiledType = "IntoChat.OS.Apps.Aspire.AspireApp, IntoChat.OS.Apps, Version=0.23.3.0, Culture=neutral, PublicKeyToken=null";
 
-    // The shipped app names a brain got in the default composition before the move (Catalog, the shell apps and, in it then, aspire).
+    // The shipped app names a brain gets in the default composition (Catalog, the shell apps and aspire).
     private static readonly string[] PreMoveShippedApps =
     [
-        "artcraft", "aspire", "cadcraft", "calculator", "creator", "customer-researcher", "data", "deckcraft", "designcraft", "desktop", "devui",
-        "effectcraft", "figcraft", "files", "filmcraft", "gallery", "gridcraft", "ino", "lightcraft", "markdraw",
-        "materialcraft", "orleans", "pdfcraft", "photocraft", "settings", "solidcraft", "soundcraft", "tasks", "texturecraft", "usage",
-        "vectorcraft", "widgetbook", "wordcraft",
+        "aspire", "creative-studio", "creator", "data", "devui", "engineer", "engineer-workbench", "files", "gallery",
+        "ino", "markdraw", "marketplace", "orleans", "settings", "swe-arch", "swe-board", "swe-dev", "swe-qa", "tasks", "usage",
     ];
 
     private static readonly BrainId TestBrain = new("infra-test");
@@ -54,7 +51,7 @@ public sealed class AspireAppFacts
     }
 
     private static FeatureCatalog DefaultCatalog()
-        => new(RegisteredBy(AppsModule.ConfigureServices, ShippedShellAppsModule.ConfigureServices, AspireModule.ConfigureServices));
+        => new(RegisteredBy(AppsModule.ConfigureServices, ShippedShellAppsModule.ConfigureServices, AspireModule.ConfigureServices, IntoChat.Markdraw.MarkdrawModule.ConfigureServices));
 
     [Fact]
     public async Task TheAspireAppIsShippedByTheAspireComponent()
@@ -139,10 +136,10 @@ public sealed class AspireAppFacts
         var id = AppRecord(TestBrain);
         var app = os.Get<IApp>(id);
         await app.Import(AspireApp.Bundle, ShippedOrigin(AspireApp.Bundle.Version));
-        await app.SaveSpec("my own aspire", Guid.NewGuid());
+        await app.Rollback(AspireApp.Bundle.Version);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => app.Replace(AspireApp.Bundle with { CompiledType = PreMoveCompiledType, Version = "1.2.0", Spec = "my own aspire" }));
+            () => app.Replace(AspireApp.Bundle with { CompiledType = PreMoveCompiledType, Version = "1.2.0" }));
 
         Assert.Equal($"Compiled app type '{PreMoveCompiledType}' could not be resolved.", error.Message);
         var seen = await app.Read();

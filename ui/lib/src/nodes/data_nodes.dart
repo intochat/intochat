@@ -7,6 +7,7 @@ import '../design/cards/chart_card.dart';
 import '../design/cards/table_card.dart';
 import '../generated/node_commands.dart';
 import '../primitives/button.dart';
+import '../primitives/field.dart';
 import '../primitives/icon_button.dart';
 import '../theme/ui_theme.dart';
 import '../theme/wire_node_values.dart';
@@ -128,6 +129,9 @@ class _QueryTable extends StatefulWidget {
 
 class _QueryTableState extends State<_QueryTable> {
   bool _asked = false;
+  late final TextEditingController _filterCtrl = TextEditingController(
+    text: widget.node.filter,
+  );
 
   @override
   void initState() {
@@ -138,7 +142,17 @@ class _QueryTableState extends State<_QueryTable> {
   @override
   void didUpdateWidget(_QueryTable old) {
     super.didUpdateWidget(old);
+    if (old.node.filter != widget.node.filter &&
+        _filterCtrl.text != widget.node.filter) {
+      _filterCtrl.text = widget.node.filter;
+    }
     _askIfNotLoaded();
+  }
+
+  @override
+  void dispose() {
+    _filterCtrl.dispose();
+    super.dispose();
   }
 
   void _askIfNotLoaded() {
@@ -153,7 +167,8 @@ class _QueryTableState extends State<_QueryTable> {
   }
 
   @override
-  Widget build(BuildContext context) => _draw(context, widget.node, widget.ctx);
+  Widget build(BuildContext context) =>
+      _draw(context, widget.node, widget.ctx, _filterCtrl);
 }
 
 /// The rows a table draws: the page the neuron read, or the props' inline
@@ -187,7 +202,12 @@ _shown(QueryTableViewNode node, QueryTableProps props) {
   );
 }
 
-Widget _draw(BuildContext context, QueryTableViewNode node, NodeContext ctx) {
+Widget _draw(
+  BuildContext context,
+  QueryTableViewNode node,
+  NodeContext ctx,
+  TextEditingController filterCtrl,
+) {
   final props = QueryTableProps.fromJson(ctx.childProps);
   final live = props.isEnabled && ctx.interactive;
   final titles = {for (final c in props.columns) c.id: c.title};
@@ -197,114 +217,164 @@ Widget _draw(BuildContext context, QueryTableViewNode node, NodeContext ctx) {
       ? 1
       : (shown.total + node.pageSize - 1) ~/ node.pageSize;
   final error = node.error;
+
+  Widget buildRow(ShownTableRow row) {
+    if (row.id case final id?) {
+      return Semantics(
+        key: ValueKey('${node.key}/row/$id'),
+        button: true,
+        selected: id == selectedId,
+        child: Material(
+          color: id == selectedId
+              ? Theme.of(context).colorScheme.secondaryContainer
+              : Colors.transparent,
+          child: InkWell(
+            onTap: live
+                ? () => actQueryTableSelectRow(ctx, '.', rowId: id)
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+              child: Row(
+                children: [
+                  for (final cell in row.cells)
+                    Expanded(
+                      child: Text(
+                        cell,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+      child: Row(
+        children: [
+          for (final cell in row.cells)
+            Expanded(
+              child: Text(cell, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+      ),
+    );
+  }
+
   return Semantics(
     container: true,
     explicitChildNodes: true,
     label: controlNameOf(props.automationName, props.title, node.key),
     enabled: props.isEnabled,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (props.title.isNotEmpty)
-          Text(
-            props.title,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        TextFormField(
-          key: ValueKey('${node.key}/filter'),
-          initialValue: node.filter,
-          enabled: live,
-          decoration: const InputDecoration(hintText: 'Filter'),
-          onFieldSubmitted: (text) => actQueryTableFilter(ctx, '.', text: text),
-        ),
-        if (error != null)
-          ErrorLineView(
-            node: ErrorLineNode(what: error, detail: null, action: null),
-            ctx: ctx,
-          )
-        else ...[
-          Row(
-            children: [
-              for (final id in shown.columnIds)
-                Expanded(
-                  child: UiMixButton.preset(
-                    key: ValueKey('${node.key}/sort/$id'),
-                    label:
-                        '${titles[id] ?? id}'
-                        '${node.sortBy == id ? (node.descending ? ' ↓' : ' ↑') : ''}',
-                    style: UiMixButtonStyle.ghost,
-                    compact: true,
-                    onPressed: live
-                        ? () => actQueryTableSort(ctx, '.', column: id)
-                        : null,
-                  ),
-                ),
-            ],
-          ),
-          for (final row in shown.rows)
-            if (row.id case final id?)
-              Semantics(
-                key: ValueKey('${node.key}/row/$id'),
-                button: true,
-                selected: id == selectedId,
-                child: Material(
-                  color: id == selectedId
-                      ? Theme.of(context).colorScheme.secondaryContainer
-                      : Colors.transparent,
-                  child: InkWell(
-                    onTap: live
-                        ? () => actQueryTableSelectRow(ctx, '.', rowId: id)
-                        : null,
-                    child: Row(
-                      children: [
-                        for (final cell in row.cells)
-                          Expanded(child: Text(cell)),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            else
-              Row(
-                children: [
-                  for (final cell in row.cells) Expanded(child: Text(cell)),
-                ],
-              ),
-          if (!shown.loaded)
-            Text('Not loaded', key: ValueKey('${node.key}/notLoaded'))
-          else if (shown.rows.isEmpty)
-            const Text('No rows'),
-        ],
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final boundedHeight =
+            constraints.hasBoundedHeight && constraints.maxHeight.isFinite;
+        final Widget rowsWidget;
+        if (!shown.loaded) {
+          rowsWidget = Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text('Not loaded', key: ValueKey('${node.key}/notLoaded')),
+          );
+        } else if (shown.rows.isEmpty) {
+          rowsWidget = const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: Text('No rows')),
+          );
+        } else if (boundedHeight) {
+          rowsWidget = ListView.builder(
+            key: ValueKey('${node.key}/rows'),
+            itemCount: shown.rows.length,
+            itemBuilder: (context, index) => buildRow(shown.rows[index]),
+          );
+        } else {
+          rowsWidget = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [for (final row in shown.rows) buildRow(row)],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: boundedHeight ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            UiMixIconButton(
-              key: ValueKey('${node.key}/previous'),
-              icon: LucideIcons.chevronLeft,
-              tooltip: 'Previous page',
-              onPressed: live && node.page > 1
-                  ? () => actQueryTablePage(ctx, '.', number: node.page - 1)
-                  : null,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                '${node.page} / $pages',
-                style: UiType.textStyle(13, tnum: true),
+            if (props.title.isNotEmpty)
+              Text(
+                props.title,
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
+            UiMixField(
+              label: '',
+              controller: filterCtrl,
+              fieldKey: ValueKey('${node.key}/filter'),
+              placeholder: 'Filter',
+              leadingIcon: 'search',
+              clearable: true,
+              enabled: live,
+              onSubmitted: (text) => actQueryTableFilter(ctx, '.', text: text),
             ),
-            UiMixIconButton(
-              key: ValueKey('${node.key}/next'),
-              icon: LucideIcons.chevronRight,
-              tooltip: 'Next page',
-              onPressed: live && node.page < pages
-                  ? () => actQueryTablePage(ctx, '.', number: node.page + 1)
-                  : null,
+            if (error != null)
+              ErrorLineView(
+                node: ErrorLineNode(what: error, detail: null, action: null),
+                ctx: ctx,
+              )
+            else ...[
+              if (shown.columnIds.isNotEmpty)
+                Row(
+                  children: [
+                    for (final id in shown.columnIds)
+                      Expanded(
+                        child: UiMixButton.preset(
+                          key: ValueKey('${node.key}/sort/$id'),
+                          label:
+                              '${titles[id] ?? id}'
+                              '${node.sortBy == id ? (node.descending ? ' ↓' : ' ↑') : ''}',
+                          style: UiMixButtonStyle.ghost,
+                          compact: true,
+                          onPressed: live
+                              ? () => actQueryTableSort(ctx, '.', column: id)
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+              if (boundedHeight) Expanded(child: rowsWidget) else rowsWidget,
+            ],
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                UiMixIconButton(
+                  key: ValueKey('${node.key}/previous'),
+                  icon: LucideIcons.chevronLeft,
+                  tooltip: 'Previous page',
+                  onPressed: live && node.page > 1
+                      ? () => actQueryTablePage(ctx, '.', number: node.page - 1)
+                      : null,
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    '${node.page} / $pages',
+                    style: UiType.textStyle(13, tnum: true),
+                  ),
+                ),
+                UiMixIconButton(
+                  key: ValueKey('${node.key}/next'),
+                  icon: LucideIcons.chevronRight,
+                  tooltip: 'Next page',
+                  onPressed: live && node.page < pages
+                      ? () => actQueryTablePage(ctx, '.', number: node.page + 1)
+                      : null,
+                ),
+              ],
             ),
           ],
-        ),
-      ],
+        );
+      },
     ),
   );
 }

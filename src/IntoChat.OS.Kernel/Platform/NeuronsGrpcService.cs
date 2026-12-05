@@ -8,6 +8,7 @@ using DigitalBrain.Runtime.Orleans.Signalling;
 using DigitalBrain.Signals.Watch;
 using Google.Protobuf;
 using Grpc.Core;
+using IntoChat.OS.Kernel.Platform.BrainTelemetry;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.DependencyInjection;
@@ -38,6 +39,7 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
         using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
         try
         {
+            await EnsureNotInternalContractAsync(request.Contract, context.CancellationToken);
             await BrainCall.EnforceCapabilityAsync(services, caller, request.BrainId, request.Contract, request.Key, surface, context.CancellationToken);
             var arguments = request.Arguments.IsEmpty ? "{}" : request.Arguments.ToStringUtf8();
             var result = await surface.Call(request.Contract, request.Key, request.Method, arguments, context.CancellationToken);
@@ -52,6 +54,7 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
         using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
         try
         {
+            await EnsureNotInternalContractAsync(request.Contract, context.CancellationToken);
             await BrainCall.EnforceCapabilityAsync(services, caller, request.BrainId, request.Contract, request.Key, surface, context.CancellationToken);
             var id = await surface.PlainId(request.Contract, request.Key, context.CancellationToken);
             if (id is null)
@@ -90,6 +93,7 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
             var types = await kernel.Types(ct);
             foreach (var source in request.Sources)
             {
+                await EnsureNotInternalContractAsync(source.Contract, ct);
                 await BrainCall.EnforceCapabilityAsync(services, caller, request.BrainId, source.Contract, source.Key, surface, ct);
                 // One session on the session synapse neuron for the source's types.
                 var id = await surface.PlainId(source.Contract, source.Key, ct)
@@ -163,6 +167,81 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
             }
         }
         catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }
+    }
+
+    public override async Task StreamBrainActivity(StreamBrainActivityRequest request, IServerStreamWriter<BrainActivityFrameProto> responseStream, ServerCallContext context)
+    {
+        var caller = await BrainCall.Enter(context, request.BrainId);
+        using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
+        try
+        {
+            var graph = ResolveGraphService();
+            await graph.StreamAsync(request, responseStream, context.CancellationToken);
+        }
+        catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }
+    }
+
+    public override async Task<InspectBrainElementReply> InspectBrainElement(InspectBrainElementRequest request, ServerCallContext context)
+    {
+        var caller = await BrainCall.Enter(context, request.BrainId);
+        using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
+        if (string.IsNullOrWhiteSpace(request.ElementId))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "element_id is required."));
+        }
+
+        try
+        {
+            if (DigitalBrain.NeuronId.TryParse(request.ElementId, out var neuronId))
+            {
+                if (!string.Equals(neuronId.Brain.Value, request.BrainId, StringComparison.Ordinal))
+                {
+                    throw new RpcException(new Status(StatusCode.PermissionDenied, "Element belongs to another brain."));
+                }
+
+                await EnsureNotInternalContractAsync(neuronId.Type, context.CancellationToken);
+
+                await BrainCall.EnforceCapabilityAsync(services, caller, request.BrainId, neuronId.Type, request.ElementId, surface, context.CancellationToken);
+            }
+
+            var graph = ResolveGraphService();
+            return await graph.InspectElementAsync(request, context.CancellationToken);
+        }
+        catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }
+    }
+
+    private async Task EnsureNotInternalContractAsync(string? contractOrType, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(contractOrType))
+        {
+            return;
+        }
+
+        if (string.Equals(contractOrType, "identity.brain-keys", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new RpcException(new Status(StatusCode.PermissionDenied, "Internal neuron contracts cannot be accessed."));
+        }
+
+        var resolved = await surface.TryResolveContract(contractOrType, ct).ConfigureAwait(false);
+        if (resolved is not null && resolved.IsDefined(typeof(DigitalBrain.Access.InternalAttribute), inherit: false))
+        {
+            throw new RpcException(new Status(StatusCode.PermissionDenied, $"Internal neuron contract '{resolved.Name}' cannot be accessed."));
+        }
+    }
+
+    private WholeBrainGraphService ResolveGraphService()
+    {
+        if (services.GetService<WholeBrainGraphService>() is { } registered)
+        {
+            return registered;
+        }
+
+        return new WholeBrainGraphService(
+            kernel,
+            services,
+            services.GetService<BrainActivityHub>() ?? services.GetService<IBrainActivityTap>() as BrainActivityHub,
+            services.GetService<TimeProvider>(),
+            services.GetService<ILogger<WholeBrainGraphService>>());
     }
 
     private const int FollowPage = 256;

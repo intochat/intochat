@@ -26,7 +26,7 @@ public sealed class AiFixture : BothRuntimesFixture
     // The AI neurons' [Signal] records live in the contracts assembly, beside the module's.
     protected override void ConfigureSilo(IServiceCollection services)
     {
-        services.AddJournalPayloads(typeof(IntoChat.OS.Modules.AI.Agents.ILegacyAgent).Assembly);
+        services.AddJournalPayloads(typeof(IntoChat.OS.Modules.AI.Agents.IAgentAsk).Assembly);
         // ConversationChanged lives in Shell.Contracts; ConversationNeuron lives in AIModule.
         services.AddJournalPayloads(typeof(IntoChat.OS.Modules.Flutter.Conversations.ConversationChanged).Assembly);
         services.AddSingleton<IntoChat.OS.Modules.AI.Models.IModelInference>(Inference);

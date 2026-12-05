@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Kernel;
-using IntoChat.OS.Kernel.Install;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using System.Net;
@@ -15,12 +14,14 @@ namespace IntoChat.OS.Desktop.Tests.Unit;
 
 public sealed class ChildEnvironmentAndLegacyMigrationFacts
 {
+    private const string MasterKeyEnvAlias = "INTOCHATOS_MASTER_KEY";
+
     [Fact]
     public void ChildEnvironmentPolicy_ScrubsMasterKeyPresenceTokenAndSecretsFromProcessStartInfo()
     {
         var start = new ProcessStartInfo("dotnet");
         start.Environment[IntoChatOSNames.MasterKeyEnvironmentVariable] = "secret-master-key";
-        start.Environment[AzureInstaller.MasterKeyVariable] = "secret-azure-master-key";
+        start.Environment[MasterKeyEnvAlias] = "secret-azure-master-key";
         start.Environment[DesktopBootstrap.PresenceTokenEnvVar] = "secret-presence-token";
         start.Environment[PresenceProof.TokenHashEnvironmentVariable] = "deadbeef";
         start.Environment["APP_SECRET"] = "top-secret";
@@ -32,7 +33,7 @@ public sealed class ChildEnvironmentAndLegacyMigrationFacts
         ChildEnvironmentPolicy.Scrub(start);
 
         Assert.False(start.Environment.ContainsKey(IntoChatOSNames.MasterKeyEnvironmentVariable));
-        Assert.False(start.Environment.ContainsKey(AzureInstaller.MasterKeyVariable));
+        Assert.False(start.Environment.ContainsKey(MasterKeyEnvAlias));
         Assert.False(start.Environment.ContainsKey(DesktopBootstrap.PresenceTokenEnvVar));
         Assert.False(start.Environment.ContainsKey(PresenceProof.TokenHashEnvironmentVariable));
         Assert.False(start.Environment.ContainsKey("APP_SECRET"));
@@ -70,19 +71,15 @@ public sealed class ChildEnvironmentAndLegacyMigrationFacts
             Assert.False(kernelStart.Environment.ContainsKey(IntoChatOSNames.MasterKeyEnvironmentVariable));
             Assert.False(kernelStart.Environment.ContainsKey(DesktopBootstrap.PresenceTokenEnvVar));
 
-            var configArgPrefix = $"--{DesktopBootstrap.ConfigurationFileConfigKey}=";
-            var configArg = Assert.Single(kernelStart.ArgumentList, a => a.StartsWith(configArgPrefix, StringComparison.Ordinal));
-            var configPath = configArg[configArgPrefix.Length..];
-            Assert.True(File.Exists(configPath));
+            var manifestPrefix = "--manifest=";
+            var manifestArg = Assert.Single(kernelStart.ArgumentList, a => a.StartsWith(manifestPrefix, StringComparison.Ordinal));
+            var manifestPath = manifestArg[manifestPrefix.Length..];
+            Assert.True(File.Exists(manifestPath));
 
-            var kernelConfig = new ConfigurationBuilder()
-                .AddJsonFile(configPath, optional: false, reloadOnChange: false)
-                .Build();
-            Assert.Equal(masterKey, kernelConfig[IntoChatOSNames.MasterKeyConfigurationKey]);
-            Assert.Equal(layout.PresenceFilePath, kernelConfig[PresenceProof.TokenFileConfigurationKey]);
-            Assert.Equal(
-                PresenceProof.ComputeTokenHash(presenceToken),
-                kernelConfig[PresenceProof.TokenHashConfigurationKey]);
+            var manifest = IntoChat.OS.Contracts.KernelBootManifest.Read(manifestPath);
+            Assert.Equal(masterKey, manifest.MasterKey);
+            Assert.Equal(layout.PresenceFilePath, manifest.PresenceTokenFile);
+            Assert.Equal(PresenceProof.ComputeTokenHash(presenceToken), manifest.PresenceTokenHash);
 
             var shellStart = DesktopBootstrap.BuildShellStartInfo(
                 Path.Combine(tempDir.FullName, "shell"),

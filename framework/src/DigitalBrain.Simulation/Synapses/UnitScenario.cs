@@ -9,7 +9,7 @@ namespace DigitalBrain.Testing.Synapses;
 
 /// <summary>
 /// Runs a synapse source against scenario steps before it is deployed for real: compiles it with <see cref="SynapseCompiler"/>, deploys
-/// it on a fresh <see cref="TestOS.Local"/> with its slots bound to <see cref="FakeSlots"/>, drives the steps and returns a transcript.
+/// it on a fresh <see cref="TestOS.Local"/>, drives the steps and returns a transcript.
 /// A source that fails to compile, to pass the host boundary or to deploy is a failed transcript, not an exception.
 /// </summary>
 public static class UnitScenario
@@ -21,14 +21,12 @@ public static class UnitScenario
     /// the needs sentences approved are listed in <see cref="ScenarioTranscript.Consented"/> so the caller can show them.
     /// </summary>
     /// <param name="source">The synapse source.</param>
-    /// <param name="fakes">The fakes its slots bind to, by slot name.</param>
     /// <param name="steps">The steps, in order.</param>
     /// <param name="ct">Cancellation.</param>
     /// <returns>The transcript.</returns>
-    public static async Task<ScenarioTranscript> Run(SynapseSource source, FakeSlots fakes, IReadOnlyList<ScenarioStep> steps, CancellationToken ct)
+    public static async Task<ScenarioTranscript> Run(SynapseSource source, IReadOnlyList<ScenarioStep> steps, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(fakes);
         ArgumentNullException.ThrowIfNull(steps);
 
         var build = SynapseCompiler.Default.Compile(source);
@@ -53,11 +51,10 @@ public static class UnitScenario
         await using var os = TestOS.Local();
         // The scenario runs as the brain's person: the person deploys, approves the installs and drives the steps.
         using var person = os.Edge.Enter(os.Edge.Person(Brain.Value, Brain.Value, Brain));
-        fakes.BindTo(os);
         os.Register<ScenarioInput>();
         os.Confirmations.ApproveAll();
 
-        var outcome = await os.Synapses.Deploy(Brain, source, Bindings(source, aliases, fakes), ct).ConfigureAwait(false);
+        var outcome = await os.Synapses.Deploy(Brain, source, source.Bindings ?? new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal), ct).ConfigureAwait(false);
         await os.Idle().ConfigureAwait(false);
         if (outcome.Status != DeployStatus.Deployed)
         {
@@ -253,27 +250,6 @@ public static class UnitScenario
         JsonValueKind.Object => node.EnumerateObject().Any(property => ContainsText(property.Value, contains)),
         _ => false,
     };
-
-    // Every alias the source declares binds every fake by its slot name; a binding the alias does not use is ignored. The source's own
-    // bindings stay for the slots no fake names.
-    private static Dictionary<string, IReadOnlyDictionary<string, string>> Bindings(SynapseSource source, IReadOnlyList<string> aliases, FakeSlots fakes)
-    {
-        var result = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
-        foreach (var alias in aliases)
-        {
-            var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (source.Bindings is { } all && all.TryGetValue(alias, out var own))
-            {
-                foreach (var (slot, connection) in own) { bindings[slot] = connection; }
-            }
-
-            foreach (var slot in fakes.Slots) { bindings[slot] = slot; }
-            result[alias] = bindings;
-        }
-
-        return result;
-    }
-
 }
 
 /// <summary>The scenario's own publisher: journals a signal by alias into the brain.</summary>

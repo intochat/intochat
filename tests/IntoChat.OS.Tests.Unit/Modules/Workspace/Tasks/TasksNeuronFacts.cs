@@ -106,7 +106,7 @@ public sealed class TasksNeuronFacts
         Task<TaskRecord> RelayAnswerAsk(NeuronId tasksId, string taskId, string selectedOption);
     }
 
-    [Neuron("app.ino")]
+    [Neuron("app.ino"), OwnerSurface]
     private sealed class TestInoAnswerAskRelay : Neuron, ITestInoAnswerAskRelay
     {
         public Task<TaskRecord> RelayAnswerAsk(NeuronId tasksId, string taskId, string selectedOption)
@@ -177,10 +177,10 @@ public sealed class TasksNeuronFacts
             Assert.Equal("Canary", directAnswered.LastAnswer?.SelectedOption);
         }
 
-        // ALLOW: Same-brain app.ino-relayed person (Actor.Person, Inside=true, Conversation=null, Via={Brain==Id.Brain, Type=="app.ino"})
-        using (os.Edge.Enter(os.Edge.RelayedPerson("owner", "owner", Brain, via: sameBrainIno, conversation: null, inside: true)))
+        // ALLOW: Same-brain app.ino-relayed person (Actor.Person through [OwnerSurface] app.ino)
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
         {
-            var relayedAnswered = await tasks.AnswerAsk(taskForRelayed.TaskId, "Sandbox");
+            var relayedAnswered = await relay.RelayAnswerAsk(tasksId, taskForRelayed.TaskId, "Sandbox");
             Assert.Equal(TaskStatus.InProgress, relayedAnswered.Status);
             Assert.Equal("Sandbox", relayedAnswered.LastAnswer?.SelectedOption);
         }

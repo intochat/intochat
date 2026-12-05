@@ -21,7 +21,10 @@ public sealed class NamespaceSchemeFacts
             && !ns.StartsWith("IntoChat.OS.Modules.", StringComparison.Ordinal)
             && !(assembly is "IntoChat.OS.Modules.Plugins" or "IntoChat.OS.Modules.Plugins.Contracts"
                 && (ns == "IntoChat.Muncly" || ns.StartsWith("IntoChat.Muncly.", StringComparison.Ordinal)
-                    || ns == "IntoChat.Treg" || ns.StartsWith("IntoChat.Treg.", StringComparison.Ordinal))))
+                    || ns == "IntoChat.Treg" || ns.StartsWith("IntoChat.Treg.", StringComparison.Ordinal)
+                    || ns == "IntoChat.OS.Host.Webhooks"))
+            && !(assembly is "IntoChat.OS.Modules.Workspace.Contracts"
+                && ns == "IntoChat.SoftwareEngineering.Contracts"))
         {
             return true;
         }

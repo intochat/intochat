@@ -2,6 +2,7 @@ using DigitalBrain.Limits;
 using DigitalBrain.Modules;
 using DigitalBrain.Scheduling;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -19,6 +20,9 @@ namespace DigitalBrain.Testing;
 /// <summary>What a <see cref="TestOS"/> does: history retention for <see cref="TestOS.ForceCheckpoint(BrainId)"/>, delivery faults and call limits.</summary>
 public sealed class TestOSOptions
 {
+    /// <summary>The default brain exposed by <see cref="TestOS.Brain"/>. Default <c>"owner"</c>.</summary>
+    public BrainId DefaultBrain { get; set; } = new("owner");
+
     /// <summary>Signals per publisher a checkpoint keeps at least. Default 10 000, as on the host runtime.</summary>
     public int HistoryWindowSignals { get; set; } = 10_000;
 
@@ -75,6 +79,10 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     private readonly ConcurrentDictionary<Assembly, byte> _scannedModules = new();
     private readonly ConcurrentDictionary<string, Type> _signalTypes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(BrainId Brain, string SourceKey), IReadOnlyList<string>> _sourceAliases = new();
+    private readonly ConcurrentDictionary<BrainId, IBrain> _brains = new();
+    private IBrain? _defaultBrain;
+
+    internal IBrainActivityTap? ActivityTap => Options.Services?.GetService(typeof(IBrainActivityTap)) as IBrainActivityTap;
 
     internal IReadOnlyList<BrainId> AllBrains => [.. _hosts.Keys.Select(h => h.Brain).Union(_journals.Keys).Distinct()];
 
@@ -141,9 +149,7 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
             id => Get<IUnitDeployment>(id));
         Delivery = new SynapseRegistry(this);
         Listeners = new TestClusterListeners(this);
-        BindingIndex = options.Services?.GetService(typeof(IBindingIndex)) as IBindingIndex ?? new InMemoryBindingIndex();
         Transport = options.Services?.GetService(typeof(IBrainTransport)) as IBrainTransport;
-        var bindingOptions = options.Services?.GetService(typeof(BindingGateOptions)) as BindingGateOptions;
         Access = new AccessGate(
             TestCallerAmbient.Instance,
             async (target, account, ct) =>
@@ -156,17 +162,13 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
                         .ConfigureAwait(false);
                 }
             },
-            BindingIndex,
-            bindingOptions?.Mode ?? BindingEnforcementMode.Off,
-            bindingOptions?.OnMissingBinding,
-            bindingOptions?.PrivilegedComponents,
             () => options.Services?.GetService(typeof(IEnumerable<IAccessAdmissionStage>)) as IEnumerable<IAccessAdmissionStage> ?? []);
         DigitalBrain.Brains.CallerAdmission.Register(TestCallerAmbient.Instance);
         Edge = new EdgeAuthority(TestCallerAmbient.Instance);
         Proxies = new TestNeuronProxies(this);
         Confirmations = new TestConfirmations(this);
         AskProgress = new AskProgressHub(Clock);
-        Services = new TestOSServices(Capabilities, options.Services ?? EmptyServices.Instance, new TestInstallHooks(this), new TestSlotResolver(this), Source, () => [.. _actions.Values], () => Loader, () => Resolver, () => LiveBindings, () => _compiler.Value, () => Synapses, () => new DigitalBrain.Confirmation.ConfirmationPolicies { DefaultPolicy = Confirmations.Policy }, AskProgress, Edge, Callers, Proxies);
+        Services = new TestOSServices(Capabilities, new TestScriptRunnerFallback(options.Services ?? EmptyServices.Instance), new TestInstallHooks(this), Source, () => [.. _actions.Values], () => Loader, () => Resolver, () => LiveBindings, () => _compiler.Value, () => Synapses, () => new DigitalBrain.Confirmation.ConfirmationPolicies { DefaultPolicy = Confirmations.Policy }, AskProgress, Edge, Callers, Proxies);
         Register<InstallsNeuron>();
         Register<OffersNeuron>();
         Register<SourcesNeuron>();
@@ -175,8 +177,6 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         Register<DigitalBrain.Operations.OperationNeuron>();
         Register<DigitalBrain.Confirmation.ConfirmationsNeuron>();
         Register<UnitDeployment>();
-        Register<AsksNeuron>();
-        Register<AskBatchNeuron>();
 
         _ = Listeners.Listen<Deployed>("testos.live.catalog", async (pub, s, ct) =>
         {
@@ -258,11 +258,17 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     /// <summary>Typed proxies to neurons hosted on this TestOS.</summary>
     public INeuronProxies Proxies { get; }
 
+    /// <summary>The default <see cref="IBrain"/> of this TestOS (<see cref="TestOSOptions.DefaultBrain"/>).</summary>
+    public IBrain Brain => _defaultBrain ??= ForBrain(Options.DefaultBrain);
+
+    /// <summary>Returns an <see cref="IBrain"/> handle scoped to <paramref name="brain"/>.</summary>
+    public IBrain ForBrain(BrainId brain) => _brains.GetOrAdd(brain, id => new TestOSBrain(this, id));
+
+    /// <summary>Returns an <see cref="IBrain"/> handle scoped to <paramref name="brainId"/>.</summary>
+    public IBrain ForBrain(string brainId) => ForBrain(new BrainId(brainId));
+
     /// <summary>The access admission gate of this TestOS.</summary>
     internal AccessGate Access { get; }
-
-    /// <summary>The component slot binding index of this TestOS.</summary>
-    public IBindingIndex BindingIndex { get; }
 
     /// <summary>Optional cross-cluster transport for brains hosted outside this TestOS.</summary>
     public IBrainTransport? Transport { get; }
@@ -317,9 +323,16 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     /// functions into <see cref="Catalog"/>, and hosts each state alias as a <see cref="UnitNeuron{TState}"/>.
     /// </summary>
     /// <exception cref="SynapseShapeException">A synapse of unsupported shape, or a state alias already in <see cref="Catalog"/>.</exception>
-    public TestOS Register(Assembly assembly)
+    public TestOS Register(Assembly assembly) => Register(assembly, []);
+
+    /// <summary>
+    /// Registers the concrete <c>[Neuron("type")]</c> classes of <paramref name="assembly"/> owned by <paramref name="selectedModules"/>
+    /// (matching <c>NeuronTypeRegistry</c> disjoint-namespace module scoping when an assembly hosts multiple modules).
+    /// </summary>
+    public TestOS Register(Assembly assembly, IEnumerable<Type> selectedModules)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(selectedModules);
         ScanModuleActions(assembly);
         var scanned = IsCacheable(assembly)
             ? AssemblyCatalogs.GetOrAdd(assembly, static a => SynapseCatalog.Scan(a))
@@ -335,11 +348,81 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         var neuronTypes = IsCacheable(assembly)
             ? AssemblyNeuronTypes.GetOrAdd(assembly, static a => [.. a.GetTypes().Where(static type => type is { IsAbstract: false, IsClass: true } && typeof(Neuron).IsAssignableFrom(type) && type.IsDefined(typeof(NeuronAttribute), false))])
             : assembly.GetTypes().Where(static type => type is { IsAbstract: false, IsClass: true } && typeof(Neuron).IsAssignableFrom(type) && type.IsDefined(typeof(NeuronAttribute), false));
+
+        var selected = selectedModules.Where(m => m.Assembly == assembly).ToHashSet();
+        if (selected.Count > 0)
+        {
+            var declaredModules = assembly.GetTypes()
+                .Where(static t => t is { IsClass: true, IsAbstract: false }
+                    && typeof(DigitalBrain.Modules.Module).IsAssignableFrom(t)
+                    && t.IsDefined(typeof(ModuleAttribute), inherit: false))
+                .ToArray();
+            if (HasDisjointModuleNamespaces(declaredModules))
+            {
+                neuronTypes = neuronTypes.Where(t =>
+                {
+                    var owners = OwningModules(t, declaredModules);
+                    return owners.Count == 0 || owners.Any(selected.Contains);
+                });
+            }
+        }
+
         foreach (var type in neuronTypes)
         {
             Register(type);
         }
         return this;
+    }
+
+    private static bool HasDisjointModuleNamespaces(Type[] declaredModules)
+    {
+        var namespaces = declaredModules
+            .Select(static m => m.Namespace)
+            .Where(static ns => !string.IsNullOrEmpty(ns))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (namespaces.Length <= 1) { return false; }
+        for (var i = 0; i < namespaces.Length; i++)
+        {
+            var a = namespaces[i]!;
+            for (var j = 0; j < namespaces.Length; j++)
+            {
+                if (i == j) { continue; }
+                var b = namespaces[j]!;
+                if (b.Length > a.Length && b[a.Length] == '.' && b.StartsWith(a, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static List<Type> OwningModules(Type type, Type[] declaredModules)
+    {
+        if (declaredModules.Length <= 1 || string.IsNullOrEmpty(type.Namespace)) { return []; }
+        var ns = type.Namespace;
+        var bestLength = -1;
+        var best = new List<Type>();
+        foreach (var module in declaredModules)
+        {
+            var modNs = module.Namespace;
+            if (string.IsNullOrEmpty(modNs)) { continue; }
+            var matches = string.Equals(ns, modNs, StringComparison.Ordinal)
+                || (ns.Length > modNs.Length && ns[modNs.Length] == '.' && ns.StartsWith(modNs, StringComparison.Ordinal));
+            if (!matches) { continue; }
+            if (modNs.Length > bestLength)
+            {
+                bestLength = modNs.Length;
+                best.Clear();
+                best.Add(module);
+            }
+            else if (modNs.Length == bestLength)
+            {
+                best.Add(module);
+            }
+        }
+        return best;
     }
 
     /// <summary>
@@ -741,24 +824,119 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     // The proxy's sink: stamps the caller, then hands the call to the target's host (or remote transport).
     private sealed class CallerSink(TestOS os, NeuronId? caller) : IInvocationSink
     {
-        public Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
+        public async Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
         {
-            using var frame = Hop(target);
-            if (os.Transport is { } transport && transport.IsRemote(target.Brain))
+            if (os.ActivityTap is not { IsEnabled: true } tap)
             {
-                return transport.InvokeRemoteAsync(target, Stamp(call), cancellationToken);
+                using var frame = Hop(target);
+                if (os.Transport is { } transport && transport.IsRemote(target.Brain))
+                {
+                    return await transport.InvokeRemoteAsync(target, Stamp(call), cancellationToken).ConfigureAwait(false);
+                }
+                return await os.Host(target).Invoke(Stamp(call), cancellationToken).ConfigureAwait(false);
             }
-            return os.Host(target).Invoke(Stamp(call), cancellationToken);
+
+            var sourceNeuron = caller ?? TestCallerAmbient.Instance.Current?.Via;
+            var traceId = TestCause.Stamp().TraceId;
+            var start = Stopwatch.GetTimestamp();
+            try
+            {
+                JsonElement? result;
+                using (Hop(target))
+                {
+                    result = os.Transport is { } transport && transport.IsRemote(target.Brain)
+                        ? await transport.InvokeRemoteAsync(target, Stamp(call), cancellationToken).ConfigureAwait(false)
+                        : await os.Host(target).Invoke(Stamp(call), cancellationToken).ConfigureAwait(false);
+                }
+
+                tap.Record(new BrainActivityEvent(
+                    BrainActivityKind.NeuronInvoke,
+                    target.Brain,
+                    sourceNeuron,
+                    target,
+                    call.Contract,
+                    call.Method,
+                    traceId,
+                    (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+                    IsError: false,
+                    os.Clock.GetUtcNow()));
+                return result;
+            }
+            catch
+            {
+                tap.Record(new BrainActivityEvent(
+                    BrainActivityKind.NeuronInvoke,
+                    target.Brain,
+                    sourceNeuron,
+                    target,
+                    call.Contract,
+                    call.Method,
+                    traceId,
+                    (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+                    IsError: true,
+                    os.Clock.GetUtcNow()));
+                throw;
+            }
         }
 
-        public Task Post(NeuronId target, RuntimeInvocation call)
+        public async Task Post(NeuronId target, RuntimeInvocation call)
         {
-            using var frame = Hop(target);
-            if (os.Transport is { } transport && transport.IsRemote(target.Brain))
+            if (os.ActivityTap is not { IsEnabled: true } tap)
             {
-                return transport.PostRemoteAsync(target, Stamp(call));
+                using var frame = Hop(target);
+                if (os.Transport is { } transport && transport.IsRemote(target.Brain))
+                {
+                    await transport.PostRemoteAsync(target, Stamp(call)).ConfigureAwait(false);
+                    return;
+                }
+                await os.Host(target).Post(Stamp(call)).ConfigureAwait(false);
+                return;
             }
-            return os.Host(target).Post(Stamp(call));
+
+            var sourceNeuron = caller ?? TestCallerAmbient.Instance.Current?.Via;
+            var traceId = TestCause.Stamp().TraceId;
+            var start = Stopwatch.GetTimestamp();
+            try
+            {
+                using (Hop(target))
+                {
+                    if (os.Transport is { } transport && transport.IsRemote(target.Brain))
+                    {
+                        await transport.PostRemoteAsync(target, Stamp(call)).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await os.Host(target).Post(Stamp(call)).ConfigureAwait(false);
+                    }
+                }
+
+                tap.Record(new BrainActivityEvent(
+                    BrainActivityKind.NeuronInvoke,
+                    target.Brain,
+                    sourceNeuron,
+                    target,
+                    call.Contract,
+                    call.Method,
+                    traceId,
+                    (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+                    IsError: false,
+                    os.Clock.GetUtcNow()));
+            }
+            catch
+            {
+                tap.Record(new BrainActivityEvent(
+                    BrainActivityKind.NeuronInvoke,
+                    target.Brain,
+                    sourceNeuron,
+                    target,
+                    call.Contract,
+                    call.Method,
+                    traceId,
+                    (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+                    IsError: true,
+                    os.Clock.GetUtcNow()));
+                throw;
+            }
         }
 
         public IAsyncEnumerable<JsonElement> Stream(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
@@ -788,6 +966,68 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     private sealed class TestNeuronProxies(TestOS os) : INeuronProxies
     {
         public T Get<T>(NeuronId id) where T : class => os.Get<T>(id);
+    }
+
+    private sealed class TestOSBrain(TestOS os, BrainId brain) : IBrain
+    {
+        public BrainId Id => brain;
+
+        public T Get<T>() where T : class => Get<T>(BrainAddress.IdOf(brain, typeof(T)));
+
+        public T Get<T>(string key) where T : class => Get<T>(BrainAddress.IdOf(brain, typeof(T), key));
+
+        public T Get<T>(NeuronId id) where T : class => os.Get<T>(id);
+
+        public async ValueTask Publish<TSignal>(TSignal signal, CancellationToken ct = default) where TSignal : Signal
+        {
+            ArgumentNullException.ThrowIfNull(signal);
+            ct.ThrowIfCancellationRequested();
+            var publisher = TestCallerAmbient.Instance.Current?.Via is { } via && via.Brain == brain
+                ? via
+                : new NeuronId(brain, DigitalBrain.Brains.IBrain.Type, "main");
+            if (signal.GetType().IsDefined(typeof(EphemeralSignalAttribute), inherit: false))
+            {
+                os.Listeners.Offered(publisher, [signal]);
+                return;
+            }
+
+            var (traceId, causationId) = TestCause.Stamp();
+            var journal = (IBrainJournal)os.Journal(brain);
+            var start = Stopwatch.GetTimestamp();
+            var commit = new Commit(publisher, State: null, [signal], Cursor: null, new Stamp(traceId, causationId));
+            var result = await journal.Append(commit, ct).ConfigureAwait(false);
+            if (os.ActivityTap is { IsEnabled: true } tap)
+            {
+                tap.Record(new BrainActivityEvent(
+                    BrainActivityKind.SignalPublished,
+                    brain,
+                    publisher,
+                    publisher,
+                    SignalAliases.Of(signal),
+                    Method: null,
+                    traceId,
+                    (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+                    IsError: false,
+                    os.Clock.GetUtcNow()));
+            }
+            await os.Delivery.NudgeFor(brain).Appended(publisher, result.Journaled(commit), result.FirstPosition, ct).ConfigureAwait(false);
+        }
+
+        public IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(string? from = null, CancellationToken ct = default)
+            where TSignal : Signal
+            => BrainSignalStream.On<TSignal>(os.Journal(brain), from, ct);
+
+        public IAsyncEnumerable<BrainEvent<Signal>> On(Type[] signalTypes, string? from = null, CancellationToken ct = default)
+            => BrainSignalStream.On(os.Journal(brain), signalTypes, from, ct);
+    }
+
+    private sealed class TestScriptRunnerFallback(IServiceProvider inner) : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+            => inner.GetService(serviceType)
+               ?? (serviceType == typeof(DigitalBrain.Scripting.ISimulatedScriptRunner)
+                   ? DigitalBrain.Runtime.Synapses.SimulationScriptRunner.Instance
+                   : null);
     }
 
     private sealed class EmptyServices : IServiceProvider

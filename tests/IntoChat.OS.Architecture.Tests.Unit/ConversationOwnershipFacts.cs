@@ -2,11 +2,10 @@ using System.Text.RegularExpressions;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
-// One conversation aggregate owns the transcript; no chat projection or adapter sits beside it,
-// and Ino never addresses the old agent neuron (ILegacyAgent, read only by the legacy import) to carry a conversation.
+// One conversation aggregate owns the transcript; no chat or legacy-agent projection sits beside it.
 public sealed partial class ConversationOwnershipFacts
 {
-    [GeneratedRegex("^(IChat|I?Chat(Neuron|Binding|AgentSource)|AgentChatSource)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^(IChat|ILegacyAgent|LegacyAgentNeuron|I?Chat(Neuron|Binding|AgentSource)|AgentChatSource)$", RegexOptions.CultureInvariant)]
     private static partial Regex LegacyChatType();
 
     [Fact]
@@ -23,7 +22,11 @@ public sealed partial class ConversationOwnershipFacts
     [Fact]
     public void InoNeverCallsTheAgentToTalk()
     {
-        var inoApp = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Apps").Directory, "Ino", "InoApp.cs");
-        Assert.DoesNotContain("ILegacyAgent>(", File.ReadAllText(inoApp), StringComparison.Ordinal);
+        var chatDir = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Modules.Workspace").Directory, "Chat");
+        Assert.True(Directory.Exists(chatDir), $"Expected Chat workspace directory at {chatDir}.");
+        foreach (var file in Directory.EnumerateFiles(chatDir, "*.cs"))
+        {
+            Assert.DoesNotContain("ILegacyAgent>(", File.ReadAllText(file), StringComparison.Ordinal);
+        }
     }
 }

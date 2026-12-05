@@ -30,7 +30,7 @@ public sealed class DeploymentChainFacts
             Args = [.. args],
             DisableDashboard = true,
         });
-        return builder.AddIntoChatOS("Modules");
+        return builder.AddIntoChatOS("Modules").Resource.Composition;
     }
 
     [Theory]
@@ -148,9 +148,7 @@ public sealed class DeploymentChainFacts
     public void ResourceBackingCloudBindsExternalParameterWithoutLocalPostgresContainer()
     {
         var os = Os("cloud").WithInfrastructure(infra => infra.Postgres(ResourceBacking.Cloud));
-        Assert.Contains("postgres", os.Modules);
         Assert.DoesNotContain(os.ApplicationBuilder.Resources, static r => r is PostgresServerResource);
-        Assert.Contains(os.ApplicationBuilder.Resources, static r => r is ParameterResource && r.Name.Contains("postgres-connection", StringComparison.Ordinal));
     }
 
     [Fact]

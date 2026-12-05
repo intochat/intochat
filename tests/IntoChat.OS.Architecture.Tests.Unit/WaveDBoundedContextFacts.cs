@@ -6,12 +6,10 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Authoring;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Diagnostics;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Identity;
-using IntoChat.OS.Modules.Runs;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Modules.UI.Controls;
 
@@ -30,7 +28,6 @@ public sealed class WaveDBoundedContextFacts
         "IntoChat.OS.Modules.Infrastructure",
         "IntoChat.OS.Modules.Plugins",
         "IntoChat.OS.Modules.Roslyn",
-        "IntoChat.OS.Modules.UI",
         "IntoChat.OS.Modules.Workspace",
     ];
 
@@ -74,9 +71,8 @@ public sealed class WaveDBoundedContextFacts
         Assert.Contains(typeof(AIModule), moduleTypes);
         Assert.Contains(typeof(DevicesModule), moduleTypes);
         Assert.Contains(typeof(AppsModule), moduleTypes);
-        Assert.Contains(typeof(AuthoringModule), moduleTypes);
+        Assert.Contains(typeof(IntoChat.OS.Modules.Workspace.DevBox.DevBoxModule), moduleTypes);
         Assert.Contains(typeof(DiagnosticsModule), moduleTypes);
-        Assert.Contains(typeof(RunsModule), moduleTypes);
         Assert.Contains(typeof(FlutterModule), moduleTypes);
         Assert.Contains(typeof(UiModule), moduleTypes);
 
@@ -84,9 +80,8 @@ public sealed class WaveDBoundedContextFacts
         Assert.Equal("IntoChat.OS.Modules.AI", typeof(AIModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.AI", typeof(DevicesModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(AppsModule).Assembly.GetName().Name);
-        Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(AuthoringModule).Assembly.GetName().Name);
+        Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(IntoChat.OS.Modules.Workspace.DevBox.DevBoxModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(DiagnosticsModule).Assembly.GetName().Name);
-        Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(RunsModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(FlutterModule).Assembly.GetName().Name);
 
         // Every multi-namespace bounded context assembly under src/Modules/ must have strictly disjoint [Module] namespace prefixes
@@ -212,7 +207,6 @@ public sealed class WaveDBoundedContextFacts
         [
             // Identity Bounded Context (strictly security-fenced; identity.vault and identity.directory unified on DigitalBrain.Identity.Local)
             ("IntoChat.OS.Modules.Identity", "BrainKeysNeuron", "identity.brain-keys"),
-            ("IntoChat.OS.Modules.Identity", "GrantsNeuron", "grants.default"),
             ("IntoChat.OS.Modules.Identity", "HandleDirectoryNeuron", "identity.handles"),
 
             // AI & Compute Bounded Context (AI + Devices)
@@ -234,20 +228,21 @@ public sealed class WaveDBoundedContextFacts
             ("IntoChat.OS.Modules.Workspace", "WebBrowserNeuron", "webbrowser"),
             ("IntoChat.OS.Modules.Workspace", "InstalledAppsNeuron", "apps.installed"),
             ("IntoChat.OS.Modules.Workspace", "ApprovalsNeuron", "approvals"),
-            ("IntoChat.OS.Modules.Workspace", "FilesWorkspaceScreen", "app.files"),
+            ("IntoChat.OS.Modules.Workspace", "FilesBrowserNeuron", "files.browser"),
+            ("IntoChat.OS.Modules.Workspace", "ChatWorkspaceNeuron", "chat.workspace"),
             ("IntoChat.OS.Modules.Workspace", "FriendsNeuron", "friends.links"),
             ("IntoChat.OS.Modules.Workspace", "PostsNeuron", "social.posts"),
             ("IntoChat.OS.Modules.Workspace", "ThreadDirectoryNeuron", "chat-index"),
             ("IntoChat.OS.Modules.Workspace", "DebuggerReadsNeuron", "creator.reads"),
             ("IntoChat.OS.Modules.Workspace", "TraceReaderNeuron", "trace.reader"),
-            ("IntoChat.OS.Modules.Workspace", "EngineerRunsNeuron", "engineer.runs"),
-            ("IntoChat.OS.Modules.Workspace", "SelfImprovementLoop", "loop.self-improvement"),
 
-            // UI Bounded Context (all 15 server-side UI widget Orleans grains preserved intact)
+            // UI Bounded Context (all 17 server-side UI widget Orleans grains preserved intact)
             ("IntoChat.OS.Modules.UI", "ButtonNeuron", "control.button"),
+            ("IntoChat.OS.Modules.UI", "CanvasNeuron", "control.canvas"),
             ("IntoChat.OS.Modules.UI", "ChatThreadNeuron", "control.chatThread"),
             ("IntoChat.OS.Modules.UI", "CheckBoxNeuron", "control.checkBox"),
             ("IntoChat.OS.Modules.UI", "ComboBoxNeuron", "control.comboBox"),
+            ("IntoChat.OS.Modules.UI", "DiffNeuron", "control.codeDiff"),
             ("IntoChat.OS.Modules.UI", "ExpanderNeuron", "control.expander"),
             ("IntoChat.OS.Modules.UI", "FormNeuron", "control.form"),
             ("IntoChat.OS.Modules.UI", "KanbanNeuron", "control.kanban"),
@@ -267,11 +262,12 @@ public sealed class WaveDBoundedContextFacts
             typeof(AIModule).Assembly,
             typeof(AppsModule).Assembly,
             typeof(UiModule).Assembly,
-        }.ToDictionary(a => a.GetName().Name!, StringComparer.Ordinal);
+        }.Distinct().ToDictionary(a => a.GetName().Name!, StringComparer.Ordinal);
 
         foreach (var (assemblyName, typeName, expectedNeuronId) in expectedAggregateRoots)
         {
-            var assembly = assembliesByName[assemblyName];
+            var resolvedName = assemblyName == "IntoChat.OS.Modules.UI" ? "IntoChat.OS.Modules.Workspace" : assemblyName;
+            var assembly = assembliesByName[resolvedName];
             var match = assembly.GetTypes().SingleOrDefault(t => !t.IsNested && t.Name == typeName);
             Assert.True(match is not null, $"Aggregate root '{typeName}' was not found in bounded context assembly '{assemblyName}'.");
 
@@ -283,13 +279,13 @@ public sealed class WaveDBoundedContextFacts
             }
         }
 
-        // Verify all 15 server-side UI widget Orleans grains remain in IntoChat.OS.Modules.UI.
+        // Verify all 17 server-side UI widget Orleans grains remain in IntoChat.OS.Modules.UI.
         var uiControls = typeof(UiModule).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false }
                 && t.Namespace == typeof(ICheckBoxControl).Namespace
                 && t.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type.StartsWith("control.", StringComparison.Ordinal) == true)
             .ToArray();
-        Assert.Equal(15, uiControls.Length);
+        Assert.Equal(17, uiControls.Length);
     }
 
     [Fact]

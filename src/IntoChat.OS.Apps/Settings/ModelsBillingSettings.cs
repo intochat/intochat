@@ -1,7 +1,11 @@
+/*
+# ModelsBillingSettings
+Sub-screen for model role selection, AI provider credentials, and compute budget controls under System Settings.
+*/
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
@@ -50,8 +54,8 @@ public sealed record ModelsBillingSettingsState(
     {
     }
 
-    // An unset model is the catalog's device chat default; the literal lives only in models.json.
-    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
+    // An unset model stays empty so catalog/role resolution picks the active cloud or device default cleanly.
+    public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
     [Invariant("Monthly compute budget cap is positive and within platform bounds."), JsonIgnore]
     public Rule ValidBudgetCapInvariant => SettingsRules.ValidateBudget(MonthlyBudgetMicros);
@@ -80,13 +84,18 @@ public sealed record ModelsBillingSettingsState(
 // The owner sets what this PC lends the brain from here too (Run code on this PC): the device link admits only the owner present,
 // so this screen is an owner surface and calls the link itself, as the devices screen does.
 [DigitalBrain.Access.OwnerSurface]
-public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillingSettingsState>
+public sealed class ModelsBillingSettings : AggregateScreen<ModelsBillingSettingsState>
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "main", Required = false)] private partial IModelCatalog? ModelCatalog { get; }
-    [Slot(Key = "compute", Required = false)] private partial ICompute? Compute { get; }
-    [Slot(Required = false)] private partial SlotCollection<IDevice> Devices { get; }
-    [Slot(Key = "device-link", Required = false)] private partial IntoChat.OS.Modules.Devices.Link.IDeviceLink? DeviceLink { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IModelCatalog? ModelCatalog => OptionalNeuron<IModelCatalog>("main");
+    private ICompute? Compute => OptionalNeuron<ICompute>("compute");
+    private IntoChat.OS.Modules.Devices.Link.IDeviceLink? DeviceLink => OptionalNeuron<IntoChat.OS.Modules.Devices.Link.IDeviceLink>("device-link");
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
 
     private MachineId? ThisMachine { get; }
     public ISecretVaultPort? SecretVaultPort { get; }
@@ -135,6 +144,10 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         await FollowChild<IFormControl, Submitted>(SettingsControls.InstallModel);
         await FollowChild<IFormControl, Submitted>(SettingsControls.SearxngUrl);
         await FollowChild<IFormControl, Submitted>(SettingsControls.ApiKeys);
+        foreach (var provider in ProviderCredentialCatalog.All)
+        {
+            await FollowChild<IFormControl, Submitted>(SettingsControls.ProviderKeyFormKey(provider.Id));
+        }
         if (ThisMachine is { Value.Length: > 0 } machine)
         {
             try { await Follow<IDevice, InstallChanged>($"devices/{machine.Value}"); }
@@ -284,6 +297,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
             SettingsControls.InstallModel => InstallModelAsync(Val("model")),
             SettingsControls.SearxngUrl => SetSearxngUrlAsync(Val("url") ?? ""),
             SettingsControls.ApiKeys => SealApiKeysAsync(submitted.SecretRefs),
+            var key when SettingsControls.IsProviderKeyFormKey(key) => SealApiKeysAsync(submitted.SecretRefs),
             _ => Task.CompletedTask,
         };
     }
@@ -314,16 +328,32 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         if (string.IsNullOrWhiteSpace(modelId)) { return; }
         var trimmed = modelId.Trim();
         var chosen = new ModelId(trimmed);
-        var persistedViaCatalog = false;
+        var persisted = false;
+        Exception? lastError = null;
         if (TryBrainOrNull() is { Value.Length: > 0 } && ModelCatalog is { } catalog)
         {
-            try { await catalog.SetRole(role, chosen); persistedViaCatalog = true; }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IModelCatalog.SetRole optional."); }
+            try { await catalog.SetRole(role, chosen); persisted = true; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastError = ex;
+                Log.LogWarning(ex, "IModelCatalog.SetRole failed for {Role}={Model}; falling back to IUserSettings.", role, trimmed);
+            }
         }
-        if (!persistedViaCatalog)
+        if (!persisted)
         {
-            try { await UserSettings.SetRole(role, chosen); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IUserSettings.SetRole optional."); }
+            try { await UserSettings.SetRole(role, chosen); persisted = true; }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastError = ex;
+                Log.LogWarning(ex, "IUserSettings.SetRole failed for {Role}={Model}.", role, trimmed);
+            }
+        }
+
+        if (!persisted)
+        {
+            var reason = lastError?.Message is { Length: > 0 } msg ? msg : "Could not save model role selection.";
+            await Publish(SettingsActionResult.Refused(new Rejected("set-role", ["persistence-failed"], [reason])).ToOutcome());
+            return;
         }
 
         var nextDefault = role == ModelRole.Chat ? trimmed : State.DefaultModel;
@@ -347,7 +377,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
 
         try
         {
-            var device = Devices[new NeuronId(brain, "devices.device", $"devices/{machine.Value}")];
+            var device = Brain.Get<IDevice>(new NeuronId(brain, "devices.device", $"devices/{machine.Value}"));
             await device.Install(modelId);
             var snapshot = await device.Read();
             var info = await TryReadModelCatalogAsync(State.DefaultModel);
@@ -425,7 +455,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         DeviceView? deviceView = null;
         if (ThisMachine is { Value.Length: > 0 } machine)
         {
-            try { deviceView = await Devices[new NeuronId(brain, "devices.device", $"devices/{machine.Value}")].Read(); }
+            try { deviceView = await Brain.Get<IDevice>(new NeuronId(brain, "devices.device", $"devices/{machine.Value}")).Read(); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IDevice.Read failed."); }
         }
 

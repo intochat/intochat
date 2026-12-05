@@ -3,6 +3,7 @@ namespace DigitalBrain.Capabilities.Identity.Model;
 using System.Collections.Immutable;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities;
 
 /// <summary>Pure domain aggregate governing membership and grants within a single brain.</summary>
 public sealed record BrainDirectory
@@ -33,17 +34,29 @@ public sealed record BrainDirectory
 
     /// <summary>Checks whether the given caller owns this brain.</summary>
     /// <param name="caller">The stamped caller.</param>
-    /// <returns>True if the caller is the brain owner in person in this brain, not through an app, an agent, an intermediary or another brain.</returns>
+    /// <returns>True if the caller is the brain owner acting directly or through a declared owner surface in this brain, outside any conversation.</returns>
     public bool OwnedBy(Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);
-        if (caller.Actor is not Actor.Person person || !DigitalBrain.BrainId.IsValid(BrainId) || !caller.IsPersonInPerson(new DigitalBrain.BrainId(BrainId)))
+        if (!DigitalBrain.BrainId.IsValid(BrainId)
+            || !string.Equals(caller.Brain.Value, BrainId, StringComparison.Ordinal)
+            || caller.RemoteVerified
+            || caller.Conversation is not null)
         {
             return false;
         }
 
-        var owner = Owner;
-        return owner is not null && owner.PrincipalId == person.Principal;
+        if (caller.IsOwnerPresent)
+        {
+            return Owner is not null
+                && !AppPrincipal.IsApp(caller.For?.Principal)
+                && string.Equals(Owner.PrincipalId, caller.For?.Principal, StringComparison.Ordinal);
+        }
+
+        return caller.Actor is Actor.Person { Principal: { Length: > 0 } p }
+            && !AppPrincipal.IsApp(p)
+            && caller.Agency is Agency.Direct or Agency.OwnerSurface
+            && string.Equals(Owner?.PrincipalId, p, StringComparison.Ordinal);
     }
 
     /// <summary>Adds a member to the brain.</summary>

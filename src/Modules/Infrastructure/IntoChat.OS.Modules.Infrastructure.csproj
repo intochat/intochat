@@ -7,6 +7,14 @@
     <NoWarn>$(NoWarn);DB0033;CA1812</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Contracts/**" />
+    <EmbeddedResource Remove="Contracts/**" />
+    <None Remove="Contracts/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
@@ -26,6 +34,7 @@
     <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="ClickHouse.Driver" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="Ambystech.Relate" />
   </ItemGroup>
   <ItemGroup>

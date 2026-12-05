@@ -4,7 +4,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.Modules.UI.Legacy;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
@@ -14,7 +13,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 ///    components and sandboxed apps mount a control without referencing the module.
 /// 2. Every control neuron (<c>IntoChat.OS.Modules.UI.Controls</c>) derives from <see cref="ControlNeuron{TState, TProps}"/> and
 ///    implements the contract that names its neuron type and props.
-/// 3. The module has no other neuron than the read-only legacy <c>ui.chat</c> reader (<see cref="ILegacyChatThread"/>).
+/// 3. The module has no non-control neurons.
 /// </summary>
 public sealed class UiVerticalSliceFacts
 {
@@ -23,7 +22,7 @@ public sealed class UiVerticalSliceFacts
     [Fact]
     public void TheUiContractsAssemblyHoldsOnlyControlContracts()
     {
-        Assert.Equal("IntoChat.OS.Modules.UI", ContractsAssembly.GetName().Name);
+        Assert.Equal("IntoChat.OS.Modules.Workspace.Contracts", ContractsAssembly.GetName().Name);
         var controlContracts = ContractsAssembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(ICheckBoxControl).Namespace)
             .ToArray();
@@ -60,15 +59,15 @@ public sealed class UiVerticalSliceFacts
     }
 
     [Fact]
-    public void TheOnlyOtherNeuronIsTheLegacyChatReader()
+    public void TheModuleHasNoNonControlNeurons()
     {
+        var uiPrefix = typeof(UiModule).Namespace!;
         var others = typeof(UiModule).Assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false } && type.GetCustomAttribute<NeuronAttribute>() is not null
+                && (type.Namespace == uiPrefix || type.Namespace?.StartsWith(uiPrefix + ".", StringComparison.Ordinal) == true)
                 && type.Namespace != typeof(ControlNeuron<,>).Namespace)
             .ToArray();
-        var reader = Assert.Single(others);
-        Assert.Equal("ui.chat", reader.GetCustomAttribute<NeuronAttribute>()!.Type);
-        Assert.True(typeof(ILegacyChatThread).IsAssignableFrom(reader), $"{reader.FullName} is not the legacy chat reader.");
+        Assert.Empty(others);
     }
 
     private static Type[] ControlNeurons() => [.. typeof(UiModule).Assembly.GetTypes()

@@ -36,5 +36,12 @@ internal static class ControlSamples
         [typeof(ChatThreadNeuron)] = new(new ChatThreadProps("Ask anything."), new ChatThreadState(),
             [new AppendMessage(new ThreadMessage("m1", "assistant", "", "failed")), new UpdateMessage("m1", new ThreadMessagePatch(Failure: "timed-out")),
              new ImportMessages([new ThreadMessage("m2", "user", "hi")]), new Retry("m1"), new SubmitText("hello"), new Stop(), new SelectModel("gpt-5.4"), new ClearContext()]),
+        [typeof(CanvasNeuron)] = new(new CanvasProps("Architecture"), new CanvasState(),
+            [new AddNode("n1", "rect", "API", 20, 20, 140, 56), new AddNode("n2", "ellipse", "DB", 240, 20, 140, 56),
+             new ConnectEdge("e1", "n1", "n2", "SQL"), new UpdateElement("n1", X: 40, Y: 40), new SelectCommand("n1"),
+             new ImportMermaid("flowchart LR\n A[API] --> B[DB]"), new Clear()]),
+        [typeof(DiffNeuron)] = new(new CodeDiffProps("Review"), new CodeDiffState(),
+            [new SetDiff([new DiffFileEntry("Auth/TokenService.cs", DiffFileChangeKind.Modified, 1, 0, [new DiffHunkEntry("@@ -1,1 +1,2 @@", [new DiffLineEntry(DiffLineKind.Added, "return true;", null, 2)])])], ReviewRound: 1, MaxRounds: 3, Verdict: "Passed"),
+             new AddInlineComment("Auth/TokenService.cs", 2, "@reviewer", "Ship it.")]),
     };
 }

@@ -2,10 +2,8 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Components;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Logging;
@@ -23,7 +21,7 @@ internal sealed class LinearSettingsRecord
 // Linear MCP tools on connection/mcp/linear with a switch each, Ino's access, and what Ino tells the person about Linear
 // (the ino.notices.linear variable Ino's notice follower reads).
 [Neuron(TypeName)]
-internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAppSettings
+internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSettings
 {
     public const string TypeName = IAppSettings.TypePrefix + LinearModule.ManifestName;
     public const string NoticePolicyVariable = "ino.notices.linear";
@@ -34,41 +32,35 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
     public const string NotifyAllRow = "notify-all";
     public const string ConnectionsLink = "os://window/settings?section=connections";
 
-    private static readonly ILogger ConsoleLog = OsConsoleLog.For<LinearSettings>();
-
-    [Slot(Key = "main", Required = false)] private partial IConnectionCatalog? Catalog { get; }
-    [Slot(Key = IUserSettings.DefaultKey, Required = false)] private partial IUserSettings? UserSettings { get; }
-    [Slot(Required = false)] private partial SlotCollection<IMcpToolConnection> McpServers { get; }
-    [Slot(Required = false)] private partial SlotCollection<IConnection> Connections { get; }
-    [Slot(Required = false)] private partial SlotCollection<ILinearWorkspace> Workspaces { get; }
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LinearSettings>.Instance;
 
     private NeuronId McpId => IMcpToolConnection.NeuronIdOf(Id.Brain, LinearModule.ManifestName);
 
     public async Task<AppSettingsPage> Read(CancellationToken ct = default)
-        => Page(await ReadWorkspaceAsync(), await ReadServer(ct), State, await ReadPolicyAsync(), notice: null);
+        => Page(await ReadWorkspaceAsync(ct), await ReadServer(ct), State, await ReadPolicyAsync(), notice: null);
 
     public async Task<AppSettingsPage> Apply(AppSettingChange change, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(change);
         RequirePerson();
-        var workspace = await ReadWorkspaceAsync();
+        var workspace = await ReadWorkspaceAsync(ct);
         var server = await ReadServer(ct);
         var policy = await ReadPolicyAsync();
         string? notice = null;
         switch (change.RowId ?? "")
         {
             case SyncRow when workspace is { } synced:
-                await Workspaces[WorkspaceId(synced.ConnectionId)].Sync(ct);
+                await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, synced.Connection.ConnectionId)).Sync(ct);
                 notice = "Synced with Linear.";
                 break;
 
             case ProbeRow when workspace is { } probedWorkspace:
-                var probed = await Connections[WorkspaceId(probedWorkspace.ConnectionId)].Probe();
+                var probed = await Brain.Get<IConnection>(LinearKeys.ConnectionId(Id.Brain, probedWorkspace.Connection.ConnectionId)).Probe();
                 notice = $"Probed: {probed.Status}.";
                 break;
 
             case DisconnectRow when workspace is { } gone:
-                await Connections[WorkspaceId(gone.ConnectionId)].Disconnect();
+                await Brain.Get<IConnection>(LinearKeys.ConnectionId(Id.Brain, gone.Connection.ConnectionId)).Disconnect();
                 notice = "Linear is disconnected. Connect it again from the Linear app.";
                 break;
 
@@ -85,7 +77,7 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
             default:
                 if (server is not null
                     && await McpAppSettings.ApplyAsync(change, server, new McpAppSettings.Access(State.InoOff, State.RememberedAllowedTools),
-                        (allowed, mode) => McpServers[McpId].Configure(
+                        (allowed, mode) => Brain.Get<IMcpToolConnection>(McpId).Configure(
                             new McpConnectionConfig(server.Url, server.Title, server.HeaderName, server.HeaderPrefix, allowed, mode), ct)) is { } applied)
                 {
                     server = applied.Server;
@@ -97,10 +89,10 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
                 break;
         }
 
-        return Page(await ReadWorkspaceAsync(), await ReadServer(ct), State, policy, notice);
+        return Page(await ReadWorkspaceAsync(ct), await ReadServer(ct), State, policy, notice);
     }
 
-    internal static AppSettingsPage Page(LinearWorkspaceView? workspace, McpServerState? server, LinearSettingsRecord state, string policy, string? notice)
+    internal static AppSettingsPage Page((LinearConnectionView Connection, LinearTeamState Team)? workspace, McpServerState? server, LinearSettingsRecord state, string policy, string? notice)
     {
         AppSettingsSection notices = new("notices", "Ino notifications",
         [
@@ -110,7 +102,7 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
                 Detail: "Also every issue update and removal.", On: policy == "all", Enabled: policy != "off"),
         ]);
 
-        if (workspace is not { Connected: true })
+        if (workspace is not { Connection.Connected: true } active)
         {
             return new AppSettingsPage(
                 [
@@ -126,13 +118,20 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
                 Notice: notice);
         }
 
-        var synced = workspace.LastSyncedAt is { } at ? $" · synced {at:yyyy-MM-dd HH:mm} UTC" : "";
-        var webhook = workspace.LastWebhookAt is { } hook ? $"last webhook {hook:yyyy-MM-dd HH:mm} UTC" : "polling (no webhook yet)";
+        var conn = active.Connection;
+        var team = active.Team;
+        var issueCount = Math.Max(team.Issues.Length, conn.KnownIssueCount);
+        var lastSyncedAt = team.LastSyncedAt ?? conn.LastSyncedAt;
+        var lastWebhookAt = team.LastWebhookAt ?? conn.LastWebhookAt;
+
+        var synced = lastSyncedAt is { } at ? $" · synced {at:yyyy-MM-dd HH:mm} UTC" : "";
+        var webhook = lastWebhookAt is { } hook ? $"last webhook {hook:yyyy-MM-dd HH:mm} UTC" : "polling (no webhook yet)";
+        var orgName = conn.Organization ?? (team.OrganizationName.Length > 0 ? team.OrganizationName : conn.ConnectionId);
         AppSettingRow[] connection =
         [
-            new("workspace", "Workspace", Value: workspace.Organization ?? workspace.ConnectionId),
-            new("viewer", "Signed in as", Value: workspace.Viewer ?? ""),
-            new("status", "Status", Value: $"Connected · {workspace.IssueCount} issues{synced}"),
+            new("workspace", "Workspace", Value: orgName),
+            new("viewer", "Signed in as", Value: conn.Viewer ?? ""),
+            new("status", "Status", Value: $"Connected · {issueCount} issues{synced}"),
             new("events", "Updates", Value: webhook),
             new("account", "Account", AppSettingRowKind.Link, Value: "Manage sign-in in Connections", Link: ConnectionsLink),
             new(SyncRow, "Sync now", AppSettingRowKind.Action),
@@ -149,22 +148,24 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
         }
 
         return new AppSettingsPage([.. sections],
-            Status: $"Connected · {workspace.Organization}",
+            Status: $"Connected · {orgName}",
             StatusTone: "ok",
             Notice: notice);
     }
 
-    private NeuronId WorkspaceId(string connectionId)
-        => new(Id.Brain, LinearModule.ManifestName, $"connection/{LinearModule.ManifestName}/{Uri.EscapeDataString(connectionId)}");
-
-    private async Task<LinearWorkspaceView?> ReadWorkspaceAsync()
+    private async Task<(LinearConnectionView Connection, LinearTeamState Team)?> ReadWorkspaceAsync(CancellationToken ct)
     {
         try
         {
-            if (Catalog is not { } catalog) { return null; }
-            var rows = (await catalog.Read()).Rows.Where(static row => row.ConnectorId == LinearModule.ManifestName).ToArray();
+            var rows = (await Brain.Get<IConnectionCatalog>().Read()).Rows
+                .Where(static row => row.ConnectorId == LinearModule.ManifestName)
+                .ToArray();
             var row = rows.FirstOrDefault(static r => r.Status == ConnectionStatus.Connected) ?? rows.FirstOrDefault();
-            return row is null ? null : await Workspaces[WorkspaceId(row.ConnectionId)].ReadWorkspace();
+            if (row is null) { return null; }
+
+            var conn = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, row.ConnectionId)).ReadConnection(ct);
+            var team = await ReadTeamSummaryAsync(conn, ct);
+            return (conn, team);
         }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
@@ -173,9 +174,38 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
         }
     }
 
+    private async Task<LinearTeamState> ReadTeamSummaryAsync(LinearConnectionView conn, CancellationToken ct)
+    {
+        if (conn.TeamKeys is not { Length: > 0 } teamKeys)
+        {
+            return new LinearTeamState
+            {
+                OrganizationId = conn.OrganizationId ?? "",
+                OrganizationName = conn.Organization ?? "",
+                LastSyncedAt = conn.LastSyncedAt,
+                LastWebhookAt = conn.LastWebhookAt,
+            };
+        }
+
+        var states = new LinearTeamState[teamKeys.Length];
+        for (var i = 0; i < teamKeys.Length; i++)
+        {
+            states[i] = await Brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(teamKeys[i])).State(ct);
+        }
+
+        return new LinearTeamState
+        {
+            OrganizationId = states.Select(static s => s.OrganizationId).FirstOrDefault(static id => !string.IsNullOrWhiteSpace(id)) ?? conn.OrganizationId ?? "",
+            OrganizationName = states.Select(static s => s.OrganizationName).FirstOrDefault(static n => !string.IsNullOrWhiteSpace(n)) ?? conn.Organization ?? "",
+            Issues = [.. states.SelectMany(static s => s.Issues)],
+            LastSyncedAt = states.Select(static s => s.LastSyncedAt).Where(static d => d.HasValue).Max() ?? conn.LastSyncedAt,
+            LastWebhookAt = states.Select(static s => s.LastWebhookAt).Where(static d => d.HasValue).Max() ?? conn.LastWebhookAt,
+        };
+    }
+
     private async Task<McpServerState?> ReadServer(CancellationToken ct)
     {
-        try { return await McpServers[McpId].ReadState(ct); }
+        try { return await Brain.Get<IMcpToolConnection>(McpId).ReadState(ct); }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
             ConsoleLog.LogSwallowed(error, "Reading the Linear MCP connection for its settings page.");
@@ -187,8 +217,8 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
     {
         try
         {
-            if (UserSettings is not { } settings) { return "important"; }
-            var value = (await settings.Read()).Variables?.FirstOrDefault(static v => v.Key == NoticePolicyVariable)?.Value?.Trim().ToLowerInvariant();
+            var value = (await Brain.Get<IUserSettings>().Read()).Variables?
+                .FirstOrDefault(static v => v.Key == NoticePolicyVariable)?.Value?.Trim().ToLowerInvariant();
             return value is "all" or "off" ? value : "important";
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -198,8 +228,17 @@ internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAp
         }
     }
 
-    private Task WritePolicyAsync(string policy)
-        => UserSettings is { } settings ? settings.SetVariable(NoticePolicyVariable, policy) : Task.CompletedTask;
+    private async Task WritePolicyAsync(string policy)
+    {
+        try
+        {
+            await Brain.Get<IUserSettings>().SetVariable(NoticePolicyVariable, policy);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ConsoleLog.LogSwallowed(error, "Writing the Linear notice policy.");
+        }
+    }
 
     // An app's page changes what Ino may do, so only the person changes it: never Ino, never another app.
     private void RequirePerson()

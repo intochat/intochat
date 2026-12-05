@@ -3,7 +3,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using Orleans;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 
 namespace IntoChat.OS.Modules.Identity.Entries;

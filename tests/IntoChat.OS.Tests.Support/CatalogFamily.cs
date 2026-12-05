@@ -1,19 +1,17 @@
 using System.Reflection;
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using IntoChat.OS.Modules.Authoring;
 using IntoChat.OS.Modules.Diagnostics;
-using IntoChat.OS.Modules.Runs;
+using Microsoft.Extensions.DependencyInjection;
+using Orleans.Runtime;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The catalog and the modules cut out of it whose neurons the catalog and the shell apps call (unit authoring: flow.build and
-// ino.synapses; diagnostics: creator.reads and trace.reader; runs: engineer.runs). In Wave D they share IntoChat.OS.Modules.Workspace
-// with FlutterModule under disjoint module namespaces, so RegisterCatalog registers only the catalog-family module namespaces
-// (keeping Flutter test doubles such as TestWorkspaceNeuron or fake ComputeNeuron free to register alongside it).
+// The catalog and the modules cut out of it whose neurons the catalog and the shell apps call.
 public static class CatalogFamily
 {
-    public static IReadOnlyList<Type> Modules { get; } = [typeof(AppsModule), typeof(AuthoringModule), typeof(DiagnosticsModule), typeof(RunsModule)];
+    public static IReadOnlyList<Type> Modules { get; } = [typeof(AppsModule), typeof(DiagnosticsModule)];
 
     public static IReadOnlyList<Assembly> Assemblies { get; } = [.. Modules.Select(module => module.Assembly).Distinct()];
 
@@ -24,7 +22,56 @@ public static class CatalogFamily
         {
             RegisterModule(os, module);
         }
+        os.Register<TestMarketplaceNeuron>();
         return os;
+    }
+
+    // Adapts the native Orleans MarketplaceGrain for in-memory TestOS unit tests.
+    [Neuron("apps.marketplace")]
+    private sealed class TestMarketplaceNeuron : Neuron, IMarketplace
+    {
+        private readonly MarketplaceGrain _grain;
+        private readonly ContextCallerAmbient _callerAmbient = new();
+
+        public TestMarketplaceNeuron(IServiceProvider? services = null)
+        {
+            var catalog = services?.GetService<FeatureCatalog>();
+            var shipped = services?.GetService<IEnumerable<ShippedExperienceRegistration>>();
+            var time = services?.GetService<TimeProvider>();
+            _grain = new MarketplaceGrain(new InMemoryMarketplaceState(), catalog, shipped, _callerAmbient, time);
+        }
+
+        private MarketplaceGrain WithCaller()
+        {
+            _callerAmbient.Current = Context.Caller;
+            return _grain;
+        }
+
+        public Task<MarketplaceListing[]> List() => WithCaller().List();
+        public Task<MarketplaceListing?> Read(string publisher, string name) => WithCaller().Read(publisher, name);
+        public Task Upsert(MarketplaceListing listing) => WithCaller().Upsert(listing);
+        public Task Remove(string publisher, string name) => WithCaller().Remove(publisher, name);
+        public Task<ExperienceManifest[]> ListExperiences() => WithCaller().ListExperiences();
+        public Task<ExperienceBundle?> ReadExperience(string experienceId) => WithCaller().ReadExperience(experienceId);
+        public Task UpsertExperience(ExperienceBundle bundle) => WithCaller().UpsertExperience(bundle);
+        public Task RemoveExperience(string experienceId) => WithCaller().RemoveExperience(experienceId);
+        public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => WithCaller().ReadPublicProfile(handle);
+        public Task UpsertPublicProfile(PublicProfileMetadata profile) => WithCaller().UpsertPublicProfile(profile);
+
+        private sealed class ContextCallerAmbient : ICallerAmbient
+        {
+            public Caller? Current { get; set; }
+        }
+
+        private sealed class InMemoryMarketplaceState : IPersistentState<MarketplaceState>
+        {
+            public MarketplaceState State { get; set; } = new();
+            public string Etag => "test";
+            public bool RecordExists { get; private set; }
+            public Task ClearStateAsync() { State = new(); RecordExists = false; return Task.CompletedTask; }
+            public Task ReadStateAsync() => Task.CompletedTask;
+            public Task WriteStateAsync() { RecordExists = true; return Task.CompletedTask; }
+        }
     }
 
     private static readonly MethodInfo RegisterGeneric = typeof(TestOS)

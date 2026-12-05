@@ -17,7 +17,7 @@ public sealed partial class ExternalCallHandler(ICostMeter meter, ModulePriceLis
         { throw new InvalidOperationException("Enrolled HTTP requests require SetExternalCall metadata."); }
         ArgumentException.ThrowIfNullOrWhiteSpace(context.RequireTraceId());
         var operation = registry.GetOperation(metadata.Operation);
-        request.Headers.Remove("x-intochatos-funding");
+        request.Headers.Remove("x-digitalbrain-funding");
         var handle = await meter.BeginExternalCallAsync(new()
         {
             Operation = operation.Name,

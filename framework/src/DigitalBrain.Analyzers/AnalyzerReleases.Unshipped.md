@@ -15,6 +15,7 @@ DB0028 | DigitalBrain.Screens | Error | Suppressing a DigitalBrain rule
 DB0031 | DigitalBrain | Error | Cross-brain contract interface requires [Shareable]
 DB0032 | DigitalBrain | Error | Neuron reentrancy requires explicit justification comment
 DB0033 | DigitalBrain | Error | Synchronous contract call cycle detected
+DB0034 | DigitalBrain | Error | IBrain.Get<T> and IBrain.On<T> require valid contract or signal types
 DB0040 | DigitalBrain | Disabled | Bare exception for an invariant inside a neuron or app
 DB0041 | DigitalBrain | Error | Synapse signature outside reaction, view
 DB0042 | DigitalBrain | Error | Synapse state declared in another assembly

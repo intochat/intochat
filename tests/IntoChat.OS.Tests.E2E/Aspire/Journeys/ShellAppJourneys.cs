@@ -29,12 +29,8 @@ public sealed class ShellAppJourneys(OsAppHostFixture host)
             new("settings", "open", "{}", "open.json"),
             new("gallery", "open", "{}", "open.json"),
             new("creator", "open", "{}", "open.json"),
-            new("ino", "open", "{}", "open.json"),
-            new("desktop", "open", "{}", "open.json"),
             new("data", "open", "{}", "open.json"),
             new("markdraw", "open", "{}", "open.json"),
-            new("photocraft", "open", "{}", "open.json"),
-            new("filmcraft", "open", "{}", "open.json"),
         }.ToDictionary(j => j.App, StringComparer.Ordinal);
 
     public static TheoryData<string> Apps =>
@@ -42,12 +38,8 @@ public sealed class ShellAppJourneys(OsAppHostFixture host)
         "settings",
         "gallery",
         "creator",
-        "ino",
-        "desktop",
         "data",
         "markdraw",
-        "photocraft",
-        "filmcraft",
     ];
 
     [Theory]
@@ -58,17 +50,6 @@ public sealed class ShellAppJourneys(OsAppHostFixture host)
         await host.Healthy(ct);
 
         var journey = JourneysByApp[app];
-        if (string.Equals(journey.App, "creator", StringComparison.Ordinal))
-        {
-            var inoBaseline = await ReadGenerationAsync("ino", ct);
-            using var inoOpen = await host.Os.PostAsJsonAsync(
-                $"/brains/{host.Scope}/apps/ino/request",
-                new { operation = "open", input = "{}" },
-                ct);
-            Assert.Equal(HttpStatusCode.Accepted, inoOpen.StatusCode);
-            _ = await PollStableViewAsync("ino", inoBaseline, ct);
-        }
-
         var baselineGeneration = await ReadGenerationAsync(journey.App, ct);
 
         using var postResponse = await host.Os.PostAsJsonAsync(

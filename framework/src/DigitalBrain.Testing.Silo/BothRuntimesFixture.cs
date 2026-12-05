@@ -111,7 +111,7 @@ public abstract class BothRuntimesFixture : IAsyncLifetime
             var serviceRoot = services.BuildServiceProvider();
             os = TestOS.Local(options => options.Services = serviceRoot);
             os.Register(typeof(Signal).Assembly);
-            foreach (var assembly in modules.Select(module => module.Assembly).Distinct()) { os.Register(assembly); }
+            foreach (var group in modules.GroupBy(static module => module.Assembly)) { os.Register(group.Key, group); }
             return new TestOSRuntime(os, brain, serviceRoot);
         }
 

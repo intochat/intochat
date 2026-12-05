@@ -10,10 +10,8 @@ using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tests.Unit;
-using IntoChat.OS.Cli;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -114,46 +112,6 @@ public sealed class Slice3PairingAndModeBFacts
         var forwarded = await DesktopBootstrap.TryForwardEnrollUriAsync(pipeName, validUri, TimeSpan.FromSeconds(2), Ct);
         Assert.True(forwarded);
         Assert.Equal(validUri, await received.Task.WaitAsync(TimeSpan.FromSeconds(2), Ct));
-    }
-
-    [Fact]
-    public async Task CliLinkStatusAndUnlinkCallKernelEndpointsWithoutEchoingRawCode()
-    {
-        var seen = new List<(HttpMethod Method, string Path, string Body)>();
-        using var handler = new StubHttpHandler(async req =>
-        {
-            var body = req.Content is null ? "" : await req.Content.ReadAsStringAsync(Ct);
-            seen.Add((req.Method, req.RequestUri!.PathAndQuery, body));
-            if (req.RequestUri.PathAndQuery.EndsWith("/devices/link/leave", StringComparison.Ordinal))
-            {
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("""{"state":"Connected","server":"https://cloud.intochat.io","deviceName":"PC-1"}""", Encoding.UTF8, "application/json"),
-            };
-        });
-
-        var pairingCode = "AAAA-BBBB-CCCC";
-        var stdout = new StringWriter();
-        var stderr = new StringWriter();
-        var env = new Func<string, string?>(name => name == CliProof.PresenceVariable ? "local-presence-token" : null);
-
-        var exitLink = await CliCommands.Run(["link", "https://cloud.intochat.io", pairingCode], stdout, stderr, env, handler);
-        Assert.Equal(0, exitLink);
-        Assert.DoesNotContain(pairingCode, stdout.ToString(), StringComparison.Ordinal);
-        Assert.DoesNotContain(pairingCode, stderr.ToString(), StringComparison.Ordinal);
-
-        var exitStatus = await CliCommands.Run(["link", "status"], stdout, stderr, env, handler);
-        Assert.Equal(0, exitStatus);
-
-        var exitUnlink = await CliCommands.Run(["unlink"], stdout, stderr, env, handler);
-        Assert.Equal(0, exitUnlink);
-
-        Assert.Contains(seen, x => x.Method == HttpMethod.Post && x.Path == "/brains/owner/devices/link/enroll");
-        Assert.Contains(seen, x => x.Method == HttpMethod.Get && x.Path == "/brains/owner/devices/link/status");
-        Assert.Contains(seen, x => x.Method == HttpMethod.Post && x.Path == "/brains/owner/devices/link/leave");
     }
 
     // -------------------------------------------------------------------------
@@ -527,7 +485,7 @@ public sealed class Slice3PairingAndModeBFacts
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => remotePc.ReadFileTextAsync("Projects", "hello.txt", cancellationToken: Ct));
 
             // Ino agent definition includes IRemotePcResource & Mode B guidance
-            var ino = InoAgentDefinition.For(new UserSettingsState { DisplayName = "Vlad" });
+            var ino = ChatAssistantDefinition.For(new UserSettingsState { DisplayName = "Vlad" });
             Assert.Contains(typeof(IRemotePcResource).FullName!, ino.Contracts);
             Assert.Contains("devices_pc_resource_", ino.Instructions, StringComparison.Ordinal);
         }

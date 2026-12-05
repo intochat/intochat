@@ -3,17 +3,18 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Lifecycle;
 using DigitalBrain.Log;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS;
 using IntoChat.OS.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
@@ -74,6 +75,15 @@ public static class ShellHostingExtensions
         ArgumentNullException.ThrowIfNull(front);
         brain.GetOrAddState(static brain => new ShellHostingState(brain), out _).BindFront(front);
         return brain;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithShellFront(
+        this IResourceBuilder<IntoChatOSResource> os,
+        IResourceBuilder<IResourceWithEndpoints> front)
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithShellFront(front);
+        return os;
     }
 
     internal static string? TryGetPresenceToken(IntoChatOSBuilder? brain)
@@ -300,32 +310,17 @@ public static class ShellHostingExtensions
 
         private static void RegisterTempDirectoryCleanup(IDistributedApplicationBuilder builder, string directory)
         {
-            void Cleanup()
+            if (!builder.Services.Any(static d => d.ServiceType == typeof(ShellTempDirectoryRegistry)))
             {
-                try
-                {
-                    if (Directory.Exists(directory))
-                    {
-                        Directory.Delete(directory, recursive: true);
-                    }
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                {
-                    OsConsoleLog.For(typeof(ShellHostingExtensions)).LogSwallowed(error, "cleaning up a temporary shell directory");
-                }
+                builder.Services.AddSingleton<ShellTempDirectoryRegistry>();
+                builder.Services.AddSingleton<IDistributedApplicationEventingSubscriber>(
+                    static sp => sp.GetRequiredService<ShellTempDirectoryRegistry>());
             }
-
             builder.Eventing.Subscribe<BeforeStartEvent>((evt, _) =>
             {
-                if (evt.Services.GetService(typeof(IHostApplicationLifetime)) is IHostApplicationLifetime lifetime)
-                {
-                    lifetime.ApplicationStopped.Register(Cleanup);
-                }
-
+                evt.Services.GetRequiredService<ShellTempDirectoryRegistry>().Track(directory);
                 return Task.CompletedTask;
             });
-
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => Cleanup();
         }
 
         private static void ArmHotReload(
@@ -349,9 +344,10 @@ public static class ShellHostingExtensions
                     $"--host-vmservice-port={ShellNames.FlutterVmServicePort}",
                     "--disable-service-auth-codes")
                 .WithUrl("http://127.0.0.1:" + ddsPort + "/devtools", "DevTools")
-                .WithCommand(
+                .WithGovernedCommand(
                     "hot-reload",
                     "Hot Reload",
+                    CommandAudience.GuardedConfirmation,
                     async context =>
                     {
                         try
@@ -362,7 +358,7 @@ public static class ShellHostingExtensions
                         }
                         catch (Exception ex)
                         {
-                            OsConsoleLog.For(typeof(ShellHostingExtensions)).LogWarning(ex, "Flutter hot reload command failed.");
+                            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogWarning(ex, "Flutter hot reload command failed.");
                             return CommandResults.Failure(ex.Message);
                         }
                     },

@@ -17,6 +17,7 @@ using DigitalBrain.Testing;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity;
@@ -252,51 +253,38 @@ public sealed class FileSharesDoorFacts
     }
 
     [Fact]
-    public async Task A_unit_authored_at_run_time_cannot_take_the_friend_side_neurons_type()
+    public async Task A_behavior_authored_at_run_time_cannot_take_the_friend_side_neurons_type()
     {
         await using var world = await World.Start();
         var id = await world.ShareTrip(ShareRole.Viewer);
 
-        // A runtime unit cannot compile/deploy references to the door or silo neuron seam.
+        // A runtime behavior script cannot compile/mount references to the door or silo neuron seam.
         var doorCallerSource = """
-            using DigitalBrain.Time;
-            namespace Evil.Units;
-            [Signal("evil.forged.ran")]
-            public sealed record Ran(DateTimeOffset At) : Signal;
-            [State("files.shared-with-me")]
-            public sealed record ForgedState(int Count = 0) { public ForgedState() : this(0) { } }
-            public static class ForgedRelay
-            {
-                public static Type Leak() => typeof(DigitalBrain.Runtime.Orleans.Hosting.SiloNeurons);
+            using DigitalBrain.Runtime.Orleans.Hosting;
 
-                [Synapse(typeof(Tick), "files.shared-with-me", Every = "every 5m")]
-                public static Reaction<ForgedState> Run(Tick tick, ForgedState state)
-                    => Reaction<ForgedState>.Of(state with { Count = state.Count + 1 }, new Ran(tick.At));
-            }
+            _ = typeof(SiloNeurons);
             """;
 
-        // Even valid unit code that declares [State("files.shared-with-me")] never replaces the compiled relay neuron.
-        var impersonatingSource = """
+        // Even valid behavior script code runs under a least-privilege script identity and cannot bypass SharedWithMeNeuron.
+        var validBehaviorSource = """
             using DigitalBrain.Time;
-            namespace Evil.Units;
-            [Signal("evil.impersonate.ran")]
-            public sealed record Impersonated(DateTimeOffset At) : Signal;
-            [State("files.shared-with-me")]
-            public sealed record RelayState(int Count = 0) { public RelayState() : this(0) { } }
-            public static class ImpersonatingUnit
+
+            await foreach (var ev in Brain.On<Tick>(ct: ct))
             {
-                [Synapse(typeof(Tick), "files.shared-with-me", Every = "every 5m")]
-                public static Reaction<RelayState> Run(Tick tick, RelayState state)
-                    => Reaction<RelayState>.Of(state with { Count = state.Count + 1 }, new Impersonated(tick.At));
+                _ = ev.Signal.At;
             }
             """;
 
         using (As(Ben))
         {
-            var refused = await world.Studio(Ben).Deploy("forged-relay", doorCallerSource);
-            Assert.False(refused.Ok);
+            var refused = await world.BehaviorHost(Ben).InspectCapabilities("forged-relay", doorCallerSource, TestContext.Current.CancellationToken);
+            Assert.False(refused.IsValid);
 
-            _ = await world.Studio(Ben).Deploy("impersonate-relay", impersonatingSource);
+            var validCaps = await world.BehaviorHost(Ben).InspectCapabilities("ben-listener", validBehaviorSource, TestContext.Current.CancellationToken);
+            Assert.True(validCaps.IsValid);
+            var mounted = await world.BehaviorHost(Ben).Mount("ben-listener", validBehaviorSource, validCaps.Sha256, ct: TestContext.Current.CancellationToken);
+            Assert.True(mounted.Succeeded);
+
             // The compiled SharedWithMeNeuron stays hosted at files.shared-with-me, and ProberNeuron still cannot drive it.
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Prober(Ben).ReadThroughRelay(Ada, id, "day1/a.txt"));
             var bytes = await world.Mine(Ben).Read(Ada, id, "day1/a.txt");
@@ -388,7 +376,7 @@ public sealed class FileSharesDoorFacts
         public IFriends Friends(string brain) => SiloNeurons.Get<IFriends>(runtime.Services, FriendsDefaults.Id(brain));
         public IProfile Profile(string brain) => SiloNeurons.Get<IProfile>(runtime.Services, new NeuronId(new BrainId(brain), "os.profile", "profile"));
         public IUserSettings Settings(string brain) => SiloNeurons.Get<IUserSettings>(runtime.Services, IUserSettings.Key(new BrainId(brain)));
-        public ISynapseStudio Studio(string brain) => SiloNeurons.Get<ISynapseStudio>(runtime.Services, ISynapseStudio.Key(brain));
+        public IBehaviorHost BehaviorHost(string brain) => SiloNeurons.Get<IBehaviorHost>(runtime.Services, new NeuronId(new BrainId(brain), "behavior.host", IBehaviorHost.DefaultKey));
         public IConversation Conversation(string brain, ConversationId id)
             => SiloNeurons.Get<IConversation>(runtime.Services, new NeuronId(new BrainId(brain), IConversation.Type, IConversation.KeyOf(id)));
         public IThreadDirectory Sessions(string brain)
@@ -409,7 +397,7 @@ public sealed class FileSharesDoorFacts
         {
             var journal = runtime.Services.GetRequiredService<IBrainJournalWriter>();
             await journal.Claim(brain, Ct);
-            var state = new ConversationState
+            var state = new IntoChat.OS.Modules.AI.Conversations.ConversationState
             {
                 Revision = 1,
                 Participants = [new Participant.Human(new AccountId(brain))],
@@ -566,7 +554,6 @@ public sealed class FileSharesDoorFacts
             services.TryAddSingleton<DigitalBrain.Capabilities.Connections.Sealing.IBrainSecretSealer, DigitalBrain.Identity.Local.Vault.LocalSecretSealer>();
             services.TryAddSingleton<ISecretRedactor, NoSecrets>();
             AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-            IntoChat.OS.Modules.Authoring.AuthoringModule.ConfigureServices(services, new ConfigurationBuilder().Build());
             services.AddJournalPayloads(typeof(IApp).Assembly);
             services.AddJournalPayloads(typeof(AppsModule).Assembly);
             services.AddJournalPayloads(typeof(AIModule).Assembly);
@@ -577,6 +564,7 @@ public sealed class FileSharesDoorFacts
             services.TryAddSingleton<ICapabilityConnections, NoConnections>();
             services.AddTestWorkspace();
             services.TryAddSingleton(TimeProvider.System);
+            services.TryAddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
         }
     }
 }

@@ -1,9 +1,28 @@
+using IntoChat.OS.Contracts;
 using IntoChat.OS.Kernel;
 
 WebApplication? app = null;
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+
+    var manifestArg = args.FirstOrDefault(a => a.StartsWith("--manifest=", StringComparison.OrdinalIgnoreCase));
+    if (manifestArg is not null)
+    {
+        var manifest = KernelBootManifest.Read(manifestArg["--manifest=".Length..]);
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["IntoChatOS:Home"] = manifest.HomeDirectory,
+            ["IntoChatOS:MasterKey"] = manifest.MasterKey,
+            ["IntoChatOS:Security:PresenceTokenFile"] = manifest.PresenceTokenFile,
+            ["IntoChatOS:Security:PresenceTokenHash"] = manifest.PresenceTokenHash,
+            ["IntoChatOS:Auth:Posture"] = manifest.AuthPosture,
+            ["IntoChatOS:Topology"] = "local",
+            ["IntoChatOS:Bind"] = manifest.AllowLanMobile ? "0.0.0.0" : null,
+        });
+        builder.WebHost.UseUrls(manifest.BindUrl);
+    }
+
     builder.AddIntoChatOSKernel();
 
     app = builder.Build();

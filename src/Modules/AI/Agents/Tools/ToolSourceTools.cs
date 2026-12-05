@@ -9,7 +9,6 @@ using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Contracts;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Surface;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -71,7 +70,7 @@ internal static class ToolSourceTools
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                OsConsoleLog.For<ToolSourceFunction>().LogSwallowed(error, $"resolving hosted contract {name}");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, $"resolving hosted contract {name}");
                 continue;
             }
 
@@ -110,7 +109,7 @@ internal static class ToolSourceTools
             var key = rawKey.Trim();
             if (!IsSameBrainSource(key, ownerBrain))
             {
-                OsConsoleLog.For<ToolSourceFunction>().LogWarning(
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogWarning(
                     "Denied cross-brain tool source '{SourceKey}' for conversation '{Conversation}' (owner brain '{OwnerBrain}').",
                     key,
                     conversation,
@@ -170,7 +169,7 @@ internal static class ToolSourceTools
             var key = rawKey.Trim();
             if (!IsSameBrainSource(key, ownerBrain))
             {
-                OsConsoleLog.For<ToolSourceFunction>().LogWarning(
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogWarning(
                     "Denied cross-brain tool source '{SourceKey}' for conversation '{Conversation}' (owner brain '{OwnerBrain}').",
                     key,
                     conversation,
@@ -247,7 +246,7 @@ internal static class ToolSourceTools
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                OsConsoleLog.For<ToolSourceFunction>().LogSwallowed(error, $"listing tool source instances for {contract.FullName}");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, $"listing tool source instances for {contract.FullName}");
                 continue;
             }
 
@@ -279,7 +278,7 @@ internal static class ToolSourceTools
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                OsConsoleLog.For<ToolSourceFunction>().LogSwallowed(error, $"indexing tool source keys for {type.FullName}");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, $"indexing tool source keys for {type.FullName}");
             }
         }
         return map;
@@ -302,7 +301,7 @@ internal static class ToolSourceTools
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            OsConsoleLog.For<ToolSourceFunction>().LogSwallowed(error, $"reading tools from source {sourceKey}");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, $"reading tools from source {sourceKey}");
             return;
         }
 
@@ -449,7 +448,7 @@ internal static class ToolSourceTools
             }
             catch (JsonException error)
             {
-                OsConsoleLog.For<ToolSourceFunction>().LogSwallowed(error, "parsing tool source input schema; falling back to empty object schema");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, "parsing tool source input schema; falling back to empty object schema");
             }
         }
 

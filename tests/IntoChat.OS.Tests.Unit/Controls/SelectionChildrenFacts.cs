@@ -3,13 +3,12 @@ using DigitalBrain;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Desktop;
-using IntoChat.OS.Apps.Tests.Unit.Desktop;
+using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Controls;
 
-// The selectors that were stateful Kit data nodes (Friends' section and scope, Desktop's window tabs) are control.tabStrip children
+// The selectors that were stateful Kit data nodes (such as Creator's graph-mode selector) are control.tabStrip children
 // with a controlled selection: a select sent through the screen reaches the child, the screen stores the id and draws it back as the
 // child's selectedId prop. An id the props do not list is refused by the parent before the child runs.
 public sealed class SelectionChildrenFacts
@@ -49,30 +48,23 @@ public sealed class SelectionChildrenFacts
     }
 
     [Fact]
-    public async Task A_desktop_window_tab_round_trips_through_the_windows_tab_strip_child()
+    public async Task A_screen_tab_strip_round_trips_through_its_control_child()
     {
         using var person = Edge.AsPerson();
         await using var os = TestOS.Local();
-        os.Register<DesktopRecordsNeuron>();
-        os.Register<TestViewportNeuron>();
-        os.Register<TestWorkspaceNeuron>();
         os.RegisterCatalog();
-        os.Register(typeof(DesktopApp).Assembly).Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-        var desktop = await os.Install<DesktopApp>();
-        await desktop.Request("start", new DesktopStart());
-        await desktop.Request("open", new DesktopOpen("calculator"));
-        var window = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "calculator"));
-        await desktop.Request("newtab", new DesktopNewTab(window.Id));
-        window = desktop.App.State.Windows.First(w => w.Id == window.Id);
-        Assert.True(window.Tabs.Length >= 2);
-        Assert.NotEqual(window.Tabs[0].Id, window.ActiveTabId);
-        var key = DesktopApp.WindowTabsKey(window.Id);
-
-        await desktop.Screen.Dispatch(new Command(key, "control.select", Select($"{window.Id}/0")));
+        os.Register(typeof(CreatorApp).Assembly).Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
+        var creator = await os.Install<CreatorApp>();
+        await creator.Request("open", new CreatorOpen());
         await os.Idle();
 
-        window = desktop.App.State.Windows.First(w => w.Id == window.Id);
-        Assert.Equal(window.Tabs[0].Id, window.ActiveTabId);
-        Assert.Equal($"{window.Id}/0", (await PropsOf(desktop.Screen, key)).GetProperty("selectedId").GetString());
+        Assert.False(creator.App.State.ShowStateGraph);
+        Assert.Equal("brain", (await PropsOf(creator.Screen, CreatorView.GraphModeKey)).GetProperty("selectedId").GetString());
+
+        await creator.Screen.Dispatch(new Command(CreatorView.GraphModeKey, "control.select", Select("state")));
+        await os.Idle();
+
+        Assert.True(creator.App.State.ShowStateGraph);
+        Assert.Equal("state", (await PropsOf(creator.Screen, CreatorView.GraphModeKey)).GetProperty("selectedId").GetString());
     }
 }

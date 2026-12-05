@@ -79,7 +79,6 @@ public sealed class CreatorScriptStudioFacts
             new CreatorWorkspaceState(),
             topology,
             [],
-            [],
             new Inspection("none", ""));
         var json = System.Text.Json.JsonSerializer.Serialize(view, System.Text.Json.JsonSerializerOptions.Web);
         Assert.Contains("12/15", json, StringComparison.Ordinal);
@@ -108,7 +107,6 @@ public sealed class CreatorScriptStudioFacts
         var view = CreatorView.Render(
             state,
             topology,
-            [],
             [],
             new Inspection(Selection.Node, scriptId));
 

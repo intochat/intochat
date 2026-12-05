@@ -4,14 +4,13 @@ using System.Text.Json;
 using DigitalBrain.Capabilities.Compute;
 using IntoChat.OS.Modules.Google.Auth;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
 internal sealed class GmailApi(IHttpClientFactory clients, GmailModuleOptions options, TimeProvider clock, ILogger<GmailApi>? logger = null) : IGmailApi
 {
     private static readonly TimeSpan ProviderTimeout = TimeSpan.FromSeconds(30);
-    private readonly ILogger<GmailApi> _logger = logger ?? OsConsoleLog.For<GmailApi>();
+    private readonly ILogger<GmailApi> _logger = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GmailApi>.Instance;
 
     public Task<GoogleApiResult<GoogleProfile>> ProfileAsync(string accessToken, GoogleCallContext context, CancellationToken ct)
         => Send(accessToken, context, GoogleOperations.Profile, options.ProfileEndpoint, null, true,

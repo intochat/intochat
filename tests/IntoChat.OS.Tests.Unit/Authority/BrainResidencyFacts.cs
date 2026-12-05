@@ -7,7 +7,6 @@ using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Testing;
 using Grpc.Core;
-using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -209,7 +208,7 @@ public sealed class BrainResidencyFacts
         var brainIdTyped = new BrainId(brainId);
         await os.Edge.AsKernel(brainIdTyped, async () =>
         {
-            var brain = os.Get<IBrain>(new NeuronId(brainIdTyped, IBrain.Type, "main"));
+            var brain = os.Get<DigitalBrain.Brains.IBrain>(new NeuronId(brainIdTyped, DigitalBrain.Brains.IBrain.Type, "main"));
 
             await brain.CreateEphemeral(new Owner(brainId), BrainResidency.Ephemeral.Default);
 
@@ -425,7 +424,7 @@ public sealed class BrainResidencyFacts
         var brainIdTyped = new BrainId(brainId);
         await os.Edge.AsKernel(brainIdTyped, async () =>
         {
-            var brain = os.Get<IBrain>(new NeuronId(brainIdTyped, IBrain.Type, "main"));
+            var brain = os.Get<DigitalBrain.Brains.IBrain>(new NeuronId(brainIdTyped, DigitalBrain.Brains.IBrain.Type, "main"));
             await brain.CreateEphemeral(new Owner(brainId), BrainResidency.Ephemeral.Default);
             return true;
         });
@@ -434,7 +433,7 @@ public sealed class BrainResidencyFacts
         var aliceCaller = os.Edge.Person("alice", "acct-guid-123", brainIdTyped);
         using (os.Edge.Enter(aliceCaller))
         {
-            var brain = os.Get<IBrain>(new NeuronId(brainIdTyped, IBrain.Type, "main"));
+            var brain = os.Get<DigitalBrain.Brains.IBrain>(new NeuronId(brainIdTyped, DigitalBrain.Brains.IBrain.Type, "main"));
             // Cannot claim for someone else's principal even if matching own account or not.
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => brain.Claim("bob", "acct-guid-123"));
             // Cannot claim using own Account GUID as the principal id.
@@ -448,7 +447,7 @@ public sealed class BrainResidencyFacts
         // Kernel attempting to claim the already-persistent brain using the AccountId as ownerPrincipalId must be rejected.
         await os.Edge.AsKernel(brainIdTyped, async () =>
         {
-            var brain = os.Get<IBrain>(new NeuronId(brainIdTyped, IBrain.Type, "main"));
+            var brain = os.Get<DigitalBrain.Brains.IBrain>(new NeuronId(brainIdTyped, DigitalBrain.Brains.IBrain.Type, "main"));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => brain.Claim("acct-guid-123", "acct-guid-123"));
             return true;
         });
@@ -473,6 +472,7 @@ public sealed class BrainResidencyFacts
         {
             ("DigitalBrain.Capabilities.Connections.IConnection", $"{ephemeral.BrainId}/connection/github/main", BrainCapability.ExternalConnector),
             ("IntoChat.OS.Modules.GitHub.Repository.IRepository", $"{ephemeral.BrainId}/connection/github/main", BrainCapability.ExternalConnector),
+            ("IntoChat.OS.Modules.Linear.ILinearIssue", $"{ephemeral.BrainId}/connection/linear/main", BrainCapability.ExternalConnector),
             ("IntoChat.OS.Modules.Time.Reminders.IReminder", $"{ephemeral.BrainId}/daily", BrainCapability.BackgroundAutomation),
             ("IntoChat.OS.Modules.Time.Timers.ITimer", $"{ephemeral.BrainId}/t1", BrainCapability.BackgroundAutomation),
             ("IntoChat.OS.Modules.Devices.IDeviceEnrollment", $"{ephemeral.BrainId}/device-enrollment", BrainCapability.DeviceEnrollment),
@@ -486,7 +486,7 @@ public sealed class BrainResidencyFacts
 
         // Administrative identity neurons are refused with UnauthorizedAccessException for guests.
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            BrainCall.EnforceCapabilityAsync(sp, guestCaller, ephemeral.BrainId, "IGrantsNeuron", $"{ephemeral.BrainId}/grants", surface: null, Ct));
+            BrainCall.EnforceCapabilityAsync(sp, guestCaller, ephemeral.BrainId, "IDirectory", $"{ephemeral.BrainId}/directory", surface: null, Ct));
 
         // Core desktop/workspace/app neurons remain allowed for ephemeral guests.
         await BrainCall.EnforceCapabilityAsync(sp, guestCaller, ephemeral.BrainId, "IWorkspace", $"{ephemeral.BrainId}/main", surface: null, Ct);
@@ -548,7 +548,7 @@ public sealed class BrainResidencyFacts
         // Empty service provider has no IGrainFactory: any call reaching Directory.EnsureMember/Remove* throws immediately.
         using var emptySp = new ServiceCollection().BuildServiceProvider();
         var neurons = new IntoChat.OS.Modules.Identity.AuthorityNeurons(null!, emptySp);
-        var client = new LocalIdentityClient(neurons, new IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache(), IntoChat.OS.Tests.TestEdge.Authority, ephemeral);
+        var client = new LocalIdentityClient(neurons, IntoChat.OS.Tests.TestEdge.Authority, ephemeral);
 
         var appMember = new Member
         {
@@ -586,13 +586,11 @@ public sealed class BrainResidencyFacts
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
-        services.AddSingleton<IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache, IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache>();
         services.AddSingleton<IntoChat.OS.Modules.Identity.Authority.AuthorityMirror>();
         services.AddSingleton<DigitalBrain.Identity.Local.Directory.IDirectoryChangeObserver>(
             sp => sp.GetRequiredService<IntoChat.OS.Modules.Identity.Authority.AuthorityMirror>());
         await using var os = TestOS.Local(o => o.Services = services.BuildServiceProvider())
-            .Register<DigitalBrain.Identity.Local.Directory.DirectoryNeuron>()
-            .Register<IntoChat.OS.Modules.Identity.Grants.GrantsNeuron>();
+            .Register<DigitalBrain.Identity.Local.Directory.DirectoryNeuron>();
 
         var directoryId = new NeuronId(new BrainId("system"), DigitalBrain.Identity.Local.Directory.IDirectory.Type, "main");
         var directory = os.Get<DigitalBrain.Identity.Local.Directory.IDirectory>(directoryId);
@@ -604,7 +602,7 @@ public sealed class BrainResidencyFacts
             TimeProvider.System,
             os.Callers,
             os.Edge);
-        var port = new IntoChat.OS.Modules.Identity.Directory.EphemeralDirectoryPort(localPort, new IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache(), os.Callers, os.Edge);
+        var port = new IntoChat.OS.Modules.Identity.Directory.EphemeralDirectoryPort(localPort, os.Callers, os.Edge);
 
         var owner = new Member
         {

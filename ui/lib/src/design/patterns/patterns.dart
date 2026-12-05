@@ -8,3 +8,6 @@ export 'conversation_patterns.dart';
 export 'prompt_dock.dart';
 export 'session_patterns.dart';
 export 'settings_patterns.dart';
+export 'ui_avatar.dart';
+export 'ui_call_pill.dart';
+export 'ui_error_banner.dart';

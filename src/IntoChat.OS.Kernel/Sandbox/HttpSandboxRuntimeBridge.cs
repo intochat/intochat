@@ -1,11 +1,13 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.UI;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Views;
 using IntoChat.OS.Sandbox.Wire;
@@ -15,11 +17,11 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
-// Runtime bridge between AppNeuron / CodeOrchestrationSynapse and the isolated IntoChat.OS.Sandbox worker, and the
-// local-slot IWorkspaceSandbox for scripts: the dedicated cloud sandbox Container App (SandboxOptions.Url) or the
-// environment-scrubbed local IntoChat.OS.Sandbox --unit-host child process when SandboxOptions.EnableLocalSandbox is on.
+// Runtime bridge between AppNeuron / BehaviorHostNeuron / IWorkspaceSandbox and the isolated IntoChat.OS.Sandbox worker:
+// either the dedicated cloud sandbox Container App (SandboxOptions.Url) or the locally spawned, confined out-of-process
+// IntoChat.OS.Sandbox Kestrel worker when SandboxOptions.EnableLocalSandbox is enabled.
 // A consented Paired PC is asked first, by PairedPcWorkspaceAdapter.
-internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IAsyncDisposable
+internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IBehaviorSandboxExecutor, IAsyncDisposable
 {
     private readonly IOptions<SandboxOptions> _options;
     private readonly AppTokenService _tokens;
@@ -27,7 +29,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
     private readonly ILogger<HttpSandboxRuntimeBridge> _logger;
     private readonly HttpSandboxWorkerClient _workerClient;
     private readonly SandboxCallbackProxy _callbackProxy;
-    private readonly UnitHostTransport _unitHostTransport;
+    private readonly LocalConfinedSandboxHost _localHost;
     private readonly ConcurrentDictionary<string, DeployedAppEntry> _deployments = new(StringComparer.Ordinal);
     private int _disposed;
 
@@ -45,20 +47,16 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         _logger = logger;
         _workerClient = new HttpSandboxWorkerClient(httpClientFactory, options, services, logger);
         _callbackProxy = new SandboxCallbackProxy(options, tokens, services, ForwardSignalAsync, DeploymentKey, logger);
-        _unitHostTransport = new UnitHostTransport(options, services, _callbackProxy, logger, confinedProcessRunner);
+        _localHost = new LocalConfinedSandboxHost(options, services, logger, confinedProcessRunner);
     }
 
-    internal ConfinementMode? ActiveUnitHostConfinementMode => _unitHostTransport.ActiveConfinementMode;
-
-    internal string? ActiveUnitHostTempDirectory => _unitHostTransport.ActiveTempDirectory;
-
-    internal string? ActiveUnitHostWorkingDirectory => _unitHostTransport.ActiveWorkingDirectory;
-
-    internal Task<IReadOnlyDictionary<string, string>> ProbeUnitHostEnvironmentAsync(CancellationToken cancellationToken = default)
-        => _unitHostTransport.ProbeEnvironmentAsync(cancellationToken);
+    internal ConfinementMode? ActiveLocalConfinementMode => _localHost.ActiveConfinementMode;
+    internal string? ActiveLocalTempDirectory => _localHost.ActiveTempDirectory;
+    internal string? ActiveLocalWorkingDirectory => _localHost.ActiveWorkingDirectory;
+    internal string? ActiveLocalWorkerUrl => _localHost.ActiveWorkerUrl;
 
     internal IConfinedProcessRunner ResolveConfinedProcessRunner()
-        => _unitHostTransport.ResolveConfinedProcessRunner();
+        => _localHost.ResolveConfinedProcessRunner();
 
     internal Guid RegisterRemoteCallback(string deploymentKey, string? canonicalOrigin, string? rejectionReason)
         => _callbackProxy.RegisterRemoteCallback(deploymentKey, canonicalOrigin, rejectionReason);
@@ -72,19 +70,87 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
     internal string? ResolveKernelCallbackUrl()
         => _workerClient.ResolveKernelCallbackUrl();
 
-    internal static ConfinementSpec BuildUnitHostConfinementSpec(
-        UnitHostLaunchCommand command,
+    internal static ConfinementSpec BuildLocalConfinementSpec(
+        LocalSandboxLaunchCommand command,
         string assemblyPath,
         string contractsDirectory,
         string sessionWorkingDirectory,
+        string enrollKey,
+        string? kernelCallbackUrl = null,
         string? sandboxId = null)
-        => UnitHostTransport.BuildConfinementSpec(command, assemblyPath, contractsDirectory, sessionWorkingDirectory, sandboxId);
+        => LocalConfinedSandboxHost.BuildConfinementSpec(
+            command,
+            assemblyPath,
+            contractsDirectory,
+            sessionWorkingDirectory,
+            enrollKey,
+            kernelCallbackUrl,
+            sandboxId);
 
-    internal static UnitHostLaunchCommand ResolveUnitHostLaunchCommand(
+    internal static LocalSandboxLaunchCommand ResolveLocalLaunchCommand(
         string assemblyPath,
         string contractsDirectory,
         bool? isWindows = null)
-        => UnitHostTransport.ResolveLaunchCommand(assemblyPath, contractsDirectory, isWindows);
+        => LocalConfinedSandboxHost.ResolveLaunchCommand(assemblyPath, contractsDirectory, isWindows);
+
+    public bool IsRemoteConfigured => !string.IsNullOrWhiteSpace(_options.Value.Url);
+
+    public Task<SandboxDeploymentResult> DeployBehaviorAsync(
+        BrainId brainId,
+        string scriptId,
+        string sha256,
+        byte[] assemblyBytes,
+        string[] scopedContracts,
+        string[] subscribedSignals,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId.Value);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
+        ArgumentNullException.ThrowIfNull(assemblyBytes);
+
+        var appKey = $"script.{scriptId}";
+        var settingsJson = JsonSerializer.Serialize(
+            new BehaviorDeploySettings(subscribedSignals ?? []),
+            SandboxEdgeJsonContext.Default.BehaviorDeploySettings);
+
+        var package = new AppPackage(
+            Key: appKey,
+            Version: "1.0.0",
+            Title: scriptId,
+            Summary: string.Empty,
+            Icon: string.Empty,
+            Category: "Behavior",
+            Author: "kernel",
+            SourceFiles: [],
+            DefaultSettingsJson: settingsJson,
+            Digest: sha256,
+            Needs: new AppPackageNeeds([], subscribedSignals ?? [], [], []));
+
+        return DeployScopedPackageAsync(
+            brainId,
+            package,
+            assemblyBytes,
+            stateJson: null,
+            settingsJson: settingsJson,
+            scopedContracts ?? [],
+            cancellationToken);
+    }
+
+    public Task<SandboxDispatchResult> DispatchBehaviorSignalAsync(
+        string brainId,
+        string scriptId,
+        string signalAlias,
+        string payloadJson,
+        CancellationToken cancellationToken = default)
+        => DispatchSignalAsync(brainId, $"script.{scriptId}", signalAlias, payloadJson, cancellationToken);
+
+    public Task UnloadBehaviorAsync(
+        string brainId,
+        string scriptId,
+        CancellationToken cancellationToken = default)
+        => UnloadAsync(brainId, $"script.{scriptId}", cancellationToken);
+
+    internal sealed record BehaviorDeploySettings(string[] Signals);
 
     public Task<SandboxDeploymentResult> DeployPackageAsync(
         string brainId,
@@ -123,7 +189,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
 
         var scoped = script with { AllowedContracts = IntoChat.OS.Host.Surface.NeuronContractDiscovery.NormalizeScopeList(script.AllowedContracts) };
         var result = await ISandboxRuntimeBridge.RunOnce(this, scoped, ct).ConfigureAwait(false);
-        return result with { ExecutionTarget = hasDedicatedWorkerUrl ? "cloud-sandbox" : "local-unit-host", ExecutedByMachineId = null };
+        return result with { ExecutionTarget = hasDedicatedWorkerUrl ? "cloud-sandbox" : "local-sandbox", ExecutedByMachineId = null };
     }
 
     internal static void ValidateScript(SandboxScript script)
@@ -136,10 +202,99 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         ArgumentNullException.ThrowIfNull(script.AllowedContracts);
     }
 
-    Task<ConnectedSandboxResponse> ILocalSandboxExecutor.ExecuteAsync(
+    async Task<ConnectedSandboxResponse> ILocalSandboxExecutor.ExecuteAsync(
         ConnectedSandboxRequest request,
         CancellationToken ct)
-        => _unitHostTransport.ExecuteLocalAsync(request, DeploymentKey, ct);
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.BrainId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.AppKey);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Command);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.AppToken);
+        ct.ThrowIfCancellationRequested();
+
+        var machineId = _services.GetService<MachineId>()?.Value;
+        string? verifiedCallbackOrigin = null;
+        if (!string.IsNullOrWhiteSpace(request.KernelCallbackUrl)
+            && !request.KernelCallbackUrl.TrimStart().StartsWith("pipe://", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!SandboxCallbackUrlPolicy.TryValidateAndNormalize(
+                request.KernelCallbackUrl,
+                _options.Value.AllowLoopbackKernelCallback,
+                out verifiedCallbackOrigin,
+                out var rejectionReason))
+            {
+                _logger.LogWarning(
+                    "Rejected remote KernelCallbackUrl for connected sandbox job '{JobId}' ({BrainId}/{AppKey}): {Reason}",
+                    request.JobId,
+                    request.BrainId,
+                    request.AppKey,
+                    rejectionReason);
+                return new ConnectedSandboxResponse(
+                    Handled: false,
+                    ResultJson: null,
+                    UpdatedStateJson: null,
+                    Error: rejectionReason ?? "Rejected KernelCallbackUrl.",
+                    ExecutedByMachineId: machineId);
+            }
+        }
+
+        var worker = await ResolveWorkerAsync(verifiedCallbackOrigin, ct).ConfigureAwait(false);
+        var deployResponse = await _workerClient.DeployAsync(
+            worker.WorkerUrl,
+            new DeployAppRequest(
+                request.BrainId,
+                request.AppKey,
+                request.Version,
+                request.Digest,
+                request.AssemblyBase64,
+                request.StateJson,
+                request.SettingsJson,
+                verifiedCallbackOrigin,
+                request.AppToken),
+            ct,
+            worker.EnrollKey).ConfigureAwait(false);
+
+        try
+        {
+            var dispatchResponse = await _workerClient.DispatchAsync(
+                worker.WorkerUrl,
+                new DispatchAppRequest(
+                    request.BrainId,
+                    request.AppKey,
+                    Kind: "command",
+                    Name: request.Command,
+                    PayloadJson: request.PayloadJson,
+                    StateJson: deployResponse.StateJson ?? request.StateJson,
+                    SettingsJson: request.SettingsJson,
+                    KernelUrl: verifiedCallbackOrigin,
+                    AppToken: request.AppToken),
+                ct,
+                worker.EnrollKey).ConfigureAwait(false);
+
+            return new ConnectedSandboxResponse(
+                Handled: dispatchResponse.Handled,
+                ResultJson: dispatchResponse.ResultJson,
+                UpdatedStateJson: dispatchResponse.UpdatedStateJson,
+                Error: dispatchResponse.Error,
+                ExecutedByMachineId: machineId);
+        }
+        finally
+        {
+            try
+            {
+                _ = await _workerClient.UnloadAsync(
+                    worker.WorkerUrl,
+                    new UnloadAppRequest(request.BrainId, request.AppKey),
+                    CancellationToken.None,
+                    worker.EnrollKey).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                _logger.LogSwallowed(error, $"Local sandbox unload failed for connected sandbox job '{request.JobId}'.");
+            }
+        }
+    }
 
     public Task<SandboxDispatchResult> DispatchSignalAsync(
         string brainId,
@@ -222,14 +377,20 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         var key = DeploymentKey(brainId, appKey);
         _deployments.TryRemove(key, out _);
 
-        var workerUrl = _options.Value.Url;
-        if (string.IsNullOrWhiteSpace(workerUrl))
+        string workerUrl;
+        string? enrollKey;
+        if (!string.IsNullOrWhiteSpace(_options.Value.Url))
         {
-            await _unitHostTransport.TryUnloadAsync(
-                brainId,
-                appKey,
-                $"Sandbox --unit-host unload failed for '{brainId}/{appKey}'.",
-                cancellationToken).ConfigureAwait(false);
+            workerUrl = _options.Value.Url;
+            enrollKey = _options.Value.EnrollKey;
+        }
+        else if (_localHost.TryGetActiveEndpoint(out var localEndpoint))
+        {
+            workerUrl = localEndpoint.WorkerUrl;
+            enrollKey = localEndpoint.EnrollKey;
+        }
+        else
+        {
             return;
         }
 
@@ -238,7 +399,8 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             _ = await _workerClient.UnloadAsync(
                 workerUrl,
                 new UnloadAppRequest(brainId, appKey),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                enrollKey).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -255,12 +417,29 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
 
         try
         {
-            await _unitHostTransport.DisposeAsync().ConfigureAwait(false);
+            await _localHost.DisposeAsync().ConfigureAwait(false);
         }
         finally
         {
             _callbackProxy.Dispose();
         }
+    }
+
+    private async Task<LocalSandboxEndpoint> ResolveWorkerAsync(string? kernelCallbackUrl, CancellationToken cancellationToken)
+    {
+        var configuredUrl = _options.Value.Url;
+        if (!string.IsNullOrWhiteSpace(configuredUrl))
+        {
+            return new LocalSandboxEndpoint(configuredUrl, _options.Value.EnrollKey ?? string.Empty);
+        }
+
+        if (!_options.Value.EnableLocalSandbox)
+        {
+            throw new InvalidOperationException(
+                "Local desktop sandbox is disabled and no dedicated Sandbox:Url worker is configured.");
+        }
+
+        return await _localHost.EnsureStartedAsync(kernelCallbackUrl, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<SandboxDeploymentResult> DeployPackageCoreAsync(
@@ -285,8 +464,9 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         var token = normalizedScope is null
             ? _tokens.Issue(brainValue, package.Key)
             : _tokens.IssueScoped(brainId, package.Key, normalizedScope);
-        var workerUrl = _options.Value.Url;
-        var kernelUrl = string.IsNullOrWhiteSpace(workerUrl) ? "pipe://edge" : _workerClient.ResolveKernelCallbackUrl();
+        var kernelUrl = _workerClient.ResolveKernelCallbackUrl();
+        var worker = await ResolveWorkerAsync(kernelUrl, cancellationToken).ConfigureAwait(false);
+
         var request = new DeployAppRequest(
             brainValue,
             package.Key,
@@ -298,27 +478,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             kernelUrl,
             token);
 
-        DeployAppResponse response;
-        if (string.IsNullOrWhiteSpace(workerUrl))
-        {
-            var frame = await _unitHostTransport.SendAsync(
-                new UnitHostFrameRequest(
-                    Id: UnitHostTransport.NewFrameId(),
-                    Op: "deploy",
-                    Deploy: request),
-                cancellationToken).ConfigureAwait(false);
-            if (!frame.Ok || frame.Deploy is null)
-            {
-                throw new InvalidOperationException(
-                    $"Sandbox --unit-host deploy failed for '{brainValue}/{package.Key}': {frame.Error ?? "Empty deploy response."}");
-            }
-
-            response = frame.Deploy;
-        }
-        else
-        {
-            response = await _workerClient.DeployAsync(workerUrl, request, cancellationToken).ConfigureAwait(false);
-        }
+        var response = await _workerClient.DeployAsync(worker.WorkerUrl, request, cancellationToken, worker.EnrollKey).ConfigureAwait(false);
 
         var parsedView = DeserializeView(response.InitialViewJson);
         var entry = new DeployedAppEntry(
@@ -363,8 +523,9 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         var token = existing?.AllowedContracts is { } scopedContracts
             ? _tokens.IssueScoped(ParseBrain(brainId), appKey, scopedContracts)
             : _tokens.Issue(brainId, appKey);
-        var workerUrl = _options.Value.Url;
-        var kernelUrl = string.IsNullOrWhiteSpace(workerUrl) ? "pipe://edge" : _workerClient.ResolveKernelCallbackUrl();
+        var kernelUrl = _workerClient.ResolveKernelCallbackUrl();
+        var worker = await ResolveWorkerAsync(kernelUrl, cancellationToken).ConfigureAwait(false);
+
         var request = new DispatchAppRequest(
             brainId,
             appKey,
@@ -376,31 +537,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             kernelUrl,
             token);
 
-        DispatchAppResponse response;
-        if (string.IsNullOrWhiteSpace(workerUrl))
-        {
-            var frame = await _unitHostTransport.SendAsync(
-                new UnitHostFrameRequest(
-                    Id: UnitHostTransport.NewFrameId(),
-                    Op: "dispatch",
-                    Dispatch: request),
-                cancellationToken).ConfigureAwait(false);
-            if (!frame.Ok || frame.Dispatch is null)
-            {
-                return new SandboxDispatchResult(
-                    Handled: false,
-                    ResultJson: null,
-                    UpdatedStateJson: existing?.StateJson,
-                    UpdatedView: existing?.LatestView,
-                    Error: frame.Error ?? "Sandbox --unit-host dispatch failed.");
-            }
-
-            response = frame.Dispatch;
-        }
-        else
-        {
-            response = await _workerClient.DispatchAsync(workerUrl, request, cancellationToken).ConfigureAwait(false);
-        }
+        var response = await _workerClient.DispatchAsync(worker.WorkerUrl, request, cancellationToken, worker.EnrollKey).ConfigureAwait(false);
 
         var updatedView = DeserializeView(response.UpdatedViewJson);
         if (existing is not null)
@@ -441,10 +578,10 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
                 ? await identityClient.OwnerOfBrain(brainId.Value).ConfigureAwait(false)
                 : null;
             var resolvedAccount = string.IsNullOrWhiteSpace(owner?.AccountId) ? brainId.Value : owner.AccountId;
-            var appPrincipal = DigitalBrain.Capabilities.AppPrincipal.Id(appRef.Key);
+            var resolvedPrincipal = string.IsNullOrWhiteSpace(owner?.OwnerPrincipalId) ? resolvedAccount : owner.OwnerPrincipalId;
             var edge = _services.GetService<DigitalBrain.Access.EdgeAuthority>();
             using (edge?.EnterInProcess())
-            using (edge?.Enter(edge.App(appRef.Key, new DigitalBrain.Access.Actor.Person(appPrincipal, resolvedAccount), brainId)))
+            using (edge?.Enter(edge.App(appRef.Key, new DigitalBrain.Access.Actor.Person(resolvedPrincipal, resolvedAccount), brainId)))
             {
                 var viewId = new NeuronId(brainId, IntoChat.OS.Modules.Flutter.UIVocabulary.ViewType, appRef.ViewPath);
                 await SiloNeurons.Get<IView>(_services, viewId).Publish(generation, view).WaitAsync(cancellationToken).ConfigureAwait(false);

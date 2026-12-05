@@ -17,7 +17,7 @@ public sealed class ContextMapFacts
         new("UI", ["DigitalBrain.UI", "DigitalBrain.UI.Confirmation", "DigitalBrain.UI.Controls"], []),
         new("Cryptography", ["DigitalBrain.Cryptography"], []),
         new("Authoring", ["DigitalBrain", "DigitalBrain.Rules", "DigitalBrain.Time", "DigitalBrain.Capabilities", "DigitalBrain.Contracts", "DigitalBrain.Access", "DigitalBrain.Components"], ["UI"]),
-        new("Kernel", ["DigitalBrain.Kernel", "DigitalBrain.Invocation", "DigitalBrain.Signals", "DigitalBrain.Brains", "DigitalBrain.Identity", "DigitalBrain.Caching"], ["Authoring", "UI"]),
+        new("Kernel", ["DigitalBrain.Kernel", "DigitalBrain.Invocation", "DigitalBrain.Signals", "DigitalBrain.Synapses", "DigitalBrain.Brains", "DigitalBrain.Identity", "DigitalBrain.Caching"], ["Authoring", "UI"]),
         new("Neurons", ["DigitalBrain.Neurons", "DigitalBrain.State", "DigitalBrain.Errors", "DigitalBrain.Log"], ["Authoring", "Kernel", "UI"]),
         new("Connections", ["DigitalBrain.Connections"], ["Authoring"]),
         new("Work", ["DigitalBrain.Operations", "DigitalBrain.Confirmation", "DigitalBrain.Flows", "DigitalBrain.Scheduling"], ["Authoring", "Kernel", "Neurons", "UI"]),
@@ -25,7 +25,7 @@ public sealed class ContextMapFacts
         new("Units", ["DigitalBrain.Units"], ["Authoring", "Kernel", "Neurons", "Connections", "UI"]),
         new("Modules", ["DigitalBrain.Modules", "DigitalBrain.Modules.Configuration", "DigitalBrain.Modules.Options", "DigitalBrain.Modules.Validation"], ["Authoring", "Limits", "Connections"]),
         new("Presentation", ["DigitalBrain.Screens", "DigitalBrain.Signals.Watch", "DigitalBrain.UI.Commands"], ["Authoring", "Kernel", "Neurons", "Modules", "UI"]),
-        new("Simulation", ["DigitalBrain.Hosting"], ["Authoring", "Kernel", "Neurons"]),
+        new("Simulation", ["DigitalBrain.Hosting", "DigitalBrain.Scripting"], ["Authoring", "Kernel", "Neurons"]),
         new("Capabilities",
             [
                 "DigitalBrain.Capabilities.Compute",
@@ -53,8 +53,6 @@ public sealed class ContextMapFacts
     private static readonly HashSet<string> Known = new(StringComparer.Ordinal)
     {
         "DigitalBrain.Access.AccessGate -> DigitalBrain.Kernel.CallDescriptor",
-        "DigitalBrain.Components.GrantOfferProjection -> DigitalBrain.Capabilities.Identity.Grant",
-        "DigitalBrain.Components.GrantOfferProjection -> DigitalBrain.Capabilities.Identity.GrantMode",
         "DigitalBrain.Kernel.ReactionTable -> DigitalBrain.Neurons.Neuron",
         "DigitalBrain.Kernel.ReactionTable+<Invoke>d__3 -> DigitalBrain.Neurons.Neuron",
         "DigitalBrain.Kernel.ReactionTable+<React>d__2 -> DigitalBrain.Neurons.Neuron",

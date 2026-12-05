@@ -131,24 +131,19 @@ public sealed class DesktopBootstrapFacts
 
             var env = kernelStart.Environment;
             Assert.Equal("true", env[DesktopBootstrap.ConfiguredCustodyAcknowledgedEnvVar]);
-            Assert.Equal("Open", env[DesktopBootstrap.AuthPostureEnvVar]);
             Assert.Equal("Open", env[DesktopBootstrap.AuthorityIdentityPostureEnvVar]);
             Assert.False(env.ContainsKey(DesktopBootstrap.PresenceTokenEnvVar));
-            Assert.Equal(layout.PresenceFilePath, env[DesktopBootstrap.PresenceTokenFileEnvVar]);
-            Assert.Equal(layout.HomeDirectory, env[DesktopBootstrap.HomeEnvVar]);
             Assert.False(env.ContainsKey(DesktopBootstrap.MasterKeyEnvVar));
             Assert.False(env.ContainsKey(IntoChatOSNames.MasterKeyEnvironmentVariable));
 
-            var configPrefix = $"--{DesktopBootstrap.ConfigurationFileConfigKey}=";
-            var configArg = Assert.Single(kernelStart.ArgumentList, a => a.StartsWith(configPrefix, StringComparison.Ordinal));
-            var kernelConfig = new ConfigurationBuilder()
-                .AddJsonFile(configArg[configPrefix.Length..], optional: false, reloadOnChange: false)
-                .Build();
-            Assert.Equal(masterKey, kernelConfig[IntoChatOSNames.MasterKeyConfigurationKey]);
-            Assert.Equal(layout.PresenceFilePath, kernelConfig[PresenceProof.TokenFileConfigurationKey]);
-            Assert.Equal(
-                PresenceProof.ComputeTokenHash(presenceToken),
-                kernelConfig[PresenceProof.TokenHashConfigurationKey]);
+            var manifestPrefix = "--manifest=";
+            var manifestArg = Assert.Single(kernelStart.ArgumentList, a => a.StartsWith(manifestPrefix, StringComparison.Ordinal));
+            var manifest = IntoChat.OS.Contracts.KernelBootManifest.Read(manifestArg[manifestPrefix.Length..]);
+            Assert.Equal(layout.HomeDirectory, manifest.HomeDirectory);
+            Assert.Equal("Open", manifest.AuthPosture);
+            Assert.Equal(masterKey, manifest.MasterKey);
+            Assert.Equal(layout.PresenceFilePath, manifest.PresenceTokenFile);
+            Assert.Equal(PresenceProof.ComputeTokenHash(presenceToken), manifest.PresenceTokenHash);
 
             Assert.Equal("true", env[DesktopBootstrap.OrleansDashboardEnabledEnvVar]);
             Assert.Equal("true", env[DesktopBootstrap.IntoChatOrleansDashboardEnabledEnvVar]);

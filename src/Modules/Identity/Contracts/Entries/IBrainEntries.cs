@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Entries;
@@ -31,8 +32,13 @@ public sealed record EntrySummary(
 [Alias("brain.entries"), Orleans.Metadata.DefaultGrainType("brain.entries")]
 public interface IBrainEntries : IGrainWithStringKey
 {
+    [PersonOnly("Installed apps cannot use brain entries.")]
     Task<EntrySummary[]> List();
+
+    [PersonOnly("Installed apps cannot use brain entries.")]
     Task Put(string name, EntryKind kind, string value);
+
+    [PersonOnly("Installed apps cannot use brain entries.")]
     Task Remove(string name);
 
     // The value itself, for trusted platform code only: the caller must carry the Platform stamp,

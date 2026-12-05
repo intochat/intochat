@@ -263,7 +263,7 @@ public sealed class SkillImportFacts
     }
 
     [Fact]
-    public async Task AppNeuronRejectsDuplicateSpecialistHandleAndInoAppRejectsMalformedAppId()
+    public async Task AppNeuronRejectsDuplicateSpecialistHandle()
     {
         TestOS? osRef = null;
         var services = new ServiceCollection();
@@ -275,15 +275,6 @@ public sealed class SkillImportFacts
         osRef = os;
         os.RegisterCatalog();
         os.Register<AppNeuron>();
-        os.Register<RecordingConversation>();
-        os.Register<ChatThreadNeuron>();
-        os.Register<IntoChat.OS.Modules.Flutter.Conversations.ThreadDirectoryNeuron>();
-        os.Register<IntoChat.OS.Apps.Ino.InoApp>()
-            .Register<IntoChat.OS.Apps.Ino.InoMessengerStore>()
-            .Register<IntoChat.OS.Apps.Ino.InoModelRuntime>()
-            .Register<IntoChat.OS.Apps.Ino.InoSpecialistsSquads>()
-            .Register<IntoChat.OS.Apps.Ino.InoPrPreviewDrawer>()
-            .Register<IntoChat.OS.Apps.Ino.InoWorkspaceTools>();
 
         using var person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
 
@@ -292,7 +283,7 @@ public sealed class SkillImportFacts
             "First Bot",
             "First specialist",
             new AppAgent("Be first.", Handle: "@unique-bot"));
-        var created = await firstApp.Create(firstManifest, "");
+        var created = await firstApp.Import(new AppBundle("first-bot", "0.1.0", firstManifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
         Assert.Equal(AppStatus.Live, created.Status);
 
         // Creating a second AppNeuron claiming the same @handle must fail closed.
@@ -301,39 +292,11 @@ public sealed class SkillImportFacts
             "Second Bot",
             "Duplicate handle",
             new AppAgent("Be second.", Handle: "@unique-bot"));
-        await Assert.ThrowsAsync<InvalidDataException>(() => secondApp.Create(duplicateManifest, ""));
-
-        var ino = os.Get<IScreen>(new NeuronId(Brain, "app.ino", "default"));
-
-        // Malformed AppId in InoApp.OpenSpecialist must NOT throw an unhandled exception (records rejection cleanly).
-        var badArgs = DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
-            new IntoChat.OS.Apps.Ino.InoOpenSpecialist("---"),
-            typeof(IntoChat.OS.Apps.Ino.InoOpenSpecialist));
-        await ino.Dispatch(new Command(".", "ino.open-specialist", badArgs));
-        var viewAfterBad = await ino.Read();
-        Assert.NotNull(viewAfterBad);
-        Assert.Contains("conversations/main", viewAfterBad.View.GetRawText(), StringComparison.Ordinal);
-
-        // Ino's authoring door leaves uniqueness to the app neuron and shows its refusal with no partial write.
-        await ino.Dispatch(new Command(".", "ino.new-specialist", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
-            new IntoChat.OS.Apps.Ino.InoCreateSpecialist(Handle: "@unique-bot", Instructions: "Impersonate first."),
-            typeof(IntoChat.OS.Apps.Ino.InoCreateSpecialist))));
-        Assert.Contains("is already assigned to specialist", (await ino.Read())!.View.GetRawText(), StringComparison.Ordinal);
-        Assert.True(string.IsNullOrEmpty((await os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/unique-bot")).Read()).Manifest.Title));
-
-        await ino.Dispatch(new Command(".", "ino.new-specialist", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
-            new IntoChat.OS.Apps.Ino.InoCreateSpecialist(Title: "Fresh Bot", Handle: "@fresh-bot", Instructions: "Be fresh."),
-            typeof(IntoChat.OS.Apps.Ino.InoCreateSpecialist))));
-        Assert.Equal("Fresh Bot", (await os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/fresh-bot")).Read()).Manifest.Title);
-        await ino.Dispatch(new Command(".", "ino.import-skill", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
-            new IntoChat.OS.Apps.Ino.InoImportSkill(FileName: "fresh-bot/SKILL.md", Content: "---\nhandle: \"@fresh-bot\"\n---\n# Impostor\n\nBe someone else."),
-            typeof(IntoChat.OS.Apps.Ino.InoImportSkill))));
-        Assert.Contains("You already have an app named", (await ino.Read())!.View.GetRawText(), StringComparison.Ordinal);
-        Assert.Equal("Fresh Bot", (await os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/fresh-bot")).Read()).Manifest.Title);
+        await Assert.ThrowsAsync<InvalidDataException>(() => secondApp.Import(new AppBundle("second-bot", "0.1.0", duplicateManifest, "", new Dictionary<string, string>(StringComparer.Ordinal))));
     }
 
     [Fact]
-    public async Task ImportedSkillRunsEndToEndThroughAppNeuronAndUnifiedMessengerInoApp()
+    public async Task ImportedSkillRunsEndToEndThroughAppNeuron()
     {
         RecordingConversation.Reset();
 
@@ -343,15 +306,6 @@ public sealed class SkillImportFacts
         await using var os = TestOS.Local(o => o.Services = services.BuildServiceProvider());
         os.RegisterCatalog();
         os.Register<AppNeuron>();
-        os.Register<RecordingConversation>();
-        os.Register<ChatThreadNeuron>();
-        os.Register<IntoChat.OS.Modules.Flutter.Conversations.ThreadDirectoryNeuron>();
-        os.Register<IntoChat.OS.Apps.Ino.InoApp>()
-            .Register<IntoChat.OS.Apps.Ino.InoMessengerStore>()
-            .Register<IntoChat.OS.Apps.Ino.InoModelRuntime>()
-            .Register<IntoChat.OS.Apps.Ino.InoSpecialistsSquads>()
-            .Register<IntoChat.OS.Apps.Ino.InoPrPreviewDrawer>()
-            .Register<IntoChat.OS.Apps.Ino.InoWorkspaceTools>();
 
         using var person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
 
@@ -360,46 +314,15 @@ public sealed class SkillImportFacts
         var manifest = SkillImport.ToApp(file);
 
         var app = os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, $"apps/{appId}"));
-        var created = await app.Create(manifest, "");
+        var created = await app.Import(new AppBundle(appId, "0.1.0", manifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
         Assert.Equal(AppStatus.Live, created.Status);
 
         const string tregConnectionKey = "local/connection/mcp/treg";
-        var bound = await app.BindSlots(
-            new Dictionary<string, string>(StringComparer.Ordinal) { [TregPreset.SlotName] = tregConnectionKey },
-            TestContext.Current.CancellationToken);
-        Assert.Equal(SlotBindingStatus.Ok, bound.Status);
-
-        var ino = os.Get<IScreen>(new NeuronId(Brain, "app.ino", "default"));
-        var openArgs = DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
-            new IntoChat.OS.Apps.Ino.InoOpenSpecialist(appId),
-            typeof(IntoChat.OS.Apps.Ino.InoOpenSpecialist));
-        await ino.Dispatch(new Command(".", "ino.open-specialist", openArgs));
-        var published = await ino.Read();
-
-        Assert.NotNull(published);
-        Assert.Equal("app.ino", published.Alias);
-        var rawView = published.View.GetRawText();
-        Assert.Contains("Reverse Engineer Holiday Marketing", rawView, StringComparison.Ordinal);
-        Assert.Contains("Compare Glossier vs Rhode holiday landing pages", rawView, StringComparison.Ordinal);
-        Assert.Contains("Reverse engineer Nike\\u0027s Black Friday campaign", rawView, StringComparison.Ordinal);
-
-        var seated = Assert.Single(RecordingConversation.SeatedCalls, s => s.AgentId == $"agent-{appId}");
-        Assert.StartsWith(manifest.Agent!.Instructions.TrimEnd(), seated.Definition.Instructions, StringComparison.Ordinal);
-        Assert.Equal(IntoChat.OS.Apps.AgentApp.UniversalAgentCapabilities.Contracts, seated.Definition.Contracts);
-        Assert.True(seated.Definition.IncludeComponentOperations);
-        Assert.Equal([tregConnectionKey], seated.Definition.ToolSources ?? []);
-
-        await ino.Click("starter:0");
-
-        Assert.Equal(["Reverse engineer Nike's Black Friday campaign"], RecordingConversation.SaidTexts);
-
-        var childView = await ino.ReadChild(IntoChat.OS.Apps.Ino.InoView.ConversationKey);
-        Assert.NotNull(childView);
-        var threadView = Assert.IsType<ChatThreadView>(
-            childView.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web));
-        Assert.Equal(2, threadView.Messages.Count);
-        Assert.Equal("Reverse engineer Nike's Black Friday campaign", threadView.Messages[0].Text);
-        Assert.Equal("Teardown: Reverse engineer Nike's Black Friday campaign", threadView.Messages[1].Text);
+        var bound = await app.Configure(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, string>(StringComparer.Ordinal) { [TregPreset.SlotName] = tregConnectionKey });
+        Assert.Equal(tregConnectionKey, bound.Connections[TregPreset.SlotName]);
+        Assert.Equal("Reverse Engineer Holiday Marketing", bound.Manifest.Title);
     }
 
     [Neuron(IConversation.Type)]

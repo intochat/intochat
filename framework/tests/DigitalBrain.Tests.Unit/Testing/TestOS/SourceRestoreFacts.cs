@@ -2,7 +2,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.Kernel;
 using DigitalBrain.Units;
-using DigitalBrain.Testing.Tests.Unit.Slots;
 using OS = DigitalBrain.Testing.TestOS;
 
 namespace DigitalBrain.Testing.Tests.Unit.Host;
@@ -13,7 +12,7 @@ public sealed class SourceRestoreFacts
 
     private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> None => new Dictionary<string, IReadOnlyDictionary<string, string>>();
 
-    private static OS Start() => OS.Local().Register<HsPayments>().Register<SrPayments>().With<ISqlRead>("analytics", new FakeSqlRead(1));
+    private static OS Start() => OS.Local().Register<HsPayments>().Register<SrPayments>();
 
     private static BrainId Brain(string name) => NeuronId.Parse($"{name}/x/y").Brain;
 

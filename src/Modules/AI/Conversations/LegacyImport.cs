@@ -69,7 +69,7 @@ internal static class LegacyImport
                 }
                 if (resultJson is null && (call.Code is not null || call.Error is not null))
                 {
-                    resultJson = TurnRunner.SerializeToolError(call.Code ?? "tool_error", call.Error ?? "The tool call failed.");
+                    resultJson = AgentHistoryCompactor.SerializeToolError(call.Code ?? "tool_error", call.Error ?? "The tool call failed.");
                 }
 
                 if (resultJson is not null)

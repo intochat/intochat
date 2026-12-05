@@ -10,9 +10,9 @@ internal sealed class InternalPageTools(InternalPageInspector inspector, McpCall
 {
     private const string InspectName = "inspect_os_page";
 
-    [McpServerTool(Name = InspectName), Description("Inspect an internal IntoChat OS page (e.g. '/orleans/', '/devui/', '/widgetbook/') in a headless browser using an authenticated one-time launch ticket, returning HTTP status, title, and console errors.")]
+    [McpServerTool(Name = InspectName), Description("Inspect an internal IntoChat OS page (e.g. '/orleans/', '/devui/') in a headless browser using an authenticated one-time launch ticket, returning HTTP status, title, and console errors.")]
     public Task<InternalPageReport> InspectOsPageAsync(
-        [Description("Safe relative OS path starting with '/', such as '/orleans/', '/devui/', or '/widgetbook/'.")] string relativePath,
+        [Description("Safe relative OS path starting with '/', such as '/orleans/' or '/devui/'.")] string relativePath,
         CancellationToken cancellationToken = default)
     {
         var stamped = caller.Stamp(InspectName);

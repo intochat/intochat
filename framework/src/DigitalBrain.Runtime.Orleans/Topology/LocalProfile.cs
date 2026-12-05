@@ -19,10 +19,10 @@ public sealed class LocalProfile : ITopologyProfile, IRuntimeOptionsHolder
     public const int HttpPort = 5310;
 
     /// <summary>The os container image.</summary>
-    public const string Image = "ghcr.io/intochat/os";
+    public const string Image = "ghcr.io/digitalbrain/os";
 
     /// <summary>The sandbox container image.</summary>
-    public const string SandboxImage = "ghcr.io/intochat/os-sandbox";
+    public const string SandboxImage = "ghcr.io/digitalbrain/os-sandbox";
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<RuntimeOptions, Services> ServicesByOptions = new();
 

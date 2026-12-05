@@ -73,6 +73,10 @@ class DesktopPopoverOverlayConfig {
     required this.onQuitApp,
     this.dockAppId,
     this.dockAppTitle,
+    this.tokensToday = 0,
+    this.computeSummary,
+    this.computeLoading = false,
+    this.backdropTop = 0,
     this.backdropBottom = kOsBarHeight,
   });
 
@@ -82,6 +86,9 @@ class DesktopPopoverOverlayConfig {
   final double anchorX;
   final String? dockAppId;
   final String? dockAppTitle;
+  final int tokensToday;
+  final ComputeSummary? computeSummary;
+  final bool computeLoading;
   final int notificationsCount;
   final List<OsNotificationItem> notifications;
   final bool notificationsLoaded;
@@ -98,6 +105,7 @@ class DesktopPopoverOverlayConfig {
   final ValueChanged<String> onNewWindowForApp;
   final ValueChanged<String> onTogglePinApp;
   final ValueChanged<String> onQuitApp;
+  final double backdropTop;
   final double backdropBottom;
 }
 
@@ -193,7 +201,7 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
           Positioned(
             left: 0,
             right: 0,
-            top: 0,
+            top: popover.backdropTop,
             bottom: popover.backdropBottom,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -207,6 +215,9 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
             anchorX: popover.anchorX,
             dockAppId: popover.dockAppId,
             dockAppTitle: popover.dockAppTitle,
+            tokensToday: popover.tokensToday,
+            computeSummary: popover.computeSummary,
+            computeLoading: popover.computeLoading,
             notificationsCount: popover.notificationsCount,
             notifications: popover.notifications,
             notificationsLoaded: popover.notificationsLoaded,

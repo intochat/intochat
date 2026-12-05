@@ -5,7 +5,6 @@ using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Identity.Local.Directory;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Grants;
 
 namespace IntoChat.OS.Tests.Support.Fakes;
 
@@ -13,7 +12,6 @@ namespace IntoChat.OS.Tests.Support.Fakes;
 public sealed class InMemoryGrantStore
 {
     private readonly ConcurrentDictionary<string, Grant> _grants = new(StringComparer.Ordinal);
-    private readonly Lock _spend = new();
 
     public InMemoryGrantStore(IEnumerable<Grant>? initial = null)
     {
@@ -39,30 +37,17 @@ public sealed class InMemoryGrantStore
 
     // As the directory: a brain's grants are the ones its owner recorded ("brain:{id}").
     public Grant[] Of(string brain) => [.. _grants.Values.Where(grant => string.Equals(grant.Owner, "brain:" + brain, StringComparison.Ordinal))];
-
-    // As DirectoryNeuron.SpendOnce: all of the ids must still be live, and they are spent together.
-    internal bool SpendOnce(string[] grantIds)
-    {
-        lock (_spend)
-        {
-            if (!grantIds.All(id => _grants.TryGetValue(id, out var grant) && !grant.Revoked)) { return false; }
-            foreach (var id in grantIds) { _grants.TryRemove(id, out _); }
-            return true;
-        }
-    }
 }
 
 // The directory side of IIdentityClient for grant admission only: each person owns the brain of their own name, as JourneyOS
 // people do. Decisions go through the production BrainAuthorityDecisions, so only where the authority state lives is faked.
-internal sealed class InMemoryGrantDirectory(InMemoryGrantStore store, IEdgeGrantsCache edgeCache) : IIdentityClient
+internal sealed class InMemoryGrantDirectory(InMemoryGrantStore store) : IIdentityClient
 {
     public Task<CallDecision?> Authorize(Caller? caller, CallRequest request)
         => BrainAuthorityDecisions.Authorize(
             caller,
             request,
-            (brain, grantsBrain) => Task.FromResult(SnapshotOf(brain) with { Grants = store.Of(grantsBrain) }),
-            (_, _, ids) => Task.FromResult(store.SpendOnce(ids)),
-            edgeCache);
+            (_, grantsBrain) => Task.FromResult(SnapshotOf(caller?.Brain.Value ?? grantsBrain) with { Grants = store.Of(grantsBrain) }));
 
     public Task<Member?> Membership(string brainScopeId, string principalId)
         => Task.FromResult(string.Equals(brainScopeId, principalId, StringComparison.Ordinal) ? Owner(brainScopeId) : null);
@@ -115,7 +100,6 @@ internal sealed class InMemoryGrantDirectory(InMemoryGrantStore store, IEdgeGran
     public Task<Member?> EnsureMember(Member member) => throw Unsupported();
     public Task RemoveMember(string brainScopeId, string accountId) => throw Unsupported();
     public Task RemovePrincipalMember(string brainScopeId, string principalId) => throw Unsupported();
-    public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => throw Unsupported();
     public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => throw Unsupported();
     public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw Unsupported();
 

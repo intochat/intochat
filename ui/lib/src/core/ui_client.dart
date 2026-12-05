@@ -19,7 +19,6 @@ import 'models/workspace_models.dart';
 import 'neuron_channel.dart';
 import 'neuron_watch_mux.dart';
 import 'node_contracts.dart';
-import 'scene_client.dart';
 import 'session_http_client_io.dart'
     if (dart.library.js_interop) 'session_http_client_web.dart'
     as transport;
@@ -123,6 +122,9 @@ final class IntoChatOSUiClient {
   bool _pollingAnnounced = false;
   NeuronLink? _link;
   final _watches = <String, NeuronWatchMux>{};
+
+  /// Authenticated HTTP client carrying session cookies, credentials, and presence proof.
+  http.Client get httpClient => _http;
 
   set link(NeuronLink value) => _link = value;
 

@@ -11,7 +11,7 @@ internal static class QuotaText
         ArgumentNullException.ThrowIfNull(quota);
         if (quota.State == QuotaState.Unknown || quota.State == QuotaState.Known && quota.Total == 0)
         {
-            return FilesCopy.SpaceUnknown;
+            return "Space unknown";
         }
         if (quota.State == QuotaState.Unlimited)
         {

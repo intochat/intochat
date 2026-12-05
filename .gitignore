@@ -10,8 +10,6 @@ TestResults/
 .vs/
 logs/
 .codegraph/
-.grok/*
-!.grok/lsp.json
 .digitalbrain/
 .intochat-os/
 .agents/
@@ -70,3 +68,6 @@ src/IntoChat.OS.Kernel/wwwroot/artcraft/
 # Never commit private signing keys
 *.pfx
 *.p12
+
+# Reqnroll build-generated feature code-behind files
+*.feature.cs

@@ -1,6 +1,11 @@
+/*
+# DevicesSettings
+Sub-screen for local runtimes, paired PCs, consented folders, and local model management under System Settings.
+*/
 using DigitalBrain.Rules;
 using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
@@ -28,6 +33,7 @@ public sealed record DevicesSettingsState(
     bool AllowWindowsFolderGateway = false,
     bool AllowConsole = false,
     bool AllowConnectedEngineering = false,
+    bool AllowLanMobile = false,
     bool ShowManualPairingForm = false,
     string? DevicePairingFeedback = null,
     bool DevicePairingFeedbackIsError = false,
@@ -81,11 +87,17 @@ public sealed record DevicesSettingsState(
 // The owner manages this brain's devices in person through this screen (as through SettingsApp): the device neurons admit
 // only the owner present, so a hop through here keeps them present and anyone else stays delegated.
 [DigitalBrain.Access.OwnerSurface]
-public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsState>
+public sealed class DevicesSettings : AggregateScreen<DevicesSettingsState>
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "device-link", Required = false)] private partial IDeviceLink? DeviceLink { get; }
-    [Slot(Key = "device-enrollment", Required = false)] private partial IDeviceEnrollment? DeviceEnrollment { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IDeviceLink? DeviceLink => OptionalNeuron<IDeviceLink>("device-link");
+    private IDeviceEnrollment? DeviceEnrollment => OptionalNeuron<IDeviceEnrollment>("device-enrollment");
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
 
     private IConfiguration? Configuration { get; }
     private IConnectedComputeRouter? ConnectedComputeRouter { get; }
@@ -384,19 +396,23 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
             SettingsControls.AllowWindowsFolderGateway => State.AllowWindowsFolderGateway,
             SettingsControls.AllowConsole => State.AllowConsole,
             SettingsControls.AllowConnectedEngineering => State.AllowConnectedEngineering,
+            SettingsControls.AllowLanMobile => State.AllowLanMobile,
             _ => null,
         };
         if (current is null || current == request.IsOn || SettingsRules.IsManaged(State.Variables, request.Key)) { return new SettingsActionResult("Devices"); }
 
         var on = request.IsOn;
-        Func<IDeviceLink, Task> change = request.Key switch
+        if (request.Key != SettingsControls.AllowLanMobile)
         {
-            SettingsControls.AllowClientCodeSandbox => link => link.SetAllowClientCodeSandbox(on),
-            SettingsControls.AllowWindowsFolderGateway => link => link.SetAllowWindowsFolderGateway(on),
-            SettingsControls.AllowConsole => link => link.SetAllowConsole(on),
-            _ => link => link.SetAllowConnectedEngineering(on),
-        };
-        if (await TryCallDeviceLinkAsync(change) is { } refused) { return SettingsActionResult.Refused(refused); }
+            Func<IDeviceLink, Task> change = request.Key switch
+            {
+                SettingsControls.AllowClientCodeSandbox => link => link.SetAllowClientCodeSandbox(on),
+                SettingsControls.AllowWindowsFolderGateway => link => link.SetAllowWindowsFolderGateway(on),
+                SettingsControls.AllowConsole => link => link.SetAllowConsole(on),
+                _ => link => link.SetAllowConnectedEngineering(on),
+            };
+            if (await TryCallDeviceLinkAsync(change) is { } refused) { return SettingsActionResult.Refused(refused); }
+        }
 
         try { await UserSettings.SetVariable($"settings.toggle.{request.Key}", on ? "true" : "false"); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping device consent persistence."); }
@@ -406,6 +422,7 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
             SettingsControls.AllowClientCodeSandbox => State with { AllowClientCodeSandbox = on },
             SettingsControls.AllowWindowsFolderGateway => State with { AllowWindowsFolderGateway = on },
             SettingsControls.AllowConsole => State with { AllowConsole = on },
+            SettingsControls.AllowLanMobile => State with { AllowLanMobile = on },
             _ => State with { AllowConnectedEngineering = on },
         };
         switch (request.Key)
@@ -413,6 +430,20 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
             case SettingsControls.AllowClientCodeSandbox: ClientComputeConsent?.Set(on); break;
             case SettingsControls.AllowWindowsFolderGateway: ClientResourceConsent?.SetAllowWindowsFolderGateway(on); break;
             case SettingsControls.AllowConsole: ClientResourceConsent?.SetAllowConsole(on); break;
+            case SettingsControls.AllowLanMobile:
+                try
+                {
+                    var home = Configuration?[IntoChatOSNames.HomeKey]
+                        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+                    IntoChat.OS.Contracts.DesktopNetworkSettings.Write(
+                        Path.Combine(home, "run"),
+                        new IntoChat.OS.Contracts.DesktopNetworkSettings(AllowLanMobile: on));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.LogDebug(ex, "Skipping desktop network settings persistence.");
+                }
+                break;
             default: ClientEngineeringConsent?.SetAllowConnectedEngineering(on); break;
         }
         await Show(next);
@@ -452,6 +483,7 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
             AllowWindowsFolderGateway = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.AllowWindowsFolderGatewayVariableKey, current.AllowWindowsFolderGateway),
             AllowConsole = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.AllowConsoleVariableKey, current.AllowConsole),
             AllowConnectedEngineering = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.AllowConnectedEngineeringVariableKey, current.AllowConnectedEngineering),
+            AllowLanMobile = SettingsRules.ResolveStoredBool(vars, SettingsControls.AllowLanMobileVariableKey, current.AllowLanMobile),
             PendingEnrollmentServerOrigin = pending?.ServerOrigin.GetLeftPart(UriPartial.Authority),
             PendingEnrollmentExpiresAt = pending?.ExpiresAt,
         };

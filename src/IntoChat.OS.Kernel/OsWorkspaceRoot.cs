@@ -18,6 +18,7 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
     IOptions<OsAppsOptions> options, FeatureCatalog catalog, FeatureLoader loader,
     ICapabilityBroker capabilities) : IUiRootProvider
 {
+    public string? ShellMode => "desktop";
 
     private T Neuron<T>(string relative) where T : class => brain.Get<T>($"{BrainScope.CurrentId()}/{relative}");
 
@@ -32,12 +33,14 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
                 (error, app) => logger.LogWarning(error, "Default app {App} did not install in {Brain}.", app, scope), cancellationToken);
         }
         // Explicitly preserve personal programs. The common updater preserves settings and connections.
+        var shipped = await catalog.BootSet();
         await foreach (var instance in kernel.Instances<IApp>(cancellationToken))
         {
             if (!IntoChat.OS.Host.Primitives.AppRef.TryParse(brainId, instance.Key, out var appRef)) { continue; }
             var name = appRef.Name;
             var app = await Neuron<IApp>(appRef.RelativePath).Read();
             if (app.Edited || app.Origin is not { Source: AppSource.Shipped } origin || !options.Value.TrustedPublishers.Contains(origin.Publisher)) { continue; }
+            if (!shipped.Any(item => string.Equals(item.Publisher, origin.Publisher, StringComparison.Ordinal) && string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))) { continue; }
             // Never widens: an update that asks for more waits, at the installed version, for the person's consent in Apps.
             try
             {
@@ -45,18 +48,40 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
                 if (outcome.Status != AppInstallStatus.Ok)
                 { logger.LogInformation("App {App} has an update that asks for more; its installed version was retained until the person consents.", name); }
             }
-            catch (Exception error) when (error is not OperationCanceledException && name != "desktop")
+            catch (Exception error) when (error is not OperationCanceledException)
             { logger.LogWarning(error, "App {App} could not migrate its view; its installed version was retained.", name); }
         }
-        // The desktop's view is the root. Only the desktop the OS ships is: an app that merely bears the name (own, foreign or
-        // edited) would otherwise gain the desktop's workspace authority, so fail closed when desktop is not shipped.
-        var desktop = Neuron<IApp>("apps/desktop");
-        if (!ShippedApps.Is(await desktop.Read(), "desktop", options.Value.TrustedPublishers))
+        // Ino's view is the root shell surface. Only the shipped Ino app is trusted as root.
+        var ino = Neuron<IApp>("apps/ino");
+        if (!ShippedApps.Is(await ino.Read(), "ino", options.Value.TrustedPublishers))
         {
-            logger.LogWarning("The app named desktop in {Brain} is not the shipped desktop; refusing to open root view.", scope);
-            throw new UnauthorizedAccessException($"The app named desktop in {scope} is not the shipped desktop.");
+            logger.LogWarning("The app named ino in {Brain} is not the shipped Ino shell; refusing to open root view.", scope);
+            throw new UnauthorizedAccessException($"The app named ino in {scope} is not the shipped Ino shell.");
         }
-        await desktop.Request("start", "");
-        return new(UIVocabulary.ViewType, IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "desktop").ViewKey);
+        try
+        {
+            var behaviorHost = brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(
+                new NeuronId(brainId, "behavior.host", IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey));
+            await IntoChat.OS.Apps.Creator.InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(behaviorHost, cancellationToken);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogWarning(error, "Default Ino behaviors could not mount on connect in {Brain}.", scope);
+        }
+        try
+        {
+            var workspace = brain.Get<IntoChat.OS.Modules.Flutter.Workspace.IWorkspace>(
+                new NeuronId(brainId, IntoChat.OS.Modules.Flutter.Workspace.IWorkspace.Type, "main"));
+            var wsState = await workspace.Read();
+            if (wsState.OpenViews.Length == 0)
+            {
+                await workspace.OpenWindow("ino");
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogDebug(error, "Initial workspace window seed skipped in {Brain}.", scope);
+        }
+        return new(UIVocabulary.ViewType, IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "ino").ViewKey);
     }
 }

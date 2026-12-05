@@ -32,6 +32,18 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
     internal Caller Stamp(string tool)
     {
         var context = http.HttpContext ?? throw new UnauthorizedAccessException("MCP requires an HTTP caller.");
+        if (McpHosting.TryGetOwnerPersonCaller(context, out var ownerPerson))
+        {
+            if (GuestSurface.Is(ownerPerson))
+            {
+                throw new UnauthorizedAccessException($"A guest session cannot use {tool}.");
+            }
+
+            // Entered for the rest of this tool call's execution context; the tool boundary re-stamps on the next call.
+            _ = edge.Enter(ownerPerson);
+            return ownerPerson;
+        }
+
         var resolved = AccountSession.ResolveCaller(context, auth.Value)
             ?? throw new UnauthorizedAccessException("MCP requires an authenticated caller.");
         if (GuestSurface.Is(resolved) && !GuestSurface.MayUseTool(tool))

@@ -54,6 +54,122 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Talk ticket response missing ticket.');
   }
 
+  /// Mints a short-lived OpenAI Realtime WebRTC session ticket via `POST /ai/calls/realtime-session`
+  /// using the client's authenticated headers (`Authorization`, `X-IntoChat-Presence`, etc.).
+  Future<Map<String, dynamic>> mintRealtimeSession({
+    String? voice,
+    String? instructions,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/ai/calls/realtime-session',
+      body: <String, dynamic>{
+        if (voice != null && voice.isNotEmpty) 'voice': voice,
+        if (instructions != null && instructions.isNotEmpty)
+          'instructions': instructions,
+      },
+      timeout: const Duration(seconds: 20),
+    );
+    final decoded = response.body.isEmpty
+        ? const <String, dynamic>{}
+        : jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    throw StateError('Realtime session response was not a JSON object.');
+  }
+
+  /// Plans a voice or video call via `POST /ai/calls/start`.
+  Future<Map<String, dynamic>> startCall({
+    required String conversationId,
+    String? mode,
+    bool includeIno = true,
+    String? roomId,
+    bool videoEnabled = false,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/ai/calls/start',
+      body: <String, dynamic>{
+        'conversationId': conversationId,
+        if (mode != null && mode.isNotEmpty) 'mode': mode,
+        'includeIno': includeIno,
+        if (roomId != null && roomId.isNotEmpty) 'roomId': roomId,
+        'videoEnabled': videoEnabled,
+      },
+      timeout: const Duration(seconds: 20),
+    );
+    final decoded = response.body.isEmpty
+        ? const <String, dynamic>{}
+        : jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    throw StateError('Start call response was not a JSON object.');
+  }
+
+  /// Joins a LiveKit peer/group call room via `POST /ai/calls/join`.
+  Future<Map<String, dynamic>> joinCall({
+    required String roomId,
+    required String conversationId,
+    String? displayName,
+    bool? includeIno,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/ai/calls/join',
+      body: <String, dynamic>{
+        'roomId': roomId,
+        'conversationId': conversationId,
+        if (displayName != null && displayName.isNotEmpty)
+          'displayName': displayName,
+        'includeIno': ?includeIno,
+      },
+      timeout: const Duration(seconds: 20),
+    );
+    final decoded = response.body.isEmpty
+        ? const <String, dynamic>{}
+        : jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    throw StateError('Join call response was not a JSON object.');
+  }
+
+  /// Creates a shareable guest invite link via `POST /ai/calls/{roomId}/invite`.
+  Future<Map<String, dynamic>> createInvite({
+    required String roomId,
+    required String conversationId,
+    int ttlMinutes = 120,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/ai/calls/${Uri.encodeComponent(roomId)}/invite',
+      body: <String, dynamic>{
+        'conversationId': conversationId,
+        'ttlMinutes': ttlMinutes,
+      },
+      timeout: const Duration(seconds: 20),
+    );
+    final decoded = response.body.isEmpty
+        ? const <String, dynamic>{}
+        : jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    throw StateError('Create invite response was not a JSON object.');
+  }
+
+  /// Leaves a LiveKit peer/group call room via `POST /ai/calls/leave`.
+  Future<void> leaveCall({required String roomId}) async {
+    await _request(
+      'POST',
+      '/ai/calls/leave',
+      body: <String, dynamic>{'roomId': roomId},
+      timeout: const Duration(seconds: 15),
+    );
+  }
+
   /// Opens a full-duplex voice-mode session over `GET /ai/talk?conversation={id}`.
   ///
   /// On Web, browser WebSockets drop custom `Authorization` / `X-IntoChat-Presence`

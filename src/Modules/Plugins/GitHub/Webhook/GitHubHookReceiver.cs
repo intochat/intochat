@@ -5,7 +5,6 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Webhooks;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -236,5 +235,5 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
     private IGitHubInbound Inbound(NeuronId connection)
         => HookOwners.Neuron<IGitHubInbound>(plain, connection) ?? throw new InvalidOperationException("This host reaches no neurons.");
 
-    private ILogger Log() => plain.GetService<ILoggerFactory>()?.CreateLogger<GitHubHookReceiver>() ?? OsConsoleLog.For<GitHubHookReceiver>();
+    private ILogger Log() => plain.GetService<ILoggerFactory>()?.CreateLogger<GitHubHookReceiver>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubHookReceiver>.Instance;
 }

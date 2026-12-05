@@ -1,11 +1,9 @@
 using System.Globalization;
-using DigitalBrain.Flows;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.UI;
-using IntoChat.OS.Host.Visuals;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Creator;
@@ -19,14 +17,12 @@ public static class CreatorInspector
         CreatorWorkspaceState state,
         Inspection inspection,
         IReadOnlyList<TraceHop> timelineHops,
-        FlowView[] flows,
         Approval[] approvals,
         CreatorView.Children? controls = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(inspection);
         ArgumentNullException.ThrowIfNull(timelineHops);
-        ArgumentNullException.ThrowIfNull(flows);
         ArgumentNullException.ThrowIfNull(approvals);
 
         List<Node> children =
@@ -54,12 +50,12 @@ public static class CreatorInspector
         {
             "source" => RenderSourceTab(state, inspection),
             "signals" => RenderSignalsTab(state, inspection, timelineHops, controls),
-            "state-graph" => RenderStateGraphTab(state, inspection, flows),
+            "state-graph" => RenderStateGraphTab(state, inspection),
             "scenarios" => RenderScenariosTab(state, inspection),
-            _ => RenderStateTab(state, inspection, timelineHops, flows),
+            _ => RenderStateTab(state, inspection, timelineHops),
         });
 
-        RenderApprovalGates(children, state, inspection, flows, approvals);
+        RenderApprovalGates(children, state, inspection, approvals);
 
         return VStack(Space.Sm, [.. children]);
     }
@@ -67,8 +63,7 @@ public static class CreatorInspector
     private static IEnumerable<Node> RenderStateTab(
         CreatorWorkspaceState state,
         Inspection inspection,
-        IReadOnlyList<TraceHop> timelineHops,
-        FlowView[] flows)
+        IReadOnlyList<TraceHop> timelineHops)
     {
         if (state.Selected is { Kind: Selection.Node })
         {
@@ -116,17 +111,6 @@ public static class CreatorInspector
                             .Sends(new CreatorShare(alias))
                     ];
                 }
-
-                var flow = flows.Where(f => f.Subject == alias).OrderByDescending(f => f.Started).FirstOrDefault();
-                if (flow is not null)
-                {
-                    yield return new Button("open-unit-flow", $"Build flow: {flow.Status.ToString().ToLowerInvariant()}", Intent: AppSignals.OpenApp("tasks", flow.FlowId))
-                    {
-                        Small = true,
-                        Icon = "tasks",
-                        Style = OsMixStyles.LinkAction(),
-                    };
-                }
             }
             else
             {
@@ -153,11 +137,18 @@ public static class CreatorInspector
                 }
             }
         }
+        else if (state.Selected is null && timelineHops.Count == 0 && state.ActiveBehavior is { } behavior)
+        {
+            yield return HStack(Space.Xs)[
+                StatusPill(behavior.IsMounted ? StatusKind.Done : StatusKind.Idle, behavior.ScriptId),
+                MutedText(behavior.IsMounted ? "Mounted Behavior" : "Behavior Workbench")
+            ];
+        }
         else if (state.Selected is null && timelineHops.Count == 0)
         {
             yield return Empty(
                 "No Node Selected",
-                "Select any unit, app, edge, or live signal pulse in the 3D Graph to inspect its state.");
+                "Select any behavior, unit, app, edge, or live signal pulse to inspect its state.");
         }
 
         var steps = ReplayScript.Steps(timelineHops);
@@ -208,6 +199,11 @@ public static class CreatorInspector
         if (selectedFile is not null && inspection.FileText(selectedFile) is { } content)
         {
             yield return CodeBlock(selectedFile, content, InferLanguage(selectedFile));
+        }
+        else if (state.ActiveBehavior is { } behavior)
+        {
+            yield return CodeBlock(behavior.FeatureFileName, behavior.FeatureText, "gherkin", maxHeight: 180);
+            yield return CodeBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 220);
         }
         else
         {
@@ -269,13 +265,13 @@ public static class CreatorInspector
         }
     }
 
-    private static IEnumerable<Node> RenderStateGraphTab(CreatorWorkspaceState state, Inspection inspection, FlowView[] flows)
+    private static IEnumerable<Node> RenderStateGraphTab(CreatorWorkspaceState state, Inspection inspection)
     {
-        if (CreatorStateSpaceInspector.HasInspectableUnitOrSynapse(state, inspection, flows))
+        if (CreatorStateSpaceInspector.HasInspectableUnitOrSynapse(state, inspection))
         {
-            var targetAlias = inspection.Alias ?? inspection.Synapse?.Name ?? state.ActiveRunId ?? "synapse";
+            var targetAlias = inspection.Alias ?? inspection.Synapse?.Name ?? state.ActiveRunId ?? "behavior";
             yield return CreatorStateSpaceInspector.RenderUnitSummaryCard(targetAlias, inspection.FileMap(), inspection, state.Transcript);
-            yield return CreatorStateSpaceInspector.RenderInspectionScene(state, inspection, flows);
+            yield return CreatorStateSpaceInspector.RenderInspectionScene(state, inspection);
             yield break;
         }
 
@@ -300,12 +296,12 @@ public static class CreatorInspector
                 .Small()
                 .Guard(state.RequiresSelectedNode)
                 .Sends(new CreatorScenario(alias ?? "")),
-            MutedText(alias is { Length: > 0 } ? $"Unit: {alias}" : "Select an installed unit first.")
+            MutedText(alias is { Length: > 0 } ? $"Unit: {alias}" : (state.ActiveBehavior is { } b ? $"Behavior: {b.ScriptId}" : "Select a behavior or unit first."))
         ];
 
-        if (inspection.FileText("scenarios.json") is { } scenariosJson && !string.IsNullOrWhiteSpace(scenariosJson))
+        if (state.ActiveBehavior is { } activeBehavior && !string.IsNullOrWhiteSpace(activeBehavior.FeatureText))
         {
-            yield return CodeBlock("scenarios.json", scenariosJson, "json", maxHeight: 180);
+            yield return CodeBlock(activeBehavior.FeatureFileName, activeBehavior.FeatureText, "gherkin", maxHeight: 180);
         }
 
         if (state.Transcript is { Length: > 0 } transcript)
@@ -318,7 +314,6 @@ public static class CreatorInspector
         List<Node> children,
         CreatorWorkspaceState state,
         Inspection inspection,
-        FlowView[] flows,
         Approval[] approvals)
     {
         if (approvals.Length == 0)
@@ -327,17 +322,13 @@ public static class CreatorInspector
         }
 
         var alias = inspection.Alias;
-        var flow = alias is not null
-            ? flows.Where(f => f.Subject == alias).OrderByDescending(f => f.Started).FirstOrDefault()
-            : null;
 
         var relevant = state.Selected is null
             ? approvals
             : approvals.Where(a =>
                 (alias is not null && a.Subject == alias) ||
                 a.Subject == App ||
-                a.Detail.Contains(App, StringComparison.OrdinalIgnoreCase) ||
-                a.PlanId == flow?.ConfirmationPlanId).ToArray();
+                a.Detail.Contains(App, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         if (relevant.Length == 0)
         {
@@ -370,7 +361,6 @@ public static class CreatorInspector
         }
     }
 
-    // Creator owns the tab: the strip draws it and signals the person's choice.
     public static TabStripProps InspectorTabsOf(CreatorWorkspaceState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -380,8 +370,6 @@ public static class CreatorInspector
             SelectedId: state.InspectorTab);
     }
 
-    // The signals of the selected edge, or else the timeline's hops, as inline rows keyed by sequence. Creator owns the selection: the
-    // row of the replay cursor's step is selected, and choosing a row steps the cursor there.
     public static QueryTableProps SignalsTableOf(CreatorWorkspaceState state, Inspection inspection, IReadOnlyList<TraceHop> timelineHops)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -442,9 +430,8 @@ public static class CreatorInspector
         => state.ReplayCursor is { } c && stepCount > 0 ? Math.Clamp(c, 0, stepCount - 1) : null;
 
     internal static string[] OrderedFiles(IReadOnlyDictionary<string, string> files)
-        => [.. new[] { "spec.md" }
+        => [.. files.Keys.Where(k => k.EndsWith(".feature", StringComparison.Ordinal)).Order(StringComparer.Ordinal)
             .Concat(files.Keys.Where(k => k.EndsWith(".cs", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
-            .Append("scenarios.json")
             .Concat(files.Keys.Order(StringComparer.Ordinal))
             .Distinct(StringComparer.Ordinal)
             .Where(files.ContainsKey)];
@@ -456,6 +443,7 @@ public static class CreatorInspector
 
     internal static string InferLanguage(string fileName)
         => fileName.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ? "csharp"
+            : fileName.EndsWith(".feature", StringComparison.OrdinalIgnoreCase) ? "gherkin"
             : fileName.EndsWith(".dart", StringComparison.OrdinalIgnoreCase) ? "dart"
             : fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? "json"
             : fileName.EndsWith(".sql", StringComparison.OrdinalIgnoreCase) ? "sql"

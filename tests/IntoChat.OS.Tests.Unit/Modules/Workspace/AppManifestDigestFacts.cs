@@ -1,7 +1,7 @@
 using DigitalBrain.Components;
 using DigitalBrain.Invocation;
 using DigitalBrain.UI;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.CreativeStudio.Screens;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Unit;
 
@@ -86,20 +86,20 @@ public sealed class AppManifestDigestFacts
     public void CompiledAppsUsesScreenComponentManifestAsBase()
     {
         System.Runtime.CompilerServices.RuntimeHelpers.RunModuleConstructor(
-            typeof(PhotoCraftApp).Assembly.ManifestModule.ModuleHandle);
+            typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
 
-        var compiled = CompiledApps.Of(typeof(PhotoCraftApp).Assembly);
-        var photo = compiled.Single(static c => c.Bundle.Name == "photocraft");
+        var compiled = CompiledApps.Of(typeof(CreativeStudioApp).Assembly);
+        var studio = compiled.Single(static c => c.Bundle.Name == "creative-studio");
 
-        var component = ComponentManifests.Of(typeof(PhotoCraftApp));
+        var component = ComponentManifests.Of(typeof(CreativeStudioApp));
         Assert.NotNull(component);
         Assert.NotNull(component.Face);
-        Assert.Equal("PhotoCraft", photo.Bundle.Manifest.Title);
-        Assert.Equal("artcraft:photocraft", photo.Bundle.Manifest.Icon);
-        Assert.Equal("Studio", photo.Bundle.Manifest.Category);
-        Assert.Null(photo.Bundle.Manifest.Dock);
-        Assert.Equal(AppLaunch.Maximized, photo.Bundle.Manifest.Launch);
-        Assert.True(photo.Bundle.Manifest.Studio);
-        Assert.NotEmpty(photo.Bundle.Manifest.Operations);
+        Assert.Equal("Creative Studio", studio.Bundle.Manifest.Title);
+        Assert.Equal("artcraft:artcraft", studio.Bundle.Manifest.Icon);
+        Assert.Equal("Studio", studio.Bundle.Manifest.Category);
+        Assert.Null(studio.Bundle.Manifest.Dock);
+        Assert.Equal(AppLaunch.Maximized, studio.Bundle.Manifest.Launch);
+        Assert.True(studio.Bundle.Manifest.Studio);
+        Assert.NotEmpty(studio.Bundle.Manifest.Operations);
     }
 }

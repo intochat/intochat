@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "IntoChat.DevBox.Agent": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:55236;http://localhost:55237"
+    }
+  }
+}

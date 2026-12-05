@@ -44,7 +44,6 @@ internal static partial class DesktopBootstrap
     private static readonly string[] LegacyAppDataDirectoryNames = ["IntoChatOS", "IntoChat", "intochat"];
     private static readonly string[] LegacyMigratedFiles = ["machine-id"];
     private static readonly string[] LegacyMigratedDirectories = ["state", "behaviors", "brains", "channels", "identity", "config"];
-    private static readonly string[] AspireDashboardEnvVars = ["IntoChatOS__AspireDashboardUrl", "ASPIRE_DASHBOARD_URL", "DOTNET_DASHBOARD_URLS"];
     private static readonly string[] ConfigurableDesktopModules = ["github", "time", "salesforce", "gmail"];
     private static readonly HashSet<string> LegacyExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -576,36 +575,34 @@ internal static partial class DesktopBootstrap
 
         var environment = start.Environment;
         ChildEnvironmentPolicy.Scrub(environment);
-        var configPath = WriteKernelConfigFile(layout, masterKey, presenceToken);
-        start.ArgumentList.Add($"--{ConfigurationFileConfigKey}={configPath}");
+        var envAllowLan = readEnv("INTOCHATOS_ALLOW_LAN");
+        var allowLan = envAllowLan is { Length: > 0 }
+            ? string.Equals(envAllowLan, "true", StringComparison.OrdinalIgnoreCase)
+            : IntoChat.OS.Contracts.DesktopNetworkSettings.ReadOrDefault(layout.RunDirectory).AllowLanMobile;
+        var manifestPath = Path.Combine(layout.RunDirectory, "kernel.manifest.json");
+        Directory.CreateDirectory(layout.RunDirectory);
+        RestrictDirectoryToCurrentUser(layout.RunDirectory);
+        var manifest = new IntoChat.OS.Contracts.KernelBootManifest(
+            HomeDirectory: layout.HomeDirectory,
+            MasterKey: masterKey,
+            PresenceTokenFile: layout.PresenceFilePath,
+            PresenceTokenHash: PresenceProof.ComputeTokenHash(presenceToken),
+            Port: kernelUrl.Port,
+            AllowLanMobile: allowLan);
+        IntoChat.OS.Contracts.KernelBootManifest.Write(manifestPath, manifest);
+        RestrictFileToCurrentUser(manifestPath);
+        start.ArgumentList.Add($"--manifest={manifestPath}");
 
         environment[AspNetCoreEnvironmentEnvVar] = readEnv(DesktopEnvironmentEnvVar) is { Length: > 0 } named
             ? named
             : "Production";
-        environment[AspNetCoreUrlsEnvVar] = kernelUrl.GetLeftPart(UriPartial.Authority);
-        environment[HomeEnvVar] = layout.HomeDirectory;
-        environment[TopologyEnvVar] = "local";
-        environment["IntoChatOS__Modules__devices__Options__Prefetch__0"] = "gemma4:12b";
-        environment["IntoChatOS__Modules__devices__Options__Prefetch__1"] = "whisper-large-v3-turbo";
-        environment["IntoChatOS__Modules__devices__Options__Prefetch__2"] = "kokoro-82m";
-        environment["IntoChatOS__Modules__devices__Options__Prefetch__3"] = "embeddinggemma";
         environment[ConfiguredCustodyAcknowledgedEnvVar] = "true";
-        environment[AuthPostureEnvVar] = "Open";
-        environment[AuthorityIdentityPostureEnvVar] = "Open";
-        environment[PresenceTokenFileEnvVar] = layout.PresenceFilePath;
+        environment[AuthorityIdentityPostureEnvVar] = manifest.AuthPosture;
         var dashboardEnabled = readEnv(IntoChatOrleansDashboardEnabledEnvVar)
             ?? readEnv(OrleansDashboardEnabledEnvVar)
             ?? "true";
         environment[OrleansDashboardEnabledEnvVar] = dashboardEnabled;
         environment[IntoChatOrleansDashboardEnabledEnvVar] = dashboardEnabled;
-
-        foreach (var aspireVar in AspireDashboardEnvVars)
-        {
-            if (readEnv(aspireVar) is { Length: > 0 } aspireVal)
-            {
-                environment[aspireVar] = aspireVal;
-            }
-        }
 
         var disabledCsv = readEnv(ModulesDisabledEnvVar) is { Length: > 0 } configuredDisabled
             ? configuredDisabled
@@ -631,38 +628,6 @@ internal static partial class DesktopBootstrap
         }
 
         return start;
-    }
-
-    internal static string WriteKernelConfigFile(DesktopLayout layout, string masterKey, string presenceToken)
-    {
-        Directory.CreateDirectory(layout.RunDirectory);
-        RestrictDirectoryToCurrentUser(layout.RunDirectory);
-        var configPath = KernelConfigFilePath(layout);
-        var tempPath = configPath + ".tmp." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
-        var tokenHash = PresenceProof.ComputeTokenHash(presenceToken);
-
-        using (var buffer = new MemoryStream())
-        {
-            using (var json = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
-            {
-                json.WriteStartObject();
-                json.WriteStartObject("IntoChatOS");
-                json.WriteString("MasterKey", masterKey);
-                json.WriteStartObject("Security");
-                json.WriteString("PresenceTokenFile", layout.PresenceFilePath);
-                json.WriteString("PresenceTokenHash", tokenHash);
-                json.WriteEndObject();
-                json.WriteEndObject();
-                json.WriteEndObject();
-            }
-
-            File.WriteAllBytes(tempPath, buffer.ToArray());
-        }
-
-        RestrictFileToCurrentUser(tempPath);
-        File.Move(tempPath, configPath, overwrite: true);
-        RestrictFileToCurrentUser(configPath);
-        return configPath;
     }
 
     public static ProcessStartInfo BuildShellStartInfo(

@@ -14,10 +14,10 @@ namespace DigitalBrain.Runtime.Orleans.Synapses;
 internal static class CurrentCause
 {
     /// <summary>Request-context key of the cause's trace id.</summary>
-    public const string TraceKey = "intochatos.cause.trace";
+    public const string TraceKey = "digitalbrain.cause.trace";
 
     /// <summary>Request-context key of the cause's <see cref="Causation.Address"/>.</summary>
-    public const string CausationKey = "intochatos.cause.id";
+    public const string CausationKey = "digitalbrain.cause.id";
 
     private static readonly AsyncLocal<(string TraceId, string CausationId)?> Current = new();
 

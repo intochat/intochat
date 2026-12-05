@@ -4,7 +4,6 @@ using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -39,7 +38,7 @@ internal sealed class ArtCraftEngineNeuron(IServiceProvider? services = null) : 
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<ArtCraftEngineNeuron>() ?? OsConsoleLog.For<ArtCraftEngineNeuron>();
+            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<ArtCraftEngineNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtCraftEngineNeuron>.Instance;
             logger.LogSwallowed(error, "resolving optional ArtCraft studio neuron");
             return null;
         }
@@ -56,7 +55,7 @@ internal sealed class ArtCraftEngineNeuron(IServiceProvider? services = null) : 
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<ArtCraftEngineNeuron>() ?? OsConsoleLog.For<ArtCraftEngineNeuron>();
+            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<ArtCraftEngineNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtCraftEngineNeuron>.Instance;
             logger.LogSwallowed(error, "resolving optional ArtCraft MCP server neuron");
             return null;
         }

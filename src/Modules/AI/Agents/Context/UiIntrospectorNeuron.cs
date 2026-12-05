@@ -8,7 +8,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.State;
 using DigitalBrain.UI;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.UI;
 
@@ -50,7 +49,7 @@ internal sealed class UiIntrospectorNeuron : Neuron<UiIntrospectorState>, IUiInt
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<UiIntrospectorNeuron>().LogSwallowed(error, "reading a screen through the screen directory");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UiIntrospectorNeuron>.Instance.LogSwallowed(error, "reading a screen through the screen directory");
             return null;
         }
     }
@@ -69,7 +68,7 @@ internal sealed class UiIntrospectorNeuron : Neuron<UiIntrospectorState>, IUiInt
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<UiIntrospectorNeuron>().LogSwallowed(error, "listing screens through the screen directory");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UiIntrospectorNeuron>.Instance.LogSwallowed(error, "listing screens through the screen directory");
             return [];
         }
 

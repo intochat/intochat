@@ -4,7 +4,6 @@ using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
@@ -73,7 +72,7 @@ internal sealed class AgentAskNeuron(IModelInference inference, IServiceProvider
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<AgentAskNeuron>().LogSwallowed(error, "resolving tool sources for ai.ask; falling back to plain model answer");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentAskNeuron>.Instance.LogSwallowed(error, "resolving tool sources for ai.ask; falling back to plain model answer");
             return [];
         }
     }

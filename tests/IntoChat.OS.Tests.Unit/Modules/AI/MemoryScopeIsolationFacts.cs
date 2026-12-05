@@ -188,7 +188,6 @@ public sealed class MemoryScopeIsolationFacts
         SharedRoomAgentPolicy.AssertConfined(confined);
         Assert.DoesNotContain(typeof(IMemory).FullName!, confined.Contracts);
         Assert.DoesNotContain(typeof(IFiles).FullName!, confined.Contracts);
-        Assert.DoesNotContain(typeof(IntoChat.OS.Modules.Apps.Flows.ICodeOrchestration).FullName!, confined.Contracts);
         Assert.All(confined.Contracts, static c => Assert.True(SharedRoomAgentPolicy.IsRoomSafeContract(c), c));
         Assert.Null(confined.MemoryScopeKey);
         Assert.Null(confined.PreferredContracts);

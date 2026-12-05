@@ -52,7 +52,7 @@ public static class OsAppsHosting
         ArgumentNullException.ThrowIfNull(services);
         if (configure is not null) { services.Configure(configure); }
         services.AddOptions<OsAppsOptions>();
-        services.AddSingleton(new CompiledAppsRegistration(typeof(SettingsApp).Assembly, [typeof(IntoChat.OS.Apps.Ino.InoApp), typeof(SettingsApp)]));
+        services.AddSingleton(new CompiledAppsRegistration(typeof(SettingsApp).Assembly, [typeof(SettingsApp)]));
         services.TryAddSingleton<OsDefaults>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<DigitalBrain.Brains.ICreationHandler, OsDefaults>(provider => provider.GetRequiredService<OsDefaults>()));
         return services;

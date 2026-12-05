@@ -23,7 +23,6 @@ public sealed class AgentToolsOperationsFacts
     private static ComponentManifest AppManifestOf(string appId, string title, params string[] opNames)
         => new(
             Id: new ComponentId($"app.{appId}"),
-            Slots: [],
             Face: new ComponentFace(title),
             Operations: [.. opNames.Select(name => new OperationSpec(name, $"Run {name}"))]);
 
@@ -37,7 +36,6 @@ public sealed class AgentToolsOperationsFacts
             AppManifestOf("gamma", "Gamma", "destroy"),
             new ComponentManifest(
                 Id: new ComponentId("module.storage"),
-                Slots: [],
                 Operations: [new OperationSpec("gc", "Garbage collect")]),
         ];
 

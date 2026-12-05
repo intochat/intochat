@@ -20,7 +20,7 @@ public sealed class ToolSchemasFacts
         Assert.Equal("object", command.GetProperty("type").GetString());
         Assert.Equal(["target", "signal", "args", "props"], command.GetProperty("properties").EnumerateObject().Select(static p => p.Name));
 
-        var brainTools = ToolSchemas.Of(typeof(IBrain));
+        var brainTools = ToolSchemas.Of(typeof(DigitalBrain.Brains.IBrain));
         Assert.Contains(brainTools, static t => t.Name == "brain_read" && t.ReadOnly);
         Assert.Empty(ToolSchemas.Of(typeof(string)));
     }

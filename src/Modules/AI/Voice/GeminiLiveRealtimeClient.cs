@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Threading.Channels;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Voice;
@@ -157,6 +156,17 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
                 return;
 
             case CreateConversationItemRealtimeClientMessage item when item.Item?.Contents is { Count: > 0 }:
+                foreach (var media in item.Item.Contents.OfType<DataContent>())
+                {
+                    if (!media.Data.IsEmpty
+                        && !string.IsNullOrWhiteSpace(media.MediaType)
+                        && media.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var mediaJson = BuildRealtimeMediaJson(Convert.ToBase64String(media.Data.Span), media.MediaType);
+                        await SendJsonAsync(mediaJson, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+
                 var results = item.Item.Contents.OfType<FunctionResultContent>().ToArray();
                 if (results.Length > 0)
                 {
@@ -177,7 +187,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
                 }
                 catch (Exception error) when (error is WebSocketException or ObjectDisposedException or OperationCanceledException)
                 {
-                    OsConsoleLog.For<GeminiLiveRealtimeSession>().LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
                 }
                 _output.Writer.TryWrite(new RealtimeServerMessage { Type = LocalTalk.Interrupted });
                 return;
@@ -218,7 +228,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
         }
         catch (Exception error) when (error is WebSocketException or OperationCanceledException or ObjectDisposedException)
         {
-            OsConsoleLog.For<GeminiLiveRealtimeSession>().LogSwallowed(error, "closing Gemini Live WebSocket");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "closing Gemini Live WebSocket");
         }
 
         try
@@ -296,7 +306,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<GeminiLiveRealtimeSession>().LogSwallowed(error, "receiving Gemini Live server frame");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "receiving Gemini Live server frame");
             _output.Writer.TryWrite(new ErrorRealtimeServerMessage
             {
                 Type = RealtimeServerMessageType.Error,
@@ -549,6 +559,28 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
             writer.WriteString("mimeType", $"audio/pcm;rate={sampleRate}");
             writer.WriteString("data", base64Pcm);
             writer.WriteEndObject();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    internal static string BuildRealtimeMediaJson(string base64Data, string mimeType)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName("realtimeInput");
+            writer.WriteStartObject();
+            writer.WritePropertyName("mediaChunks");
+            writer.WriteStartArray();
+            writer.WriteStartObject();
+            writer.WriteString("mimeType", mimeType);
+            writer.WriteString("data", base64Data);
+            writer.WriteEndObject();
+            writer.WriteEndArray();
             writer.WriteEndObject();
             writer.WriteEndObject();
         }

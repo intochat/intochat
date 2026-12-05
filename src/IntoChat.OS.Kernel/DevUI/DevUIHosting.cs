@@ -77,6 +77,5 @@ public static class DevUIHosting
         app.MapOpenAIConversations();
         app.MapDevUI();
         RunsPage.Map(app);
-        BrainPage.Map(app);
     }
 }

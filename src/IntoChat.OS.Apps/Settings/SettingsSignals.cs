@@ -185,3 +185,54 @@ public sealed record SettingsAppToggleSchema(string RowId = "") : Signal;
 // What the person typed in Settings' own search; the sections filter as they type.
 [Signal("settings.filter")]
 public sealed record SettingsFilter(string? Value = null) : Signal;
+
+[Signal("settings.memory-search")]
+public sealed record SettingsMemorySearch(string? Value = null) : Signal;
+
+[Signal("settings.memory-scope")]
+public sealed record SettingsMemorySetScope(string Scope = "all") : Signal;
+
+[Signal("settings.memory-save-rule")]
+public sealed record SettingsMemorySaveRule(
+    string Subject = "",
+    string RuleText = "",
+    string Scope = "owner",
+    int Importance = 9,
+    string? ReplaceId = null) : Signal;
+
+[Signal("settings.memory-save-fact")]
+public sealed record SettingsMemorySaveFact(
+    string Subject = "",
+    string Text = "",
+    int Importance = 5,
+    string? ReplaceId = null) : Signal;
+
+[Signal("settings.memory-begin-edit")]
+public sealed record SettingsMemoryBeginEdit(string ItemId = "") : Signal;
+
+[Signal("settings.memory-cancel-edit")]
+public sealed record SettingsMemoryCancelEdit : Signal;
+
+[Signal("settings.memory-delete")]
+public sealed record SettingsMemoryDelete(string ItemId = "") : Signal;
+
+[Signal("settings.memory-undo-delete")]
+public sealed record SettingsMemoryUndoDelete : Signal;
+
+[Signal("settings.memory-export")]
+public sealed record SettingsMemoryExport : Signal;
+
+[Signal("settings.memory-clear-export")]
+public sealed record SettingsMemoryClearExport : Signal;
+
+[Signal("settings.memory-clear-input")]
+public sealed record SettingsMemoryClearInput(string? Value = null) : Signal;
+
+[Signal("settings.memory-bulk-clear")]
+public sealed record SettingsMemoryBulkClear(string Confirmation = "") : Signal;
+
+[Signal("settings.submit-sheet")]
+public sealed record SettingsSubmitSheet(string Sheet = "", IReadOnlyDictionary<string, string>? Values = null) : Signal;
+
+[Signal("settings.set-conflict-policy")]
+public sealed record SettingsSetConflictPolicy(string Policy = "fail") : Signal;

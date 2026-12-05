@@ -151,12 +151,7 @@ public sealed class ModuleBoundaryFacts
     // A module reaches another module only through that module's Contracts project; composing implementations is the kernel's job.
     // These references predate the rule and the list only shrinks: Infrastructure, Plugins and UI contracts projects are the
     // follow-up that removes them.
-    private static readonly string[] ImplementationReferenceAllowList =
-    [
-        "Workspace/IntoChat.OS.Modules.Workspace.csproj -> IntoChat.OS.Modules.Infrastructure",
-        "Workspace/IntoChat.OS.Modules.Workspace.csproj -> IntoChat.OS.Modules.Plugins",
-        "Workspace/IntoChat.OS.Modules.Workspace.csproj -> IntoChat.OS.Modules.UI",
-    ];
+    private static readonly string[] ImplementationReferenceAllowList = [];
 
     [Fact]
     public void ModulesReferenceOtherModulesOnlyThroughTheirContracts()

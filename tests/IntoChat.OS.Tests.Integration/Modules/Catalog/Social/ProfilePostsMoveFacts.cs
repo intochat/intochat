@@ -335,14 +335,14 @@ public sealed class ProfilePostsMoveFacts
         person.Brain.Value,
         person.Get<IUserSettings>(new NeuronId(person.Brain, "os.settings", "settings")),
         person.Get<IProfile>(ProfileOf(person)),
-        person.Get<ISynapseStudio>(ISynapseStudio.Key(person.Brain.Value)),
+        person.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(new NeuronId(person.Brain, "behavior.host", IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey)),
         withPosts ? person.Get<IPosts>(PostsOf(person)) : null);
 
     private static Task ImportInto(Person person, PortableBrainSnapshot snapshot, bool withPosts) => PortableBrainArchive.ImportAsync(
         snapshot,
         person.Get<IUserSettings>(new NeuronId(person.Brain, "os.settings", "settings")),
         person.Get<IProfile>(ProfileOf(person)),
-        person.Get<ISynapseStudio>(ISynapseStudio.Key(person.Brain.Value)),
+        person.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(new NeuronId(person.Brain, "behavior.host", IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey)),
         withPosts ? person.Get<IPosts>(PostsOf(person)) : null);
 
     // Who owns a brain, as the journey host answers it (the account of the same name), with a switch that makes it fail.

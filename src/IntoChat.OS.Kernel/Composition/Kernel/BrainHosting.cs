@@ -38,7 +38,10 @@ public static class BrainHosting
             provider.GetServices<IntoChat.OS.Modules.Apps.CompiledAppsRegistration>().Select(registration => registration.Assembly)));
         silo.Services.TryAddSingleton(TimeProvider.System);
         silo.Services.TryAddSingleton<IOperationHandler<WritePlan>, StorageWriteHandler>();
-        DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalPayloads(silo.Services, typeof(DigitalBrain.Confirmation.ConfirmationRequested).Assembly);
+        DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalPayloads(
+            silo.Services,
+            typeof(DigitalBrain.Confirmation.ConfirmationRequested).Assembly,
+            typeof(IntoChat.Sdk.NotificationSent).Assembly);
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, PlainInstanceRegistration>());
         IntoChat.OS.Modules.Identity.Grants.SingleSiloGuard.Register(silo.Services);
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, TraceOutgoingFilter>());

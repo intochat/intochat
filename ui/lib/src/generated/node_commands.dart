@@ -4,6 +4,82 @@
 
 import '../nodes/node_context.dart';
 
+/// Sends `AddNode` to the `canvas` neuron at [address].
+Future<ActivationOutcome> actCanvasAddNode(
+  NodeContext ctx,
+  String address, {
+  required String id,
+  required String shape,
+  required String label,
+  required double x,
+  required double y,
+  required double width,
+  required double height,
+  required String? color,
+}) => ctx.act(address, 'control.addNode', {
+  'id': id,
+  'shape': shape,
+  'label': label,
+  'x': x,
+  'y': y,
+  'width': width,
+  'height': height,
+  'color': color,
+});
+
+/// Sends `Clear` to the `canvas` neuron at [address].
+Future<ActivationOutcome> actCanvasClear(NodeContext ctx, String address) =>
+    ctx.act(address, 'control.clear', {});
+
+/// Sends `ConnectEdge` to the `canvas` neuron at [address].
+Future<ActivationOutcome> actCanvasConnectEdge(
+  NodeContext ctx,
+  String address, {
+  required String id,
+  required String fromNodeId,
+  required String toNodeId,
+  required String? label,
+  required bool directed,
+}) => ctx.act(address, 'control.connectEdge', {
+  'id': id,
+  'fromNodeId': fromNodeId,
+  'toNodeId': toNodeId,
+  'label': label,
+  'directed': directed,
+});
+
+/// Sends `ImportMermaid` to the `canvas` neuron at [address].
+Future<ActivationOutcome> actCanvasImportMermaid(
+  NodeContext ctx,
+  String address, {
+  required String mermaidSource,
+}) =>
+    ctx.act(address, 'control.importMermaid', {'mermaidSource': mermaidSource});
+
+/// Sends `Select` to the `canvas` neuron at [address].
+Future<ActivationOutcome> actCanvasSelect(
+  NodeContext ctx,
+  String address, {
+  required String id,
+}) => ctx.act(address, 'control.select', {'id': id});
+
+/// Sends `UpdateElement` to the `canvas` neuron at [address].
+Future<ActivationOutcome> actCanvasUpdateElement(
+  NodeContext ctx,
+  String address, {
+  required String id,
+  required double? x,
+  required double? y,
+  required String? label,
+  required int? expectedRevision,
+}) => ctx.act(address, 'control.updateElement', {
+  'id': id,
+  'x': x,
+  'y': y,
+  'label': label,
+  'expectedRevision': expectedRevision,
+});
+
 /// Sends `AppendMessage` to the `chatThread` neuron at [address].
 Future<ActivationOutcome> actChatThreadAppendMessage(
   NodeContext ctx,
@@ -71,6 +147,36 @@ Future<ActivationOutcome> actCheckBoxSetChecked(
   String address, {
   required bool isOn,
 }) => ctx.act(address, 'control.setChecked', {'isOn': isOn});
+
+/// Sends `AddInlineComment` to the `codeDiff` neuron at [address].
+Future<ActivationOutcome> actDiffAddInlineComment(
+  NodeContext ctx,
+  String address, {
+  required String filePath,
+  required int lineNumber,
+  required String author,
+  required String body,
+}) => ctx.act(address, 'control.addInlineComment', {
+  'filePath': filePath,
+  'lineNumber': lineNumber,
+  'author': author,
+  'body': body,
+});
+
+/// Sends `SetDiff` to the `codeDiff` neuron at [address].
+Future<ActivationOutcome> actDiffSetDiff(
+  NodeContext ctx,
+  String address, {
+  required List<Map<String, Object?>> files,
+  required int reviewRound,
+  required int maxRounds,
+  required String verdict,
+}) => ctx.act(address, 'control.setDiff', {
+  'files': files,
+  'reviewRound': reviewRound,
+  'maxRounds': maxRounds,
+  'verdict': verdict,
+});
 
 /// Sends `Select` to the `comboBox` neuron at [address].
 Future<ActivationOutcome> actComboBoxSelect(

@@ -97,14 +97,14 @@ internal sealed class Delivery(
             _running = true;
         }
 
+        var wasNudged = false;
         try
         {
             do
             {
-                bool isNudged;
                 lock (_gate)
                 {
-                    isNudged = _nudged;
+                    wasNudged |= _nudged;
                     _nudged = false;
                 }
 
@@ -119,7 +119,7 @@ internal sealed class Delivery(
                 } while (_more);
 
                 var noReactionRan = _reactions == initialReactions;
-                await Flush(force: isNudged && (noReactionRan || _durable.Entries.Exists(e => _held.Of(e.Source)?.Cursor != e.Cursor))).ConfigureAwait(true);
+                await Flush(force: wasNudged && (noReactionRan || _durable.Entries.Exists(e => _held.Of(e.Source)?.Cursor != e.Cursor))).ConfigureAwait(true);
 
                 lock (_gate)
                 {
@@ -251,6 +251,7 @@ internal sealed class Delivery(
             if (page.Signals.Count == (int)SkipFlush) { continue; }
             Move(held => held.Of(source) is { } done && done.Cursor.Value < page.Last.Value
                 ? held.Advance(done, page.Last, time.GetUtcNow()) : held);
+            if (source is null && view.Last.Value > page.Last.Value) { continue; }
             return;
         }
     }

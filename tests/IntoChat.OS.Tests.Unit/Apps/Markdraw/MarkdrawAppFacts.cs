@@ -1,7 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Markdraw;
+using IntoChat.Markdraw;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.UI;
@@ -14,7 +14,7 @@ public sealed class MarkdrawAppFacts
     public static IEnumerable<TheoryDataRow<ScreenOperationCase>> MarkdrawOperations
         => ScreenBaseline.Cases(
             typeof(MarkdrawApp),
-            os => os.RegisterCatalog());
+            os => os.RegisterCatalog().Register(typeof(UiModule).Assembly));
 
     [Theory, MemberData(nameof(MarkdrawOperations))]
     public Task MarkdrawBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
@@ -25,6 +25,7 @@ public sealed class MarkdrawAppFacts
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();
+        os.Register(typeof(UiModule).Assembly);
         os.Register(typeof(MarkdrawApp).Assembly);
         var screen = os.Get<IScreen>(new NeuronId(new BrainId("test"), "app.markdraw", "default"));
         Assert.NotNull(await screen.Read());
@@ -35,6 +36,7 @@ public sealed class MarkdrawAppFacts
     {
         await using var os = TestOS.Local();
         os.RegisterCatalog();
+        os.Register(typeof(UiModule).Assembly);
 
         var markdraw = await os.Install<MarkdrawApp>();
 
@@ -149,7 +151,7 @@ public sealed class MarkdrawAppFacts
         Assert.True(emptyExport.IsRefused);
         Assert.Contains("canvas_empty", emptyExport.Rejection!.Rules);
 
-        await using var os = TestOS.Local().RegisterCatalog();
+        await using var os = TestOS.Local().RegisterCatalog().Register(typeof(UiModule).Assembly);
         var markdraw = await os.Install<MarkdrawApp>();
         var baselineElementsCount = markdraw.App.State.Elements.Length;
 

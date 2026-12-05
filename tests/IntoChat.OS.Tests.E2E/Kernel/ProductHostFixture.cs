@@ -77,6 +77,9 @@ public sealed class ProductHostFixture : IAsyncLifetime
             typeof(IMemory).Assembly,
             typeof(AspireModule).Assembly,
             typeof(IAspire).Assembly,
+            typeof(IntoChat.Markdraw.MarkdrawModule).Assembly,
+            typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly,
+            typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly,
             typeof(FlutterModule).Assembly,
             typeof(IView).Assembly,
         }.Distinct().ToArray();
@@ -101,12 +104,13 @@ public sealed class ProductHostFixture : IAsyncLifetime
                     typeof(AppsModule),
                     typeof(IntoChat.OS.Apps.ShippedShellAppsModule),
                     typeof(IntoChat.OS.Modules.UI.UiModule),
-                    typeof(IntoChat.OS.Modules.Runs.RunsModule),
-                    typeof(IntoChat.OS.Modules.Authoring.AuthoringModule),
                     typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule),
                     typeof(AuthorityPlainNeurons),
                     typeof(AIModule),
                     typeof(AspireModule),
+                    typeof(IntoChat.Markdraw.MarkdrawModule),
+                    typeof(IntoChat.CreativeStudio.CreativeStudioModule),
+                    typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule),
                     typeof(FlutterModule),
                 ],
             },
@@ -187,27 +191,18 @@ public sealed class ProductHostFixture : IAsyncLifetime
             RegisterProxy<IntoChat.OS.Modules.Apps.IUserSettings>("default", hosted: true);
             RegisterProxy<IntoChat.OS.Modules.Apps.IProfile>("profile", hosted: true);
             RegisterProxy<IntoChat.OS.Modules.Apps.IProfile>("default", hosted: true);
-            RegisterProxy<IntoChat.OS.Modules.Apps.IDesktopRecords>(IntoChat.OS.Modules.Apps.IDesktopRecords.Key);
             RegisterProxy<IntoChat.OS.Modules.Apps.IInoRecords>("apps/ino/records");
-            RegisterProxy<IntoChat.OS.Modules.Apps.ISynapseStudio>("ino/synapses");
+            RegisterProxy<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey);
             RegisterProxy<IntoChat.OS.Modules.Apps.IData>("ino/data");
             RegisterProxy<IntoChat.OS.Modules.ArtCraft.IArtCraftStudio>("artcraft");
             RegisterProxy<IntoChat.OS.Modules.Apps.IArtCraftEngine>("apps/artcraft-engine", hosted: true);
             RegisterProxy<IntoChat.OS.Modules.Apps.IArtCraftEngine>("default");
-            RegisterProxy<IntoChat.OS.Modules.AI.Agents.ILegacyAgent>("ino/conversations/default");
-            RegisterProxy<IntoChat.OS.Modules.AI.Agents.ILegacyAgent>("ino/conversations/main");
-            RegisterProxy<IntoChat.OS.Modules.AI.Agents.ILegacyAgent>("default");
             RegisterProxy<IAspire>("aspire");
             RegisterProxy<IAspire>("default");
             RegisterProxy<IMemory>("memory");
             RegisterProxy<IMemory>("default");
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoMessengerStore>(IntoChat.OS.Apps.Ino.InoMessengerStore.DefaultKey, hosted: true, viaInoScreen: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoModelRuntime>(IntoChat.OS.Apps.Ino.InoModelRuntime.DefaultKey, hosted: true, viaInoScreen: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoSpecialistsSquads>(IntoChat.OS.Apps.Ino.InoSpecialistsSquads.DefaultKey, hosted: true, viaInoScreen: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoPrPreviewDrawer>(IntoChat.OS.Apps.Ino.InoPrPreviewDrawer.DefaultKey, hosted: true, viaInoScreen: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoWorkspaceTools>(IntoChat.OS.Apps.Ino.InoWorkspaceTools.DefaultKey, hosted: true, viaInoScreen: true);
 
-            // Settings composes five bounded sub-screens as its children; each is a real neuron on the silo.
+            // Settings composes bounded sub-screens as its children; each is a real neuron on the silo.
             if (app is IntoChat.OS.Apps.Settings.SettingsApp)
             {
                 foreach (var (type, key) in SettingsSubScreens)
@@ -217,8 +212,6 @@ public sealed class ProductHostFixture : IAsyncLifetime
                 }
             }
 
-            var component = DigitalBrain.Components.ComponentRegistry.Of(typeof(TApp)) ?? new DigitalBrain.Components.ComponentId(neuronType);
-            context.Bindings = DigitalBrain.Components.Slots.Resolve(brainId, component, DigitalBrain.Components.ComponentManifests.SlotsOf(typeof(TApp)), installed: null);
             NeuronAttachment.Attach(neuron, context);
             NeuronAttachment.Activate(neuron, CancellationToken.None).GetAwaiter().GetResult();
         }

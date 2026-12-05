@@ -27,9 +27,9 @@ public sealed class NoOrleansGatewayFacts
             DisableDashboard = true,
         });
         var os = builder.AddIntoChatOS("Modules");
-        var container = os.AddKernelContainer();
+        var container = builder.AddIntoChatKernelContainer(os);
 
-        AssertNoGateway(container.Resource, await Environment(os, container.Resource));
+        AssertNoGateway(container.Resource, await Environment(os.Resource.Composition, container.Resource));
     }
 
     private static void AssertNoGateway(IResource kernel, Dictionary<string, object> environment)

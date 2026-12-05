@@ -13,7 +13,6 @@ using Microsoft.Extensions.Options;
 using IntoChatOSNames = IntoChat.OS.Host.Configuration.IntoChatOSNames;
 using CompositionKernel = IntoChat.OS.Kernel.Composition.Kernel.OsKernel;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.Kernel.Composition;
@@ -176,7 +175,7 @@ internal static class KernelAnnouncement
 {
     public static void Send(IServiceProvider services, BrainId brain, Func<IBrainAnnouncer, Task> announce)
         => Send(services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>(), brain,
-            () => SiloNeurons.Get<IBrainAnnouncer>(services, IBrain.Key(brain.Value)), announce);
+            () => SiloNeurons.Get<IBrainAnnouncer>(services, DigitalBrain.Brains.IBrain.Key(brain.Value)), announce);
 
     internal static void Send(DigitalBrain.Access.EdgeAuthority edge, BrainId brain, Func<IBrainAnnouncer> announcer, Func<IBrainAnnouncer, Task> announce)
     {

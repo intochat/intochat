@@ -246,18 +246,19 @@ public sealed class SettingsControlsFacts
         var settings = await Settings(os, "keys");
 
         var view = await settings.ReadChildViewAsync("models", Brain);
-        var form = Slots(view.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/" + SettingsControls.ApiKeys, StringComparison.Ordinal));
+        var anthropicFormKey = SettingsControls.ProviderKeyFormKey("anthropic");
+        var form = Slots(view.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/" + anthropicFormKey, StringComparison.Ordinal));
         Assert.Contains("/control.form/", form.GetProperty("neuronUri").GetString()!, StringComparison.Ordinal);
         Assert.All(form.GetProperty("props").GetProperty("fields").EnumerateArray(), field => Assert.Equal("Secret", field.GetProperty("kind").GetString()));
         Assert.DoesNotContain("ui.form", view.View.GetRawText(), StringComparison.Ordinal);
 
         const string key = "sk-ant-" + "raw-key-never-journaled";
         var refused = await Assert.ThrowsAsync<ActivationRefusedException>(
-            () => Send(settings, $"models/{SettingsControls.ApiKeys}", new Submit(new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = key })));
+            () => Send(settings, $"models/{anthropicFormKey}", new Submit(new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = key })));
         Assert.Equal(FormRefusals.SecretInValues, refused.Reason);
 
         var reference = "secret://local/app.settings/default/api-keys/ANTHROPIC_API_KEY";
-        await Send(settings, $"models/{SettingsControls.ApiKeys}", new Submit(new Dictionary<string, string>(), new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = reference }));
+        await Send(settings, $"models/{anthropicFormKey}", new Submit(new Dictionary<string, string>(), new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = reference }));
 
         Assert.DoesNotContain(key, JsonSerializer.Serialize(settings.App.State), StringComparison.Ordinal);
     }
@@ -325,14 +326,15 @@ public sealed class SettingsControlsFacts
                 .Register<RecordingSettingsModelCatalog>();
             var settings = await Settings(os, "keys");
 
-            await Send(settings, $"models/{SettingsControls.ApiKeys}", new Submit(
+            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("openai")}", new Submit(
                 new Dictionary<string, string>(),
-                new Dictionary<string, string>
-                {
-                    ["OPENAI_API_KEY"] = openAiRef,
-                    ["OPENROUTER_API_KEY"] = openRouterRef,
-                    ["XAI_API_KEY"] = xaiRef,
-                }));
+                new Dictionary<string, string> { ["OPENAI_API_KEY"] = openAiRef }));
+            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("openrouter")}", new Submit(
+                new Dictionary<string, string>(),
+                new Dictionary<string, string> { ["OPENROUTER_API_KEY"] = openRouterRef }));
+            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("xai")}", new Submit(
+                new Dictionary<string, string>(),
+                new Dictionary<string, string> { ["XAI_API_KEY"] = xaiRef }));
 
             Assert.Contains(("openai", rawOpenAi), RecordingSettingsModelCatalog.SavedCredentials);
             Assert.Contains(("openrouter", rawOpenRouter), RecordingSettingsModelCatalog.SavedCredentials);

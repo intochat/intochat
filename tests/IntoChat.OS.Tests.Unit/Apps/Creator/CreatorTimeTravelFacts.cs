@@ -194,10 +194,9 @@ public sealed class CreatorTimeTravelFacts
     private static TestOS CreateOs()
     {
         var os = TestOS.Local();
-        os.Register(typeof(UiModule).Assembly);
-        os.Register<TimeTravelFlows>();
+        os.Register(typeof(UiModule).Assembly, [typeof(UiModule)]);
         os.Register<TimeTravelApprovals>();
-        os.Register<TimeTravelSynapses>();
+        os.Register<TimeTravelAppNeuron>();
         os.Register<TimeTravelReads>();
         os.Register<TimeTravelTraces>();
         return os;
@@ -228,7 +227,7 @@ public sealed class CreatorTimeTravelFacts
         var id = new NeuronId(new BrainId("local"), "app.creator", "default");
         await os.Deactivate(id);
         CreatorApp? again = null;
-        using (IntoChat.OS.Host.Apps.AppActivationScope.Capture(neuron => again ??= neuron as CreatorApp))
+        using (DigitalBrain.Neurons.NeuronActivationScope.Capture(neuron => again ??= neuron as CreatorApp))
         {
             await os.Activate(id);
         }
@@ -247,46 +246,45 @@ public sealed class CreatorTimeTravelFacts
         _ => [],
     };
 
-    [Neuron("flows")]
-    private sealed class TimeTravelFlows : Neuron, IFlows
-    {
-        public Task<FlowView[]> List(FlowQuery query, CancellationToken ct = default) => Task.FromResult<FlowView[]>([]);
-        public Task<FlowView?> Read(string flowId, CancellationToken ct = default) => Task.FromResult<FlowView?>(null);
-        public Task<string> Start(string type, string title, string? parentFlowId, string innerJson, CancellationToken ct = default, string? flowId = null)
-            => Task.FromResult("local/flow/1");
-        public Task Resume(string flowId, string step, DigitalBrain.Flows.WaitOutcome outcome, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Cancel(string flowId, string reason, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Relate(string flowId, DigitalBrain.Flows.FlowRelation relation, CancellationToken ct = default) => Task.CompletedTask;
-    }
-
     [Neuron("approvals")]
     private sealed class TimeTravelApprovals : Neuron, IApprovals
     {
         public Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Approval>>([]);
     }
 
-    [Neuron("ino.synapses")]
-    private sealed class TimeTravelSynapses : Neuron, ISynapseStudio
+    [Neuron("apps.app2")]
+    private sealed class TimeTravelAppNeuron : Neuron, IApp
     {
-        public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult(""));
-        public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult(""));
-        public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
-            => Task.FromResult(new UnitDeployResult(true, "", DeployStatus.Deployed, null, new Dictionary<string, InstallOutcome>()));
-        public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["spec.md"] = "# Counter Spec",
-            ["scenarios.json"] = """[{"name":"bumps","steps":[]}]""",
-        });
-        public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["Counter.cs"] = """
-                [State("ctr")]
-                public sealed record CounterState(int Bumps = 0);
-                """,
-        });
-        public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult("", Ok: true));
-        public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult(""));
-        public Task<DeployedSource[]> List() => Task.FromResult<DeployedSource[]>([]);
+        public Task<AppSnapshot> Read() => throw new NotSupportedException();
+        public Task<AppSnapshot> Create(AppManifest manifest, string spec) => throw new NotSupportedException();
+        public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => throw new NotSupportedException();
+        public Task<AppSnapshot> Rollback(string version) => throw new NotSupportedException();
+        public Task<AppSnapshot> BeginBuild(string? instruction) => throw new NotSupportedException();
+        public Task<Guid> CurrentBuildAttempt() => throw new NotSupportedException();
+        public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, InstallStatus status, string sentence) => throw new NotSupportedException();
+        public Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null) => throw new NotSupportedException();
+        public Task<AppBundle> Export() => Task.FromResult(new AppBundle(
+            "ctr",
+            "1.0.0",
+            new AppManifest("ctr", "", [], [], []),
+            string.Empty,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Counter.cs"] = """
+                    [State("ctr")]
+                    public sealed record CounterState(int Bumps = 0);
+                    """,
+                ["spec.md"] = "# Counter Spec",
+                ["scenarios.json"] = """[{"name":"bumps","steps":[]}]""",
+            }));
+        public Task<AppSnapshot> Publish() => throw new NotSupportedException();
+        public Task<AppBundle> ExportPublished() => throw new NotSupportedException();
+        public Task<AppBundle> ExportRelease(string version, string digest) => throw new NotSupportedException();
+        public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
+        public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null) => throw new NotSupportedException();
+        public Task Delete() => throw new NotSupportedException();
+        public Task<Guid> Request(string operation, string input) => throw new NotSupportedException();
+        public Task<Guid> Emit(string signal, string args) => throw new NotSupportedException();
     }
 
     [Neuron("creator.reads")]

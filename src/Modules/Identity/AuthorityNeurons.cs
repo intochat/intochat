@@ -50,5 +50,12 @@ internal sealed class AuthorityNeurons(
             ? edge.Enter(edge.Module(IdentityModule.Id, DigitalBrain.BrainId.Kernel))
             : null;
 
+    // Enters the identity module unconditionally for internal non-secret catalog reads (such as /connectors availability)
+    // where the caller (including a Day-0 guest) has already passed the HTTP endpoint gate.
+    public IDisposable? AsIdentityModule()
+        => services.GetService(typeof(DigitalBrain.Access.EdgeAuthority)) is DigitalBrain.Access.EdgeAuthority edge
+            ? edge.Enter(edge.Module(IdentityModule.Id, DigitalBrain.BrainId.Kernel))
+            : null;
+
     private T Resolve<T>(string key) where T : IGrainWithStringKey => grains.GetGrain<T>(key);
 }

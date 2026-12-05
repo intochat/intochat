@@ -82,7 +82,7 @@ public sealed class CompiledTypes
             .. visible.Where(IsSignal).OrderBy(type => type.FullName, StringComparer.Ordinal).Select(signal => Signal(signal, provider(signal.Assembly))),
             .. modules.SelectMany(module => typeSources.SelectMany(source => source.TypesOf(module))),
         ];
-        Assemblies = [.. new[] { typeof(Signal).Assembly, typeof(IBrain).Assembly }.Concat(_neurons.Values.Select(type => type.Assembly)).Distinct()];
+        Assemblies = [.. new[] { typeof(Signal).Assembly, typeof(DigitalBrain.Brains.IBrain).Assembly }.Concat(_neurons.Values.Select(type => type.Assembly)).Distinct()];
     }
 
     // Unaddressed: a neuron's Alias is its contract alias. The kernel serves Addressed.

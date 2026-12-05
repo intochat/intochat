@@ -42,7 +42,7 @@ public sealed class ReferenceSet
 
     private static ReferenceSet Build()
     {
-#if INTOCHAT_OS_AOT
+#if DIGITALBRAIN_AOT
         return new ReferenceSet([]);
 #else
         if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)

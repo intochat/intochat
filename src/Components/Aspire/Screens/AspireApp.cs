@@ -7,7 +7,7 @@ Operations: open, select-section, focus-trace, connect, reload, ui.navigate-to, 
 Built-in full-bleed WebBrowser operator surface (`app.aspire`) targeting the live .NET Aspire Dashboard
 for resources, distributed traces (`traces/detail/{traceId}`), structured logs, console logs, and metrics.
 */
-using IntoChat.OS.Host.Apps;
+using System.Diagnostics;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
@@ -17,7 +17,6 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Aspire.Screens;
@@ -46,13 +45,16 @@ public sealed record AspireToggleConnect : Signal;
 [Signal("aspire.reload")]
 public sealed record AspireReload : Signal;
 
+[Signal("aspire.open-external")]
+public sealed record AspireOpenExternal : Signal;
+
 [Neuron("app.aspire")]
 [Screen("app.aspire", Title = ".NET Aspire", Icon = "activity", Category = "Developer", Launch = AppLaunch.Maximized)]
 public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<BrowserNavArgs>, INavigatedFrom
 {
     public const string AppName = "aspire";
 
-    private static readonly ILogger ConsoleLog = OsConsoleLog.For<AspireApp>();
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireApp>.Instance;
 
     private IConfiguration? Configuration { get; }
 
@@ -80,6 +82,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
             new("focus-trace", "Deep-link directly to a distributed trace span tree."),
             new("connect", "Connect to a live http/https .NET Aspire Dashboard endpoint."),
             new("reload", "Reload the active .NET Aspire Dashboard frame."),
+            new("open-external", "Open the active .NET Aspire Dashboard URL in the system browser."),
             new(UiNavigateTo.SignalAlias, "Navigate into Aspire with typed BrowserNavArgs."),
             new(UiNavigateFrom.SignalAlias, "Evaluate departure rules before leaving Aspire."),
         ]);
@@ -90,7 +93,6 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         Log.LogDebug("Activated AspireApp screen ({Alias}).", SafeScreenLabel());
         var hydrated = HydrateEndpointFromConfiguration(State);
@@ -186,6 +188,19 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
         return Store(State.Reload());
     }
 
+    [On]
+    public Task OpenExternal(AspireOpenExternal request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var url = State.CurrentUrl;
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+        {
+            Log.LogInformation("Aspire dashboard external URL requested: {DashboardUrl}", uri.AbsoluteUri);
+        }
+        return Task.CompletedTask;
+    }
+
     public static (string BaseUrl, bool IsConfigured) ResolveEndpoint(IConfiguration? configuration)
     {
         Func<string, string?> read = configuration is not null
@@ -240,6 +255,10 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
                 ? StatusPill(StatusKind.Error, string.Join(", ", rejection.Rules))
                 : null,
             StatusPill(state.IsConfiguredEndpoint ? StatusKind.Done : StatusKind.Idle, state.EndpointBadge),
+            GhostButton("Open in Browser")
+                .Key("aspire:open-external")
+                .Small()
+                .Sends(new AspireOpenExternal()),
             GhostButton("Endpoint", Icons.Sliders)
                 .Key("aspire:toggle-connect")
                 .Small()
@@ -281,7 +300,8 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
             inspector: null,
             automationName: "Aspire Dashboard",
             transition: ActiveTransition,
-            edgeToEdge: true);
+            edgeToEdge: true,
+            externalUrl: state.CurrentUrl);
     }
 
     private static Node BuildSectionPill(string sectionId, string label, string activeSection)

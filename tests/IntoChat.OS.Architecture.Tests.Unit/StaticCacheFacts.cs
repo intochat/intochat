@@ -9,6 +9,8 @@ public sealed partial class StaticCacheFacts
 {
     private static readonly Dictionary<string, string> Owners = new(StringComparer.Ordinal)
     {
+        ["BrainCall.CapabilityCache"] = "Type",
+        ["BrainCall.GuestDeniedCache"] = "Type",
         ["KernelInvocationSink.Contracts"] = "string",
         ["KernelInvocationSink.HostTypes"] = "string",
         ["PlainInstanceRegistration.ReadOnly"] = "(string Contract",

@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Storage;
 using IntoChat.OS.Host.Primitives;
-using IntoChat.OS.Modules.LocalDisk;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -15,8 +14,9 @@ internal sealed class BrainWorkspaceFiles(ICapabilityBroker broker, BrainId brai
 {
     public const long MaxReadBytes = 16 * 1024 * 1024;
     private const string LegacyMount = "work";
+    private const string WorkspaceNeuronType = "local-cloud";
 
-    public static string ConnectionKey(BrainId brain) => new NeuronId(brain, CloudModule.WorkspaceNeuronType, "main").ToString();
+    public static string ConnectionKey(BrainId brain) => new NeuronId(brain, WorkspaceNeuronType, "main").ToString();
 
     // The workspace-relative form of a path: "" for the workspace itself.
     public static string Normalize(string? path)

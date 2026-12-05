@@ -11,4 +11,20 @@ public interface ISystemOne
     static string Key(string brainId) => $"{brainId}/main";
 
     [DigitalBrain.Contracts.Interleaves] Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default);
+
+    /// <summary>
+    /// Fast System-1 conversation router combining &lt;1ms VENN precedent lookup and Jev classification.
+    /// </summary>
+    [DigitalBrain.Contracts.Interleaves] Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default);
 }
+
+public sealed record ConversationRouteRequest(
+    string ConversationKey,
+    string UserMessage,
+    string[] AvailableAgents);
+
+public sealed record ConversationRouteDecision(
+    string RouteKind,
+    string? TargetAgent = null,
+    double Confidence = 1.0,
+    string Model = "venn-local");

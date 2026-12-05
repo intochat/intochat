@@ -1,6 +1,4 @@
-using DigitalBrain.Flows;
 using DigitalBrain.Rules;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.UI;
 using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
@@ -8,19 +6,17 @@ using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 namespace IntoChat.OS.Apps.Tasks;
 
 /// <summary>
-/// The Tasks board: a projection of the one task ledger (<see cref="ITasks"/>) and the live brain flows (<see cref="IFlows"/>).
+/// The Tasks board: a projection of the one task ledger (<see cref="ITasks"/>).
 /// Nothing here is stored; a change goes to the ledger and the board is projected again from what the ledger then holds.
 /// </summary>
 public sealed record TaskBoard(TaskWorkItem[] Items)
 {
     public static readonly TaskBoard Empty = new([]);
 
-    /// <summary>Projects ledger tasks first, then each live flow no task is bound to.</summary>
-    public static TaskBoard Project(TaskRecord[] tasks, FlowView[] flows)
+    /// <summary>Projects ledger tasks onto board items.</summary>
+    public static TaskBoard Project(TaskRecord[] tasks)
     {
         ArgumentNullException.ThrowIfNull(tasks);
-        ArgumentNullException.ThrowIfNull(flows);
-        var bound = tasks.Select(static t => t.FlowId).OfType<string>().ToHashSet(StringComparer.Ordinal);
         return new(
         [
             .. tasks.Select(static t => new TaskWorkItem(
@@ -32,14 +28,6 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
                 Tag: t.Tag,
                 FlowId: t.FlowId,
                 Status: t.Status)),
-            .. flows.Where(f => !bound.Contains(f.FlowId)).Select(static f => new TaskWorkItem(
-                Id: f.FlowId,
-                Title: f.Title,
-                Stage: TasksWorkspaceState.StageForFlowStatus(f.Status),
-                Owner: f.Owner,
-                Description: f.Detail ?? string.Empty,
-                Tag: ShortFlowType(f.Type),
-                FlowId: f.FlowId)),
         ]);
     }
 
@@ -89,13 +77,12 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         ? Items.FirstOrDefault(t => string.Equals(t.Id, id.Trim(), StringComparison.Ordinal))
         : null;
 
-    /// <summary>The flow a selection points at: a task's bound flow, otherwise the selected id itself.</summary>
+    /// <summary>The flow or task target a selection points at.</summary>
     public string? FlowIdOf(string? selectedId) => Find(selectedId)?.FlowId ?? selectedId;
 
-    public TaskWorkItem[] Visible(FlowQuery query, FlowView[] liveFlows)
+    public TaskWorkItem[] Visible(TaskFilterQuery query)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var flowById = liveFlows.ToDictionary(f => f.FlowId, StringComparer.Ordinal);
         return Items.Where(t =>
         {
             if (query.Owner is { } owner && !string.Equals(t.Owner, owner, StringComparison.Ordinal))
@@ -103,37 +90,23 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
                 return false;
             }
 
-            if (query.Type is { } type)
+            if (query.Type is { } type && !string.Equals(t.Tag, type, StringComparison.OrdinalIgnoreCase))
             {
-                if (t.FlowId is { } fid && flowById.TryGetValue(fid, out var fv))
-                {
-                    if (!string.Equals(fv.Type, type, StringComparison.Ordinal)) { return false; }
-                }
-                else if (!string.Equals(t.Tag, type, StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
+                return false;
             }
 
-            if (query.Status is { } status)
+            if (query.Status is { } status && !string.Equals(t.Stage, TasksWorkspaceState.StageForFilterStatus(status), StringComparison.Ordinal))
             {
-                if (t.FlowId is { } fid && flowById.TryGetValue(fid, out var fv))
-                {
-                    if (fv.Status != status) { return false; }
-                }
-                else if (!string.Equals(t.Stage, TasksWorkspaceState.StageForFlowStatus(status), StringComparison.Ordinal))
-                {
-                    return false;
-                }
+                return false;
             }
 
             return true;
         }).ToArray();
     }
 
-    public BoardColumn[] Columns(FlowQuery query, FlowView[] liveFlows)
+    public BoardColumn[] Columns(TaskFilterQuery query)
     {
-        var visible = Visible(query, liveFlows);
+        var visible = Visible(query);
         return
         [
             .. TasksWorkspaceState.StageIds.Select(stage => new BoardColumn(
@@ -161,7 +134,7 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         "flow_card",
         Find(taskId),
         static found => found is { Status: null },
-        "A flow card follows its flow; cancel or relate the flow instead of moving it.");
+        "A flow card cannot be moved directly on the task board.");
 
     public Rule CanAdvance(string? selectedId) => Decision.Rule(
         "cannot_advance_task",
@@ -185,12 +158,4 @@ public sealed record TaskBoard(TaskWorkItem[] Items)
         Items,
         static items => !items.Any(static t => t.Status == TaskStatus.Completed),
         "There are no Done tasks to clear.");
-
-    private static string ShortFlowType(string type)
-    {
-        if (string.IsNullOrWhiteSpace(type)) { return "Flow"; }
-        var dot = type.LastIndexOf('.');
-        var raw = dot >= 0 && dot + 1 < type.Length ? type[(dot + 1)..] : type;
-        return char.ToUpperInvariant(raw[0]) + raw[1..];
-    }
 }

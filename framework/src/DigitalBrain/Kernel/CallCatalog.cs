@@ -213,6 +213,7 @@ internal sealed class CallCatalog
             }
 
             var readOnly = CallPolicy.Marked<ReadOnlyCallAttribute>(method, implementation);
+            var personOnly = CallPolicy.IsPersonOnly(contract, method, implementation);
             var isInterleaved = reentrant || readOnly || CallPolicy.Marked<InterleavesAttribute>(method, implementation);
             var hasInterleavesWhen = hostClass.IsDefined(typeof(InterleavesWhenAttribute), inherit: true);
 
@@ -234,6 +235,7 @@ internal sealed class CallCatalog
                 Scheduling = scheduling,
                 Access = access,
                 ReadOnly = readOnly,
+                PersonOnly = personOnly,
                 ParameterTypes = parameterTypes,
                 Kind = kind,
                 ResultType = resultType,

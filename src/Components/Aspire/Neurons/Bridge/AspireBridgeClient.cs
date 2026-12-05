@@ -5,7 +5,6 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -139,7 +138,7 @@ internal sealed class AspireBridgeClient(
             catch (Exception error)
 #pragma warning restore CA1031
             {
-                OsConsoleLog.For<AspireBridgeClient>().LogSwallowed(error, $"notifying brain {brain} of Aspire resource changes");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireBridgeClient>.Instance.LogSwallowed(error, $"notifying brain {brain} of Aspire resource changes");
             }
         }
     }
@@ -171,7 +170,7 @@ internal sealed class AspireBridgeClient(
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            OsConsoleLog.For<AspireBridgeClient>().LogSwallowed(error, $"executing Aspire command '{command}' on '{instanceId}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireBridgeClient>.Instance.LogSwallowed(error, $"executing Aspire command '{command}' on '{instanceId}'");
             return new BridgeCommandReply(false, error.Message);
         }
     }
@@ -203,7 +202,7 @@ internal sealed class AspireBridgeClient(
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            OsConsoleLog.For<AspireBridgeClient>().LogSwallowed(error, $"reading Aspire console log for '{instanceId}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireBridgeClient>.Instance.LogSwallowed(error, $"reading Aspire console log for '{instanceId}'");
             return [];
         }
     }

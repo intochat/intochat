@@ -265,14 +265,18 @@ class UiThreadHeader extends StatelessWidget {
                   ),
                 ),
                 if (status != null && status.isNotEmpty) ...[
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   if (statusIcon != null) ...[
                     Icon(statusIcon, size: 13, color: c.textMuted),
                     const SizedBox(width: 4),
                   ],
-                  Text(
-                    status,
-                    style: UiType.textStyle(12.5, color: c.textMuted),
+                  Flexible(
+                    child: Text(
+                      status,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.textStyle(12.5, color: c.textMuted),
+                    ),
                   ),
                 ],
               ],

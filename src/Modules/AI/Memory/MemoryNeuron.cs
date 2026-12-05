@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
 using DigitalBrain.Capabilities;
+using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.State;
@@ -47,11 +49,13 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     private const string NoteTrustProperty = "trust";
 
     private readonly IMemoryEmbedder _embedder;
+    private readonly IBrainActivityTap? _activityTap;
 
-    public MemoryNeuron(IMemoryEmbedder embedder)
+    public MemoryNeuron(IMemoryEmbedder embedder, IBrainActivityTap? activityTap = null)
     {
         ArgumentNullException.ThrowIfNull(embedder);
         _embedder = embedder;
+        _activityTap = activityTap;
     }
 
     // An activation holds the neuron alone, so the one-time import of facts and edges kept before the store owned them is made here, not in a read.
@@ -59,7 +63,9 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 
     public async Task<MemorySnapshot> Read()
     {
+        var start = Stopwatch.GetTimestamp();
         var (facts, edges) = await GraphAsync().ConfigureAwait(true);
+        RecordActivity(BrainActivityKind.MemoryRead, nameof(Read), start);
         return new MemorySnapshot(State.Revision, State.Episodes, facts)
         {
             Notes = State.Notes,
@@ -67,16 +73,53 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         };
     }
 
+    public async Task<MemorySnapshot> Export(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var start = Stopwatch.GetTimestamp();
+        var snapshot = await Read().ConfigureAwait(true);
+        RecordActivity(BrainActivityKind.MemoryRead, nameof(Export), start);
+        return snapshot;
+    }
+
+    public Task<MemoryNote[]> ListRules(string? scope = null, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var start = Stopwatch.GetTimestamp();
+        var cleanScope = string.IsNullOrWhiteSpace(scope) ? null : scope.Trim();
+        var rules = State.Notes
+            .Where(n => cleanScope is null || string.Equals(n.Scope, cleanScope, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(static n => n.Importance)
+            .ThenByDescending(static n => n.RecordedAt)
+            .ToArray();
+        RecordActivity(BrainActivityKind.MemoryRead, nameof(ListRules), start);
+        return Task.FromResult(rules);
+    }
+
+    public async Task<MemoryFact[]> ListFacts(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var start = Stopwatch.GetTimestamp();
+        var (facts, _) = await GraphAsync().ConfigureAwait(true);
+        RecordActivity(BrainActivityKind.MemoryRead, nameof(ListFacts), start);
+        return facts;
+    }
+
+    public Task<MemoryEpisode> RecordEpisode(string agent, string summary, int importance = 5)
+        => CaptureEpisode(agent, summary, importance);
+
     public async Task<MemoryEpisode> CaptureEpisode(string agent, string summary, int importance = 5)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(agent);
         ArgumentException.ThrowIfNullOrWhiteSpace(summary);
+        var start = Stopwatch.GetTimestamp();
 
         var clamped = Math.Clamp(importance, 1, 10);
         // Content-addressed: a redelivered consolidation signal or a repeated capture of the same episode is one episode.
         var id = ContentId("episode", agent.Trim(), summary.Trim());
         if (State.Episodes.FirstOrDefault(e => e.Id == id) is { } known)
         {
+            RecordActivity(BrainActivityKind.MemoryWrite, nameof(CaptureEpisode), start);
             return known;
         }
 
@@ -89,6 +132,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var episodes = State.Episodes.Append(episode).TakeLast(MaxEpisodes).ToArray();
         var next = State with { Revision = State.Revision + 1, Episodes = episodes };
         await PersistStateAsync(next).ConfigureAwait(true);
+        RecordActivity(BrainActivityKind.MemoryWrite, nameof(CaptureEpisode), start);
         return episode;
     }
 
@@ -96,6 +140,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var start = Stopwatch.GetTimestamp();
 
         var clamped = Math.Clamp(importance, 1, 10);
         // Content-addressed in any case, so the same fact written twice replaces its one node in the store.
@@ -106,13 +151,22 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             clamped,
             Context.Time.GetUtcNow());
         await RequireStore().RecordNodeAsync(ToNode(fact)).ConfigureAwait(true);
+        await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
+        RecordActivity(BrainActivityKind.MemoryWrite, nameof(RememberFact), start);
         return fact;
     }
 
-    public async Task<MemoryNote> RememberPreference(string scope, string subject, string body, int importance = 8)
+    public Task<MemoryNote> RememberRule(string subject, string ruleText, string scope = "owner", int importance = 9)
+        => RememberNoteCoreAsync(scope, subject, ruleText, importance, "rule", nameof(RememberRule));
+
+    public Task<MemoryNote> RememberPreference(string scope, string subject, string body, int importance = 8)
+        => RememberNoteCoreAsync(scope, subject, body, importance, "preference", nameof(RememberPreference));
+
+    private async Task<MemoryNote> RememberNoteCoreAsync(string scope, string subject, string body, int importance, string kind, string method)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
+        var start = Stopwatch.GetTimestamp();
 
         var normalizedScope = string.IsNullOrWhiteSpace(scope) ? "owner" : scope.Trim();
         var clamped = Math.Clamp(importance, 1, 10);
@@ -126,7 +180,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 
         var note = new MemoryNote(
             Guid.NewGuid().ToString("N"),
-            "preference",
+            kind,
             normalizedScope,
             trust,
             trimmedSubject,
@@ -146,12 +200,14 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 
         var next = State with { Revision = State.Revision + 1, Notes = updatedNotes };
         await PersistStateAsync(next).ConfigureAwait(true);
+        RecordActivity(BrainActivityKind.MemoryWrite, method, start);
         return note;
     }
 
     public async Task<MemoryNote> PromoteNote(string noteId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(noteId);
+        var start = Stopwatch.GetTimestamp();
         if (IsAgentCaller())
         {
             throw new DigitalBrain.Rules.RuleViolationException(
@@ -165,7 +221,48 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var updatedNotes = State.Notes.Select(n => n.Id == promoted.Id ? promoted : n).ToArray();
         var next = State with { Revision = State.Revision + 1, Notes = updatedNotes };
         await PersistStateAsync(next).ConfigureAwait(true);
+        RecordActivity(BrainActivityKind.MemoryWrite, nameof(PromoteNote), start);
         return promoted;
+    }
+
+    public async Task<bool> Delete(string itemId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+        ct.ThrowIfCancellationRequested();
+        var start = Stopwatch.GetTimestamp();
+        var trimmed = itemId.Trim();
+
+        if (State.Notes.FirstOrDefault(n => string.Equals(n.Id, trimmed, StringComparison.Ordinal)) is { } note)
+        {
+            if (IsAgentCaller() && note.Trust == MemoryTrust.Owner)
+            {
+                throw new DigitalBrain.Rules.RuleViolationException(
+                    new DigitalBrain.Rules.Rejected("Delete", ["owner-only"], ["Only a person may delete an owner-trusted rule."]));
+            }
+            var remainingNotes = State.Notes.Where(n => !string.Equals(n.Id, trimmed, StringComparison.Ordinal)).ToArray();
+            await PersistStateAsync(State with { Revision = State.Revision + 1, Notes = remainingNotes }).ConfigureAwait(true);
+            RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
+            return true;
+        }
+
+        if (State.Episodes.Any(e => string.Equals(e.Id, trimmed, StringComparison.Ordinal)))
+        {
+            var remainingEpisodes = State.Episodes.Where(e => !string.Equals(e.Id, trimmed, StringComparison.Ordinal)).ToArray();
+            await PersistStateAsync(State with { Revision = State.Revision + 1, Episodes = remainingEpisodes }).ConfigureAwait(true);
+            RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
+            return true;
+        }
+
+        if (TryGetStore() is { } store && await store.GetAsync(trimmed, ct).ConfigureAwait(true) is not null)
+        {
+            await store.DeleteNodeAsync(trimmed, ct).ConfigureAwait(true);
+            await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
+            RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
+            return true;
+        }
+
+        RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
+        return false;
     }
 
     public async Task<MemoryGraphEdge> LinkEntities(string sourceEntity, string relation, string targetEntity, double weight = 1.0)
@@ -173,6 +270,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceEntity);
         ArgumentException.ThrowIfNullOrWhiteSpace(relation);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetEntity);
+        var start = Stopwatch.GetTimestamp();
 
         var edge = new MemoryGraphEdge(
             sourceEntity.Trim(),
@@ -185,24 +283,37 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         // An entity the store already holds keeps its label and importance; the relation is recorded either way.
         await store.AddMissingAsync([EntityNode(edge.SourceEntity, now), EntityNode(edge.TargetEntity, now)], []).ConfigureAwait(true);
         await store.RecordEdgeAsync(ToEdge(edge, now)).ConfigureAwait(true);
+        await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
+        RecordActivity(BrainActivityKind.MemoryWrite, nameof(LinkEntities), start);
         return edge;
     }
 
     public async Task<MemoryRecallHit[]> Recall(string query, int limit = 5)
     {
-        if (string.IsNullOrWhiteSpace(query) || limit <= 0)
-        {
-            return [];
-        }
-
+        var start = Stopwatch.GetTimestamp();
         var pack = await RecallPack(query, activeScope: null, limit).ConfigureAwait(true);
-        return pack.RecalledItems;
+        var hits = new List<MemoryRecallHit>(pack.RecalledItems.Length + pack.OwnerRules.Length);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in pack.RecalledItems)
+        {
+            if (seen.Add(item.Id)) { hits.Add(item); }
+        }
+        foreach (var rule in pack.OwnerRules)
+        {
+            if (seen.Add(rule.Id))
+            {
+                hits.Add(new MemoryRecallHit(rule.Id, rule.Kind, $"[{rule.Scope}] {rule.Subject}: {rule.Body}", 1.0));
+            }
+        }
+        RecordActivity(BrainActivityKind.MemoryRead, nameof(Recall), start);
+        return [.. hits];
     }
 
     // [ReadOnlyCall, Interleaves]: it may run beside a write turn and for a read-only caller, so it writes nothing. The one-time import
     // of facts and edges kept before the store owned them happens when the neuron activates (OnActivate).
     public async Task<MemoryRecallPack> RecallPack(string query, string? activeScope = null, int limit = 5)
     {
+        var start = Stopwatch.GetTimestamp();
         var inferredScope = string.IsNullOrWhiteSpace(activeScope) ? InferRepoScope(query) : activeScope.Trim();
 
         // Slot P2: Deterministic Owner-trusted rules matching global / owner / active repo scope.
@@ -215,6 +326,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 
         if (string.IsNullOrWhiteSpace(query) || limit <= 0)
         {
+            RecordActivity(BrainActivityKind.MemoryRead, nameof(RecallPack), start);
             return new MemoryRecallPack(ownerRules, []);
         }
 
@@ -228,6 +340,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             .Take(limit)
             .ToArray();
 
+        RecordActivity(BrainActivityKind.MemoryRead, nameof(RecallPack), start);
         return new MemoryRecallPack(ownerRules, ordered);
     }
 
@@ -339,8 +452,10 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     // (down to a floor, so an old owner rule still surfaces). Each lattice scope is asked for its own hits only.
     public async Task<MemorySearchHit[]> Search(string query, int limit = 8, bool ownScopeOnly = false)
     {
+        var start = Stopwatch.GetTimestamp();
         if (string.IsNullOrWhiteSpace(query) || limit <= 0)
         {
+            RecordActivity(BrainActivityKind.MemoryRead, nameof(Search), start);
             return [];
         }
 
@@ -360,10 +475,11 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         {
             foreach (var scope in MemoryScopes.ReadLattice(Id.Key).Skip(1))
             {
-                hits.AddRange(await Get<IMemory>(new NeuronId(Id.Brain, "ai.memory", scope)).Search(query, bounded, ownScopeOnly: true).ConfigureAwait(true));
+                hits.AddRange(await Brain.Get<IMemory>(scope).Search(query, bounded, ownScopeOnly: true).ConfigureAwait(true));
             }
         }
 
+        RecordActivity(BrainActivityKind.MemoryRead, nameof(Search), start);
         return [.. hits
             .OrderByDescending(h => h.Score)
             .ThenBy(h => h.Ref, StringComparer.Ordinal)
@@ -381,6 +497,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     // Rung 2. A ref names its scope: one outside this memory's lattice is refused, one inside it is opened by its own scope.
     public async Task<MemoryExpansion> Expand(string hitRef, int neighbors = 4)
     {
+        var start = Stopwatch.GetTimestamp();
         if (!TryParseRef(hitRef, out var scope, out var itemId))
         {
             throw new ArgumentException($"'{hitRef}' is not a memory search ref ('{{scope}}#{{id}}').", nameof(hitRef));
@@ -393,7 +510,9 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
                 throw new UnauthorizedAccessException($"Memory scope '{Id.Key}' cannot read '{scope}'.");
             }
 
-            return await Get<IMemory>(new NeuronId(Id.Brain, "ai.memory", scope)).Expand(hitRef, neighbors).ConfigureAwait(true);
+            var delegated = await Brain.Get<IMemory>(scope).Expand(hitRef, neighbors).ConfigureAwait(true);
+            RecordActivity(BrainActivityKind.MemoryRead, nameof(Expand), start);
+            return delegated;
         }
 
         var count = Math.Clamp(neighbors, 0, 12);
@@ -405,6 +524,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
                 .OrderBy(e => Math.Abs((e.RecordedAt - episode.RecordedAt).Ticks))
                 .Take(count)
                 .Select(e => new MemorySearchHit(RefOf(Id.Key, e.Id), Id.Key, "episode", Snippet(e.Summary), e.Importance, e.RecordedAt))];
+            RecordActivity(BrainActivityKind.MemoryRead, nameof(Expand), start);
             return new MemoryExpansion(hitRef, Id.Key, "episode", episode.Summary, around);
         }
 
@@ -413,17 +533,20 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         {
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { note.Subject };
             foreach (var entity in note.Entities ?? []) { keys.Add(entity); }
+            RecordActivity(BrainActivityKind.MemoryRead, nameof(Expand), start);
             return new MemoryExpansion(hitRef, Id.Key, note.Kind, $"[{note.Scope}] {note.Subject}: {note.Body}", Linked(itemId, keys, count, facts, edges));
         }
 
         if (facts.FirstOrDefault(f => f.Id == itemId) is { } fact)
         {
+            RecordActivity(BrainActivityKind.MemoryRead, nameof(Expand), start);
             return new MemoryExpansion(hitRef, Id.Key, FactType, $"{fact.Subject}: {fact.Text}",
                 Linked(itemId, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { fact.Subject }, count, facts, edges));
         }
 
         if (await StoreNodeAsync(itemId).ConfigureAwait(true) is { } node)
         {
+            RecordActivity(BrainActivityKind.MemoryRead, nameof(Expand), start);
             return new MemoryExpansion(hitRef, Id.Key, node.Type, node.Label, []);
         }
 
@@ -463,6 +586,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     // an agent overlay reads the threads its agent is seated in, a squad scope its own room, an app scope none.
     public async Task<MemoryTranscript> ReadTranscript(string conversationId, string turnId, int around = 1)
     {
+        var start = Stopwatch.GetTimestamp();
         RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(turnId);
         if (!ConversationId.TryParse(conversationId, out var convId))
@@ -512,6 +636,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             .Where(static e => e.Text.Length > 0)
             .ToList();
         var truncated = entries.Count > MaxTranscriptEntries || entries.Any(static e => e.Text.Length > MaxTranscriptEntryCharacters);
+        RecordActivity(BrainActivityKind.MemoryRead, nameof(ReadTranscript), start);
         return new MemoryTranscript(
             convId.Value,
             turn,
@@ -718,6 +843,22 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             list.Add(subject);
         }
         return [.. list.Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private void RecordActivity(BrainActivityKind kind, string method, long startTimestamp, bool isError = false)
+    {
+        if (_activityTap is not { IsEnabled: true } tap) { return; }
+        tap.Record(new BrainActivityEvent(
+            kind,
+            Id.Brain,
+            SourceNeuron: null,
+            Id,
+            "ai.memory",
+            method,
+            TraceId: null,
+            (long)Stopwatch.GetElapsedTime(startTimestamp).TotalMicroseconds,
+            isError,
+            Context.Time.GetUtcNow()));
     }
 
     private static string? InferRepoScope(string? query)

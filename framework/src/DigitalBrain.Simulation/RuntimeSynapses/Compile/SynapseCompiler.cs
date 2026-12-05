@@ -16,7 +16,7 @@ namespace DigitalBrain.Runtime.Synapses;
 /// <summary>Compiles synapse source with every shipped DigitalBrain analyzer plus DB0041-DB0045; caches successful builds by hash.</summary>
 public sealed class SynapseCompiler
 {
-#if !INTOCHAT_OS_AOT
+#if !DIGITALBRAIN_AOT
     private const int Capacity = 256;
     private const string GlobalUsingsPath = "GlobalUsings.cs";
 
@@ -40,7 +40,7 @@ public sealed class SynapseCompiler
 #endif
 
     private readonly ReferenceSet references;
-#if !INTOCHAT_OS_AOT
+#if !DIGITALBRAIN_AOT
     private readonly ImmutableArray<DiagnosticAnalyzer> analyzers;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SynapseBuild> cache = new(StringComparer.Ordinal);
 #endif
@@ -65,7 +65,7 @@ public sealed class SynapseCompiler
     {
         ArgumentNullException.ThrowIfNull(references);
         this.references = references;
-#if !INTOCHAT_OS_AOT
+#if !DIGITALBRAIN_AOT
         analyzers = RuntimeFeature.IsDynamicCodeSupported
             ? [.. GetDefaultAnalyzers().Where(analyzer => !withoutBannedApis || analyzer is not BannedApiAnalyzer), .. extraAnalyzers]
             : ImmutableArray<DiagnosticAnalyzer>.Empty;
@@ -88,7 +88,7 @@ public sealed class SynapseCompiler
         var hash = Hash(source.SourceKey, files);
         var assemblyName = $"synapse.{source.SourceKey}.{hash[..8]}";
 
-#if INTOCHAT_OS_AOT
+#if DIGITALBRAIN_AOT
         return new SynapseBuild(
             false,
             [new SynapseDiagnostic("", "DB0049", 0, "Runtime C# compilation is not supported in Native AOT Kernel; compile in the DevKit/Sandbox client")],
@@ -179,7 +179,7 @@ public sealed class SynapseCompiler
     /// <summary>The largest compiled PE assembly (in bytes, <c>1 MiB</c>) a synapse build may emit.</summary>
     public const int MaxAssemblyBytes = 1024 * 1024;
 
-#if !INTOCHAT_OS_AOT
+#if !DIGITALBRAIN_AOT
     private static bool IsCode(string path) => path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
 #endif
 
@@ -209,7 +209,7 @@ public sealed class SynapseCompiler
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
-#if !INTOCHAT_OS_AOT
+#if !DIGITALBRAIN_AOT
     // AD0001 is a crashed analyzer: the source was not vetted, so it is refused like an error.
     private static bool IsError(Diagnostic diagnostic) => diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id == "AD0001";
 

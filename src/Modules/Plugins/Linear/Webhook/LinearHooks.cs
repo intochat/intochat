@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http.Webhooks;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,7 +38,7 @@ internal sealed class LinearHookReceiver(IServiceProvider plain) : IWebhookRecei
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (plain.GetService<ILoggerFactory>()?.CreateLogger<LinearHookReceiver>() ?? OsConsoleLog.For<LinearHookReceiver>())
+            (plain.GetService<ILoggerFactory>()?.CreateLogger<LinearHookReceiver>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LinearHookReceiver>.Instance)
                 .LogSwallowed(error, "delivering a Linear webhook to its connection");
             activity?.SetStatus(ActivityStatusCode.Error);
             return WebhookOutcome.Unavailable;

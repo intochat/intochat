@@ -4,7 +4,6 @@ using DigitalBrain.Components;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.Notifications;
@@ -34,7 +33,7 @@ internal sealed class ThreadDirectoryNeuron(
     ILogger<ThreadDirectoryNeuron>? logger = null)
     : UiNeuron<ThreadDirectoryState>, IThreadDirectory
 {
-    private ILogger Logger => (ILogger?)logger ?? OsConsoleLog.For<ThreadDirectoryNeuron>();
+    private ILogger Logger => (ILogger?)logger ?? GetLogger();
 
     public Task<ThreadPage> List(bool archived = false, int skip = 0, int take = Threads.MaxPage, ThreadKind? kind = null)
     {
@@ -107,7 +106,7 @@ internal sealed class ThreadDirectoryNeuron(
         return entry;
     }
 
-    public async Task<NeuronId> CreateShared(string title, ThreadKind kind = ThreadKind.SharedRoom, string? threadKey = null)
+    public async Task<NeuronId> CreateShared(string title, ThreadKind kind = ThreadKind.SharedRoom, string? threadKey = null, bool? includeIno = null)
     {
         _ = RequireSameBrain(FriendRelay.Refused);
         var cleanTitle = Threads.ValidTitle(title);
@@ -130,7 +129,15 @@ internal sealed class ThreadDirectoryNeuron(
                 $"Thread '{entryId}' already exists with immutable TrustPosture '{existing.TrustPosture}' and cannot be converted to '{ThreadTrustPosture.CrossBrainShared}'.");
         }
         var entry = existing is not null
-            ? existing with { Title = cleanTitle, Kind = kind, TrustPosture = ThreadTrustPosture.CrossBrainShared, UpdatedAt = Now(), Archived = false }
+            ? existing with
+            {
+                Title = cleanTitle,
+                Kind = kind,
+                TrustPosture = ThreadTrustPosture.CrossBrainShared,
+                UpdatedAt = Now(),
+                Archived = false,
+                IncludeIno = includeIno ?? existing.IncludeIno,
+            }
             : new ThreadEntry(
                 Id: entryId,
                 Title: cleanTitle,
@@ -139,7 +146,8 @@ internal sealed class ThreadDirectoryNeuron(
                 Thread: threadId,
                 TrustPosture: ThreadTrustPosture.CrossBrainShared,
                 Kind: kind,
-                IsHost: true);
+                IsHost: true,
+                IncludeIno: includeIno);
         var next = Snapshot.Entries.Where(e => e.Id != entry.Id).Append(entry).ToArray();
         await Write(next, Snapshot.Current, threadId, "created");
         return threadId;
@@ -333,7 +341,7 @@ internal sealed class ThreadDirectoryNeuron(
             title: resolvedKind == ThreadKind.DirectPerson ? $"New direct message: {cleanTitle}" : $"Room invite: {cleanTitle}",
             body: $"You were invited to '{cleanTitle}'.",
             category: "messenger.invite",
-            actionUrl: $"os://app/ino?conversation={Uri.EscapeDataString(entry.Id)}",
+            actionUrl: OpenThreadActionUrl(entry.Id),
             dedupeKey: $"thread-invite:{entry.Id}");
     }
 
@@ -390,7 +398,7 @@ internal sealed class ThreadDirectoryNeuron(
                 title: isDm ? $"New message from {label}" : $"New activity in {label}",
                 body: $"{unread} unread update(s) in '{label}'.",
                 category: isDm ? "messenger.dm" : "messenger.mention",
-                actionUrl: $"os://app/ino?conversation={Uri.EscapeDataString(entry.Id)}",
+                actionUrl: OpenThreadActionUrl(entry.Id),
                 dedupeKey: $"thread-rev:{entry.Id}:{nextRevision}");
         }
     }
@@ -419,6 +427,12 @@ internal sealed class ThreadDirectoryNeuron(
         }
     }
 
+    internal static string OpenThreadActionUrl(string entryId)
+    {
+        var argsJson = $"{{\"conversationId\":\"{System.Text.Json.JsonEncodedText.Encode(entryId)}\"}}";
+        return $"os://window/open?app=ino&args={Uri.EscapeDataString(argsJson)}";
+    }
+
     public Task<long> LastRevision(NeuronId thread)
     {
         _ = RequireSameBrain(FriendRelay.Refused);
@@ -431,37 +445,73 @@ internal sealed class ThreadDirectoryNeuron(
     {
         ArgumentNullException.ThrowIfNull(invite);
         await RequireInvitationTo(invite);
-        var pointer = Pointer(invite);
-        var others = (Snapshot.Conversations ?? []).Where(existing => !Same(existing, pointer));
+        var thread = new NeuronId(invite.Brain, IConversation.Type, IConversation.KeyOf(invite.Conversation));
+        var entryId = Threads.EntryIdFor(Id.Brain, thread);
+        var existing = FindByThreadOrId(thread, entryId);
+        var entry = existing is not null
+            ? existing with
+            {
+                Title = invite.Title,
+                Thread = thread,
+                TrustPosture = ThreadTrustPosture.CrossBrainShared,
+                Kind = ThreadKind.SharedRoom,
+                UpdatedAt = Now(),
+                Archived = false,
+                IsHost = thread.Brain == Id.Brain,
+            }
+            : new ThreadEntry(
+                Id: entryId,
+                Title: invite.Title,
+                UpdatedAt: Now(),
+                Archived: false,
+                Thread: thread,
+                TrustPosture: ThreadTrustPosture.CrossBrainShared,
+                Kind: ThreadKind.SharedRoom,
+                IsHost: thread.Brain == Id.Brain);
+
+        var nextEntries = Snapshot.Entries.Where(e => e.Id != entry.Id).Append(entry).ToArray();
         var nextState = Snapshot with
         {
             Revision = Snapshot.Revision + 1,
-            Conversations = [.. others, pointer],
+            Entries = nextEntries,
         };
         using var scope = OwnModuleIfForeign();
-        await Save(nextState, new ThreadDirectoryChanged(FullKey, nextState.Revision));
+        await Save(nextState, new ThreadDirectoryChanged(FullKey, nextState.Revision, thread, "invited"));
     }
 
     public async Task AdoptConversations(ConversationInvite[] invites)
     {
         ArgumentNullException.ThrowIfNull(invites);
         if (!FromOwnRoster()) { throw FriendRelay.Refused(); }
-        var held = Snapshot.Conversations ?? [];
-        var added = new List<ConversationPointer>();
+        var entries = Snapshot.Entries.ToList();
+        var changed = false;
         foreach (var invite in invites)
         {
             if (invite is null) { continue; }
-            var pointer = Pointer(invite);
-            if (!held.Any(existing => Same(existing, pointer)) && !added.Any(existing => Same(existing, pointer)))
+            var thread = new NeuronId(invite.Brain, IConversation.Type, IConversation.KeyOf(invite.Conversation));
+            var entryId = Threads.EntryIdFor(Id.Brain, thread);
+            if (entries.Any(e => string.Equals(e.Id, entryId, StringComparison.Ordinal) || e.Thread == thread))
             {
-                added.Add(pointer);
+                continue;
             }
+
+            entries.Add(new ThreadEntry(
+                Id: entryId,
+                Title: invite.Title,
+                UpdatedAt: Now(),
+                Archived: false,
+                Thread: thread,
+                TrustPosture: ThreadTrustPosture.CrossBrainShared,
+                Kind: ThreadKind.SharedRoom,
+                IsHost: thread.Brain == Id.Brain));
+            changed = true;
         }
-        if (added.Count == 0) { return; }
+
+        if (!changed) { return; }
         var nextState = Snapshot with
         {
             Revision = Snapshot.Revision + 1,
-            Conversations = [.. held, .. added],
+            Entries = [.. entries],
         };
         await Save(nextState, new ThreadDirectoryChanged(FullKey, nextState.Revision));
     }
@@ -469,9 +519,39 @@ internal sealed class ThreadDirectoryNeuron(
     public Task<ConversationInvite[]> Conversations()
     {
         _ = RequireSameBrain(FriendRelay.Refused);
-        return Task.FromResult((Snapshot.Conversations ?? [])
-            .Select(static pointer => new ConversationInvite(pointer.Brain, new ConversationId { Value = pointer.Conversation }, pointer.Title, new AccountId(pointer.By)))
-            .ToArray());
+        var result = new List<ConversationInvite>();
+        var seen = new HashSet<(string Brain, string Conv)>();
+
+        // Read-only fallback for legacy brains that still carry State.Conversations ([Id(4)]).
+        foreach (var pointer in Snapshot.Conversations ?? [])
+        {
+            if (seen.Add((pointer.Brain.Value, pointer.Conversation)))
+            {
+                result.Add(new ConversationInvite(pointer.Brain, new ConversationId { Value = pointer.Conversation }, pointer.Title, new AccountId(pointer.By)));
+            }
+        }
+
+        foreach (var entry in Snapshot.Entries)
+        {
+            if (entry.Thread is not { } thread || thread.Brain == Id.Brain)
+            {
+                continue;
+            }
+
+            const string prefix = "conversations/";
+            var raw = thread.Key.StartsWith(prefix, StringComparison.Ordinal) ? thread.Key[prefix.Length..] : thread.Key;
+            if (!ConversationId.TryParse(raw, out var convId))
+            {
+                continue;
+            }
+
+            if (seen.Add((thread.Brain.Value, convId.Value)))
+            {
+                result.Add(new ConversationInvite(thread.Brain, convId, entry.Title, new AccountId(thread.Brain.Value)));
+            }
+        }
+
+        return Task.FromResult<ConversationInvite[]>([.. result]);
     }
 
     private async Task Update(string id, Func<ThreadEntry, ThreadEntry> change)
@@ -523,12 +603,6 @@ internal sealed class ThreadDirectoryNeuron(
 
     private static string ValidId(string id)
         => Threads.IsValidId(id) ? id : throw new ArgumentException("Thread id must be 1 to 256 non-control characters.", nameof(id));
-
-    private static ConversationPointer Pointer(ConversationInvite invite)
-        => new(invite.Brain, invite.Conversation.Value ?? "", invite.Title ?? "", invite.By.Value ?? "");
-
-    private static bool Same(ConversationPointer one, ConversationPointer other)
-        => one.Brain == other.Brain && string.Equals(one.Conversation, other.Conversation, StringComparison.Ordinal);
 
     private bool FromOwnRoster()
         => IsSameBrainCaller() && Context.Caller is { Inside: true, Via: { } via } && via == FriendsDefaults.Id(Id.Brain.Value);

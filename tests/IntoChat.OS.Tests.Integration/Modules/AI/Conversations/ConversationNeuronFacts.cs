@@ -586,7 +586,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
             {
                 token.ThrowIfCancellationRequested();
                 yield return new ChatResponseUpdate(ChatRole.Assistant, $"w{i} ");
-                if (i == 25) { await Task.Delay(TurnRunner.ProgressInterval + TimeSpan.FromMilliseconds(50), token); }
+                if (i == 25) { await Task.Delay(TimeSpan.FromMilliseconds(350), token); }
             }
         }
 
@@ -796,6 +796,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         await conversation.Seat("ino", new AgentDefinition { Instructions = "x" });
         await conversation.Say("go");
         await held.Task.WaitAsync(Within, ct);
+        await WaitUntil(async () => (await conversation.Read()).Active?.Reply == "a b ", ct);
 
         await conversation.Stop();
         await observed.Task.WaitAsync(TimeSpan.FromSeconds(2), ct);

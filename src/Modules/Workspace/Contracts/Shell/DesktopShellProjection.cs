@@ -30,8 +30,7 @@ public sealed record DesktopWindowProjection(
     [property: Id(7)] bool IsFavourite);
 
 /// <summary>
-/// Typed projection of desktop shell state for native/web desktop clients, replacing visual-tree scraping.
-/// Headless <c>IScreen</c> / <c>AppSession</c> clients continue to consume <c>DesktopApp.Render</c>.
+/// Typed projection of workspace windows, pins, and installed app tiles for native/web Flutter shell clients.
 /// Dart mirror: <c>DesktopShellProjection</c>, generated into <c>ui/lib/src/generated/wire_models.dart</c> by <c>DartWireModelsFacts</c>.
 /// </summary>
 [GenerateSerializer, Alias("ui.desktop-shell-projection")]
@@ -45,18 +44,3 @@ public sealed record DesktopShellProjection(
     [property: Id(6)] string BarLayout,
     [property: Id(7)] string LayoutMode = "smart-desktop",
     [property: Id(8)] bool IsNarrow = false);
-
-/// <summary>
-/// Read-only projection contract implemented by <c>app.desktop</c> (<c>DesktopApp</c>).
-/// </summary>
-[NeuronAlias("ui.desktop-shell"), DefaultNeuronType("app.desktop"), DefaultNeuronKey(DefaultKey)]
-public interface IDesktopShell
-{
-    const string Type = "ui.desktop-shell";
-    const string DefaultKey = "default";
-
-    static string Key(string brainId) => $"{brainId}/{DefaultKey}";
-
-    [ReadOnlyCall]
-    Task<DesktopShellProjection> ReadProjection();
-}

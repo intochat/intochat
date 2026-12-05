@@ -1,0 +1,138 @@
+using DigitalBrain.UI;
+using IntoChat.OS.Apps.Marketplace;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.UI;
+
+namespace IntoChat.OS.Apps.Tests.Unit.Marketplace;
+
+public sealed class MarketplaceViewRendererFacts
+{
+    private static MarketplaceAppState SampleState(string category = "all", string tab = "all", string search = "") =>
+        new(
+            Tab: tab,
+            Category: category,
+            SearchQuery: search,
+            Experiences:
+            [
+                new ExperienceManifest(
+                    ExperienceId: "alice/standup-digest",
+                    Publisher: "alice",
+                    Version: "1.0.0",
+                    Title: "Standup Digest",
+                    Summary: "Daily standup summaries",
+                    Icon: "sparkles",
+                    Category: "Productivity",
+                    ScreenAppKeys: [],
+                    RequiredContracts: [],
+                    Sha256: "abc123",
+                    ScriptCount: 1,
+                    FeatureCount: 1,
+                    OwnerRuleCount: 0),
+                new ExperienceManifest(
+                    ExperienceId: "bob/issue-triager",
+                    Publisher: "bob",
+                    Version: "1.0.0",
+                    Title: "Issue Triager",
+                    Summary: "Triages GitHub issues",
+                    Icon: "git-branch",
+                    Category: "Developer",
+                    ScreenAppKeys: [],
+                    RequiredContracts: [],
+                    Sha256: "def456",
+                    ScriptCount: 1,
+                    FeatureCount: 1,
+                    OwnerRuleCount: 0),
+            ],
+            Apps:
+            [
+                new GalleryEntry(
+                    Group: "others",
+                    Publisher: "alice",
+                    Name: "tasks",
+                    Title: "Tasks App",
+                    Description: "Track tasks",
+                    Icon: "check",
+                    Installed: false,
+                    UpdateAvailable: false,
+                    InstalledName: null,
+                    Kind: "app"),
+                new GalleryEntry(
+                    Group: "others",
+                    Publisher: "bob",
+                    Name: "sprint-planner",
+                    Title: "Sprint Planner",
+                    Description: "Plan sprints",
+                    Icon: "calendar",
+                    Installed: false,
+                    UpdateAvailable: false,
+                    InstalledName: null,
+                    Kind: "Productivity"),
+                new GalleryEntry(
+                    Group: "others",
+                    Publisher: "",
+                    Name: "gmail",
+                    Title: "Gmail",
+                    Description: "Email connector",
+                    Icon: "mail",
+                    Installed: false,
+                    UpdateAvailable: false,
+                    InstalledName: null,
+                    Kind: "connection",
+                    ConnectorId: "gmail"),
+            ]);
+
+    [Fact]
+    public void Render_IncludesAppCategoriesInCategoryPills_AndFiltersBothExperiencesAndApps()
+    {
+        var allNode = MarketplaceViewRenderer.Render(SampleState(category: "all"));
+        var categoryKeys = AllNodes(allNode)
+            .OfType<Button>()
+            .Select(b => b.Key)
+            .Where(k => k is not null && k.StartsWith("marketplace:cat:", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Contains("marketplace:cat:all", categoryKeys);
+        Assert.Contains("marketplace:cat:Productivity", categoryKeys);
+        Assert.Contains("marketplace:cat:Developer", categoryKeys);
+        Assert.Contains("marketplace:cat:Apps", categoryKeys);
+
+        var allRows = RowKeys(allNode);
+        Assert.Contains("marketplace:exp:alice/standup-digest", allRows);
+        Assert.Contains("marketplace:exp:bob/issue-triager", allRows);
+        Assert.Contains("marketplace:app:alice/tasks", allRows);
+        Assert.Contains("marketplace:app:bob/sprint-planner", allRows);
+        Assert.DoesNotContain("marketplace:app:/gmail", allRows);
+
+        // Selecting "Productivity" matches both the Productivity Experience and the Productivity App.
+        var productivityRows = RowKeys(MarketplaceViewRenderer.Render(SampleState(category: "Productivity")));
+        Assert.Contains("marketplace:exp:alice/standup-digest", productivityRows);
+        Assert.DoesNotContain("marketplace:exp:bob/issue-triager", productivityRows);
+        Assert.Contains("marketplace:app:bob/sprint-planner", productivityRows);
+        Assert.DoesNotContain("marketplace:app:alice/tasks", productivityRows);
+
+        // Selecting "Apps" (mapped from Kind == "app") keeps Kind == "app" entries visible.
+        var appsCategoryRows = RowKeys(MarketplaceViewRenderer.Render(SampleState(category: "Apps")));
+        Assert.DoesNotContain("marketplace:exp:alice/standup-digest", appsCategoryRows);
+        Assert.DoesNotContain("marketplace:exp:bob/issue-triager", appsCategoryRows);
+        Assert.Contains("marketplace:app:alice/tasks", appsCategoryRows);
+        Assert.DoesNotContain("marketplace:app:bob/sprint-planner", appsCategoryRows);
+
+        // Direct Kind match ("app") also filters cleanly alongside search query.
+        var appKindRows = RowKeys(MarketplaceViewRenderer.Render(SampleState(category: "app", search: "Tasks")));
+        Assert.Equal(["marketplace:app:alice/tasks"], appKindRows);
+    }
+
+    private static string[] RowKeys(Node root)
+        => [.. AllNodes(root)
+            .OfType<SettingRowNode>()
+            .Select(r => r.Key)
+            .Where(static k => !string.IsNullOrEmpty(k))];
+
+    private static IEnumerable<Node> AllNodes(object? value) => value switch
+    {
+        null or string => [],
+        Node node => [node, .. node.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0).SelectMany(p => AllNodes(p.GetValue(node)))],
+        System.Collections.IEnumerable items => items.Cast<object?>().SelectMany(AllNodes),
+        _ => [],
+    };
+}

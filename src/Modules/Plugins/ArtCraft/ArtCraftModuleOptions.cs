@@ -12,6 +12,9 @@ public sealed class ArtCraftModuleOptions : IModuleOptions
 
     public bool Host { get; set; }
 
+    /// <summary>When true, all hosted ArtCraft containers register with Aspire <c>.WithExplicitStart()</c> so AppHost boot stays instant.</summary>
+    public bool ExplicitStartAll { get; set; }
+
     public Dictionary<string, string?> McpEndpoints { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string?> WebEndpoints { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 

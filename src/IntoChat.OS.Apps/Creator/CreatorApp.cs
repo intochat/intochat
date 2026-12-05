@@ -2,35 +2,33 @@
 # Creator
 Role: Developer
 Shipped: true
-Operations: open, select, trace, replay, scenario, share, run, approve, reject, start-script, stop-script
+Operations: open, select, trace, replay, scenario, share, run, approve, reject, revoke-script, select-behavior, new-behavior, edit-behavior-feature, edit-behavior-script, toggle-script-editor, run-scenarios, hot-mount, unmount-behavior, open-share-sheet, share-sheet-step, edit-share-field, publish-experience
 
-Opt-in DevUI topology, Accordant state-space, scenario & 1-event-at-a-time time-travel debugger for the DigitalBrain OS.
-Left: catalog units, installed apps, active build/engineer flows, and studio launchers.
-Center: live BrainScene topology (with causal replay pulses and Flame camera HUD), embedded Live Studio preview,
-Accordant StateGraphView, and the time-travel transport bar with a control.slider child.
-Right: 5-tab inspector on a control.tabStrip child (State as a jsonTree node, Source as a code block, Signals on a control.queryTable
-child, State Graph, Scenarios), drawn from the inspection Creator keeps in its stored state.
+Behavior Workbench, Plain-English Reqnroll .feature Specification Runner, Hot-Mount Host & 3D Brain Topology Studio.
+Left: Behaviors & Experiences (built-in Ino scripts, mounted IBehaviorHost scripts, + New Behavior), apps, units, and synapses.
+Center: Split Workbench (Plain-English .feature spec + C# Brain.On<T>() script & AST capabilities), 3-step ShareSheet, or BrainScene topology / Accordant StateGraphView.
+Right: 5-tab inspector on a control.tabStrip child (State, Source, Signals, State Graph, Scenarios).
 */
-using IntoChat.OS.Host.Apps;
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Trace;
-using IntoChat.OS.UI;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
-using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -55,9 +53,6 @@ public sealed record CreatorShare(string? Alias = null) : DigitalBrain.Signal;
 [DigitalBrain.Signal("creator.run")]
 public sealed record CreatorRun(string? RunId = null) : DigitalBrain.Signal;
 
-[DigitalBrain.Signal("creator.start-workflow")]
-public sealed record CreatorStartWorkflow(string? Workflow = null) : DigitalBrain.Signal;
-
 [DigitalBrain.Signal("creator.approve")]
 public sealed record CreatorApprove(string? ApprovalId = null) : DigitalBrain.Signal;
 
@@ -67,26 +62,29 @@ public sealed record CreatorReject(string? ApprovalId = null) : DigitalBrain.Sig
 [DigitalBrain.Signal("creator.revoke-script")]
 public sealed record CreatorRevokeScript(string? Name = null) : DigitalBrain.Signal;
 
-// The owner approves or rejects a gated promotion here in person: the inspector's buttons are commands to this screen ("."), so
-// their call, and this screen is an owner surface, so the confirmations inbox (owner only, in person) sees them present. A member,
-// a delegated caller or a reaction through it stays delegated and the inbox refuses its answer; the status line says so.
+// The owner approves or rejects a gated promotion or hot-mount consent here in person: the inspector's buttons are typed
+// signals to this screen ("."), and this screen is an owner surface, so the confirmations inbox sees them present.
 [DigitalBrain.Access.OwnerSurface]
 [Neuron("app.creator"), Screen("app.creator", Title = "Creator", Icon = "cpu", Category = "Developer")]
 public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INavigatedTo<StudioNavArgs>, INavigatedFrom
 {
-    private static readonly ILogger ConsoleLogger = IntoChat.OS.Host.Logging.OsConsoleLog.For<CreatorApp>();
+    private static readonly ILogger ConsoleLogger = NullLogger<CreatorApp>.Instance;
 
     private readonly ILogger _logger;
     private readonly TimeProvider? _time;
+    private readonly IIdentityClient? _identity;
+    private readonly IGrainFactory? _grains;
 
-    public CreatorApp() : this(null, null, null) { }
+    public CreatorApp() : this(null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null, IUnitVerifier? verifier = null)
+    public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null, IIdentityClient? identity = null, IGrainFactory? grains = null)
     {
         _logger = (ILogger?)logger ?? ConsoleLogger;
         _time = time;
-        RunScenarios = verifier is null ? NoScenarioRuns : verifier.Transcript;
+        _identity = identity;
+        _grains = grains;
+        RunScenarios = NoScenarioRuns;
     }
 
     public async Task OnNavigatedTo(NavigationArrival<StudioNavArgs> arrival, CancellationToken cancellationToken = default)
@@ -122,10 +120,8 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
 
-        await TryFollowOptionalAsync<IntoChat.OS.Modules.Apps.Runs.IRuns, IntoChat.OS.Modules.Apps.Runs.RunsChanged>("runs/index");
         await FollowChild<ITabStripControl, DigitalBrain.UI.Commands.SelectionChanged>(CreatorView.GraphModeKey);
         await FollowChild<ITabStripControl, DigitalBrain.UI.Commands.SelectionChanged>(CreatorView.ViewportKey);
         await FollowChild<ITabStripControl, DigitalBrain.UI.Commands.SelectionChanged>(CreatorView.InspectorTabsKey);
@@ -134,10 +130,6 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
 
         await RefreshAsync();
     }
-
-    [DigitalBrain.Neurons.On]
-    public Task RunsChanged(IntoChat.OS.Modules.Apps.Runs.RunsChanged? changed)
-        => changed is null ? Task.CompletedTask : RefreshAsync();
 
     // The graph mode, the preview width and the inspector tab are tab strip children that own nothing: Creator holds all three and
     // draws them as props.
@@ -225,29 +217,49 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         }
     }
 
-    private const string FlowsKey = "flows/index";
     private const string ApprovalsKey = "approvals/index";
-    private const string SynapsesKey = "ino/synapses";
 
-    [Slot(Key = FlowsKey, Required = false)] private partial IFlows? Flows { get; }
-    [Slot(Key = ApprovalsKey, Required = false)] private partial IApprovals? Approvals { get; }
-    [Slot(Key = SynapsesKey, Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
-    [Slot(Key = "synapses/definitions", Required = false)] private partial IntoChat.OS.Modules.Apps.Synapses.ISynapseDefinitions? SynapseDefinitions { get; }
-    [Slot(Key = IDebuggerReads.DefaultKey, Required = false)] private partial IDebuggerReads? DebuggerReads { get; }
-    [Slot(Key = IntoChat.OS.Modules.Identity.Contracts.Grants.IGrantsNeuron.DefaultKey, Required = false)] private partial IntoChat.OS.Modules.Identity.Contracts.Grants.IGrantsNeuron? Grants { get; }
-    [Slot(Key = ITraceReader.DefaultKey, Required = false)] private partial ITraceReader? TraceReader { get; }
-    [Slot(Key = IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey, Required = false)] private partial IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector { get; }
-    [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Social.IPosts? Posts { get; }
-    [Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)] private partial IConfirmationInbox? ConfirmationInbox { get; }
-    [Slot(Required = false)] private partial SlotCollection<IntoChat.OS.Modules.AI.Workflows.IWorkflowRun> WorkflowRuns { get; }
-    [Slot(Required = false)] private partial SlotCollection<IApp> Apps { get; }
+    private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
+    private IDebuggerReads? DebuggerReads => OptionalService<IDebuggerReads>(IDebuggerReads.DefaultKey);
+    private ITraceReader? TraceReader => OptionalService<ITraceReader>(ITraceReader.DefaultKey);
+    private IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector => OptionalService<IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector>(IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey);
+    private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
+    private IMarketplace? Marketplace
+        => _grains?.GetGrain<IMarketplace>(IMarketplace.Key)
+           ?? OptionalNeuron<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
+    private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
+    private IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();
+
+    private IConfirmationRequests? ConfirmationRequests
+        => OptionalService<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey);
+
+    private T? OptionalService<T>(string key) where T : class
+    {
+        try { return Brain.Get<T>(key); }
+        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+    }
+
+    private T? OptionalNeuron<T>(NeuronId id) where T : class
+    {
+        try
+        {
+            return Context.ClassOf(id.Type) is null ? null : Brain.Get<T>(id);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException or UnauthorizedAccessException) { return null; }
+    }
+
+    private T? OptionalSingleton<T>() where T : class
+    {
+        try { return Brain.Get<T>(); }
+        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+    }
+
     public const int EdgeSignals = 20;
     public const int MaxHops = 2000;
 
     private BrainTopology _topology = new([], []);
-    private FlowView[] _flows = [];
     private Approval[] _approvals = [];
-    private IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[] _synapses = [];
+    private CreatorSynapseDefinition[] _synapses = [];
     private DigitalBrain.Units.DeployedSource[] _deployedUnits = [];
     private readonly HashSet<string> _running = new(StringComparer.Ordinal);
 
@@ -265,21 +277,32 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
 
     public static AppBundle Bundle => AppBundle.FromScreen<CreatorApp>(
         "creator",
-        "3.0.0",
-        description: "Inspect the DigitalBrain topology, time-travel causal signals one event at a time, explore Accordant state spaces, and run unit scenarios.",
+        "4.0.0",
+        description: "Plain-English Reqnroll .feature specification workbench, C# Brain.On<T>() behavior compiler & hot-mounter, and 3D brain topology studio.",
         operations:
         [
-            new("open", "Show the brain; input trace/{traceId} opens that trace, node:{id} selects that node."),
+            new("open", "Show the behavior workbench or open a trace/node."),
             new("select", "Inspect a node, an edge, a pulse, or switch Studio view/tab."),
             new("trace", "Inspect a whole trace by its id."),
             new("replay", "Step the replay timeline: first, prev, toggle, next, last, a step index, or stop."),
-            new("scenario", "Run a unit's kept scenarios on fakes and show the transcript."),
+            new("scenario", "Run a unit or behavior's scenarios and show the transcript."),
             new("share", "Publish the inspected unit as an interactive App-Post on your profile."),
-            new("start-workflow", "Start a run of a named workflow."),
             new("run", "Inspect an active change run pipeline and unified diff."),
-            new("approve", "Approve and promote a pending change run."),
+            new("approve", "Approve and promote a pending change run or hot-mount consent."),
             new("reject", "Reject and abort a pending change run."),
             new("revoke-script", "Revoke grants for an external C# script."),
+            new("select-behavior", "Select a built-in, mounted, saved, or draft behavior script in the workbench."),
+            new("new-behavior", "Create a new plain-English .feature + C# behavior draft."),
+            new("edit-behavior-feature", "Update the plain-English Gherkin .feature specification text."),
+            new("edit-behavior-script", "Update the C# behavior script source and re-inspect AST capabilities."),
+            new("toggle-script-editor", "Show or hide the inline C# behavior script editor."),
+            new("run-scenarios", "Deterministically parse, compile, and run the active .feature scenarios."),
+            new("hot-mount", "Compile, verify SHA-256, and hot-mount the behavior script to IBehaviorHost."),
+            new("unmount-behavior", "Drain and unmount a mounted behavior script from IBehaviorHost."),
+            new("open-share-sheet", "Open the 3-step Experience packaging and sharing sheet."),
+            new("share-sheet-step", "Navigate between steps 1..3 or toggle included behaviors in ShareSheet."),
+            new("edit-share-field", "Edit Experience ShareSheet metadata fields."),
+            new("publish-experience", "Package and publish the Experience bundle to posts and marketplace."),
         ],
         sideWidth: 340d);
 
@@ -305,6 +328,12 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         if (string.Equals(raw, CreatorView.ToggleStateGraphTarget, StringComparison.Ordinal))
         {
             await Show(State.ToggleStateGraph());
+            return;
+        }
+
+        if (raw is not null && raw.StartsWith("behavior:", StringComparison.Ordinal))
+        {
+            await SelectBehavior(new CreatorSelectBehavior(raw["behavior:".Length..]));
             return;
         }
 
@@ -380,8 +409,23 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     public async Task Scenario(CreatorScenario request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var behaviorMatch = Blank(request.Alias) is { } reqAlias
+            ? Array.Find(State.Behaviors, b => string.Equals(b.ScriptId, reqAlias, StringComparison.Ordinal))
+            : null;
+        if (behaviorMatch is not null && RunScenarios == NoScenarioRuns)
+        {
+            await ExecuteBehaviorScenarios(new CreatorRunScenarios(behaviorMatch.ScriptId));
+            return;
+        }
+
         if ((Blank(request.Alias) ?? SelectedAlias()) is not { } alias)
         {
+            if (State.Selected is null && State.ActiveBehavior is { } active && RunScenarios == NoScenarioRuns)
+            {
+                await ExecuteBehaviorScenarios(new CreatorRunScenarios(active.ScriptId));
+                return;
+            }
+
             await ApplyDecisionAsync(State.ValidateUnitSelection());
             return;
         }
@@ -465,8 +509,6 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
                 return;
             }
 
-            // The post goes to the brain's post store for its owner only, as it was when the profile kept it: it carries
-            // the unit's source, and showing it to friends is a choice made in the Friends app.
             await posts.Publish(new IntoChat.OS.Modules.Apps.Social.PostDraft(
                 summary,
                 [],
@@ -503,35 +545,6 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     }
 
     [DigitalBrain.Neurons.On]
-    public async Task StartWorkflow(CreatorStartWorkflow request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (Blank(request.Workflow) is not { } workflow)
-        {
-            await Show(State with { Status = "Choose a workflow to run." });
-            return;
-        }
-
-        var runKey = $"workflows/{Guid.NewGuid():N}";
-        try
-        {
-            var run = await WorkflowRuns[runKey].Start(workflow, workflow);
-            await Show(State with
-            {
-                Status = run.Status == IntoChat.OS.Modules.AI.Workflows.WorkflowRunStatus.Waiting
-                    ? $"{workflow} is waiting for your approval ({runKey})."
-                    : $"{workflow}: {run.Status} ({runKey}).",
-            });
-        }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException)
-        {
-            await Show(State with { Status = $"Could not run {workflow}: {error.Message}" });
-        }
-
-        await RefreshAsync();
-    }
-
-    [DigitalBrain.Neurons.On]
     public async Task Approve(CreatorApprove request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -547,6 +560,19 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
             }
 
             await inbox.Resolve(approvalId, true);
+            if (string.Equals(approvalId, State.PendingMountConsentPlanId, StringComparison.Ordinal)
+                && State.PendingMountConsentScriptId is { Length: > 0 } pendingScriptId)
+            {
+                await Show(State with
+                {
+                    PendingMountConsentPlanId = null,
+                    PendingMountConsentScriptId = null,
+                    Status = $"Approved {approvalId}",
+                });
+                await HotMountBehavior(new CreatorHotMountBehavior(pendingScriptId));
+                return;
+            }
+
             await Show(State with { Status = $"Approved {approvalId}" });
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -574,7 +600,13 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
             }
 
             await inbox.Resolve(approvalId, false);
-            await Show(State with { Status = $"Rejected {approvalId}" });
+            var isPendingMount = string.Equals(approvalId, State.PendingMountConsentPlanId, StringComparison.Ordinal);
+            await Show(State with
+            {
+                PendingMountConsentPlanId = isPendingMount ? null : State.PendingMountConsentPlanId,
+                PendingMountConsentScriptId = isPendingMount ? null : State.PendingMountConsentScriptId,
+                Status = $"Rejected {approvalId}",
+            });
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -595,30 +627,45 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
             return;
         }
 
-        if (Grants is not { } grants)
+        if (_identity is not { } identity && BehaviorHost is null)
         {
-            await Show(State with { Status = $"Could not revoke {name}: grants service is unavailable." });
+            await Show(State with { Status = $"Could not revoke {name}: identity service is unavailable." });
             return;
         }
 
         try
         {
-            var appId = $"script.{name}";
-            var grantee = $"app:{appId}";
-            var active = await grants.List();
-            var matching = active
-                .Where(g => string.Equals(g.Grantee, grantee, StringComparison.Ordinal)
-                    || string.Equals(g.AppId, appId, StringComparison.Ordinal))
-                .ToArray();
-
-            foreach (var grant in matching)
+            var unmounted = false;
+            if (BehaviorHost is { } host)
             {
-                await grants.Revoke(grant.Id);
+                unmounted = await host.Unmount(name);
             }
 
-            var status = matching.Length > 0
-                ? $"Revoked {matching.Length} grant(s) for script {name}."
-                : $"No active grants found for script {name}.";
+            var revokedCount = 0;
+            if (_identity is not null && TryBrainIdValue() is { Length: > 0 } brainId)
+            {
+                var appId = $"script.{name}";
+                var grantee = $"app:{appId}";
+                var active = await _identity.ListGrants(brainId);
+                var matching = active
+                    .Where(g => string.Equals(g.Grantee, grantee, StringComparison.Ordinal)
+                        || string.Equals(g.AppId, appId, StringComparison.Ordinal))
+                    .ToArray();
+
+                foreach (var grant in matching)
+                {
+                    await _identity.RevokeAsOwner(brainId, grant.Id);
+                    revokedCount++;
+                }
+            }
+
+            var status = (unmounted, revokedCount) switch
+            {
+                (true, > 0) => $"Unmounted script {name} and revoked {revokedCount} grant(s).",
+                (true, 0) => $"Unmounted script {name}.",
+                (false, > 0) => $"Revoked {revokedCount} grant(s) for script {name}.",
+                _ => $"No active grants found for script {name}.",
+            };
             await Show(State with { Status = status });
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -633,38 +680,54 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     public new CreatorWorkspaceState State => base.State;
     public View Render() => PreviewView(State);
     protected override Node Render(CreatorWorkspaceState state)
-        => CreatorView.RenderNode(state, _topology, _flows, _approvals, state.Inspection, state.Inspection.Hops, _synapses, ActiveTransition, _deployedUnits,
+        => CreatorView.RenderNode(state, _topology, _approvals, state.Inspection, state.Inspection.Hops, _synapses, ActiveTransition, _deployedUnits,
             new CreatorView.Children(Child<ITabStripControl, TabStripProps>, Child<ISliderControl, SliderProps>, Child<IQueryTableControl, QueryTableProps>));
 
     private async Task RefreshAsync()
     {
-        if (Flows is { } flows)
-        {
-            try { _flows = await flows.List(new FlowQuery()); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "The flows index is optional."); }
-        }
         if (Approvals is { } approvals)
         {
             try { _approvals = [.. await approvals.Pending()]; }
             catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Approvals are optional."); }
         }
-        if (SynapseDefinitions is { } synapseDefs)
+        if (BehaviorHost is { } behaviorHost)
         {
-            try { _synapses = await synapseDefs.List(); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Synapse catalog is optional."); }
-        }
-        if (SynapseStudio is { } studio)
-        {
-            try { _deployedUnits = await studio.List(); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Synapse studio list is optional."); }
+            try
+            {
+                var mounted = await behaviorHost.ListMounted();
+                _synapses =
+                [
+                    .. mounted.Select(m => new CreatorSynapseDefinition(
+                        $"reaction:{m.ScriptId}",
+                        CreatorSynapseForm.Reaction,
+                        m.ScriptId,
+                        m.SubscribedSignals.Length > 0 ? $"Signals: {string.Join(", ", m.SubscribedSignals)}" : "Mounted C# behavior",
+                        (int)m.ProcessedCount,
+                        m.LastError is { Length: > 0 } ? "Failed" : "Succeeded")),
+                ];
+                _deployedUnits =
+                [
+                    .. mounted.Select(m => new DigitalBrain.Units.DeployedSource(
+                        m.ScriptId,
+                        m.Sha256,
+                        [m.ScriptId],
+                        m.Status == BehaviorMountStatus.Faulted ? DigitalBrain.Units.DeployStatus.Failed : DigitalBrain.Units.DeployStatus.Deployed,
+                        m.LastError,
+                        m.MountedAt ?? NowUtc())),
+                ];
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Log.LogDebug(error, "Behavior host list is optional.");
+            }
         }
         if (DebuggerReads is { } reads)
         {
             try { _topology = await reads.Topology(); }
             catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Topology read is optional."); }
         }
-        _topology = _topology with { Flows = _flows };
-        await Show(State with { Status = State.Status });
+
+        await RefreshBehaviorsAsync();
     }
 
     // Reads the selection into the stored inspection. A selection without a trace of its own keeps the last timeline.
@@ -672,7 +735,6 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     {
         var inspection = State.Selected switch
         {
-            null when State.ActiveRunId is { Length: > 0 } runId => await FlowRunAsync(runId),
             null => Inspection.None,
             { Kind: Selection.Pulse } pulse => await PulseAsync(pulse.Id),
             { Kind: Selection.Edge } edge => await EdgeAsync(edge.Id),
@@ -686,11 +748,6 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
 
         await Show(State with { Inspection = inspection, ReplayStepCount = ReplayScript.Steps(inspection.Hops).Length });
     }
-
-    private Task TryFollowOptionalAsync<TNeuron, TSignal>(string key)
-        where TNeuron : class
-        where TSignal : DigitalBrain.Signal
-        => FollowOptionalAsync<TNeuron, TSignal>(key, Log);
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

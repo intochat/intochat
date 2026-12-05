@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Cli;
+using IntoChat.OS.Client;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Apps.Tasks;
@@ -24,8 +24,6 @@ public sealed class BrainAndPresenceFacts
 
         Assert.Equal(IMemory.DefaultKey, TargetOf(brain.Get<IMemory>()).Key);
         Assert.Equal(ITasks.DefaultKey, TargetOf(brain.Get<ITasks>()).Key);
-        Assert.Equal("connection/linear/main", TargetOf(brain.Get<ILinearWorkspace>()).Key);
-        Assert.Equal("connection/github/main", TargetOf(brain.Get<IRepository>()).Key);
     }
 
     private static readonly string HomeVariable = CliProof.Variable(PresenceFile.HomeKey);
@@ -68,7 +66,7 @@ public sealed class BrainAndPresenceFacts
             File.WriteAllBytes(Path.Combine(runDir, "presence"), raw);
 
             var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
-            var proof = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase));
+            var proof = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliProof.DefaultBase));
 
             Assert.NotNull(proof);
             Assert.Equal(CliProofKind.Presence, proof.Kind);
@@ -92,11 +90,11 @@ public sealed class BrainAndPresenceFacts
             File.WriteAllBytes(Path.Combine(runDir, "presence"), raw);
 
             var env = new Dictionary<string, string> { ["USERPROFILE"] = tempProfile };
-            var discovered = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase));
+            var discovered = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliProof.DefaultBase));
             Assert.Equal(new CliProof(CliProofKind.Presence, Base64Url.EncodeToString(raw)), discovered);
 
             env[CliProof.PresenceVariable] = "explicit-override-token";
-            var overridden = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase));
+            var overridden = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliProof.DefaultBase));
             Assert.Equal(new CliProof(CliProofKind.Presence, "explicit-override-token"), overridden);
         }
         finally
@@ -112,12 +110,12 @@ public sealed class BrainAndPresenceFacts
         try
         {
             var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
-            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase)));
+            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliProof.DefaultBase)));
 
             var runDir = Path.Combine(tempHome, "run");
             Directory.CreateDirectory(runDir);
             File.WriteAllBytes(Path.Combine(runDir, "presence"), []);
-            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase)));
+            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliProof.DefaultBase)));
         }
         finally
         {
@@ -138,7 +136,7 @@ public sealed class BrainAndPresenceFacts
                 .Build());
 
             var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
-            var proof = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase));
+            var proof = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliProof.DefaultBase));
 
             Assert.NotNull(proof);
             Assert.True(validator.MatchesHeader(proof.Value));

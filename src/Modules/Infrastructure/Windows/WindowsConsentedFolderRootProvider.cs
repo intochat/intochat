@@ -5,7 +5,6 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -33,7 +32,7 @@ internal sealed class WindowsConsentedFolderRootProvider(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<WindowsConsentedFolderRootProvider>().LogSwallowed(error, "reading consented Windows folder roots");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WindowsConsentedFolderRootProvider>.Instance.LogSwallowed(error, "reading consented Windows folder roots");
             return [];
         }
     }

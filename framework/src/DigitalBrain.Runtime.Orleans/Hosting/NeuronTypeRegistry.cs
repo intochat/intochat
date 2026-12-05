@@ -67,7 +67,7 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     }
 
     internal NeuronTypeRegistry(IEnumerable<Assembly> assemblies, IEnumerable<Type> selectedModules)
-        : this(SelectedLoadable(Listed(assemblies), selectedModules).Concat([typeof(InstallsNeuron), typeof(OffersNeuron), typeof(SourcesNeuron), typeof(PoliciesNeuron), typeof(DigitalBrain.Scheduling.TimeNeuron), typeof(DigitalBrain.Operations.OperationNeuron), typeof(DigitalBrain.Confirmation.ConfirmationsNeuron), typeof(UnitDeployment), typeof(AsksNeuron), typeof(AskBatchNeuron)]))
+        : this(SelectedLoadable(Listed(assemblies), selectedModules).Concat([typeof(InstallsNeuron), typeof(OffersNeuron), typeof(SourcesNeuron), typeof(PoliciesNeuron), typeof(DigitalBrain.Scheduling.TimeNeuron), typeof(DigitalBrain.Operations.OperationNeuron), typeof(DigitalBrain.Confirmation.ConfirmationsNeuron), typeof(UnitDeployment)]))
     {
         var listed = Listed(assemblies);
         Catalog = SynapseCatalog.Scan(listed);

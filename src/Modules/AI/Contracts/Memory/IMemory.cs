@@ -111,14 +111,35 @@ public interface IMemory
     [Description("Record a summarized conversation episode.")]
     Task<MemoryEpisode> CaptureEpisode(string agent, string summary, int importance = 5);
 
+    [Description("Record a summarized conversation episode.")]
+    Task<MemoryEpisode> RecordEpisode(string agent, string summary, int importance = 5);
+
     [Description("Record a durable fact about the user or brain.")]
     Task<MemoryFact> RememberFact(string subject, string text, int importance = 5);
 
     [Description("Store a durable preference, coding convention, or correction under scope ('owner', 'global', or 'repo:<name>').")]
     Task<MemoryNote> RememberPreference(string scope, string subject, string body, int importance = 8);
 
+    [Description("Store a deterministic Slot P2 rule under scope ('owner', 'global', or 'repo:<name>').")]
+    Task<MemoryNote> RememberRule(string subject, string ruleText, string scope = "owner", int importance = 9);
+
     [Description("Promote a memory note to owner-confirmed rule trust.")]
     Task<MemoryNote> PromoteNote(string noteId);
+
+    [Description("Delete a memory note, episode, or fact by id.")]
+    Task<bool> Delete(string itemId, CancellationToken ct = default);
+
+    [Description("Export the full memory snapshot for this scope.")]
+    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    Task<MemorySnapshot> Export(CancellationToken ct = default);
+
+    [Description("List durable rules and preferences stored in this memory scope.")]
+    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    Task<MemoryNote[]> ListRules(string? scope = null, CancellationToken ct = default);
+
+    [Description("List durable facts stored in this memory scope.")]
+    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    Task<MemoryFact[]> ListFacts(CancellationToken ct = default);
 
     [Description("Link two entities in the memory graph (for example 'repo:os', 'uses', 'xUnit v3').")]
     Task<MemoryGraphEdge> LinkEntities(string sourceEntity, string relation, string targetEntity, double weight = 1.0);

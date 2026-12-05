@@ -7,7 +7,7 @@ using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Orleans;
-using IntoChat.OS.Cli;
+using IntoChat.OS.Client;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.Composition.Kernel;

@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
@@ -104,16 +103,33 @@ internal static class ModelDecisionPolicy
 
         var device = baseMap.Device.ToBuilder();
         var cloud = baseMap.Cloud.ToBuilder();
+        var profileNames = configuration.ModelProfiles.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var changed = false;
 
         foreach (var role in Enum.GetValues<ModelRole>())
         {
             if (person.RoleOf(role) is { Value.Length: > 0 } chosen)
             {
-                device[role] = chosen;
-                if (!DeviceModelRef.TryParse(chosen, out _))
+                var knownCard = KnownModels.Find(chosen.Value);
+                var isDeviceChoice = DeviceModelRef.TryParse(chosen, out _)
+                    || knownCard is { Where: Where.Device }
+                    || (knownCard is null
+                        && StoredModel.TryParse(chosen.Value, profileNames, out var kind, out _)
+                        && kind is StoredModelKind.DeviceRoute or StoredModelKind.OllamaTag);
+
+                if (isDeviceChoice)
+                {
+                    device[role] = chosen;
+                }
+                else
                 {
                     cloud[role] = chosen;
+                    // Keep Device empty on cloud-only deployments so selecting a cloud Chat model does not
+                    // disable Cloud fallback for Talk/Hear/Speak under Topology=local.
+                    if (!baseMap.Device.IsEmpty && device.ContainsKey(role))
+                    {
+                        device[role] = chosen;
+                    }
                 }
                 changed = true;
             }
@@ -599,7 +615,7 @@ internal static class ModelDecisionPolicy
             catch (ArgumentException error)
             {
                 // The card cannot honour this deployment's tuning (e.g. reasoning with tools); try the next one.
-                OsConsoleLog.For<ModelCatalog>().LogSwallowed(error, $"resolving frontier candidate '{card.Id.Value}'");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ModelCatalog>.Instance.LogSwallowed(error, $"resolving frontier candidate '{card.Id.Value}'");
             }
         }
 

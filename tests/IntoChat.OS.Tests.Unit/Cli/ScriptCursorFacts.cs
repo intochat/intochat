@@ -1,7 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Kernel;
 using DigitalBrain.Testing;
-using IntoChat.OS.Cli;
+using IntoChat.OS.Client;
 using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -2,7 +2,8 @@ using System.Runtime.CompilerServices;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.CreativeStudio.Screens;
+using IntoChat.OS.Apps.Settings;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -22,7 +23,7 @@ public sealed class CloudCatalogIsolationFacts
         var tiles = await List(Guest, Edge.Guest(Guest, Guest, new BrainId(Guest)), new() { ["IntoChatOS:DeveloperMode"] = "true" });
 
         Assert.DoesNotContain(tiles, tile => Hidden.Contains(tile.Id));
-        Assert.Contains(tiles, tile => tile.Id == "photocraft");
+        Assert.Contains(tiles, tile => tile.Id == "creative-studio");
     }
 
     [Fact]
@@ -31,7 +32,7 @@ public sealed class CloudCatalogIsolationFacts
         var tiles = await List("alice", Edge.Person("alice", "alice", new BrainId("alice")), new() { ["IntoChatOS:Topology"] = "cloud" });
 
         Assert.DoesNotContain(tiles, tile => Hidden.Contains(tile.Id));
-        Assert.Contains(tiles, tile => tile.Id == "photocraft");
+        Assert.Contains(tiles, tile => tile.Id == "creative-studio");
     }
 
     [Fact]
@@ -39,7 +40,6 @@ public sealed class CloudCatalogIsolationFacts
     {
         var tiles = await List("local", Edge.Person("local", "local", new BrainId("local")), []);
 
-        Assert.Contains(tiles, tile => tile.Id == "calculator");
         Assert.Contains(tiles, tile => tile.Id == "gallery");
     }
 
@@ -47,9 +47,7 @@ public sealed class CloudCatalogIsolationFacts
     [InlineData("orleans", false)]
     [InlineData("aspire", false)]
     [InlineData("devui", false)]
-    [InlineData("widgetbook", true)]
     [InlineData("gallery", true)]
-    [InlineData("calculator", true)]
     public void CloudDeveloperModeListsADashboardToolOnlyWhenItsDashboardIsServed(string id, bool visible)
     {
         var bare = Policy(new() { ["IntoChatOS:Topology"] = "cloud", ["IntoChatOS:DeveloperMode"] = "true" });
@@ -83,12 +81,14 @@ public sealed class CloudCatalogIsolationFacts
     private static async Task<AppTile[]> List(string brain, Caller caller, Dictionary<string, string?> settings)
     {
         using var entered = Edge.Enter(caller);
-        RuntimeHelpers.RunModuleConstructor(typeof(PhotoCraftApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.ManifestModule.ModuleHandle);
 
         var sp = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(PhotoCraftApp).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(CreativeStudioApp).Assembly, typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly]))
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .BuildServiceProvider();
         await using var os = TestOS.Local(o => o.Services = sp);

@@ -13,8 +13,8 @@ public sealed class BrainContractFacts
     [Fact]
     public void BrainKeyIsMainUnderTheBrain()
     {
-        Assert.Equal("brain", IBrain.Type);
-        Assert.Equal("b/main", IBrain.Key("b"));
+        Assert.Equal("brain", DigitalBrain.Brains.IBrain.Type);
+        Assert.Equal("b/main", DigitalBrain.Brains.IBrain.Key("b"));
         var owner = new Owner("ada-account");
         var state = new BrainState(owner, DateTimeOffset.UnixEpoch);
         Assert.Equal("ada-account", state.Owner.AccountId);
@@ -33,10 +33,10 @@ public sealed class BrainContractFacts
     [Fact]
     public void PlainNeuronContractsRecognisesConnectionContracts()
     {
-        Assert.True(PlainNeuronContracts.Is(typeof(IBrain)));
-        Assert.False(PlainNeuronContracts.IsConnection(typeof(IBrain)));
-        Assert.Equal("brain", PlainNeuronContracts.TypeOf(typeof(IBrain)));
-        Assert.Equal(new NeuronId(new BrainId("b"), "brain", "main"), PlainNeuronContracts.IdOf(typeof(IBrain), "b/main"));
+        Assert.True(PlainNeuronContracts.Is(typeof(DigitalBrain.Brains.IBrain)));
+        Assert.False(PlainNeuronContracts.IsConnection(typeof(DigitalBrain.Brains.IBrain)));
+        Assert.Equal("brain", PlainNeuronContracts.TypeOf(typeof(DigitalBrain.Brains.IBrain)));
+        Assert.Equal(new NeuronId(new BrainId("b"), "brain", "main"), PlainNeuronContracts.IdOf(typeof(DigitalBrain.Brains.IBrain), "b/main"));
 
         Assert.True(PlainNeuronContracts.Is(typeof(ITestConnection)));
         Assert.True(PlainNeuronContracts.IsConnection(typeof(ITestConnection)));

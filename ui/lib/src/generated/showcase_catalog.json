@@ -433,6 +433,264 @@
     "examples": []
   },
   {
+    "kind": "canvas",
+    "isNeuron": true,
+    "props": [
+      {
+        "name": "isEnabled",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "automationName",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "default": "Canvas"
+      },
+      {
+        "name": "document",
+        "type": "String",
+        "default": "/work/architecture.markdraw"
+      },
+      {
+        "name": "showGrid",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "selectedElementId",
+        "type": "String?",
+        "default": null
+      }
+    ],
+    "state": [
+      {
+        "name": "revision",
+        "type": "int",
+        "default": null
+      },
+      {
+        "name": "elements",
+        "type": "List<Map<String, Object?>>",
+        "default": null
+      },
+      {
+        "name": "edges",
+        "type": "List<Map<String, Object?>>",
+        "default": null
+      },
+      {
+        "name": "selectedElementId",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "lastError",
+        "type": "String?",
+        "default": null
+      }
+    ],
+    "commands": [
+      {
+        "name": "AddNode",
+        "signal": "control.addNode",
+        "args": {
+          "id": "String",
+          "shape": "String",
+          "label": "String",
+          "x": "double",
+          "y": "double",
+          "width": "double",
+          "height": "double",
+          "color": "String?"
+        }
+      },
+      {
+        "name": "Clear",
+        "signal": "control.clear",
+        "args": {}
+      },
+      {
+        "name": "ConnectEdge",
+        "signal": "control.connectEdge",
+        "args": {
+          "id": "String",
+          "fromNodeId": "String",
+          "toNodeId": "String",
+          "label": "String?",
+          "directed": "bool"
+        }
+      },
+      {
+        "name": "ImportMermaid",
+        "signal": "control.importMermaid",
+        "args": {
+          "mermaidSource": "String"
+        }
+      },
+      {
+        "name": "Select",
+        "signal": "control.select",
+        "args": {
+          "id": "String"
+        }
+      },
+      {
+        "name": "UpdateElement",
+        "signal": "control.updateElement",
+        "args": {
+          "id": "String",
+          "x": "double?",
+          "y": "double?",
+          "label": "String?",
+          "expectedRevision": "int?"
+        }
+      }
+    ],
+    "signals": [
+      {
+        "name": "CanvasCleared",
+        "signal": "control.canvasCleared",
+        "args": {
+          "revision": "int"
+        }
+      },
+      {
+        "name": "CanvasEdgeConnected",
+        "signal": "control.canvasEdgeConnected",
+        "args": {
+          "id": "String",
+          "fromNodeId": "String",
+          "toNodeId": "String",
+          "revision": "int"
+        }
+      },
+      {
+        "name": "CanvasElementAdded",
+        "signal": "control.canvasElementAdded",
+        "args": {
+          "id": "String",
+          "revision": "int"
+        }
+      },
+      {
+        "name": "CanvasElementUpdated",
+        "signal": "control.canvasElementUpdated",
+        "args": {
+          "id": "String",
+          "revision": "int"
+        }
+      },
+      {
+        "name": "CanvasSceneImported",
+        "signal": "control.canvasSceneImported",
+        "args": {
+          "nodeCount": "int",
+          "edgeCount": "int",
+          "revision": "int"
+        }
+      },
+      {
+        "name": "SelectionChanged",
+        "signal": "control.selectionChanged",
+        "args": {
+          "id": "String"
+        }
+      }
+    ],
+    "examples": [
+      {
+        "kind": "canvasView",
+        "key": "arch",
+        "revision": 2,
+        "elements": [
+          {
+            "id": "api",
+            "shape": "Rect",
+            "label": "API Gateway",
+            "x": 80,
+            "y": 100,
+            "width": 180,
+            "height": 72,
+            "color": "#38bdf8"
+          },
+          {
+            "id": "db",
+            "shape": "Ellipse",
+            "label": "Postgres",
+            "x": 340,
+            "y": 100,
+            "width": 160,
+            "height": 72,
+            "color": "#10b981"
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-api-db",
+            "fromNodeId": "api",
+            "toNodeId": "db",
+            "label": "SQL",
+            "directed": true
+          }
+        ],
+        "selectedElementId": "api",
+        "error": null,
+        "props": {
+          "title": "System Architecture",
+          "document": "/work/architecture.markdraw",
+          "showGrid": true,
+          "isEnabled": true,
+          "automationName": "System Architecture"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "canvasView",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "revision",
+        "type": "int",
+        "default": null
+      },
+      {
+        "name": "elements",
+        "type": "List<Map<String, Object?>>",
+        "default": null
+      },
+      {
+        "name": "edges",
+        "type": "List<Map<String, Object?>>",
+        "default": null
+      },
+      {
+        "name": "selectedElementId",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "error",
+        "type": "String?",
+        "default": null
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": []
+  },
+  {
     "kind": "card",
     "isNeuron": false,
     "props": [
@@ -1025,6 +1283,214 @@
       {
         "name": "pickedIndex",
         "type": "int?",
+        "default": null
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": []
+  },
+  {
+    "kind": "codeDiff",
+    "isNeuron": true,
+    "props": [
+      {
+        "name": "isEnabled",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "automationName",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "default": "Code Diff"
+      },
+      {
+        "name": "splitMode",
+        "type": "bool",
+        "default": false
+      }
+    ],
+    "state": [
+      {
+        "name": "files",
+        "type": "List<Map<String, Object?>>",
+        "default": null
+      },
+      {
+        "name": "reviewRound",
+        "type": "int",
+        "default": null
+      },
+      {
+        "name": "maxRounds",
+        "type": "int",
+        "default": null
+      },
+      {
+        "name": "verdict",
+        "type": "DiffVerdict",
+        "default": null
+      },
+      {
+        "name": "comments",
+        "type": "List<Map<String, Object?>>",
+        "default": null
+      }
+    ],
+    "commands": [
+      {
+        "name": "AddInlineComment",
+        "signal": "control.addInlineComment",
+        "args": {
+          "filePath": "String",
+          "lineNumber": "int",
+          "author": "String",
+          "body": "String"
+        }
+      },
+      {
+        "name": "SetDiff",
+        "signal": "control.setDiff",
+        "args": {
+          "files": "List<Map<String, Object?>>",
+          "reviewRound": "int",
+          "maxRounds": "int",
+          "verdict": "String"
+        }
+      }
+    ],
+    "signals": [
+      {
+        "name": "DiffCommentAdded",
+        "signal": "control.diffCommentAdded",
+        "args": {
+          "id": "String",
+          "filePath": "String",
+          "lineNumber": "int",
+          "author": "String"
+        }
+      },
+      {
+        "name": "DiffUpdated",
+        "signal": "control.diffUpdated",
+        "args": {
+          "fileCount": "int",
+          "reviewRound": "int",
+          "maxRounds": "int",
+          "verdict": "DiffVerdict"
+        }
+      }
+    ],
+    "examples": [
+      {
+        "kind": "codeDiffView",
+        "key": "pr-diff",
+        "files": [
+          {
+            "path": "src/Auth/TokenService.cs",
+            "changeKind": "Modified",
+            "additions": 2,
+            "deletions": 1,
+            "hunks": [
+              {
+                "header": "@@ -14,3 +14,4 @@",
+                "lines": [
+                  {
+                    "kind": "Context",
+                    "text": "public bool Validate(string token)",
+                    "oldLine": 14,
+                    "newLine": 14
+                  },
+                  {
+                    "kind": "Removed",
+                    "text": "    return token.Length > 0;",
+                    "oldLine": 15,
+                    "newLine": null
+                  },
+                  {
+                    "kind": "Added",
+                    "text": "    ArgumentException.ThrowIfNullOrWhiteSpace(token);",
+                    "oldLine": null,
+                    "newLine": 15
+                  },
+                  {
+                    "kind": "Added",
+                    "text": "    return token.Length >= 32;",
+                    "oldLine": null,
+                    "newLine": 16
+                  }
+                ]
+              }
+            ],
+            "diagnostics": [
+              {
+                "code": "CA1822",
+                "message": "Mark member as static",
+                "lineNumber": 14,
+                "severity": "Warning"
+              }
+            ]
+          }
+        ],
+        "reviewRound": 2,
+        "maxRounds": 3,
+        "verdict": "Passed",
+        "comments": [
+          {
+            "id": "c-1",
+            "filePath": "src/Auth/TokenService.cs",
+            "lineNumber": 16,
+            "author": "@reviewer",
+            "body": "Length guard looks solid."
+          }
+        ],
+        "props": {
+          "title": "Auth Review",
+          "splitMode": false,
+          "isEnabled": true,
+          "automationName": "Auth Review"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "codeDiffView",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "files",
+        "type": "List<Map<String, Object?>>",
+        "default": null
+      },
+      {
+        "name": "reviewRound",
+        "type": "int",
+        "default": null
+      },
+      {
+        "name": "maxRounds",
+        "type": "int",
+        "default": null
+      },
+      {
+        "name": "verdict",
+        "type": "DiffVerdict",
+        "default": null
+      },
+      {
+        "name": "comments",
+        "type": "List<Map<String, Object?>>",
         "default": null
       }
     ],

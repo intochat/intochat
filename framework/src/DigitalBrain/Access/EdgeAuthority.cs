@@ -159,6 +159,16 @@ public sealed class EdgeAuthority
     /// <summary>Enters a kernel execution frame for the given <paramref name="brain"/>.</summary>
     public IDisposable EnterKernel(BrainId brain) => _carrier.Enter(Caller.OfKernel(brain));
 
+    /// <summary>Runs <paramref name="call"/> inside a kernel execution frame for <paramref name="brain"/>.</summary>
+    public async Task<T> AsKernel<T>(BrainId brain, Func<Task<T>> call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        using (EnterKernel(brain))
+        {
+            return await call().ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Enters an authorized in-process host scope without altering the ambient caller.</summary>
     public IDisposable EnterInProcess() => _carrier.EnterKernelScope(clearCaller: false);
 

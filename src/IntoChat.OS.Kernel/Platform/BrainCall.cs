@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Reflection;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
@@ -25,121 +27,8 @@ namespace IntoChat.OS.Kernel.Platform;
 // the same membership decision, then the brain stamped into the caller for BrainScope.CurrentId().
 internal static class BrainCall
 {
-    private static readonly string[] ConnectorContractNamespaces =
-    [
-        "DigitalBrain.Capabilities.Connections.",
-        "IntoChat.OS.Modules.Identity.Contracts.Integrations.",
-        "IntoChat.OS.Modules.GitHub.",
-        "IntoChat.OS.Modules.Google.",
-        "IntoChat.OS.Modules.Salesforce.",
-        "IntoChat.OS.Modules.Azure.",
-        "IntoChat.OS.Modules.Postgres.",
-        "IntoChat.OS.Modules.ClickHouse.",
-        "IntoChat.OS.Modules.Windows.",
-        "IntoChat.OS.Modules.Mcp.Contracts.Mcp.",
-    ];
-
-    private static readonly HashSet<string> ConnectorContractNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "IConnection",
-        "IConnectionInbound",
-        "IConnectionCatalog",
-        "IConnectionRequests",
-        "ICapabilityConnections",
-        "IConnectorOffers",
-        "IIntegration",
-        "IRepository",
-        "IGitHubInbound",
-        "IGmail",
-        "IGmailInbound",
-        "IDrive",
-        "ISalesforce",
-        "IAzure",
-        "IPulumi",
-        "IPostgresServer",
-        "IPostgresTableHost",
-        "IClickHouse",
-        "IWindows",
-        "IWindowsFolderGateway",
-        "IMcpToolConnection",
-        "connection",
-        "connections",
-        "connection-catalog",
-        "connection-requests",
-        "integration",
-        "integrations",
-        "mcp.tool",
-        "github",
-        "gmail",
-        "drive",
-        "salesforce",
-        "azure",
-        "pulumi",
-        "postgres",
-        "clickhouse",
-        "windows",
-    };
-
-    private static readonly HashSet<string> AutomationContractNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "IReminder",
-        "IReminders",
-        "ITimer",
-        "ITimers",
-        "ISchedule",
-        "ISelfImprovementLoop",
-        "SelfImprovementLoop",
-        "reminder",
-        "timer",
-        "schedule",
-        "loop.self-improvement",
-    };
-
-    private static readonly HashSet<string> DeviceContractNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "IDeviceEnrollment",
-        "IDeviceEnrollmentRedeemer",
-        "IDeviceLink",
-        "IDevice",
-        "IDeviceChatRoute",
-        "IDeviceInstallReports",
-        "devices.enrollment",
-        "devices.link",
-        "devices.device",
-    };
-
-    private static readonly HashSet<string> SecretContractNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "IVault",
-        "IOsVault",
-        "ISecrets",
-        "ISecretVaultPort",
-        "ISecretValueSource",
-        "IBrainKeys",
-        "IBrainKeysCrypto",
-        "IBrainSecretSealer",
-        "ISecretSealer",
-        "IOAuthTokenExchange",
-        "identity.vault",
-        "identity.brain-keys",
-        "vault",
-        "secrets",
-        "oauth-exchange",
-    };
-
-    private static readonly HashSet<string> GuestDeniedAdminContracts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "IGrantsNeuron",
-        "IDirectory",
-        "IHandleDirectory",
-        "ICodeIndex",
-        "ICodeKey",
-        "identity.grants",
-        "identity.directory",
-        "identity.handles",
-        "identity.codes",
-        "identity.code-key",
-    };
+    private static readonly ConcurrentDictionary<Type, BrainCapability?> CapabilityCache = new();
+    private static readonly ConcurrentDictionary<Type, bool> GuestDeniedCache = new();
 
     // The edge's caller again, in the brain the message names, once the membership decision admitted it. The caller enters it:
     // an ambient entered in an async helper does not flow back.
@@ -183,20 +72,21 @@ internal static class BrainCall
     {
         var isGuest = GuestSurface.Is(caller);
         var isEphemeral = services.GetService<IBrainResidencyRegistry>()?.TryGetEphemeral(brainId, out _) == true;
-
-        var match = ClassifyCapability(contract, key, resolvedContract: null);
-        Type? resolved = null;
-        if (match is null && surface is not null && (isGuest || isEphemeral))
+        if (!isGuest && !isEphemeral)
         {
-            resolved = await surface.TryResolveContract(contract ?? string.Empty, ct).ConfigureAwait(false);
-            match = ClassifyCapability(contract, key, resolved);
+            return;
         }
 
-        if (isGuest && IsAdminContract(contract, key, resolved))
+        var resolved = surface is not null
+            ? await surface.TryResolveContract(contract ?? string.Empty, ct).ConfigureAwait(false)
+            : TryResolveContractFromLoadedAssemblies(contract);
+
+        if (isGuest && IsAdminContract(resolved, contract))
         {
             throw new UnauthorizedAccessException("An ephemeral guest session cannot access administrative identity neurons.");
         }
 
+        var match = ClassifyCapability(key, resolved, contract);
         if (match is null)
         {
             return;
@@ -221,135 +111,113 @@ internal static class BrainCall
     }
 
     internal static (BrainCapability Capability, string? Resource)? ClassifyCapability(
-        string? contract,
         string? key,
-        Type? resolvedContract = null)
+        Type? resolvedContract,
+        string? contractName = null)
     {
-        var contractText = contract?.Trim() ?? string.Empty;
         var keyText = key?.Trim() ?? string.Empty;
-        var shortName = ShortContractName(contractText);
-        var resolvedFullName = resolvedContract?.FullName ?? string.Empty;
-        var resolvedShortName = resolvedContract?.Name ?? string.Empty;
-
-        // 1. Durable secrets & vault neurons
-        if (SecretContractNames.Contains(contractText)
-            || SecretContractNames.Contains(shortName)
-            || SecretContractNames.Contains(resolvedShortName)
-            || contractText.StartsWith("DigitalBrain.Capabilities.Secrets.", StringComparison.OrdinalIgnoreCase)
-            || resolvedFullName.StartsWith("DigitalBrain.Capabilities.Secrets.", StringComparison.OrdinalIgnoreCase)
-            || ContainsSegment(keyText, "identity.vault")
-            || ContainsSegment(keyText, "identity.brain-keys")
-            || ContainsSegment(keyText, "vault")
-            || ContainsSegment(keyText, "secrets")
-            || ContainsSegment(keyText, "oauth-exchange"))
-        {
-            return (BrainCapability.DurableSecrets, string.IsNullOrEmpty(shortName) ? keyText : shortName);
-        }
-
-        // 2. Device enrollment & device link neurons
-        if (DeviceContractNames.Contains(contractText)
-            || DeviceContractNames.Contains(shortName)
-            || DeviceContractNames.Contains(resolvedShortName)
-            || contractText.StartsWith("IntoChat.OS.Modules.Devices.", StringComparison.OrdinalIgnoreCase)
-            || resolvedFullName.StartsWith("IntoChat.OS.Modules.Devices.", StringComparison.OrdinalIgnoreCase)
-            || ContainsSegment(keyText, "device-enrollment")
-            || ContainsSegment(keyText, "devices.enrollment")
-            || ContainsSegment(keyText, "devices.link")
-            || ContainsSegment(keyText, "devices.device"))
-        {
-            return (BrainCapability.DeviceEnrollment, string.IsNullOrEmpty(shortName) ? keyText : shortName);
-        }
-
-        // 3. Background automations, reminders, timers, schedules
-        if (AutomationContractNames.Contains(contractText)
-            || AutomationContractNames.Contains(shortName)
-            || AutomationContractNames.Contains(resolvedShortName)
-            || contractText.StartsWith("IntoChat.OS.Modules.Time.", StringComparison.OrdinalIgnoreCase)
-            || resolvedFullName.StartsWith("IntoChat.OS.Modules.Time.", StringComparison.OrdinalIgnoreCase)
-            || ContainsSegment(keyText, "reminder")
-            || ContainsSegment(keyText, "timer")
-            || ContainsSegment(keyText, "loop.self-improvement"))
-        {
-            return (BrainCapability.BackgroundAutomation, string.IsNullOrEmpty(shortName) ? keyText : shortName);
-        }
-
-        // 4. External connectors, connection neurons, and integrations
         if (ConnectionKeys.TryParse(keyText, out var parsedConn))
         {
             return (BrainCapability.ExternalConnector, parsedConn.ConnectorId);
         }
 
-        if (resolvedContract is not null
-            && (typeof(IConnection).IsAssignableFrom(resolvedContract)
-                || typeof(IConnectionInbound).IsAssignableFrom(resolvedContract)
-                || typeof(IConnectionCatalog).IsAssignableFrom(resolvedContract)
-                || typeof(IConnectionRequests).IsAssignableFrom(resolvedContract)
-                || typeof(IIntegration).IsAssignableFrom(resolvedContract)))
+        if (resolvedContract is null)
         {
-            return (BrainCapability.ExternalConnector, resolvedShortName);
+            return ClassifyByNameFallback(contractName, keyText);
         }
 
-        if (ConnectorContractNames.Contains(contractText)
-            || ConnectorContractNames.Contains(shortName)
-            || ConnectorContractNames.Contains(resolvedShortName)
-            || StartsWithAny(contractText, ConnectorContractNamespaces)
-            || StartsWithAny(resolvedFullName, ConnectorContractNamespaces)
-            || ContainsSegment(keyText, "connection")
-            || ContainsSegment(keyText, "connections")
-            || ContainsSegment(keyText, "integrations")
-            || ContainsSegment(keyText, "mcp.tool"))
+        var capability = CapabilityCache.GetOrAdd(resolvedContract, static t =>
+            t.GetCustomAttribute<RequiresCapabilityAttribute>(inherit: true)?.Capability
+            ?? t.Assembly.GetCustomAttribute<RequiresCapabilityAttribute>()?.Capability
+            ?? (typeof(IConnection).IsAssignableFrom(t)
+                || typeof(IConnectionInbound).IsAssignableFrom(t)
+                || typeof(IConnectionCatalog).IsAssignableFrom(t)
+                || typeof(IConnectionRequests).IsAssignableFrom(t)
+                || typeof(IIntegration).IsAssignableFrom(t)
+                ? BrainCapability.ExternalConnector
+                : null));
+
+        return capability is { } cap ? (cap, resolvedContract.Name) : ClassifyByNameFallback(contractName ?? resolvedContract.FullName, keyText);
+    }
+
+    private static (BrainCapability Capability, string? Resource)? ClassifyByNameFallback(string? contractName, string keyText)
+    {
+        var text = contractName?.Trim() ?? string.Empty;
+        if (text.Length == 0 && keyText.Length == 0) { return null; }
+        var shortName = text.Contains('.', StringComparison.Ordinal) ? text[(text.LastIndexOf('.') + 1)..] : text;
+
+        if (shortName is "IOsVault" or "IVault" or "ISecretVault"
+            || text.Contains(".Secrets.", StringComparison.OrdinalIgnoreCase)
+            || keyText.EndsWith("/vault", StringComparison.OrdinalIgnoreCase))
         {
-            return (BrainCapability.ExternalConnector, string.IsNullOrEmpty(shortName) ? keyText : shortName);
+            return (BrainCapability.DurableSecrets, shortName.Length > 0 ? shortName : "vault");
+        }
+
+        if (shortName is "IReminder" or "ITimer"
+            || text.Contains(".Time.", StringComparison.OrdinalIgnoreCase))
+        {
+            return (BrainCapability.BackgroundAutomation, shortName);
+        }
+
+        if (shortName is "IDeviceEnrollment" or "IDeviceLink"
+            || text.Contains(".Devices.", StringComparison.OrdinalIgnoreCase))
+        {
+            return (BrainCapability.DeviceEnrollment, shortName);
+        }
+
+        if (shortName is "IConnection" or "IRepository" or "ILinearIssue" or "IIntegration")
+        {
+            return (BrainCapability.ExternalConnector, shortName);
         }
 
         return null;
     }
 
-    internal static bool IsAdminContract(string? contract, string? key, Type? resolvedContract = null)
-    {
-        var contractText = contract?.Trim() ?? string.Empty;
-        var keyText = key?.Trim() ?? string.Empty;
-        var shortName = ShortContractName(contractText);
-        var resolvedShortName = resolvedContract?.Name ?? string.Empty;
+    internal static bool IsAdminContract(Type? resolvedContract, string? contractName = null)
+        => (resolvedContract is not null
+            && GuestDeniedCache.GetOrAdd(resolvedContract, static t =>
+                t.IsDefined(typeof(InternalAttribute), inherit: false)
+                || t.IsDefined(typeof(GuestDeniedAttribute), inherit: true)))
+            || (contractName?.Trim() is { Length: > 0 } name
+                && (string.Equals(name, "IDirectory", StringComparison.Ordinal)
+                    || name.EndsWith(".IDirectory", StringComparison.Ordinal)));
 
-        return GuestDeniedAdminContracts.Contains(contractText)
-            || GuestDeniedAdminContracts.Contains(shortName)
-            || GuestDeniedAdminContracts.Contains(resolvedShortName)
-            || ContainsSegment(keyText, "identity.grants")
-            || ContainsSegment(keyText, "identity.directory")
-            || ContainsSegment(keyText, "identity.handles")
-            || ContainsSegment(keyText, "identity.codes")
-            || ContainsSegment(keyText, "identity.code-key");
-    }
-
-    private static string ShortContractName(string contract)
+    private static Type? TryResolveContractFromLoadedAssemblies(string? contract)
     {
-        if (string.IsNullOrEmpty(contract)) { return string.Empty; }
-        var dot = contract.LastIndexOf('.');
-        return dot >= 0 && dot < contract.Length - 1 ? contract[(dot + 1)..] : contract;
-    }
-
-    private static bool StartsWithAny(string value, string[] prefixes)
-    {
-        if (string.IsNullOrEmpty(value)) { return false; }
-        foreach (var prefix in prefixes)
+        if (string.IsNullOrWhiteSpace(contract))
         {
-            if (value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { return true; }
+            return null;
         }
-        return false;
-    }
 
-    private static bool ContainsSegment(string key, string segment)
-    {
-        if (string.IsNullOrEmpty(key)) { return false; }
-        var normalized = ConnectionKeys.Is(key) || key.StartsWith(ConnectionKeys.NeuronScheme, StringComparison.Ordinal)
-            ? (key.StartsWith(ConnectionKeys.NeuronScheme, StringComparison.Ordinal) ? key[ConnectionKeys.NeuronScheme.Length..] : key)
-            : key;
-        foreach (var part in normalized.Split('/'))
+        var trimmed = contract.Trim();
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
-            if (string.Equals(part, segment, StringComparison.OrdinalIgnoreCase)) { return true; }
+            if (assembly.IsDynamic) { continue; }
+            if (assembly.GetType(trimmed, throwOnError: false, ignoreCase: false) is { IsInterface: true } exact)
+            {
+                return exact;
+            }
         }
-        return false;
+
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (assembly.IsDynamic) { continue; }
+            Type[] types;
+            try { types = assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException ex)
+            {
+                types = [.. ex.Types.Where(static t => t is not null).Cast<Type>()];
+            }
+            foreach (var type in types)
+            {
+                if (type.IsInterface && string.Equals(type.Name, trimmed, StringComparison.Ordinal))
+                {
+                    return type;
+                }
+            }
+        }
+
+        return null;
     }
 
     // Only the exact shipped cli key, minted from the person's own session on this request (BrainCall.Enter's first arm), from this
@@ -357,8 +225,8 @@ internal static class BrainCall
     // means the socket's own address is loopback (an IPv4-mapped one too) and no proxy forwarded the request: a forwarded address is
     // never trusted, even from a known network. Any Authorization header (Basic, a Bearer token) is not presence.
     internal static bool IsPresentEdgeApp(Caller caller, string? asApp, HttpContext http)
-        => asApp is not null && string.Equals(asApp, ShippedGrants.CliApp, StringComparison.Ordinal)
-            && caller.Actor is Actor.App { Key: ShippedGrants.CliApp } && caller.Via is null && !caller.Inside
+        => asApp is not null && string.Equals(asApp, CallerApps.Cli, StringComparison.Ordinal)
+            && caller.Actor is Actor.App { Key: CallerApps.Cli } && caller.Via is null && !caller.Inside
             && IsLocalSocket(http)
             && http.Request.Headers.Authorization.Count == 0;
 

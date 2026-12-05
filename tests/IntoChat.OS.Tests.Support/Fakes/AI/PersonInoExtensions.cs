@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
@@ -46,7 +45,7 @@ public sealed class InoConversation
         var before = await _conversation.Read().ConfigureAwait(false);
         if (!before.Participants.OfType<Participant.Assistant>().Any())
         {
-            var definition = InoAgentDefinition.For(new UserSettingsState { DisplayName = _person.Name });
+            var definition = ChatAssistantDefinition.For(new UserSettingsState { DisplayName = _person.Name });
             await _conversation.Seat("ino", definition).ConfigureAwait(false);
         }
 

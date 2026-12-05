@@ -7,7 +7,7 @@ namespace DigitalBrain.Analyzers.Screens;
 public static class ScreenRules
 {
     public const string Category = "DigitalBrain.Screens";
-    private const string Help = "https://github.com/intochat/handbook/blob/main/reference/app-convention.md#";
+    private const string Help = "https://github.com/digitalbrain/handbook/blob/main/reference/app-convention.md#";
 
     public static readonly DiagnosticDescriptor SwallowingCatch = Create(
         "DB0022", "Empty or swallow-only catch",

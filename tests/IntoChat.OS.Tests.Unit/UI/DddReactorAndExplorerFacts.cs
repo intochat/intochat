@@ -19,10 +19,7 @@ using DigitalBrain.Rules;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Sandbox;
-using IntoChat.OS.Sandbox.Wire;
 using IntoChat.OS.UI;
-using IntoChat.Sdk;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Tests.Unit.UI;
@@ -543,111 +540,6 @@ public sealed class DddReactorAndExplorerFacts
         var deserialized = JsonSerializer.Deserialize<View>(json, RuntimeProtocol.OptionsFor(typeof(View)));
         Assert.NotNull(deserialized);
         Assert.Equal("Kit Smoke", deserialized!.Title);
-    }
-
-    [Fact]
-    public async Task RoslynAppPackageCompilerAndSandboxHostSupportDddDecisionAndReactorKitParity()
-    {
-        var compiler = new AppPackageCompiler();
-        AppSourceFile[] sources =
-        [
-            new AppSourceFile("CounterApp.cs", """
-                using DigitalBrain.UI;
-                using IntoChat.OS.UI;
-                using IntoChat.Sdk;
-                using static IntoChat.OS.UI.Kit;
-
-                namespace RuntimeSample;
-
-                public sealed record CounterState(int Value = 0)
-                {
-                    public CounterState() : this(0) { }
-
-                    public Rule MaxFive => Decision.Rule("max_five", this, static s => s.Value >= 5, "Cannot exceed 5.");
-
-                    public Decision<CounterState> Increment(int step) =>
-                        Decision.Check("increment", MaxFive)
-                        ?? Decision.Accept(this with { Value = Value + step });
-                }
-
-                public sealed record CounterSettings;
-
-                [DigitalBrain.Signal("counter.increment")]
-                public sealed record CounterIncrement(int Step = 0) : DigitalBrain.Signal;
-
-                [App("reactor-counter", Title = "Reactor Counter", Summary = "Runtime Roslyn Reactor parity")]
-                public sealed class ReactorCounterApp : BrainApp<CounterState, CounterSettings>
-                {
-                    [OnSignal("counter.increment")]
-                    public Decision<CounterState> Increment(CounterIncrement request) => State.Increment(request.Step);
-
-                    public override View Render() => new(
-                        "Reactor Counter",
-                        Card("Counter", $"Value: {State.Value}")[
-                            HStack(Space.Sm)[
-                                PrimaryButton("+2")
-                                    .Key("counter:increment")
-                                    .Sends(new CounterIncrement(2))
-                                    .Guard(State.MaxFive),
-                                Embed("neuron://local/app.usage/default")
-                            ]
-                        ]);
-                }
-                """),
-        ];
-
-        var package = new AppPackage(
-            "reactor-counter",
-            "1.0.0",
-            "Reactor Counter",
-            "Runtime Roslyn Reactor parity",
-            "sparkles",
-            "Productivity",
-            "alice",
-            sources,
-            AppPackageNeeds.Empty,
-            "{}",
-            "");
-
-        var compiled = compiler.Compile(package);
-        Assert.True(compiled.Succeeded, string.Join(Environment.NewLine, compiled.Errors));
-
-        using var httpClient = new HttpClient();
-        var sandbox = new AppSandboxHost(httpClient);
-        var deployed = await sandbox.DeployAsync(new DeployAppRequest(
-            BrainId: "b1",
-            AppKey: "reactor-counter",
-            Version: "1.0.0",
-            Digest: compiled.EnrichedPackage!.Digest,
-            AssemblyBase64: Convert.ToBase64String(compiled.AssemblyBytes)), Ct);
-
-        Assert.NotNull(deployed.InitialViewJson);
-        using var initialDoc = JsonDocument.Parse(deployed.InitialViewJson!);
-        var btn = FindNodeByKey(initialDoc.RootElement, "counter:increment");
-        Assert.Equal(".", btn.GetProperty("command").GetProperty("target").GetString());
-        var cmdArgsJson = btn.GetProperty("command").GetProperty("args").GetRawText();
-
-        // Send the button's typed signal three times: 0 -> 2 -> 4 -> 6 (MaxFive is false at 4); the next send, at 6, is refused.
-        var r1 = await sandbox.DispatchAsync(new DispatchAppRequest("b1", "reactor-counter", "signal", "counter.increment", cmdArgsJson), Ct);
-        Assert.True(r1.Handled);
-        Assert.Contains("\"value\":2", r1.UpdatedStateJson!, StringComparison.OrdinalIgnoreCase);
-
-        var r2 = await sandbox.DispatchAsync(new DispatchAppRequest("b1", "reactor-counter", "signal", "counter.increment", cmdArgsJson), Ct);
-        var r3 = await sandbox.DispatchAsync(new DispatchAppRequest("b1", "reactor-counter", "signal", "counter.increment", cmdArgsJson), Ct);
-        Assert.Contains("\"value\":6", r3.UpdatedStateJson!, StringComparison.OrdinalIgnoreCase);
-
-        // Now Value >= 5 -> MaxFive rule is broken -> refused, state stays 6 (SameState), and button is disabled in UpdatedViewJson!
-        using var v3Doc = JsonDocument.Parse(r3.UpdatedViewJson!);
-        Assert.False(FindNodeByKey(v3Doc.RootElement, "counter:increment").GetProperty("enabled").GetBoolean());
-
-        var refused = await sandbox.DispatchAsync(new DispatchAppRequest("b1", "reactor-counter", "signal", "counter.increment", cmdArgsJson), Ct);
-        Assert.True(refused.Handled);
-        Assert.Contains("\"value\":6", refused.UpdatedStateJson!, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("max_five", refused.ResultJson!, StringComparison.Ordinal);
-
-        var unloaded = await sandbox.UnloadAsync("b1", "reactor-counter", Ct);
-        Assert.True(unloaded.Unloaded);
-        _ = r2;
     }
 
     [Fact]

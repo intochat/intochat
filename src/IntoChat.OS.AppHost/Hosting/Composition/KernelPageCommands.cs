@@ -38,7 +38,7 @@ internal static class KernelPageCommands
 
         foreach (var (name, title, target) in Pages)
         {
-            silo.WithCommand(name, title, context => OpenAsync(silo, os, title, target, context), new CommandOptions
+            silo.WithGovernedCommand(name, title, CommandAudience.PersonOnly, context => OpenAsync(silo, os, title, target, context), new CommandOptions
             {
                 IconName = "Open",
                 Visibility = ResourceCommandVisibility.UI,

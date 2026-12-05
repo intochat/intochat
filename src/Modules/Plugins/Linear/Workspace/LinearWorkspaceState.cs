@@ -10,7 +10,7 @@ internal sealed record LinearWorkspaceState : ConnectionState
     [Id(9)] public string OrganizationName { get; set; } = "";
     [Id(10)] public string UrlKey { get; set; } = "";
     [Id(11)] public string ViewerName { get; set; } = "";
-    [Id(12)] public LinearIssueSnapshot[] Issues { get; set; } = [];
+    // Field 12 previously held the capped 256-issue array; left unused for binary compatibility.
     [Id(13)] public string[] ProcessedDeliveries { get; set; } = [];
     [Id(14)] public DateTimeOffset? IssuesSyncedAt { get; set; }
     [Id(15)] public DateTimeOffset? CommentsSyncedAt { get; set; }
@@ -31,7 +31,32 @@ internal sealed record LinearWorkspaceState : ConnectionState
     [Id(22)] public PendingRevoke[] PendingRevokes { get; set; } = [];
     // Whether the current grant came through IntoChat Cloud's broker, whose client secret only the cloud holds.
     [Id(23)] public bool BrokeredGrant { get; set; }
+    // Lightweight routing index from Linear issue UUID to aggregate twin keys (Identifier, Team, Project).
+    [Id(24)] public LinearIssueRef[] KnownIssues { get; set; } = [];
 }
+
+[GenerateSerializer, Alias("linear.issue-ref")]
+internal sealed record LinearIssueRef(
+    [property: Id(0)] string Id,
+    [property: Id(1)] string Identifier,
+    [property: Id(2)] string TeamKey,
+    [property: Id(3)] string? Project,
+    [property: Id(4)] DateTimeOffset UpdatedAt);
+
+[GenerateSerializer, Alias("linear.connection-view")]
+internal sealed record LinearConnectionView(
+    [property: Id(0)] string ConnectionId,
+    [property: Id(1)] bool Connected,
+    [property: Id(2)] string? OrganizationId,
+    [property: Id(3)] string? Organization,
+    [property: Id(4)] string? UrlKey,
+    [property: Id(5)] string? Viewer,
+    [property: Id(6)] int KnownIssueCount,
+    [property: Id(7)] DateTimeOffset? LastSyncedAt,
+    [property: Id(8)] DateTimeOffset? LastWebhookAt,
+    [property: Id(9)] bool RevokePending = false,
+    [property: Id(10)] string[]? RevokeByHand = null,
+    [property: Id(11)] string[]? TeamKeys = null);
 
 [GenerateSerializer, Alias("linear.pending-revoke")]
 internal sealed record PendingRevoke(

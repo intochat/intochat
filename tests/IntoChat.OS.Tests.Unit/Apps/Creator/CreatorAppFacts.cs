@@ -1,6 +1,5 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Flows;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
@@ -10,7 +9,6 @@ using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.UI;
 
@@ -34,8 +32,7 @@ public sealed class CreatorAppFacts
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", new BrainId("local")));
         FakeReads.States["ctr"] = """{"bumps":3}""";
         FakeReads.Views["ctr"] = """{"alias":"ctr","generation":2,"view":{"title":"Counter"}}""";
-        FakeSynapses.Files = new() { ["ctr.cs"] = "// the counter" };
-        FakeSynapses.SidecarFiles = new() { ["spec.md"] = "Counts bumps.", ["scenarios.json"] = "[]" };
+        FakeCtrApp.Files = new() { ["ctr.cs"] = "// the counter", ["spec.md"] = "Counts bumps.", ["scenarios.json"] = "[]" };
         var creator = await os.Install<CreatorApp>();
 
         await creator.Request("select", new CreatorSelect(BrainGraph.NodeKey(Unit)));
@@ -125,22 +122,6 @@ public sealed class CreatorAppFacts
         var scene = Assert.Single(Nodes(creator.App.Render()).OfType<BrainSceneNode>());
         Assert.Equal(("creator.select", "{}"), (scene.Select!.Signal, scene.Select.Args!.Value.GetRawText()));
         Assert.Equal(scene.Select, Assert.Single(Nodes(creator.App.Render()).OfType<Button>(), b => b.Key == "clear-selection").Command);
-    }
-
-    [Fact]
-    public async Task TheDraftAppearsAsAGhostAfterAuthor()
-    {
-        await using var os = FakeOs();
-        FakeFlows.Views = [Build("weather", ["author"]), Build("early", [])];
-        var creator = await os.Install<CreatorApp>();
-
-        await creator.Request("open", new CreatorOpen());
-
-        var scene = Assert.Single(Nodes(creator.App.Render()).OfType<BrainSceneNode>());
-        var ghost = Assert.Single(scene.Nodes, n => n.Kind == BrainGraph.Draft);
-        Assert.Equal(BrainGraph.DraftId("weather"), ghost.Id);
-        Assert.Contains(scene.Nodes, n => n.Id == Unit && n.Kind == BrainGraph.Unit);
-        Assert.Equal("creator.select", scene.Nodes.Single(n => n.Id == Unit).Select!.Command!.Signal);
     }
 
     [Fact]
@@ -261,8 +242,7 @@ public sealed class CreatorAppFacts
         await using var os = FakeOs();
         os.Register<ProfileNeuron>();
         os.Register<IntoChat.OS.Modules.Apps.Social.PostsNeuron>();
-        FakeSynapses.Files = new() { ["ctr.cs"] = "// the counter source" };
-        FakeSynapses.SidecarFiles = new() { ["spec.md"] = "Counts bumps." };
+        FakeCtrApp.Files = new() { ["ctr.cs"] = "// the counter source", ["spec.md"] = "Counts bumps." };
         var creator = await os.Install<CreatorApp>();
 
         await creator.Request("select", new CreatorSelect(BrainGraph.NodeKey(Unit)));
@@ -291,7 +271,7 @@ public sealed class CreatorAppFacts
         var rootSignal = new JournaledSignal(
             publisher1,
             10,
-            new IntoChat.OS.Apps.Ino.InoSend("Deploy with Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"),
+            new CreatorOpen("Deploy with Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"),
             T0,
             TraceId: "trace-correlate-1",
             CausationId: null);
@@ -354,10 +334,6 @@ public sealed class CreatorAppFacts
     private static TraceEntry Entry(string publisher, long sequence, string? cause, string signal = "test.hop", string payload = "{}")
         => new(publisher, sequence, signal, T0.AddMilliseconds(sequence * 10), "t1", cause, payload);
 
-    private static FlowView Build(string alias, string[] done)
-        => new($"local/flow.build/{alias}", BuildFlow.Alias, $"Build {alias}", "owner", $"trace-{alias}", FlowStatus.Running,
-            ["author", "draft", "verify", "deploy", "install"], done, "draft", null, null, null, 0.2, [], [], null, T0, null, null, Subject: done.Length > 0 ? alias : null);
-
     // #698: answering a gated promotion is the owner's act in person. The inspector's Approve/Reject buttons are commands to Creator
     // itself (its own call, and Creator is an owner surface), so the owner's press reaches the confirmations inbox present. A member,
     // a delegated caller or a reaction pressing them is refused by the inbox; the question stays open and Creator says so.
@@ -410,9 +386,8 @@ public sealed class CreatorAppFacts
 
     private static void Register(TestOS os)
     {
-        os.Register<FakeFlows>();
         os.Register<FakeApprovals>();
-        os.Register<FakeSynapses>();
+        os.Register<FakeCtrApp>();
         os.Register<FakeReads>();
         os.Register<FakeTraces>();
         os.Register<IntoChat.OS.Modules.UI.Controls.TabStripNeuron>();
@@ -422,11 +397,7 @@ public sealed class CreatorAppFacts
 
     private static TestOS FakeOs()
     {
-        FakeFlows.Started.Clear();
-        FakeFlows.Views = [];
-        FakeSynapses.Files = [];
-        FakeSynapses.SidecarFiles = [];
-        FakeSynapses.Deployed.Clear();
+        FakeCtrApp.Files = [];
         FakeReads.States.Clear();
         FakeReads.Views.Clear();
         FakeReads.Recent = [];
@@ -454,24 +425,6 @@ public sealed class CreatorAppFacts
         Node or View => value.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0).SelectMany(p => Strings(p.GetValue(value))),
         _ => [],
     };
-
-    [Neuron("flows")]
-    private sealed class FakeFlows : Neuron, IFlows
-    {
-        public static List<(string Type, string Title, string InnerJson)> Started { get; } = [];
-        public static FlowView[] Views { get; set; } = [];
-
-        public Task<FlowView[]> List(FlowQuery query, CancellationToken ct = default) => Task.FromResult(Views);
-        public Task<FlowView?> Read(string flowId, CancellationToken ct = default) => Task.FromResult(Views.FirstOrDefault(v => v.FlowId == flowId));
-        public Task<string> Start(string type, string title, string? parentFlowId, string innerJson, CancellationToken ct = default, string? flowId = null)
-        {
-            Started.Add((type, title, innerJson));
-            return Task.FromResult($"local/{type}/{Started.Count}");
-        }
-        public Task Resume(string flowId, string step, WaitOutcome outcome, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Cancel(string flowId, string reason, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Relate(string flowId, FlowRelation relation, CancellationToken ct = default) => Task.CompletedTask;
-    }
 
     [Neuron("approvals")]
     private sealed class FakeApprovals : Neuron, IApprovals
@@ -506,23 +459,26 @@ public sealed class CreatorAppFacts
     }
 }
 
-[Neuron("ino.synapses")]
-internal sealed class FakeSynapses : Neuron, ISynapseStudio
+[Neuron("apps.app2")]
+internal sealed class FakeCtrApp : Neuron, IApp
 {
-    public static Dictionary<string, string> SidecarFiles { get; set; } = [];
     public static Dictionary<string, string> Files { get; set; } = [];
-    public static List<(string Alias, IReadOnlyDictionary<string, string> Files)> Deployed { get; } = [];
 
-    public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult(""));
-    public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult(""));
-    public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
-    {
-        Deployed.Add((alias, files));
-        return Task.FromResult(new UnitDeployResult(true, "", DeployStatus.Deployed, null, new Dictionary<string, InstallOutcome>()));
-    }
-    public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(SidecarFiles);
-    public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(Files);
-    public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult($"{alias} has no recorded failures.", Ok: true));
-    public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult(""));
-    public Task<DeployedSource[]> List() => Task.FromResult<DeployedSource[]>([]);
+    public Task<AppSnapshot> Read() => throw new NotSupportedException();
+    public Task<AppSnapshot> Create(AppManifest manifest, string spec) => throw new NotSupportedException();
+    public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => throw new NotSupportedException();
+    public Task<AppSnapshot> Rollback(string version) => throw new NotSupportedException();
+    public Task<AppSnapshot> BeginBuild(string? instruction) => throw new NotSupportedException();
+    public Task<Guid> CurrentBuildAttempt() => throw new NotSupportedException();
+    public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, InstallStatus status, string sentence) => throw new NotSupportedException();
+    public Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null) => throw new NotSupportedException();
+    public Task<AppBundle> Export() => Task.FromResult(new AppBundle("ctr", "1.0.0", new AppManifest("ctr", "", [], [], []), string.Empty, new Dictionary<string, string>(Files, StringComparer.Ordinal)));
+    public Task<AppSnapshot> Publish() => throw new NotSupportedException();
+    public Task<AppBundle> ExportPublished() => throw new NotSupportedException();
+    public Task<AppBundle> ExportRelease(string version, string digest) => throw new NotSupportedException();
+    public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
+    public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null) => throw new NotSupportedException();
+    public Task Delete() => throw new NotSupportedException();
+    public Task<Guid> Request(string operation, string input) => throw new NotSupportedException();
+    public Task<Guid> Emit(string signal, string args) => throw new NotSupportedException();
 }

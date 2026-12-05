@@ -111,6 +111,11 @@ public sealed class LocalVaultPort(
         var caller = Stamped();
         ArgumentNullException.ThrowIfNull(secret);
         cancellationToken.ThrowIfCancellationRequested();
+        if (VaultPolicy.IsAppCaller(caller))
+        {
+            return SecretVaultResult.Denied;
+        }
+
         if (secret.IsNamed)
         {
             var deployed = DeploymentValue(caller, secret.Reference[SecretRef.NamedPrefix.Length..]);
@@ -281,7 +286,7 @@ public sealed class LocalVaultPort(
 
     private string? DeploymentValue(Caller caller, string name)
     {
-        var module = caller.Actor switch { Actor.Module m => m.Id, Actor.App a => a.Key, _ => null };
+        var module = caller.Actor is Actor.Module m ? m.Id : null;
         if (_configuration is null || string.IsNullOrWhiteSpace(module) || string.IsNullOrWhiteSpace(name))
         {
             return null;

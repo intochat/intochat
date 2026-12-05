@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using IntoChat.OS.Modules.AI.Agents;
 using Microsoft.Extensions.AI;
@@ -16,14 +17,14 @@ public sealed class AgentTelemetryFacts
         ["arguments"] = "[\"a.txt\",\"secret\"]",
     });
 
-    private static List<Activity> Listen(out ActivityListener listener)
+    private static ConcurrentQueue<Activity> Listen(out ActivityListener listener)
     {
-        var stopped = new List<Activity>();
+        var stopped = new ConcurrentQueue<Activity>();
         listener = new ActivityListener
         {
             ShouldListenTo = source => source.Name == AgentTelemetry.SourceName,
             Sample = static (ref _) => ActivitySamplingResult.AllDataAndRecorded,
-            ActivityStopped = stopped.Add,
+            ActivityStopped = stopped.Enqueue,
         };
         ActivitySource.AddActivityListener(listener);
         return stopped;
@@ -33,12 +34,14 @@ public sealed class AgentTelemetryFacts
     public void AToolSpanNamesTheNeuronItReached()
     {
         var stopped = Listen(out var listener);
+        Activity? created;
         using (listener)
         {
             using var span = AgentTelemetry.Tool(Call(), sensitive: false);
+            created = span;
             AgentTelemetry.Result(span, "{\"ok\":true}", sensitive: false);
         }
-        var tool = Assert.Single(stopped);
+        var tool = Assert.Single(stopped, a => ReferenceEquals(a, created));
         Assert.Equal("execute_tool neurons_call", tool.DisplayName);
         Assert.Equal("IntoChat.OS.Modules.Apps.IFiles", tool.GetTagItem("intochat.contract"));
         Assert.Equal("Write", tool.GetTagItem("intochat.method"));
@@ -51,12 +54,14 @@ public sealed class AgentTelemetryFacts
     public void SensitiveTelemetryRecordsArgumentsAndResult()
     {
         var stopped = Listen(out var listener);
+        Activity? created;
         using (listener)
         {
             using var span = AgentTelemetry.Tool(Call(), sensitive: true);
+            created = span;
             AgentTelemetry.Result(span, "{\"isError\":true}", sensitive: true);
         }
-        var tool = Assert.Single(stopped);
+        var tool = Assert.Single(stopped, a => ReferenceEquals(a, created));
         Assert.Contains("secret", (string)tool.GetTagItem("gen_ai.tool.call.arguments")!, StringComparison.Ordinal);
         Assert.Equal(ActivityStatusCode.Error, tool.Status);
     }
@@ -70,15 +75,17 @@ public sealed class AgentTelemetryFacts
     public void FirstTokenIsAnEventOnTheTurn()
     {
         var stopped = Listen(out var listener);
+        Activity? created;
         using (listener)
         {
             using var turn = AgentTelemetry.Turn("ino", "conversations/c-1", "r1");
+            created = turn;
             AgentTelemetry.FirstToken(turn, TimeSpan.FromMilliseconds(420));
             Assert.Equal(
                 420d,
                 Assert.Single(turn!.Events, e => e.Name == "gen_ai.first_token")
                     .Tags.Single(t => t.Key == "intochat.first_token_ms").Value);
         }
-        Assert.Single(stopped);
+        Assert.Single(stopped, a => ReferenceEquals(a, created));
     }
 }

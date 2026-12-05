@@ -2,16 +2,19 @@
 using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.LocalSetup;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
 /// <summary>
-/// Registers Aspire pipeline steps for local development maintenance (<c>reset</c>, <c>build-android</c>, <c>build-ios</c>, <c>build-macos</c>).
+/// Registers Aspire pipeline steps for local development maintenance (<c>preflight</c>, <c>openapi-check</c>, <c>reset</c>, <c>build-android</c>, <c>build-ios</c>, <c>build-macos</c>).
 /// </summary>
 public static class LocalDevPipelineExtensions
 {
+    public const string PreflightStepName = "preflight";
+    public const string OpenApiCheckStepName = "openapi-check";
     public const string ResetStepName = "reset";
     public const string BuildAndroidStepName = "build-android";
     public const string BuildIosStepName = "build-ios";
@@ -20,6 +23,32 @@ public static class LocalDevPipelineExtensions
     public static IDistributedApplicationBuilder AddLocalDevPipeline(this IDistributedApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
+        builder.Pipeline.AddStep(PreflightStepName, async context =>
+        {
+            await using var task = await context.ReportingStep.CreateTaskAsync("Running local IntoChat OS machine preflight checks", context.CancellationToken);
+            var exitCode = await Preflight.RunAsync(["preflight"], Console.Out, context.CancellationToken);
+            if (exitCode != 0)
+            {
+                throw new InvalidOperationException($"Local preflight failed with exit code {exitCode}.");
+            }
+            await task.SucceedAsync("Machine passed IntoChat OS preflight.", context.CancellationToken);
+        });
+
+        builder.Pipeline.AddStep(OpenApiCheckStepName, async context =>
+        {
+            await using var task = await context.ReportingStep.CreateTaskAsync("Checking committed openapi/openapi.json against kernel build", context.CancellationToken);
+            var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
+            var script = Path.Combine(repoRoot, "eng", "openapi.cs");
+            var result = await HostProcess.RunAsync(
+                new HostProcessRequest("dotnet", ["run", script]) { WorkingDirectory = repoRoot, InheritConsole = true, CreateNoWindow = false },
+                context.CancellationToken);
+            if (result.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"OpenAPI contract check failed with exit code {result.ExitCode}.");
+            }
+            await task.SucceedAsync("OpenAPI contract is up to date.", context.CancellationToken);
+        });
 
         builder.Pipeline.AddStep(ResetStepName, async context =>
         {

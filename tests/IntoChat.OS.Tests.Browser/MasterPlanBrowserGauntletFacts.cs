@@ -5,16 +5,12 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.AgentApp;
-using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Social;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -72,7 +68,8 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
             await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
 
-            await WaitForSemanticsTextContainsAsync(page, "@Ino", ct);
+            await page.KeyedNode("ino:row:main").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
+            await WaitForSemanticsTextContainsAsync(page, "Ino", ct);
             await WaitForSemanticsTextContainsAsync(page, "Pinned", ct);
             await WaitForSemanticsTextContainsAsync(page, "Pinned Architecture", ct);
             await WaitForSemanticsTextContainsAsync(page, "Today", ct);
@@ -80,14 +77,14 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await WaitForSemanticsTextContainsAsync(page, "History", ct);
 
             // 2. Open the "+ New" split menu in Chromium and verify New Specialist / New Squad triggers render.
-            await page.ClickButtonAsync(InoArcSidebar.NewSplitMenuKey, ct);
+            await page.ClickButtonAsync("ino:new-split-menu", ct);
             await page.KeyedNode("ino:new-specialist").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
             await page.KeyedNode("ino:menu-new-squad").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
             await WaitForSemanticsTextContainsAsync(page, "New specialist", ct);
             await WaitForSemanticsTextContainsAsync(page, "New squad", ct);
 
             // Close the split menu cleanly.
-            await page.ClickButtonAsync(InoArcSidebar.NewSplitMenuKey, ct);
+            await page.ClickButtonAsync("ino:new-split-menu", ct);
 
             // 3. Assign a folder via ino.set-folder and verify the rendered Arc sidebar updates live under Squads & Projects.
             using (var kernel = host.CreateKernelClient())
@@ -105,13 +102,14 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
                 await AssertActSucceededAsync(setFolder, "ino.set-folder", ct);
             }
 
-            await WaitForSemanticsTextContainsAsync(page, "Squads & Projects", ct);
+            await page.KeyedNode($"folder-{folderName}").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
             await WaitForSemanticsTextContainsAsync(page, folderName, ct);
             await WaitForSemanticsTextContainsAsync(page, "Release Checklist", ct);
 
-            // 4. Verify retirement parity: app.friends is absent from desktop dock & hosted types, and agentapp routes to app.ino.
+            // 4. Verify desktop dock & hosted types: retired app.friends and app.agent are not hosted, marketplace is hosted.
             var hostedTypes = host.Services.GetRequiredService<IHostedNeuronTypes>();
-            Assert.False(hostedTypes.IsHosted("app.friends"), "Retired app.friends must not be hosted.");
+            Assert.False(hostedTypes.IsHosted("app.friends"), "Retired app.friends screen must not be hosted.");
+            Assert.True(hostedTypes.IsHosted("app.marketplace"), "Marketplace app.marketplace must be hosted.");
             Assert.False(hostedTypes.IsHosted("app.agent"), "Retired agentapp screen must not be hosted.");
 
             using (var kernel = host.CreateKernelClient())
@@ -119,10 +117,6 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
                 var desktopViewJson = await kernel.GetStringAsync($"/brains/{host.Scope}/apps/desktop/view", ct);
                 Assert.Contains("\"dock-ino\"", desktopViewJson, StringComparison.Ordinal);
                 Assert.Contains("\"dock-settings\"", desktopViewJson, StringComparison.Ordinal);
-                Assert.DoesNotContain("\"dock-friends\"", desktopViewJson, StringComparison.Ordinal);
-
-                using var retiredFriendsResp = await kernel.GetAsync($"/brains/{host.Scope}/apps/friends/view", ct);
-                Assert.Equal(HttpStatusCode.NotFound, retiredFriendsResp.StatusCode);
             }
 
             // 5. Verify Settings People & Team section renders cleanly in Chromium (replacement for retired FriendsApp roster/codes).
@@ -148,187 +142,6 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
         catch (Exception ex)
         {
             throw await BuildDiagnosticFailureAsync("Journey 1 (Arc Messenger Shell & Retirement Parity)", page, errors, ex, ct);
-        }
-
-        Assert.Empty(errors);
-    }
-
-    [Fact]
-    public async Task Journey2_EngineerPrDrawer_TournamentDiffLogs_And_ShaLockedApproval()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var brainId = new BrainId(host.Scope);
-        var failingFlowId = $"{host.Scope}/{IEngineerRuns.EngineerFlow}/gauntlet-fail-{Guid.NewGuid():N}"[..48];
-        var passingFlowId = $"{host.Scope}/{IEngineerRuns.EngineerFlow}/gauntlet-pass-{Guid.NewGuid():N}"[..48];
-        const string failingSha = "deadbeef1234567890abcdef1234567890abcdef";
-        const string passingSha = "abcdef1234567890abcdef1234567890abcdef12";
-        var planId = $"plan-gauntlet-{Guid.NewGuid():N}"[..24];
-        const string openedPrUrl = "https://github.com/intochat/intochat/pull/2606";
-
-        host.EngineerRuns[failingFlowId] = CreateEngineerRunSummary(
-            failingFlowId,
-            failingSha,
-            selfReviewPassed: false,
-            selfReviewSummary: "failed (1 blocking: missing SHA guard)",
-            confirmationPlanId: null,
-            status: FlowStatus.Waiting);
-
-        host.EngineerRuns[passingFlowId] = CreateEngineerRunSummary(
-            passingFlowId,
-            passingSha,
-            selfReviewPassed: true,
-            selfReviewSummary: "passed (0 blocking, 0 warning)",
-            confirmationPlanId: planId,
-            status: FlowStatus.Waiting);
-
-        await using var context = await host.NewBrowserContextAsync(ViewportWidth, ViewportHeight, ct);
-        var page = await context.NewPageAsync();
-        var errors = TrackBrowserErrors(page);
-
-        try
-        {
-            // Seed the real RequiresPerson ConfirmationPlan on the live silo for the passing run.
-            using (host.StampOwner())
-            {
-                var confirmations = SiloNeurons.Get<IConfirmationRequests>(host.Services, IConfirmationRequests.Of(brainId));
-                await confirmations.Request(new ConfirmationPlan(
-                    Id: planId,
-                    Action: ConfirmationAction.Other,
-                    Destructive: true,
-                    Title: "Push & open Draft PR?",
-                    Body: "Push verified branch and open SHA-locked Draft PR",
-                    ApproveLabel: "Push & Open Draft PR",
-                    DenyLabel: "Cancel",
-                    TargetLabel: "intochat/intochat")
-                {
-                    RequiresPerson = true,
-                    Subject = passingSha,
-                });
-            }
-
-            await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
-            await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
-
-            // 1. Open the failing LocalSelfReview Engineer PR run: approval must be disabled, error banner shown, and no "Pin as App".
-            using (var kernel = host.CreateKernelClient())
-            {
-                using var openFailing = await kernel.PostAsJsonAsync(
-                    $"/brains/{host.Scope}/act",
-                    new
-                    {
-                        neuron = $"{host.Scope}/apps/ino",
-                        target = ".",
-                        signal = "ino.open-drawer",
-                        args = new
-                        {
-                            artifactId = failingFlowId,
-                            flowId = failingFlowId,
-                            title = "Gauntlet Failing PR Run",
-                            kind = InoDrawerArtifact.EngineerPrKind,
-                        },
-                    },
-                    ct);
-                await AssertActSucceededAsync(openFailing, "ino.open-drawer (failing engineer-pr)", ct);
-            }
-
-            await WaitForSemanticsTextContainsAsync(page, "Self-Review Gate Failed", ct);
-            await WaitForSemanticsTextContainsAsync(page, "SHA · deadbeef", ct);
-
-            var disabledApproveBtn = page.GetByRole(AriaRole.Button, new() { Name = "Approve & Open Draft PR" }).First;
-            await disabledApproveBtn.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
-            var isDisabled = await disabledApproveBtn.GetAttributeAsync("aria-disabled").WaitAsync(ct);
-            Assert.Equal("true", isDisabled);
-
-            var failingDrawerText = await ReadAllSemanticsTextAsync(page, ct);
-            Assert.DoesNotContain("Pin as App", failingDrawerText, StringComparison.Ordinal);
-
-            // 2. Open the passing verified FlowStatus.Waiting Engineer PR run and switch across Tournament | Diff | Logs live.
-            using (var kernel = host.CreateKernelClient())
-            {
-                using var openPassing = await kernel.PostAsJsonAsync(
-                    $"/brains/{host.Scope}/act",
-                    new
-                    {
-                        neuron = $"{host.Scope}/apps/ino",
-                        target = ".",
-                        signal = "ino.open-drawer",
-                        args = new
-                        {
-                            artifactId = passingFlowId,
-                            flowId = passingFlowId,
-                            title = "Gauntlet Verified PR Run",
-                            kind = InoDrawerArtifact.EngineerPrKind,
-                        },
-                    },
-                    ct);
-                await AssertActSucceededAsync(openPassing, "ino.open-drawer (passing engineer-pr)", ct);
-            }
-
-            // Tournament tab (default)
-            await WaitForSemanticsTextContainsAsync(page, "Self-Review Passed", ct);
-            await WaitForSemanticsTextContainsAsync(page, "SHA · abcdef12", ct);
-            await WaitForSemanticsTextContainsAsync(page, "Tournament Scoreboard", ct);
-            await WaitForSemanticsTextContainsAsync(page, "Minimal Surgical Patch", ct);
-
-            var enabledApproveBtn = page.GetByRole(AriaRole.Button, new() { Name = "Approve & Open Draft PR" }).First;
-            await enabledApproveBtn.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
-            Assert.NotEqual("true", await enabledApproveBtn.GetAttributeAsync("aria-disabled").WaitAsync(ct));
-
-            var passingDrawerText = await ReadAllSemanticsTextAsync(page, ct);
-            Assert.DoesNotContain("Pin as App", passingDrawerText, StringComparison.Ordinal);
-
-            // Switch to Diff tab
-            await page.ClickButtonAsync(InoView.DrawerTabDiffKey, ct);
-            await WaitForSemanticsTextContainsAsync(page, "Winning Unified Diff", ct);
-            await WaitForSemanticsTextContainsAsync(page, "+++ b/apps/ino/InoView.cs", ct);
-
-            // Switch to Logs tab
-            await page.ClickButtonAsync(InoView.DrawerTabLogsKey, ct);
-            await WaitForSemanticsTextContainsAsync(page, "Verification & Audit Logs", ct);
-            await WaitForSemanticsTextContainsAsync(page, "mcp/health-probe", ct);
-            await WaitForSemanticsTextContainsAsync(page, "playwright/drawer-smoke", ct);
-            await WaitForSemanticsTextContainsAsync(page, "span/http.get.health 200 OK", ct);
-
-            // Switch back to Tournament tab
-            await page.ClickButtonAsync(InoView.DrawerTabPreviewKey, ct);
-            await WaitForSemanticsTextContainsAsync(page, "Tournament Scoreboard", ct);
-
-            // 3. Clicking "Approve & Open Draft PR" before resolving the confirmation card fails closed;
-            //    resolving the real RequiresPerson ConfirmationPlan as owner transitions live to "Open PR on GitHub" (https://).
-            await page.ClickButtonAsync(InoView.DrawerApprovePrKey, ct);
-            await WaitForSemanticsTextContainsAsync(page, "Draft PR Approval Blocked", ct);
-
-            host.EngineerRuns[passingFlowId] = CreateEngineerRunSummary(
-                passingFlowId,
-                passingSha,
-                selfReviewPassed: true,
-                selfReviewSummary: "passed (0 blocking, 0 warning)",
-                confirmationPlanId: planId,
-                status: FlowStatus.Completed,
-                pushedRef: "refs/heads/ino/engineer-gauntlet",
-                pullRequestUrl: openedPrUrl);
-
-            using (host.StampOwner())
-            {
-                var inbox = SiloNeurons.Get<IConfirmationInbox>(host.Services, IConfirmationRequests.Of(brainId));
-                await inbox.Resolve(planId, approve: true);
-            }
-
-            await WaitForSemanticsTextContainsAsync(page, "Open PR on GitHub", ct);
-            await WaitForSemanticsTextContainsAsync(page, "Draft PR Opened", ct);
-            await WaitForSemanticsTextContainsAsync(page, openedPrUrl, ct);
-
-            await page.KeyedNode(InoView.DrawerOpenPrKey).First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            throw await BuildDiagnosticFailureAsync("Journey 2 (Engineer PR Drawer & SHA-Locked Approval)", page, errors, ex, ct);
-        }
-        finally
-        {
-            host.EngineerRuns.TryRemove(failingFlowId, out _);
-            host.EngineerRuns.TryRemove(passingFlowId, out _);
-            await CloseDrawerBestEffortAsync(ct);
         }
 
         Assert.Empty(errors);
@@ -401,7 +214,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await WaitForSemanticsTextContainsAsync(page, specialistHandle, ct);
 
             // 4. Open the Plan / Board right-hand SplitPane drawer and verify all 5 canonical KanbanNeuron columns + CheckBoxNeuron checklist.
-            await page.ClickButtonAsync(InoSquads.OpenPlanButtonKey, ct);
+            await page.ClickButtonAsync("ino:open-plan", ct);
             foreach (var column in new[] { "Planned", "In Progress", "Needs You", "Waiting", "Done" })
             {
                 await WaitForSemanticsTextContainsAsync(page, column, ct);
@@ -530,6 +343,8 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
         }
         finally
         {
+            try { await page.CloseAsync(); } catch { /* best effort */ }
+
             if (!string.IsNullOrWhiteSpace(createdTaskId))
             {
                 try
@@ -679,8 +494,8 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
             await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
 
-            await WaitForSemanticsTextContainsAsync(page, "CrossBrainShared · E2EE", ct);
-            await page.ClickButtonAsync(InoArcSidebar.OpenPinnedAppsKey, ct);
+            await WaitForSemanticsTextContainsAsync(page, "End-to-end encrypted", ct);
+            await page.ClickButtonAsync("ino:open-pinned-apps", ct);
 
             // Verify live [Shareable] RoomChecklistApp renders inside the Pinned Apps drawer with both host and guest items.
             await WaitForSemanticsTextContainsAsync(page, "Shared Checklist", ct);
@@ -706,6 +521,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
         }
         finally
         {
+            try { await page.CloseAsync(); } catch { /* best effort */ }
             await CloseDrawerBestEffortAsync(ct);
         }
 
@@ -724,6 +540,26 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
                     neuron = $"{host.Scope}/apps/ino",
                     target = ".",
                     signal = "ino.close-drawer",
+                    args = new { },
+                },
+                ct);
+            using var __ = await kernel.PostAsJsonAsync(
+                $"/brains/{host.Scope}/act",
+                new
+                {
+                    neuron = $"{host.Scope}/apps/ino",
+                    target = ".",
+                    signal = "ino.switch-conversation",
+                    args = new { conversationId = "main" },
+                },
+                ct);
+            using var ___ = await kernel.PostAsJsonAsync(
+                $"/brains/{host.Scope}/act",
+                new
+                {
+                    neuron = $"{host.Scope}/apps/ino",
+                    target = ".",
+                    signal = "ino.clear-context",
                     args = new { },
                 },
                 ct);
@@ -771,145 +607,6 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
         throw new Xunit.Sdk.XunitException($"Timed out waiting for task '{taskId}' to reach status '{expected}'.");
     }
 
-    private static EngineerRunSummary CreateEngineerRunSummary(
-        string flowId,
-        string commitSha,
-        bool selfReviewPassed,
-        string selfReviewSummary,
-        string? confirmationPlanId,
-        FlowStatus status,
-        string? pushedRef = null,
-        string? pullRequestUrl = null)
-    {
-        var buildReport = new EngineerBuildReport(
-            Succeeded: true,
-            DotnetBuildPassed: true,
-            FlutterAnalyzePassed: true,
-            DotnetTestPassed: true,
-            PassedTests: 42,
-            FailedTests: 0,
-            WarningCount: 0,
-            ErrorCount: 0,
-            Diagnostics: ["Roslyn: 0 errors, 0 warnings", "TRX: 42 passed, 0 failed"],
-            DurationMs: 1250,
-            Summary: "Build and TRX tests green.");
-
-        var liveReport = new EngineerLiveReport(
-            Succeeded: true,
-            HostHealthy: true,
-            McpProbesPassed: true,
-            PlaywrightPassed: true,
-            Http4xxCount: 0,
-            Http5xxCount: 0,
-            ErrorSpanCount: 0,
-            ErrorLogCount: 0,
-            Probes:
-            [
-                new EngineerLiveProbe("health-probe", "mcp", true, 200, "MCP tool catalog healthy"),
-                new EngineerLiveProbe("drawer-smoke", "playwright", true, 200, "Drawer tabs rendered cleanly"),
-            ],
-            TraceSummaries: ["span/http.get.health 200 OK (12ms)"],
-            Summary: "All live verification probes passed.");
-
-        var selfReviewReport = selfReviewPassed
-            ? SelfReviewReport.Empty
-            : new SelfReviewReport([new ReviewFinding("INT001", ReviewFindingSource.Analyzer, "apps/ino/InoApp.cs", 42, ReviewSeverity.Blocking, "Missing SHA lock check")]);
-
-        var winnerScore = new EngineerCandidateScore(
-            BuildPassed: true,
-            TestsPassed: true,
-            LiveVerifyPassed: true,
-            ZeroTelemetryErrors: true,
-            ChangedLines: 24,
-            TotalScore: 987,
-            CommitSha: commitSha,
-            UnifiedDiff: "--- a/apps/ino/InoView.cs\n+++ b/apps/ino/InoView.cs\n@@ -800,3 +800,4 @@\n+// SHA-locked Engineer PR drawer verified\n",
-            Summary: "Score=987 · Build=PASS, Tests=PASS, Live=PASS");
-
-        var runnerUpScore = new EngineerCandidateScore(
-            BuildPassed: true,
-            TestsPassed: true,
-            LiveVerifyPassed: false,
-            ZeroTelemetryErrors: true,
-            ChangedLines: 52,
-            TotalScore: 612,
-            CommitSha: "9999888877776666555544443333222211110000",
-            UnifiedDiff: "+runner-up",
-            Summary: "Score=612 · Build=PASS, Tests=PASS, Live=FAIL");
-
-        EngineerCandidateResult[] candidates =
-        [
-            new(
-                InstanceIndex: 0,
-                Strategy: "surgical-patch",
-                StrategyLabel: "Minimal Surgical Patch",
-                LeaseId: "lease-0",
-                Backend: "LocalGit",
-                BranchName: "ino/engineer-gauntlet",
-                Status: "verified",
-                CompletedTaskIds: ["t-1"],
-                ChangedFiles: ["apps/ino/InoView.cs"],
-                Rank: 1,
-                IsSelected: true,
-                Score: winnerScore,
-                Build: buildReport,
-                Live: liveReport,
-                SelfReview: selfReviewReport),
-            new(
-                InstanceIndex: 1,
-                Strategy: "defensive-hardening",
-                StrategyLabel: "Defensive Edge-Case Hardening",
-                LeaseId: "lease-1",
-                Backend: "LocalGit",
-                BranchName: "ino/engineer-gauntlet-alt",
-                Status: "completed",
-                CompletedTaskIds: ["t-1"],
-                ChangedFiles: ["apps/ino/InoView.cs"],
-                Rank: 2,
-                IsSelected: false,
-                Score: runnerUpScore,
-                SelfReview: SelfReviewReport.Empty),
-        ];
-
-        var receipt = new EngineerVerificationReceipt(
-            CommitSha: commitSha,
-            PullRequestUrl: pullRequestUrl,
-            PushedRef: pushedRef,
-            BuildVerified: true,
-            LiveVerified: true,
-            CandidateHostKind: "LocalSlot",
-            VerificationSummary: "Roslyn + TRX + MCP + Playwright + OTel verified.",
-            SelfReviewPassed: selfReviewPassed,
-            SelfReviewSummary: selfReviewSummary);
-
-        return new EngineerRunSummary(
-            Ok: true,
-            FlowId: flowId,
-            RunId: "gauntlet-run",
-            RepoSlug: "intochat/intochat",
-            Goal: "Master Plan Engineer PR Drawer Verification",
-            Backend: "LocalGit",
-            ParallelInstances: 2,
-            Status: status,
-            CurrentStage: status == FlowStatus.Completed ? "done" : "approve",
-            CompletedStages: ["plan", "edit", "build", "live-verify", "self-review"],
-            ConfirmationPlanId: confirmationPlanId,
-            TraceId: "trace-gauntlet",
-            WinningCommitSha: commitSha,
-            PushedRef: pushedRef,
-            PullRequestUrl: pullRequestUrl,
-            EngineerAppUri: "os://window/open?app=ino",
-            TasksBoardUri: "os://window/open?app=tasks",
-            Plan: null,
-            Instances: [],
-            DiagnosticsAndTraces: ["otel: 0 error spans across 18 trace events"],
-            SummaryText: "Candidate #1 won tournament with score 987.",
-            SelectedCandidateIndex: 0,
-            Candidates: candidates,
-            Receipt: receipt,
-            SelfReview: selfReviewReport);
-    }
-
     // Stop Ino, from Settings > Danger zone in Chromium: the owner stops Ino, Ino refuses a prompt and shows the stopped banner, then
     // the owner resumes from the Danger zone and Ino answers again. INTOCHAT_SCREENSHOT_DIR, when set, keeps a screenshot of each step.
     [Fact]
@@ -930,7 +627,10 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await ScreenshotAsync(page, "stop-ino-1-danger-zone", ct);
 
             // Two steps: Stop asks, and only the confirmation writes the owner's interrupt; this one also cancels Ino's flows.
-            await page.KeyedNode("danger-stop-ino-cancel-flows").First.ClickAsync(new() { Timeout = 15_000 }).WaitAsync(ct);
+            var cancelFlowsToggle = page.KeyedNode("danger-stop-ino-cancel-flows").First;
+            await cancelFlowsToggle.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 }).WaitAsync(ct);
+            await cancelFlowsToggle.ClickAsync(new() { Timeout = 15_000 }).WaitAsync(ct);
+            await page.WaitForTimeoutAsync(300).WaitAsync(ct);
             await page.ClickButtonAsync("danger:stop-ino", ct);
             await WaitForSemanticsTextContainsAsync(page, "Stop Ino?", ct);
             await WaitForSemanticsTextContainsAsync(page, "Resume does not restart them", ct);

@@ -26,6 +26,7 @@ public sealed record LinkStatus(
 
 // One device-link neuron per brain on the PC at "{brain}/device-link".
 [NeuronAlias("devices.link"), DefaultNeuronType("devices.link")]
+[DigitalBrain.Brains.RequiresCapability(DigitalBrain.Brains.BrainCapability.DeviceEnrollment)]
 public interface IDeviceLink
 {
     Task<LinkStatus> Join(Uri server, Code code);

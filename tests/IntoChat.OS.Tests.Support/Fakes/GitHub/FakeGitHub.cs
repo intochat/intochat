@@ -58,9 +58,9 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
     private readonly Lock _gate = new();
     private readonly Dictionary<string, SeededRepository> _repositories = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<RecordedIssueComment> _issueComments = [];
-    private readonly List<SubmitReviewRequest> _submittedReviews = [];
-    private readonly List<PushBranchRequest> _pushedBranches = [];
-    private readonly List<CreatePullRequest> _createdPullRequests = [];
+    private readonly List<GitHubReview> _submittedReviews = [];
+    private readonly List<(string Branch, string ExpectedCommitSha)> _pushedBranches = [];
+    private readonly List<GitHubPrState> _createdPullRequests = [];
     private long _nextRepositoryId = 10_000;
     private long _nextInstallationId = 9_000;
     private long _nextCommentId = 1_000;
@@ -68,11 +68,10 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
     private long _appId = 77;
     private string _webhookSecret = DefaultWebhookSecret;
 
-    /// <summary>Reviews submitted through <see cref="IRepository.SubmitReview"/>.</summary>
     /// <summary>The next this-many reviews are recorded as posted, then the call fails as if GitHub's response was lost.</summary>
     public int LoseReviewResponses { get; set; }
 
-    public IReadOnlyList<SubmitReviewRequest> SubmittedReviews
+    public IReadOnlyList<GitHubReview> SubmittedReviews
     {
         get
         {
@@ -83,8 +82,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         }
     }
 
-    /// <summary>Branches pushed through <see cref="IRepository.PushBranch"/>.</summary>
-    public IReadOnlyList<PushBranchRequest> PushedBranches
+    public IReadOnlyList<(string Branch, string ExpectedCommitSha)> PushedBranches
     {
         get
         {
@@ -95,8 +93,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         }
     }
 
-    /// <summary>Pull requests created through <see cref="IRepository.CreatePullRequest"/>.</summary>
-    public IReadOnlyList<CreatePullRequest> CreatedPullRequests
+    public IReadOnlyList<GitHubPrState> CreatedPullRequests
     {
         get
         {
@@ -171,20 +168,25 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         lock (_gate)
         {
             var repo = EnsureRepositoryLocked(slug);
-            repo.Issues[number] = new IssueSnapshot(
-                Number: number,
-                Title: title,
-                Body: body,
-                Url: $"https://github.com/{repo.Owner}/{repo.Name}/issues/{number}",
-                IsOpen: isOpen,
-                Author: author,
-                Labels: labels is null ? [] : [.. labels],
-                CommentCount: commentCount,
-                ObservedAt: now,
-                CreatedAt: now,
-                UpdatedAt: now,
-                Revision: revision ?? $"rev-{number}",
-                RepositoryId: repo.RepositoryId);
+            var repoSlug = $"{repo.Owner}/{repo.Name}";
+            repo.Issues[number] = new GitHubIssueState
+            {
+                RepositoryId = repo.RepositoryId,
+                Repository = repoSlug,
+                Number = number,
+                Title = title,
+                Body = body,
+                FencedBody = GitHubIssueState.FenceUntrustedBody(repoSlug, repo.RepositoryId, number, author, title, body),
+                Url = $"https://github.com/{repoSlug}/issues/{number}",
+                IsOpen = isOpen,
+                Author = author,
+                Labels = labels is null ? [] : [.. labels],
+                CommentCount = commentCount,
+                ObservedAt = now,
+                CreatedAt = now,
+                UpdatedAt = now,
+                Revision = revision ?? $"rev-{number}",
+            };
         }
         return this;
     }
@@ -210,25 +212,31 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         lock (_gate)
         {
             var repo = EnsureRepositoryLocked(slug);
-            repo.PullRequests[number] = new PullRequestSnapshot(
-                Number: number,
-                Title: title,
-                Url: $"https://github.com/{repo.Owner}/{repo.Name}/pull/{number}",
-                IsOpen: isOpen,
-                IsDraft: isDraft,
-                HeadSha: headSha,
-                BaseSha: baseSha ?? new string('0', 40),
-                MergeSha: null,
-                CiSha: headSha,
-                Checks: [],
-                ChecksComplete: true,
-                ObservedAt: now,
-                CreatedAt: now,
-                Revision: revision ?? $"pr-{number}-{headSha[..Math.Min(8, headSha.Length)]}",
-                CiRevision: ciRevision ?? "ci-ok",
-                RepositoryId: repo.RepositoryId,
-                BaseBranch: baseBranch,
-                Author: author);
+            var repoSlug = $"{repo.Owner}/{repo.Name}";
+            repo.PullRequests[number] = new GitHubPrState
+            {
+                RepositoryId = repo.RepositoryId,
+                Repository = repoSlug,
+                Number = number,
+                Title = title,
+                Body = "",
+                FencedBody = GitHubPrState.FenceUntrustedBody(repoSlug, repo.RepositoryId, number, author, title, ""),
+                Url = $"https://github.com/{repoSlug}/pull/{number}",
+                IsOpen = isOpen,
+                IsDraft = isDraft,
+                HeadSha = headSha,
+                BaseSha = baseSha ?? new string('0', 40),
+                MergeSha = null,
+                CiSha = headSha,
+                Checks = [],
+                ChecksComplete = true,
+                ObservedAt = now,
+                CreatedAt = now,
+                Revision = revision ?? $"pr-{number}-{headSha[..Math.Min(8, headSha.Length)]}",
+                CiRevision = ciRevision ?? "ci-ok",
+                BaseBranch = baseBranch ?? "main",
+                Author = author,
+            };
             if (diff is not null)
             {
                 repo.PullRequestDiffs[number] = diff;
@@ -403,103 +411,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         return Task.FromResult(0);
     }
 
-    Task<PullRequestSnapshot> IGitHubRepositorySource.GetPullRequestAsync(GitHubRepository repository, int number, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate)
-        {
-            var repo = FindRepositoryLocked(repository);
-            if (repo is not null && repo.PullRequests.TryGetValue(number, out var pr))
-            {
-                return Task.FromResult(pr);
-            }
-        }
-        throw new GitHubUnavailableException($"Pull request #{number} was not seeded for {repository.Owner}/{repository.Name}.");
-    }
-
-    Task<IReadOnlyList<PullRequestSnapshot>> IGitHubRepositorySource.ListOpenPullRequestsAsync(GitHubRepository repository, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate)
-        {
-            var repo = FindRepositoryLocked(repository);
-            if (repo is null)
-            {
-                return Task.FromResult<IReadOnlyList<PullRequestSnapshot>>([]);
-            }
-            return Task.FromResult<IReadOnlyList<PullRequestSnapshot>>([.. repo.PullRequests.Values.Where(static pr => pr.IsOpen).OrderBy(static pr => pr.Number)]);
-        }
-    }
-
-    Task<GitHubReviewEvidence> IGitHubRepositorySource.GetReviewEvidenceAsync(GitHubRepository repository, PullRequestSnapshot snapshot, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        string diffText = string.Empty;
-        GitHubReviewComment[] reviews;
-        lock (_gate)
-        {
-            var repo = FindRepositoryLocked(repository);
-            if (repo is not null && repo.PullRequestDiffs.TryGetValue(snapshot.Number, out var seededDiff))
-            {
-                diffText = seededDiff;
-            }
-            // Submitted reviews come back as the real source returns them: body, no path.
-            reviews = [.. _submittedReviews.Select((review, i) => (review, i)).Where(r => r.review.Number == snapshot.Number)
-                .Select(r => new GitHubReviewComment(r.i + 1, "intochat", r.review.Body))];
-        }
-
-        var hash = string.IsNullOrEmpty(diffText)
-            ? "empty"
-            : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(diffText)));
-        return Task.FromResult(new GitHubReviewEvidence(snapshot.HeadSha, snapshot.BaseSha, diffText, hash, Complete: true, ReviewComments: reviews));
-    }
-
-    Task IGitHubRepositorySource.PushBranchAsync(GitHubRepository repository, PushBranchRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate)
-        {
-            _pushedBranches.Add(request);
-        }
-        return Task.CompletedTask;
-    }
-
-    Task<PullRequestView> IGitHubRepositorySource.CreatePullRequestAsync(GitHubRepository repository, CreatePullRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        lock (_gate)
-        {
-            var repo = EnsureRepositoryLocked($"{repository.Owner}/{repository.Name}");
-            var number = repo.PullRequests.Count == 0 ? 1 : repo.PullRequests.Keys.Max() + 1;
-            var sha = new string('a', 40);
-            _createdPullRequests.Add(request);
-            var view = new PullRequestView(
-                number,
-                request.Title,
-                $"https://github.com/{repo.Owner}/{repo.Name}/pull/{number}",
-                sha,
-                new string('0', 40),
-                IsOpen: true,
-                IsDraft: request.Draft);
-            return Task.FromResult(view);
-        }
-    }
-
-    Task IGitHubRepositorySource.ReplyToReviewCommentAsync(GitHubRepository repository, ReplyReviewComment request, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.CompletedTask;
-    }
-
-    Task IGitHubRepositorySource.MergePullRequestAsync(GitHubRepository repository, MergePullRequest request, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.CompletedTask;
-    }
-
-    Task<IssueSnapshot> IGitHubRepositorySource.GetIssueAsync(GitHubRepository repository, int number, CancellationToken cancellationToken)
+    Task<GitHubIssueState> IGitHubRepositorySource.GetIssueAsync(GitHubRepository repository, int number, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
@@ -513,42 +425,391 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         throw new GitHubUnavailableException($"Issue #{number} was not seeded for {repository.Owner}/{repository.Name}.");
     }
 
-    Task<IssueCommentResult> IGitHubRepositorySource.CommentOnIssueAsync(
-        GitHubRepository repository,
-        int issueNumber,
-        string body,
-        string[] labels,
-        string requestId,
-        CancellationToken cancellationToken)
+    Task<GitHubIssueSummary[]> IGitHubRepositorySource.ListOpenIssuesAsync(GitHubRepository repository, string? label, string? assignee, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
-            var id = ++_nextCommentId;
-            var url = $"https://github.com/{repository.Owner}/{repository.Name}/issues/{issueNumber}#issuecomment-{id}";
-            _issueComments.Add(new RecordedIssueComment($"{repository.Owner}/{repository.Name}", issueNumber, body, [.. labels], requestId));
-            return Task.FromResult(new IssueCommentResult(issueNumber, id, url, [.. labels], requestId));
+            var repo = FindRepositoryLocked(repository);
+            if (repo is null) { return Task.FromResult<GitHubIssueSummary[]>([]); }
+            var query = repo.Issues.Values.Where(static i => i.IsOpen);
+            if (!string.IsNullOrWhiteSpace(label))
+            {
+                query = query.Where(i => i.Labels.Contains(label, StringComparer.OrdinalIgnoreCase));
+            }
+            if (!string.IsNullOrWhiteSpace(assignee))
+            {
+                query = query.Where(i => i.Assignees.Contains(assignee, StringComparer.OrdinalIgnoreCase));
+            }
+            return Task.FromResult(query.OrderBy(static i => i.Number).Select(static i => i.ToSummary()).ToArray());
         }
     }
 
-    Task<ReviewSubmitted> IGitHubRepositorySource.SubmitReviewAsync(
-        GitHubRepository repository,
-        SubmitReviewRequest request,
-        CancellationToken cancellationToken)
+    Task<GitHubIssueState> IGitHubRepositorySource.CreateIssueAsync(GitHubRepository repository, string title, string body, string[]? labels, string[]? assignees, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = DateTimeOffset.UtcNow;
+        lock (_gate)
+        {
+            var repo = EnsureRepositoryLocked($"{repository.Owner}/{repository.Name}");
+            var repoSlug = $"{repo.Owner}/{repo.Name}";
+            var number = repo.Issues.Count == 0 ? 1 : repo.Issues.Keys.Max() + 1;
+            var created = new GitHubIssueState
+            {
+                RepositoryId = repo.RepositoryId,
+                Repository = repoSlug,
+                Number = number,
+                Title = title,
+                Body = body,
+                FencedBody = GitHubIssueState.FenceUntrustedBody(repoSlug, repo.RepositoryId, number, "intochat", title, body),
+                Url = $"https://github.com/{repoSlug}/issues/{number}",
+                IsOpen = true,
+                Author = "intochat",
+                Labels = labels ?? [],
+                Assignees = assignees ?? [],
+                CreatedAt = now,
+                UpdatedAt = now,
+                ObservedAt = now,
+                Revision = $"rev-{number}",
+            };
+            repo.Issues[number] = created;
+            return Task.FromResult(created);
+        }
+    }
+
+    Task<GitHubComment> IGitHubRepositorySource.CommentOnIssueAsync(GitHubRepository repository, int issueNumber, string body, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = DateTimeOffset.UtcNow;
+        lock (_gate)
+        {
+            var id = ++_nextCommentId;
+            var repoSlug = $"{repository.Owner}/{repository.Name}";
+            var url = $"https://github.com/{repoSlug}/issues/{issueNumber}#issuecomment-{id}";
+            var comment = new GitHubComment(
+                id,
+                "intochat",
+                body,
+                GitHubIssueState.FenceUntrustedComment(repoSlug, repository.RepositoryId, issueNumber, id, "intochat", body),
+                url,
+                now);
+            _issueComments.Add(new RecordedIssueComment(repoSlug, issueNumber, body, [], string.Empty));
+            if (FindRepositoryLocked(repository) is { } repo && repo.Issues.TryGetValue(issueNumber, out var existing))
+            {
+                repo.Issues[issueNumber] = existing with
+                {
+                    Comments = [.. existing.Comments, comment],
+                    CommentCount = existing.CommentCount + 1,
+                    UpdatedAt = now,
+                };
+            }
+            return Task.FromResult(comment);
+        }
+    }
+
+    Task<GitHubIssueState> IGitHubRepositorySource.EditIssueAsync(GitHubRepository repository, int issueNumber, string? title, string? body, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = DateTimeOffset.UtcNow;
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository)
+                ?? throw new GitHubUnavailableException($"Repository {repository.Owner}/{repository.Name} was not seeded.");
+            if (!repo.Issues.TryGetValue(issueNumber, out var existing))
+            {
+                throw new GitHubUnavailableException($"Issue #{issueNumber} was not seeded.");
+            }
+            var nextTitle = title ?? existing.Title;
+            var nextBody = body ?? existing.Body;
+            var updated = existing with
+            {
+                Title = nextTitle,
+                Body = nextBody,
+                FencedBody = GitHubIssueState.FenceUntrustedBody(existing.Repository, existing.RepositoryId, issueNumber, existing.Author, nextTitle, nextBody),
+                UpdatedAt = now,
+            };
+            repo.Issues[issueNumber] = updated;
+            return Task.FromResult(updated);
+        }
+    }
+
+    Task<string[]> IGitHubRepositorySource.AddIssueLabelsAsync(GitHubRepository repository, int issueNumber, string[] labels, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         lock (_gate)
         {
-            var id = (++_nextReviewId).ToString(CultureInfo.InvariantCulture);
-            _submittedReviews.Add(request);
+            var repo = FindRepositoryLocked(repository);
+            if (repo is not null && repo.Issues.TryGetValue(issueNumber, out var existing))
+            {
+                var next = existing.Labels.Concat(labels).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                repo.Issues[issueNumber] = existing with { Labels = next };
+                return Task.FromResult(next);
+            }
+            return Task.FromResult(labels);
+        }
+    }
+
+    Task<string[]> IGitHubRepositorySource.RemoveIssueLabelAsync(GitHubRepository repository, int issueNumber, string label, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository);
+            if (repo is not null && repo.Issues.TryGetValue(issueNumber, out var existing))
+            {
+                var next = existing.Labels.Where(l => !string.Equals(l, label, StringComparison.OrdinalIgnoreCase)).ToArray();
+                repo.Issues[issueNumber] = existing with { Labels = next };
+                return Task.FromResult(next);
+            }
+            return Task.FromResult<string[]>([]);
+        }
+    }
+
+    Task<string[]> IGitHubRepositorySource.AssignIssueAsync(GitHubRepository repository, int issueNumber, string[] logins, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository);
+            if (repo is not null && repo.Issues.TryGetValue(issueNumber, out var existing))
+            {
+                var next = existing.Assignees.Concat(logins).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                repo.Issues[issueNumber] = existing with { Assignees = next };
+                return Task.FromResult(next);
+            }
+            return Task.FromResult(logins);
+        }
+    }
+
+    Task<GitHubIssueState> IGitHubRepositorySource.SetIssueOpenStateAsync(GitHubRepository repository, int issueNumber, bool open, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository)
+                ?? throw new GitHubUnavailableException($"Repository {repository.Owner}/{repository.Name} was not seeded.");
+            if (!repo.Issues.TryGetValue(issueNumber, out var existing))
+            {
+                throw new GitHubUnavailableException($"Issue #{issueNumber} was not seeded.");
+            }
+            var updated = existing with { IsOpen = open, UpdatedAt = DateTimeOffset.UtcNow };
+            repo.Issues[issueNumber] = updated;
+            return Task.FromResult(updated);
+        }
+    }
+
+    Task<GitHubPrState> IGitHubRepositorySource.GetPullRequestAsync(GitHubRepository repository, int number, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository);
+            if (repo is not null && repo.PullRequests.TryGetValue(number, out var pr))
+            {
+                return Task.FromResult(pr);
+            }
+        }
+        throw new GitHubUnavailableException($"Pull request #{number} was not seeded for {repository.Owner}/{repository.Name}.");
+    }
+
+    Task<GitHubPrSummary[]> IGitHubRepositorySource.ListOpenPullRequestsAsync(GitHubRepository repository, string? baseBranch, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository);
+            if (repo is null)
+            {
+                return Task.FromResult<GitHubPrSummary[]>([]);
+            }
+            var query = repo.PullRequests.Values.Where(static pr => pr.IsOpen);
+            if (!string.IsNullOrWhiteSpace(baseBranch))
+            {
+                query = query.Where(pr => string.Equals(pr.BaseBranch, baseBranch, StringComparison.Ordinal));
+            }
+            return Task.FromResult(query.OrderBy(static pr => pr.Number).Select(static pr => pr.ToSummary()).ToArray());
+        }
+    }
+
+    Task<string> IGitHubRepositorySource.GetPullRequestDiffAsync(GitHubRepository repository, GitHubPrState state, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository);
+            if (repo is not null && repo.PullRequestDiffs.TryGetValue(state.Number, out var seededDiff))
+            {
+                return Task.FromResult(seededDiff);
+            }
+            return Task.FromResult(string.Empty);
+        }
+    }
+
+    Task IGitHubRepositorySource.PushBranchAsync(GitHubRepository repository, string branch, string expectedCommitSha, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            _pushedBranches.Add((branch, expectedCommitSha));
+        }
+        return Task.CompletedTask;
+    }
+
+    Task<GitHubPrState> IGitHubRepositorySource.CreatePullRequestAsync(GitHubRepository repository, string title, string head, string baseBranch, string body, bool draft, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = DateTimeOffset.UtcNow;
+        lock (_gate)
+        {
+            var repo = EnsureRepositoryLocked($"{repository.Owner}/{repository.Name}");
+            var repoSlug = $"{repo.Owner}/{repo.Name}";
+            var number = repo.PullRequests.Count == 0 ? 1 : repo.PullRequests.Keys.Max() + 1;
+            var sha = new string('a', 40);
+            var created = new GitHubPrState
+            {
+                RepositoryId = repo.RepositoryId,
+                Repository = repoSlug,
+                Number = number,
+                Title = title,
+                Body = body,
+                FencedBody = GitHubPrState.FenceUntrustedBody(repoSlug, repo.RepositoryId, number, "intochat", title, body),
+                Url = $"https://github.com/{repoSlug}/pull/{number}",
+                IsOpen = true,
+                IsDraft = draft,
+                HeadBranch = head,
+                BaseBranch = baseBranch,
+                HeadSha = sha,
+                BaseSha = new string('0', 40),
+                CiSha = sha,
+                ChecksComplete = true,
+                CreatedAt = now,
+                UpdatedAt = now,
+                ObservedAt = now,
+                Revision = $"pr-{number}-{sha[..8]}",
+            };
+            repo.PullRequests[number] = created;
+            _createdPullRequests.Add(created);
+            return Task.FromResult(created);
+        }
+    }
+
+    Task<GitHubComment> IGitHubRepositorySource.CommentOnPullRequestAsync(GitHubRepository repository, int prNumber, string body, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = DateTimeOffset.UtcNow;
+        lock (_gate)
+        {
+            var id = ++_nextCommentId;
+            var repoSlug = $"{repository.Owner}/{repository.Name}";
+            var url = $"https://github.com/{repoSlug}/pull/{prNumber}#issuecomment-{id}";
+            return Task.FromResult(new GitHubComment(
+                id,
+                "intochat",
+                body,
+                GitHubIssueState.FenceUntrustedComment(repoSlug, repository.RepositoryId, prNumber, id, "intochat", body),
+                url,
+                now));
+        }
+    }
+
+    Task<GitHubComment> IGitHubRepositorySource.ReplyToReviewCommentAsync(GitHubRepository repository, int prNumber, long commentId, string body, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = DateTimeOffset.UtcNow;
+        lock (_gate)
+        {
+            var id = ++_nextCommentId;
+            var repoSlug = $"{repository.Owner}/{repository.Name}";
+            var url = $"https://github.com/{repoSlug}/pull/{prNumber}#discussion_r{id}";
+            return Task.FromResult(new GitHubComment(
+                id,
+                "intochat",
+                body,
+                GitHubIssueState.FenceUntrustedComment(repoSlug, repository.RepositoryId, prNumber, id, "intochat", body),
+                url,
+                now));
+        }
+    }
+
+    Task<GitHubReview> IGitHubRepositorySource.SubmitReviewAsync(
+        GitHubRepository repository,
+        int prNumber,
+        string headSha,
+        GitHubReviewVerdict verdict,
+        string body,
+        GitHubInlineComment[]? comments,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var now = DateTimeOffset.UtcNow;
+        lock (_gate)
+        {
+            var id = ++_nextReviewId;
+            var repoSlug = $"{repository.Owner}/{repository.Name}";
+            var review = new GitHubReview(
+                id,
+                "intochat",
+                verdict,
+                body,
+                GitHubPrState.FenceUntrustedReview(repoSlug, repository.RepositoryId, prNumber, id, "intochat", body),
+                headSha,
+                now,
+                $"https://github.com/{repoSlug}/pull/{prNumber}#pullrequestreview-{id}");
+            _submittedReviews.Add(review);
+            if (FindRepositoryLocked(repository) is { } repo && repo.PullRequests.TryGetValue(prNumber, out var pr))
+            {
+                repo.PullRequests[prNumber] = pr with { Reviews = [.. pr.Reviews, review] };
+            }
             if (LoseReviewResponses > 0)
             {
                 LoseReviewResponses--;
                 throw new IOException("The review was posted, but the connection closed before GitHub's answer arrived.");
             }
-            return Task.FromResult(new ReviewSubmitted(id, request.Number, request.HeadSha, request.Verdict));
+            return Task.FromResult(review);
         }
+    }
+
+    Task IGitHubRepositorySource.MarkPullRequestReadyForReviewAsync(GitHubRepository repository, int prNumber, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository);
+            if (repo is not null && repo.PullRequests.TryGetValue(prNumber, out var pr))
+            {
+                repo.PullRequests[prNumber] = pr with { IsDraft = false, UpdatedAt = DateTimeOffset.UtcNow };
+            }
+        }
+        return Task.CompletedTask;
+    }
+
+    Task<string> IGitHubRepositorySource.MergePullRequestAsync(GitHubRepository repository, int prNumber, GitHubMergeMethod method, string expectedHeadSha, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var mergeSha = new string('f', 40);
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository);
+            if (repo is not null && repo.PullRequests.TryGetValue(prNumber, out var pr))
+            {
+                repo.PullRequests[prNumber] = pr with { IsOpen = false, Merged = true, MergeSha = mergeSha, UpdatedAt = DateTimeOffset.UtcNow };
+            }
+        }
+        return Task.FromResult(mergeSha);
+    }
+
+    Task IGitHubRepositorySource.ClosePullRequestAsync(GitHubRepository repository, int prNumber, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            var repo = FindRepositoryLocked(repository);
+            if (repo is not null && repo.PullRequests.TryGetValue(prNumber, out var pr))
+            {
+                repo.PullRequests[prNumber] = pr with { IsOpen = false, UpdatedAt = DateTimeOffset.UtcNow };
+            }
+        }
+        return Task.CompletedTask;
     }
 
     Task<GitHubRepository> IGitHubUserAccess.ResolveAsync(string userToken, long appId, string repositoryUrl, CancellationToken ct)
@@ -625,8 +886,8 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         public string Name { get; } = name;
         public long RepositoryId { get; set; } = repositoryId;
         public long InstallationId { get; set; } = installationId;
-        public Dictionary<int, IssueSnapshot> Issues { get; } = [];
-        public Dictionary<int, PullRequestSnapshot> PullRequests { get; } = [];
+        public Dictionary<int, GitHubIssueState> Issues { get; } = [];
+        public Dictionary<int, GitHubPrState> PullRequests { get; } = [];
         public Dictionary<int, string> PullRequestDiffs { get; } = [];
     }
 

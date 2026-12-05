@@ -57,67 +57,6 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private const string CallbackNotificationScript = """
-        using System.Collections.Generic;
-        using System.Threading;
-        using System.Threading.Tasks;
-        using IntoChat.Sdk;
-
-        public static class OrchestrationScript
-        {
-            public static async Task<OrchestrationResult> RunAsync(ISandboxBrain os, string inputJson, CancellationToken ct)
-            {
-                var receipt = await os.Notifications.NotifyAsync(
-                    "cross-cluster-callback-title",
-                    "hello-from-confined-local-pc",
-                    NotificationPriority.Normal,
-                    ct);
-                return new OrchestrationResult(
-                    Status: "succeeded",
-                    Summary: $"Notified:{receipt.Id}",
-                    Artifacts: [new OrchestrationArtifact("receipt.txt", "text/plain", receipt.Id)],
-                    Metrics: new Dictionary<string, double> { ["notified"] = 1 });
-            }
-        }
-        """;
-
-    private const string OutOfScopeNotificationScript = """
-        using System.Threading;
-        using System.Threading.Tasks;
-        using IntoChat.Sdk;
-
-        public static class OrchestrationScript
-        {
-            public static async Task<OrchestrationResult> RunAsync(ISandboxBrain os, string inputJson, CancellationToken ct)
-            {
-                _ = await os.Notifications.ListAsync(5, false, ct);
-                return new OrchestrationResult("succeeded", "should-never-succeed");
-            }
-        }
-        """;
-
-    private const string PureComputeScript = """
-        using System.Collections.Generic;
-        using System.Text.Json;
-        using System.Threading;
-        using System.Threading.Tasks;
-        using IntoChat.Sdk;
-
-        public static class OrchestrationScript
-        {
-            public static Task<OrchestrationResult> RunAsync(ISandboxBrain os, string inputJson, CancellationToken ct)
-            {
-                using var doc = JsonDocument.Parse(inputJson);
-                var n = doc.RootElement.TryGetProperty("count", out var prop) ? prop.GetInt32() : 0;
-                return Task.FromResult(new OrchestrationResult(
-                    Status: "succeeded",
-                    Summary: $"Computed:{n * 3}",
-                    Artifacts: [],
-                    Metrics: new Dictionary<string, double> { ["tripled"] = n * 3 }));
-            }
-        }
-        """;
-
     [Fact]
     [Trait("Category", "CrossClusterE2E")]
     public async Task Test01_OptionA_AntiDriveByEnrollment_StagesCancelsConfirms_AndAdvertisesCapabilities()
@@ -217,91 +156,6 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
         badWorkerReq.Headers.Authorization = new AuthenticationHeaderValue(ServiceAssertion.Scheme, serviceJwt);
         using var badWorkerRes = await fixture.Http.SendAsync(badWorkerReq, Ct);
         Assert.Equal(HttpStatusCode.Unauthorized, badWorkerRes.StatusCode);
-    }
-
-    [Fact]
-    [Trait("Category", "CrossClusterE2E")]
-    public async Task Test02_Tier1_SandboxDispatch_RunsRealUnitHostOnLocalPc_AndCallsBackOverKernelCallbackUrl()
-    {
-        await fixture.EnsureLinkedAsync(allowFolders: false, allowConsole: false, Ct);
-        fixture.HostedOs.ClearSandboxEdgeHits();
-
-        var compiler = new AppPackageCompiler();
-        var brain = new BrainId(fixture.HostedOs.Scope);
-        var sandbox = fixture.HostedOs.Services.GetRequiredService<WorkspaceSandboxRouter>();
-
-        // 1. Dispatch a compiled BrainApp that calls os.Notifications.NotifyAsync(...) over KernelCallbackUrl -> Hosted OS /edge/sandbox/invoke.
-        var appKey = CodeOrchestrationScriptWrapper.AppKey("cross-cluster-cb-1");
-        var compiled = compiler.Compile(CodeOrchestrationScriptWrapper.BuildPackage(appKey, "Cross-Cluster Callback", CallbackNotificationScript));
-        Assert.True(compiled.Succeeded, string.Join("; ", compiled.Errors));
-
-        var dispatch = await sandbox.Run(
-            new SandboxScript(
-                brain,
-                compiled.EnrichedPackage!,
-                compiled.AssemblyBytes,
-                CodeOrchestrationScriptWrapper.Command,
-                JsonSerializer.Serialize("{}"),
-                AllowedContracts: ["notifications"]),
-            Ct);
-
-        Assert.True(dispatch.Handled, dispatch.Error);
-        Assert.Null(dispatch.Error);
-        Assert.True(
-            string.Equals("connected-client", dispatch.ExecutionTarget, StringComparison.Ordinal),
-            $"Expected connected-client, got '{dispatch.ExecutionTarget}' (relayDiag='{fixture.Relay.LastSandboxDispatchDiag}', tunnelPolls={fixture.Relay.TunnelPollCount}).");
-        Assert.Equal(fixture.LocalPc.MachineId, dispatch.ExecutedByMachineId);
-        Assert.NotNull(dispatch.ResultJson);
-
-        using var orchDoc = ParseOrchestrationResult(dispatch.ResultJson!);
-        var orchRoot = orchDoc.RootElement;
-        Assert.Equal("succeeded", orchRoot.GetProperty("status").GetString());
-        var summary = orchRoot.GetProperty("summary").GetString() ?? string.Empty;
-        Assert.StartsWith("Notified:", summary, StringComparison.Ordinal);
-        var notificationId = summary["Notified:".Length..];
-        Assert.False(string.IsNullOrWhiteSpace(notificationId));
-
-        // Prove the callback hit Hosted OS /edge/sandbox/invoke with X-App-Token and persisted in Hosted OS INotificationsInbox.
-        Assert.Contains(fixture.HostedOs.SandboxEdgeHits, hit => hit.Path == "/edge/sandbox/invoke" && hit.HasAppToken);
-
-        var hostedEdge = fixture.HostedOs.Services.GetRequiredService<EdgeAuthority>();
-        using (hostedEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain), Standing.Owner)))
-        {
-            var inbox = SiloNeurons.Get<INotificationsInbox>(fixture.HostedOs.Services, INotificationsInbox.Key(fixture.HostedOs.Scope));
-            var items = await inbox.ListAsync(20, unreadOnly: false, Ct);
-            Assert.Contains(items, n => n.Id == notificationId && n.Title == "cross-cluster-callback-title");
-        }
-
-        // 2. Verify out-of-scope contract callback fails closed with 403 from Hosted OS /edge/sandbox/invoke.
-        var denyAppKey = CodeOrchestrationScriptWrapper.AppKey("cross-cluster-deny-1");
-        var denyCompiled = compiler.Compile(CodeOrchestrationScriptWrapper.BuildPackage(denyAppKey, "Scoped Deny", OutOfScopeNotificationScript));
-        Assert.True(denyCompiled.Succeeded, string.Join("; ", denyCompiled.Errors));
-
-        var denied = await sandbox.Run(
-            new SandboxScript(
-                brain,
-                denyCompiled.EnrichedPackage!,
-                denyCompiled.AssemblyBytes,
-                CodeOrchestrationScriptWrapper.Command,
-                JsonSerializer.Serialize("{}"),
-                AllowedContracts: ["github"]),
-            Ct);
-
-        Assert.Equal("connected-client", denied.ExecutionTarget);
-        Assert.Equal(fixture.LocalPc.MachineId, denied.ExecutedByMachineId);
-        Assert.NotNull(denied.Error);
-        Assert.Contains("outside the scoped AppToken", denied.Error, StringComparison.OrdinalIgnoreCase);
-
-        // 3. Verify Local PC UnitHost temp directories were created and are cleaned up on bridge disposal.
-        var localBridge = fixture.LocalPc.Services.GetRequiredService<HttpSandboxRuntimeBridge>();
-        var unitHostTempDir = localBridge.ActiveUnitHostTempDirectory;
-        var unitHostWorkDir = localBridge.ActiveUnitHostWorkingDirectory;
-        Assert.False(string.IsNullOrWhiteSpace(unitHostTempDir));
-        Assert.False(string.IsNullOrWhiteSpace(unitHostWorkDir));
-
-        await localBridge.DisposeAsync();
-        Assert.False(Directory.Exists(unitHostTempDir!));
-        Assert.False(Directory.Exists(unitHostWorkDir!));
     }
 
     [Fact]
@@ -454,77 +308,16 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
 
     [Fact]
     [Trait("Category", "CrossClusterE2E")]
-    public async Task Test05_DeviceRevocation_PreservesCustodyKey_AndFallsBackToTier2Within400msBudget()
+    public async Task Test05_DeviceRevocation_PreservesCustodyKey()
     {
         await fixture.EnsureLinkedAsync(allowFolders: false, allowConsole: false, Ct);
         Assert.True(File.Exists(fixture.LocalPc.LinkBinPath));
         Assert.True(File.Exists(fixture.LocalPc.CustodyKeyPath));
         Assert.Equal(fixture.LocalPc.CustodySentinelContent, await File.ReadAllTextAsync(fixture.LocalPc.CustodyKeyPath, Ct));
 
-        var compiler = new AppPackageCompiler();
         var brain = new BrainId(fixture.HostedOs.Scope);
-        var sandbox = fixture.HostedOs.Services.GetRequiredService<WorkspaceSandboxRouter>();
-        var hostedRouter = fixture.HostedOs.Services.GetRequiredService<IConnectedComputeRouter>();
 
-        var appKey = CodeOrchestrationScriptWrapper.AppKey("cross-cluster-fallback");
-        var compiled = compiler.Compile(CodeOrchestrationScriptWrapper.BuildPackage(appKey, "Fallback Compute", PureComputeScript));
-        Assert.True(compiled.Succeeded, string.Join("; ", compiled.Errors));
-
-        // 1. Simulate unresponsive/slow Local PC while still advertised online -> Hosted OS detects unavailability within <400ms budget and falls back to Tier 2!
-        fixture.Relay.SimulateUnresponsiveWorker = true;
-        try
-        {
-            var probeAndFallbackSw = Stopwatch.StartNew();
-            var fallbackDecision = await hostedRouter.TryExecuteOnConnectedClientAsync(
-                brain,
-                new ConnectedSandboxRequest(
-                    JobId: "unresponsive-budget-check",
-                    BrainId: brain.Value,
-                    AppKey: appKey,
-                    Version: compiled.EnrichedPackage!.Version,
-                    Digest: compiled.EnrichedPackage.Digest,
-                    AssemblyBase64: Convert.ToBase64String(compiled.AssemblyBytes),
-                    Command: CodeOrchestrationScriptWrapper.Command,
-                    PayloadJson: JsonSerializer.Serialize("""{"count":14}"""),
-                    StateJson: null,
-                    SettingsJson: null,
-                    KernelCallbackUrl: null,
-                    AppToken: "unused-budget-probe",
-                    AllowedContracts: []),
-                Ct);
-            probeAndFallbackSw.Stop();
-
-            Assert.Null(fallbackDecision);
-            // AvailabilityTimeoutMs is configured to 250ms on Hosted OS; allow generous CI jitter margin while staying strictly under 1500ms.
-            Assert.True(
-                probeAndFallbackSw.Elapsed < TimeSpan.FromMilliseconds(1500),
-                $"Expected fast (<400ms configured) fallback detection, but took {probeAndFallbackSw.ElapsedMilliseconds}ms.");
-
-            // A full script run while PC is unresponsive must fall back cleanly to Tier 2.
-            var unresponsiveFallback = await sandbox.Run(
-                new SandboxScript(
-                    brain,
-                    compiled.EnrichedPackage!,
-                    compiled.AssemblyBytes,
-                    CodeOrchestrationScriptWrapper.Command,
-                    JsonSerializer.Serialize("""{"count":14}"""),
-                    AllowedContracts: []),
-                Ct);
-
-            Assert.True(unresponsiveFallback.Handled, unresponsiveFallback.Error);
-            Assert.Null(unresponsiveFallback.Error);
-            Assert.Equal("local-unit-host", unresponsiveFallback.ExecutionTarget);
-            Assert.Null(unresponsiveFallback.ExecutedByMachineId);
-            using var fallbackDoc = ParseOrchestrationResult(unresponsiveFallback.ResultJson!);
-            Assert.Equal("succeeded", fallbackDoc.RootElement.GetProperty("status").GetString());
-            Assert.Equal("Computed:42", fallbackDoc.RootElement.GetProperty("summary").GetString());
-        }
-        finally
-        {
-            fixture.Relay.SimulateUnresponsiveWorker = false;
-        }
-
-        // 2. Revoke the PC on Hosted OS -> next DeviceWorker poll gets 401 -> clears link.bin while keeping custody.key intact!
+        // Revoke the PC on Hosted OS -> next DeviceWorker poll gets 401 -> clears link.bin while keeping custody.key intact!
         var hostedEdge = fixture.HostedOs.Services.GetRequiredService<EdgeAuthority>();
         using (hostedEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain), Standing.Owner)))
         {
@@ -544,38 +337,6 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
 
         var revokedStatus = await fixture.GetLocalPcLinkStatusAsync(Ct);
         Assert.Equal(LinkState.Revoked, revokedStatus.State);
-
-        // 3. With Local PC revoked, a Hosted OS script run falls back cleanly to Tier 2 and succeeds!
-        var tier2Result = await sandbox.Run(
-            new SandboxScript(
-                brain,
-                compiled.EnrichedPackage!,
-                compiled.AssemblyBytes,
-                CodeOrchestrationScriptWrapper.Command,
-                JsonSerializer.Serialize("""{"count":14}"""),
-                AllowedContracts: []),
-            Ct);
-
-        Assert.True(tier2Result.Handled, tier2Result.Error);
-        Assert.Null(tier2Result.Error);
-        Assert.Equal("local-unit-host", tier2Result.ExecutionTarget);
-        Assert.Null(tier2Result.ExecutedByMachineId);
-        using var tier2Doc = ParseOrchestrationResult(tier2Result.ResultJson!);
-        Assert.Equal("succeeded", tier2Doc.RootElement.GetProperty("status").GetString());
-        Assert.Equal("Computed:42", tier2Doc.RootElement.GetProperty("summary").GetString());
-    }
-
-    private static JsonDocument ParseOrchestrationResult(string resultJson)
-    {
-        var doc = JsonDocument.Parse(resultJson);
-        if (doc.RootElement.ValueKind == JsonValueKind.String)
-        {
-            var inner = doc.RootElement.GetString() ?? "{}";
-            doc.Dispose();
-            return JsonDocument.Parse(inner);
-        }
-
-        return doc;
     }
 }
 

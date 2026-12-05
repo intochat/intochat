@@ -1,12 +1,67 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 import 'application_fixture.dart';
+
+class _ViewportProjectionServer extends ApplicationServer {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.url.path.endsWith('/apps/desktop/projection')) {
+      requests.add(RecordedAppRequest(request.url.path, body(request)));
+      final brain = request.url.pathSegments[1];
+      return json({
+        'windows': [
+          {
+            'id': 'w1',
+            'appId': 'assistant',
+            'title': 'Assistant',
+            'viewportUri': '$brain/apps/desktop/window/w1',
+            'tabs': [
+              {
+                'id': 'w1/0',
+                'appId': 'assistant',
+                'title': 'Assistant',
+                'selected': true,
+              },
+            ],
+            'activeTabId': 'w1/0',
+            'isPinned': true,
+            'isFavourite': false,
+          },
+        ],
+        'focusedViewId': 'w1',
+        'pins': ['assistant'],
+        'tiles': [
+          {'id': 'assistant', 'title': 'Assistant'},
+        ],
+        'openWidgets': <String>[],
+        'stylePreset': 'warm-paper',
+        'barLayout': 'floating-dock',
+        'layoutMode': 'smart-desktop',
+        'isNarrow': false,
+      });
+    }
+    if (request.url.path.endsWith('/apps/node') &&
+        request.url.queryParameters['kind'] == 'viewport') {
+      requests.add(RecordedAppRequest(request.url.path, body(request)));
+      final brain = request.url.pathSegments[1];
+      return json({
+        'revision': 1,
+        'root': {'kind': 'view', 'name': '$brain/apps/assistant/surface'},
+      });
+    }
+    return super.send(request);
+  }
+}
 
 void main() {
   testWidgets(
     'the desktop shell and viewports watch their own neuron change signals',
     (tester) async {
-      final f = await ApplicationFixture.start(tester);
+      final f = await ApplicationFixture.start(
+        tester,
+        server: _ViewportProjectionServer(),
+      );
       expect(
         f.link.watches.any(
           (w) => w.$2.any((s) => s.types.contains('FlutterViewChanged')),
@@ -17,7 +72,7 @@ void main() {
         f.link.watches.any(
           (w) => w.$2.any(
             (s) =>
-                s.key == 'brain-1/apps/ino/surface' &&
+                s.key == 'brain-1/apps/assistant/surface' &&
                 s.types.contains('FlutterViewChanged'),
           ),
         ),

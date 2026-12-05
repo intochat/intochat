@@ -13,14 +13,11 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Components;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.Mcp;
@@ -34,15 +31,12 @@ namespace IntoChat.Muncly.Screens;
 
 [Neuron("app.muncly")]
 [Screen("app.muncly", Title = "Muncly CRM", Icon = "muncly", Category = "Business", Launch = AppLaunch.Maximized)]
-public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<BrowserNavArgs>, INavigatedFrom
+public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<BrowserNavArgs>, INavigatedFrom
 {
     public const string AppName = "muncly";
     public const string ConnectFormKey = "muncly-connect";
 
-    private static readonly ILogger ConsoleLog = OsConsoleLog.For<MunclyApp>();
-
-    [Slot(Required = false)] private partial SlotCollection<IMcpToolConnection> McpServers { get; }
-    [Slot(Required = false)] private partial SlotCollection<IConnection> Connections { get; }
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MunclyApp>.Instance;
 
     private IConfiguration? Configuration { get; }
     private ISecretVaultPort? SecretVaultPort { get; }
@@ -87,7 +81,6 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<IMunclyFormControl, Submitted>(ConnectFormKey);
         Log.LogDebug("Activated MunclyApp screen.");
@@ -280,7 +273,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                     detail = connView.Detail;
                     try
                     {
-                        serverState = await McpServers[connId].ReadState(ct);
+                        serverState = await Brain.Get<IMcpToolConnection>(connId).ReadState(ct);
                     }
                     catch (Exception readError) when (readError is not OperationCanceledException)
                     {
@@ -296,10 +289,10 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                     }
 
                     var payload = SerializeMcpBearerPayload(mcpUrl, bearerToken);
-                    var connView = await Connections[connId].Connect("bearer-token", payload);
+                    var connView = await Brain.Get<IConnection>(connId).Connect("bearer-token", payload);
                     try
                     {
-                        connView = await Connections[connId].Probe();
+                        connView = await Brain.Get<IConnection>(connId).Probe();
                     }
                     catch (Exception probeError) when (probeError is not OperationCanceledException)
                     {
@@ -310,7 +303,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                     detail = connView.Detail;
                     try
                     {
-                        serverState = await McpServers[connId].ReadState(ct);
+                        serverState = await Brain.Get<IMcpToolConnection>(connId).ReadState(ct);
                     }
                     catch (Exception readError) when (readError is not OperationCanceledException)
                     {
@@ -319,7 +312,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 }
                 else
                 {
-                    serverState = await McpServers[connId].ConnectServer(
+                    serverState = await Brain.Get<IMcpToolConnection>(connId).ConnectServer(
                         new McpConnectionConfig(
                             mcpUrl,
                             "Muncly CRM",
@@ -333,7 +326,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 // A new connection starts with "Ask before changes" on: Ino asks before every call that creates, updates or deletes.
                 if (prior is null && serverState is { Connected: true, ConfirmationMode: McpConfirmationMode.None })
                 {
-                    serverState = await McpServers[connId].Configure(
+                    serverState = await Brain.Get<IMcpToolConnection>(connId).Configure(
                         new McpConnectionConfig(serverState.Url, serverState.Title, serverState.HeaderName, serverState.HeaderPrefix, serverState.AllowedTools, McpConfirmationMode.Changes),
                         ct);
                 }
@@ -373,7 +366,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
         {
             try
             {
-                var mcpState = await McpServers[connId].ReadState(ct);
+                var mcpState = await Brain.Get<IMcpToolConnection>(connId).ReadState(ct);
                 if (!string.IsNullOrWhiteSpace(mcpState.Url) && MunclyAppState.IsValidEndpoint(mcpState.Url))
                 {
                     var normalizedOrigin = MunclyAppState.NormalizeBaseUrlOrFallback(mcpState.Url);
@@ -474,7 +467,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
     // failed read fails the connect rather than falling back to defaults that would hand Ino every tool.
     private async Task<McpServerState?> ReadPriorConfigurationAsync(NeuronId connId, CancellationToken ct)
     {
-        var state = await McpServers[connId].ReadState(ct);
+        var state = await Brain.Get<IMcpToolConnection>(connId).ReadState(ct);
         return string.IsNullOrWhiteSpace(state.Url) ? null : state;
     }
 

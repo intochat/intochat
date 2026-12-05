@@ -12,14 +12,21 @@ public sealed class HandleFlowFacts(IdentityFixture fixture) : IClassFixture<Ide
     public async Task AHandleClaimedInOneBrainResolvesFromAnother(NeuronRuntimeKind kind)
     {
         var runtime = await fixture.Runtime(kind);
-        using var person = runtime.As(Who.Person);
         var handle = IHandleDirectory.Normalize("alice-" + kind.ToString().ToLowerInvariant());
         var id = runtime.Id(IHandleDirectory.TypeName, "handles/" + handle);
 
         var claimer = runtime.Get<IHandleDirectory>(id);
-        Assert.True(await claimer.Claim("brain-alice"));
-        Assert.False(await claimer.Claim("brain-bob"));
+        using (runtime.Edge.Enter(runtime.Edge.Person("alice", "alice", new DigitalBrain.BrainId("brain-alice"))))
+        {
+            Assert.True(await claimer.Claim("brain-alice"));
+        }
 
+        using (runtime.Edge.Enter(runtime.Edge.Person("bob", "bob", new DigitalBrain.BrainId("brain-bob"))))
+        {
+            Assert.False(await claimer.Claim("brain-bob"));
+        }
+
+        using var person = runtime.As(Who.Person);
         var resolver = runtime.Get<IHandleDirectory>(id);
         Assert.Equal("brain-alice", await resolver.Resolve());
     }

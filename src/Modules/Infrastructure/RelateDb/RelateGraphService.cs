@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using Ambystech.Relate;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.RelateDb;
@@ -15,7 +14,7 @@ namespace IntoChat.OS.Modules.RelateDb;
 internal sealed class RelateGraphService : IRelateGraphStore
 {
     private const int MaxStatementTagLength = 2048;
-    private static readonly ILogger Logger = OsConsoleLog.For<RelateGraphService>();
+    private static readonly ILogger Logger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<RelateGraphService>.Instance;
 
     private readonly object _gate = new();
     private readonly RelateDatabase? _database;

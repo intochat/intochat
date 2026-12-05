@@ -22,77 +22,12 @@ public sealed class GroupPointersMoveFacts
     private static readonly ConversationId Trip = ConversationId.Parse("c-0123456789abcdef0123456789abcdef");
     private static readonly ConversationId Work = ConversationId.Parse("c-fedcba9876543210fedcba9876543210");
 
-    private static GroupInvite[] Earlier() =>
-    [
-        new(new BrainId(Ada), Trip, "Trip", new AccountId(Ada)),
-        new(new BrainId(Ada), Work, "Work", new AccountId(Ada)),
-    ];
-
     private static IThreadDirectory Rooms(World world, string brain)
         => SiloNeurons.Get<IThreadDirectory>(world.Runtime.Services, new NeuronId(new BrainId(brain), Threads.Type, IThreadDirectory.DefaultKey));
-
-    private static string Line(GroupInvite group) => $"{group.Brain.Value}|{group.Conversation.Value}|{group.Title}|{group.By.Value}";
 
     private static string Line(ConversationInvite invite) => $"{invite.Brain.Value}|{invite.Conversation.Value}|{invite.Title}|{invite.By.Value}";
 
     private static readonly string[] Both = [$"ada|{Trip.Value}|Trip|ada", $"ada|{Work.Value}|Work|ada"];
-
-    [Fact]
-    public async Task ARosterOfAnEarlierVersionHandsItsInvitationsToTheRoomsIndexAndKeepsNone()
-    {
-        await using var world = await World.Start();
-        await world.Befriend(Ada, Ben);
-        await Rewrite(world, Ben, roster => roster.Groups = Earlier());
-        Assert.Contains("\"title\":\"Trip\"", await Stored(world, Ben, FriendsDefaults.TypeName, FriendsDefaults.KeyPart), StringComparison.Ordinal);
-        Assert.Equal("", await Stored(world, Ben, Threads.Type, IThreadDirectory.DefaultKey));
-
-        // Any use of the roster by its owner: here, listing friends.
-        using (As(Ben)) { Assert.Single(await world.Friends(Ben).List()); }
-
-        // The roster keeps its other fields and no invitation.
-        var roster = await Stored(world, Ben, FriendsDefaults.TypeName, FriendsDefaults.KeyPart);
-        Assert.Contains("\"groups\":[]", roster, StringComparison.Ordinal);
-        Assert.Contains("\"account\":\"ada\"", roster, StringComparison.Ordinal);
-        Assert.DoesNotContain("Trip", roster, StringComparison.Ordinal);
-
-        // The rooms index holds them in the order the roster kept them, the conversation by its id text.
-        var index = await Stored(world, Ben, Threads.Type, IThreadDirectory.DefaultKey);
-        Assert.Contains(
-            $$"""
-            "conversations":[{"brain":"ada","conversation":"{{Trip.Value}}","title":"Trip","by":"ada"},{"brain":"ada","conversation":"{{Work.Value}}","title":"Work","by":"ada"}]
-            """.Trim(),
-            index,
-            StringComparison.Ordinal);
-
-        using (As(Ben))
-        {
-            Assert.Equal(Both, (await Rooms(world, Ben).Conversations()).Select(Line));
-            // The roster still answers, from the rooms index.
-            Assert.Equal(Both, (await world.Friends(Ben).Groups()).Select(Line));
-        }
-    }
-
-    // Interrupted after the rooms index took the invitations and before the roster was stored without them: both hold the
-    // same list. A reader gets each invitation once, the rooms index is not written again, and the roster is finished.
-    [Fact]
-    public async Task AMoveInterruptedBetweenCopyAndClearIsReadOnceAndFinishedByTheNextCall()
-    {
-        await using var world = await World.Start();
-        await world.Befriend(Ada, Ben);
-        await Rewrite(world, Ben, roster => roster.Groups = Earlier());
-        using (As(Ben)) { await world.Friends(Ben).List(); }
-        var kept = await Stored(world, Ben, Threads.Type, IThreadDirectory.DefaultKey);
-
-        // The state a stop between the two steps leaves: the roster record holds the list again while it sleeps.
-        await Rewrite(world, Ben, roster => roster.Groups = Earlier());
-        Assert.Contains("Trip", await Stored(world, Ben, FriendsDefaults.TypeName, FriendsDefaults.KeyPart), StringComparison.Ordinal);
-
-        using (As(Ben)) { Assert.Equal(Both, (await world.Friends(Ben).Groups()).Select(Line)); }
-
-        Assert.Contains("\"groups\":[]", await Stored(world, Ben, FriendsDefaults.TypeName, FriendsDefaults.KeyPart), StringComparison.Ordinal);
-        Assert.Equal(kept, await Stored(world, Ben, Threads.Type, IThreadDirectory.DefaultKey));
-        using (As(Ben)) { Assert.Equal(Both, (await Rooms(world, Ben).Conversations()).Select(Line)); }
-    }
 
     // An invitation forwarded through the roster is kept by the rooms index and not by the roster.
     [Fact]
@@ -100,7 +35,6 @@ public sealed class GroupPointersMoveFacts
     {
         await using var world = await World.Start();
         await world.Befriend(Ada, Ben);
-        await Rewrite(world, Ben, roster => roster.Groups = Earlier());
 
         var dinnerId = await world.NewConversation(Ada, "Dinner");
         var fromAda = new NeuronId(new BrainId(Ada), IConversation.Type, IConversation.KeyOf(dinnerId));
@@ -112,7 +46,7 @@ public sealed class GroupPointersMoveFacts
         Assert.DoesNotContain("Dinner", roster, StringComparison.Ordinal);
         using (As(Ben))
         {
-            Assert.Equal([.. Both, $"ada|{invited.Conversation.Value}|Dinner|ada"], (await Rooms(world, Ben).Conversations()).Select(Line));
+            Assert.Equal([$"ada|{invited.Conversation.Value}|Dinner|ada"], (await Rooms(world, Ben).Conversations()).Select(Line));
         }
     }
 
@@ -182,18 +116,5 @@ public sealed class GroupPointersMoveFacts
         var journal = world.Runtime.Services.GetRequiredService<IBrainJournalWriter>();
         await journal.Claim(brain, Ct);
         return await journal.ReadState(brain, GrainId(brain, type, key), "state", Ct) is { } stored ? Encoding.UTF8.GetString(stored.Record.Span) : "";
-    }
-
-    // Replaces the roster's stored record while the roster sleeps.
-    private static async Task Rewrite(World world, string brain, Action<FriendsRecord> change)
-    {
-        await world.Runtime.Deactivate(FriendsDefaults.Id(brain));
-        var journal = world.Runtime.Services.GetRequiredService<IBrainJournalWriter>();
-        var grainId = GrainId(brain, FriendsDefaults.TypeName, FriendsDefaults.KeyPart);
-        var stored = await journal.ReadState(brain, grainId, "state", Ct) ?? throw new InvalidOperationException($"{brain} has no roster yet.");
-        var roster = JsonSerializer.Deserialize(stored.Record.Span, FriendsJson.Default.FriendsRecord)!;
-        change(roster);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(roster, FriendsJson.Default.FriendsRecord);
-        await journal.Append(brain, new JournalStateWrite(grainId, "state", JournalStateChange.Write, stored.ETag, bytes, stored.StateType), "", [], Ct);
     }
 }

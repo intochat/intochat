@@ -1,3 +1,4 @@
+using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Errors;
@@ -37,12 +38,6 @@ internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements
     : DigitalBrain.Neurons.Neuron<TableState>, ITable, ITableLifetime
 {
     public const string GrainType = "postgres.table";
-
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<IPostgresTableHost> TableHosts { get; }
-
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<ITableIndex> TableIndices { get; }
 
     // The os key "{brain}/{key}" a table is named by in its index and its physical name.
     private string FullKey => $"{Id.Brain.Value}/{Id.Key}";
@@ -102,7 +97,7 @@ internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements
     // A try-* guest brain's tables stay in RAM until the brain is claimed (GuestTables); every other brain uses its pinned placement.
     private ITableStore Tables(TablePlacement placement)
     {
-        var durable = placement.Kind == TablePlacementKind.Connection ? new HostedTables(TableHosts[DigitalBrain.Capabilities.Connections.ConnectionKeys.IdFor(placement.Name!)]) : provider;
+        var durable = placement.Kind == TablePlacementKind.Connection ? new HostedTables(Brain.Get<IPostgresTableHost>(DigitalBrain.Capabilities.Connections.ConnectionKeys.IdFor(placement.Name!))) : provider;
         return guests?.Route(Id.Brain.Value, durable) ?? durable;
     }
 
@@ -110,7 +105,7 @@ internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements
     private ITableIndex Tables(string owner)
     {
         var brain = BrainKey.ScopeOf(owner) ?? throw new UnauthorizedAccessException("This storage key does not name a brain.");
-        return TableIndices[new DigitalBrain.NeuronId(new DigitalBrain.BrainId(brain), TableIndexNeuron.GrainType, owner[(brain.Length + 1)..])];
+        return Brain.Get<ITableIndex>(new DigitalBrain.NeuronId(new DigitalBrain.BrainId(brain), TableIndexNeuron.GrainType, owner[(brain.Length + 1)..]));
     }
 
     public async Task Retire(string owner)

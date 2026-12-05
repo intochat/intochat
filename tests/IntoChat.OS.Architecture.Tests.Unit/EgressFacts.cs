@@ -9,7 +9,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 public sealed partial class EgressFacts
 {
     // Raw outbound sites in src and framework/src outside the exemptions. Lower it when a site moves onto IEgress.
-    internal const int RawSitesCap = 57;
+    internal const int RawSitesCap = 40;
 
     // Where a raw site is the point, not a gap.
     internal static readonly IReadOnlyDictionary<string, string> Exemptions = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -24,7 +24,7 @@ public sealed partial class EgressFacts
     internal const int FactoryClientsCap = 20;
 
     // The one OS file that may name the person's own machine: it derives the host from the bind policy (BindPolicy.IsLocal).
-    internal static readonly string OwnMachineDoor = ModuleFolderFacts.SourceFolder + "/IntoChat.OS.Host/ServiceDefaults/EgressHosting.cs";
+    internal static readonly string OwnMachineDoor = ModuleFolderFacts.SourceFolder + "/IntoChat.OS.ServiceDefaults/ServiceDefaults/EgressHosting.cs";
 
     private const string OwedFile = "OWED.md";
 

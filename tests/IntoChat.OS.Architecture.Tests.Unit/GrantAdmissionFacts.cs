@@ -16,9 +16,9 @@ public sealed partial class GrantAdmissionFacts
             .Select(path => Path.GetRelativePath(Repository.Root, path))
             .Order(StringComparer.Ordinal)
             .ToArray();
-        Assert.True(offenders.Length == 0, "Only the identity module registers ICallFilterStage or IAccessAdmissionStage:\n" + string.Join('\n', offenders));
+        Assert.True(offenders.Length == 0, "Only the identity module registers IAccessAdmissionStage:\n" + string.Join('\n', offenders));
     }
 
-    [GeneratedRegex(@"(Singleton|Scoped|Transient)\s*<\s*(\w+\.)*(ICallFilterStage|IAccessAdmissionStage)\b")]
+    [GeneratedRegex(@"(Singleton|Scoped|Transient)\s*<\s*(\w+\.)*IAccessAdmissionStage\b")]
     private static partial Regex Registration();
 }

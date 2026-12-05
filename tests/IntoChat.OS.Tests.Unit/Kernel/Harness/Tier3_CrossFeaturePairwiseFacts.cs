@@ -6,8 +6,8 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Confirmation;
-using IntoChat.OS.Apps.FilmCraft;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.CreativeStudio.Screens;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.AI.Memory;
@@ -55,8 +55,8 @@ public sealed class Tier3_CrossFeaturePairwiseFacts
     public void TF07_AppConsent_WithAppManifest_ValidatesStudioAppRequirements()
     {
         // F7 (App Consent Diffing) + F9 (Studio App Manifests)
-        var filmCraftManifest = FilmCraftApp.Bundle;
-        Assert.Equal("filmcraft", filmCraftManifest.Name);
+        var studioManifest = CreativeStudioApp.Bundle;
+        Assert.Equal("creative-studio", studioManifest.Name);
 
         var filmCraftReqs = new AppRequirements(
             SemanticTypes: ["video/mp4", "audio/wav"],
@@ -121,18 +121,18 @@ public sealed class Tier3_CrossFeaturePairwiseFacts
     public void TF11_AppActivity_WithAppManifest_CorrelatesSignalsWithStudioApps()
     {
         // F1 (Ephemeral Signals) + F9 (Studio App Manifests)
-        var filmCraft = FilmCraftApp.Bundle;
-        var activity = new AppActivity(filmCraft.Name, "rendering", "Exporting 4K sequence");
+        var studio = CreativeStudioApp.Bundle;
+        var activity = new AppActivity(studio.Name, "rendering", "Exporting 4K sequence");
 
-        Assert.Equal("filmcraft", activity.App);
+        Assert.Equal("creative-studio", activity.App);
         Assert.Equal("rendering", activity.State);
         Assert.Equal("Exporting 4K sequence", activity.Detail);
 
-        var photoCraft = PhotoCraftApp.Bundle;
-        var photoActivity = new AppActivity(photoCraft.Name, "editing", "Applying color grade");
+        var markdraw = MarkdrawApp.Bundle;
+        var markdrawActivity = new AppActivity(markdraw.Name, "editing", "Applying layout");
 
-        Assert.Equal("photocraft", photoActivity.App);
-        Assert.NotEqual(activity.App, photoActivity.App);
+        Assert.Equal("markdraw", markdrawActivity.App);
+        Assert.NotEqual(activity.App, markdrawActivity.App);
     }
 
     [Fact]

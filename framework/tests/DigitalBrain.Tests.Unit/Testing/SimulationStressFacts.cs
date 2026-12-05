@@ -446,7 +446,6 @@ public sealed class SimulationStressFacts
     {
         using var platform = TestStamp.Kernel();
         var source = new SynapseSource("Stress.Scenario", new Dictionary<string, string> { ["Source.cs"] = SimpleScenarioSource }, null, null);
-        var fakes = new FakeSlots();
 
         // Step with Tick At <= now (start of clock is 2026-01-01)
         var pastTick = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -455,7 +454,7 @@ public sealed class SimulationStressFacts
             new Tick(pastTick)
         };
 
-        var transcript = await UnitScenario.Run(source, fakes, steps, TestContext.Current.CancellationToken);
+        var transcript = await UnitScenario.Run(source, steps, TestContext.Current.CancellationToken);
 
         Assert.False(transcript.Passed);
         Assert.NotEmpty(transcript.Failures);
@@ -467,14 +466,13 @@ public sealed class SimulationStressFacts
     {
         using var platform = TestStamp.Kernel();
         var source = new SynapseSource("Stress.Scenario", new Dictionary<string, string> { ["Source.cs"] = SimpleScenarioSource }, null, null);
-        var fakes = new FakeSlots();
 
         var steps = new ScenarioStep[]
         {
             new ExpectState("stress.unit", "NonExistentField", JsonElement.Parse("\"some-val\""))
         };
 
-        var transcript = await UnitScenario.Run(source, fakes, steps, TestContext.Current.CancellationToken);
+        var transcript = await UnitScenario.Run(source, steps, TestContext.Current.CancellationToken);
 
         Assert.False(transcript.Passed);
         Assert.NotEmpty(transcript.Failures);
@@ -486,14 +484,13 @@ public sealed class SimulationStressFacts
     {
         using var platform = TestStamp.Kernel();
         var source = new SynapseSource("Stress.Scenario", new Dictionary<string, string> { ["Source.cs"] = SimpleScenarioSource }, null, null);
-        var fakes = new FakeSlots();
 
         var steps = new ScenarioStep[]
         {
             new ExpectSignal("stress.never_emitted")
         };
 
-        var transcript = await UnitScenario.Run(source, fakes, steps, TestContext.Current.CancellationToken);
+        var transcript = await UnitScenario.Run(source, steps, TestContext.Current.CancellationToken);
 
         Assert.False(transcript.Passed);
         Assert.Contains(transcript.Failures, f => f.Contains("ExpectSignal stress.never_emitted: no such signal", StringComparison.Ordinal));
@@ -508,9 +505,8 @@ public sealed class SimulationStressFacts
             """;
 
         var source = new SynapseSource("Stress.Broken", new Dictionary<string, string> { ["Broken.cs"] = BrokenSyntaxSource }, null, null);
-        var fakes = new FakeSlots();
 
-        var transcript = await UnitScenario.Run(source, fakes, [], TestContext.Current.CancellationToken);
+        var transcript = await UnitScenario.Run(source, [], TestContext.Current.CancellationToken);
 
         Assert.False(transcript.Passed);
         Assert.NotEmpty(transcript.Failures);

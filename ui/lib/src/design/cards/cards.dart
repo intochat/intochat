@@ -9,6 +9,8 @@ export 'card_shell.dart';
 export 'chart_card.dart';
 export 'choice_card.dart';
 export 'draft_card.dart';
+export 'error_line.dart';
+export 'file_cards.dart';
 export 'job_card.dart';
 export 'record_card.dart';
 export 'secret_card.dart';

@@ -4,6 +4,7 @@ namespace IntoChat.OS.Modules.Time.Reminders;
 
 [NeuronAlias("reminder")]
 [DefaultNeuronType("reminder")]
+[DigitalBrain.Brains.RequiresCapability(DigitalBrain.Brains.BrainCapability.BackgroundAutomation)]
 public interface IReminder
 {
     /// <summary>

@@ -2,9 +2,8 @@ using System.Reflection;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.DevUI;
 using IntoChat.OS.Kernel.Http;
-using IntoChat.OS.Kernel.Install;
+using IntoChat.OS.Kernel.Infra;
 using IntoChat.OS.Kernel.Mcp;
-using IntoChat.OS.Modules.Microsoft.Azure;
 using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Kernel;
@@ -40,6 +39,9 @@ public static class KernelHost
             server.AddOperatingSystem(catalog);
             configureServer?.Invoke(server, builder.Configuration);
         });
+        builder.Services.AddSingleton<LocalSqliteInfraProvider>();
+        builder.Services.AddSingleton<DockerInfraProvider>();
+        builder.Services.AddSingleton<AspireInfraProvider>();
         builder.Services.AddIntoChatOSMcp();
         builder.AddDevUIForIno();
         if (OpenApiContract.IsGenerating) { builder.Services.AddOpenApiContract(); }
@@ -67,11 +69,7 @@ public static class KernelHost
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(args);
-        if (AzureInstaller.IsInstall(args))
-        {
-            var modules = OperatingSystemModules.Discover(rootAssembly);
-            return await AzureInstaller.Run(args, new ArmAzure(), modules, Console.Out, Console.Error, cancellationToken);
-        }
+        _ = rootAssembly;
 
         await app.RunAsync(cancellationToken);
         return Environment.ExitCode;
@@ -86,11 +84,6 @@ public static class KernelHost
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(args);
-        if (AzureInstaller.IsInstall(args))
-        {
-            var modules = OperatingSystemModules.Discover(rootAssembly);
-            return await AzureInstaller.Run(args, new ArmAzure(), modules, Console.Out, Console.Error, cancellationToken);
-        }
 
         var builder = WebApplication.CreateBuilder(args);
         builder.AddIntoChatOSKernel(rootAssembly, configureServer);

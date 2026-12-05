@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -15,16 +14,13 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// </summary>
 [Neuron(NeuronType)]
 [Reacts(typeof(IConversation), typeof(TurnSettled))]
-internal sealed partial class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuron>? logger = null) : Neuron
+internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuron>? logger = null) : Neuron
 {
     internal const string NeuronType = "ai.memory.consolidator";
     internal const string ToolPrecedentsKey = "tools";
     internal const string ToolPrecedentDomain = "turn.tool";
 
-    [Slot(Key = ToolPrecedentsKey, Required = false)]
-    private partial IVennSystemOne? ToolPrecedents { get; }
-
-    private ILogger Logger => (ILogger?)logger ?? OsConsoleLog.For<MemoryConsolidationNeuron>();
+    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MemoryConsolidationNeuron>.Instance;
 
     [On]
     public async Task On(TurnSettled settled)
@@ -44,11 +40,12 @@ internal sealed partial class MemoryConsolidationNeuron(ILogger<MemoryConsolidat
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(settled.SingleTool) && !string.IsNullOrWhiteSpace(settled.UserText) && ToolPrecedents is { } precedents)
+        if (!string.IsNullOrWhiteSpace(settled.SingleTool) && !string.IsNullOrWhiteSpace(settled.UserText))
         {
             try
             {
-                await precedents.LearnFromText(ToolPrecedentDomain, settled.UserText, settled.SingleTool.Trim());
+                await Brain.Get<IVennSystemOne>(ToolPrecedentsKey)
+                    .LearnFromText(ToolPrecedentDomain, settled.UserText, settled.SingleTool.Trim());
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
@@ -61,7 +58,7 @@ internal sealed partial class MemoryConsolidationNeuron(ILogger<MemoryConsolidat
     {
         try
         {
-            await Get<IMemory>(new NeuronId(Id.Brain, "ai.memory", scope))
+            await Brain.Get<IMemory>(scope)
                 .CaptureEpisode(string.IsNullOrWhiteSpace(agentId) ? "agent" : agentId.Trim(), summary, importance: 6);
         }
         catch (Exception error) when (error is not OperationCanceledException)

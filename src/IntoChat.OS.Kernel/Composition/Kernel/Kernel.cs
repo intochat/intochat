@@ -125,14 +125,6 @@ public sealed class OsKernel(IGrainFactory grains, IBrainMembership? membership 
                 await operations.Cancel(operation, cancellationToken).ConfigureAwait(false);
             }
         }
-        if (services is not null)
-        {
-            await DigitalBrain.Runtime.Orleans.Hosting.SiloNeurons
-                .Get<IntoChat.OS.Modules.Apps.Flows.IFlowStarter>(services, flowId)
-                .Cancel(reason)
-                .WaitAsync(cancellationToken)
-                .ConfigureAwait(false);
-        }
     }
 
     private ITypeTable TypeTable(string brain)

@@ -33,6 +33,11 @@ public static class KernelPlatformHosting
             Encoding.UTF8.GetBytes(provider.GetRequiredService<IOptions<MasterKeyOptions>>().Value.MasterKey)));
         services.TryAddSingleton<IBrainKeyCustody>(provider => new MasterKeyBrainCustodyAdapter(provider.GetRequiredService<IMasterKeyCustody>()));
         services.TryAddSingleton<BrainStorageKeys>();
+        services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>();
+        services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainActivityTap>(
+            static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>()));
+        services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.WholeBrainGraphService>();
+        services.TryAddSingleton<DigitalBrain.Invocation.IInvocationSink>(static sp => IntoChat.OS.Kernel.Composition.Kernel.KernelInvocationSink.For(sp, string.Empty));
         services.AddGrpc();
         services.TryAddSingleton<NeuronSurface>();
         services.AddKernelBrainRelayTransport();

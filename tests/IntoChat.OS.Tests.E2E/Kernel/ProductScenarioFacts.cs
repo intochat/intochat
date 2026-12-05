@@ -6,7 +6,7 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Apps.FilmCraft;
+using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Signals;
@@ -33,13 +33,13 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
         var brain = fixture.NewBrain("s02");
         using var stamp = fixture.Edge.Enter(fixture.Edge.Person(brain, brain, new BrainId(brain)));
 
-        // Step 1: Studio App Manifest Resolution and real FilmCraftApp execution on the silo
-        var filmCraft = FilmCraftApp.Bundle;
-        Assert.Equal("filmcraft", filmCraft.Name);
-        Assert.True(filmCraft.Manifest.Studio);
+        // Step 1: Studio App Manifest Resolution and real CreativeStudioApp execution on the silo
+        var studioBundle = CreativeStudioApp.Bundle;
+        Assert.Equal("creative-studio", studioBundle.Name);
+        Assert.True(studioBundle.Manifest.Studio);
 
-        var film = fixture.AttachSilo<FilmCraftApp>(brain);
-        await film.Open(new FilmCraftStudioOpen("/work/timeline.fcproj", "native-linux"));
+        var studio = fixture.AttachSilo<CreativeStudioApp>(brain);
+        await studio.Open(new CreativeStudioOpen("filmcraft", "/work/timeline.fcproj", "native-linux"));
 
         var initialState = new AppState
         {
@@ -56,29 +56,28 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
             ConnectionEntries = [new StringEntry("frameStore", "memory://frames/buffer_01")]
         };
 
-        var p0 = new PresentationChanged(filmCraft.Name, 1, 1);
+        var p0 = new PresentationChanged(studioBundle.Name, 1, 1);
         Assert.Equal(1, p0.Revision);
 
         // Step 2: Execute studio edit/mode-switch/export on the silo (without connected ArtCraft server, fails honestly without fake output) and record checkpoints in AspireNeuron
         var aspire = SiloNeurons.Get<IAspire>(fixture.Services, $"{brain}/aspire");
-        await film.Edit(new FilmCraftStudioEdit("razor split timeline at 00:00:03:12", "/work/timeline.fcproj", "native-linux"));
-        Assert.Contains("not connected", film.State.Status, StringComparison.OrdinalIgnoreCase);
-        await film.SwitchMode(new FilmCraftSwitchMode("mcp"));
-        Assert.Equal("mcp", film.State.ExecutionMode);
-        await film.Export(new FilmCraftExport("h264-1080p60", "/work/timeline.fcproj", "mcp"));
-        Assert.Contains("MCP server 'filmcraft-mcp' is not connected", film.State.Status, StringComparison.Ordinal);
-        Assert.Equal("/work/launch-trailer.cut.mp4", film.State.OutputFile);
+        await studio.Edit(new CreativeStudioEdit("razor split timeline at 00:00:03:12", "filmcraft", "/work/timeline.fcproj", "native-linux"));
+        Assert.Contains("not connected", studio.State.Status, StringComparison.OrdinalIgnoreCase);
+        await studio.SwitchMode(new CreativeStudioSwitchMode("mcp"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
+        await studio.RunCommand(new CreativeStudioRunCommand("sequence.exportMp4", null, "filmcraft", "/work/timeline.fcproj", "mcp"));
+        Assert.Contains("MCP server 'filmcraft-mcp' is not connected", studio.State.Status, StringComparison.Ordinal);
 
         const int totalFrames = 500;
         for (int frame = 1; frame <= totalFrames; frame++)
         {
-            _ = new AppActivity(filmCraft.Name, "rendering", $"Rendered frame {frame}/{totalFrames}");
+            _ = new AppActivity(studioBundle.Name, "rendering", $"Rendered frame {frame}/{totalFrames}");
             if (frame % 100 == 0)
             {
                 await aspire.RecordTraceAsync(new AspireTraceSpan(
                     $"trace-render-{frame}",
                     $"span-render-{frame}",
-                    "FilmCraft",
+                    "CreativeStudio",
                     "render.checkpoint",
                     "Ok",
                     frame,
@@ -87,9 +86,9 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
         }
 
         // Step 3: Publish updated view to the silo and verify revision advancement
-        await fixture.PublishAppViewToSiloAsync(brain, "filmcraft", null, film.Render());
-        var filmView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/filmcraft/view").Read();
-        Assert.NotNull(filmView);
+        await fixture.PublishAppViewToSiloAsync(brain, "creative-studio", null, studio.Render());
+        var studioView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/creative-studio/view").Read();
+        Assert.NotNull(studioView);
 
         var updatedFiles = new Dictionary<string, string>(initialState.Files)
         {
@@ -102,7 +101,7 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
             ConnectionEntries = [.. initialState.ConnectionEntries]
         };
 
-        var p1 = new PresentationChanged(filmCraft.Name, 1, 2);
+        var p1 = new PresentationChanged(studioBundle.Name, 1, 2);
         Assert.Equal(2, p1.Revision);
         Assert.True(p1.Revision > p0.Revision);
         Assert.Equal(3, finishedState.Files.Count);

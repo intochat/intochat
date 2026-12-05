@@ -4,7 +4,7 @@
     <RootNamespace>DigitalBrain.Testing</RootNamespace>
     <PackageId>DigitalBrain.Simulation</PackageId>
     <Description>Deterministic simulator (TestOS) and Roslyn synapse compiler/collectible loader. No test framework, no Orleans.</Description>
-    <DefineConstants Condition="'$(IntoChatOSAot)' == 'true'">$(DefineConstants);INTOCHAT_OS_AOT</DefineConstants>
+    <DefineConstants Condition="'$(IntoChatOSAot)' == 'true' or '$(DigitalBrainAot)' == 'true'">$(DefineConstants);DIGITALBRAIN_AOT</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="DigitalBrain.Runtime.Synapses" />

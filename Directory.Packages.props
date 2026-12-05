@@ -105,13 +105,20 @@
     <PackageVersion Include="org.k2fsa.sherpa.onnx" Version="2.0.3" />
     <PackageVersion Include="Concentus" Version="2.2.3" />
     <PackageVersion Include="Concentus.Oggfile" Version="1.0.7" />
+    <PackageVersion Include="Livekit.Rtc.Dotnet" Version="0.1.9" />
     <PackageVersion Include="NAudio" Version="3.3.0" />
     <PackageVersion Include="NLayer" Version="3.0.1" />
     <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="9.0.0" />
+    <PackageVersion Include="Pulumi" Version="3.121.0" />
+    <PackageVersion Include="Pulumi.Automation" Version="3.121.0" />
+    <PackageVersion Include="Pulumi.AzureNative" Version="3.32.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />
     <PackageVersion Include="CsCheck" Version="5.0.2" />
+    <PackageVersion Include="Reqnroll" Version="3.3.4" />
+    <PackageVersion Include="Reqnroll.xunit.v3" Version="3.3.4" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
     <PackageVersion Include="Microsoft.TemplateEngine.Authoring.Tasks" Version="11.0.100" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />

@@ -13,7 +13,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
@@ -100,7 +99,7 @@ internal sealed class LocalCloudNeuron(
     public const string RootId = "workspace";
     public const long DefaultMaxStorageBytes = 1024L * 1024 * 1024; // 1 GiB per brain
 
-    private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<LocalCloudNeuron>();
+    private readonly ILogger _logger = (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalCloudNeuron>.Instance;
     private StorageUploadSessions? _uploads;
 
     private ConfinedDiskStorage Engine => new([new LocalRoot(RootId, Root())], operations, DriveVolumeSource.Instance, coordinator,

@@ -11,16 +11,70 @@ namespace IntoChat.OS.Modules.AI;
 // questions to hosted TypeSafe (if configured) or the brain's local System 2 chat model,
 // and feeds high-confidence escalations back into VENN so recurring decisions self-accelerate.
 [Neuron("ai.systemone")]
-internal sealed partial class SystemOneNeuron(
+internal sealed class SystemOneNeuron(
     HttpSystemOne? client = null,
-    IModelInference? inference = null) : DigitalBrain.Neurons.Neuron, ISystemOne
+    IModelInference? inference = null,
+    IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null) : DigitalBrain.Neurons.Neuron, ISystemOne
 {
     private const int MaxSummaryChars = 2000;
     private const double LearnConfidenceThreshold = 0.6;
     internal const string VennModelName = "venn-local";
 
-    [DigitalBrain.Slot(Key = "default")]
-    private partial IVennSystemOne Venn { get; }
+    private IVennSystemOne Venn => Brain.Get<IVennSystemOne>(IVennSystemOne.DefaultKey(Id.Brain));
+
+    public async Task<ConversationRouteDecision> RouteConversationAsync(ConversationRouteRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var text = request.UserMessage.Trim();
+
+        // 1. Deterministic <1ms @mention routing when explicitly addressed.
+        if (text.StartsWith('@') && request.AvailableAgents is { Length: > 0 })
+        {
+            var token = text[1..].Split([' ', '\t', '\r', '\n', ':', ','], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                var match = request.AvailableAgents.FirstOrDefault(a => string.Equals(a, token, StringComparison.OrdinalIgnoreCase));
+                if (match is not null)
+                {
+                    return new ConversationRouteDecision("TargetAgent", TargetAgent: match, Confidence: 1.0, Model: "deterministic-mention");
+                }
+            }
+        }
+
+        // 2. Fast System-1 classification (VENN <1ms -> Jev -> local fallback).
+        var criteria = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["DirectInoTurn"] = "General conversation or task for the default assistant",
+            ["StandingOwnerRule"] = "Owner states a standing rule or preference to remember",
+        };
+        if (request.AvailableAgents is { Length: > 0 })
+        {
+            foreach (var agent in request.AvailableAgents)
+            {
+                criteria[$"TargetAgent:{agent}"] = $"Route directly to specialist agent {agent}";
+            }
+        }
+
+        var result = await Ask(new SystemOneRequest(
+            State: text,
+            Questions: new Dictionary<string, SystemOneQuestion>(StringComparer.Ordinal)
+            {
+                ["route"] = new SystemOneQuestion.Choice("Route the user message to the right handler.", criteria),
+            }), ct).ConfigureAwait(true);
+
+        if (result.Answers.TryGetValue("route", out var answer) && answer is SystemOneAnswer.Choice chosen && !string.IsNullOrWhiteSpace(chosen.Value))
+        {
+            var label = chosen.Value;
+            if (label.StartsWith("TargetAgent:", StringComparison.OrdinalIgnoreCase))
+            {
+                return new ConversationRouteDecision("TargetAgent", TargetAgent: label["TargetAgent:".Length..], Confidence: chosen.Confidence, Model: result.Model);
+            }
+            return new ConversationRouteDecision(label, TargetAgent: null, Confidence: chosen.Confidence, Model: result.Model);
+        }
+
+        var defaultAgent = (defaults ?? IntoChat.OS.Host.Conversations.ConversationDefaults.Generic).DefaultAgentId;
+        return new ConversationRouteDecision("DirectInoTurn", TargetAgent: defaultAgent, Confidence: 0.5, Model: result.Model);
+    }
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default)
     {

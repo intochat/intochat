@@ -6,7 +6,6 @@ using DigitalBrain.Log;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Signals;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Trace;
 
@@ -47,7 +46,7 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history) : Neuron
         try { payload = JsonSerializer.Serialize(journaled.Signal, type, JsonSerializerOptions.Web); }
         catch (Exception error) when (error is NotSupportedException or InvalidOperationException)
         {
-            OsConsoleLog.For<TraceReaderNeuron>().LogSwallowed(error, "serializing trace signal payload");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TraceReaderNeuron>.Instance.LogSwallowed(error, "serializing trace signal payload");
             payload = type.Name;
         }
         payload = Trim(Redact(payload));

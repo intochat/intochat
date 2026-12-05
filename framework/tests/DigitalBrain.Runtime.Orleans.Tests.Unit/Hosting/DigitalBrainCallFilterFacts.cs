@@ -150,7 +150,7 @@ public sealed class DigitalBrainCallFilterFacts
                 Assert.Equal(new DigitalBrain.Access.Actor.App("calc", new DigitalBrain.Access.Actor.Person("user-1", "acc-1")), Stamps.Current?.Actor);
                 Assert.Equal("brain-1", Stamps.Current?.Brain.Value);
                 Assert.Null(RequestContext.Get("db.cap.principal"));
-                Assert.NotNull(RequestContext.Get("intochatos.activity-id"));
+                Assert.NotNull(RequestContext.Get("digitalbrain.activity-id"));
                 return Task.CompletedTask;
             });
 

@@ -1,6 +1,11 @@
+/*
+# WorkspacePrivacySettings
+Sub-screen for workspace export/import, friend circle permissions, and privacy controls under System Settings.
+*/
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -8,11 +13,9 @@ using DigitalBrain.UI.Commands;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Settings;
@@ -42,8 +45,8 @@ public sealed record WorkspacePrivacySettingsState(
     {
     }
 
-    // An unset model is the catalog's device chat default; the literal lives only in models.json.
-    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
+    // An unset model stays empty so workspace saves never overwrite the brain's active chat role.
+    public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
     [Invariant("Stored configuration variables carry non-empty keys."), JsonIgnore]
     public bool ValidVariablesInvariant => (Variables ?? []).All(static v => !string.IsNullOrWhiteSpace(v.Key));
@@ -54,12 +57,20 @@ public sealed record WorkspacePrivacySettingsState(
 /// Notifications &amp; Approvals, and Keyboard shortcuts.
 /// </summary>
 [Neuron("settings.workspace")]
-public sealed partial class WorkspacePrivacySettings : AggregateScreen<WorkspacePrivacySettingsState>
+public sealed class WorkspacePrivacySettings : AggregateScreen<WorkspacePrivacySettingsState>
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "approvals/index", Required = false)] private partial IApprovals? Approvals { get; }
-    [Slot(Key = FriendsDefaults.KeyPart, Required = false)] private partial IFriends? Friends { get; }
-    [Slot(Required = false)] private partial SlotCollection<IHandleDirectory> Handles { get; }
+    private const string ConversationType = "conversation";
+
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IApprovals? Approvals => OptionalNeuron<IApprovals>("approvals/index");
+    private IFriends? Friends => OptionalNeuron<IFriends>(FriendsDefaults.KeyPart);
+    private IOffers Offers => Context.Offers;
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
 
     public WorkspacePrivacySettings() { }
 
@@ -130,7 +141,7 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
             "team" => next with
             {
                 TeamRoster = await TryReadTeamRosterAsync(),
-                FriendConnectionGrants = ParseFriendGrants(next.Variables) is { Length: > 0 } g ? g : next.FriendConnectionGrants,
+                FriendConnectionGrants = await TryReadFriendOfferTokensAsync(),
             },
             _ => next,
         };
@@ -151,14 +162,12 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
     {
         ArgumentNullException.ThrowIfNull(synced);
         var roster = await TryReadTeamRosterAsync();
-        var grants = State.FriendConnectionGrants ?? [];
         if (!string.IsNullOrWhiteSpace(synced.RemovedAccount))
         {
-            var prefix = synced.RemovedAccount + ":";
-            grants = grants.Where(g => !g.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToArray();
-            await TryPersistFriendGrantsAsync(grants);
+            await TryRevokeAllOffersAsync(synced.RemovedAccount);
         }
 
+        var grants = await TryReadFriendOfferTokensAsync();
         await Show(State with
         {
             Section = "team",
@@ -202,7 +211,7 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
 
         var normalized = IHandleDirectory.Normalize(raw);
         string? resolvedBrain = null;
-        try { resolvedBrain = await Handles[IHandleDirectory.IdOf(normalized)].Resolve(); }
+        try { resolvedBrain = await Brain.Get<IHandleDirectory>(IHandleDirectory.IdOf(normalized)).Resolve(); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Handle lookup unavailable."); }
 
         var roster = State.TeamRoster ?? await TryReadTeamRosterAsync();
@@ -229,13 +238,38 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
             return SettingsActionResult.Refused(rejected);
         }
 
-        var token = $"{account}:{permission}";
-        var current = State.FriendConnectionGrants ?? [];
-        var nextGrants = request.Allowed
-            ? current.Contains(token, StringComparer.OrdinalIgnoreCase) ? current : [.. current, token]
-            : current.Where(g => !string.Equals(g, token, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var brain = Id.Brain;
+        if (!TryResolveOfferTarget(brain, permission, out var resource, out var role, out var matchType))
+        {
+            var rejected = new Rejected("set-friend-permission", ["invalid_permission"], [$"Unsupported permission '{permission}'."]);
+            return SettingsActionResult.Refused(rejected);
+        }
 
-        await TryPersistFriendGrantsAsync(nextGrants);
+        try
+        {
+            if (request.Allowed)
+            {
+                await Offers.Offer(resource, account, role);
+            }
+            else
+            {
+                var current = await Offers.List();
+                foreach (var offer in current)
+                {
+                    if (string.Equals(offer.To, account, StringComparison.OrdinalIgnoreCase)
+                        && (string.Equals(offer.Resource.Type, matchType, StringComparison.Ordinal) || offer.Resource == resource))
+                    {
+                        await Offers.Revoke(offer.Resource, offer.To);
+                    }
+                }
+            }
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return SettingsActionResult.Refused(new Rejected("set-friend-permission", ["offer_refused"], [ex.Message]));
+        }
+
+        var nextGrants = await TryReadFriendOfferTokensAsync();
         await Show(State with { Section = "team", FriendConnectionGrants = nextGrants, TeamError = null });
         return new SettingsActionResult($"{(request.Allowed ? "Granted" : "Revoked")} '{permission}' for {account}.", NavigateSection: "team");
     }
@@ -288,15 +322,65 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "ApprovalsNeuron optional."); return State.PendingApprovals ?? []; }
     }
 
-    private async Task TryPersistFriendGrantsAsync(string[] grants)
+    private async Task<string[]> TryReadFriendOfferTokensAsync()
     {
-        try { await UserSettings.SetVariable(SettingsRules.FriendGrantsVariable, string.Join(',', grants)); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping friend grants persistence."); }
+        try
+        {
+            var offers = await Offers.List();
+            return [.. offers.Select(ToGrantToken).Distinct(StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogDebug(ex, "IOffers optional.");
+            return [];
+        }
     }
 
-    internal static string[] ParseFriendGrants(IReadOnlyList<UserVariableEntry>? variables)
+    private async Task TryRevokeAllOffersAsync(string account)
     {
-        var raw = variables?.FirstOrDefault(static v => string.Equals(v.Key, SettingsRules.FriendGrantsVariable, StringComparison.Ordinal))?.Value;
-        return string.IsNullOrWhiteSpace(raw) ? [] : raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        try { await Offers.RevokeAll(account); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IOffers.RevokeAll optional."); }
     }
+
+    private static bool TryResolveOfferTarget(
+        BrainId brain,
+        string permission,
+        out NeuronId resource,
+        out Role role,
+        out string matchType)
+    {
+        switch (permission)
+        {
+            case "files.read":
+                resource = FileSharesDefaults.Id(brain.Value);
+                role = Role.Viewer;
+                matchType = FileSharesDefaults.TypeName;
+                return true;
+            case "rooms.edit":
+                resource = new NeuronId(brain, ConversationType, "default");
+                role = Role.Editor;
+                matchType = ConversationType;
+                return true;
+            default:
+                if (NeuronId.TryParse(permission, out var parsed) && parsed.Brain == brain)
+                {
+                    resource = parsed;
+                    role = Role.Viewer;
+                    matchType = parsed.Type;
+                    return true;
+                }
+
+                resource = default;
+                role = default;
+                matchType = string.Empty;
+                return false;
+        }
+    }
+
+    private static string ToGrantToken(Offer offer) => offer.Resource.Type switch
+    {
+        FileSharesDefaults.TypeName => $"{offer.To}:files.read",
+        ConversationType => $"{offer.To}:rooms.edit",
+        _ => $"{offer.To}:{offer.Resource.Type}/{offer.Resource.Key}:{offer.Role.ToString().ToLowerInvariant()}",
+    };
 }

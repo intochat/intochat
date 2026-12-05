@@ -4,15 +4,13 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.UI;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Runtime;
 
 namespace IntoChat.OS.Modules.Apps;
 
 /// <summary>
-/// Merges compiled apps (<see cref="FeatureCatalog"/> / <see cref="ComponentManifests"/>),
-/// runtime <see cref="IApp"/> instances (concurrently, skipping compiled IDs), and deployed
-/// <see cref="ISynapseStudio"/> micro-app units into a single ordered <see cref="AppTile"/> list.
+/// Merges compiled apps (<see cref="FeatureCatalog"/> / <see cref="ComponentManifests"/>) and
+/// runtime <see cref="IApp"/> instances (concurrently, skipping compiled IDs) into a single ordered <see cref="AppTile"/> list.
 /// Excludes <see cref="AppManifest.Headless"/> apps, <see cref="ShippedApps.Services"/>, and the developer tools
 /// <see cref="AppVisibilityPolicy"/> hides from this caller.
 /// </summary>
@@ -23,6 +21,16 @@ internal sealed class InstalledAppsNeuron(
     IBrainObserver? observer = null,
     global::Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : DigitalBrain.Neurons.Neuron, IInstalledApps
 {
+    private static readonly HashSet<string> RetiredFirstPartyApps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "widgetbook",
+        "calculator",
+        "swe-board",
+        "swe-arch",
+        "swe-dev",
+        "swe-qa",
+    };
+
     private readonly AppVisibilityPolicy visibility = new(configuration);
 
     public async Task<AppTile[]> List()
@@ -81,7 +89,7 @@ internal sealed class InstalledAppsNeuron(
             }
         }
 
-        // 2. Compiled [Screen("app.*")] components not already in FeatureCatalog (e.g., bundle-less screens like customer-researcher)
+        // 2. Compiled [Screen("app.*")] components not already in FeatureCatalog
         foreach (var component in ComponentManifests.All)
         {
             if (component.Face is null || !component.Id.Value.StartsWith("app.", StringComparison.Ordinal))
@@ -117,6 +125,7 @@ internal sealed class InstalledAppsNeuron(
                 {
                     if (string.IsNullOrWhiteSpace(name)
                         || ShippedApps.Services.Contains(name)
+                        || RetiredFirstPartyApps.Contains(name)
                         || snapshot.Manifest.Headless
                         || string.IsNullOrWhiteSpace(snapshot.Manifest.Title)
                         || !seen.Add(name))
@@ -138,36 +147,8 @@ internal sealed class InstalledAppsNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<InstalledAppsNeuron>().LogSwallowed(error, "Runtime IApp enumeration is optional when running standalone.");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledAppsNeuron>.Instance.LogSwallowed(error, "Runtime IApp enumeration is optional when running standalone.");
             }
-        }
-
-        // 4. Deployed Synapse micro-app units from ISynapseStudio
-        try
-        {
-            var studio = Context.Get<ISynapseStudio>(ISynapseStudio.Key(scope));
-            var units = await studio.List();
-            foreach (var unit in units)
-            {
-                var alias = unit.Aliases.FirstOrDefault() ?? unit.SourceKey;
-                if (string.IsNullOrWhiteSpace(alias) || ShippedApps.Services.Contains(alias) || !seen.Add(alias))
-                {
-                    continue;
-                }
-
-                tiles.Add(new AppTile(
-                    Id: alias,
-                    Title: FormatTitle(alias),
-                    Icon: "zap",
-                    Category: "Micro-App",
-                    Dock: null,
-                    Launch: AppLaunch.Windowed,
-                    Kind: "unit"));
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            OsConsoleLog.For<InstalledAppsNeuron>().LogSwallowed(error, "SynapseStudio unit enumeration is optional when running standalone.");
         }
 
         return [.. tiles

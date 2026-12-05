@@ -14,63 +14,23 @@ child, State Graph, Scenarios), drawn from the inspection Creator keeps in its s
 using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
-using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Apps.Creator;
 
 public sealed partial class CreatorApp
 {
-    private async Task<Inspection> FlowRunAsync(string runId)
-    {
-        var flow = _flows.FirstOrDefault(f => string.Equals(f.FlowId, runId, StringComparison.Ordinal));
-        if (flow is null)
-        {
-            return Inspection.None;
-        }
-
-        var subjectAlias = Blank(flow.Subject);
-        var files = subjectAlias is not null
-            ? await FilesAsync(subjectAlias)
-            : new Dictionary<string, string>(StringComparer.Ordinal);
-        var deployed = subjectAlias is not null ? FindDeployedUnit(subjectAlias) : null;
-        if (files.Count == 0 && deployed is not null && !string.Equals(deployed.SourceKey, subjectAlias, StringComparison.Ordinal))
-        {
-            files = await FilesAsync(deployed.SourceKey);
-        }
-
-        var matchedSynapse = _synapses.FirstOrDefault(s =>
-            string.Equals(s.Name, subjectAlias ?? flow.Type, StringComparison.Ordinal)
-            || string.Equals(s.Id, $"flow:{flow.Type}", StringComparison.Ordinal));
-        var passRate = flow.Status switch
-        {
-            FlowStatus.Completed => 1.0,
-            FlowStatus.Failed or FlowStatus.Cancelled => 0.0,
-            _ => Math.Clamp(flow.Fraction, 0.0, 1.0),
-        };
-
-        return new Inspection(Selection.Node, flow.FlowId)
-        {
-            Alias = subjectAlias ?? flow.Type,
-            Files = Inspection.FilesOf(files),
-            Synapse = matchedSynapse,
-            DeployedUnit = deployed,
-            ScenarioPassRate = passRate,
-        };
-    }
-
     private async Task<Inspection> NodeAsync(string id)
     {
         var matchedSynapse = FindSynapseDefinition(id);
@@ -88,8 +48,8 @@ public sealed partial class CreatorApp
         }
 
         var isSynapseSelection = id.StartsWith(Selection.SynapsePrefix, StringComparison.Ordinal);
-        var isWorkflowOrFlowOnly = matchedSynapse?.Form is IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Workflow
-            or IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Flow;
+        var isWorkflowOrFlowOnly = matchedSynapse?.Form is CreatorSynapseForm.Workflow
+            or CreatorSynapseForm.Flow;
 
         string? state = null, view = null, notice = null;
         if (!id.StartsWith("draft:", StringComparison.Ordinal) && !isWorkflowOrFlowOnly)
@@ -126,10 +86,11 @@ public sealed partial class CreatorApp
         string? failureSummary = null;
         try
         {
-            if (SynapseStudio is { } studio)
+            if (BehaviorHost is { } host)
             {
-                var failures = await studio.Failures(alias);
-                failureSummary = failures.Text;
+                var mounted = await host.ListMounted();
+                var match = Array.Find(mounted, m => string.Equals(m.ScriptId, alias, StringComparison.Ordinal));
+                failureSummary = match?.LastError is { Length: > 0 } err ? err : $"{alias} has no recorded failures.";
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -176,7 +137,7 @@ public sealed partial class CreatorApp
 
     private static double? ComputeUnitPassRate(
         DigitalBrain.Units.DeployedSource? deployed,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition? synapse,
+        CreatorSynapseDefinition? synapse,
         string? failureSummary,
         IntoChat.OS.Modules.AI.Agents.Context.UiStateGraphSnapshot? introspected,
         bool isDraft)
@@ -218,7 +179,7 @@ public sealed partial class CreatorApp
         return null;
     }
 
-    private IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition? FindSynapseDefinition(string id)
+    private CreatorSynapseDefinition? FindSynapseDefinition(string id)
     {
         if (id.StartsWith(Selection.SynapsePrefix, StringComparison.Ordinal))
         {
@@ -307,16 +268,35 @@ public sealed partial class CreatorApp
     private async Task<Dictionary<string, string>> FilesAsync(string alias)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (SynapseStudio is { } studio)
+        if (FindBehavior(alias) is { Origin: not "mounted" } behavior)
+        {
+            if (!string.IsNullOrWhiteSpace(behavior.CSharpSource))
+            {
+                files[behavior.FileName] = behavior.CSharpSource;
+            }
+            if (!string.IsNullOrWhiteSpace(behavior.FeatureText))
+            {
+                files[behavior.FeatureFileName] = behavior.FeatureText;
+            }
+        }
+
+        if (files.Count == 0 && BehaviorHost is { } behaviorHost)
         {
             try
             {
-                foreach (var (path, text) in await studio.SourceFiles(alias)) { files[path] = text; }
-                foreach (var (path, text) in await studio.Sidecars(alias)) { files[path] = text; }
+                var mounted = (await behaviorHost.ListMounted())
+                    .FirstOrDefault(m => string.Equals(m.ScriptId, alias, StringComparison.Ordinal));
+                if (mounted is { CSharpSource: { Length: > 0 } csharpSource } && !string.IsNullOrWhiteSpace(csharpSource))
+                {
+                    var fileName = alias.Contains('/', StringComparison.Ordinal)
+                        ? alias[(alias.LastIndexOf('/') + 1)..] + ".cs"
+                        : $"{alias}.cs";
+                    files[fileName] = csharpSource;
+                }
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogDebug(error, "Unit files are optional.");
+                Log.LogDebug(error, "Mounted behavior lookup is optional.");
             }
         }
 
@@ -324,7 +304,7 @@ public sealed partial class CreatorApp
         {
             try
             {
-                var exported = await Apps[appRef.Key].Export();
+                var exported = await Brain.Get<IApp>(appRef.Key).Export();
                 if (exported?.Files is { Count: > 0 })
                 {
                     foreach (var (path, text) in exported.Files)
@@ -339,6 +319,11 @@ public sealed partial class CreatorApp
             }
         }
 
+        if (files.Count == 0 && FindBehavior(alias) is { } mountedFallback && !string.IsNullOrWhiteSpace(mountedFallback.CSharpSource))
+        {
+            files[mountedFallback.FileName] = mountedFallback.CSharpSource;
+        }
+
         return files;
     }
 
@@ -346,7 +331,7 @@ public sealed partial class CreatorApp
     {
         Selection.Pulse => true,
         Selection.Edge => _topology.Edges.Any(e => BrainGraph.EdgeKey(e.SourceId, e.TargetId, BrainGraph.EdgeLabel(e.SignalType, e.Kind)) == selection.Id),
-        _ when selection.Id.StartsWith("draft:", StringComparison.Ordinal) => _flows.Any(f => f.Type == BuildInner.Flow && f.Subject == selection.Id["draft:".Length..]),
+        _ when selection.Id.StartsWith("draft:", StringComparison.Ordinal) => false,
         _ when selection.Id.StartsWith(Selection.SynapsePrefix, StringComparison.Ordinal) =>
             FindSynapseDefinition(selection.Id) is not null
             || (UnitAlias(selection.Id) is { } synAlias && FindDeployedUnit(synAlias) is not null),

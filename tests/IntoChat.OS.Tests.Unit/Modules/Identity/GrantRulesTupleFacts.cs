@@ -13,30 +13,21 @@ public sealed class GrantRulesTupleFacts
 
     [Fact]
     public void OwnNamespaceIsAllowedWithoutGrant()
-        => Assert.True(GrantRules.Evaluate(App("photocraft"), Req("test-brain/apps/photocraft/data"), null, [], PrincipalSet.For(App("photocraft")))!.Allowed);
+        => Assert.True(CapabilityGrantPolicy.Evaluate(App("photocraft"), Req("test-brain/apps/photocraft/data"), null, [])!.Allowed);
 
     [Fact]
     public void TargetContainingAppNameAsInnerSegmentIsDenied()
     {
-        var d = GrantRules.Evaluate(App("photocraft"), Req("test-brain/apps/x/shared/photocraft/data"), null, [], PrincipalSet.For(App("photocraft")));
+        var d = CapabilityGrantPolicy.Evaluate(App("photocraft"), Req("test-brain/apps/x/shared/photocraft/data"), null, []);
         Assert.False(d!.Allowed); Assert.Equal(CallDenial.MissingGrant, d.Denial);
-    }
-
-    [Fact]
-    public void UsersetGrantAllowsWhenPrincipalSetContainsIt()
-    {
-        var grant = Grant.Tuple("brain:test-brain", "contacts/friends#member", "test-brain/apps/gallery", GrantRelations.Run);
-        var set = PrincipalSet.For(App("photocraft")).With("contacts/friends#member");
-        Assert.True(GrantRules.Evaluate(App("photocraft"), Req("test-brain/apps/gallery"), null, [grant], set)!.Allowed);
-        Assert.False(GrantRules.Evaluate(App("photocraft"), Req("test-brain/apps/gallery"), null, [grant], PrincipalSet.For(App("photocraft")))!.Allowed);
     }
 
     [Fact]
     public void WildcardTargetMatchesChildren()
     {
         var grant = Grant.Tuple("brain:test-brain", "app:photocraft", "test-brain/posts/*", "view");
-        Assert.True(GrantRules.IsGranted("view", "test-brain/posts/42", [grant], PrincipalSet.For(App("photocraft"))));
-        Assert.False(GrantRules.IsGranted("view", "test-brain/rooms/42", [grant], PrincipalSet.For(App("photocraft"))));
+        Assert.True(CapabilityGrantPolicy.IsGranted("view", "test-brain/posts/42", AppPrincipal.Id("photocraft"), "test-brain", [grant]));
+        Assert.False(CapabilityGrantPolicy.IsGranted("view", "test-brain/rooms/42", AppPrincipal.Id("photocraft"), "test-brain", [grant]));
     }
 
     // A plain neuron's target is {type}/{brain}/{key}; the call filter names its brain, which owns the grant.
@@ -45,8 +36,8 @@ public sealed class GrantRulesTupleFacts
     {
         var grant = Grant.Tuple("brain:test-brain", "app:photocraft", "ui.workspace/test-brain/main", GrantRelations.Run);
         var request = Req("ui.workspace/test-brain/main") with { TargetScope = "test-brain" };
-        Assert.True(GrantRules.Evaluate(App("photocraft"), request, null, [grant], PrincipalSet.For(App("photocraft")))!.Allowed);
-        Assert.False(GrantRules.Evaluate(App("photocraft"), request with { TargetScope = "other-brain" }, null, [grant], PrincipalSet.For(App("photocraft")))!.Allowed);
+        Assert.True(CapabilityGrantPolicy.Evaluate(App("photocraft"), request, null, [grant])!.Allowed);
+        Assert.False(CapabilityGrantPolicy.Evaluate(App("photocraft"), request with { TargetScope = "other-brain" }, null, [grant])!.Allowed);
     }
 
     [Fact]
@@ -61,6 +52,6 @@ public sealed class GrantRulesTupleFacts
     public void GrantToOtherAppDoesNotLeakThroughFriendship()
     {
         var grant = Grant.Tuple("brain:test-brain", "app:ino", "test-brain/apps/files", GrantRelations.Run);
-        Assert.False(GrantRules.Evaluate(App("photocraft"), Req("test-brain/apps/files"), null, [grant], PrincipalSet.For(App("photocraft")))!.Allowed);
+        Assert.False(CapabilityGrantPolicy.Evaluate(App("photocraft"), Req("test-brain/apps/files"), null, [grant])!.Allowed);
     }
 }

@@ -13,7 +13,7 @@ public sealed class BoundaryFacts
     // configuration names with no dependencies, which deployments share.
     private static readonly string[] KernelLayers =
     [
-        "DigitalBrain", "IntoChat.OS", "IntoChat.OS.Host", "IntoChat.OS.Modules.Identity.Contracts", "IntoChat.OS.Modules.Identity"
+        "DigitalBrain", "IntoChat.OS.ServiceDefaults", "IntoChat.OS", "IntoChat.OS.Host", "IntoChat.OS.Modules.Identity.Contracts", "IntoChat.OS.Modules.Identity"
     ];
 
     [Theory]
@@ -120,7 +120,7 @@ public sealed class BoundaryFacts
     }
 
     // Owner decision 2026-11-20 (identity break-up, option A): the OS primitives live in the host layer, and the identity
-    // contracts use them (ShippedGrants builds the assistant's key with AppRef). Scripts never see either: the sandbox
+    // contracts may reference them. Scripts never see either: the sandbox
     // refuses every IntoChat.OS.Modules.Identity* assembly, which this exemption checks before it applies.
     private static bool IdentityContractsMayUseTheHostLayer(System.Reflection.Assembly contract, System.Reflection.Assembly implementation)
     {

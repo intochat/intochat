@@ -522,7 +522,7 @@ WireViewTransition parseViewTransition(String raw) =>
 
 bool isFillingNeuronRefKind(String refKind) =>
     switch (refKind.trim().toLowerCase()) {
-      'viewport' || 'webbrowser' => true,
+      'viewport' || 'webbrowser' || 'child' => true,
       _ => false,
     };
 

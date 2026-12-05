@@ -10,7 +10,7 @@ namespace DigitalBrain.Brains;
 /// A plain neuron with the brain's singleton key <c>{brain}/main</c>.
 /// Creating a brain is the platform's act: <see cref="Create"/> is refused for any other caller, and is idempotent for the platform.
 /// </remarks>
-[NeuronAlias("brain"), DefaultNeuronType(Type)]
+[NeuronAlias("brain"), DefaultNeuronType(Type), DefaultNeuronKey("main")]
 public interface IBrain
 {
     /// <summary>The brain neuron's runtime type.</summary>

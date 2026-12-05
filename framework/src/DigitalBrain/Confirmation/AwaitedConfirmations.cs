@@ -55,7 +55,7 @@ public sealed class AwaitedConfirmations(
             try { await requests.Withdraw(plan.Id).ConfigureAwait(false); }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                TraceLogger.For(typeof(AwaitedConfirmations).FullName!).LogSwallowed(error, "Withdrawing canceled confirmation request failed.");
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<AwaitedConfirmations>.Instance.LogSwallowed(error, "Withdrawing canceled confirmation request failed.");
             }
 #pragma warning restore CA1031
             throw;

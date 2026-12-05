@@ -9,8 +9,7 @@ internal sealed record WorkspaceErrorResponse(string Error);
 internal sealed record PackageCompileResponse(
     bool Succeeded,
     IReadOnlyList<string> Errors,
-    AppPackage? Package,
-    SlotResolutionResult? Slots);
+    AppPackage? Package);
 
 internal sealed record AppCatalogOriginResponse(
     string Publisher,

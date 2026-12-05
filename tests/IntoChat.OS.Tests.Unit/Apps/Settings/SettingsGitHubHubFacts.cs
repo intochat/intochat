@@ -10,7 +10,6 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
@@ -220,7 +219,8 @@ public sealed class SettingsGitHubHubFacts
         var patRef = SecretReferences.For("local", "app.settings/default/github-pat/PersonalAccessToken", "Personal access token", isSet: true).Reference;
         var vault = new ReferenceSecretVaultPort();
         vault.SetSecret(patRef, pat);
-        await using var sp = new ServiceCollection().AddSingleton<ISecretVaultPort>(vault).BuildServiceProvider();
+        TestOS? osRef = null;
+        await using var sp = BuildVaultBinderServices(vault, () => osRef!);
 
         try
         {
@@ -229,6 +229,7 @@ public sealed class SettingsGitHubHubFacts
                 .RegisterCatalog()
                 .RegisterSettingsSubScreens()
                 .Register<FakeGitHubConnectionNeuron>();
+            osRef = os;
             using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
 
             var settings = await os.Install<SettingsApp>();
@@ -282,7 +283,8 @@ public sealed class SettingsGitHubHubFacts
         var vault = new ReferenceSecretVaultPort();
         vault.SetSecret(munclyRef, munclyToken);
         vault.SetSecret(customRef, customToken);
-        await using var sp = new ServiceCollection().AddSingleton<ISecretVaultPort>(vault).BuildServiceProvider();
+        TestOS? osRef = null;
+        await using var sp = BuildVaultBinderServices(vault, () => osRef!);
 
         try
         {
@@ -291,6 +293,7 @@ public sealed class SettingsGitHubHubFacts
                 .RegisterCatalog()
                 .RegisterSettingsSubScreens()
                 .Register<FakeBearerMcpConnectionNeuron>();
+            osRef = os;
             using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
 
             var settings = await os.Install<SettingsApp>();
@@ -337,7 +340,8 @@ public sealed class SettingsGitHubHubFacts
         var pat = "github_pat_" + new string('b', 32);
         var patRef = SecretReferences.For("local", "app.settings/default/github-pat/PersonalAccessToken", "Personal access token", isSet: true).Reference;
         var vault = new ReferenceSecretVaultPort();
-        await using var sp = new ServiceCollection().AddSingleton<ISecretVaultPort>(vault).BuildServiceProvider();
+        TestOS? osRef = null;
+        await using var sp = BuildVaultBinderServices(vault, () => osRef!);
 
         try
         {
@@ -346,6 +350,7 @@ public sealed class SettingsGitHubHubFacts
                 .RegisterCatalog()
                 .RegisterSettingsSubScreens()
                 .Register<FakeGitHubConnectionNeuron>();
+            osRef = os;
             using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
 
             var settings = await os.Install<SettingsApp>();
@@ -361,9 +366,9 @@ public sealed class SettingsGitHubHubFacts
 
             Assert.Null(FakeGitHubConnectionNeuron.LastGrant);
             var patFail = await settings.ReadChildJsonAsync("connections", brain);
-            Assert.Contains("Failed to unseal GitHub Personal Access Token from vault.", patFail, StringComparison.Ordinal);
+            Assert.Contains("Secret reference could not be opened", patFail, StringComparison.Ordinal);
             Assert.DoesNotContain(patRef, patFail, StringComparison.Ordinal);
-            Assert.Contains("unseal", settings.App.State.Status, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("could not be opened", settings.App.State.Status, StringComparison.OrdinalIgnoreCase);
 
             // 2. A valid PAT whose AcceptGrant and Connect both fail is Failing, never Connected, and the parent says why.
             vault.SetSecret(patRef, pat);
@@ -542,7 +547,7 @@ public sealed class SettingsGitHubHubFacts
     [Fact]
     public void InoAgentDefinition_ReferencesGitHubMcpTools_WithoutRetiredSynapseHint()
     {
-        var def = InoAgentDefinition.For(new UserSettingsState("Ada", "dark", "qwen3.5:4b", []));
+        var def = ChatAssistantDefinition.For(new UserSettingsState("Ada", "dark", "qwen3.5:4b", []));
         Assert.Contains("GitHub MCP tools", def.Instructions, StringComparison.Ordinal);
         Assert.DoesNotContain("studio_create_issue_triage_synapse", def.Instructions, StringComparison.Ordinal);
     }
@@ -649,6 +654,28 @@ public sealed class SettingsGitHubHubFacts
         Assert.Equal(tokenRef, binder.LastSecretRef);
         Assert.Equal("bearer-token", binder.LastAuthMethodId);
     }
+
+    private static ServiceProvider BuildVaultBinderServices(ISecretVaultPort vault, Func<TestOS> getOs)
+        => new ServiceCollection()
+            .AddSingleton<ISecretVaultPort>(vault)
+            .AddSingleton<IConnectionSecretBinder>(sp =>
+            {
+                var neurons = new IntoChat.OS.Modules.Identity.AuthorityNeurons(
+                    null!,
+                    sp,
+                    connectionOverride: key =>
+                    {
+                        var (b, connectorId, connId) = ConnectionKeys.Parse(key);
+                        return getOs().Get<IConnection>(new NeuronId(new BrainId(b), connectorId, $"connection/{connectorId}/{connId}"));
+                    },
+                    connectionInboundOverride: key =>
+                    {
+                        var (b, connectorId, connId) = ConnectionKeys.Parse(key);
+                        return getOs().Get<IConnectionInbound>(new NeuronId(new BrainId(b), connectorId, $"connection/{connectorId}/{connId}"));
+                    });
+                return new IntoChat.OS.Modules.Identity.Connections.ConnectionSecretBinder(neurons, vault, callers: getOs().Callers);
+            })
+            .BuildServiceProvider();
 
     private sealed class RecordingConnectionSecretBinder : IConnectionSecretBinder
     {

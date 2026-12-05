@@ -1,7 +1,6 @@
 using System.Text.Json;
 using DigitalBrain.Log;
 using DigitalBrain.UI;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -80,12 +79,21 @@ public static class ConversationThreadProjection
         }
 
         var mergedEntries = new List<ConversationEntry>(previous.Entries.Length + incoming.Entries.Length);
-        mergedEntries.AddRange(previous.Entries);
-        var seen = new HashSet<EntryId>(previous.Entries.Select(static e => e.Id));
+        var indexById = new Dictionary<EntryId, int>(previous.Entries.Length + incoming.Entries.Length);
+        foreach (var existing in previous.Entries)
+        {
+            indexById[existing.Id] = mergedEntries.Count;
+            mergedEntries.Add(existing);
+        }
         foreach (var entry in incoming.Entries)
         {
-            if (seen.Add(entry.Id))
+            if (indexById.TryGetValue(entry.Id, out var existingIndex))
             {
+                mergedEntries[existingIndex] = entry;
+            }
+            else
+            {
+                indexById[entry.Id] = mergedEntries.Count;
                 mergedEntries.Add(entry);
             }
         }
@@ -413,7 +421,7 @@ public static class ConversationThreadProjection
         }
         catch (JsonException exception)
         {
-            OsConsoleLog.For(typeof(ConversationThreadProjection)).LogSwallowed(exception, "Unreadable tool error payload");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(exception, "Unreadable tool error payload");
         }
 
         return resultJson;

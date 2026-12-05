@@ -2,14 +2,13 @@ using DigitalBrain.Components;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
 [DigitalBrain.Neurons.Neuron("os.profile")]
-public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<ProfileState>, IProfile
+public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans.IGrainFactory? grains = null) : DigitalBrain.Neurons.Neuron<ProfileState>, IProfile
 {
-    private ILogger Log => (ILogger?)logger ?? OsConsoleLog.For<ProfileNeuron>();
+    private ILogger Log => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ProfileNeuron>.Instance;
     public Task<ProfileState> Read() => Task.FromResult(State);
 
     public Task<ProfileState> SetBio(string handle, string bio, string[] pinnedApps)
@@ -35,7 +34,42 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : Digit
         };
         await Save(next, new ProfileChanged(next.Handle, next.Posts.Length));
         await TryClaimHandleAsync(previousHandle, normalizedHandle);
+        await TryPublishPublicProfileAsync(next);
         return next;
+    }
+
+    private async Task TryPublishPublicProfileAsync(ProfileState profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile.Handle) || string.IsNullOrWhiteSpace(Id.Brain.Value))
+        {
+            return;
+        }
+        if (grains is null)
+        {
+            return;
+        }
+
+        var normalized = IHandleDirectory.Normalize(profile.Handle);
+        if (!IHandleDirectory.IsValid(normalized))
+        {
+            return;
+        }
+
+        try
+        {
+            var marketplace = grains.GetGrain<IMarketplace>(IMarketplace.Key);
+            await marketplace.UpsertPublicProfile(new PublicProfileMetadata(
+                Handle: normalized,
+                BrainId: Id.Brain.Value,
+                DisplayName: string.IsNullOrWhiteSpace(profile.DisplayName) ? normalized : profile.DisplayName,
+                Bio: profile.Bio ?? string.Empty,
+                AvatarUrl: profile.AvatarUrl ?? string.Empty,
+                PublishedExperiences: []));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log.LogDebug(error, "Skipping optional public profile sync for handle '{Handle}'.", normalized);
+        }
     }
 
     private async Task TryClaimHandleAsync(string previousHandle, string nextHandle)
@@ -70,7 +104,7 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : Digit
     private IHandleDirectory HandleOf(string normalizedHandle)
     {
         var handleId = IHandleDirectory.IdOf(normalizedHandle);
-        return Context.Get<IHandleDirectory>(new BindingTarget.Offered(handleId.Brain, handleId));
+        return Brain.Get<IHandleDirectory>(handleId);
     }
 
     // Retired. Posts live in the post store (IPosts, "social.posts"), which copied what this profile kept; a post written

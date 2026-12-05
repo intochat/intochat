@@ -10,23 +10,8 @@ namespace IntoChat.OS.Modules.Apps;
 public interface IApp
 {
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<AppSnapshot> Read();
-    Task<AppSnapshot> Create(AppManifest manifest, string spec);
-    Task<AppSnapshot> SaveSpec(string spec, Guid operationId);                 // minor bump
-    Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId);    // patch bump
     [DigitalBrain.Contracts.CallTimeout(600_000)] Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections);
-    /// <summary>Binds declared connection slots to canonical connection keys; non-person callers require person confirmation.</summary>
-    [DigitalBrain.Contracts.CallTimeout(600_000)] Task<SlotBindingOutcome> BindSlots(Dictionary<string, string> bindings, CancellationToken ct = default);
     [DigitalBrain.Contracts.CallTimeout(600_000)] Task<AppSnapshot> Rollback(string version);
-    Task<AppSnapshot> BeginBuild(string? instruction);
-    Task<Guid> CurrentBuildAttempt();
-    // The running attempt's build flow (an IFlows id), named by BeginBuild before the flow starts; its status is read through IFlows.Read.
-    [DigitalBrain.Contracts.ReadOnlyCall] Task<string?> BuildFlow();
-    // Ends a build whose synapse unit deployed, by its install: Installed, Updated or Unchanged goes Live with the unit's hash on the
-    // activity feed; Pending stays Building with "waiting for approval: {sentence}" until a later call reports it installed.
-    Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, DigitalBrain.Units.InstallStatus status, string sentence);
-    // Publishes AppActivity (State is one of AppActivity.States).
-    Task Progress(string state, string detail);
-    [DigitalBrain.Contracts.CallTimeout(600_000)] Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null);
     Task<AppBundle> Export();
     // Publishes the current version once its scripts compile: it becomes the Marketplace listing and the
     // bundle every Install copies, until the next Publish.

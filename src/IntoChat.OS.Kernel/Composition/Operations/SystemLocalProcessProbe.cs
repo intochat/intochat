@@ -2,13 +2,12 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Security;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Kernel.Composition.Operations;
 
 internal sealed class SystemLocalProcessProbe(ILogger<SystemLocalProcessProbe>? logger = null) : ILocalProcessProbe
 {
-    private readonly ILogger<SystemLocalProcessProbe> _logger = logger ?? OsConsoleLog.For<SystemLocalProcessProbe>();
+    private readonly ILogger<SystemLocalProcessProbe> _logger = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SystemLocalProcessProbe>.Instance;
 
     public int CurrentProcessId => Environment.ProcessId;
 
