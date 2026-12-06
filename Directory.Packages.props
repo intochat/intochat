@@ -2,7 +2,7 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
-    <AspireVersion>17.1.0-preview.1.26580.8</AspireVersion>
+    <AspireVersion>17.1.0-preview.1.26605.1</AspireVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- Pin patched transitive dependencies; keep NuGet auditing enabled.
@@ -11,8 +11,8 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
     <PackageVersion Include="Octokit" Version="14.0.0" />
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
-    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageVersion Include="BouncyCastle.Cryptography" Version="2.7.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
@@ -46,9 +46,9 @@
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
     <PackageVersion Include="Azure.Extensions.AspNetCore.Configuration.Secrets" Version="1.5.2" />
-    <PackageVersion Include="ClickHouse.Driver" Version="1.5.0" />
+    <PackageVersion Include="ClickHouse.Driver" Version="1.7.0" />
     <PackageVersion Include="Npgsql" Version="11.0.0" />
-    <PackageVersion Include="Ambystech.Relate" Version="1.0.1" />
+    <PackageVersion Include="Ambystech.Relate" Version="1.1.0" />
     <PackageVersion Include="CommunityToolkit.Aspire.Hosting.Ollama" Version="17.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.Json" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
@@ -76,7 +76,7 @@
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.1" />
-    <PackageVersion Include="Anthropic" Version="13.15.0" />
+    <PackageVersion Include="Anthropic" Version="13.17.0" />
     <PackageVersion Include="OpenAI" Version="2.15.0" />
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
     <PackageVersion Include="Microsoft.Agents.AI.Hosting.AGUI.AspNetCore" Version="1.28.0-preview.261106.1" />
@@ -84,7 +84,7 @@
     <PackageVersion Include="Microsoft.Agents.AI.DevUI" Version="1.28.0-preview.261106.1" />
     <PackageVersion Include="Microsoft.Agents.AI.Hosting" Version="1.28.0-preview.261106.1" />
     <PackageVersion Include="Microsoft.Agents.AI.Hosting.OpenAI" Version="1.28.0-alpha.261106.1" />
-    <PackageVersion Include="Microsoft.Playwright" Version="1.65.1" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.65.2" />
     <PackageVersion Include="OllamaSharp" Version="5.5.2" />
     <PackageVersion Include="OpenTelemetry.Api" Version="1.21.0" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
@@ -109,7 +109,7 @@
     <PackageVersion Include="NAudio" Version="3.3.0" />
     <PackageVersion Include="NLayer" Version="3.0.1" />
     <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="9.0.0" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageVersion Include="Pulumi" Version="3.121.0" />
     <PackageVersion Include="Pulumi.Automation" Version="3.121.0" />
     <PackageVersion Include="Pulumi.AzureNative" Version="3.32.0" />
@@ -121,8 +121,8 @@
     <PackageVersion Include="Reqnroll.xunit.v3" Version="3.3.4" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
     <PackageVersion Include="Microsoft.TemplateEngine.Authoring.Tasks" Version="11.0.100" />
-    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />
-    <PackageVersion Include="xunit.v3.assert" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
+    <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
     <!-- Restored, never referenced for assemblies: hosted tests read DCP and dashboard paths
          out of these packages because they build the Aspire model without an AppHost project. -->
     <PackageVersion Include="Aspire.Hosting.Orchestration.win-x64" Version="$(AspireVersion)" />
