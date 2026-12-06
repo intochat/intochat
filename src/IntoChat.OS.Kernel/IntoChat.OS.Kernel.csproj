@@ -6,28 +6,18 @@
     <IsPackable>true</IsPackable>
     <PackageId>IntoChat.OS.Kernel</PackageId>
     <Description>The operating system: the named module composition, the OS apps, in-process MCP, and the host that runs them.</Description>
-    <PublishAot Condition="'$(IntoChatOSAot)' == 'true'">true</PublishAot>
-    <JsonSerializerIsReflectionEnabledByDefault Condition="'$(IntoChatOSAot)' == 'true'">true</JsonSerializerIsReflectionEnabledByDefault>
-    <IlcOptimizationPreference Condition="'$(IntoChatOSAot)' == 'true'">Speed</IlcOptimizationPreference>
-    <IlcFoldIdenticalMethodBodies Condition="'$(IntoChatOSAot)' == 'true'">false</IlcFoldIdenticalMethodBodies>
-    <StripSymbols Condition="'$(IntoChatOSAot)' == 'true'">true</StripSymbols>
-    <TreatWarningsAsErrors Condition="'$(IntoChatOSAot)' == 'true'">false</TreatWarningsAsErrors>
-    <DefineConstants Condition="'$(IntoChatOSAot)' == 'true'">$(DefineConstants);INTOCHAT_OS_AOT</DefineConstants>
   </PropertyGroup>
   <!-- The committed HTTP contract (openapi/openapi.json) is generated at build time only on request
-       (eng/openapi.cs passes -p:OpenApiGenerateDocuments=true); the Native AOT image carries no OpenAPI. -->
+       (eng/openapi.cs passes -p:OpenApiGenerateDocuments=true). -->
   <PropertyGroup>
-    <OpenApiGenerateDocuments Condition="'$(OpenApiGenerateDocuments)' == '' Or '$(IntoChatOSAot)' == 'true'">false</OpenApiGenerateDocuments>
+    <OpenApiGenerateDocuments Condition="'$(OpenApiGenerateDocuments)' == ''">false</OpenApiGenerateDocuments>
     <OpenApiDocumentsDirectory>$(ArtifactsPath)/openapi</OpenApiDocumentsDirectory>
     <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
-    <DefineConstants Condition="'$(IntoChatOSAot)' != 'true'">$(DefineConstants);INTOCHAT_OS_OPENAPI</DefineConstants>
+    <DefineConstants>$(DefineConstants);INTOCHAT_OS_OPENAPI</DefineConstants>
   </PropertyGroup>
-  <ItemGroup Condition="'$(IntoChatOSAot)' != 'true'">
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(IntoChatOSAot)' == 'true'">
-    <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Azure.Data.Tables" />
@@ -63,7 +53,7 @@
     <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" />
     <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
-    <ProjectReference Include="../Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" Condition="'$(IntoChatOSAot)' != 'true'" />
+    <ProjectReference Include="../Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>

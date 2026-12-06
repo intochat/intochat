@@ -1442,6 +1442,8 @@ public sealed class HouseRules22Facts
             "IConfinedProcessRunner",
             "ILicenseCheck",
             "IPresenceProof",
+            "ICallEventSink",
+            "ICallAudioOutput",
             // Framework/Kernel runtime core abstractions (not module contracts)
             "IKernel",
             "IHostedAppTypes",

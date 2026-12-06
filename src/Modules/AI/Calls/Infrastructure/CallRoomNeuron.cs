@@ -91,19 +91,17 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         }
 
         var wasEmpty = State.Participants.Count(static p => p.IsHuman) == 0;
-        var list = State.Participants
-            .Where(p => !string.Equals(p.Id, participantId, StringComparison.Ordinal))
-            .Append(new CallRoomParticipant(participantId.Trim(), string.IsNullOrWhiteSpace(displayName) ? participantId.Trim() : displayName.Trim(), isHuman))
-            .ToArray();
-
-        var next = State with
+        var room = Rehydrate(conversationId);
+        if (sameBrain && includeIno.HasValue)
         {
-            Initialized = true,
-            RoomId = string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId,
-            ConversationId = string.IsNullOrWhiteSpace(State.ConversationId) ? conversationId.Trim() : State.ConversationId,
-            IncludeIno = sameBrain ? (includeIno ?? State.IncludeIno) : State.IncludeIno,
-            Participants = list,
-        };
+            room.SetIncludeIno(includeIno.Value);
+        }
+        room.Join(new Participant(
+            ParticipantId.From(participantId),
+            string.IsNullOrWhiteSpace(displayName) ? participantId.Trim() : displayName.Trim(),
+            isHuman ? ParticipantKind.Human : ParticipantKind.Agent));
+
+        var next = ToPersistedState(room);
         await Store(next).ConfigureAwait(true);
         return new CallRoomJoinResult(ToSnapshot(next, includeInvites: sameBrain), wasEmpty);
     }
@@ -115,17 +113,16 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         {
             await AuthorizeForeignLeaveAsync(participantId).ConfigureAwait(true);
         }
-        var nextParticipants = State.Participants
-            .Where(p => !string.Equals(p.Id, participantId, StringComparison.Ordinal))
-            .ToArray();
-        var resetDispatch = nextParticipants.All(static p => !p.IsHuman);
-        var next = State with
+
+        var room = Rehydrate();
+        room.Leave(ParticipantId.From(participantId));
+        var resetDispatch = room.HumanCount == 0;
+        if (resetDispatch)
         {
-            Participants = nextParticipants,
-            AgentDispatched = !resetDispatch && State.AgentDispatched,
-            AgentDispatchError = resetDispatch ? null : State.AgentDispatchError,
-        };
-        await Store(next).ConfigureAwait(true);
+            room.MarkAgentDispatched(false, null);
+        }
+
+        await Store(ToPersistedState(room)).ConfigureAwait(true);
     }
 
     public async Task MarkAgentDispatchedAsync(bool dispatched, string? error = null, CancellationToken ct = default)
@@ -274,6 +271,50 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
 
         throw new UnauthorizedAccessException($"Caller in brain '{caller.Brain.Value}' may not remove participant '{participantId}' from call room '{Id.Key}'.");
     }
+
+    private CallRoom Rehydrate(string? fallbackConversationId = null)
+    {
+        var roomId = CallId.From(string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId);
+        var convId = !string.IsNullOrWhiteSpace(State.ConversationId)
+            ? State.ConversationId
+            : (!string.IsNullOrWhiteSpace(fallbackConversationId) ? fallbackConversationId.Trim() : "main");
+        var room = new CallRoom(
+            roomId,
+            convId,
+            State.Media == CallMediaKind.Video ? CallMedia.Video : CallMedia.Audio,
+            State.IncludeIno,
+            Id.Brain.Value);
+        room.MarkAgentDispatched(State.AgentDispatched, State.AgentDispatchError);
+        foreach (var p in State.Participants)
+        {
+            room.Join(new Participant(
+                ParticipantId.From(p.Id),
+                p.DisplayName,
+                p.IsHuman ? ParticipantKind.Human : ParticipantKind.Agent));
+        }
+        foreach (var inv in State.Invites)
+        {
+            room.IssueInvite(inv.Code, inv.ExpiresAtUtc);
+        }
+        return room;
+    }
+
+    private CallRoomPersistedState ToPersistedState(CallRoom room) => new()
+    {
+        Initialized = true,
+        RoomId = room.Id.Value,
+        ConversationId = room.ConversationId,
+        IncludeIno = room.IncludeIno,
+        Media = room.Media == CallMedia.Video ? CallMediaKind.Video : CallMediaKind.Audio,
+        AgentDispatched = room.AgentDispatched,
+        AgentDispatchError = room.AgentDispatchError,
+        Participants = room.Participants
+            .Select(static p => new CallRoomParticipant(p.Id.Value, p.DisplayName, p.Kind == ParticipantKind.Human))
+            .ToArray(),
+        Invites = room.Invites
+            .Select(static i => new CallRoomInvite(i.Code, i.ExpiresAtUtc))
+            .ToArray(),
+    };
 
     private CallRoomSnapshot ToSnapshot(CallRoomPersistedState s, bool includeInvites) => new(
         RoomId: string.IsNullOrWhiteSpace(s.RoomId) ? Id.Key : s.RoomId,

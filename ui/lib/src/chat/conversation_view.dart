@@ -154,6 +154,7 @@ class _ConversationViewState extends State<ConversationView> {
   final ScrollController _scrollController = ScrollController();
 
   bool _submitting = false;
+  bool _submitInFlight = false;
   bool _hadWaiting = false;
   bool _suppressWaitingDefault = false;
   bool _chattingAboutWaiting = false;
@@ -396,11 +397,12 @@ class _ConversationViewState extends State<ConversationView> {
   }
 
   Future<void> _submit() async {
-    if (!_composerEnabled) return;
+    if (_submitInFlight || !_composerEnabled) return;
     final draft = _controller.text;
     final staged = List<AttachmentNode>.of(_stagedAttachments);
     if (draft.trim().isEmpty && staged.isEmpty) return;
 
+    _submitInFlight = true;
     setState(() => _submitting = true);
     try {
       if (staged.isNotEmpty) {
@@ -450,6 +452,7 @@ class _ConversationViewState extends State<ConversationView> {
         _controller.clear();
       }
     } finally {
+      _submitInFlight = false;
       if (mounted) {
         setState(() => _submitting = false);
       }
@@ -866,10 +869,20 @@ class _ConversationViewState extends State<ConversationView> {
     List<MessageNode> messages,
     ErrorLineNode? error,
   ) {
-    final visibleMessages = <MessageNode>[
-      for (final msg in messages)
-        if (!_isEmptyFailedAssistantStub(msg)) msg,
-    ];
+    final seenIds = <String, int>{};
+    final visibleMessages = <MessageNode>[];
+    for (final msg in messages) {
+      if (_isEmptyFailedAssistantStub(msg)) continue;
+      if (msg.id.isNotEmpty) {
+        final existingIndex = seenIds[msg.id];
+        if (existingIndex != null) {
+          visibleMessages[existingIndex] = msg;
+          continue;
+        }
+        seenIds[msg.id] = visibleMessages.length;
+      }
+      visibleMessages.add(msg);
+    }
     final hasError = error != null;
     final itemCount = visibleMessages.length + (hasError ? 1 : 0);
     final modelNames = _buildModelNames(widget.models);

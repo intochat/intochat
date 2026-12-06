@@ -21,7 +21,7 @@ public sealed record ReleasePackageOptions
     public bool SkipFlutter { get; init; }
     public bool UpdateManifests { get; init; }
     public bool DryRun { get; init; }
-    public bool NativeAotKernel { get; init; } = true;
+    public bool NativeAotKernel { get; init; }
 
     public const string DefaultPublicDomain = "intochat.io";
 
@@ -170,16 +170,8 @@ public static class ReleasePackager
                     SetExecutableIfPosix(shimPath);
                 }
 
-                if (options.NativeAotKernel)
-                {
-                    await StepAsync(outWriter, $"Publishing IntoChat.OS.Kernel (Native AOT, {rid})...");
-                    RunChecked("dotnet", ["publish", kernelProj, "-c", options.Configuration, "-r", rid, "--self-contained", "-o", osDir, "-p:IntoChatOSAot=true", "-p:CodeGraphRefresh=false", "-p:DebugType=none", "--nologo"]);
-                }
-                else
-                {
-                    await StepAsync(outWriter, $"Publishing IntoChat.OS.Kernel (Self-Contained ReadyToRun, {rid})...");
-                    RunChecked("dotnet", ["publish", kernelProj, "-c", options.Configuration, "-r", rid, "--self-contained", "-o", osDir, "-p:PublishReadyToRun=true", "-p:CodeGraphRefresh=false", "-p:DebugType=none", "--nologo"]);
-                }
+                await StepAsync(outWriter, $"Publishing IntoChat.OS.Kernel (Self-Contained ReadyToRun, {rid})...");
+                RunChecked("dotnet", ["publish", kernelProj, "-c", options.Configuration, "-r", rid, "--self-contained", "-o", osDir, "-p:PublishReadyToRun=true", "-p:CodeGraphRefresh=false", "-p:DebugType=none", "--nologo"]);
 
                 if (!isWindowsTarget)
                 {

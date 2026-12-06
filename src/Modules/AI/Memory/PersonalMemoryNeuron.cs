@@ -62,12 +62,18 @@ internal sealed class PersonalMemoryNeuron(IVectorMemoryIndex index) : DigitalBr
         var hits = await hitsTask;
         if (hits.Length == 0 && graphName is null && graphEmail is null) { return null; }
 
+        // Deduplicate Qdrant chunk hits by meeting/recording identity so one meeting does not repeat 5x.
+        var uniqueMeetings = hits
+            .GroupBy(static h => h.MeetingEventRef ?? h.RecordingFileId ?? h.Title, StringComparer.OrdinalIgnoreCase)
+            .Select(static g => g.First())
+            .ToArray();
+
         return new PersonBriefResult(
             Name: graphName ?? nameOrEmail.Trim(),
             Email: graphEmail ?? (nameOrEmail.Contains('@') && nameOrEmail.Contains('.') ? nameOrEmail.Trim() : null),
             Organization: graphOrg,
-            SharedMeetingCount: hits.Length,
-            RecentMeetings: [.. hits.Take(5).Select(static h => h.Title)],
+            SharedMeetingCount: uniqueMeetings.Length,
+            RecentMeetings: [.. uniqueMeetings.Take(5).Select(static h => h.Title)],
             OpenCommitments: openCommitments);
     }
 

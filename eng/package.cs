@@ -49,7 +49,6 @@ internal sealed record PackageOptions
     public string? AzureSigningAccount { get; init; } = ReadEnv("AZURE_ARTIFACT_SIGNING_ACCOUNT");
     public string? AzureSigningProfile { get; init; } = ReadEnv("AZURE_ARTIFACT_SIGNING_PROFILE");
     public string? EmitMsixManifestsDir { get; init; }
-    public bool NativeAotKernel { get; init; } = true;
     public bool ShowHelp { get; init; }
 
     public bool HasAnyAzureArtifactSigning =>
@@ -157,7 +156,7 @@ internal sealed record PackageOptions
                 "--skip-flutter" or "--skip-shell" => options with { SkipFlutter = true },
                 "--skip-msix" => options with { SkipMsix = true },
                 "--dev-cert" => options with { DevCert = true },
-                "--no-aot-kernel" => options with { NativeAotKernel = false },
+                "--no-aot-kernel" => options,
                 "--help" or "-h" or "-?" => options with { ShowHelp = true },
                 _ => throw new ArgumentException($"Unknown argument '{arg}'."),
             };
@@ -368,8 +367,7 @@ internal static class ReleasePackageScript
         switch (options.Platform)
         {
             case "win-x64":
-                var kernelMode = options.NativeAotKernel ? "Native AOT" : "ReadyToRun";
-                await StepAsync($"[DryRun] Would stage IntoChat.OS.Desktop, os/IntoChat.OS.Kernel ({kernelMode}), unithost/IntoChat.OS.Sandbox, and Flutter Windows shell");
+                await StepAsync("[DryRun] Would stage IntoChat.OS.Desktop (Native AOT), os/IntoChat.OS.Kernel (ReadyToRun), unithost/IntoChat.OS.Sandbox, and Flutter Windows shell");
                 if (options.SkipMsix)
                 {
                     await StepAsync($"[DryRun] Would emit intochat-{version}-win-x64.zip, intochat-win-x64.zip, IntoChat-Setup-{version}-win-x64.exe, IntoChat-Setup-win-x64.exe, IntoChat-DevCert.cer, latest.json, winget/IntoChat.OS.yaml, SHA256SUMS.win-x64, and SHA256SUMS in {outputDir} (domain: {options.PublicDomain}; MSIX skipped via --skip-msix; signing: {options.DescribeWindowsSigningMode()})");
@@ -461,35 +459,18 @@ internal static class ReleasePackageScript
             SetExecutableIfPosix(shimPath);
         }
 
-        if (isWindows && options.NativeAotKernel)
-        {
-            await StepAsync($"Publishing IntoChat.OS.Kernel (Native AOT, {rid})...");
-            RunChecked("dotnet", [
-                "publish", kernelProj,
-                "-c", options.Configuration,
-                "-r", rid,
-                "--self-contained",
-                "-o", osDir,
-                "-p:IntoChatOSAot=true",
-                "-p:CodeGraphRefresh=false",
-                "-p:DebugType=none",
-                "--nologo",
-            ]);
-        }
-        else
-        {
-            await StepAsync($"Publishing IntoChat.OS.Kernel (Self-Contained, {rid})...");
-            RunChecked("dotnet", [
-                "publish", kernelProj,
-                "-c", options.Configuration,
-                "-r", rid,
-                "--self-contained",
-                "-o", osDir,
-                "-p:CodeGraphRefresh=false",
-                "-p:DebugType=none",
-                "--nologo",
-            ]);
-        }
+        await StepAsync($"Publishing IntoChat.OS.Kernel (Self-Contained ReadyToRun, {rid})...");
+        RunChecked("dotnet", [
+            "publish", kernelProj,
+            "-c", options.Configuration,
+            "-r", rid,
+            "--self-contained",
+            "-o", osDir,
+            "-p:PublishReadyToRun=true",
+            "-p:CodeGraphRefresh=false",
+            "-p:DebugType=none",
+            "--nologo",
+        ]);
 
         if (!isWindows)
         {

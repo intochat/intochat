@@ -49,7 +49,26 @@ public static class IdentityHosting
         services.AddDataProtection();
         services.AddOptions<Microsoft.AspNetCore.DataProtection.DataProtectionOptions>()
             .Configure<IOptions<IdentityHostOptions>>((protection, host) => protection.ApplicationDiscriminator = host.Value.ProtectionApplicationName);
-        services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie();
+        services.AddAuthentication(options =>
+            {
+                options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+                options.DefaultSignInScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+                options.DefaultSignOutScheme = CookieAuthenticationDefaults.AuthenticationScheme;
+            })
+            .AddCookie()
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, BasicBootstrapAuthHandler>(
+                IntoChatAuthSchemes.Basic, _ => { })
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalOwnerAuthHandler>(
+                IntoChatAuthSchemes.LocalOwner, _ => { });
+        services.AddAuthorizationBuilder()
+            .AddPolicy(IntoChatAuthSchemes.Policy, policy =>
+            {
+                policy.AddAuthenticationSchemes(
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    IntoChatAuthSchemes.Basic,
+                    IntoChatAuthSchemes.LocalOwner);
+                policy.RequireAuthenticatedUser();
+            });
         services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
             .Configure<IOptions<IdentityHostOptions>>((cookie, host) =>
             {
@@ -107,6 +126,7 @@ public static class IdentityHosting
         app.UseDay0EphemeralBootstrap();
         app.UseModuleHttpSurfaces();
         app.UseAuthentication();
+        app.UseAuthorization();
         beforeAccountSession?.Invoke(app);
         app.UseAccountSession();
     }

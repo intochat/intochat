@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text;
-using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
@@ -30,20 +29,11 @@ internal interface IVideoFrameEncoder
     byte[]? EncodeRgbaToJpeg(ReadOnlySpan<byte> rgba, int width, int height);
 }
 
-internal enum CallControlCommandKind
-{
-    Unknown,
-    Interrupt,
-    PushToAsk,
-}
-
-internal readonly record struct CallControlCommand(CallControlCommandKind Kind, bool Active = false);
-
 /// <summary>
-/// In-process pure-C# LiveKit agent participant host running inside <c>IntoChat.OS.Kernel</c>.
-/// Connects directly to LiveKit via <c>Livekit.Rtc.Dotnet</c>, resolves per-brain <see cref="IVoiceClients.Talk"/>
-/// (OpenAI Realtime, Gemini Live, Azure AI Foundry, or LocalTalk), streams audio/video frames, executes curated
-/// tools &amp; <c>run_brain_turn</c> in-process, and publishes call event DataPackets to Flutter clients.
+/// Thin in-process LiveKit agent participant orchestrator running inside <c>IntoChat.OS.Kernel</c>.
+/// Connects to LiveKit, then delegates media I/O to <see cref="LiveKitAudioBridge"/>,
+/// DataChannel wire encoding to <see cref="CallDataChannelCodec"/>, and turn-taking to
+/// <see cref="RealtimeVoiceTurnEngine"/>.
 /// </summary>
 internal sealed class InoLiveKitSessionHost(
     IConfiguration configuration,
@@ -66,7 +56,6 @@ internal sealed class InoLiveKitSessionHost(
         : "Assistant";
     internal const int OutputSampleRate = 24_000;
     private static readonly TimeSpan HumanJoinTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan VideoSampleInterval = TimeSpan.FromSeconds(1);
 
     private readonly ConcurrentDictionary<string, ActiveSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
 
@@ -133,7 +122,6 @@ internal sealed class InoLiveKitSessionHost(
         var active = new ActiveSession(roomId.Value, room, sessionCts);
         if (!_sessions.TryAdd(roomId.Value, active))
         {
-            // Another concurrent caller raced and connected first; keep the active one if still running.
             if (_sessions.TryGetValue(roomId.Value, out var winner) && !winner.RunTask.IsCompleted)
             {
                 await DisconnectAndDisposeRoomAsync(room).ConfigureAwait(false);
@@ -202,58 +190,21 @@ internal sealed class InoLiveKitSessionHost(
         => !string.IsNullOrWhiteSpace(identity)
             && identity.Trim().StartsWith("agent-", StringComparison.OrdinalIgnoreCase);
 
+    // Thin forwarding helpers preserved for unit test compatibility.
     internal static bool TryParseControlCommand(ReadOnlySpan<byte> data, out CallControlCommand command)
-    {
-        command = default;
-        if (data.IsEmpty)
-        {
-            return false;
-        }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(data.ToArray());
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("type", out var typeProp)
-                || typeProp.ValueKind != JsonValueKind.String)
-            {
-                return false;
-            }
-
-            var type = typeProp.GetString()?.Trim().ToLowerInvariant();
-            switch (type)
-            {
-                case "interrupt":
-                    command = new CallControlCommand(CallControlCommandKind.Interrupt);
-                    return true;
-
-                case "push_to_ask":
-                    var active = !doc.RootElement.TryGetProperty("active", out var activeProp)
-                        || activeProp.ValueKind != JsonValueKind.False;
-                    command = new CallControlCommand(CallControlCommandKind.PushToAsk, active);
-                    return true;
-
-                default:
-                    return false;
-            }
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
+        => CallDataChannelCodec.TryDecodeControl(data, out command);
 
     internal static string BuildStateEventJson(string state)
-        => JsonSerializer.Serialize(new { type = "state", state });
+        => CallDataChannelCodec.EncodeStateJson(state);
 
     internal static string BuildTranscriptEventJson(string speaker, string text, bool isFinal, string turnId)
-        => JsonSerializer.Serialize(new { type = "transcript", speaker, text, isFinal, turnId });
+        => CallDataChannelCodec.EncodeTranscriptJson(speaker, text, isFinal, turnId);
 
     internal static string BuildToolEventJson(string callId, string name, string status, string? label)
-        => JsonSerializer.Serialize(new { type = "tool", callId, name, status, label = label ?? name });
+        => CallDataChannelCodec.EncodeToolJson(callId, name, status, label);
 
     internal static string BuildErrorEventJson(string message)
-        => JsonSerializer.Serialize(new { type = "error", message });
+        => CallDataChannelCodec.EncodeErrorJson(message);
 
     private async Task RunRoomSessionAsync(
         ActiveSession active,
@@ -269,6 +220,7 @@ internal sealed class InoLiveKitSessionHost(
         var humanJoinedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var trackTasks = new ConcurrentBag<Task>();
         var callRecord = new CallRecord { Started = clock.GetTimestamp() };
+        var eventSink = new RoomEventSink(room, EventTopic, logger);
 
         void OnDisconnected(object? _, LiveKit.Proto.DisconnectReason __)
         {
@@ -297,8 +249,7 @@ internal sealed class InoLiveKitSessionHost(
         room.ParticipantConnected += OnParticipantConnected;
         room.ParticipantDisconnected += OnParticipantDisconnected;
 
-        AudioSource? audioSource = null;
-        LocalAudioTrack? localAudioTrack = null;
+        LiveKitAudioBridge? audioBridge = null;
         IRealtimeClient? realtimeClient = null;
         IRealtimeClientSession? realtimeSession = null;
         IConversation? conversation = null;
@@ -332,7 +283,7 @@ internal sealed class InoLiveKitSessionHost(
             {
                 var reason = talk.Unavailable ?? "No configured voice provider is ready for this brain.";
                 logger.LogWarning("Assistant LiveKit session for room {RoomId} cannot start: {Reason}", roomId.Value, reason);
-                await PublishEventAsync(room, BuildErrorEventJson(reason), CancellationToken.None).ConfigureAwait(false);
+                await eventSink.PublishErrorAsync(reason, CancellationToken.None).ConfigureAwait(false);
                 return;
             }
 
@@ -346,17 +297,17 @@ internal sealed class InoLiveKitSessionHost(
             var sessionOptions = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools);
 
             realtimeSession = await realtimeClient.CreateSessionAsync(sessionOptions, ct).ConfigureAwait(false);
-            audioSource = new AudioSource(OutputSampleRate, 1, queueSizeMs: 0);
-            localAudioTrack = LocalAudioTrack.Create($"{DefaultAgentId}-audio", audioSource);
-            if (room.LocalParticipant is { } localParticipant)
-            {
-                await localParticipant.PublishTrackAsync(localAudioTrack, new TrackPublishOptions(), ct).ConfigureAwait(false);
-            }
+            audioBridge = await LiveKitAudioBridge.CreateAndPublishAsync(
+                room,
+                trackName: $"{DefaultAgentId}-audio",
+                outputSampleRate: OutputSampleRate,
+                clock: clock,
+                logger: logger,
+                ct: ct).ConfigureAwait(false);
 
             var pushToAskActive = 0;
-            var turnState = new SessionTurnState();
             var tools = new TalkToolDispatcher(
-                (talkEvent, token) => ForwardTalkEventToLiveKitAsync(room, talkEvent, token),
+                (talkEvent, token) => ForwardTalkEventAsync(eventSink, talkEvent, token),
                 realtimeSession,
                 (request, token, onTool) => TalkToolDispatcher.ExecuteBrainTurnAsync(conversation, brains, hostBrain.Value, request, token, onTool),
                 logger,
@@ -365,33 +316,47 @@ internal sealed class InoLiveKitSessionHost(
                     .Where(static f => !string.Equals(f.Name, TalkToolDispatcher.BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
                     .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase));
 
+            var turnEngine = new RealtimeVoiceTurnEngine(
+                hostBrain,
+                roomId,
+                AgentDisplayName,
+                neuronProxies,
+                conversation,
+                talk,
+                realtimeSession,
+                audioBridge,
+                eventSink,
+                tools,
+                callRecord,
+                countHumans: () => CountHumans(room),
+                consumePushToAsk: () => Interlocked.Exchange(ref pushToAskActive, 0) != 0,
+                logger);
+
             void OnDataReceived(object? _, DataReceivedEventArgs ev)
             {
                 if (!string.Equals(ev.Topic, ControlTopic, StringComparison.Ordinal)
-                    || !TryParseControlCommand(ev.Data, out var cmd))
+                    || !CallDataChannelCodec.TryDecodeControl(ev.Data, out var cmd))
                 {
                     return;
                 }
 
                 if (cmd.Kind == CallControlCommandKind.Interrupt)
                 {
-                    audioSource.ClearQueue();
-                    tools.CancelActive();
-                    turnState.Reset();
-                    _ = SendCancelSafeAsync(realtimeSession, ct);
+                    turnEngine.Interrupt();
+                    _ = RealtimeVoiceTurnEngine.SendCancelSafeAsync(realtimeSession, logger, ct);
                 }
                 else if (cmd.Kind == CallControlCommandKind.PushToAsk)
                 {
                     Volatile.Write(ref pushToAskActive, cmd.Active ? 1 : 0);
                     if (cmd.Active)
                     {
-                        audioSource.ClearQueue();
+                        audioBridge.ClearQueue();
                         tools.CancelActive();
-                        _ = SendCancelSafeAsync(realtimeSession, ct);
+                        _ = RealtimeVoiceTurnEngine.SendCancelSafeAsync(realtimeSession, logger, ct);
                     }
                     else
                     {
-                        _ = SendCreateResponseSafeAsync(realtimeSession, ct);
+                        _ = RealtimeVoiceTurnEngine.SendCreateResponseSafeAsync(realtimeSession, logger, ct);
                     }
                 }
             }
@@ -406,13 +371,13 @@ internal sealed class InoLiveKitSessionHost(
                 if (track is RemoteAudioTrack remoteAudio)
                 {
                     trackTasks.Add(Task.Run(
-                        () => PumpRemoteAudioAsync(remoteAudio, talk.InputRate, realtimeSession, ct),
+                        () => audioBridge.PumpRemoteAudioAsync(remoteAudio, talk.InputRate, realtimeSession, ct),
                         CancellationToken.None));
                 }
                 else if (track is RemoteVideoTrack remoteVideo && videoFrameEncoder is not null)
                 {
                     trackTasks.Add(Task.Run(
-                        () => PumpRemoteVideoAsync(remoteVideo, videoFrameEncoder, realtimeSession, ct),
+                        () => audioBridge.PumpRemoteVideoAsync(remoteVideo, videoFrameEncoder, realtimeSession, ct),
                         CancellationToken.None));
                 }
             }
@@ -425,7 +390,6 @@ internal sealed class InoLiveKitSessionHost(
 
             try
             {
-                // Attach any remote tracks already subscribed before the handler was registered.
                 foreach (var participant in room.RemoteParticipants.Values)
                 {
                     if (IsAgentIdentity(participant.Identity)) { continue; }
@@ -438,27 +402,14 @@ internal sealed class InoLiveKitSessionHost(
                     }
                 }
 
-                await PublishEventAsync(room, BuildStateEventJson("listening"), ct).ConfigureAwait(false);
+                await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
 
-                // Trigger a brief initial greeting for 1:1 realtime sessions.
                 if (CountHumans(room) <= 1 && !talk.RecordsItself)
                 {
-                    _ = SendCreateResponseSafeAsync(realtimeSession, ct);
+                    _ = RealtimeVoiceTurnEngine.SendCreateResponseSafeAsync(realtimeSession, logger, ct);
                 }
 
-                await PumpRealtimeToLiveKitAsync(
-                    room,
-                    hostBrain,
-                    roomId,
-                    conversation,
-                    talk,
-                    realtimeSession,
-                    audioSource,
-                    tools,
-                    turnState,
-                    callRecord,
-                    () => Interlocked.Exchange(ref pushToAskActive, 0) != 0,
-                    ct).ConfigureAwait(false);
+                await turnEngine.RunAsync(ct).ConfigureAwait(false);
             }
             finally
             {
@@ -474,7 +425,7 @@ internal sealed class InoLiveKitSessionHost(
         catch (Exception ex)
         {
             logger.LogError(ex, "Assistant LiveKit session error in room {RoomId}.", roomId.Value);
-            await PublishEventAsync(room, BuildErrorEventJson(ex.Message), CancellationToken.None).ConfigureAwait(false);
+            await eventSink.PublishErrorAsync(ex.Message, CancellationToken.None).ConfigureAwait(false);
         }
         finally
         {
@@ -505,8 +456,7 @@ internal sealed class InoLiveKitSessionHost(
             }
 
             realtimeClient?.Dispose();
-            localAudioTrack?.Dispose();
-            audioSource?.Dispose();
+            audioBridge?.Dispose();
             await DisconnectAndDisposeRoomAsync(room).ConfigureAwait(false);
 
             if (_sessions.TryGetValue(roomId.Value, out var current) && ReferenceEquals(current, active))
@@ -518,273 +468,14 @@ internal sealed class InoLiveKitSessionHost(
         }
     }
 
-    private async Task PumpRemoteAudioAsync(
-        RemoteAudioTrack track,
-        int targetSampleRate,
-        IRealtimeClientSession session,
-        CancellationToken ct)
-    {
-        try
+    private static Task ForwardTalkEventAsync(ICallEventSink sink, TalkEvent talkEvent, CancellationToken ct)
+        => talkEvent switch
         {
-            await using var stream = AudioStream.FromTrack(track, (uint)targetSampleRate, numChannels: 1);
-            await foreach (var frameEvent in stream.WithCancellation(ct).ConfigureAwait(false))
-            {
-                var bytes = frameEvent.Frame.DataBytes;
-                if (bytes.Length == 0) { continue; }
-                await session.SendAsync(
-                    new InputAudioBufferAppendRealtimeClientMessage(new DataContent(bytes, "audio/pcm")),
-                    ct).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            logger.LogDebug("LiveKit audio stream pump cancelled.");
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "LiveKit audio stream pump ended.");
-        }
-    }
-
-    private async Task PumpRemoteVideoAsync(
-        RemoteVideoTrack track,
-        IVideoFrameEncoder encoder,
-        IRealtimeClientSession session,
-        CancellationToken ct)
-    {
-        var lastSentAt = long.MinValue;
-        try
-        {
-            await using var stream = VideoStream.FromTrack(track, format: LiveKit.Proto.VideoBufferType.Rgba, capacity: 2);
-            await foreach (var frameEvent in stream.WithCancellation(ct).ConfigureAwait(false))
-            {
-                var now = clock.GetTimestamp();
-                if (lastSentAt != long.MinValue && clock.GetElapsedTime(lastSentAt) < VideoSampleInterval)
-                {
-                    continue;
-                }
-
-                var frame = frameEvent.Frame;
-                var jpeg = encoder.EncodeRgbaToJpeg(frame.Data, frame.Width, frame.Height);
-                if (jpeg is not { Length: > 0 })
-                {
-                    continue;
-                }
-
-                lastSentAt = now;
-                await session.SendAsync(
-                    new CreateConversationItemRealtimeClientMessage(
-                        new RealtimeConversationItem([new DataContent(jpeg, "image/jpeg")])),
-                    ct).ConfigureAwait(false);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            logger.LogDebug("LiveKit video stream pump cancelled.");
-        }
-        catch (Exception ex)
-        {
-            logger.LogDebug(ex, "LiveKit video stream pump ended.");
-        }
-    }
-
-    private async Task PumpRealtimeToLiveKitAsync(
-        Room room,
-        BrainId hostBrain,
-        CallId roomId,
-        IConversation conversation,
-        TalkVoice talk,
-        IRealtimeClientSession session,
-        AudioSource audioSource,
-        TalkToolDispatcher tools,
-        SessionTurnState turnState,
-        CallRecord callRecord,
-        Func<bool> consumePushToAsk,
-        CancellationToken ct)
-    {
-        var turnCounter = 0;
-        var pendingToolCalls = new List<FunctionCallContent>();
-
-        await foreach (var message in session.GetStreamingResponseAsync(ct).ConfigureAwait(false))
-        {
-            if (IsBargeInSignal(message))
-            {
-                audioSource.ClearQueue();
-                tools.CancelActive();
-                turnState.Reset();
-                pendingToolCalls.Clear();
-                await PublishEventAsync(room, BuildStateEventJson("listening"), ct).ConfigureAwait(false);
-                continue;
-            }
-
-            if (message.Type == LocalTalk.ToolEvent && message.RawRepresentation is TalkTool toolEvent)
-            {
-                await ForwardTalkEventToLiveKitAsync(room, toolEvent, ct).ConfigureAwait(false);
-                continue;
-            }
-
-            if (message is ErrorRealtimeServerMessage errorMessage)
-            {
-                var text = string.IsNullOrWhiteSpace(errorMessage.Error?.Message)
-                    ? "Voice session error."
-                    : errorMessage.Error!.Message!;
-                await PublishEventAsync(room, BuildErrorEventJson(text), ct).ConfigureAwait(false);
-                continue;
-            }
-
-            if (message is InputAudioTranscriptionRealtimeServerMessage transcription
-                && message.Type == RealtimeServerMessageType.InputAudioTranscriptionCompleted
-                && !string.IsNullOrWhiteSpace(transcription.Transcription))
-            {
-                var heard = transcription.Transcription.Trim();
-                var turnId = Guid.NewGuid().ToString("N")[..12];
-                turnState.SetHeard(heard);
-                callRecord.Heard(heard);
-                await PublishEventAsync(room, BuildTranscriptEventJson("You", heard, isFinal: true, turnId), ct).ConfigureAwait(false);
-
-                var humans = CountHumans(room);
-                var pta = consumePushToAsk();
-                if (humans > 1)
-                {
-                    var callRoom = neuronProxies.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, roomId.Value));
-                    var shouldRespond = await callRoom.ShouldInoRespond(heard, pta, fallbackHumanCount: humans, ct: ct).ConfigureAwait(false);
-                    if (!shouldRespond)
-                    {
-                        audioSource.ClearQueue();
-                        await SendCancelSafeAsync(session, ct).ConfigureAwait(false);
-                        continue;
-                    }
-                }
-
-                await PublishEventAsync(room, BuildStateEventJson("thinking"), ct).ConfigureAwait(false);
-                continue;
-            }
-
-            if (message is ResponseOutputItemRealtimeServerMessage outputItem
-                && message.Type == RealtimeServerMessageType.ResponseOutputItemDone
-                && outputItem.Item?.Contents is { Count: > 0 } itemContents)
-            {
-                pendingToolCalls.AddRange(itemContents.OfType<FunctionCallContent>());
-                continue;
-            }
-
-            if (message is OutputTextAudioRealtimeServerMessage output)
-            {
-                if (message.Type == RealtimeServerMessageType.OutputAudioDelta && !string.IsNullOrWhiteSpace(output.Audio))
-                {
-                    byte[] pcm;
-                    try { pcm = Convert.FromBase64String(output.Audio); }
-                    catch (FormatException ex)
-                    {
-                        logger.LogDebug(ex, "Skipping malformed base64 audio delta in room {RoomId}.", roomId.Value);
-                        continue;
-                    }
-
-                    if (pcm.Length >= 2)
-                    {
-                        if (turnState.MarkSpeaking())
-                        {
-                            await PublishEventAsync(room, BuildStateEventJson("speaking"), ct).ConfigureAwait(false);
-                        }
-
-                        var samplesPerChannel = pcm.Length / 2;
-                        var frame = new AudioFrame(pcm, OutputSampleRate, numChannels: 1, samplesPerChannel: samplesPerChannel);
-                        await audioSource.CaptureFrameAsync(frame, ct).ConfigureAwait(false);
-                    }
-                }
-                else if (message.Type == RealtimeServerMessageType.OutputTextDelta && !string.IsNullOrEmpty(output.Text))
-                {
-                    turnState.AppendText(output.Text);
-                }
-                else if (message.Type == RealtimeServerMessageType.OutputAudioTranscriptionDelta && !string.IsNullOrEmpty(output.Text))
-                {
-                    turnState.AppendTranscript(output.Text);
-                }
-
-                continue;
-            }
-
-            if (message.Type == RealtimeServerMessageType.ResponseDone)
-            {
-                var done = message as ResponseCreatedRealtimeServerMessage;
-                var allCalls = new List<FunctionCallContent>(pendingToolCalls);
-                pendingToolCalls.Clear();
-                if (done?.Items is { Count: > 0 })
-                {
-                    allCalls.AddRange(done.Items
-                        .Where(static i => i.Contents is { Count: > 0 })
-                        .SelectMany(static i => i.Contents.OfType<FunctionCallContent>()));
-                }
-
-                if (allCalls.Count > 0)
-                {
-                    callRecord.UsedTools(allCalls.Select(static c => c.Name));
-                    tools.DispatchInBackground(allCalls.ToArray(), turnState.PeekHeard, turnState.MarkDelegatedToBrain, ct);
-                    continue;
-                }
-
-                var (heard, reply, delegated) = turnState.Complete();
-                if (!string.IsNullOrWhiteSpace(reply))
-                {
-                    callRecord.Replied(reply);
-                    var replyTurnId = !string.IsNullOrWhiteSpace(done?.ResponseId) ? done.ResponseId : $"call-{++turnCounter}";
-                    await PublishEventAsync(room, BuildTranscriptEventJson(AgentDisplayName, reply, isFinal: true, replyTurnId), ct).ConfigureAwait(false);
-
-                    if (!talk.RecordsItself
-                        && !delegated
-                        && done?.Status != RealtimeResponseStatus.Cancelled
-                        && !string.IsNullOrWhiteSpace(heard)
-                        && talk.Model is { Value.Length: > 0 } model)
-                    {
-                        try
-                        {
-                            await conversation.Voiced(heard, reply, model, replyTurnId).WaitAsync(ct).ConfigureAwait(false);
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
-                        {
-                            logger.LogDebug(ex, "Could not persist voice exchange for room {RoomId}.", roomId.Value);
-                        }
-                    }
-                }
-
-                await PublishEventAsync(room, BuildStateEventJson("listening"), ct).ConfigureAwait(false);
-            }
-        }
-    }
-
-    private async Task ForwardTalkEventToLiveKitAsync(Room room, TalkEvent talkEvent, CancellationToken ct)
-    {
-        switch (talkEvent)
-        {
-            case TalkTool tool:
-                await PublishEventAsync(room, BuildToolEventJson(tool.CallId, tool.Name, tool.Status, tool.Label), ct).ConfigureAwait(false);
-                break;
-            case TalkState state:
-                await PublishEventAsync(room, BuildStateEventJson(state.State), ct).ConfigureAwait(false);
-                break;
-            case TalkError err:
-                await PublishEventAsync(room, BuildErrorEventJson(err.Message), ct).ConfigureAwait(false);
-                break;
-        }
-    }
-
-    private async Task PublishEventAsync(Room room, string json, CancellationToken ct)
-    {
-        if (!room.IsConnected || room.LocalParticipant is not { } local)
-        {
-            return;
-        }
-
-        try
-        {
-            var bytes = Encoding.UTF8.GetBytes(json);
-            await local.PublishDataAsync(bytes, new DataPublishOptions { Reliable = true, Topic = EventTopic }).WaitAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Failed to publish LiveKit call event DataPacket.");
-        }
-    }
+            TalkTool tool => sink.PublishToolAsync(tool.CallId, tool.Name, tool.Status, tool.Label, ct),
+            TalkState state => sink.PublishStateAsync(state.State, ct),
+            TalkError err => sink.PublishErrorAsync(err.Message, ct),
+            _ => Task.CompletedTask,
+        };
 
     private async Task<bool> WaitForHumanOrDisconnectAsync(
         Room room,
@@ -867,42 +558,6 @@ internal sealed class InoLiveKitSessionHost(
         }
     }
 
-    private async Task SendCancelSafeAsync(IRealtimeClientSession session, CancellationToken ct)
-    {
-        try
-        {
-#pragma warning disable OPENAI002
-            await session.SendAsync(
-                new RealtimeClientMessage { RawRepresentation = new OpenAI.Realtime.RealtimeClientCommandResponseCancel() },
-                ct).ConfigureAwait(false);
-#pragma warning restore OPENAI002
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Realtime interrupt/cancel signal failed.");
-        }
-    }
-
-    private async Task SendCreateResponseSafeAsync(IRealtimeClientSession session, CancellationToken ct)
-    {
-        try
-        {
-            await session.SendAsync(new CreateResponseRealtimeClientMessage(), ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogDebug(ex, "Realtime response trigger failed.");
-        }
-    }
-
-    private static bool IsBargeInSignal(RealtimeServerMessage message)
-    {
-        if (message.Type == LocalTalk.Interrupted) { return true; }
-#pragma warning disable OPENAI002
-        return message.RawRepresentation is OpenAI.Realtime.RealtimeServerUpdateInputAudioBufferSpeechStarted;
-#pragma warning restore OPENAI002
-    }
-
     private async Task StopSessionAsync(ActiveSession session, CancellationToken ct)
     {
         try { await session.Cts.CancelAsync().ConfigureAwait(false); }
@@ -946,57 +601,44 @@ internal sealed class InoLiveKitSessionHost(
         catch (Exception ex) { logger.LogDebug(ex, "Error disposing LiveKit room."); }
     }
 
+    private sealed class RoomEventSink(Room room, string eventTopic, ILogger logger) : ICallEventSink
+    {
+        public Task PublishStateAsync(string state, CancellationToken ct)
+            => PublishJsonAsync(CallDataChannelCodec.EncodeStateJson(state), ct);
+
+        public Task PublishTranscriptAsync(string speaker, string text, bool isFinal, string turnId, CancellationToken ct)
+            => PublishJsonAsync(CallDataChannelCodec.EncodeTranscriptJson(speaker, text, isFinal, turnId), ct);
+
+        public Task PublishToolAsync(string callId, string name, string status, string? label, CancellationToken ct)
+            => PublishJsonAsync(CallDataChannelCodec.EncodeToolJson(callId, name, status, label), ct);
+
+        public Task PublishErrorAsync(string message, CancellationToken ct)
+            => PublishJsonAsync(CallDataChannelCodec.EncodeErrorJson(message), ct);
+
+        private async Task PublishJsonAsync(string json, CancellationToken ct)
+        {
+            if (!room.IsConnected || room.LocalParticipant is not { } local)
+            {
+                return;
+            }
+
+            try
+            {
+                var bytes = CallDataChannelCodec.ToUtf8Bytes(json);
+                await local.PublishDataAsync(bytes, new DataPublishOptions { Reliable = true, Topic = eventTopic }).WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Failed to publish LiveKit call event DataPacket.");
+            }
+        }
+    }
+
     private sealed class ActiveSession(string roomId, Room room, CancellationTokenSource cts)
     {
         public string RoomId { get; } = roomId;
         public Room Room { get; } = room;
         public CancellationTokenSource Cts { get; } = cts;
         public Task RunTask { get; set; } = Task.CompletedTask;
-    }
-
-    private sealed class SessionTurnState
-    {
-        private readonly Lock _gate = new();
-        private readonly StringBuilder _textReply = new();
-        private readonly StringBuilder _transcriptReply = new();
-        private string? _heard;
-        private bool _speaking;
-        private bool _delegatedToBrain;
-
-        public void SetHeard(string heard) { lock (_gate) { ResetUnlocked(); _heard = heard; } }
-        public string? PeekHeard() { lock (_gate) { return _heard; } }
-        public void MarkDelegatedToBrain() { lock (_gate) { _delegatedToBrain = true; } }
-        public void AppendText(string delta) { lock (_gate) { _textReply.Append(delta); } }
-        public void AppendTranscript(string delta) { lock (_gate) { _transcriptReply.Append(delta); } }
-        public void Reset() { lock (_gate) { ResetUnlocked(); } }
-
-        public bool MarkSpeaking()
-        {
-            lock (_gate)
-            {
-                if (_speaking) { return false; }
-                _speaking = true;
-                return true;
-            }
-        }
-
-        public (string? Heard, string Reply, bool DelegatedToBrain) Complete()
-        {
-            lock (_gate)
-            {
-                var result = (_heard, (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim(), _delegatedToBrain);
-                ResetUnlocked();
-                return result;
-            }
-        }
-
-        private void ResetUnlocked()
-        {
-            _heard = null;
-            _textReply.Clear();
-            _transcriptReply.Clear();
-            _speaking = false;
-            _delegatedToBrain = false;
-        }
     }
 }

@@ -96,38 +96,15 @@ public static class McpHosting
     {
         ArgumentNullException.ThrowIfNull(app);
 
-        app.MapMcp("/mcp").AddEndpointFilter(async (context, next) =>
-        {
-            if (context.HttpContext.RequestServices.GetService<ICallerAmbient>()?.Current is not { } caller)
-            {
-                return Results.Unauthorized();
-            }
+        app.MapMcp("/mcp")
+            .RequireAuthorization(IntoChatAuthSchemes.Policy)
+            .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: true));
 
-            if (await BrainRouteGroups.Decide(context.HttpContext, caller.Brain.Value) is { } denied)
-            {
-                return denied;
-            }
-
-            var edge = context.HttpContext.RequestServices.GetRequiredService<EdgeAuthority>();
-            using (edge.Enter(McpCaller.AsAgent(edge, caller)))
-            {
-                return await next(context);
-            }
-        });
         // The one door a /try guest has. The root /mcp map above is not one.
-        BrainRouteGroups.Brain(app).MapMcp("/mcp").WithMetadata(GuestSurface.Door.Instance).AddEndpointFilter(async (context, next) =>
-        {
-            if (context.HttpContext.RequestServices.GetService<ICallerAmbient>()?.Current is not { } caller)
-            {
-                return Results.Unauthorized();
-            }
-
-            var edge = context.HttpContext.RequestServices.GetRequiredService<EdgeAuthority>();
-            using (edge.Enter(McpCaller.AsAgent(edge, caller)))
-            {
-                return await next(context);
-            }
-        });
+        BrainRouteGroups.Brain(app).MapMcp("/mcp")
+            .RequireAuthorization(IntoChatAuthSchemes.Policy)
+            .WithMetadata(GuestSurface.Door.Instance)
+            .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: false));
 
         // Loopback-only Development E2E owner-person seam; unmapped (404) outside Development or without INTOCHAT_E2E_PERSON_MCP=1.
         if (IsOwnerPersonMcpEnabled(app.Environment))
@@ -170,6 +147,28 @@ public static class McpHosting
                         return await next(context).ConfigureAwait(false);
                     }
                 });
+        }
+    }
+
+    private static async ValueTask<object?> EnterMcpAgentAsync(
+        EndpointFilterInvocationContext context,
+        EndpointFilterDelegate next,
+        bool checkBrainDecision)
+    {
+        if (context.HttpContext.RequestServices.GetService<ICallerAmbient>()?.Current is not { } caller)
+        {
+            return Results.Unauthorized();
+        }
+
+        if (checkBrainDecision && await BrainRouteGroups.Decide(context.HttpContext, caller.Brain.Value).ConfigureAwait(false) is { } denied)
+        {
+            return denied;
+        }
+
+        var edge = context.HttpContext.RequestServices.GetRequiredService<EdgeAuthority>();
+        using (edge.Enter(McpCaller.AsAgent(edge, caller)))
+        {
+            return await next(context).ConfigureAwait(false);
         }
     }
 
