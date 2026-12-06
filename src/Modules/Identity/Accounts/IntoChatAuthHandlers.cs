@@ -122,12 +122,13 @@ internal sealed class LocalLoopbackMcpAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
-    IOptions<AuthOptions> authOptions)
+    IOptions<AuthOptions> authOptions,
+    IPresenceProof? presenceProof = null)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (authOptions.Value.Posture != IdentityPosture.Open)
+        if (authOptions.Value.Posture != IdentityPosture.Open || presenceProof is not null)
         {
             return Task.FromResult(AuthenticateResult.NoResult());
         }

@@ -30,25 +30,28 @@ public sealed record VaultAppState(
     public VaultAppState() : this(false, "No external credential vault configured.", []) { }
 }
 
-public sealed class VaultApp(ICredentialVault? vault = null) : Neuron<VaultAppState>
+[Neuron("app.vault"), Screen("app.vault", Title = "Vault", Icon = "key-round", Category = "System")]
+public sealed class VaultApp(ICredentialVault? vault = null) : AggregateScreen<VaultAppState>
 {
-    public async Task Open(VaultOpen _, CancellationToken ct = default) => await RefreshAsync(ct);
+    [On]
+    public Task Open(VaultOpen _) => RefreshAsync(CancellationToken.None);
 
-    public async Task Refresh(VaultRefresh _, CancellationToken ct = default) => await RefreshAsync(ct);
+    [On]
+    public Task Refresh(VaultRefresh _) => RefreshAsync(CancellationToken.None);
 
     private async Task RefreshAsync(CancellationToken ct)
     {
         if (vault is null)
         {
-            await Store(new VaultAppState(false, "No external credential vault configured. Enable 1Password Connect or Vaultwarden in AppHost.", []));
+            await Show(new VaultAppState(false, "No external credential vault configured. Enable 1Password Connect or Vaultwarden in AppHost.", []));
             return;
         }
 
         var items = await vault.ListItemsAsync(cancellationToken: ct);
-        await Store(new VaultAppState(true, $"{items.Count} vault item(s) available.", [.. items]));
+        await Show(new VaultAppState(true, $"{items.Count} vault item(s) available.", [.. items]));
     }
 
-    public static Node Render(VaultAppState state)
+    protected override Node Render(VaultAppState state)
     {
         var items = state.Items ?? [];
         var list = VStack(Space.Xs);
