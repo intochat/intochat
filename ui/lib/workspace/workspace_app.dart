@@ -11,7 +11,6 @@ import '../desktop/command_palette.dart';
 import '../desktop/desktop_overlays.dart';
 import '../desktop/guest_status_pill.dart';
 import '../desktop/live_desktop_shell.dart';
-import '../desktop/smart_desktop.dart';
 import 'apps/app_activations.dart';
 import 'secret_vault_sheet.dart';
 import 'shell_activation_router.dart';
@@ -624,45 +623,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
           );
         case 'palette':
           setState(() => _paletteOpen = !_paletteOpen);
-        case 'smart-desktop':
-          final brainDataSource = _session?.brainTelemetry;
-          navigator.push(
-            MaterialPageRoute<void>(
-              builder: (_) => Scaffold(
-                appBar: AppBar(title: const Text('Smart Desktop · Brain')),
-                body: SmartDesktop(
-                  initialBrainMode: true,
-                  brainDataSource: brainDataSource,
-                  stylePreset: _currentStylePreset(),
-                  barLayout: _barLayout,
-                  onLaunchApp: (appId) {
-                    navigator.pop();
-                    unawaited(
-                      _activate(
-                        WorkspaceAppActivation(
-                          application: appId,
-                          operation: 'open',
-                        ),
-                      ),
-                    );
-                  },
-                  onOpenPalette: () {
-                    navigator.pop();
-                    setState(() => _paletteOpen = true);
-                  },
-                  onSelectPreset: (preset) =>
-                      unawaited(_tool('theme:${preset.id}')),
-                  onCycleBarLayout: () {
-                    setState(() {
-                      _barLayout =
-                          BarLayout.values[(_barLayout.index + 1) %
-                              BarLayout.values.length];
-                    });
-                  },
-                ),
-              ),
-            ),
-          );
         case final String preset when preset.startsWith('theme:'):
           await _localPreferences.write(
             PreferenceStore.localTheme,
@@ -680,10 +640,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
       }
     }
   }
-
-  IcStylePreset _currentStylePreset() => _hasCustomThemeSeeds
-      ? _themeSeeds.preset
-      : IcStylePreset.fromId(store.settings.theme);
 
   UiThemeSeeds _resolveActiveSeeds(BuildContext context) {
     final effectiveTheme = _effectiveTheme;
