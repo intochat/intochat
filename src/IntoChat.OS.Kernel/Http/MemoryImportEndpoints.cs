@@ -19,6 +19,7 @@ public static class MemoryImportEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         var group = app.MapGroup("/api/memory/imports")
+            .ExcludeFromDescription()
             .RequireBrainOwner();
 
         group.MapPost("/upload", async (
