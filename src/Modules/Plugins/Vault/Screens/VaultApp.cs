@@ -5,24 +5,25 @@ Shipped: true
 Operations: open, refresh
 
 Displays connected external credential vault status (1Password Connect / Vaultwarden) and lists item metadata
-(titles and categories only — never plaintext secrets) so users can bind SecretRef URIs to apps and AI providers.
+(titles and categories only — never plaintext secrets) so users can bind VaultSecretRef URIs to apps and AI providers.
 */
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.DependencyInjection;
 using static IntoChat.OS.UI.Kit;
 
-namespace IntoChat.OS.Apps.Vault;
+namespace IntoChat.OS.Modules.Plugins.Vault.Screens;
 
 [Signal("vault.open")]
-public sealed record VaultOpen : Signal;
+internal sealed record VaultOpen : Signal;
 
 [Signal("vault.refresh")]
-public sealed record VaultRefresh : Signal;
+internal sealed record VaultRefresh : Signal;
 
-public sealed record VaultAppState(
+internal sealed record VaultAppState(
     bool Connected,
     string Status,
     VaultItemSummary[] Items)
@@ -31,8 +32,15 @@ public sealed record VaultAppState(
 }
 
 [Neuron("app.vault"), Screen("app.vault", Title = "Vault", Icon = "key-round", Category = "System")]
-public sealed class VaultApp(ICredentialVault? vault = null) : AggregateScreen<VaultAppState>
+internal sealed class VaultApp : AggregateScreen<VaultAppState>
 {
+    private readonly ICredentialVault? _vault;
+
+    public VaultApp() : this(null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public VaultApp(ICredentialVault? vault) => _vault = vault;
+
     [On]
     public Task Open(VaultOpen _) => RefreshAsync(CancellationToken.None);
 
@@ -41,13 +49,13 @@ public sealed class VaultApp(ICredentialVault? vault = null) : AggregateScreen<V
 
     private async Task RefreshAsync(CancellationToken ct)
     {
-        if (vault is null)
+        if (_vault is null)
         {
             await Show(new VaultAppState(false, "No external credential vault configured. Enable 1Password Connect or Vaultwarden in AppHost.", []));
             return;
         }
 
-        var items = await vault.ListItemsAsync(cancellationToken: ct);
+        var items = await _vault.ListItemsAsync(cancellationToken: ct);
         await Show(new VaultAppState(true, $"{items.Count} vault item(s) available.", [.. items]));
     }
 
