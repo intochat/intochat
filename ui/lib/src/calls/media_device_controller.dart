@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 
+import 'media_device_preferences.dart';
+
 /// Callback seam for switching the active microphone on a live [Room].
 typedef RoomAudioInputSwitcher = Future<void> Function(
   Room room,
@@ -15,8 +17,10 @@ class MediaDeviceController extends ChangeNotifier {
   MediaDeviceController({
     this.room,
     this.audioInputSwitcher,
+    MediaDevicePreferencesStore? preferencesStore,
     bool listenDeviceChanges = true,
-  }) {
+  }) : _preferencesStore =
+            preferencesStore ?? createDefaultMediaDevicePreferencesStore() {
     if (listenDeviceChanges) {
       _deviceSub = Hardware.instance.onDeviceChange.stream.listen((_) {
         unawaited(refreshDevices());
@@ -26,7 +30,10 @@ class MediaDeviceController extends ChangeNotifier {
 
   Room? room;
   final RoomAudioInputSwitcher? audioInputSwitcher;
+  final MediaDevicePreferencesStore _preferencesStore;
   StreamSubscription<List<MediaDevice>>? _deviceSub;
+  MediaDevicePreferences _preferences = const MediaDevicePreferences();
+  bool _preferencesLoaded = false;
 
   List<MediaDevice> _audioInputs = const [];
   List<MediaDevice> _audioOutputs = const [];
@@ -56,6 +63,11 @@ class MediaDeviceController extends ChangeNotifier {
 
   Future<void> refreshDevices() async {
     try {
+      if (!_preferencesLoaded) {
+        _preferences = await _preferencesStore.load();
+        _preferencesLoaded = true;
+      }
+
       _audioInputs = await Hardware.instance.audioInputs();
       _audioOutputs = await Hardware.instance.audioOutputs();
       _videoInputs = await Hardware.instance.videoInputs();
@@ -63,14 +75,17 @@ class MediaDeviceController extends ChangeNotifier {
       _selectedAudioInput = _resolveSelection(
         _audioInputs,
         _selectedAudioInput ?? Hardware.instance.selectedAudioInput,
+        preferredId: _preferences.audioInputId,
       );
       _selectedAudioOutput = _resolveSelection(
         _audioOutputs,
         _selectedAudioOutput ?? Hardware.instance.selectedAudioOutput,
+        preferredId: _preferences.audioOutputId,
       );
       _selectedVideoInput = _resolveSelection(
         _videoInputs,
         _selectedVideoInput ?? Hardware.instance.selectedVideoInput,
+        preferredId: _preferences.videoInputId,
       );
       _lastError = null;
       notifyListeners();
@@ -80,8 +95,18 @@ class MediaDeviceController extends ChangeNotifier {
     }
   }
 
-  MediaDevice? _resolveSelection(List<MediaDevice> list, MediaDevice? current) {
+  MediaDevice? _resolveSelection(
+    List<MediaDevice> list,
+    MediaDevice? current, {
+    String? preferredId,
+  }) {
     if (list.isEmpty) return null;
+    if (preferredId != null) {
+      final preferred = list
+          .where((d) => d.deviceId == preferredId)
+          .firstOrNull;
+      if (preferred != null) return preferred;
+    }
     if (current != null) {
       final match = list
           .where((d) => d.deviceId == current.deviceId)
@@ -101,6 +126,8 @@ class MediaDeviceController extends ChangeNotifier {
         await Hardware.instance.selectAudioInput(device);
       }
       _selectedAudioInput = device;
+      _preferences = _preferences.copyWith(audioInputId: device.deviceId);
+      unawaited(_preferencesStore.save(_preferences));
       _lastError = null;
     } catch (e) {
       _lastError = 'Could not switch microphone: $e';
@@ -153,6 +180,8 @@ class MediaDeviceController extends ChangeNotifier {
         await Hardware.instance.selectAudioOutput(device);
       }
       _selectedAudioOutput = device;
+      _preferences = _preferences.copyWith(audioOutputId: device.deviceId);
+      unawaited(_preferencesStore.save(_preferences));
       _lastError = null;
     } catch (e) {
       _lastError = 'Could not switch speaker: $e';
@@ -180,6 +209,8 @@ class MediaDeviceController extends ChangeNotifier {
         Hardware.instance.selectedVideoInput = device;
       }
       _selectedVideoInput = device;
+      _preferences = _preferences.copyWith(videoInputId: device.deviceId);
+      unawaited(_preferencesStore.save(_preferences));
       _lastError = null;
     } catch (e) {
       _lastError = 'Could not switch camera: $e';

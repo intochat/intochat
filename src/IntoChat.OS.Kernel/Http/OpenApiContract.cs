@@ -10,8 +10,7 @@ namespace IntoChat.OS.Kernel.Http;
 
 // The committed HTTP contract, openapi/openapi.json. dotnet-getdocument (Microsoft.Extensions.ApiDescription.Server) boots the
 // kernel with a no-op server at build time and writes the document; eng/openapi.cs diffs it against the committed copy.
-// The document is registered only inside that build-time run: a running OS serves no OpenAPI endpoint, and the Native AOT image
-// (IntoChatOSAot) does not reference the OpenAPI packages at all.
+// The document is registered only inside that build-time run: a running OS serves no OpenAPI endpoint.
 public static class OpenApiContract
 {
     public const string DocumentName = "v1";
