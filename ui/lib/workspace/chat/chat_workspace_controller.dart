@@ -400,6 +400,7 @@ class ChatWorkspaceController extends ChangeNotifier {
       );
       if (_disposed) return;
       await refreshActiveThread(silent: true);
+      _optimisticEntries.removeWhere((o) => o.clientMessageId == clientMsgId);
     } catch (e) {
       if (_disposed) return;
       _optimisticEntries.removeWhere((o) => o.clientMessageId == clientMsgId);

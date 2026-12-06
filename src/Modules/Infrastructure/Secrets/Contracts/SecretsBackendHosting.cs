@@ -87,4 +87,58 @@ public static class SecretsBackendHosting
         throw new InvalidOperationException(
             $"Unknown secrets backend '{backend}' in {BackendConfigKey}. Supported values: Default, LocalFile, AzureKeyVault, Bitwarden.");
     }
+
+    /// <summary>
+    /// Registers <see cref="ICredentialVault"/> backed by a self-hosted 1Password Connect Server
+    /// when <c>IntoChatOS:Secrets:OnePassword:Host</c> is configured.
+    /// </summary>
+    public static IServiceCollection AddOnePasswordCredentialVault(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var section = configuration.GetSection(OnePasswordConnectOptions.SectionName);
+        if (string.IsNullOrWhiteSpace(section[nameof(OnePasswordConnectOptions.Host)]))
+        {
+            return services;
+        }
+
+        var options = new OnePasswordConnectOptions();
+        section.Bind(options);
+        options.Validate();
+
+        services.TryAddSingleton(options);
+        services.AddHttpClient(OnePasswordCredentialVault.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.TryAddSingleton<ICredentialVault>(sp => new OnePasswordCredentialVault(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(OnePasswordCredentialVault.HttpClientName),
+            sp.GetRequiredService<OnePasswordConnectOptions>()));
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <see cref="ICredentialVault"/> backed by a 100% self-hosted Vaultwarden instance
+    /// when <c>IntoChatOS:Secrets:Vaultwarden:Host</c> is configured.
+    /// </summary>
+    public static IServiceCollection AddVaultwardenCredentialVault(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var section = configuration.GetSection(VaultwardenOptions.SectionName);
+        if (string.IsNullOrWhiteSpace(section[nameof(VaultwardenOptions.Host)]))
+        {
+            return services;
+        }
+
+        var options = new VaultwardenOptions();
+        section.Bind(options);
+        options.Validate();
+
+        services.TryAddSingleton(options);
+        services.AddHttpClient(VaultwardenCredentialVault.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.TryAddSingleton<ICredentialVault>(sp => new VaultwardenCredentialVault(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(VaultwardenCredentialVault.HttpClientName),
+            sp.GetRequiredService<VaultwardenOptions>()));
+        return services;
+    }
 }

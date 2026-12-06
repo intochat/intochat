@@ -1,0 +1,96 @@
+namespace IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+
+/// <summary>
+/// A non-secret pointer to a credential stored in an external or local vault (e.g. <c>op://IntoChat/Anthropic/api-key</c>).
+/// Safe to store in configuration, logs, and agent tool parameters without exposing plaintext secrets.
+/// </summary>
+public readonly record struct SecretRef
+{
+    public string Uri { get; }
+
+    public SecretRef(string uri)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(uri);
+        Uri = uri.Trim();
+    }
+
+    /// <summary>The URI scheme (e.g. <c>op</c>, <c>local</c>), or empty if no scheme separator is present.</summary>
+    public string Scheme
+    {
+        get
+        {
+            var idx = Uri.IndexOf("://", StringComparison.Ordinal);
+            return idx > 0 ? Uri[..idx] : string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Parses a 1Password secret reference of the form <c>op://vault/item/field</c>
+    /// or <c>op://vault/item/section/field</c>.
+    /// </summary>
+    public bool TryParseOnePassword(out string vault, out string item, out string field)
+    {
+        vault = string.Empty;
+        item = string.Empty;
+        field = string.Empty;
+
+        if (!Uri.StartsWith("op://", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var parts = Uri[5..].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3)
+        {
+            return false;
+        }
+
+        vault = parts[0];
+        item = parts[1];
+        field = parts[^1];
+        return true;
+    }
+
+    /// <summary>
+    /// Parses a Vaultwarden / Bitwarden secret reference of the form <c>bw://item/field</c>
+    /// (e.g. <c>bw://Muncly CRM/pat</c> or <c>bw://Muncly CRM/password</c>).
+    /// </summary>
+    public bool TryParseBitwarden(out string item, out string field)
+    {
+        item = string.Empty;
+        field = string.Empty;
+
+        if (!Uri.StartsWith("bw://", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var parts = Uri[5..].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2)
+        {
+            return false;
+        }
+
+        item = parts[0];
+        field = parts[^1];
+        return true;
+    }
+
+    public override string ToString() => Uri;
+}
+
+/// <summary>Metadata for an item in a credential vault. Never carries plaintext secret values.</summary>
+public sealed record VaultItemSummary(string Id, string Title, string VaultName, string Category);
+
+/// <summary>
+/// Unified domain port for resolving human-managed credentials by <see cref="SecretRef"/>
+/// and browsing vault metadata without duplicating plaintext secrets into OS state.
+/// </summary>
+public interface ICredentialVault
+{
+    /// <summary>Resolves the plaintext value for <paramref name="reference"/>, or <see langword="null"/> if not found.</summary>
+    ValueTask<string?> ResolveAsync(SecretRef reference, CancellationToken cancellationToken = default);
+
+    /// <summary>Lists item metadata in the given vault (or all accessible vaults when <paramref name="vaultName"/> is null).</summary>
+    ValueTask<IReadOnlyList<VaultItemSummary>> ListItemsAsync(string? vaultName = null, CancellationToken cancellationToken = default);
+}

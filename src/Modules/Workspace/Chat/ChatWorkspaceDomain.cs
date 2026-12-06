@@ -293,7 +293,8 @@ internal static class ChatWorkspaceDomain
                 Reactions: reactions,
                 EditedAt: said.EditedAt,
                 Deleted: said.Deleted,
-                CallSummary: said.CallSummary));
+                CallSummary: said.CallSummary,
+                ClientMessageId: said.MessageId));
         }
 
         return [.. messages];

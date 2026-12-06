@@ -104,7 +104,8 @@ public sealed record ChatMessageDto(
     [property: Id(9)] ChatReactionDto[] Reactions,
     [property: Id(10)] DateTimeOffset? EditedAt,
     [property: Id(11)] bool Deleted,
-    [property: Id(12), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CallSummaryDto? CallSummary = null);
+    [property: Id(12), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CallSummaryDto? CallSummary = null,
+    [property: Id(13), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ClientMessageId = null);
 
 [GenerateSerializer, Alias("chat.presence-member")]
 public sealed record ChatPresenceMemberDto(
