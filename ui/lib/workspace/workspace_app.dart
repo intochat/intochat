@@ -715,29 +715,14 @@ class WorkspaceAppState extends State<WorkspaceApp>
   String get _effectiveTheme => store.settings.theme;
 
   Widget _menu() => PopupMenuButton<String>(
-    tooltip: 'Profile',
+    tooltip: 'Account',
     icon: const Icon(Icons.person_outline),
     onSelected: (value) => unawaited(_tool(value)),
     itemBuilder: (_) => [
-      const PopupMenuItem(
-        value: 'preferences',
-        child: Text('Workspace configuration'),
-      ),
-      const PopupMenuItem(value: 'connections', child: Text('Connections')),
-      const PopupMenuItem(value: 'compute', child: Text('Compute')),
-      const PopupMenuItem(value: 'gallery', child: Text('UI Gallery')),
-      const PopupMenuItem(
-        value: 'smart-desktop',
-        child: Text('Smart Desktop (3D)'),
-      ),
+      const PopupMenuItem(value: 'preferences', child: Text('Settings')),
       const PopupMenuItem(
         value: 'palette',
         child: Text('Command Palette (⌘K)'),
-      ),
-      const PopupMenuItem(value: 'new', child: Text('New workspace')),
-      const PopupMenuItem(
-        value: 'download',
-        child: Text('Download desktop & mobile apps'),
       ),
       if (widget.onSwitchAccount != null)
         const PopupMenuItem(value: 'switch', child: Text('Switch account')),

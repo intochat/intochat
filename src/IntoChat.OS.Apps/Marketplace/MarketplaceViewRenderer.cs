@@ -39,7 +39,7 @@ internal static class MarketplaceViewRenderer
 
         var topSection = new List<Node>
         {
-            HeaderBar("Marketplace", "Browse SHA-verified Experiences, behavior scripts, BDD specs, and workspace apps.", [.. headerActions]),
+            HeaderBar("Marketplace", "Browse and install apps and experiences for your workspace.", [.. headerActions]),
         };
 
         if (!string.IsNullOrWhiteSpace(state.Error))
@@ -57,7 +57,7 @@ internal static class MarketplaceViewRenderer
         }
 
         var filterBar = VStack(Space.Sm)[
-            SearchField("Search experiences, behavior scripts, or apps…")
+            SearchField("Search apps and experiences…")
                 .Key("marketplace:search")
                 .NoLabel()
                 .Value(state.SearchQuery)
@@ -66,11 +66,7 @@ internal static class MarketplaceViewRenderer
                 TabPill("all", "All", state.Tab),
                 TabPill("experiences", $"Experiences ({experiences.Length})", state.Tab),
                 TabPill("apps", $"Apps ({apps.Length})", state.Tab)
-            ],
-            HStack(Space.Xs, [
-                CategoryPill("all", "All Categories", state.Category),
-                .. categories.Select(cat => CategoryPill(cat, cat, state.Category))
-            ])
+            ]
         ];
 
         var listItems = new List<Node>();
