@@ -215,11 +215,6 @@ public static class AccountSession
             return null;
         }
 
-        if (LocalOwnerAuthHandler.IsDirectLoopbackNonBrowserRequest(context))
-        {
-            return Build(DefaultLogin, DefaultLogin, context);
-        }
-
         return null;
     }
 

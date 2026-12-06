@@ -5,7 +5,7 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// and resolves either staged artifact IDs (<c>artifact://...</c>) or local file/directory paths.
 /// In cloud deployments, swap this registration with a Blob Storage backed <see cref="IImportArtifactStore"/>.
 /// </summary>
-public sealed class LocalImportArtifactStore : IImportArtifactStore
+internal sealed class LocalImportArtifactStore : IImportArtifactStore
 {
     private const string ArtifactPrefix = "artifact://";
     private readonly string _rootDirectory;
@@ -50,15 +50,16 @@ public sealed class LocalImportArtifactStore : IImportArtifactStore
 
         if (trimmed.StartsWith(ArtifactPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            var relative = trimmed[ArtifactPrefix.Length..].Replace('/', Path.DirectorySeparatorChar);
-            var fullPath = Path.GetFullPath(Path.Combine(_rootDirectory, relative));
-            var rootFull = Path.GetFullPath(_rootDirectory);
-            if (!fullPath.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+            var segments = trimmed[ArtifactPrefix.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length != 2
+                || segments[0].Contains("..", StringComparison.Ordinal)
+                || segments[1].Contains("..", StringComparison.Ordinal))
             {
                 return Task.FromResult<string?>(null);
             }
 
-            return Task.FromResult<string?>(fullPath);
+            var candidate = Path.Combine(_rootDirectory, SanitizeSegment(segments[0]), Path.GetFileName(segments[1]));
+            return Task.FromResult<string?>(File.Exists(candidate) ? candidate : null);
         }
 
         // Preserve sqlite: neuron references untouched

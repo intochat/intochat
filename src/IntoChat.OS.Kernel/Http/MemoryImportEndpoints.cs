@@ -3,7 +3,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.Identity.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 

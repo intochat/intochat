@@ -1,6 +1,6 @@
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Http;
-using IntoChat.OS.Modules.Identity.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

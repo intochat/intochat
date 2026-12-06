@@ -1,4 +1,3 @@
-using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using DigitalBrain.Capabilities.Identity;
@@ -10,26 +9,7 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
-/// <summary>
-/// ASP.NET Core authentication scheme names for IntoChat OS.
-/// </summary>
-public static class IntoChatAuthSchemes
-{
-    public const string Policy = "IntoChatOS.Policy";
-    public const string Basic = "IntoChatOS.Basic";
-    public const string LocalOwner = "IntoChatOS.LocalOwner";
-}
-
-/// <summary>
-/// Domain value object representing an authenticated caller resolved at the HTTP edge.
-/// </summary>
-public sealed record CallerIdentity(string PrincipalId, string AccountId, string BrainId, string Scheme);
-
-/// <summary>
-/// Authenticates the configured Basic bootstrap credential using constant-time comparison.
-/// Never emits a WWW-Authenticate challenge header so browser native prompts do not race the login UI.
-/// </summary>
-public sealed class BasicBootstrapAuthHandler(
+internal sealed class BasicBootstrapAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
@@ -81,12 +61,7 @@ public sealed class BasicBootstrapAuthHandler(
     }
 }
 
-/// <summary>
-/// Authenticates local Open-posture callers:
-/// - Explicit PresenceProof header or same-origin PresenceProof cookie (browser/desktop shell).
-/// - Direct loopback non-browser requests (MCP clients, CLI tools, Aspire dev probes) without CSRF headers.
-/// </summary>
-public sealed class LocalOwnerAuthHandler(
+internal sealed class LocalOwnerAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
     UrlEncoder encoder,
@@ -126,13 +101,6 @@ public sealed class LocalOwnerAuthHandler(
             return Task.FromResult(AuthenticateResult.Fail("Invalid presence proof cookie."));
         }
 
-        // Direct loopback non-browser clients (e.g. MCP, CLI, local dev tools) authenticate as OpenOwner.
-        // Browser requests carrying Origin or Sec-Fetch-Site must present a PresenceProof for CSRF defense.
-        if (IsDirectLoopbackNonBrowserRequest(Context))
-        {
-            return Task.FromResult(AuthenticateResult.Success(OwnerTicket()));
-        }
-
         return Task.FromResult(AuthenticateResult.NoResult());
     }
 
@@ -148,19 +116,4 @@ public sealed class LocalOwnerAuthHandler(
             AccountSession.DefaultLogin,
             AccountSession.DefaultLogin,
             Scheme.Name);
-
-    internal static bool IsDirectLoopbackNonBrowserRequest(HttpContext context)
-    {
-        // In Open posture, OpenPostureLoopback already restricts the host to loopback (unless explicitly opted in).
-        // Safe GET/HEAD navigations without Origin (e.g. Aspire Dashboard -> /relate/, /devui/, /orleans/)
-        // and non-browser clients (MCP, CLI) authenticate as OpenOwner; state-changing cross-site browser requests still require PresenceProof.
-        var headers = context.Request.Headers;
-        var isSafeRead = HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method);
-        if (isSafeRead && !headers.ContainsKey("Origin"))
-        {
-            return true;
-        }
-
-        return !headers.ContainsKey("Origin") && !headers.ContainsKey("Sec-Fetch-Site");
-    }
 }

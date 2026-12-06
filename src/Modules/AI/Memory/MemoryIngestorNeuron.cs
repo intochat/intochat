@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.RelateDb;
 using IntoChat.OS.Modules.Sqlite;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -18,7 +19,9 @@ namespace IntoChat.OS.Modules.AI.Memory;
 internal sealed class MemoryIngestorNeuron(
     IVectorMemoryIndex vectorIndex,
     IImportArtifactStore artifactStore,
-    EdgeAuthority edgeAuthority) : Neuron, IMemoryIngestor
+    EdgeAuthority edgeAuthority,
+    TimeProvider timeProvider,
+    ILogger<MemoryIngestorNeuron> logger) : Neuron, IMemoryIngestor
 {
     private readonly ConcurrentDictionary<string, IngestJobStatus> _jobs = new(StringComparer.Ordinal);
 
@@ -40,7 +43,7 @@ internal sealed class MemoryIngestorNeuron(
         ArgumentNullException.ThrowIfNull(sources);
         var brainId = Id.Brain.Value;
         var jobId = Guid.NewGuid().ToString("N");
-        var startedAt = DateTimeOffset.UtcNow;
+        var startedAt = timeProvider.GetUtcNow();
         var initial = new IngestJobStatus(jobId, brainId, "Running", StartedAtUtc: startedAt);
         _jobs[jobId] = initial;
 
@@ -89,17 +92,18 @@ internal sealed class MemoryIngestorNeuron(
                 State: "Completed",
                 Report: report,
                 StartedAtUtc: startedAt,
-                CompletedAtUtc: DateTimeOffset.UtcNow);
+                CompletedAtUtc: timeProvider.GetUtcNow());
         }
         catch (Exception ex)
         {
+            logger.LogWarning(ex, "Personal memory import job {JobId} failed for brain {BrainId}.", jobId, brainId);
             _jobs[jobId] = new IngestJobStatus(
                 JobId: jobId,
                 BrainId: brainId,
                 State: "Failed",
                 Error: ex.Message,
                 StartedAtUtc: startedAt,
-                CompletedAtUtc: DateTimeOffset.UtcNow);
+                CompletedAtUtc: timeProvider.GetUtcNow());
         }
     }
 
