@@ -100,8 +100,10 @@ public static class IdentityHosting
                 };
             });
         services.TryAddSingleton<DigitalBrain.Runtime.Http.ISessionIssuer, AccountSessionIssuer>();
-        services.TryAddSingleton<IPresenceProof>(provider => new PresenceProofValidator(
-            provider.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+        services.TryAddSingleton<IPresenceProof>(provider =>
+            provider.GetRequiredService<IOptions<AuthOptions>>().Value.Posture == IdentityPosture.Open
+                ? new PresenceProofValidator(provider.GetService<Microsoft.Extensions.Configuration.IConfiguration>())
+                : DisabledPresenceProof.Instance);
         services.AddOptions<EphemeralBrainOptions>().BindConfiguration(EphemeralBrainOptions.SectionName);
         services.TryAddSingleton(provider => new EphemeralBrainRegistry(
             provider.GetRequiredService<TimeProvider>(),
