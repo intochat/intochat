@@ -4,11 +4,11 @@ namespace IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 /// A non-secret pointer to a credential stored in an external or local vault (e.g. <c>op://IntoChat/Anthropic/api-key</c>).
 /// Safe to store in configuration, logs, and agent tool parameters without exposing plaintext secrets.
 /// </summary>
-public readonly record struct SecretRef
+public readonly record struct VaultSecretRef
 {
     public string Uri { get; }
 
-    public SecretRef(string uri)
+    public VaultSecretRef(string uri)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
         Uri = uri.Trim();
@@ -89,7 +89,7 @@ public sealed record VaultItemSummary(string Id, string Title, string VaultName,
 public interface ICredentialVault
 {
     /// <summary>Resolves the plaintext value for <paramref name="reference"/>, or <see langword="null"/> if not found.</summary>
-    ValueTask<string?> ResolveAsync(SecretRef reference, CancellationToken cancellationToken = default);
+    ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default);
 
     /// <summary>Lists item metadata in the given vault (or all accessible vaults when <paramref name="vaultName"/> is null).</summary>
     ValueTask<IReadOnlyList<VaultItemSummary>> ListItemsAsync(string? vaultName = null, CancellationToken cancellationToken = default);

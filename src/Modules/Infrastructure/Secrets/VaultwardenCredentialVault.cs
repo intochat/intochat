@@ -37,7 +37,7 @@ public sealed class VaultwardenOptions
 /// <see cref="ICredentialVault"/> backed by a 100% self-hosted Vaultwarden (Bitwarden-compatible) server.
 /// Resolves <c>bw://item/field</c> references (<c>username</c>, <c>password</c>, <c>notes</c>, or custom field names like <c>pat</c>).
 /// </summary>
-public sealed class VaultwardenCredentialVault : ICredentialVault
+internal sealed class VaultwardenCredentialVault : ICredentialVault
 {
     public const string HttpClientName = "IntoChat.Vaultwarden";
 
@@ -51,7 +51,7 @@ public sealed class VaultwardenCredentialVault : ICredentialVault
         _options.Validate();
     }
 
-    public async ValueTask<string?> ResolveAsync(SecretRef reference, CancellationToken cancellationToken = default)
+    public async ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default)
     {
         if (!reference.TryParseBitwarden(out var itemName, out var fieldName))
         {

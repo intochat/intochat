@@ -1,5 +1,6 @@
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Identity.Local.Vault;
@@ -108,9 +109,10 @@ public static class SecretsBackendHosting
         options.Validate();
 
         services.TryAddSingleton(options);
-        services.AddHttpClient(OnePasswordCredentialVault.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddEgressClient(OnePasswordCredentialVault.HttpClientName, EgressPolicy.LoopbackAllowed)
+            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(15));
         services.TryAddSingleton<ICredentialVault>(sp => new OnePasswordCredentialVault(
-            sp.GetRequiredService<IHttpClientFactory>().CreateClient(OnePasswordCredentialVault.HttpClientName),
+            sp.GetRequiredService<IEgress>().Client(OnePasswordCredentialVault.HttpClientName),
             sp.GetRequiredService<OnePasswordConnectOptions>()));
         return services;
     }
@@ -135,9 +137,10 @@ public static class SecretsBackendHosting
         options.Validate();
 
         services.TryAddSingleton(options);
-        services.AddHttpClient(VaultwardenCredentialVault.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.AddEgressClient(VaultwardenCredentialVault.HttpClientName, EgressPolicy.LoopbackAllowed)
+            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(15));
         services.TryAddSingleton<ICredentialVault>(sp => new VaultwardenCredentialVault(
-            sp.GetRequiredService<IHttpClientFactory>().CreateClient(VaultwardenCredentialVault.HttpClientName),
+            sp.GetRequiredService<IEgress>().Client(VaultwardenCredentialVault.HttpClientName),
             sp.GetRequiredService<VaultwardenOptions>()));
         return services;
     }

@@ -9,22 +9,22 @@ namespace IntoChat.OS.Tests.Unit.Modules.Infrastructure.Secrets;
 public sealed class OnePasswordCredentialVaultFacts
 {
     [Fact]
-    public void SecretRef_parses_standard_and_sectioned_op_uris()
+    public void VaultSecretRef_parses_standard_and_sectioned_op_uris()
     {
-        var simple = new SecretRef("op://IntoChat/Anthropic/api-key");
+        var simple = new VaultSecretRef("op://IntoChat/Anthropic/api-key");
         Assert.Equal("op", simple.Scheme);
         Assert.True(simple.TryParseOnePassword(out var vault, out var item, out var field));
         Assert.Equal("IntoChat", vault);
         Assert.Equal("Anthropic", item);
         Assert.Equal("api-key", field);
 
-        var sectioned = new SecretRef("op://IntoChat/Anthropic/Credentials/api-key");
+        var sectioned = new VaultSecretRef("op://IntoChat/Anthropic/Credentials/api-key");
         Assert.True(sectioned.TryParseOnePassword(out var v2, out var i2, out var f2));
         Assert.Equal("IntoChat", v2);
         Assert.Equal("Anthropic", i2);
         Assert.Equal("api-key", f2);
 
-        var local = new SecretRef("local://anthropic");
+        var local = new VaultSecretRef("local://anthropic");
         Assert.Equal("local", local.Scheme);
         Assert.False(local.TryParseOnePassword(out _, out _, out _));
     }
@@ -51,7 +51,7 @@ public sealed class OnePasswordCredentialVaultFacts
             Token = "test-jwt"
         });
 
-        var resolved = await vault.ResolveAsync(new SecretRef("op://IntoChat/Anthropic/api-key"), TestContext.Current.CancellationToken);
+        var resolved = await vault.ResolveAsync(new VaultSecretRef("op://IntoChat/Anthropic/api-key"), TestContext.Current.CancellationToken);
         Assert.Equal("sk-ant-secret", resolved);
 
         var items = await vault.ListItemsAsync("IntoChat", TestContext.Current.CancellationToken);
@@ -70,7 +70,7 @@ public sealed class OnePasswordCredentialVaultFacts
         });
 
         var fakeVault = new StubVault("resolved-token");
-        using var authHandler = new SecretAuthDelegatingHandler(fakeVault, new SecretRef("op://IntoChat/GitHub/pat"))
+        using var authHandler = new SecretAuthDelegatingHandler(fakeVault, new VaultSecretRef("op://IntoChat/GitHub/pat"))
         {
             InnerHandler = inner
         };
@@ -91,7 +91,7 @@ public sealed class OnePasswordCredentialVaultFacts
 
     private sealed class StubVault(string? value) : ICredentialVault
     {
-        public ValueTask<string?> ResolveAsync(SecretRef reference, CancellationToken cancellationToken = default) =>
+        public ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(value);
 
         public ValueTask<IReadOnlyList<VaultItemSummary>> ListItemsAsync(string? vaultName = null, CancellationToken cancellationToken = default) =>

@@ -9,15 +9,15 @@ namespace IntoChat.OS.Tests.Unit.Modules.Infrastructure.Secrets;
 public sealed class VaultwardenCredentialVaultFacts
 {
     [Fact]
-    public void SecretRef_parses_bitwarden_uris()
+    public void VaultSecretRef_parses_bitwarden_uris()
     {
-        var pat = new SecretRef("bw://Muncly CRM/pat");
+        var pat = new VaultSecretRef("bw://Muncly CRM/pat");
         Assert.Equal("bw", pat.Scheme);
         Assert.True(pat.TryParseBitwarden(out var item, out var field));
         Assert.Equal("Muncly CRM", item);
         Assert.Equal("pat", field);
 
-        var op = new SecretRef("op://IntoChat/Muncly CRM/pat");
+        var op = new VaultSecretRef("op://IntoChat/Muncly CRM/pat");
         Assert.False(op.TryParseBitwarden(out _, out _));
     }
 
@@ -55,9 +55,9 @@ public sealed class VaultwardenCredentialVaultFacts
         });
 
         var ct = TestContext.Current.CancellationToken;
-        Assert.Equal("alice@muncly.com", await vault.ResolveAsync(new SecretRef("bw://Muncly CRM/username"), ct));
-        Assert.Equal("pw-secret", await vault.ResolveAsync(new SecretRef("bw://Muncly CRM/password"), ct));
-        Assert.Equal("mnc_live_123", await vault.ResolveAsync(new SecretRef("bw://Muncly CRM/pat"), ct));
+        Assert.Equal("alice@muncly.com", await vault.ResolveAsync(new VaultSecretRef("bw://Muncly CRM/username"), ct));
+        Assert.Equal("pw-secret", await vault.ResolveAsync(new VaultSecretRef("bw://Muncly CRM/password"), ct));
+        Assert.Equal("mnc_live_123", await vault.ResolveAsync(new VaultSecretRef("bw://Muncly CRM/pat"), ct));
 
         var items = await vault.ListItemsAsync(cancellationToken: ct);
         var single = Assert.Single(items);

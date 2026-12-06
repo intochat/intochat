@@ -37,7 +37,7 @@ public sealed class OnePasswordConnectOptions
 /// <see cref="ICredentialVault"/> backed by a self-hosted 1Password Connect Server REST API.
 /// Resolves human-readable <c>op://vault/item/field</c> references on demand without duplicating secrets into OS state.
 /// </summary>
-public sealed class OnePasswordCredentialVault : ICredentialVault
+internal sealed class OnePasswordCredentialVault : ICredentialVault
 {
     public const string HttpClientName = "IntoChat.OnePassword.Connect";
 
@@ -51,7 +51,7 @@ public sealed class OnePasswordCredentialVault : ICredentialVault
         _options.Validate();
     }
 
-    public async ValueTask<string?> ResolveAsync(SecretRef reference, CancellationToken cancellationToken = default)
+    public async ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default)
     {
         if (!reference.TryParseOnePassword(out var vaultName, out var itemTitle, out var fieldLabel))
         {
@@ -155,7 +155,7 @@ public sealed class OnePasswordCredentialVault : ICredentialVault
 /// Standard .NET <see cref="DelegatingHandler"/> that resolves a <see cref="SecretRef"/> via <see cref="ICredentialVault"/>
 /// and injects a Bearer token at HTTP execution time so agents (e.g. Ino) never see raw credentials.
 /// </summary>
-public sealed class SecretAuthDelegatingHandler(ICredentialVault vault, SecretRef tokenReference, string scheme = "Bearer") : DelegatingHandler
+internal sealed class SecretAuthDelegatingHandler(ICredentialVault vault, VaultSecretRef tokenReference, string scheme = "Bearer") : DelegatingHandler
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
