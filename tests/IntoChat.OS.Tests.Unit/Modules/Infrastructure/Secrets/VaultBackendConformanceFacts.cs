@@ -145,7 +145,7 @@ public sealed class VaultBackendConformanceFacts : IDisposable
 
         var systemBrain = new BrainId("system");
         var vault = testOs.Get<IVault>(new NeuronId(systemBrain, IVault.Type, "alice"));
-        SecretRef stored;
+        DigitalBrain.Capabilities.Secrets.SecretRef stored;
         using (testOs.Edge.EnterKernel(systemBrain))
         {
             stored = await vault.Set("provider-c", "Provider C", "dummy-value-eee-eee"); // gitleaks:allow

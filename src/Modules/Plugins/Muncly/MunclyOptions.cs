@@ -15,6 +15,20 @@ public sealed class MunclyOptions : IModuleOptions
     [Setting]
     public string[]? AllowedTools { get; set; }
 
+    /// <summary>
+    /// Optional <see cref="IntoChat.OS.Modules.Infrastructure.Secrets.Contracts.VaultSecretRef"/> URI for the Muncly PAT
+    /// (e.g. <c>op://IntoChat/Muncly CRM/pat</c> or <c>bw://Muncly CRM/pat</c>).
+    /// </summary>
+    [Setting]
+    public string? VaultItemUri { get; set; }
+
+    /// <summary>
+    /// Optional vault item prefix for browser login autofill (e.g. <c>op://IntoChat/Muncly CRM</c> or <c>bw://Muncly CRM</c>),
+    /// resolving <c>/username</c> and <c>/password</c> on demand.
+    /// </summary>
+    [Setting]
+    public string? VaultLoginPrefix { get; set; }
+
     [Setting]
     public bool Enabled { get; set; } = true;
 

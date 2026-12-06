@@ -98,7 +98,10 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
                 // One session on the session synapse neuron for the source's types.
                 var id = await surface.PlainId(source.Contract, source.Key, ct)
                     ?? throw new RpcException(new Status(StatusCode.InvalidArgument, $"{source.Contract} is not a neuron contract this brain can watch."));
-                var wanted = source.SignalTypes.Distinct(StringComparer.Ordinal).Select(name => SignalTypes.Find(name, types)).ToArray();
+                var wanted = source.SignalTypes
+                    .Distinct(StringComparer.Ordinal)
+                    .Select(name => (RequestedName: name, Type: SignalTypes.Find(name, types)))
+                    .ToArray();
                 pumps.Add(Task.Run(() => PlainPump(id, source.Key, wanted, channel.Writer, stop.Token), CancellationToken.None));
             }
         }
@@ -251,25 +254,52 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
 
     // The retained last signal of each type first, then live ones. Only [Signal] records are
     // published by a plain neuron; a gap is sent as nothing, because a change signal only tells the view to read again.
-    private async Task PlainPump(DigitalBrain.NeuronId id, string key, Type[] wanted, ChannelWriter<SignalEnvelope> writer, CancellationToken ct)
+    private async Task PlainPump(DigitalBrain.NeuronId id, string key, (string RequestedName, Type Type)[] wanted, ChannelWriter<SignalEnvelope> writer, CancellationToken ct)
     {
         try
         {
             var journal = services.GetService<IBrainJournalWriter>()
                 ?? throw new NotSupportedException("This host cannot watch plain neurons: it registers no brain journal.");
-            var types = wanted.Where(type => typeof(DigitalBrain.Signal).IsAssignableFrom(type))
-                .ToDictionary(SignalLog.Alias, StringComparer.Ordinal);
-            if (types.Count != wanted.Length) { throw new RpcException(new Status(StatusCode.InvalidArgument, $"{key} is a plain neuron: watch its [Signal] types.")); }
+            var byAlias = new Dictionary<string, List<(string RequestedName, Type Type)>>(StringComparer.Ordinal);
+            var validCount = 0;
+            foreach (var item in wanted)
+            {
+                if (!typeof(DigitalBrain.Signal).IsAssignableFrom(item.Type))
+                {
+                    continue;
+                }
+                validCount++;
+                var alias = SignalLog.Alias(item.Type);
+                if (!byAlias.TryGetValue(alias, out var list))
+                {
+                    list = [];
+                    byAlias[alias] = list;
+                }
+                list.Add(item);
+            }
+            if (validCount != wanted.Length) { throw new RpcException(new Status(StatusCode.InvalidArgument, $"{key} is a plain neuron: watch its [Signal] types.")); }
             async Task Replay()
             {
-                foreach (var (alias, type) in types)
+                foreach (var (alias, items) in byAlias)
                 {
-                    if (await SignalLog.Newest(journal, id, alias, ct) is { } retained) { await writer.WriteAsync(PlainEnvelope(key, id, type, retained), ct); }
+                    if (await SignalLog.Newest(journal, id, alias, ct) is { } retained)
+                    {
+                        foreach (var (requestedName, type) in items)
+                        {
+                            await writer.WriteAsync(PlainEnvelope(key, id, type, requestedName, retained), ct);
+                        }
+                    }
                 }
             }
-            await foreach (var entry in SignalLog.Live(services, id, [.. types.Keys], "watch/" + Guid.NewGuid().ToString("N"), Replay, ct))
+            await foreach (var entry in SignalLog.Live(services, id, [.. byAlias.Keys], "watch/" + Guid.NewGuid().ToString("N"), Replay, ct))
             {
-                if (!SignalLog.IsGap(entry) && types.TryGetValue(entry.Alias, out var type)) { await writer.WriteAsync(PlainEnvelope(key, id, type, entry), ct); }
+                if (!SignalLog.IsGap(entry) && byAlias.TryGetValue(entry.Alias, out var items))
+                {
+                    foreach (var (requestedName, type) in items)
+                    {
+                        await writer.WriteAsync(PlainEnvelope(key, id, type, requestedName, entry), ct);
+                    }
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -281,10 +311,10 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
     }
 
     // The payload re-encoded with this edge's options, so a plain signal reads as its grain predecessor did.
-    private static SignalEnvelope PlainEnvelope(string key, DigitalBrain.NeuronId id, Type type, SessionSignal entry) => new()
+    private static SignalEnvelope PlainEnvelope(string key, DigitalBrain.NeuronId id, Type type, string requestedName, SessionSignal entry) => new()
     {
         Source = key,
-        Type = type.Name,
+        Type = string.IsNullOrWhiteSpace(requestedName) ? type.Name : requestedName,
         Publisher = id.ToString(),
         Sequence = entry.Sequence,
         Payload = ByteString.CopyFromUtf8(JsonSerializer.Serialize(JsonSerializer.Deserialize(entry.Payload.GetRawText(), type, JsonSerializerOptions.Web), type, Json)),

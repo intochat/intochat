@@ -1,5 +1,6 @@
 using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Identity.Local.Vault;
@@ -86,5 +87,61 @@ public static class SecretsBackendHosting
 
         throw new InvalidOperationException(
             $"Unknown secrets backend '{backend}' in {BackendConfigKey}. Supported values: Default, LocalFile, AzureKeyVault, Bitwarden.");
+    }
+
+    /// <summary>
+    /// Registers <see cref="ICredentialVault"/> backed by a self-hosted 1Password Connect Server
+    /// when <c>IntoChatOS:Secrets:OnePassword:Host</c> is configured.
+    /// </summary>
+    public static IServiceCollection AddOnePasswordCredentialVault(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var section = configuration.GetSection(OnePasswordConnectOptions.SectionName);
+        if (string.IsNullOrWhiteSpace(section[nameof(OnePasswordConnectOptions.Host)]))
+        {
+            return services;
+        }
+
+        var options = new OnePasswordConnectOptions();
+        section.Bind(options);
+        options.Validate();
+
+        services.TryAddSingleton(options);
+        services.AddEgressClient(OnePasswordCredentialVault.HttpClientName, EgressPolicy.LoopbackAllowed)
+            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.TryAddSingleton<ICredentialVault>(sp => new OnePasswordCredentialVault(
+            sp.GetRequiredService<IEgress>().Client(OnePasswordCredentialVault.HttpClientName),
+            sp.GetRequiredService<OnePasswordConnectOptions>()));
+        return services;
+    }
+
+    /// <summary>
+    /// Registers <see cref="ICredentialVault"/> backed by a 100% self-hosted Vaultwarden instance
+    /// when <c>IntoChatOS:Secrets:Vaultwarden:Host</c> is configured.
+    /// </summary>
+    public static IServiceCollection AddVaultwardenCredentialVault(this IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var section = configuration.GetSection(VaultwardenOptions.SectionName);
+        if (string.IsNullOrWhiteSpace(section[nameof(VaultwardenOptions.Host)]))
+        {
+            return services;
+        }
+
+        var options = new VaultwardenOptions();
+        section.Bind(options);
+        options.Validate();
+
+        services.TryAddSingleton(options);
+        services.AddEgressClient(VaultwardenCredentialVault.HttpClientName, EgressPolicy.LoopbackAllowed)
+            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(15));
+        services.TryAddSingleton<ICredentialVault>(sp => new VaultwardenCredentialVault(
+            sp.GetRequiredService<IEgress>().Client(VaultwardenCredentialVault.HttpClientName),
+            sp.GetRequiredService<VaultwardenOptions>()));
+        return services;
     }
 }

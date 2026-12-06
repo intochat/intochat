@@ -18,6 +18,7 @@ import 'call_summary_card.dart';
 import 'chat_call_coordinator.dart';
 import 'chat_workspace_client.dart';
 import 'chat_workspace_controller.dart';
+import 'domain/active_run.dart';
 
 /// Native Warm Ink & Paper Chat thread surface (`DESIGN.md §13.3` & `§14`).
 ///
@@ -363,6 +364,8 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     final ctrl = widget.controller;
     final entries = ctrl.visibleEntries;
     final streaming = ctrl.streamingBuffer;
+    final runPhase = ctrl.runPhase;
+    final toolCalls = ctrl.activeToolCalls;
     final typing = ctrl.typingNames;
 
     if (ctrl.loadingThread && page == null) {
@@ -381,7 +384,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
       );
     }
 
-    if (entries.isEmpty && streaming.isEmpty) {
+    if (entries.isEmpty && streaming.isEmpty && !ctrl.isRunBusy) {
       return LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -444,12 +447,31 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               _buildEntry(context, c, entry, thread, isRoom: isRoom),
               const SizedBox(height: 14),
             ],
+            if (toolCalls.isNotEmpty) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final tc in toolCalls) _ToolCallChip(toolCall: tc),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
             if (streaming.isNotEmpty) ...[
               _InoReplyBlock(
                 text: streaming,
                 streaming: true,
                 modelLabel: ctrl.activeModelLabel,
               ),
+              const SizedBox(height: 14),
+            ] else if (runPhase case RunThinking(:final statusText)) ...[
+              _InoThinkingRow(label: statusText ?? 'Ino is thinking…'),
+              const SizedBox(height: 14),
+            ] else if (ctrl.isRunBusy && toolCalls.isEmpty) ...[
+              const _InoThinkingRow(label: 'Ino is thinking…'),
+              const SizedBox(height: 14),
+            ] else if (runPhase case RunFailed(:final message)) ...[
+              _InoRunErrorRow(message: message),
               const SizedBox(height: 14),
             ],
             if (typing.isNotEmpty)
@@ -1020,6 +1042,79 @@ class _NoticeBar extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _InoThinkingRow extends StatelessWidget {
+  const _InoThinkingRow({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Row(
+      key: const ValueKey('chat-ino-thinking'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        WorkingSpinner(size: 13, color: c.working),
+        const SizedBox(width: 8),
+        Text(label, style: UiType.textStyle(13, color: c.textMuted)),
+      ],
+    );
+  }
+}
+
+class _ToolCallChip extends StatelessWidget {
+  const _ToolCallChip({required this.toolCall});
+
+  final ToolCallState toolCall;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Container(
+      key: ValueKey('chat-tool-call-${toolCall.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: c.surfaceSunk,
+        borderRadius: BorderRadius.circular(UiRadius.pill),
+        border: Border.all(color: c.borderHairline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (toolCall.completed)
+            Icon(LucideIcons.check, size: 12, color: c.done)
+          else
+            WorkingSpinner(size: 11, color: c.working),
+          const SizedBox(width: 6),
+          Text(toolCall.name, style: UiType.textStyle(12, color: c.textStrong)),
+        ],
+      ),
+    );
+  }
+}
+
+class _InoRunErrorRow extends StatelessWidget {
+  const _InoRunErrorRow({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Row(
+      key: const ValueKey('chat-ino-run-error'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(LucideIcons.triangleAlert, size: 14, color: c.error),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(message, style: UiType.textStyle(13, color: c.error)),
+        ),
+      ],
     );
   }
 }
