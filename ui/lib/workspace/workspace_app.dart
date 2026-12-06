@@ -9,7 +9,6 @@ import 'package:uuid/uuid.dart';
 import '../connections/connect_window.dart';
 import '../desktop/command_palette.dart';
 import '../desktop/desktop_overlays.dart';
-import '../desktop/guest_status_pill.dart';
 import '../desktop/live_desktop_shell.dart';
 import 'apps/app_activations.dart';
 import 'secret_vault_sheet.dart';
@@ -88,11 +87,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   Duration? get _guestRemaining =>
       widget.guestRemaining ?? widget.programmingClient?.guestRemaining;
-
-  Uri? get _downloadHubUri =>
-      (widget.kernelBaseUri ?? widget.programmingClient?.baseUri)?.resolve(
-        '/download',
-      );
 
   void _triggerSaveGuestBrain() {
     if (widget.onSaveGuestBrain != null) {
@@ -588,8 +582,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
       switch (name) {
         case 'preferences':
           await _activate(WorkspaceAppActivation.settings());
-        case 'connections':
-          await _activate(const ConnectionsActivation());
         case 'compute':
           navigator.push(
             MaterialPageRoute<void>(
@@ -601,24 +593,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
                   onClose: () => navigator.pop(),
                 ),
               ),
-            ),
-          );
-        case 'download':
-          await showDownloadAppsDialog(
-            navigator.context,
-            onOpenUrl: widget.onOpenUrl == null
-                ? null
-                : (uri) => unawaited(widget.onOpenUrl!(uri)),
-            downloadHubUri: _downloadHubUri,
-          );
-        case 'new':
-          final brain = await client.createWorkspace();
-          if (mounted) await _selectBrain(brain);
-        case 'gallery':
-          await _activate(
-            const WorkspaceAppActivation(
-              application: 'gallery',
-              operation: 'open',
             ),
           );
         case 'palette':
