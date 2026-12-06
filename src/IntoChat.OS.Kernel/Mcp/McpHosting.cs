@@ -97,12 +97,12 @@ public static class McpHosting
         ArgumentNullException.ThrowIfNull(app);
 
         app.MapMcp("/mcp")
-            .RequireAuthorization(IntoChatAuthSchemes.Policy)
+            .RequireAuthorization(IntoChatAuthSchemes.McpPolicy)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: true));
 
         // The one door a /try guest has. The root /mcp map above is not one.
         BrainRouteGroups.Brain(app).MapMcp("/mcp")
-            .RequireAuthorization(IntoChatAuthSchemes.Policy)
+            .RequireAuthorization(IntoChatAuthSchemes.McpPolicy)
             .WithMetadata(GuestSurface.Door.Instance)
             .AddEndpointFilter((context, next) => EnterMcpAgentAsync(context, next, checkBrainDecision: false));
 
@@ -155,17 +155,22 @@ public static class McpHosting
         EndpointFilterDelegate next,
         bool checkBrainDecision)
     {
-        if (context.HttpContext.RequestServices.GetService<ICallerAmbient>()?.Current is not { } caller)
+        var http = context.HttpContext;
+        var caller = http.RequestServices.GetService<ICallerAmbient>()?.Current
+            ?? AccountSession.ResolveCaller(
+                http,
+                http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>().Value);
+        if (caller is null)
         {
             return Results.Unauthorized();
         }
 
-        if (checkBrainDecision && await BrainRouteGroups.Decide(context.HttpContext, caller.Brain.Value).ConfigureAwait(false) is { } denied)
+        if (checkBrainDecision && await BrainRouteGroups.Decide(http, caller.Brain.Value).ConfigureAwait(false) is { } denied)
         {
             return denied;
         }
 
-        var edge = context.HttpContext.RequestServices.GetRequiredService<EdgeAuthority>();
+        var edge = http.RequestServices.GetRequiredService<EdgeAuthority>();
         using (edge.Enter(McpCaller.AsAgent(edge, caller)))
         {
             return await next(context).ConfigureAwait(false);

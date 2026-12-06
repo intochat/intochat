@@ -117,3 +117,37 @@ internal sealed class LocalOwnerAuthHandler(
             AccountSession.DefaultLogin,
             Scheme.Name);
 }
+
+internal sealed class LocalLoopbackMcpAuthHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    IOptions<AuthOptions> authOptions)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (authOptions.Value.Posture != IdentityPosture.Open)
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
+        if (Context.Connection.RemoteIpAddress is { } ip && System.Net.IPAddress.IsLoopback(ip))
+        {
+            var ticket = BasicBootstrapAuthHandler.CreateTicket(
+                AccountSession.DefaultLogin,
+                AccountSession.DefaultLogin,
+                AccountSession.DefaultLogin,
+                Scheme.Name);
+            return Task.FromResult(AuthenticateResult.Success(ticket));
+        }
+
+        return Task.FromResult(AuthenticateResult.NoResult());
+    }
+
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    }
+}

@@ -59,7 +59,9 @@ public static class IdentityHosting
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, BasicBootstrapAuthHandler>(
                 IntoChatAuthSchemes.Basic, _ => { })
             .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalOwnerAuthHandler>(
-                IntoChatAuthSchemes.LocalOwner, _ => { });
+                IntoChatAuthSchemes.LocalOwner, _ => { })
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalLoopbackMcpAuthHandler>(
+                IntoChatAuthSchemes.LocalLoopbackMcp, _ => { });
         services.AddAuthorizationBuilder()
             .AddPolicy(IntoChatAuthSchemes.Policy, policy =>
             {
@@ -67,6 +69,15 @@ public static class IdentityHosting
                     CookieAuthenticationDefaults.AuthenticationScheme,
                     IntoChatAuthSchemes.Basic,
                     IntoChatAuthSchemes.LocalOwner);
+                policy.RequireAuthenticatedUser();
+            })
+            .AddPolicy(IntoChatAuthSchemes.McpPolicy, policy =>
+            {
+                policy.AddAuthenticationSchemes(
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    IntoChatAuthSchemes.Basic,
+                    IntoChatAuthSchemes.LocalOwner,
+                    IntoChatAuthSchemes.LocalLoopbackMcp);
                 policy.RequireAuthenticatedUser();
             });
         services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
