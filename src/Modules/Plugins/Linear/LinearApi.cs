@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Linear;
@@ -939,9 +940,7 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
             ? Text(user, "displayName") ?? Text(user, "name") ?? ""
             : "";
 
-    private static string? Text(JsonElement value, string name)
-        => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() : null;
+    private static string? Text(JsonElement value, string name) => ConnectorJson.OptionalString(value, name);
 
-    private static string? Nested(JsonElement value, string parent, string name)
-        => value.TryGetProperty(parent, out var found) && found.ValueKind == JsonValueKind.Object ? Text(found, name) : null;
+    private static string? Nested(JsonElement value, string parent, string name) => ConnectorJson.NestedString(value, parent, name);
 }

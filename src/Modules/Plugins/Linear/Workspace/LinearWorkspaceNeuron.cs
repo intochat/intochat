@@ -622,76 +622,39 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         string? parentId,
         int priority,
         string[]? labels,
-        CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.CreateIssueAsync(credential.Value, teamKey, title, description, project, milestone, parentId, priority, labels, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
-    }
+        CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.CreateIssueAsync(tokenValue, teamKey, title, description, project, milestone, parentId, priority, labels, token), ct);
 
-    public Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.UpdateIssueStateAsync(credential.Value, issueKey, statusName, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
-    }
+    public Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.UpdateIssueStateAsync(tokenValue, issueKey, statusName, token), ct);
 
-    public Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.UpdateIssueSpecAsync(credential.Value, issueKey, title, description, addBlockedBy, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
-    }
+    public Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.UpdateIssueSpecAsync(tokenValue, issueKey, title, description, addBlockedBy, token), ct);
 
-    public Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.AssignIssueAsync(credential.Value, issueKey, userOrAgent, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
-    }
+    public Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.AssignIssueAsync(tokenValue, issueKey, userOrAgent, token), ct);
 
-    public Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.CreateCommentAsync(credential.Value, issueKey, markdown, token), ct)
-            : Task.FromResult<LinearCommentEntry?>(null);
-    }
+    public Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.CreateCommentAsync(tokenValue, issueKey, markdown, token), ct);
 
-    public Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.EnsureProjectMilestoneAsync(credential.Value, projectSlug, name, description, token), ct)
-            : Task.FromResult<LinearMilestoneSummary?>(null);
-    }
+    public Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.EnsureProjectMilestoneAsync(tokenValue, projectSlug, name, description, token), ct);
 
-    public Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.ReadIssueAsync(credential.Value, issueKey, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
-    }
+    public Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.ReadIssueAsync(tokenValue, issueKey, token), ct);
 
-    public Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.ReadProjectAsync(credential.Value, projectSlug, token), ct)
-            : Task.FromResult<LinearProjectState?>(null);
-    }
+    public Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.ReadProjectAsync(tokenValue, projectSlug, token), ct);
 
-    public Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default)
+    public Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default) =>
+        WhenConnectedAsync((tokenValue, token) => _api.ReadTeamAsync(tokenValue, teamKey, token), ct);
+
+    private Task<T?> WhenConnectedAsync<T>(Func<string, CancellationToken, Task<T?>> op, CancellationToken ct) where T : class
     {
         RequireOwnBrain();
         return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.ReadTeamAsync(credential.Value, teamKey, token), ct)
-            : Task.FromResult<LinearTeamState?>(null);
+            ? UseCredentialAsync((credential, token) => op(credential.Value, token), ct)
+            : Task.FromResult<T?>(null);
     }
 
     // One-shot since-query (Linear has no redelivery): what changed since the last delivery or catch-up, synced to the 1:1 twins.

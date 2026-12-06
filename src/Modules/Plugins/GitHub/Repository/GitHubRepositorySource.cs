@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
@@ -37,7 +38,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         _time = time ?? TimeProvider.System;
         _ = gitPushRunner;
         var ownsHandler = handler is null;
-        _http = new Octokit.Internal.HttpClientAdapter(() => new BoundedResponseHandler(handler ?? GitHubInstallationTokens.CreateDefaultHandler(), ownsHandler));
+        _http = new Octokit.Internal.HttpClientAdapter(() => new BoundedResponseDelegatingHandler(handler ?? GitHubInstallationTokens.CreateDefaultHandler(), ownsHandler, maxBytes: 2_097_152));
         _http.SetRequestTimeout(TimeSpan.FromSeconds(20));
     }
 
@@ -1203,67 +1204,24 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         _ => GitHubReviewVerdict.Comment,
     };
 
-    private static string[] ParseLabelsArray(JsonElement labelElements)
-    {
-        if (labelElements.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
-        return labelElements.EnumerateArray()
-            .Select(static item => item.ValueKind == JsonValueKind.String ? item.GetString() : OptionalString(item, "name"))
-            .Where(static name => !string.IsNullOrWhiteSpace(name))
-            .Select(static name => name!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-    }
+    private static string[] ParseLabelsArray(JsonElement labelElements) =>
+        ConnectorJson.ExtractDistinctStrings(labelElements, "name");
 
     private static string[] ParseAssigneesArray(JsonElement json)
     {
         if (json.TryGetProperty("assignees", out var assigneesProp) && assigneesProp.ValueKind == JsonValueKind.Array)
         {
-            return assigneesProp.EnumerateArray()
-                .Select(static item => item.ValueKind == JsonValueKind.String ? item.GetString() : OptionalString(item, "login"))
-                .Where(static login => !string.IsNullOrWhiteSpace(login))
-                .Select(static login => login!)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
+            return ConnectorJson.ExtractDistinctStrings(assigneesProp, "login");
         }
 
-        if (json.TryGetProperty("assignee", out var single) && single.ValueKind == JsonValueKind.Object && OptionalString(single, "login") is { Length: > 0 } login)
-        {
-            return [login];
-        }
-
-        return [];
+        return ConnectorJson.NestedString(json, "assignee", "login") is { Length: > 0 } login ? [login] : [];
     }
 
     private static string[] ParseRequestedReviewers(JsonElement pull)
     {
-        var list = new List<string>();
-        if (pull.TryGetProperty("requested_reviewers", out var reviewers) && reviewers.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in reviewers.EnumerateArray())
-            {
-                if (OptionalString(item, "login") is { Length: > 0 } login)
-                {
-                    list.Add(login);
-                }
-            }
-        }
-
-        if (pull.TryGetProperty("requested_teams", out var teams) && teams.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in teams.EnumerateArray())
-            {
-                if (OptionalString(item, "slug") is { Length: > 0 } slug)
-                {
-                    list.Add(slug);
-                }
-            }
-        }
-
-        return list.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var reviewers = pull.TryGetProperty("requested_reviewers", out var r) ? ConnectorJson.ExtractDistinctStrings(r, "login") : [];
+        var teams = pull.TryGetProperty("requested_teams", out var t) ? ConnectorJson.ExtractDistinctStrings(t, "slug") : [];
+        return reviewers.Concat(teams).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private static string[] NormalizeUnique(string[]? values)
@@ -1278,11 +1236,9 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         && OptionalString(left, "state") == OptionalString(right, "state")
         && left.GetProperty("draft").GetBoolean() == right.GetProperty("draft").GetBoolean();
 
-    private static DateTimeOffset? Timestamp(JsonElement json, string name)
-        => json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.TryGetDateTimeOffset(out var timestamp) ? timestamp : null;
+    private static DateTimeOffset? Timestamp(JsonElement json, string name) => ConnectorJson.Timestamp(json, name);
 
-    private static string? OptionalString(JsonElement json, string name)
-        => json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    private static string? OptionalString(JsonElement json, string name) => ConnectorJson.OptionalString(json, name);
 
     private static string BoundedString(JsonElement json, string name, int maximum)
     {
@@ -1318,26 +1274,6 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         private readonly Octokit.Internal.SimpleJsonSerializer _native = new();
         public string Serialize(object value) => _native.Serialize(value);
         public T Deserialize<T>(string json) => typeof(T) == typeof(JsonElement) ? (T)(object)JsonSerializer.Deserialize<JsonElement>(json) : _native.Deserialize<T>(json);
-    }
-
-    private sealed class BoundedResponseHandler(HttpMessageHandler inner, bool ownsInner) : DelegatingHandler(inner)
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            try
-            {
-                await response.Content.LoadIntoBufferAsync(2097152, cancellationToken).ConfigureAwait(false);
-                return response;
-            }
-            catch
-            {
-                response.Dispose();
-                throw;
-            }
-        }
-
-        protected override void Dispose(bool disposing) => base.Dispose(disposing && ownsInner);
     }
 
     private sealed record ApiPage(JsonElement Json, bool HasNext);
