@@ -20,7 +20,7 @@ class MediaDeviceController extends ChangeNotifier {
     MediaDevicePreferencesStore? preferencesStore,
     bool listenDeviceChanges = true,
   }) : _preferencesStore =
-            preferencesStore ?? createDefaultMediaDevicePreferencesStore() {
+           preferencesStore ?? createDefaultMediaDevicePreferencesStore() {
     if (listenDeviceChanges) {
       _deviceSub = Hardware.instance.onDeviceChange.stream.listen((_) {
         unawaited(refreshDevices());

@@ -20,18 +20,17 @@ class MediaDevicePreferences {
     String? audioInputId,
     String? audioOutputId,
     String? videoInputId,
-  }) =>
-      MediaDevicePreferences(
-        audioInputId: audioInputId ?? this.audioInputId,
-        audioOutputId: audioOutputId ?? this.audioOutputId,
-        videoInputId: videoInputId ?? this.videoInputId,
-      );
+  }) => MediaDevicePreferences(
+    audioInputId: audioInputId ?? this.audioInputId,
+    audioOutputId: audioOutputId ?? this.audioOutputId,
+    videoInputId: videoInputId ?? this.videoInputId,
+  );
 
   Map<String, Object?> toJson() => <String, Object?>{
-        'audioInputId': audioInputId,
-        'audioOutputId': audioOutputId,
-        'videoInputId': videoInputId,
-      };
+    'audioInputId': audioInputId,
+    'audioOutputId': audioOutputId,
+    'videoInputId': videoInputId,
+  };
 
   factory MediaDevicePreferences.fromJson(Map<String, Object?> json) =>
       MediaDevicePreferences(
