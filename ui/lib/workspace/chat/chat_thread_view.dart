@@ -1060,10 +1060,7 @@ class _InoThinkingRow extends StatelessWidget {
       children: [
         WorkingSpinner(size: 13, color: c.working),
         const SizedBox(width: 8),
-        Text(
-          label,
-          style: UiType.textStyle(13, color: c.textMuted),
-        ),
+        Text(label, style: UiType.textStyle(13, color: c.textMuted)),
       ],
     );
   }
@@ -1093,10 +1090,7 @@ class _ToolCallChip extends StatelessWidget {
           else
             WorkingSpinner(size: 11, color: c.working),
           const SizedBox(width: 6),
-          Text(
-            toolCall.name,
-            style: UiType.textStyle(12, color: c.textStrong),
-          ),
+          Text(toolCall.name, style: UiType.textStyle(12, color: c.textStrong)),
         ],
       ),
     );
@@ -1118,10 +1112,7 @@ class _InoRunErrorRow extends StatelessWidget {
         Icon(LucideIcons.triangleAlert, size: 14, color: c.error),
         const SizedBox(width: 8),
         Flexible(
-          child: Text(
-            message,
-            style: UiType.textStyle(13, color: c.error),
-          ),
+          child: Text(message, style: UiType.textStyle(13, color: c.error)),
         ),
       ],
     );

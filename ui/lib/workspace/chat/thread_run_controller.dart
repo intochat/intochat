@@ -10,10 +10,7 @@ import 'domain/active_run.dart';
 /// Owns the [RunPhase] state machine (`RunIdle` -> `RunThinking` -> `RunStreaming` -> `RunIdle`/`RunFailed`)
 /// so [ChatWorkspaceController] stays focused on thread/shelf coordination.
 final class ThreadRunController extends ChangeNotifier {
-  ThreadRunController({
-    required this.agui,
-    required this.onRunFinished,
-  });
+  ThreadRunController({required this.agui, required this.onRunFinished});
 
   final AguiRunner agui;
   final Future<void> Function() onRunFinished;
@@ -38,10 +35,7 @@ final class ThreadRunController extends ChangeNotifier {
   };
 
   /// Starts a new live AG-UI turn for [threadId] with user [text].
-  void startTurn({
-    required String threadId,
-    required String text,
-  }) {
+  void startTurn({required String threadId, required String text}) {
     if (_disposed) return;
     unawaited(_sub?.cancel());
     _sub = null;
@@ -103,7 +97,9 @@ final class ThreadRunController extends ChangeNotifier {
                 final id = event.toolCallId;
                 if (id != null && tools.containsKey(id)) {
                   final prev = tools[id]!;
-                  tools[id] = prev.copyWith(args: prev.args + (event.delta ?? ''));
+                  tools[id] = prev.copyWith(
+                    args: prev.args + (event.delta ?? ''),
+                  );
                   emitStreaming();
                 }
               case AguiEventType.toolCallEnd:

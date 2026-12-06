@@ -98,6 +98,7 @@ class ChatWorkspaceController extends ChangeNotifier {
     final aguiText = _runController?.streamingText ?? '';
     return aguiText.isNotEmpty ? aguiText : _streamingBuffer;
   }
+
   FriendlyError? get error => _error;
   String? get notice => _notice;
 

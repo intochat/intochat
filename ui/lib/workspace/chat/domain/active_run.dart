@@ -17,17 +17,14 @@ final class ToolCallState {
   final String? result;
   final bool completed;
 
-  ToolCallState copyWith({
-    String? args,
-    String? result,
-    bool? completed,
-  }) => ToolCallState(
-    id: id,
-    name: name,
-    args: args ?? this.args,
-    result: result ?? this.result,
-    completed: completed ?? this.completed,
-  );
+  ToolCallState copyWith({String? args, String? result, bool? completed}) =>
+      ToolCallState(
+        id: id,
+        name: name,
+        args: args ?? this.args,
+        result: result ?? this.result,
+        completed: completed ?? this.completed,
+      );
 }
 
 /// Sealed domain state for an active Ino turn in a chat thread.

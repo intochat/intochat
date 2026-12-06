@@ -39,7 +39,10 @@ void main() {
     expect(ctrl.isBusy, isTrue);
 
     runner.controller!.add(
-      const AguiEvent(type: AguiEventType.runStarted, raw: {'type': 'RUN_STARTED'}),
+      const AguiEvent(
+        type: AguiEventType.runStarted,
+        raw: {'type': 'RUN_STARTED'},
+      ),
     );
     await Future<void>.delayed(Duration.zero);
     expect(ctrl.phase, isA<RunThinking>());
@@ -47,7 +50,11 @@ void main() {
     runner.controller!.add(
       const AguiEvent(
         type: AguiEventType.toolCallStart,
-        raw: {'type': 'TOOL_CALL_START', 'toolCallId': 'tc-1', 'toolCallName': 'search_files'},
+        raw: {
+          'type': 'TOOL_CALL_START',
+          'toolCallId': 'tc-1',
+          'toolCallName': 'search_files',
+        },
       ),
     );
     await Future<void>.delayed(Duration.zero);
@@ -79,7 +86,10 @@ void main() {
     expect(ctrl.streamingText, 'Hello world!');
 
     runner.controller!.add(
-      const AguiEvent(type: AguiEventType.runFinished, raw: {'type': 'RUN_FINISHED'}),
+      const AguiEvent(
+        type: AguiEventType.runFinished,
+        raw: {'type': 'RUN_FINISHED'},
+      ),
     );
     await Future<void>.delayed(Duration.zero);
     expect(ctrl.phase, isA<RunIdle>());
