@@ -202,135 +202,50 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         return new GitHubComment(comment.Id, author, commentBody, fenced, url, comment.CreatedAt);
     }
 
-    public async Task<GitHubIssueState> EditIssueAsync(
-        GitHubRepository repository,
-        int issueNumber,
-        string? title,
-        string? body,
-        CancellationToken cancellationToken)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        var payloadJson = JsonSerializer.Serialize(
-            new EditIssuePayload(title?.Trim(), body, null),
-            GitHubAotJsonContext.Default.EditIssuePayload);
+    public Task<GitHubIssueState> EditIssueAsync(GitHubRepository repository, int issueNumber, string? title, string? body, CancellationToken cancellationToken) =>
+        SendIssueWriteAsync(repository, issueNumber, HttpMethod.Patch, $"{repository.RepositoryPath}/issues/{issueNumber}",
+            JsonSerializer.Serialize(new EditIssuePayload(title?.Trim(), body, null), GitHubAotJsonContext.Default.EditIssuePayload),
+            "GitHub refused editing the issue.", "GitHub issue could not be updated.",
+            root => ParseIssueState(repository, root, issueNumber), cancellationToken);
 
-        var responseBody = await SendWriteJsonAsync(
-            repository,
-            GitHubWriteScope.IssuesWrite,
-            HttpMethod.Patch,
-            $"{repository.RepositoryPath}/issues/{issueNumber}",
-            payloadJson,
-            "GitHub refused editing the issue.",
-            "GitHub issue could not be updated.",
-            cancellationToken).ConfigureAwait(false);
+    public Task<string[]> AddIssueLabelsAsync(GitHubRepository repository, int issueNumber, string[] labels, CancellationToken cancellationToken) =>
+        SendIssueWriteAsync(repository, issueNumber, HttpMethod.Post, $"{repository.RepositoryPath}/issues/{issueNumber}/labels",
+            JsonSerializer.Serialize(new IssueLabelsPayload(NormalizeUnique(labels)), GitHubAotJsonContext.Default.IssueLabelsPayload),
+            "GitHub refused labeling the issue.", "GitHub issue labels could not be added.",
+            ParseLabelsArray, cancellationToken);
 
-        using var doc = JsonDocument.Parse(responseBody);
-        return ParseIssueState(repository, doc.RootElement, issueNumber);
-    }
-
-    public async Task<string[]> AddIssueLabelsAsync(
-        GitHubRepository repository,
-        int issueNumber,
-        string[] labels,
-        CancellationToken cancellationToken)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        var normalized = NormalizeUnique(labels);
-        var payloadJson = JsonSerializer.Serialize(
-            new IssueLabelsPayload(normalized),
-            GitHubAotJsonContext.Default.IssueLabelsPayload);
-
-        var responseBody = await SendWriteJsonAsync(
-            repository,
-            GitHubWriteScope.IssuesWrite,
-            HttpMethod.Post,
-            $"{repository.RepositoryPath}/issues/{issueNumber}/labels",
-            payloadJson,
-            "GitHub refused labeling the issue.",
-            "GitHub issue labels could not be added.",
-            cancellationToken).ConfigureAwait(false);
-
-        using var doc = JsonDocument.Parse(responseBody);
-        return ParseLabelsArray(doc.RootElement);
-    }
-
-    public async Task<string[]> RemoveIssueLabelAsync(
-        GitHubRepository repository,
-        int issueNumber,
-        string label,
-        CancellationToken cancellationToken)
+    public async Task<string[]> RemoveIssueLabelAsync(GitHubRepository repository, int issueNumber, string label, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-
-        var responseBody = await SendWriteJsonAsync(
-            repository,
-            GitHubWriteScope.IssuesWrite,
-            HttpMethod.Delete,
+        var responseBody = await SendWriteJsonAsync(repository, GitHubWriteScope.IssuesWrite, HttpMethod.Delete,
             $"{repository.RepositoryPath}/issues/{issueNumber}/labels/{Uri.EscapeDataString(label.Trim())}",
-            null,
-            "GitHub refused removing the issue label.",
-            "GitHub issue label could not be removed.",
-            cancellationToken).ConfigureAwait(false);
-
-        if (string.IsNullOrWhiteSpace(responseBody))
-        {
-            return [];
-        }
-
+            null, "GitHub refused removing the issue label.", "GitHub issue label could not be removed.", cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(responseBody)) { return []; }
         using var doc = JsonDocument.Parse(responseBody);
         return ParseLabelsArray(doc.RootElement);
     }
 
-    public async Task<string[]> AssignIssueAsync(
-        GitHubRepository repository,
-        int issueNumber,
-        string[] logins,
-        CancellationToken cancellationToken)
+    public Task<string[]> AssignIssueAsync(GitHubRepository repository, int issueNumber, string[] logins, CancellationToken cancellationToken) =>
+        SendIssueWriteAsync(repository, issueNumber, HttpMethod.Post, $"{repository.RepositoryPath}/issues/{issueNumber}/assignees",
+            JsonSerializer.Serialize(new IssueAssigneesPayload(NormalizeUnique(logins)), GitHubAotJsonContext.Default.IssueAssigneesPayload),
+            "GitHub refused assigning the issue.", "GitHub issue assignees could not be updated.",
+            ParseAssigneesArray, cancellationToken);
+
+    public Task<GitHubIssueState> SetIssueOpenStateAsync(GitHubRepository repository, int issueNumber, bool open, CancellationToken cancellationToken) =>
+        SendIssueWriteAsync(repository, issueNumber, HttpMethod.Patch, $"{repository.RepositoryPath}/issues/{issueNumber}",
+            JsonSerializer.Serialize(new EditIssuePayload(null, null, open ? "open" : "closed"), GitHubAotJsonContext.Default.EditIssuePayload),
+            "GitHub refused updating the issue state.", "GitHub issue state could not be updated.",
+            root => ParseIssueState(repository, root, issueNumber), cancellationToken);
+
+    private async Task<T> SendIssueWriteAsync<T>(
+        GitHubRepository repository, int issueNumber, HttpMethod method, string path, string? payloadJson,
+        string deniedMessage, string failedMessage, Func<JsonElement, T> parse, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        var normalized = NormalizeUnique(logins);
-        var payloadJson = JsonSerializer.Serialize(
-            new IssueAssigneesPayload(normalized),
-            GitHubAotJsonContext.Default.IssueAssigneesPayload);
-
-        var responseBody = await SendWriteJsonAsync(
-            repository,
-            GitHubWriteScope.IssuesWrite,
-            HttpMethod.Post,
-            $"{repository.RepositoryPath}/issues/{issueNumber}/assignees",
-            payloadJson,
-            "GitHub refused assigning the issue.",
-            "GitHub issue assignees could not be updated.",
-            cancellationToken).ConfigureAwait(false);
-
+        var responseBody = await SendWriteJsonAsync(repository, GitHubWriteScope.IssuesWrite, method, path, payloadJson, deniedMessage, failedMessage, cancellationToken).ConfigureAwait(false);
         using var doc = JsonDocument.Parse(responseBody);
-        return ParseAssigneesArray(doc.RootElement);
-    }
-
-    public async Task<GitHubIssueState> SetIssueOpenStateAsync(
-        GitHubRepository repository,
-        int issueNumber,
-        bool open,
-        CancellationToken cancellationToken)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        var payloadJson = JsonSerializer.Serialize(
-            new EditIssuePayload(null, null, open ? "open" : "closed"),
-            GitHubAotJsonContext.Default.EditIssuePayload);
-
-        var responseBody = await SendWriteJsonAsync(
-            repository,
-            GitHubWriteScope.IssuesWrite,
-            HttpMethod.Patch,
-            $"{repository.RepositoryPath}/issues/{issueNumber}",
-            payloadJson,
-            "GitHub refused updating the issue state.",
-            "GitHub issue state could not be updated.",
-            cancellationToken).ConfigureAwait(false);
-
-        using var doc = JsonDocument.Parse(responseBody);
-        return ParseIssueState(repository, doc.RootElement, issueNumber);
+        return parse(doc.RootElement);
     }
 
     public async Task<GitHubPrState> GetPullRequestAsync(GitHubRepository repository, int number, CancellationToken cancellationToken)
