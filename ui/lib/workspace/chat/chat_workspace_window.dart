@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/agui/agui_client.dart';
 import '../../src/calls/call_api.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/primitives/button.dart';
@@ -87,8 +88,16 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
           (widget.session != null
               ? BrainFriendsClient(session: widget.session!)
               : null);
+      final uiClient = widget.session?.client;
+      final aguiRunner = uiClient != null
+          ? AguiClient(
+              baseUri: uiClient.baseUri,
+              httpClient: uiClient.httpClient,
+            )
+          : null;
       _controller = ChatWorkspaceController(
         client: chatClient,
+        aguiRunner: aguiRunner,
         friendsClient: fClient,
         initialMode: widget.initialMode,
         initialThreadId: widget.initialThreadId,

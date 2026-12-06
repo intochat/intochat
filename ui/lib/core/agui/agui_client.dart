@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+
+import 'package:http/http.dart' as http;
 
 /// Standard AG-UI event types emitted by `Microsoft.Agents.AI.Hosting.AGUI.AspNetCore`
 /// at `DevUIHosting.AguiPath` (`/agui/ino`).
@@ -8,12 +9,18 @@ enum AguiEventType {
   runStarted('RUN_STARTED'),
   runFinished('RUN_FINISHED'),
   runError('RUN_ERROR'),
+  stepStarted('STEP_STARTED'),
+  stepFinished('STEP_FINISHED'),
+  thinkingStart('THINKING_START'),
+  thinkingTextMessageContent('THINKING_TEXT_MESSAGE_CONTENT'),
+  thinkingEnd('THINKING_END'),
   textMessageStart('TEXT_MESSAGE_START'),
   textMessageContent('TEXT_MESSAGE_CONTENT'),
   textMessageEnd('TEXT_MESSAGE_END'),
   toolCallStart('TOOL_CALL_START'),
   toolCallArgs('TOOL_CALL_ARGS'),
   toolCallEnd('TOOL_CALL_END'),
+  toolCallResult('TOOL_CALL_RESULT'),
   stateSnapshot('STATE_SNAPSHOT'),
   stateDelta('STATE_DELTA'),
   unknown('UNKNOWN');
@@ -35,9 +42,11 @@ final class AguiEvent {
   final Map<String, dynamic> raw;
 
   String? get delta => raw['delta'] as String?;
+  String? get content => raw['content'] as String?;
   String? get messageId => raw['messageId'] as String?;
   String? get toolCallId => raw['toolCallId'] as String?;
   String? get toolCallName => raw['toolCallName'] as String?;
+  String? get stepName => raw['stepName'] as String?;
   String? get errorMessage => raw['message'] as String?;
   Map<String, dynamic>? get snapshot =>
       raw['snapshot'] as Map<String, dynamic>?;
@@ -46,7 +55,7 @@ final class AguiEvent {
       AguiEvent(type: AguiEventType.parse(json['type'] as String?), raw: json);
 }
 
-/// Parses an AG-UI Server-Sent Events (SSE) byte/line stream into [AguiEvent]s.
+/// Parses an AG-UI Server-Sent Events (SSE) line stream into [AguiEvent]s.
 Stream<AguiEvent> parseAguiSseLines(Stream<String> lines) async* {
   final buffer = StringBuffer();
   await for (final line in lines) {
@@ -78,22 +87,37 @@ Stream<AguiEvent> parseAguiSseLines(Stream<String> lines) async* {
   }
 }
 
-/// Minimal AG-UI client for IntoChat.OS.Kernel's `/agui/ino` endpoint.
-final class AguiClient {
+/// Abstract runner contract so [ThreadRunController] can be tested without HTTP.
+abstract interface class AguiRunner {
+  Stream<AguiEvent> run({
+    required String threadId,
+    required String runId,
+    required String content,
+    Map<String, String>? headers,
+  });
+}
+
+/// Authenticated AG-UI SSE client for IntoChat.OS.Kernel's `/agui/ino` endpoint.
+///
+/// Uses `package:http` so it shares [IntoChatOSUiClient.httpClient] (session
+/// cookies, credentials, presence headers) and works on both desktop and web.
+final class AguiClient implements AguiRunner {
   AguiClient({
     required this.baseUri,
     this.path = '/agui/ino',
     Map<String, String>? defaultHeaders,
-    HttpClient? httpClient,
+    http.Client? httpClient,
   }) : _defaultHeaders = defaultHeaders ?? const {},
-       _http = httpClient ?? HttpClient();
+       _http = httpClient ?? http.Client(),
+       _ownsClient = httpClient == null;
 
   final Uri baseUri;
   final String path;
   final Map<String, String> _defaultHeaders;
-  final HttpClient _http;
+  final http.Client _http;
+  final bool _ownsClient;
 
-  /// Sends a user message to `/agui/ino` and streams decoded [AguiEvent]s.
+  @override
   Stream<AguiEvent> run({
     required String threadId,
     required String runId,
@@ -101,35 +125,38 @@ final class AguiClient {
     Map<String, String>? headers,
   }) async* {
     final uri = baseUri.resolve(path);
-    final req = await _http.postUrl(uri);
-    req.headers.contentType = ContentType.json;
-    req.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
-    _defaultHeaders.forEach(req.headers.set);
-    headers?.forEach(req.headers.set);
+    final req = http.Request('POST', uri)
+      ..headers['content-type'] = 'application/json'
+      ..headers['accept'] = 'text/event-stream'
+      ..headers.addAll(_defaultHeaders);
+    if (headers != null) {
+      req.headers.addAll(headers);
+    }
+    req.body = jsonEncode({
+      'threadId': threadId,
+      'runId': runId,
+      'messages': [
+        {'id': '$runId-user', 'role': 'user', 'content': content},
+      ],
+    });
 
-    req.write(
-      jsonEncode({
-        'threadId': threadId,
-        'runId': runId,
-        'messages': [
-          {'id': '$runId-user', 'role': 'user', 'content': content},
-        ],
-      }),
-    );
-
-    final res = await req.close();
+    final res = await _http.send(req);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      final body = await res.transform(utf8.decoder).join();
-      throw HttpException(
+      final body = await res.stream.bytesToString();
+      throw http.ClientException(
         'AG-UI request failed (${res.statusCode}): $body',
-        uri: uri,
+        uri,
       );
     }
 
     yield* parseAguiSseLines(
-      res.transform(utf8.decoder).transform(const LineSplitter()),
+      res.stream.transform(utf8.decoder).transform(const LineSplitter()),
     );
   }
 
-  void close() => _http.close(force: true);
+  void close() {
+    if (_ownsClient) {
+      _http.close();
+    }
+  }
 }
