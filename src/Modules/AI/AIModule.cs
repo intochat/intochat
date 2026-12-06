@@ -73,6 +73,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
             new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));
+        services.TryAddSingleton<IImportArtifactStore>(_ => new LocalImportArtifactStore());
         services.TryAddSingleton<IVectorMemoryIndex>(sp =>
             new QdrantHybridVectorMemoryIndex(
                 sp.GetRequiredService<LocalHybridVectorMemoryIndex>(),

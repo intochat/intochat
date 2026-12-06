@@ -44,7 +44,8 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
             return ownerPerson;
         }
 
-        var resolved = AccountSession.ResolveCaller(context, auth.Value)
+        var resolved = context.RequestServices.GetService<ICallerAmbient>()?.Current
+            ?? AccountSession.ResolveCaller(context, auth.Value)
             ?? throw new UnauthorizedAccessException("MCP requires an authenticated caller.");
         if (GuestSurface.Is(resolved) && !GuestSurface.MayUseTool(tool))
         {
