@@ -38,7 +38,7 @@ FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
 WORKDIR /src
 ARG GITHUB_ACTOR=intochat
 
-COPY nuget.config Directory.Build.props Directory.Build.targets Directory.Packages.props Intochat.OS.slnx global.json VERSION .editorconfig ./
+COPY nuget.config Directory.Build.props Directory.Build.targets Directory.Packages.props Intochat.OS.slnx global.json .editorconfig ./
 COPY src/ ./src/
 COPY framework/ ./framework/
 

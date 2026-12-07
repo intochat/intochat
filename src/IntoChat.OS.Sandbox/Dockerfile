@@ -8,7 +8,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
 WORKDIR /src
 
-COPY nuget.config Directory.Build.props Directory.Build.targets Directory.Packages.props Intochat.OS.slnx global.json VERSION .editorconfig ./
+COPY nuget.config Directory.Build.props Directory.Build.targets Directory.Packages.props Intochat.OS.slnx global.json .editorconfig ./
 COPY src/IntoChat.OS/ ./src/IntoChat.OS/
 COPY src/IntoChat.OS.Contracts/ ./src/IntoChat.OS.Contracts/
 COPY src/IntoChat.OS.Host/ ./src/IntoChat.OS.Host/

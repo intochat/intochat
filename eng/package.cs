@@ -269,26 +269,14 @@ internal static class ReleasePackageScript
         writer.WriteLine("Usage: dotnet run eng/package.cs --platform <win-x64|linux-x64|osx-arm64|android|ios> [--version <ver>] [--output <dir>] [--dry-run] [--skip-flutter] [--skip-msix] [--dev-cert] [--cert <pfx>] [--msix-build <n>] [--publisher <dn>] [--emit-msix-manifests <dir>]");
     }
 
-    private static async Task<string> ResolveVersionAsync(string repoRoot, string? requestedVersion, CancellationToken cancellationToken)
+    private static Task<string> ResolveVersionAsync(string repoRoot, string? requestedVersion, CancellationToken cancellationToken)
     {
         if (!string.IsNullOrWhiteSpace(requestedVersion))
         {
-            return requestedVersion.Trim();
+            return Task.FromResult(requestedVersion.Trim());
         }
 
-        var versionFile = Path.Combine(repoRoot, "VERSION");
-        if (!File.Exists(versionFile))
-        {
-            throw new InvalidOperationException($"VERSION file not found at '{versionFile}'.");
-        }
-
-        var version = (await File.ReadAllTextAsync(versionFile, cancellationToken)).Trim();
-        if (string.IsNullOrWhiteSpace(version))
-        {
-            throw new InvalidOperationException($"VERSION file at '{versionFile}' is empty.");
-        }
-
-        return version;
+        return Task.FromResult("0.0.0-dev");
     }
 
     private static string[] AssertInputs(string repoRoot, string platform, bool skipFlutter, bool skipMsix)

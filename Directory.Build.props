@@ -37,7 +37,7 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <IntoChatOSVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim())</IntoChatOSVersion>
+    <IntoChatOSVersion Condition="'$(IntoChatOSVersion)' == ''">0.0.0-dev</IntoChatOSVersion>
     <VersionPrefix>$(IntoChatOSVersion)</VersionPrefix>
     <Authors>Digital Brain Tech</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

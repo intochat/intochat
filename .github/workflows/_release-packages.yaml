@@ -40,12 +40,12 @@ jobs:
         run: |
           dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj \
             -c Release -r linux-x64 --self-contained \
-            -o artifacts/kernel-bin -p:CodeGraphRefresh=false -p:DebugType=none
+            -o artifacts/kernel-bin -p:IntoChatOSVersion=${{ inputs.version }} -p:CodeGraphRefresh=false -p:DebugType=none
           tar -I 'gzip -1' -cf artifacts/kernel-bin.tar.gz -C artifacts/kernel-bin .
 
       - name: Pack DigitalBrain and IntoChat.OS packages
         run: |
-          dotnet pack Intochat.OS.slnx -c Release -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
+          dotnet pack Intochat.OS.slnx -c Release -o artifacts/packages -p:IntoChatOSVersion=${{ inputs.version }} -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
 
       - name: Upload Kernel binary and NuGet packages
         uses: actions/upload-artifact@v7

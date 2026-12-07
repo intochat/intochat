@@ -40,7 +40,6 @@ jobs:
               - 'ui/lib/**'
             packaging:
               - 'intochat.cs'
-              - 'VERSION'
               - 'global.json'
               - 'Directory.*.props'
               - '*.slnx'

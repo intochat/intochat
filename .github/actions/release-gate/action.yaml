@@ -44,7 +44,7 @@ runs:
         if [ -n "${tag}" ]; then
           version="${tag#v}"
         else
-          version="$(tr -d '[:space:]' < VERSION)"
+          version="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo '0.0.0-dev')"
         fi
 
         ok="$(gh api "repos/${{ github.repository }}/commits/${commit}/check-runs" --jq '[.check_runs[]|select(.name=="ci" or .name=="ci / ci")|.conclusion]|index("success")')"
