@@ -76,6 +76,20 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         return new OpenAIClient(new ApiKeyCredential("local"), options).GetChatClient(id.Value).AsIChatClient();
     }
 
+    public ISpeechToTextClient? Hear(ModelId id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id.Value);
+        var options = new OpenAIClientOptions { Endpoint = _baseUrl };
+        return new OpenAIClient(new ApiKeyCredential("local"), options).GetAudioClient(id.Value).AsISpeechToTextClient();
+    }
+
+    public ITextToSpeechClient? Speak(ModelId id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id.Value);
+        var options = new OpenAIClientOptions { Endpoint = _baseUrl };
+        return new OpenAIClient(new ApiKeyCredential("local"), options).GetAudioClient(id.Value).AsITextToSpeechClient();
+    }
+
     private void InvalidateCache() => Volatile.Write(ref _cache, null);
 
     private async Task<CachedSnapshot> ReadSnapshotAsync(CancellationToken ct)
@@ -184,11 +198,35 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
                 Family: _name,
                 Name: entry.Id,
                 Where: Where.Device,
-                Can: Abilities.Text | Abilities.Tools,
+                Can: InferAbilities(entry.Id),
                 Tier: Tier.Balanced));
         }
 
         return [.. cards];
+    }
+
+    internal static Abilities InferAbilities(string modelId)
+    {
+        var lower = modelId.Trim().ToLowerInvariant();
+        if (lower.Contains("tts", StringComparison.Ordinal)
+            || lower.Contains("mimvox", StringComparison.Ordinal)
+            || lower.Contains("omnivoice", StringComparison.Ordinal)
+            || lower.Contains("kokoro", StringComparison.Ordinal)
+            || lower.Contains("orpheus", StringComparison.Ordinal)
+            || lower.Contains("supertonic", StringComparison.Ordinal)
+            || lower.Contains("chatterbox", StringComparison.Ordinal))
+        {
+            return Abilities.Speak;
+        }
+
+        if (lower.Contains("whisper", StringComparison.Ordinal)
+            || lower.Contains("transcribe", StringComparison.Ordinal)
+            || lower.Contains("asr", StringComparison.Ordinal))
+        {
+            return Abilities.Hear;
+        }
+
+        return Abilities.Text | Abilities.Tools;
     }
 
     private string NoDownloadsMessage => $"{_name} has no downloads; load the model in {_name}.";

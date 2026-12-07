@@ -24,4 +24,6 @@ public enum AiProvider
     Device,
     // Azure AI Foundry unified OpenAI-v1 endpoint (Entra ID / Managed Identity or explicit API key).
     AzureFoundry,
+    // Managed local llama.cpp (llama-server) runtime serving HuggingFace GGUF models directly on device.
+    LlamaCpp,
 }

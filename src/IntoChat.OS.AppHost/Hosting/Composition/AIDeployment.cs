@@ -103,6 +103,10 @@ public sealed class AIDeployment
                     {
                         Enabled = _device.FoundryLocalEnabled,
                     },
+                    LlamaCpp = new LlamaCppRuntimeOptions
+                    {
+                        Enabled = _device.LlamaCppEnabled,
+                    },
                 };
 
                 foreach (var (name, url) in _device.Attached)
@@ -212,6 +216,7 @@ public sealed class DeviceDeployment
     internal bool OllamaEnabled { get; private set; }
     internal string? OllamaEndpoint { get; private set; }
     internal bool FoundryLocalEnabled { get; private set; }
+    internal bool LlamaCppEnabled { get; private set; } = true;
     internal IReadOnlyDictionary<string, string> Attached => _attached;
     internal RoleBindings RoleBindings { get; } = new();
     internal IReadOnlyList<ModelCard> PrefetchCards => _prefetchCards;
@@ -231,6 +236,12 @@ public sealed class DeviceDeployment
     public DeviceDeployment FoundryLocal()
     {
         FoundryLocalEnabled = true;
+        return this;
+    }
+
+    public DeviceDeployment LlamaCpp(bool enabled = true)
+    {
+        LlamaCppEnabled = enabled;
         return this;
     }
 

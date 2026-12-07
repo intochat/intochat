@@ -28,6 +28,7 @@ internal sealed class VoiceClients : IVoiceClients
     private readonly IVoiceActivityDetector? _vad;
     private readonly Func<string, ConversationId, Func<TalkTool, CancellationToken, Task>?, CancellationToken, Task<IChatClient?>> _chatFactory;
     private readonly ILoggerFactory? _loggerFactory;
+    private readonly LocalRuntimeInventory _inventory;
     private readonly ProviderClientBuilder _clientBuilder;
 
     public VoiceClients(
@@ -91,11 +92,11 @@ internal sealed class VoiceClients : IVoiceClients
         _chatFactory = chatFactory ?? (static (_, _, _, _) => Task.FromResult<IChatClient?>(null));
         _loggerFactory = loggerFactory;
 
-        var inventory = new LocalRuntimeInventory(runtimes);
+        _inventory = new LocalRuntimeInventory(runtimes);
         _clientBuilder = new ProviderClientBuilder(
             credentials,
             configuration,
-            inventory,
+            _inventory,
             publicEndpoints,
             loggerFactory,
             foundryFactory,
@@ -190,6 +191,15 @@ internal sealed class VoiceClients : IVoiceClients
         }
 
         var card = KnownModels.Find(picked.Value);
+        if (card is null)
+        {
+            var snapshot = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
+            if (snapshot.TryGetInstalled(picked.Value, out var installed))
+            {
+                card = installed.Card;
+            }
+        }
+
         if (card is null)
         {
             return new Voice<T>(null, picked, $"Model '{picked.Value}' cannot {verb} in this build.");

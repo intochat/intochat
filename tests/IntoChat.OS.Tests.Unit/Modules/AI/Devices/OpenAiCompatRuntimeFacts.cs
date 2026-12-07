@@ -167,4 +167,18 @@ public sealed class OpenAiCompatRuntimeFacts
         var status = await probeTask.WaitAsync(TimeSpan.FromSeconds(5), Ct);
         Assert.False(status.Reachable);
     }
+
+    [Fact]
+    public async Task TtsAndSttModelsExposeSpeakAndHearClients()
+    {
+        var script = new Script("""{"data":[{"id":"mimvox-omnivoice","owned_by":"mimvox"},{"id":"whisper-local-v3","owned_by":"local"}]}""");
+        var runtime = new OpenAiCompatRuntime("mimvox", new Uri("http://localhost:8990/v1"), new HttpClient(script, disposeHandler: false));
+
+        var cards = await Collect(runtime.Installed(Ct));
+        Assert.Equal(2, cards.Count);
+        Assert.Equal(Abilities.Speak, cards[0].Can);
+        Assert.Equal(Abilities.Hear, cards[1].Can);
+        Assert.NotNull(runtime.Speak(cards[0].Id));
+        Assert.NotNull(runtime.Hear(cards[1].Id));
+    }
 }

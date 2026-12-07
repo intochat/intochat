@@ -24,6 +24,15 @@ public sealed class SherpaOnnxRuntimeOptions
     public string? ModelDirectory { get; set; }
 }
 
+public sealed class LlamaCppRuntimeOptions
+{
+    public bool Enabled { get; set; } = true;
+    public string? ModelDirectory { get; set; }
+    public string? BinaryDirectory { get; set; }
+    public int ContextWindowTokens { get; set; } = 16_384;
+    public int IdleUnloadMinutes { get; set; } = 15;
+}
+
 public sealed class AttachedRuntimeOptions
 {
     public string Url { get; set; } = string.Empty;
@@ -73,6 +82,8 @@ public sealed partial class DevicesOptions : IModuleOptions
 
     public SherpaOnnxRuntimeOptions SherpaOnnx { get; set; } = new();
 
+    public LlamaCppRuntimeOptions LlamaCpp { get; set; } = new();
+
     public ComputeCapabilityOptions Compute { get; set; } = new();
 
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
@@ -103,6 +114,19 @@ public sealed partial class DevicesOptions : IModuleOptions
         if (SherpaOnnx is null)
         {
             throw new ArgumentException("Devices SherpaOnnx options cannot be null.", nameof(SherpaOnnx));
+        }
+
+        if (LlamaCpp is null)
+        {
+            throw new ArgumentException("Devices LlamaCpp options cannot be null.", nameof(LlamaCpp));
+        }
+        if (LlamaCpp.ContextWindowTokens is < 512 or > 1_048_576)
+        {
+            throw new ArgumentOutOfRangeException(nameof(LlamaCpp), LlamaCpp.ContextWindowTokens, "Devices LlamaCpp.ContextWindowTokens must be between 512 and 1048576.");
+        }
+        if (LlamaCpp.IdleUnloadMinutes is < 1 or > 1440)
+        {
+            throw new ArgumentOutOfRangeException(nameof(LlamaCpp), LlamaCpp.IdleUnloadMinutes, "Devices LlamaCpp.IdleUnloadMinutes must be between 1 and 1440.");
         }
 
         if (Compute is null)

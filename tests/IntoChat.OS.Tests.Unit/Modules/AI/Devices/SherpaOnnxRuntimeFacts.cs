@@ -104,6 +104,37 @@ public sealed class SherpaOnnxRuntimeFacts : IDisposable
     }
 
     [Fact]
+    public async Task KokoroAutoRoutesUkrainianAndRussianSentencesToSupertonicWhenInstalled()
+    {
+        var (runtime, _, api) = CreateRuntime();
+        await foreach (var _ in runtime.Install(KnownModels.Kokoro82M.Id, Ct)) { }
+        await foreach (var _ in runtime.Install(KnownModels.Supertonic3.Id, Ct)) { }
+
+        var client = runtime.Speak(KnownModels.Kokoro82M.Id);
+        Assert.NotNull(client);
+
+        // Ukrainian sentence with 'і', 'ї', 'є' -> Supertonic 3 ("uk", 44.1 kHz, male persona Fenrir -> M1 = 0).
+        var uk = await client!.GetAudioAsync("Привіт, світе! Як твої справи сьогодні?", new TextToSpeechOptions { VoiceId = "Fenrir" }, Ct);
+        var ukAudio = Assert.Single(uk.Contents.OfType<DataContent>());
+        Assert.Equal("audio/pcm;rate=44100", ukAudio.MediaType);
+        Assert.Equal("uk", api.LastLanguage);
+        Assert.Equal(0, api.LastSpeakerId);
+
+        // Russian sentence with 'ы', 'э' -> Supertonic 3 ("ru", 44.1 kHz, female persona sage -> F3 = 7).
+        var ru = await client.GetAudioAsync("Привет! Это быстрый локальный синтез речи.", new TextToSpeechOptions { VoiceId = "sage" }, Ct);
+        var ruAudio = Assert.Single(ru.Contents.OfType<DataContent>());
+        Assert.Equal("audio/pcm;rate=44100", ruAudio.MediaType);
+        Assert.Equal("ru", api.LastLanguage);
+        Assert.Equal(7, api.LastSpeakerId);
+
+        // English sentence with OpenAI/Gemini persona alias ("sage" -> bf_emma = 21) and decimal/title dots kept intact.
+        var enUpdates = await client.GetStreamingAudioAsync("Dr. Smith tested v1.1 at 3.14x speed. Great result!", new TextToSpeechOptions { VoiceId = "sage" }, Ct).ToArrayAsync(Ct);
+        Assert.Equal(2, enUpdates.Length);
+        Assert.Equal(21, api.LastSpeakerId);
+        Assert.Null(api.LastLanguage);
+    }
+
+    [Fact]
     public async Task VadReportsAnEndedSegment()
     {
         var (runtime, _, _) = CreateRuntime();
@@ -189,6 +220,7 @@ public sealed class SherpaOnnxRuntimeFacts : IDisposable
         Directory.CreateDirectory(modelDir);
 
         var (archiveBytes, archiveSha) = BuildTinyKokoroArchive();
+        var (supertonicBytes, supertonicSha) = BuildTinySupertonicArchive();
         var vadBytes = "fake-silero-vad-onnx"u8.ToArray();
         var vadSha = Convert.ToHexStringLower(SHA256.HashData(vadBytes));
 
@@ -256,6 +288,7 @@ public sealed class SherpaOnnxRuntimeFacts : IDisposable
         Directory.CreateDirectory(modelDir);
 
         var (archiveBytes, archiveSha) = BuildTinyKokoroArchive();
+        var (supertonicBytes, supertonicSha) = BuildTinySupertonicArchive();
         var vadBytes = "fake-silero-vad-onnx"u8.ToArray();
         var vadSha = Convert.ToHexStringLower(SHA256.HashData(vadBytes));
 
@@ -266,12 +299,16 @@ public sealed class SherpaOnnxRuntimeFacts : IDisposable
             archiveSha,
             new Uri("https://example.test/silero_vad_v5.onnx"),
             vadBytes.Length,
-            vadSha);
+            vadSha,
+            new Uri("https://example.test/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2"),
+            supertonicBytes.Length,
+            supertonicSha);
 
         var handler = new MapHttpHandler(new Dictionary<Uri, byte[]>
         {
             [assets.KokoroArchiveUrl] = servedArchive,
             [assets.VadUrl] = vadBytes,
+            [assets.SupertonicArchiveUrl!] = supertonicBytes,
         });
 
         var options = new DevicesOptions
@@ -317,6 +354,37 @@ public sealed class SherpaOnnxRuntimeFacts : IDisposable
         psi.ArgumentList.Add("-C");
         psi.ArgumentList.Add(stage);
         psi.ArgumentList.Add(SherpaModels.KokoroDirectoryName);
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start tar.");
+        proc.WaitForExit();
+        Assert.Equal(0, proc.ExitCode);
+
+        var bytes = File.ReadAllBytes(archivePath);
+        var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        return (bytes, sha);
+    }
+
+    private (byte[] Bytes, string Sha256) BuildTinySupertonicArchive()
+    {
+        var stage = Path.Combine(_tempRoot, "pack-sup-" + Guid.NewGuid().ToString("N"));
+        var supDir = Path.Combine(stage, SherpaModels.SupertonicDirectoryName);
+        Directory.CreateDirectory(supDir);
+        File.WriteAllText(Path.Combine(supDir, SherpaModels.SupertonicVocoderFileName), "fake-supertonic-vocoder");
+        File.WriteAllText(Path.Combine(supDir, "tts.json"), "{}");
+        File.WriteAllText(Path.Combine(supDir, "voice.bin"), "fake-voices");
+
+        var archivePath = Path.Combine(stage, SherpaModels.SupertonicArchiveName);
+        var psi = new ProcessStartInfo("tar")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+        };
+        psi.ArgumentList.Add("-cjf");
+        psi.ArgumentList.Add(archivePath);
+        psi.ArgumentList.Add("-C");
+        psi.ArgumentList.Add(stage);
+        psi.ArgumentList.Add(SherpaModels.SupertonicDirectoryName);
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start tar.");
         proc.WaitForExit();
@@ -433,29 +501,41 @@ public sealed class SherpaOnnxRuntimeFacts : IDisposable
         public int Samples { get; } = 480;
         public int LastSpeakerId { get; private set; } = -1;
         public float LastSpeed { get; private set; }
+        public string? LastLanguage { get; private set; }
         public int CreateTtsCount { get; private set; }
+        public int CreateSupertonicTtsCount { get; private set; }
         public int DisposeTtsCount { get; private set; }
 
         public ISherpaTts CreateTts(string modelDirectory)
         {
             CreateTtsCount++;
-            return new FakeTts(this);
+            return new FakeTts(this, SherpaModels.KokoroSampleRate);
+        }
+
+        public ISherpaTts CreateSupertonicTts(string modelDirectory)
+        {
+            CreateSupertonicTtsCount++;
+            return new FakeTts(this, SherpaModels.SupertonicSampleRate);
         }
 
         public ISherpaVad CreateVad(string modelPath, int sampleRate) => new FakeVad(sampleRate);
 
-        private sealed class FakeTts(FakeSherpaApi owner) : ISherpaTts
+        private sealed class FakeTts(FakeSherpaApi owner, int sampleRate) : ISherpaTts
         {
             private bool _disposed;
 
-            public int SampleRate => SherpaModels.KokoroSampleRate;
+            public int SampleRate => sampleRate;
 
             public float[] Synthesize(string text, float speed, int speakerId, CancellationToken ct)
+                => Synthesize(text, speed, speakerId, null, ct);
+
+            public float[] Synthesize(string text, float speed, int speakerId, string? language, CancellationToken ct)
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 ct.ThrowIfCancellationRequested();
                 owner.LastSpeakerId = speakerId;
                 owner.LastSpeed = speed;
+                owner.LastLanguage = language;
                 var data = new float[owner.Samples];
                 for (var i = 0; i < data.Length; i++)
                 {

@@ -22,6 +22,7 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
     private readonly SherpaModelAssets _assets;
     private readonly Lock _gate = new();
     private ISherpaTts? _tts;
+    private ISherpaTts? _supertonicTts;
     private bool _disposed;
 
     public SherpaOnnxRuntime(
@@ -65,7 +66,7 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
 
     public RuntimeId Id => RuntimeId.SherpaOnnx;
 
-    public bool Ready => IsInstalled();
+    public bool Ready => File.Exists(VadModelFile) && (IsKokoroInstalled() || IsSupertonicInstalled());
 
     private string ModelDirectory
     {
@@ -89,6 +90,10 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
 
     private string KokoroModelFile => Path.Combine(KokoroDirectory, SherpaModels.KokoroModelFileName);
 
+    private string SupertonicDirectory => Path.Combine(ModelDirectory, SherpaModels.SupertonicDirectoryName);
+
+    private string SupertonicVocoderFile => Path.Combine(SupertonicDirectory, SherpaModels.SupertonicVocoderFileName);
+
     private string VadModelFile => Path.Combine(ModelDirectory, SherpaModels.VadFileName);
 
     public Task<RuntimeStatus> Probe(CancellationToken ct)
@@ -102,6 +107,7 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
         ct.ThrowIfCancellationRequested();
         await Task.CompletedTask.ConfigureAwait(false);
         yield return KnownModels.Kokoro82M;
+        yield return KnownModels.Supertonic3;
     }
 
     public async IAsyncEnumerable<ModelCard> Installed([EnumeratorCancellation] CancellationToken ct)
@@ -112,22 +118,42 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
         {
             yield return KnownModels.Kokoro82M;
         }
+        if (IsSupertonicReady())
+        {
+            yield return KnownModels.Supertonic3;
+        }
     }
 
     public async IAsyncEnumerable<InstallProgress> Install(ModelId id, [EnumeratorCancellation] CancellationToken ct)
     {
-        if (id != KnownModels.Kokoro82M.Id)
+        var isKokoro = id == KnownModels.Kokoro82M.Id;
+        var isSupertonic = id == KnownModels.Supertonic3.Id;
+        if (!isKokoro && !isSupertonic)
         {
             yield return new InstallProgress(id, InstallState.Failed, 0, 0, 0, $"sherpa-onnx does not serve model '{id.Value}'.");
             yield break;
         }
 
+        if (isSupertonic && (_assets.SupertonicArchiveUrl is null || string.IsNullOrWhiteSpace(_assets.SupertonicArchiveSha256)))
+        {
+            yield return new InstallProgress(id, InstallState.Failed, 0, 0, 0, "Supertonic 3 assets are not configured.");
+            yield break;
+        }
+
+        var archiveUrl = isKokoro ? _assets.KokoroArchiveUrl : _assets.SupertonicArchiveUrl!;
+        var expectedArchiveSha = isKokoro ? _assets.KokoroArchiveSha256 : _assets.SupertonicArchiveSha256!;
+        var archiveName = isKokoro ? SherpaModels.KokoroArchiveName : SherpaModels.SupertonicArchiveName;
+        var extractedDirName = isKokoro ? SherpaModels.KokoroDirectoryName : SherpaModels.SupertonicDirectoryName;
+        var expectedModelFileName = isKokoro ? SherpaModels.KokoroModelFileName : SherpaModels.SupertonicVocoderFileName;
+        var label = isKokoro ? "Kokoro" : "Supertonic 3";
+        var targetDirectory = isKokoro ? KokoroDirectory : SupertonicDirectory;
+        var totalBytes = isKokoro ? _assets.TotalBytes : _assets.SupertonicTotalBytes;
+
         var rootDir = ModelDirectory;
         Directory.CreateDirectory(rootDir);
-        var totalBytes = _assets.TotalBytes;
         var stagingDir = Path.Combine(rootDir, ".staging-" + Guid.NewGuid().ToString("N"));
         var extractDir = Path.Combine(stagingDir, "extract");
-        var archiveFile = Path.Combine(stagingDir, SherpaModels.KokoroArchiveName);
+        var archiveFile = Path.Combine(stagingDir, archiveName);
         var vadTempFile = Path.Combine(stagingDir, SherpaModels.VadFileName);
         Directory.CreateDirectory(extractDir);
 
@@ -143,7 +169,7 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
 
                 downloadedTotal = await DownloadFileAsync(
                     client,
-                    _assets.KokoroArchiveUrl,
+                    archiveUrl,
                     archiveFile,
                     baseBytes: 0,
                     totalBytes,
@@ -162,7 +188,7 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
                 channel.Writer.TryWrite(new InstallProgress(id, InstallState.Verifying, 99, downloadedTotal, totalBytes));
 
                 var actualArchiveSha = await ComputeSha256Async(archiveFile, ct).ConfigureAwait(false);
-                if (!string.Equals(actualArchiveSha, _assets.KokoroArchiveSha256, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(actualArchiveSha, expectedArchiveSha, StringComparison.OrdinalIgnoreCase))
                 {
                     channel.Writer.TryWrite(new InstallProgress(
                         id,
@@ -170,7 +196,7 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
                         0,
                         downloadedTotal,
                         totalBytes,
-                        $"Kokoro archive checksum mismatch (expected {_assets.KokoroArchiveSha256}, got {actualArchiveSha})."));
+                        $"{label} archive checksum mismatch (expected {expectedArchiveSha}, got {actualArchiveSha})."));
                     return;
                 }
 
@@ -188,8 +214,8 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
                 }
 
                 await ExtractTarBz2Async(archiveFile, extractDir, ct).ConfigureAwait(false);
-                var extractedKokoro = Path.Combine(extractDir, SherpaModels.KokoroDirectoryName);
-                var extractedModel = Path.Combine(extractedKokoro, SherpaModels.KokoroModelFileName);
+                var extractedDir = Path.Combine(extractDir, extractedDirName);
+                var extractedModel = Path.Combine(extractedDir, expectedModelFileName);
                 if (!File.Exists(extractedModel))
                 {
                     channel.Writer.TryWrite(new InstallProgress(
@@ -198,34 +224,41 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
                         0,
                         downloadedTotal,
                         totalBytes,
-                        $"Extracted Kokoro archive did not contain {SherpaModels.KokoroDirectoryName}/{SherpaModels.KokoroModelFileName}."));
+                        $"Extracted {label} archive did not contain {extractedDirName}/{expectedModelFileName}."));
                     return;
                 }
 
-                ResetTts();
-                var targetKokoro = KokoroDirectory;
-                var backupKokoro = targetKokoro + ".old-" + _clock.GetUtcNow().ToUnixTimeMilliseconds();
-                if (Directory.Exists(targetKokoro))
+                if (isKokoro)
                 {
-                    Directory.Move(targetKokoro, backupKokoro);
+                    ResetKokoroTts();
+                }
+                else
+                {
+                    ResetSupertonicTts();
+                }
+
+                var backupDir = targetDirectory + ".old-" + _clock.GetUtcNow().ToUnixTimeMilliseconds();
+                if (Directory.Exists(targetDirectory))
+                {
+                    Directory.Move(targetDirectory, backupDir);
                 }
 
                 try
                 {
-                    Directory.Move(extractedKokoro, targetKokoro);
+                    Directory.Move(extractedDir, targetDirectory);
                     File.Move(vadTempFile, VadModelFile, overwrite: true);
                 }
                 catch
                 {
-                    if (!Directory.Exists(targetKokoro) && Directory.Exists(backupKokoro))
+                    if (!Directory.Exists(targetDirectory) && Directory.Exists(backupDir))
                     {
-                        Directory.Move(backupKokoro, targetKokoro);
+                        Directory.Move(backupDir, targetDirectory);
                     }
 
                     throw;
                 }
 
-                TryDeleteDirectory(backupKokoro);
+                TryDeleteDirectory(backupDir);
                 channel.Writer.TryWrite(new InstallProgress(id, InstallState.Ready, 100, totalBytes, totalBytes));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -234,7 +267,7 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
             }
             catch (Exception error)
             {
-                _logger.LogWarning(error, "Failed installing Kokoro 82M for sherpa-onnx.");
+                _logger.LogWarning(error, "Failed installing {Model} for sherpa-onnx.", id.Value);
                 channel.Writer.TryWrite(new InstallProgress(
                     id,
                     InstallState.Failed,
@@ -268,14 +301,28 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
     public Task Remove(ModelId id, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (id != KnownModels.Kokoro82M.Id)
+        if (id == KnownModels.Kokoro82M.Id)
         {
+            ResetKokoroTts();
+            TryDeleteDirectory(KokoroDirectory);
+            if (!IsSupertonicInstalled())
+            {
+                TryDeleteFile(VadModelFile);
+            }
             return Task.CompletedTask;
         }
 
-        ResetTts();
-        TryDeleteDirectory(KokoroDirectory);
-        TryDeleteFile(VadModelFile);
+        if (id == KnownModels.Supertonic3.Id)
+        {
+            ResetSupertonicTts();
+            TryDeleteDirectory(SupertonicDirectory);
+            if (!IsKokoroInstalled())
+            {
+                TryDeleteFile(VadModelFile);
+            }
+            return Task.CompletedTask;
+        }
+
         return Task.CompletedTask;
     }
 
@@ -284,24 +331,52 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
 
     public ITextToSpeechClient? Speak(ModelId id)
     {
-        if (id != KnownModels.Kokoro82M.Id || !IsInstalled())
+        if (id == KnownModels.Kokoro82M.Id)
         {
-            return null;
+            if (!IsInstalled())
+            {
+                return null;
+            }
+
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+            }
+
+            return new KokoroSpeechClient(
+                GetOrCreateTts,
+                TryGetOrCreateSupertonicTts,
+                isSupertonicPrimary: false,
+                KnownModels.Kokoro82M.Id.Value);
         }
 
-        lock (_gate)
+        if (id == KnownModels.Supertonic3.Id)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!IsSupertonicReady())
+            {
+                return null;
+            }
+
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+            }
+
+            return new KokoroSpeechClient(
+                GetOrCreateSupertonicTts,
+                tryResolveMultilingualTts: null,
+                isSupertonicPrimary: true,
+                KnownModels.Supertonic3.Id.Value);
         }
 
-        return new KokoroSpeechClient(GetOrCreateTts);
+        return null;
     }
 
     public IVoiceActivity Open(int sampleRate = 16_000)
     {
-        if (!IsInstalled())
+        if (!Ready)
         {
-            throw new InvalidOperationException("Silero VAD is not installed. Install Kokoro 82M first.");
+            throw new InvalidOperationException("Silero VAD is not installed. Install Kokoro 82M or Supertonic 3 first.");
         }
 
         return new SileroVoiceActivity(_api.CreateVad(VadModelFile, sampleRate));
@@ -322,8 +397,15 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
         ResetTts();
     }
 
+    private bool IsKokoroInstalled() => File.Exists(KokoroModelFile);
+
+    private bool IsSupertonicInstalled() => File.Exists(SupertonicVocoderFile);
+
     private bool IsInstalled()
-        => File.Exists(KokoroModelFile) && File.Exists(VadModelFile);
+        => IsKokoroInstalled() && File.Exists(VadModelFile);
+
+    private bool IsSupertonicReady()
+        => IsSupertonicInstalled() && File.Exists(VadModelFile);
 
     private ISherpaTts GetOrCreateTts()
     {
@@ -339,7 +421,34 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
         }
     }
 
-    private void ResetTts()
+    private ISherpaTts GetOrCreateSupertonicTts()
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (!IsSupertonicReady())
+            {
+                throw new InvalidOperationException("Supertonic 3 is not installed.");
+            }
+
+            return _supertonicTts ??= _api.CreateSupertonicTts(SupertonicDirectory);
+        }
+    }
+
+    private ISherpaTts? TryGetOrCreateSupertonicTts()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !IsSupertonicInstalled())
+            {
+                return null;
+            }
+
+            return _supertonicTts ??= _api.CreateSupertonicTts(SupertonicDirectory);
+        }
+    }
+
+    private void ResetKokoroTts()
     {
         ISherpaTts? existing;
         lock (_gate)
@@ -349,6 +458,24 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
         }
 
         existing?.Dispose();
+    }
+
+    private void ResetSupertonicTts()
+    {
+        ISherpaTts? existing;
+        lock (_gate)
+        {
+            existing = _supertonicTts;
+            _supertonicTts = null;
+        }
+
+        existing?.Dispose();
+    }
+
+    private void ResetTts()
+    {
+        ResetKokoroTts();
+        ResetSupertonicTts();
     }
 
     private static InstallProgress ProgressOf(ModelId id, InstallState state, long bytes, long totalBytes)
