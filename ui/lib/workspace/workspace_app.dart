@@ -128,7 +128,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
     },
     selectBrain: (brain, {show}) => _selectBrain(brain, show: show),
     onSwitchAccount: () async => await widget.onSwitchAccount?.call(),
-    onEndLobby: () async => await widget.programmingClient?.endLobby(),
     onReconnect: _reconnect,
     onAppLifecycle: (brain, activation) async {
       final client = widget.programmingClient;

@@ -43,7 +43,7 @@ public static class PlatformHosting
         services.TryAddSingleton(TimeProvider.System);
         services.AddGrantAdmission();
         services.AddSingleton<IConnectionBindings, IntoChat.OS.Modules.Identity.Connections.ConnectionBindings>();
-        services.TryAddSingleton<IIdentityClient, IntoChat.OS.Modules.Identity.Accounts.LocalIdentityClient>();
+        services.AddOsDirectoryPort();
         services.TryAddSingleton<IBrainOwnerDispatch, IntoChat.OS.Modules.Identity.Accounts.BrainOwnerDispatch>();
         services.TryAddSingleton<AuthorityNeurons>();
         services.TryAddSingleton<BrainBirths>();
@@ -63,9 +63,7 @@ public static class PlatformHosting
         silo.AddStartupTask<IntegrationSeeder>();
         services.TryAddSingleton<DigitalBrain.Identity.Local.Directory.IDirectoryChangeObserver>(
             provider => provider.GetRequiredService<IntoChat.OS.Modules.Identity.Authority.AuthorityMirror>());
-        services.AddOsDirectoryPort();
-        SingleSiloGuard.Register(services);
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, IntoChat.OS.Modules.Identity.Hosting.AccessPolicyValidation>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, SiloAccessCallFilter>());
         silo.AddStartupTask<IntoChat.OS.Modules.Identity.Hosting.AccessPolicyValidation>();
         services.TryAddSingleton<IOAuthIntegrationResolver, OsOAuthIntegrationResolver>();
         services.TryAddSingleton<IOAuthDeviceGrantAcceptor, OsOAuthDeviceGrantAcceptor>();

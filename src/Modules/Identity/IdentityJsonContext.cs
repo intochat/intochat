@@ -8,6 +8,8 @@ internal sealed record IdentityErrorPayload(string Error);
 
 internal sealed record IdentityCodePayload(string Code);
 
+internal sealed record AuthCapabilitiesPayload(bool PasswordLogin, bool SelfRegister, bool GoogleSignIn, bool BasicBootstrap);
+
 internal sealed record ClaimPromptPayload(
     string Code,
     bool RequiresClaim,
@@ -20,6 +22,7 @@ internal sealed record ClaimPromptPayload(
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(IdentityErrorPayload))]
 [JsonSerializable(typeof(IdentityCodePayload))]
+[JsonSerializable(typeof(AuthCapabilitiesPayload))]
 [JsonSerializable(typeof(ClaimPromptPayload))]
 [JsonSerializable(typeof(DeploymentStorageIdentity.StorageBinding))]
 [JsonSerializable(typeof(Dictionary<string, string>))]

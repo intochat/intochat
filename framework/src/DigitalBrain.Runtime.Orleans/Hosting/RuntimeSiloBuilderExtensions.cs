@@ -126,9 +126,7 @@ public static class RuntimeSiloBuilderExtensions
         silo.AddSynapseRetention();
         silo.AddRuntimeServices();
         silo.Services.AddCapabilityBroker();
-        silo.Services.TryAddSingleton<ICallerAmbient>(OrleansCallerAmbient.Instance);
-        silo.Services.TryAddSingleton<ICallerCarrier>(OrleansCallerAmbient.Instance);
-        silo.Services.TryAddSingleton(new EdgeAuthority(OrleansCallerAmbient.Instance));
+        silo.AddDigitalBrainCallerPropagation();
         silo.Services.TryAddSingleton(sp => new AccessGate(
             sp.GetRequiredService<ICallerAmbient>(),
             async (target, account, ct) =>
@@ -141,11 +139,25 @@ public static class RuntimeSiloBuilderExtensions
                 }
             },
             () => sp.GetServices<IAccessAdmissionStage>()));
-        silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, CallerEdgeFilter>());
-        DigitalBrain.Brains.CallerAdmission.Register(OrleansCallerAmbient.Instance);
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, DigitalBrainCallFilter>());
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, DigitalBrainCallFilter>());
         silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IOutgoingGrainCallFilter, TraceOutgoingFilter>());
+        return silo;
+    }
+
+    /// <summary>
+    /// Registers lean ambient caller propagation (<see cref="ICallerAmbient"/>, <see cref="ICallerCarrier"/>,
+    /// <see cref="EdgeAuthority"/>, and <see cref="CallerEdgeFilter"/>) without pulling in the full
+    /// neuron/synapse/BrainLog runtime.
+    /// </summary>
+    public static ISiloBuilder AddDigitalBrainCallerPropagation(this ISiloBuilder silo)
+    {
+        ArgumentNullException.ThrowIfNull(silo);
+        silo.Services.TryAddSingleton<ICallerAmbient>(OrleansCallerAmbient.Instance);
+        silo.Services.TryAddSingleton<ICallerCarrier>(OrleansCallerAmbient.Instance);
+        silo.Services.TryAddSingleton(new EdgeAuthority(OrleansCallerAmbient.Instance));
+        silo.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IIncomingGrainCallFilter, CallerEdgeFilter>());
+        DigitalBrain.Brains.CallerAdmission.Register(OrleansCallerAmbient.Instance);
         return silo;
     }
 

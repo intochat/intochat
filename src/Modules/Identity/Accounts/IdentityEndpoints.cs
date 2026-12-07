@@ -28,6 +28,7 @@ internal static class IdentityEndpoints
     public static void Map(IEndpointRouteBuilder routes)
     {
         routes.MapGet(AccountSession.CheckPath, static () => Results.NoContent()).WithMetadata(GuestSurface.Door.Instance);
+        routes.MapGet(AccountSession.CapabilitiesPath, Capabilities).AllowAnonymous().WithMetadata(GuestSurface.Door.Instance);
         routes.MapPost(PresenceProof.ExchangePath, ExchangeLocalPresence);
         if (routes.ServiceProvider.GetRequiredService<IOptions<IdentityHostOptions>>().Value.BuiltInPasswordEndpoints)
         {
@@ -36,7 +37,6 @@ internal static class IdentityEndpoints
             routes.MapPost("/identity/login", LoginAsync);
         }
         IntoChat.OS.Modules.Identity.External.ExternalSignIn.Map(routes);
-        IntoChat.OS.Modules.Identity.External.GuestSignIn.Map(routes);
         IntoChat.OS.Modules.Identity.External.GoogleOAuthSignIn.Map(routes);
         routes.MapGet("/identity/session", Session).WithMetadata(GuestSurface.Door.Instance);
         routes.MapGet("/identity/residency", Residency).WithMetadata(GuestSurface.Door.Instance);
@@ -229,6 +229,20 @@ internal static class IdentityEndpoints
     // Every resolved caller learns its brain and residency metadata, whichever posture resolved it: the shell's
     // defaultBrainId must match what /mcp stamps, and Slice OSS-3's Top Guest Pill binds directly to residency.
     // Only a caller nothing resolved answers 204.
+    private static IResult Capabilities(
+        HttpContext http,
+        IOptions<AuthOptions> auth,
+        IOptions<IdentityHostOptions> identityOptions)
+    {
+        var passwordLogin = identityOptions.Value.BuiltInPasswordEndpoints;
+        var selfRegister = passwordLogin && NetworkSignInGuard.Configured(http.RequestServices).OpenRegistration;
+        var googleSignIn = IntoChat.OS.Modules.Identity.External.GoogleOAuthSignIn.IsConfigured(auth.Value);
+        var basicBootstrap = AccountSession.BasicCredential.FromOptions(auth.Value) is not null;
+        return Results.Json(
+            new AuthCapabilitiesPayload(passwordLogin, selfRegister, googleSignIn, basicBootstrap),
+            IdentityJsonContext.Default.AuthCapabilitiesPayload);
+    }
+
     private static IResult Session(HttpContext http, IOptions<AuthOptions> auth)
     {
         var caller = AccountSession.ResolveCaller(http, auth.Value);

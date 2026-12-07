@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -37,6 +38,7 @@ final class BrainSessionGate extends StatefulWidget {
     this.readLocalAccount = local.readLocalAccount,
     this.initialWebPresenceToken,
     this.consumeWebPresenceToken = IntoChatOSHostEnv.consumeWebPresenceToken,
+    this.isWebBrowser = kIsWeb,
   });
 
   final ShellBuilder builder;
@@ -44,6 +46,7 @@ final class BrainSessionGate extends StatefulWidget {
   final Future<LocalAccount?> Function(Uri) readLocalAccount;
   final String? initialWebPresenceToken;
   final String? Function() consumeWebPresenceToken;
+  final bool isWebBrowser;
 
   @override
   State<BrainSessionGate> createState() => _BrainSessionGateState();
@@ -65,6 +68,7 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
   String? _loginError;
   String _lastUsername = '';
   String? _pendingWebPresenceToken;
+  AuthCapabilities _caps = const AuthCapabilities();
 
   @override
   void initState() {
@@ -131,15 +135,16 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       return 'Unable to connect to your account.';
     }
     if (!accepted) {
-      final inLobby = await _enterLobby(client);
-      if (!inLobby) client.close();
+      final caps = await client.readAuthCapabilities();
+      client.close();
       if (credentials != null) {
         store.clearStoredCredentials();
       }
-      if (mounted && !inLobby) {
+      if (mounted) {
         final googleFailed =
             fromStartup && Uri.base.queryParameters['auth_error'] == 'google';
         setState(() {
+          _caps = caps;
           _phase = _Phase.login;
           _loginError = googleFailed
               ? 'Google sign-in failed. Please try again.'
@@ -156,15 +161,22 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       if (client.principalId == null ||
           client.accountId == null ||
           client.defaultBrainId == null) {
-        final inLobby = await _enterLobby(client);
-        if (!inLobby) client.close();
-        if (mounted && !inLobby) setState(() => _phase = _Phase.login);
+        final caps = await client.readAuthCapabilities();
+        client.close();
+        if (mounted) {
+          setState(() {
+            _caps = caps;
+            _phase = _Phase.login;
+          });
+        }
         return null;
       }
     } on Object {
+      final caps = await client.readAuthCapabilities();
       client.close();
       if (mounted) {
         setState(() {
+          _caps = caps;
           _phase = _Phase.login;
           _loginError = 'Could not load your account. Please sign in again.';
         });
@@ -178,24 +190,6 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     return null;
   }
 
-  // An anonymous visitor of a deployment with a lobby opens the lobby session; any other host keeps the
-  // login screen. Entry is never a redirect to a server-supplied URL.
-  Future<bool> _enterLobby(IntoChatOSUiClient client) async {
-    if (!await client.readLobbySession() || !mounted) return false;
-    client.onLobbyEnded = () async {
-      // No lobby state survives: close the lobby client, then start again from /identity/session.
-      client.close();
-      if (!mounted) return;
-      setState(() {
-        _phase = _Phase.probing;
-        _client = null;
-      });
-      await _attempt(store.readStoredCredentials());
-    };
-    _enterShell(client, null);
-    return true;
-  }
-
   void _enterShell(IntoChatOSUiClient? client, String? statusMessage) {
     if (!mounted) {
       client?.close();
@@ -206,20 +200,6 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       _client = client;
       _statusMessage = statusMessage;
     });
-  }
-
-  static bool _isLoopbackHost(String host) =>
-      const ['localhost', '127.0.0.1', '::1', '[::1]'].contains(host);
-
-  bool _canSelfRegister() {
-    try {
-      final client = widget.createClient(null);
-      final loopback = _isLoopbackHost(client.baseUri.host);
-      client.close();
-      return loopback;
-    } on Object {
-      return _isLoopbackHost(Uri.base.host);
-    }
   }
 
   void _signInWithGoogle() {
@@ -243,24 +223,20 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       return null;
     } on Object {
       client.close();
-      if (!register) {
-        // The bootstrap administrator can still use the configured Basic credential.
-        final basic = widget.createClient(
-          BasicCredentials(username: username, password: password),
-        );
+      if (!register && _caps.basicBootstrap) {
+        // The bootstrap administrator can use the configured Basic credential;
+        // readSession() validates and hydrates principalId/accountId/defaultBrainId in 1 request.
+        final creds = BasicCredentials(username: username, password: password);
+        final basic = widget.createClient(creds);
         try {
-          if (await basic.checkAuth()) {
-            // An open local server also answers true: only accept Basic if anonymous access is denied.
-            final anonymous = widget.createClient(null);
-            final gated = !(await anonymous.checkAuth());
-            anonymous.close();
-            if (gated) {
-              store.writeStoredCredentials(
-                BasicCredentials(username: username, password: password),
-              );
-              _enterShell(basic, null);
-              return null;
-            }
+          await basic.readSession();
+          if (basic.principalId != null &&
+              basic.accountId != null &&
+              basic.defaultBrainId != null &&
+              basic.principalId == username) {
+            store.writeStoredCredentials(creds);
+            _enterShell(basic, null);
+            return null;
           }
         } on Object {
           /* Show the same authentication error. */
@@ -284,10 +260,13 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     try {
       await previous?.signOut();
       store.clearStoredCredentials();
-      final inLobby = previous != null && await _enterLobby(previous);
-      if (!inLobby) previous?.close();
-      if (mounted && !inLobby) {
+      final caps = previous != null
+          ? await previous.readAuthCapabilities()
+          : _caps;
+      previous?.close();
+      if (mounted) {
         setState(() {
+          _caps = caps;
           _phase = _Phase.login;
           _loginError = null;
         });
@@ -367,11 +346,13 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
           : _phase == _Phase.login
           ? LoginScreen(
               onSubmit: _signIn,
-              onRegister: _canSelfRegister()
+              onRegister: _caps.selfRegister
                   ? (username, password) =>
                         _signIn(username, password, register: true)
                   : null,
-              onGoogleSignIn: _signInWithGoogle,
+              onGoogleSignIn: widget.isWebBrowser && _caps.googleSignIn
+                  ? _signInWithGoogle
+                  : null,
               initialUsername: _lastUsername,
               errorMessage: _loginError,
             )

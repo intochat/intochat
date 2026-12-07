@@ -105,7 +105,6 @@ class ShellActivationRouter {
     this.listBrainIds,
     this.selectBrain,
     this.onSwitchAccount,
-    this.onEndLobby,
     this.onReconnect,
     this.onAppLifecycle,
     this.onOpenConnections,
@@ -132,7 +131,6 @@ class ShellActivationRouter {
   final Future<List<String>> Function()? listBrainIds;
   final Future<void> Function(String brain, {String? show})? selectBrain;
   final Future<void> Function()? onSwitchAccount;
-  final Future<void> Function()? onEndLobby;
   final Future<void> Function(ReconnectActivation activation)? onReconnect;
   final Future<void> Function(String brain, AppLifecycleActivation activation)?
   onAppLifecycle;
@@ -293,10 +291,6 @@ class ShellActivationRouter {
       switch (activation) {
         case AccountActivation():
           await onSwitchAccount?.call();
-          return const ShellActivationResult(handled: true);
-
-        case LobbyEndedActivation():
-          await onEndLobby?.call();
           return const ShellActivationResult(handled: true);
 
         case ReconnectActivation():

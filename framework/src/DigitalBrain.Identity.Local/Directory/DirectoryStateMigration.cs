@@ -27,8 +27,11 @@ public sealed record DirectoryBrainSnapshot
 /// <summary>Optional host observer notified when <see cref="DirectoryNeuron"/> activates or commits state.</summary>
 public interface IDirectoryChangeObserver
 {
-    /// <summary>Called on activation (after any one-time state migration) and after each committed state change.</summary>
+    /// <summary>Called on activation (after any one-time state migration) and when a non-brain-specific commit occurs.</summary>
     void OnDirectoryChanged(DirectoryState state);
+
+    /// <summary>Called when a commit affects a single brain so mirrors can update in O(M + G) instead of O(B * (M + G)).</summary>
+    void OnBrainChanged(string brainId, DirectoryBrainSnapshot snapshot) { }
 }
 
 /// <summary>

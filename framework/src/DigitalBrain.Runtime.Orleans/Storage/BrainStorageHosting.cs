@@ -65,7 +65,6 @@ public static class BrainStorageHosting
         services.TryAddSingleton<IRetentionPolicy, DefaultRetentionPolicy>();
         services.TryAddSingleton<IBrainKeyCustody, ConfiguredBrainKeyCustody>();
         services.TryAddSingleton<IBrainLogOwnership>(FileLockBrainLogOwnership.Instance);
-        services.TryAddSingleton<IBrainOwnershipCounters, BrainLogOwnershipCounters>();
         services.TryAddSingleton<BrainStorageKeys>();
         services.TryAddSingleton<DigitalBrain.Brains.IBrainCapabilityPolicy, DigitalBrain.Brains.DefaultBrainCapabilityPolicy>();
         services.TryAddSingleton(sp =>

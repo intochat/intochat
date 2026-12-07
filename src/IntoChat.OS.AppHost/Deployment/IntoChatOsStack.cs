@@ -546,7 +546,6 @@ public static class IntoChatOsStack
                     ["HOME"] = "/home/agent",
                     ["INTOCHAT_DEVBOX_WORKSPACES_ROOT"] = WorkspacesMountPath,
                     ["IntoChatOS__Home"] = $"{WorkspacesMountPath}/intochat-home",
-                    ["IntoChatOS__Platform__Parts__ConfiguredCustodyAcknowledged"] = "true",
                 },
                 tags: tags);
 
@@ -678,7 +677,6 @@ public static class IntoChatOsStack
             ["Orleans__ClusterId"] = naming.Stem,
             ["Orleans__ServiceId"] = naming.Stem,
             ["IntoChatOS__Home"] = $"{WorkspacesMountPath}/brain",
-            ["IntoChatOS__Platform__Parts__ConfiguredCustodyAcknowledged"] = "true",
         };
 
         if (options.IncludeSandbox)

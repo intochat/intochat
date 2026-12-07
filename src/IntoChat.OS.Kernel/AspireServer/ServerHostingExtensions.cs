@@ -60,14 +60,12 @@ public static class ServerHostingExtensions
 
         if (builder.Configuration[ConfigurationFileKey] is { Length: > 0 } configurationFile)
         { builder.Configuration.AddJsonFile(configurationFile, optional: false, reloadOnChange: false); }
-        OpenPostureLoopback.Validate(builder.Configuration);
 
         ArgumentNullException.ThrowIfNull(configure);
         var definition = new IntoChatOSServerBuilder();
         configure(definition);
         definition.ApplyServiceActions(builder.Services);
         builder.Services.AddSingleton(definition);
-        builder.Services.AddHostedService<AccessPolicyValidation>();
         var (modules, statuses) = definition.SelectModules(builder.Configuration);
         // BrainHosting reads the statuses into ModuleInventory; /health shows the unlicensed ones as Degraded.
         builder.Services.AddSingleton<IReadOnlyList<ModuleStatus>>(statuses);
@@ -349,18 +347,6 @@ public static class ServerHostingExtensions
             return Task.CompletedTask;
         }
 
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class AccessPolicyValidation(IServiceProvider services) : IHostedService
-    {
-        public Task StartAsync(CancellationToken cancellationToken)
-        {
-            _ = services.GetRequiredService<DigitalBrain.Runtime.Http.Surface.IBrainAccess>();
-            if (!services.GetServices<DigitalBrain.Access.IAccessAdmissionStage>().Any())
-            { throw new InvalidOperationException("Register an authorization policy or AddIntoChatOSPlatform before starting the server."); }
-            return Task.CompletedTask;
-        }
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 }

@@ -41,16 +41,6 @@ internal sealed class FileLockBrainLogOwnership : IBrainLogOwnership
 
     private sealed class FileLease(FileStream stream) : IBrainLogLease
     {
-        public bool IsHeld => true;
-        public long BeginWrite() => 0;
-        public void EndWrite(long started) { }
         public ValueTask DisposeAsync() => stream.DisposeAsync();
     }
-}
-
-// Reports the configured ownership's counters, or the writer lock's none.
-internal sealed class BrainLogOwnershipCounters(IBrainLogOwnership ownership) : IBrainOwnershipCounters
-{
-    private static readonly BrainOwnershipCounts WriterLock = new("writer-lock", 0, 0, 0, 0, 0, 0);
-    public BrainOwnershipCounts Snapshot() => ownership is IBrainOwnershipCounters counters ? counters.Snapshot() : WriterLock;
 }

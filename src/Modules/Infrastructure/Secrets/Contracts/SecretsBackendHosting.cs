@@ -16,7 +16,6 @@ namespace IntoChat.OS.Modules.Infrastructure.Secrets;
 /// Supported values for <c>IntoChatOS:Secrets:Backend</c>:
 /// <list type="bullet">
 /// <item><c>Default</c> / empty: built-in Orleans grain state (<c>mydata.state</c>).</item>
-/// <item><c>LocalFile</c>: encrypted local file backend (<see cref="LocalFileSecretStoreBackend"/>).</item>
 /// <item><c>AzureKeyVault</c>: <c>AzureKeyVaultSecretStoreBackend</c>.</item>
 /// <item><c>Bitwarden</c>: <c>BitwardenSecretStoreBackend</c>.</item>
 /// </list>
@@ -25,7 +24,6 @@ namespace IntoChat.OS.Modules.Infrastructure.Secrets;
 public static class SecretsBackendHosting
 {
     public const string BackendConfigKey = "IntoChatOS:Secrets:Backend";
-    public const string LocalFileDirectoryConfigKey = "IntoChatOS:Secrets:LocalFile:Directory";
 
     public static IServiceCollection AddSecretsBackend(this IServiceCollection services, IConfiguration configuration)
     {
@@ -35,19 +33,6 @@ public static class SecretsBackendHosting
         var backend = configuration[BackendConfigKey]?.Trim();
         if (string.IsNullOrEmpty(backend) || string.Equals(backend, "Default", StringComparison.OrdinalIgnoreCase))
         {
-            return services;
-        }
-
-        if (string.Equals(backend, "LocalFile", StringComparison.OrdinalIgnoreCase))
-        {
-            var directory = configuration[LocalFileDirectoryConfigKey];
-            if (string.IsNullOrWhiteSpace(directory))
-            {
-                throw new InvalidOperationException($"{LocalFileDirectoryConfigKey} must be configured when {BackendConfigKey} is 'LocalFile'.");
-            }
-
-            services.TryAddSingleton<ISecretStoreBackend>(sp =>
-                new LocalFileSecretStoreBackend(directory, sp.GetRequiredService<IMasterKeyCustody>()));
             return services;
         }
 
@@ -86,7 +71,7 @@ public static class SecretsBackendHosting
         }
 
         throw new InvalidOperationException(
-            $"Unknown secrets backend '{backend}' in {BackendConfigKey}. Supported values: Default, LocalFile, AzureKeyVault, Bitwarden.");
+            $"Unknown secrets backend '{backend}' in {BackendConfigKey}. Supported values: Default, AzureKeyVault, Bitwarden.");
     }
 
     /// <summary>

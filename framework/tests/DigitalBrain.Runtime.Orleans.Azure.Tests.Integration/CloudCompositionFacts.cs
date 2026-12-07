@@ -70,14 +70,9 @@ public sealed class CloudCompositionFacts(AzuriteFixture azurite)
             await host.StartAsync(ct);
             await services.GetRequiredService<IGrainFactory>().GetGrain<ICloudProbeGrain>("p1").Set(42);
 
-            // Table clustering: this silo is an active member in the Azure table.
+            // Single-silo localhost clustering: this silo is the sole active member.
             var hosts = await services.GetRequiredService<IGrainFactory>().GetGrain<IManagementGrain>(0).GetHosts(true, ct);
             Assert.Single(hosts);
-            var members = new TableServiceClient(storage).GetTableClient("OrleansSiloInstances")
-                .QueryAsync<TableEntity>(e => e.PartitionKey == clusterId, cancellationToken: ct);
-            var rows = new List<TableEntity>();
-            await foreach (var row in members) { rows.Add(row); }
-            Assert.Contains(rows, row => row.GetString("Status") == "Active");
 
             await host.StopAsync(ct);
         }

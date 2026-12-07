@@ -1,15 +1,14 @@
-using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
-using DigitalBrain.Runtime.Orleans.Capabilities;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.Extensions.DependencyInjection;
+using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Identity.Secrets;
 
@@ -17,38 +16,29 @@ internal static class SecretsEndpoints
 {
     internal static void MapSecrets(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost("/secrets/{owner}", async (string owner, SecretInput body, AuthorityNeurons neurons, HttpContext http, CancellationToken ct) =>
+        endpoints.MapPost("/secrets/{owner}", StoreAsync).WithMetadata(GuestSurface.Door.Instance);
+    }
+
+    private static async Task<IResult> StoreAsync(string owner, SecretInput body, ISecretVaultPort vault, HttpContext http, CancellationToken ct)
+    {
+        if (HttpCaller.Current(http) is not { } caller)
         {
-            if (HttpCaller.Current(http) is not { } caller)
-            {
-                return Results.Unauthorized();
-            }
+            return Results.Unauthorized();
+        }
 
-            // An unclaimed try-* guest keeps its secrets in RAM for the life of its ephemeral brain, so a visitor can connect a
-            // tool right away; claiming the brain moves them into the durable vault (BrainClaimService).
-            if (http.RequestServices.GetService<EphemeralSecretStore>() is { } guests && guests.Holds(owner)
-                && string.Equals(caller.Brain.Value, owner, StringComparison.Ordinal))
-            {
-                if (!GuestSecretVault.CanStore(caller) || caller.For?.Principal != owner)
-                {
-                    return Results.StatusCode(StatusCodes.Status403Forbidden);
-                }
-                if (string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.Value))
-                {
-                    return Results.BadRequest();
-                }
-                try
-                {
-                    var stored = guests.Set(owner, body.Name, body.Label ?? body.Name, body.Value);
-                    http.RequestServices.GetService<DigitalBrain.Identity.Local.Vault.CachingSecretValueSource>()?.NotifySet(owner, body.Value);
-                    return Results.Ok(stored);
-                }
-                catch (Exception error) when (error is ArgumentException or InvalidOperationException)
-                {
-                    return Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict);
-                }
-            }
+        var isGuestRamVault = http.RequestServices.GetService<EphemeralSecretStore>() is { } guests
+            && guests.Holds(owner)
+            && string.Equals(caller.Brain.Value, owner, StringComparison.Ordinal);
 
+        if (isGuestRamVault)
+        {
+            if (!GuestSecretVault.CanStore(caller) || caller.For?.Principal != owner)
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+        }
+        else
+        {
             if (http.RequestServices.GetService<IBrainCapabilityPolicy>() is { } policy)
             {
                 var decision = await policy.EvaluateAsync(caller.Brain.Value, BrainCapability.DurableSecrets, body.Name, ct).ConfigureAwait(false);
@@ -58,20 +48,26 @@ internal static class SecretsEndpoints
                 }
             }
 
-            // The owner, or an agent for the owner; an app never stores into a vault here.
+            // The owner, or an agent for the owner; an app never stores into a durable vault here.
             if (caller.Actor is not (Actor.Person or Actor.Agent) || caller.For?.Principal != owner)
             {
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
+        }
 
-            if (string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.Value))
-            {
-                return Results.BadRequest();
-            }
+        if (string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.Value))
+        {
+            return Results.BadRequest();
+        }
 
-            var edge = http.RequestServices.GetRequiredService<EdgeAuthority>();
-            var secret = await edge.AsKernel(BrainId.Kernel, () => neurons.Vault(owner).Set(body.Name, body.Label ?? body.Name, body.Value));
-            return Results.Ok(secret);
-        }).WithMetadata(GuestSurface.Door.Instance);
+        var result = await vault.Set(body.Name, body.Label ?? body.Name, body.Value, ct).ConfigureAwait(false);
+        return result.Status switch
+        {
+            SecretVaultStatus.Ok when result.Secret is { } stored => Results.Ok(stored),
+            SecretVaultStatus.Denied => isGuestRamVault
+                ? Results.Problem("Secret quota or size limit exceeded.", statusCode: StatusCodes.Status409Conflict)
+                : Results.StatusCode(StatusCodes.Status403Forbidden),
+            _ => Results.Problem("Failed to store secret.", statusCode: StatusCodes.Status500InternalServerError),
+        };
     }
 }

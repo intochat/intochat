@@ -548,7 +548,7 @@ public sealed class BrainResidencyFacts
         // Empty service provider has no IGrainFactory: any call reaching Directory.EnsureMember/Remove* throws immediately.
         using var emptySp = new ServiceCollection().BuildServiceProvider();
         var neurons = new IntoChat.OS.Modules.Identity.AuthorityNeurons(null!, emptySp);
-        var client = new LocalIdentityClient(neurons, IntoChat.OS.Tests.TestEdge.Authority, ephemeral);
+        IIdentityClient client = new IntoChat.OS.Modules.Identity.Directory.OsIdentityDirectory(neurons, clock, edge: IntoChat.OS.Tests.TestEdge.Authority, ephemeral: ephemeral);
 
         var appMember = new Member
         {
@@ -595,14 +595,7 @@ public sealed class BrainResidencyFacts
         var directoryId = new NeuronId(new BrainId("system"), DigitalBrain.Identity.Local.Directory.IDirectory.Type, "main");
         var directory = os.Get<DigitalBrain.Identity.Local.Directory.IDirectory>(directoryId);
         var identity = new IntoChat.OS.Authority.Identity.OwnerBootstrapFacts.TestIdentityClient(directory, os.Edge);
-        var localPort = new DigitalBrain.Identity.Local.Directory.LocalDirectoryPort(
-            (contract, key) => contract == typeof(DigitalBrain.Identity.Local.Directory.IDirectory)
-                ? directory
-                : throw new InvalidOperationException($"Unexpected contract {contract.FullName}"),
-            TimeProvider.System,
-            os.Callers,
-            os.Edge);
-        var port = new IntoChat.OS.Modules.Identity.Directory.EphemeralDirectoryPort(localPort, os.Callers, os.Edge);
+        var port = new IntoChat.OS.Modules.Identity.Directory.OsIdentityDirectory(() => directory, TimeProvider.System, os.Callers, os.Edge);
 
         var owner = new Member
         {

@@ -208,9 +208,8 @@ internal sealed class IntegrationNeuron : Grain, IIntegration
 
         return (Definition.Id, field) switch
         {
-            ("google-oauth", "ClientId") => _configuration["IntoChatOS:Modules:auth:Secrets:google-client-id"],
-            ("google-oauth", "ClientSecret") => _configuration["IntoChatOS:Modules:auth:Secrets:google-client-secret"],
-            ("github", "ClientId") => _configuration["IntoChatOS:Modules:github:ClientId"],
+            ("google-oauth", "ClientId") => _configuration["IntoChatOS:Auth:Google:ClientId"],
+            ("google-oauth", "ClientSecret") => _configuration["IntoChatOS:Auth:Google:ClientSecret"],
             _ => null,
         };
     }

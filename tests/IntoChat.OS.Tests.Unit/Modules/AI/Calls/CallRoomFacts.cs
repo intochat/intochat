@@ -301,7 +301,7 @@ public sealed class CallRoomFacts
         builder.Services.AddProblemDetails();
 
         await using var app = builder.Build();
-        app.UseProblemDetailsExceptionHandler();
+        DigitalBrain.Runtime.Http.Surface.ProblemDetailsExceptionHandling.UseProblemDetailsExceptionHandler(app);
         app.MapGet("/boom", new RequestDelegate(_ => throw new InvalidOperationException("Sensitive internal details")));
         app.MapGet("/denied", new RequestDelegate(_ => throw new UnauthorizedAccessException("Cross-brain denied")));
         await app.StartAsync(Ct);

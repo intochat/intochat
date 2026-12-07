@@ -221,7 +221,7 @@ public sealed class DirectoryStateMigrationFacts
     }
 
     [Fact]
-    public async Task ClaimBrain_And_SpendOnce_WorkEndToEnd()
+    public async Task ClaimBrain_WorksEndToEnd()
     {
         await using var os = TestOS.Local().Register<DirectoryNeuron>();
         var directory = os.Get<IDirectory>(new NeuronId(BrainId.Kernel, IDirectory.Type, "main"));
@@ -240,26 +240,6 @@ public sealed class DirectoryStateMigrationFacts
 
             // Claiming by another principal fails
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => directory.ClaimBrain("try-123", "bob", "Bob"));
-
-            // SpendOnce: spends once, refuses second spend
-            var onceGrant = new Grant
-            {
-                Id = "once-1",
-                AppId = "try-123/apps/notes",
-                SemanticTypeId = "os.notes",
-                Mode = GrantMode.Once,
-                WorkspaceId = "try-123",
-                Owner = "brain:try-123",
-                Grantee = "app:try-123/apps/notes",
-                Target = "try-123/apps/notes",
-                Scope = "os.notes",
-            };
-            using (os.Edge.Enter(os.Edge.Person("alice", registered.Member.AccountId, new BrainId("try-123"))))
-            {
-                Assert.NotNull(await directory.GrantAsOwner("try-123", onceGrant));
-            }
-            Assert.True(await directory.SpendOnce("try-123", ["once-1"]));
-            Assert.False(await directory.SpendOnce("try-123", ["once-1"]));
         }
     }
 

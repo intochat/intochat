@@ -27,7 +27,6 @@ internal static partial class DesktopBootstrap
     public const string ConfigurationFileConfigKey = "IntoChatOS:ConfigurationFile";
     public const string MasterKeyEnvVar = "IntoChatOS__MasterKey";
     public const string TopologyEnvVar = "IntoChatOS__Topology";
-    public const string ConfiguredCustodyAcknowledgedEnvVar = "IntoChatOS__Platform__Storage__ConfiguredCustodyAcknowledged";
     public const string AuthPostureEnvVar = "IntoChatOS__Auth__Posture";
     public const string AuthorityIdentityPostureEnvVar = "IntoChatOS__Authority__Identity__Posture";
     public const string PresenceTokenEnvVar = "INTOCHAT_PRESENCE_TOKEN";
@@ -596,7 +595,6 @@ internal static partial class DesktopBootstrap
         environment[AspNetCoreEnvironmentEnvVar] = readEnv(DesktopEnvironmentEnvVar) is { Length: > 0 } named
             ? named
             : "Production";
-        environment[ConfiguredCustodyAcknowledgedEnvVar] = "true";
         environment[AuthorityIdentityPostureEnvVar] = manifest.AuthPosture;
         var dashboardEnabled = readEnv(IntoChatOrleansDashboardEnabledEnvVar)
             ?? readEnv(OrleansDashboardEnabledEnvVar)

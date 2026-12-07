@@ -14,9 +14,9 @@ public sealed class IdentityModule : Module
     public static System.Reflection.Assembly? Contracts { get; } = typeof(IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient).Assembly;
 
     public static ModuleManifest Manifest { get; } = new(
-        Provides: [Capability.Identity.V1, Capability.Secrets.V1],
+        Provides: [],
         Requires: [],
-        Needs: [Need.State("directory"), Need.State("vault")],
+        Needs: [],
         Settings: [],
         Secrets: []);
 }

@@ -170,15 +170,8 @@ public sealed class AppPrincipalFacts
 
         var directoryId = new NeuronId(new BrainId("system"), DigitalBrain.Identity.Local.Directory.IDirectory.Type, "main");
         var directory = os.Get<DigitalBrain.Identity.Local.Directory.IDirectory>(directoryId);
-        IIdentityClient identityClient = new EphemeralAwareTestIdentityClient(directory, os.Edge, ephemeral);
-        var localPort = new DigitalBrain.Identity.Local.Directory.LocalDirectoryPort(
-            (contract, _) => contract == typeof(DigitalBrain.Identity.Local.Directory.IDirectory)
-                ? directory
-                : throw new InvalidOperationException($"Unexpected contract {contract.FullName}"),
-            TimeProvider.System,
-            os.Callers,
-            os.Edge);
-        var port = new EphemeralDirectoryPort(localPort, os.Callers, os.Edge, ephemeral);
+        var port = new OsIdentityDirectory(() => directory, TimeProvider.System, os.Callers, os.Edge, ephemeral);
+        IIdentityClient identityClient = port;
         var bound = new BoundIdentity(port, os.Callers);
         os.With<IIdentity>(bound);
 
@@ -195,68 +188,6 @@ public sealed class AppPrincipalFacts
             await os.DisposeAsync();
             sp.Dispose();
         }
-    }
-
-    private sealed class EphemeralAwareTestIdentityClient(
-        DigitalBrain.Identity.Local.Directory.IDirectory directory,
-        EdgeAuthority edge,
-        EphemeralBrainRegistry? ephemeral) : IIdentityClient
-    {
-        private readonly IntoChat.OS.Authority.Identity.OwnerBootstrapFacts.TestIdentityClient inner = new(directory, edge);
-
-        public Task<Account?> ReadAccount(string accountId)
-            => ephemeral is not null && ephemeral.TryGet(accountId, out var rec)
-                ? Task.FromResult<Account?>(rec.Account)
-                : inner.ReadAccount(accountId);
-
-        public Task<Account?> OwnerOfBrain(string brainId)
-            => ephemeral is not null && ephemeral.TryGet(brainId, out var rec)
-                ? Task.FromResult<Account?>(rec.Account)
-                : inner.OwnerOfBrain(brainId);
-
-        public Task EnsureAccount(Account account) => inner.EnsureAccount(account);
-        public Task<BrainProvision> CreateBrain(string accountId, string principalId, string operationId, string displayName, BrainKind kind)
-            => inner.CreateBrain(accountId, principalId, operationId, displayName, kind);
-        public Task<BrainProvision> EnsureBrain(Member owner) => inner.EnsureBrain(owner);
-        public Task<BrainProvision> ProvisionOwner(Member owner) => inner.ProvisionOwner(owner);
-        public Task<bool> IsRegistered(string principalId) => inner.IsRegistered(principalId);
-        public Task<BrainProvision> RegisterPrincipal(string principalId, string displayName) => inner.RegisterPrincipal(principalId, displayName);
-        public Task<BrainProvision?> CompleteRegistration(string principalId) => inner.CompleteRegistration(principalId);
-        public Task<BrainEntry[]> BrainsOf(string principalId)
-            => ephemeral is not null && ephemeral.TryGet(principalId, out var rec)
-                ? Task.FromResult<BrainEntry[]>([new BrainEntry(rec.BrainId, BrainKind.Personal)])
-                : inner.BrainsOf(principalId);
-        public Task<BrainKind> KindOf(string brainScopeId)
-            => ephemeral is not null && ephemeral.Contains(brainScopeId)
-                ? Task.FromResult(BrainKind.Personal)
-                : inner.KindOf(brainScopeId);
-        public Task<bool> BrainExists(string brainScopeId)
-            => ephemeral is not null && ephemeral.Contains(brainScopeId)
-                ? Task.FromResult(true)
-                : inner.BrainExists(brainScopeId);
-        public Task<Member?> Membership(string brainScopeId, string principalId)
-            => ephemeral is not null && ephemeral.TryGet(brainScopeId, out var rec)
-                ? Task.FromResult<Member?>(string.Equals(rec.Owner.PrincipalId, principalId, StringComparison.Ordinal) ? rec.Owner : null)
-                : inner.Membership(brainScopeId, principalId);
-        public Task<Member?> EnsureMember(Member member)
-            => ephemeral is not null && ephemeral.Contains(member.BrainId)
-                ? Task.FromResult<Member?>(null)
-                : inner.EnsureMember(member);
-        public Task RemoveMember(string brainScopeId, string accountId)
-            => ephemeral is not null && ephemeral.Contains(brainScopeId)
-                ? Task.CompletedTask
-                : inner.RemoveMember(brainScopeId, accountId);
-        public Task RemovePrincipalMember(string brainScopeId, string principalId)
-            => ephemeral is not null && ephemeral.Contains(brainScopeId)
-                ? Task.CompletedTask
-                : inner.RemovePrincipalMember(brainScopeId, principalId);
-        public Task<CallDecision?> Authorize(Caller? caller, CallRequest request) => inner.Authorize(caller, request);
-        public Task<Grant[]> ListGrants(string brainScopeId) => inner.ListGrants(brainScopeId);
-        public Task<Grant> GrantAsOwner(string brainId, Grant grant) => inner.GrantAsOwner(brainId, grant);
-        public Task RevokeAsOwner(string brainId, string grantId) => inner.RevokeAsOwner(brainId, grantId);
-        [Obsolete("Use RevokeAsOwner with grantId")]
-        public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode)
-            => inner.RevokeAsOwner(brainId, appId, semanticTypeId, mode);
     }
 
     private sealed record LogEntry(LogLevel Level, string Category, string Message, Exception? Exception);

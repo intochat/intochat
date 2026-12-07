@@ -25,6 +25,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.OS.Modules.Identity.Contracts` (`IBrainBirths`, `IBrainEntries`, `IBrainKeysCrypto`, `IBrainKeys`, `IBrainProviderKeyStatus`, `IBrainProviderKeys`, `ICodeBook`, `ICodeIndex`, `ICodeKey`, `IConnectionSecretBinder`, `IHandleDirectory`, `IIdentityClient`, `IIntegration`, `IServiceAssertionSigner`, `IServiceAssertions`).
+Contracts: assembly `IntoChat.OS.Modules.Identity.Contracts` (`IBrainBirths`, `IBrainEntries`, `IBrainKeysCrypto`, `IBrainKeys`, `IBrainProviderKeyStatus`, `IBrainProviderKeys`, `ICodeBook`, `ICodeIndex`, `ICodeKey`, `IConnectionSecretBinder`, `IHandleDirectory`, `IHandleLandingRenderer`, `IIdentityClient`, `IIntegration`, `IServiceAssertionSigner`, `IServiceAssertions`).
 Hosting: runs in process.
 <!-- END GENERATED -->

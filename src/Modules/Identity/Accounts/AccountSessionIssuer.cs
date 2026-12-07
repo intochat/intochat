@@ -20,19 +20,9 @@ internal sealed class AccountSessionIssuer(IServiceProvider services) : DigitalB
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(request);
         SessionClaims.Validate(request);
-        SessionIssued issued;
-        if (services.GetService<IIdentitySessionPort>() is not null && services.GetService<ISessions>() is { } sessions)
-        {
-            // identity@1 Validate/Issue/End are privileged to the auth module. The cookie edge stamps that module for the call.
-            using (AsAuthModule())
-            {
-                issued = await sessions.Issue(request, cancellationToken).ConfigureAwait(false);
-            }
-        }
-        else
-        {
-            issued = new SessionIssued(Guid.NewGuid().ToString("N"), Expires(request));
-        }
+        var issued = services.GetService<IIdentitySessionPort>() is { } sessionPort
+            ? await AsKernel(() => sessionPort.Issue(request, cancellationToken)).ConfigureAwait(false)
+            : new SessionIssued(Guid.NewGuid().ToString("N"), Expires(request));
         var principal = SessionPrincipal.Create(request, issued, CookieAuthenticationDefaults.AuthenticationScheme);
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
             new AuthenticationProperties { ExpiresUtc = issued.ExpiresAt, IsPersistent = request.Lifetime is not null }).ConfigureAwait(false);
@@ -44,15 +34,11 @@ internal sealed class AccountSessionIssuer(IServiceProvider services) : DigitalB
     {
         ArgumentNullException.ThrowIfNull(http);
         if (SessionPrincipal.SessionId(http.User) is { Length: > 0 } sid
-            && services.GetService<IIdentitySessionPort>() is not null
-            && services.GetService<ISessions>() is { } sessions)
+            && services.GetService<IIdentitySessionPort>() is { } sessionPort)
         {
             try
             {
-                using (AsAuthModule())
-                {
-                    await sessions.End(sid, cancellationToken).ConfigureAwait(false);
-                }
+                await AsKernel(() => sessionPort.End(sid, cancellationToken)).ConfigureAwait(false);
             }
             catch (UnauthorizedAccessException exception)
             {
@@ -69,12 +55,16 @@ internal sealed class AccountSessionIssuer(IServiceProvider services) : DigitalB
         await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
     }
 
-    // The narrowest actor identity@1's privileged members admit (BoundSessions reads a Module or App id, ModuleDeclarations
-    // checks it): the auth module, which no person stands behind. Auth's manifest grants Issue, End and Validate.
-    private IDisposable AsAuthModule()
+    private async Task<T> AsKernel<T>(Func<Task<T>> call)
     {
-        var edge = services.GetRequiredService<EdgeAuthority>();
-        return edge.Enter(edge.Module("auth", BrainId.System("auth")));
+        using var _ = services.GetService<EdgeAuthority>() is { } edge ? edge.Enter(edge.Kernel(BrainId.Kernel)) : null;
+        return await call().ConfigureAwait(false);
+    }
+
+    private async Task AsKernel(Func<Task> call)
+    {
+        using var _ = services.GetService<EdgeAuthority>() is { } edge ? edge.Enter(edge.Kernel(BrainId.Kernel)) : null;
+        await call().ConfigureAwait(false);
     }
 
     private static DateTimeOffset Expires(SessionRequest request)

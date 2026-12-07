@@ -54,10 +54,6 @@ void main() {
         ShellActivation.fromWireMap({'kind': 'account'}),
         const AccountActivation(),
       );
-      expect(
-        ShellActivation.fromWireMap({'kind': 'lobby-ended'}),
-        const LobbyEndedActivation(),
-      );
 
       final reconnect = ShellActivation.fromWireMap({
         'kind': 'reconnect',

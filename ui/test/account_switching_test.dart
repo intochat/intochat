@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/auth/brain_session_gate.dart';
@@ -76,16 +76,28 @@ void main() {
   );
 
   testWidgets(
-    'non-loopback kernel hides local self-registration on login screen',
+    'non-loopback kernel gates Google sign-in and self-registration via /auth/capabilities',
     (tester) async {
       await tester.pumpWidget(
         BrainSessionGate(
+          isWebBrowser: true,
           readLocalAccount: (_) async => null,
           createClient: (_) => IntoChatOSUiClient(
             baseUri: Uri.parse('https://cloud.intochat.io'),
             httpClient: MockClient((request) async {
               if (request.url.path == '/auth/check') {
                 return http.Response('', 401);
+              }
+              if (request.url.path == '/auth/capabilities') {
+                return http.Response(
+                  jsonEncode({
+                    'passwordLogin': true,
+                    'selfRegister': false,
+                    'googleSignIn': true,
+                    'basicBootstrap': false,
+                  }),
+                  200,
+                );
               }
               return http.Response('', 404);
             }),
@@ -97,6 +109,111 @@ void main() {
       expect(find.text('Log in to IntoChat'), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
       expect(find.text('Create account'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'hides Google sign-in when googleSignIn capability is false or on desktop',
+    (tester) async {
+      await tester.pumpWidget(
+        BrainSessionGate(
+          isWebBrowser: true,
+          readLocalAccount: (_) async => null,
+          createClient: (_) => IntoChatOSUiClient(
+            baseUri: Uri.parse('http://localhost:5000'),
+            httpClient: MockClient((request) async {
+              if (request.url.path == '/auth/check') {
+                return http.Response('', 401);
+              }
+              if (request.url.path == '/auth/capabilities') {
+                return http.Response(
+                  jsonEncode({
+                    'passwordLogin': true,
+                    'selfRegister': true,
+                    'googleSignIn': false,
+                    'basicBootstrap': false,
+                  }),
+                  200,
+                );
+              }
+              return http.Response('', 404);
+            }),
+          ),
+          builder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Log in to IntoChat'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('Create account'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'basicBootstrap fallback hydrates session in one readSession request',
+    (tester) async {
+      var sessionReads = 0;
+      IntoChatOSUiClient? activeClient;
+      await tester.pumpWidget(
+        BrainSessionGate(
+          readLocalAccount: (_) async => null,
+          createClient: (credentials) => IntoChatOSUiClient(
+            baseUri: Uri.parse('https://os.example'),
+            credentials: credentials,
+            httpClient: MockClient((request) async {
+              switch (request.url.path) {
+                case '/auth/check':
+                  return http.Response('', 401);
+                case '/auth/capabilities':
+                  return http.Response(
+                    jsonEncode({
+                      'passwordLogin': true,
+                      'selfRegister': false,
+                      'googleSignIn': false,
+                      'basicBootstrap': true,
+                    }),
+                    200,
+                  );
+                case '/identity/login':
+                  return http.Response('', 401);
+                case '/identity/session':
+                  sessionReads++;
+                  if (request.headers['authorization'] ==
+                      'Basic ${base64Encode(utf8.encode('ops:secret-123456'))}') {
+                    return http.Response(
+                      jsonEncode({
+                        'principalId': 'ops',
+                        'accountId': 'ops',
+                        'brainId': 'owner',
+                      }),
+                      200,
+                    );
+                  }
+                  return http.Response('', 401);
+                default:
+                  return http.Response('', 404);
+              }
+            }),
+          ),
+          builder: (client, _, _) {
+            activeClient = client;
+            return MaterialApp(
+              home: Scaffold(body: Text(client!.defaultBrainId!)),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('login-username')), 'ops');
+      await tester.enterText(
+        find.byKey(const Key('login-password')),
+        'secret-123456',
+      );
+      await tester.tap(find.byKey(const Key('login-submit')));
+      await tester.pumpAndSettle();
+      expect(sessionReads, 1);
+      expect(activeClient?.principalId, 'ops');
+      expect(activeClient?.defaultBrainId, 'owner');
     },
   );
 }

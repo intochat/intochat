@@ -58,9 +58,6 @@ sealed class ShellActivation {
         label: _nonEmptyString(raw['label']),
       );
     }
-    if (kind == 'lobby-ended') {
-      return const LobbyEndedActivation();
-    }
     if (kind == 'reconnect') {
       return ReconnectActivation(
         brainId: brainId,
@@ -225,23 +222,6 @@ final class AccountActivation extends ShellActivation {
 
   @override
   bool operator ==(Object other) => other is AccountActivation;
-
-  @override
-  int get hashCode => runtimeType.hashCode;
-}
-
-/// Ends the active lobby session.
-@immutable
-final class LobbyEndedActivation extends ShellActivation {
-  const LobbyEndedActivation();
-
-  @override
-  Map<String, dynamic> toWireMap({String? brainId}) => const {
-    'kind': 'lobby-ended',
-  };
-
-  @override
-  bool operator ==(Object other) => other is LobbyEndedActivation;
 
   @override
   int get hashCode => runtimeType.hashCode;

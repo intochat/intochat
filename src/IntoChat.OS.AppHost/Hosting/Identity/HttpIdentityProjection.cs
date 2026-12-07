@@ -29,9 +29,6 @@ internal static class HttpIdentityProjection
             (nameof(IdentityHostOptions.CookieName), identity.CookieName),
             (nameof(IdentityHostOptions.ProtectionApplicationName), identity.ProtectionApplicationName),
             (nameof(IdentityHostOptions.ProtectionContainerName), identity.ProtectionContainerName),
-            (nameof(IdentityHostOptions.AccountClaim), identity.AccountClaim),
-            (nameof(IdentityHostOptions.BrainClaim), identity.BrainClaim),
-            (nameof(IdentityHostOptions.DirectoryKey), identity.DirectoryKey),
         })
         {
             resource.WithEnvironment(ModuleConfiguration.EnvironmentName(IdentityHostOptions.Key(name)), value);

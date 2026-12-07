@@ -104,7 +104,9 @@ public static class CostGuardrailsFactory
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MonthlyBudgetAmount);
 
-        var startBase = (options.BudgetStartUtc ?? DateTimeOffset.UtcNow).ToUniversalTime();
+        // Deterministic anchor month (or explicit BudgetStartUtc) so subsequent monthly `pulumi up` runs
+        // never shift StartDate forward onto an already-active Azure Consumption Budget.
+        var startBase = (options.BudgetStartUtc ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)).ToUniversalTime();
         var monthStart = new DateTimeOffset(startBase.Year, startBase.Month, 1, 0, 0, 0, TimeSpan.Zero);
         var monthEnd = monthStart.AddYears(5);
 
@@ -303,10 +305,34 @@ public static class CostGuardrailsFactory
         };
     }
 
-    private static string[] AllowedMemoryValues(double maxMemoryGi, string maxMemoryString)
+    private static readonly (double Gi, string[] Spellings)[] ConsumptionMemoryTiers =
+    [
+        (0.25, ["0.25Gi"]),
+        (0.5, ["0.5Gi"]),
+        (0.75, ["0.75Gi"]),
+        (1.0, ["1Gi", "1.0Gi"]),
+        (1.25, ["1.25Gi"]),
+        (1.5, ["1.5Gi"]),
+        (1.75, ["1.75Gi"]),
+        (2.0, ["2Gi", "2.0Gi"]),
+        (2.5, ["2.5Gi"]),
+        (3.0, ["3Gi", "3.0Gi"]),
+        (3.5, ["3.5Gi"]),
+        (4.0, ["4Gi", "4.0Gi"]),
+    ];
+
+    internal static string[] AllowedMemoryValues(double maxMemoryGi, string maxMemoryString)
     {
-        var values = new List<string> { "0.5Gi", "1Gi", "1.0Gi", "1.5Gi", "2Gi", "2.0Gi", "3Gi", "3.0Gi", "4Gi", "4.0Gi" };
-        if (maxMemoryGi > 4.0 && !values.Contains(maxMemoryString, StringComparer.OrdinalIgnoreCase))
+        var values = new List<string>();
+        foreach (var (gi, spellings) in ConsumptionMemoryTiers)
+        {
+            if (gi <= maxMemoryGi + 1e-6)
+            {
+                values.AddRange(spellings);
+            }
+        }
+
+        if (!values.Contains(maxMemoryString, StringComparer.OrdinalIgnoreCase))
         {
             values.Add(maxMemoryString);
         }

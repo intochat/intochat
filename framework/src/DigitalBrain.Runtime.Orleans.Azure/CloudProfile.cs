@@ -154,14 +154,20 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         ArgumentNullException.ThrowIfNull(context);
         var account = CloudStorageAccount.Parse(context.Configuration[_options.CloudStorageKey], _options);
         silo.Services.TryAddSingleton(account);
-        silo.Configure<EndpointOptions>(options =>
+        if (context.GatewayPort == TopologyContext.NoGateway)
         {
-            options.SiloPort = context.SiloPort;
-            // TopologyContext.NoGateway unless a gateway port is configured: no listener for cluster clients.
-            options.GatewayPort = context.GatewayPort;
-        });
+            silo.UseLocalhostClustering(context.SiloPort, TopologyContext.NoGateway);
+        }
+        else
+        {
+            silo.Configure<EndpointOptions>(options =>
+            {
+                options.SiloPort = context.SiloPort;
+                options.GatewayPort = context.GatewayPort;
+            });
+            silo.UseAzureStorageClustering(options => options.Configure(o => o.TableServiceClient = account.Tables()));
+        }
 
-        silo.UseAzureStorageClustering(options => options.Configure(o => o.TableServiceClient = account.Tables()));
         silo.UseAzureTableReminderService(options => options.Configure(o => o.TableServiceClient = account.Tables()));
 
         var stores = new List<string> { _options.PlatformGrainStorage };

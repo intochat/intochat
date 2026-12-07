@@ -130,7 +130,6 @@ public sealed class DesktopBootstrapFacts
             Assert.False(kernelStart.UseShellExecute);
 
             var env = kernelStart.Environment;
-            Assert.Equal("true", env[DesktopBootstrap.ConfiguredCustodyAcknowledgedEnvVar]);
             Assert.Equal("Open", env[DesktopBootstrap.AuthorityIdentityPostureEnvVar]);
             Assert.False(env.ContainsKey(DesktopBootstrap.PresenceTokenEnvVar));
             Assert.False(env.ContainsKey(DesktopBootstrap.MasterKeyEnvVar));

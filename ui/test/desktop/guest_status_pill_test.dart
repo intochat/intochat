@@ -76,6 +76,24 @@ void main() {
       expect(client.isGuestSession, isTrue);
     });
 
+    test('detects nested residency.isEphemeral and residency.ttlSeconds from kernel wire format', () async {
+      final client = await clientWithSession({
+        'principalId': 'try-9988776655443322',
+        'accountId': 'try-9988776655443322',
+        'brainId': 'try-9988776655443322',
+        'appId': 'guest',
+        'residency': {
+          'isEphemeral': true,
+          'ttlSeconds': 43200,
+          'remainingTurns': 50,
+        },
+      });
+      expect(client.isGuestSession, isTrue);
+      expect(client.isEphemeralSession, isTrue);
+      expect(client.guestRemaining, isNotNull);
+      expect(client.guestRemaining!.inHours, greaterThanOrEqualTo(11));
+    });
+
     test('detects explicit isEphemeral flag and parses expiresAt', () async {
       final future = DateTime.now().toUtc().add(const Duration(hours: 6));
       final client = await clientWithSession({

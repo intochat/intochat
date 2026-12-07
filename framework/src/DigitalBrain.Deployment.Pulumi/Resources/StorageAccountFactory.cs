@@ -86,6 +86,7 @@ public static class StorageAccountFactory
             options);
 
         FileShare? share = null;
+        Output<string> primaryKey;
         if (!string.IsNullOrWhiteSpace(fileShareName))
         {
             share = CreateFileShare(
@@ -95,9 +96,13 @@ public static class StorageAccountFactory
                 fileShareName.Trim(),
                 fileShareQuotaGb,
                 options);
+            primaryKey = GetPrimaryAccountKey(resourceGroupName, account.Name);
+        }
+        else
+        {
+            primaryKey = Output.CreateSecret(string.Empty);
         }
 
-        var primaryKey = GetPrimaryAccountKey(resourceGroupName, account.Name);
         return new StorageAccountDeployment(account, share, primaryKey);
     }
 

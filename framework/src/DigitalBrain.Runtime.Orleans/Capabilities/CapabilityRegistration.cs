@@ -32,6 +32,20 @@ public static class CapabilityRegistration
         return services;
     }
 
+    /// <summary>
+    /// secrets@1 (<see cref="SecretsCapability"/>) over a host-registered <see cref="ISecretVaultPort"/> backed by
+    /// <typeparamref name="TBackingPort"/> (used for automatic module discovery in <see cref="CapabilityHosting"/>).
+    /// </summary>
+    public static IServiceCollection AddSecretsCapability<TBackingPort>(this IServiceCollection services, Func<IServiceProvider, ISecretVaultPort> resolvePort) where TBackingPort : class, ISecretVaultPort
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(resolvePort);
+        CapabilityHosting.RemoveDeniedSecretsFallbacks(services);
+        services.AddSingleton(new CapabilityHosting.RegisteredPortDescriptor(typeof(ISecretVaultPort), typeof(TBackingPort)));
+        services.AddKeyedSingleton<ISecrets>(Capability.Secrets.V1Id, (sp, _) => new SecretsCapability(resolvePort(sp), sp.GetService<ILogger<SecretsCapability>>()) { Declarations = TopologyHosting.ComposedDeclarations(sp) });
+        return services;
+    }
+
     /// <summary>identity@1 (<see cref="BoundIdentity"/>) over <typeparamref name="TPort"/>.</summary>
     public static IServiceCollection AddIdentityCapability<TPort>(this IServiceCollection services) where TPort : class, IIdentityDirectoryPort
     {

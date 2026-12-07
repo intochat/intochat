@@ -33,7 +33,7 @@ public static class CookieProtectionStorage
             if (store.Container is { } container)
             { keys.XmlRepository = new BlobKeyRepository(container.GetBlobClient(KeysBlobName)); }
         });
-        services.AddHostedService<ContainerStartup>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ContainerStartup>());
         return services;
     }
 

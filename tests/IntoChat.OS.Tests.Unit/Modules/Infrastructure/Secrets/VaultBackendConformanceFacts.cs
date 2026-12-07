@@ -17,39 +17,24 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IntoChat.OS.Tests.Unit.Modules.Infrastructure.Secrets;
 
 /// <summary>
-/// Shared Backend Conformance &amp; Security Fact Suite covering all 4 OS-04 secret store backends:
+/// Shared Backend Conformance &amp; Security Fact Suite covering OS-04 external secret store backends:
 /// <list type="number">
-/// <item><see cref="InMemorySecretStoreBackend"/> (default / grain state equivalent)</item>
-/// <item><see cref="LocalFileSecretStoreBackend"/> (encrypted local file)</item>
 /// <item><see cref="AzureKeyVaultSecretStoreBackend"/> (Azure Key Vault)</item>
 /// <item><see cref="BitwardenSecretStoreBackend"/> (Bitwarden Secrets Manager)</item>
 /// </list>
 /// </summary>
-public sealed class VaultBackendConformanceFacts : IDisposable
+public sealed class VaultBackendConformanceFacts
 {
-    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "os04-conformance-" + Guid.NewGuid().ToString("N"));
     private readonly IMasterKeyCustody _custody = new ConfiguredMasterKeyCustody(Encoding.UTF8.GetBytes("os04-conformance-master-key-32bytes!"));
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-    }
 
     public static TheoryData<string> BackendKinds() =>
     [
-        "InMemory",
-        "LocalFile",
         "AzureKeyVault",
         "Bitwarden",
     ];
 
     private ISecretStoreBackend CreateBackend(string kind) => kind switch
     {
-        "InMemory" => new InMemorySecretStoreBackend(),
-        "LocalFile" => new LocalFileSecretStoreBackend(Path.Combine(_tempDir, Guid.NewGuid().ToString("N")), _custody),
         "AzureKeyVault" => new AzureKeyVaultSecretStoreBackend(
             new FakeAzureKeyVaultSecretClient(),
             _custody,

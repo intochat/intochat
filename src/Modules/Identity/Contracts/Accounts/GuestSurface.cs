@@ -16,10 +16,6 @@ public static class GuestSurface
 
     public static IReadOnlyList<string> Tools { get; } = ["screen_list", "screen_read", "screen_act"];
 
-    // Retained for binary compatibility with intochat/cloud until Phase 2 cloud sync removes GuestTrySessionService.
-    // Runtime screen gating is now governed by IBrainCapabilityPolicy rather than this legacy list.
-    public static IReadOnlyList<string> Screens { get; } = ["helloworld", "btcalert", "photocraft"];
-
     public static bool Is(Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);

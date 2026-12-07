@@ -62,16 +62,3 @@ internal sealed class BrainGrainStorage(BrainLogs logs, string? fixedBrainScope 
 
     private static long? ParseETag(string? etag) => etag is null ? null : long.TryParse(etag, CultureInfo.InvariantCulture, out var parsed) ? parsed : -1;
 }
-
-/// <summary>Grain storage that keeps every state of one scope in that scope's brain journal.</summary>
-public static class PlatformGrainStorage
-{
-    /// <summary>A grain store over the journal of <paramref name="scope"/>; needs <c>AddBrainStorage</c>.</summary>
-    public static IGrainStorage ForScope(IServiceProvider services, string scope)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
-        return new BrainGrainStorage((BrainLogs)(services.GetService(typeof(BrainLogs))
-            ?? throw new InvalidOperationException("PlatformGrainStorage needs AddBrainStorage.")), scope);
-    }
-}

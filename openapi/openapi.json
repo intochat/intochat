@@ -413,6 +413,18 @@
         }
       }
     },
+    "/auth/capabilities": {
+      "get": {
+        "tags": [
+          "IdentityEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/auth/check": {
       "get": {
         "tags": [
@@ -3006,7 +3018,7 @@
     "/secrets/{owner}": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "SecretsEndpoints"
         ],
         "parameters": [
           {
@@ -4693,6 +4705,9 @@
     },
     {
       "name": "RuntimeManagementEndpoints"
+    },
+    {
+      "name": "SecretsEndpoints"
     },
     {
       "name": "StorageContentEndpoints"

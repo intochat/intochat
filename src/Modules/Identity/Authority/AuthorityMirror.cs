@@ -23,6 +23,9 @@ internal sealed class AuthorityMirror : IDirectoryChangeObserver
         }
     }
 
+    public void OnBrainChanged(string brainId, DirectoryBrainSnapshot snapshot)
+        => Publish(brainId, snapshot);
+
     public void Publish(string brainScopeId, DirectoryBrainSnapshot state)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainScopeId);
