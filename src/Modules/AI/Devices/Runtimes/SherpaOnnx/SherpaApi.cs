@@ -21,16 +21,13 @@ internal sealed partial class SherpaApi : ISherpaApi
         config.Model.Kokoro.Tokens = Path.Combine(modelDirectory, "tokens.txt");
 
         var lexicons = new List<string>();
-        var usLexicon = Path.Combine(modelDirectory, "lexicon-us-en.txt");
-        if (File.Exists(usLexicon))
+        foreach (var lexName in new[] { "lexicon-us-en.txt", "lexicon-gb-en.txt", "lexicon-zh.txt", "lexicon-custom.txt" })
         {
-            lexicons.Add(usLexicon);
-        }
-
-        var customLexicon = Path.Combine(modelDirectory, "lexicon-custom.txt");
-        if (File.Exists(customLexicon))
-        {
-            lexicons.Add(customLexicon);
+            var lexPath = Path.Combine(modelDirectory, lexName);
+            if (File.Exists(lexPath))
+            {
+                lexicons.Add(lexPath);
+            }
         }
 
         if (lexicons.Count > 0)
@@ -38,11 +35,36 @@ internal sealed partial class SherpaApi : ISherpaApi
             config.Model.Kokoro.Lexicon = string.Join(",", lexicons);
         }
 
+        var dictDir = Path.Combine(modelDirectory, "dict");
+        if (Directory.Exists(dictDir))
+        {
+            config.Model.Kokoro.DictDir = dictDir;
+        }
+
         config.Model.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
         config.Model.Provider = "cpu";
         config.Model.Debug = 0;
 
-        return new NativeSherpaTts(new OfflineTts(config));
+        return new NativeSherpaTts(new OfflineTts(config), isSupertonic: false);
+    }
+
+    public ISherpaTts CreateSupertonicTts(string modelDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelDirectory);
+
+        var config = new OfflineTtsConfig();
+        config.Model.Supertonic.DurationPredictor = Path.Combine(modelDirectory, "duration_predictor.int8.onnx");
+        config.Model.Supertonic.TextEncoder = Path.Combine(modelDirectory, "text_encoder.int8.onnx");
+        config.Model.Supertonic.VectorEstimator = Path.Combine(modelDirectory, "vector_estimator.int8.onnx");
+        config.Model.Supertonic.Vocoder = Path.Combine(modelDirectory, SherpaModels.SupertonicVocoderFileName);
+        config.Model.Supertonic.TtsJson = Path.Combine(modelDirectory, "tts.json");
+        config.Model.Supertonic.UnicodeIndexer = Path.Combine(modelDirectory, "unicode_indexer.bin");
+        config.Model.Supertonic.VoiceStyle = Path.Combine(modelDirectory, "voice.bin");
+        config.Model.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 6);
+        config.Model.Provider = "cpu";
+        config.Model.Debug = 0;
+
+        return new NativeSherpaTts(new OfflineTts(config), isSupertonic: true);
     }
 
     public ISherpaVad CreateVad(string modelPath, int sampleRate)
@@ -66,7 +88,7 @@ internal sealed partial class SherpaApi : ISherpaApi
     internal static string NormalizeForLexicon(string text)
         => string.IsNullOrWhiteSpace(text) ? string.Empty : CamelCaseBoundary().Replace(text, " ");
 
-    private sealed class NativeSherpaTts(OfflineTts tts) : ISherpaTts
+    private sealed class NativeSherpaTts(OfflineTts tts, bool isSupertonic) : ISherpaTts
     {
         private readonly Lock _gate = new();
         private bool _disposed;
@@ -74,9 +96,12 @@ internal sealed partial class SherpaApi : ISherpaApi
         public int SampleRate => tts.SampleRate;
 
         public float[] Synthesize(string text, float speed, int speakerId, CancellationToken ct)
+            => Synthesize(text, speed, speakerId, language: null, ct);
+
+        public float[] Synthesize(string text, float speed, int speakerId, string? language, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
-            var normalized = NormalizeForLexicon(text);
+            var normalized = isSupertonic ? text.Trim() : NormalizeForLexicon(text);
             if (string.IsNullOrWhiteSpace(normalized))
             {
                 return [];
@@ -88,9 +113,28 @@ internal sealed partial class SherpaApi : ISherpaApi
                 ct.ThrowIfCancellationRequested();
 
                 // OfflineTtsGeneratedAudio defines Dispose() without implementing IDisposable.
-                var audio = ct.CanBeCanceled
-                    ? tts.GenerateWithCallback(normalized, speed, speakerId, new OfflineTtsCallback((_, _) => ct.IsCancellationRequested ? 0 : 1))
-                    : tts.Generate(normalized, speed, speakerId);
+                OfflineTtsGeneratedAudio audio;
+                if (isSupertonic)
+                {
+                    var genConfig = new OfflineTtsGenerationConfig
+                    {
+                        Sid = speakerId,
+                        Speed = speed,
+                        NumSteps = 8,
+                    };
+                    genConfig.Extra["lang"] = !string.IsNullOrWhiteSpace(language)
+                        ? language
+                        : SherpaModels.DetectLanguage(normalized);
+                    var callback = new OfflineTtsCallbackProgressWithArg((_, _, _, _) => ct.IsCancellationRequested ? 0 : 1);
+                    audio = tts.GenerateWithConfig(normalized, genConfig, callback);
+                }
+                else
+                {
+                    audio = ct.CanBeCanceled
+                        ? tts.GenerateWithCallback(normalized, speed, speakerId, new OfflineTtsCallback((_, _) => ct.IsCancellationRequested ? 0 : 1))
+                        : tts.Generate(normalized, speed, speakerId);
+                }
+
                 try
                 {
                     ct.ThrowIfCancellationRequested();

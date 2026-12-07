@@ -462,6 +462,19 @@
       "price": { "input": 0, "output": 0, "cached": 0, "reasoning": 0 }
     },
     {
+      "id": "supertonic-3",
+      "member": "Supertonic3",
+      "provider": "SherpaOnnx",
+      "family": "Supertonic 3",
+      "name": "Supertonic 3 Multilingual (31 Languages)",
+      "where": "Device",
+      "can": ["Speak"],
+      "tier": "Balanced",
+      "bytes": 131087419,
+      "aliases": ["supertonic", "supertonic3", "supertonic-3-multilingual"],
+      "price": { "input": 0, "output": 0, "cached": 0, "reasoning": 0 }
+    },
+    {
       "id": "gpt-4o-mini-tts",
       "member": "Gpt4oMiniTts",
       "provider": "OpenAI",
@@ -561,6 +574,34 @@
       "can": ["Text"],
       "tier": "Fast",
       "aliases": ["ILocalJev", "LocalJev"]
+    },
+    {
+      "id": "qwen4-35b-a3b-uncensored",
+      "member": "Qwen435BA3BUncensored",
+      "provider": "LlamaCpp",
+      "family": "Qwen 4 Uncensored",
+      "name": "Qwen 4 35B-A3B Uncensored (AtomicChat GGUF)",
+      "where": "Device",
+      "can": ["Text", "Tools", "Vision", "Reasoning"],
+      "tier": "Deep",
+      "bytes": 36329503168,
+      "context": 32768,
+      "aliases": ["qwen4-uncensored", "qwen4-35b-uncensored", "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF"],
+      "price": { "input": 0, "output": 0, "cached": 0, "reasoning": 0 }
+    },
+    {
+      "id": "lfm3-1.7b-uncensored",
+      "member": "Lfm317BUncensored",
+      "provider": "LlamaCpp",
+      "family": "LFM 3 Uncensored",
+      "name": "LFM 3 1.7B Uncensored (AtomicChat GGUF)",
+      "where": "Device",
+      "can": ["Text", "Tools", "Reasoning"],
+      "tier": "Fast",
+      "bytes": 1132208000,
+      "context": 32768,
+      "aliases": ["lfm3-uncensored", "AtomicChat/LFM3-1.7B-Uncensored-GGUF"],
+      "price": { "input": 0, "output": 0, "cached": 0, "reasoning": 0 }
     },
     {
       "id": "DeepSeek-V3.2",

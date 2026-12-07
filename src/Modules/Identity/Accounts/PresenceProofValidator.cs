@@ -30,6 +30,22 @@ public interface IPresenceProof
     bool MatchesCookie(string? cookieValue);
 }
 
+/// <summary>
+/// No-op presence proof used in cloud topology where local-machine presence files do not exist.
+/// </summary>
+internal sealed class DisabledPresenceProof : IPresenceProof
+{
+    public static readonly DisabledPresenceProof Instance = new();
+
+    public string Token => string.Empty;
+
+    public bool MatchesHeader(string? presented) => false;
+
+    public string IssueCookieValue() => string.Empty;
+
+    public bool MatchesCookie(string? presented) => false;
+}
+
 public sealed class PresenceProofValidator : IPresenceProof
 {
     public static readonly RuntimeOptions DefaultRuntimeOptions = new() { HomeKey = "IntoChatOS:Home", DefaultHomeDirectoryName = ".intochat" };

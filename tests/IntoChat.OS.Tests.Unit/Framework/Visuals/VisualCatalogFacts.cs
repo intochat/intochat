@@ -27,6 +27,7 @@ public sealed class VisualCatalogFacts
         "provider:foundrylocal",
         "provider:openaicompatible",
         "provider:sherpaonnx",
+        "provider:llamacpp",
         // Capabilities
         "capability:memory",
         "capability:codegraph",
@@ -59,7 +60,7 @@ public sealed class VisualCatalogFacts
     [Fact]
     public void FrozenIconVocabularyMatchesTheCanonicalKeys()
     {
-        Assert.Equal(44, ExpectedFrozenIconKeys.Length);
+        Assert.Equal(45, ExpectedFrozenIconKeys.Length);
         Assert.Equal(
             ExpectedFrozenIconKeys.OrderBy(static k => k, StringComparer.Ordinal),
             VisualCatalog.AllIconKeys.OrderBy(static k => k, StringComparer.Ordinal));

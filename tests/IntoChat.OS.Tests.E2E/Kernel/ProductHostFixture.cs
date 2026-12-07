@@ -125,29 +125,6 @@ public sealed class ProductHostFixture : IAsyncLifetime
         }
     }
 
-    private static readonly (string Type, string Key)[] SettingsSubScreens =
-    [
-        ("settings.general", "general"),
-        ("settings.devices", "devices"),
-        ("settings.connections", "connections"),
-        ("settings.models", "models"),
-        ("settings.workspace", "workspace"),
-        ("settings.apps", "apps"),
-    ];
-
-    // An attached app runs outside the silo, so its calls to a child screen carry the parent stamp a hosted parent would get:
-    // a child screen takes commands only from its parent.
-    private sealed class FromParentScreen(IScreen inner, DigitalBrain.Access.EdgeAuthority edge, BrainId brain, NeuronId parent) : IScreen
-    {
-        private IDisposable AsParent() => edge.Enter(edge.RelayedPerson(brain.Value, brain.Value, brain, via: parent));
-
-        public async Task<DigitalBrain.Units.PublishedView?> Open() { using (AsParent()) { return await inner.Open(); } }
-        public async Task<DigitalBrain.Units.PublishedView?> Read(string? alias = null) { using (AsParent()) { return await inner.Read(alias); } }
-        public async Task Request(string signal, System.Text.Json.JsonElement? args = null) { using (AsParent()) { await inner.Request(signal, args); } }
-        public async Task Dispatch(DigitalBrain.UI.Command command) { using (AsParent()) { await inner.Dispatch(command); } }
-        public async Task<DigitalBrain.Units.PublishedView?> ReadChild(string path) { using (AsParent()) { return await inner.ReadChild(path); } }
-    }
-
     public TApp AttachSilo<TApp>(string brain) where TApp : class
         => AttachSilo(Microsoft.Extensions.DependencyInjection.ActivatorUtilities.CreateInstance<TApp>(Services), brain);
 
@@ -201,16 +178,6 @@ public sealed class ProductHostFixture : IAsyncLifetime
             RegisterProxy<IAspire>("default");
             RegisterProxy<IMemory>("memory");
             RegisterProxy<IMemory>("default");
-
-            // Settings composes bounded sub-screens as its children; each is a real neuron on the silo.
-            if (app is IntoChat.OS.Apps.Settings.SettingsApp)
-            {
-                foreach (var (type, key) in SettingsSubScreens)
-                {
-                    var childId = new NeuronId(brainId, type, ScreenExtensions.ChildAddress(id, key));
-                    context.Proxies.Register<IScreen>(childId, new FromParentScreen(SiloNeurons.Get<IScreen>(Services, childId), Edge, brainId, id));
-                }
-            }
 
             NeuronAttachment.Attach(neuron, context);
             NeuronAttachment.Activate(neuron, CancellationToken.None).GetAwaiter().GetResult();

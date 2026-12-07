@@ -12,7 +12,6 @@ namespace IntoChat.OS.Modules.AI.Agents;
 public interface IAgentTurnEngine
 {
     const string DefaultKey = "default";
-    static string Key(string brainId) => $"{brainId}/main";
 
     [Interleaves]
     Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default);

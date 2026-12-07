@@ -92,6 +92,7 @@ enum NeuronIconKind {
     'provider:foundrylocal': foundry,
     'provider:openaicompatible': openai,
     'provider:sherpaonnx': openai,
+    'provider:llamacpp': ollama,
     'capability:memory': memory,
     'capability:codegraph': architecture,
     'capability:traces': traces,

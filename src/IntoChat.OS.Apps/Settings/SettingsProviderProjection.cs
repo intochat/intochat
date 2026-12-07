@@ -14,6 +14,7 @@ internal static class SettingsProviderProjection
     public static readonly AiProvider[] DisplayedProviders =
     [
         AiProvider.Ollama,
+        AiProvider.LlamaCpp,
         AiProvider.FoundryLocal,
         AiProvider.OpenAI,
         AiProvider.Anthropic,
@@ -126,6 +127,7 @@ internal static class SettingsProviderProjection
             var label = provider switch
             {
                 AiProvider.Ollama => "Ollama",
+                AiProvider.LlamaCpp => "llama.cpp (GGUF)",
                 AiProvider.FoundryLocal => "Foundry Local",
                 _ => visual.Label,
             };
@@ -136,6 +138,12 @@ internal static class SettingsProviderProjection
                 var foundry = deviceView?.Runtimes.FirstOrDefault(static r => r.Id == RuntimeId.FoundryLocal);
                 var installedCount = deviceView?.Models.Count(static m => m.Runtime == RuntimeId.FoundryLocal && m.State is InstallState.Ready or InstallState.Loaded) ?? 0;
                 status = FormatRuntimeStatus(foundry, installedCount, fallbackUnavailable: "Not available");
+            }
+            else if (provider == AiProvider.LlamaCpp)
+            {
+                var llama = deviceView?.Runtimes.FirstOrDefault(static r => r.Id == RuntimeId.LlamaCpp);
+                var installedCount = deviceView?.Models.Count(static m => m.Runtime == RuntimeId.LlamaCpp && m.State is InstallState.Ready or InstallState.Loaded) ?? 0;
+                status = FormatRuntimeStatus(llama, installedCount, fallbackUnavailable: "On-demand · 0 installed");
             }
             else if (provider == AiProvider.Ollama)
             {
@@ -159,7 +167,7 @@ internal static class SettingsProviderProjection
                 var compatVisual = VisualCatalog.ForProvider(nameof(AiProvider.OpenAICompatible));
                 foreach (var runtime in deviceView.Runtimes)
                 {
-                    if (runtime.Id == RuntimeId.Ollama || runtime.Id == RuntimeId.FoundryLocal) { continue; }
+                    if (runtime.Id == RuntimeId.Ollama || runtime.Id == RuntimeId.FoundryLocal || runtime.Id == RuntimeId.LlamaCpp || runtime.Id == RuntimeId.SherpaOnnx) { continue; }
                     var installedCount = deviceView.Models.Count(m => m.Runtime == runtime.Id && m.State is InstallState.Ready or InstallState.Loaded);
                     rows.Add(new SettingsProviderRow(
                         AiProvider.OpenAICompatible,

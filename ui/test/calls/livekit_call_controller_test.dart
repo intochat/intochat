@@ -522,7 +522,11 @@ void main() {
             find.byKey(const ValueKey('live-caption-bar')),
             findsOneWidget,
           );
-          expect(find.byKey(const ValueKey('ask-ino-button')), findsOneWidget);
+          expect(find.byKey(const ValueKey('ask-ino-button')), findsNothing);
+          expect(
+            find.byKey(const ValueKey('interrupt-ino-button')),
+            findsNothing,
+          );
           expect(tester.takeException(), isNull);
         },
       );

@@ -5,6 +5,7 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Testing;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -437,5 +438,58 @@ public sealed class ChatWorkspaceFacts
         var shelf = await chat.GetShelf(ct: Ct);
         Assert.Contains(shelf.FriendsAndRooms, r => r.Id == withIno.Id && r.IncludeIno);
         Assert.Contains(shelf.FriendsAndRooms, r => r.Id == withoutIno.Id && !r.IncludeIno);
+    }
+
+    [Fact]
+    public void Domain_ProjectMessages_AttachesToolNamesHidesReplacingAndProjectsFailedRuns()
+    {
+        var convId = ConversationId.Parse("main");
+        var human = new Participant.Human(new AccountId("owner"));
+        var assistant = new Participant.Assistant("ino");
+        var oldReplyId = EntryIds.Reply("r-old");
+        var activeReplyId = EntryIds.Reply("r-good");
+
+        var entries = new ConversationEntry[]
+        {
+            new Said(EntryIds.Said("r-good"), human, T0, "Check memory"),
+            new Called(EntryIds.Call("r-good", "c1"), assistant, T0.AddSeconds(1), "ai_memory_search", "{}"),
+            new Called(EntryIds.Call("r-good", "c2"), assistant, T0.AddSeconds(2), "web_read", "{}"),
+            new Said(activeReplyId, assistant, T0.AddSeconds(3), "Found it!", new ModelId("gpt-5.4")),
+            new Said(oldReplyId, assistant, T0.AddSeconds(4), "Being regenerated..."),
+        };
+
+        var failedRun = new AgentRun("r-failed", AgentRunStatus.Failed, "Crash test", T0.AddSeconds(5))
+        {
+            EndedAt = T0.AddSeconds(6),
+            Error = "Provider rate limit exceeded.",
+            ToolCalls = [new AgentToolCall("c3", "files_read", "{}")],
+        };
+
+        var view = new ConversationView(
+            convId,
+            Revision: 7,
+            Participants: [human, assistant],
+            Entries: entries,
+            Active: null,
+            Runs: [failedRun],
+            Blocked: false,
+            Contexts: [])
+        {
+            Replacing = oldReplyId,
+        };
+
+        var projected = ChatWorkspaceDomain.ProjectMessages(view);
+        Assert.Equal(3, projected.Length);
+        Assert.DoesNotContain(projected, m => m.EntryId == oldReplyId.Value);
+
+        var goodReply = Assert.Single(projected, m => m.EntryId == activeReplyId.Value);
+        Assert.NotNull(goodReply.ToolNames);
+        Assert.Equal(["ai_memory_search", "web_read"], goodReply.ToolNames!);
+        Assert.Equal("gpt-5.4", goodReply.ModelId);
+
+        var failedMsg = Assert.Single(projected, m => m.EntryId == EntryIds.Reply("r-failed").Value);
+        Assert.Equal("Provider rate limit exceeded.", failedMsg.ErrorText);
+        Assert.NotNull(failedMsg.ToolNames);
+        Assert.Equal(["files_read"], failedMsg.ToolNames!);
     }
 }

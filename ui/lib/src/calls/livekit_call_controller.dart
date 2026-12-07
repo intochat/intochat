@@ -8,6 +8,7 @@ import 'package:livekit_client/livekit_client.dart';
 
 import 'call_api.dart';
 import 'call_session_controller.dart';
+import 'domain/call_turn_model.dart';
 import 'web_audio_unlock.dart';
 
 export 'call_session_controller.dart';
@@ -164,15 +165,18 @@ class LiveKitCallController extends ChangeNotifier
   List<CallToolActivity> get activeTools => List.unmodifiable(_activeTools);
 
   @override
-  CallDeviceCapabilities get capabilities => CallDeviceCapabilities(
-    canSelectMic: true,
-    canSelectSpeaker: true,
-    canSelectCamera: true,
-    canToggleVideo: true,
-    canInvite: true,
-    canPushToAsk: _includeIno || isInoConnected,
-    canInterrupt: _includeIno || isInoConnected,
-  );
+  CallDeviceCapabilities get capabilities {
+    final hasIno = _includeIno || isInoConnected || _inoState != null;
+    return CallDeviceCapabilities(
+      canSelectMic: true,
+      canSelectSpeaker: true,
+      canSelectCamera: true,
+      canToggleVideo: true,
+      canInvite: true,
+      canPushToAsk: hasIno,
+      canInterrupt: hasIno,
+    );
+  }
 
   @override
   LocalParticipant? get localParticipant => _room?.localParticipant;
@@ -624,7 +628,9 @@ class LiveKitCallController extends ChangeNotifier
           _safeNotify();
         case 'error':
           final message = (decoded['message'] as String?)?.trim();
-          if (message != null && message.isNotEmpty) {
+          if (message != null &&
+              message.isNotEmpty &&
+              !isBenignInoError(message)) {
             _inoError = message;
             _safeNotify();
           }

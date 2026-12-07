@@ -77,16 +77,8 @@ public static partial class UiNeuronPlaywrightExtensions
     public static PlaywrightSdk.ILocator SceneViewportMinimap(this PlaywrightSdk.IPage page)
         => page.KeyedNode("flame-viewport-minimap");
 
-    public static async Task ToggleSceneFollowLiveAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        var target = await ResolveSceneHudButtonAsync(
-            page,
-            ["key:flame-follow-live", "flame-follow-live"],
-            ["Follow live", "Follow Live", "Live"],
-            ct).ConfigureAwait(false);
-        await target.ClickAsync(ClickOpts).WaitAsync(ct).ConfigureAwait(false);
-    }
+    public static Task ToggleSceneFollowLiveAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) =>
+        ClickSceneHudAsync(page, ["key:flame-follow-live", "flame-follow-live"], ["Follow live", "Follow Live", "Live"], ct);
 
     public static async Task ClickSceneMinimapAsync(
         this PlaywrightSdk.IPage page,
@@ -107,27 +99,12 @@ public static partial class UiNeuronPlaywrightExtensions
         await minimap.ClickAsync(ClickOpts).WaitAsync(ct).ConfigureAwait(false);
     }
 
-    // Studio AppShell chrome toggles + WebBrowser & real DOM BoundingBoxAsync geometry probes
-    public static PlaywrightSdk.ILocator ShellToggleSidebar(this PlaywrightSdk.IPage page)
-        => page.KeyedNode("shell-toggle-sidebar");
-
+    // Studio AppShell chrome toggles & real DOM BoundingBoxAsync geometry probes
     public static PlaywrightSdk.ILocator ShellToggleInspector(this PlaywrightSdk.IPage page)
         => page.KeyedNode("shell-toggle-inspector");
 
-    public static Task ToggleShellSidebarAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-        => page.ClickButtonAsync("shell-toggle-sidebar", ct);
-
     public static Task ToggleShellInspectorAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
         => page.ClickButtonAsync("shell-toggle-inspector", ct);
-
-    public static PlaywrightSdk.ILocator WebBrowserSurface(this PlaywrightSdk.IPage page, string key)
-        => page.KeyedNode(key);
-
-    public static Task<UiGeometryBox> MeasureWebBrowserBoxAsync(
-        this PlaywrightSdk.IPage page,
-        string key,
-        CancellationToken ct = default)
-        => page.WebBrowserSurface(key).WaitForBoxAsync(10f, 10f, ct);
 
     public static async Task<UiGeometryBox?> MeasureBoxAsync(
         this PlaywrightSdk.ILocator locator,
@@ -217,47 +194,22 @@ public static partial class UiNeuronPlaywrightExtensions
         return await page.SemanticsPrefix("scene:").WaitForBoxAsync(100f, 100f, ct).ConfigureAwait(false);
     }
 
-    public static async Task ZoomSceneInAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        var target = await ResolveSceneHudButtonAsync(
-            page,
-            ["key:flame-zoom-in", "flame-zoom-in", "scene-camera-zoom-in", "camera-zoom-in", "key:camera-zoom-in"],
-            ["Zoom in", "+"],
-            ct).ConfigureAwait(false);
-        await target.ClickAsync(ClickOpts).WaitAsync(ct).ConfigureAwait(false);
-    }
+    public static Task ZoomSceneInAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) =>
+        ClickSceneHudAsync(page, ["key:flame-zoom-in", "flame-zoom-in", "scene-camera-zoom-in", "camera-zoom-in", "key:camera-zoom-in"], ["Zoom in", "+"], ct);
 
-    public static async Task ZoomSceneOutAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        var target = await ResolveSceneHudButtonAsync(
-            page,
-            ["key:flame-zoom-out", "flame-zoom-out", "scene-camera-zoom-out", "camera-zoom-out", "key:camera-zoom-out"],
-            ["Zoom out", "-", "−"],
-            ct).ConfigureAwait(false);
-        await target.ClickAsync(ClickOpts).WaitAsync(ct).ConfigureAwait(false);
-    }
+    public static Task ZoomSceneOutAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) =>
+        ClickSceneHudAsync(page, ["key:flame-zoom-out", "flame-zoom-out", "scene-camera-zoom-out", "camera-zoom-out", "key:camera-zoom-out"], ["Zoom out", "-", "−"], ct);
 
-    public static async Task FitSceneCameraAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        var target = await ResolveSceneHudButtonAsync(
-            page,
-            ["key:flame-fit", "flame-fit", "scene-camera-fit", "camera-fit", "key:camera-fit"],
-            ["Fit to graph", "Fit"],
-            ct).ConfigureAwait(false);
-        await target.ClickAsync(ClickOpts).WaitAsync(ct).ConfigureAwait(false);
-    }
+    public static Task FitSceneCameraAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) =>
+        ClickSceneHudAsync(page, ["key:flame-fit", "flame-fit", "scene-camera-fit", "camera-fit", "key:camera-fit"], ["Fit to graph", "Fit"], ct);
 
-    public static async Task ResetSceneCameraAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
+    public static Task ResetSceneCameraAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) =>
+        ClickSceneHudAsync(page, ["key:flame-reset", "flame-reset", "scene-camera-reset", "camera-reset", "key:camera-reset"], ["Reset camera", "Reset"], ct);
+
+    private static async Task ClickSceneHudAsync(PlaywrightSdk.IPage page, string[] candidateIds, string[] candidateLabels, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(page);
-        var target = await ResolveSceneHudButtonAsync(
-            page,
-            ["key:flame-reset", "flame-reset", "scene-camera-reset", "camera-reset", "key:camera-reset"],
-            ["Reset camera", "Reset"],
-            ct).ConfigureAwait(false);
+        var target = await ResolveSceneHudButtonAsync(page, candidateIds, candidateLabels, ct).ConfigureAwait(false);
         await target.ClickAsync(ClickOpts).WaitAsync(ct).ConfigureAwait(false);
     }
 
@@ -307,66 +259,17 @@ public static partial class UiNeuronPlaywrightExtensions
         await page.Mouse.UpAsync().WaitAsync(ct).ConfigureAwait(false);
     }
 
-    public static async Task WheelZoomSceneAsync(this PlaywrightSdk.IPage page, float deltaY, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        var size = page.ViewportSize;
-        await page.Mouse.MoveAsync((size?.Width ?? 1600) * 0.5f, (size?.Height ?? 1000) * 0.5f).WaitAsync(ct).ConfigureAwait(false);
-        await page.Mouse.WheelAsync(0, deltaY).WaitAsync(ct).ConfigureAwait(false);
-    }
-
     // Creator Time-Travel keyboard stepping (ArrowLeft, ArrowRight, Space, Home, End)
-    public static async Task StepTimeTravelBackwardAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
+    public static Task StepTimeTravelBackwardAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) => PressKeyAsync(page, "ArrowLeft", ct);
+    public static Task StepTimeTravelForwardAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) => PressKeyAsync(page, "ArrowRight", ct);
+    public static Task ToggleTimeTravelModeAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) => PressKeyAsync(page, "Space", ct);
+    public static Task JumpTimeTravelFirstAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) => PressKeyAsync(page, "Home", ct);
+    public static Task JumpTimeTravelLastAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default) => PressKeyAsync(page, "End", ct);
+
+    private static Task PressKeyAsync(PlaywrightSdk.IPage page, string key, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(page);
-        await page.Keyboard.PressAsync("ArrowLeft").WaitAsync(ct).ConfigureAwait(false);
-    }
-
-    public static async Task StepTimeTravelForwardAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        await page.Keyboard.PressAsync("ArrowRight").WaitAsync(ct).ConfigureAwait(false);
-    }
-
-    public static async Task ToggleTimeTravelModeAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        await page.Keyboard.PressAsync("Space").WaitAsync(ct).ConfigureAwait(false);
-    }
-
-    public static async Task JumpTimeTravelFirstAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        await page.Keyboard.PressAsync("Home").WaitAsync(ct).ConfigureAwait(false);
-    }
-
-    public static async Task JumpTimeTravelLastAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        await page.Keyboard.PressAsync("End").WaitAsync(ct).ConfigureAwait(false);
-    }
-
-    public static Task ClickReplayControlAsync(this PlaywrightSdk.IPage page, string replayButtonKey, CancellationToken ct = default)
-        => page.ClickButtonAsync(replayButtonKey, ct);
-
-    public static async Task<string> ReadReplayCursorTextAsync(this PlaywrightSdk.IPage page, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(page);
-        var scope = page.KeyedNode("replay-cursor-readout").First;
-        if (await scope.CountAsync().WaitAsync(ct).ConfigureAwait(false) > 0)
-        {
-            var txt = (await scope.InnerTextAsync(new() { Timeout = DefaultTimeoutMs }).WaitAsync(ct).ConfigureAwait(false)).Trim();
-            if (txt.Length > 0)
-            {
-                return txt;
-            }
-            var aria = await scope.GetAttributeAsync("aria-label", new() { Timeout = DefaultTimeoutMs }).WaitAsync(ct).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(aria))
-            {
-                return aria.Trim();
-            }
-        }
-        return string.Empty;
+        return page.Keyboard.PressAsync(key).WaitAsync(ct);
     }
 
     public static async Task<string> ReadSemanticsSubtreeTextAsync(this PlaywrightSdk.IPage page, string identifier, CancellationToken ct = default)

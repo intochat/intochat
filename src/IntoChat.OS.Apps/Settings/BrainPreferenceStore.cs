@@ -45,10 +45,4 @@ public sealed class BrainPreferenceStore(IUserSettings userSettings)
 
         return updated;
     }
-
-    public Task<UserSettingsState> SetVariableAsync(string key, string value, CancellationToken cancellationToken = default)
-    {
-        _ = cancellationToken;
-        return _userSettings.SetVariable(key, value);
-    }
 }

@@ -1,4 +1,5 @@
 using System.Reflection;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;
@@ -8,6 +9,7 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
+using IntoChat.OS.Modules.Devices.Runtimes.LlamaCpp;
 using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;
 using IntoChat.OS.Modules.Devices.Voice;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -67,6 +69,21 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
                         configuration,
                         new RuntimeOptions { HomeKey = IntoChatOSNames.HomeKey, DefaultHomeDirectoryName = ".intochat" }).Path;
                     options.SherpaOnnx.ModelDirectory = Path.Combine(home, "models", "sherpa-onnx");
+                }
+
+                if (string.IsNullOrWhiteSpace(options.LlamaCpp.ModelDirectory) || string.IsNullOrWhiteSpace(options.LlamaCpp.BinaryDirectory))
+                {
+                    var home = StateHome.Resolve(
+                        configuration,
+                        new RuntimeOptions { HomeKey = IntoChatOSNames.HomeKey, DefaultHomeDirectoryName = ".intochat" }).Path;
+                    if (string.IsNullOrWhiteSpace(options.LlamaCpp.ModelDirectory))
+                    {
+                        options.LlamaCpp.ModelDirectory = Path.Combine(home, "models", "llama-cpp");
+                    }
+                    if (string.IsNullOrWhiteSpace(options.LlamaCpp.BinaryDirectory))
+                    {
+                        options.LlamaCpp.BinaryDirectory = Path.Combine(home, "runtimes", "llama-cpp");
+                    }
                 }
             })
             .Validate(static options =>
@@ -159,6 +176,10 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.AddHttpClient("devices.ollama", static client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient("devices.openai-compat");
         services.AddHttpClient(SherpaOnnxRuntime.HttpClientName, static client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddEgressClient(LlamaCppRuntime.DownloadHttpClientName, EgressPolicy.Public)
+            .ConfigureHttpClient(static client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddEgressClient(LlamaCppRuntime.ProbeHttpClientName, EgressPolicy.LoopbackAllowed)
+            .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(5));
 
         var initial = section.Get<DevicesOptions>() ?? new DevicesOptions();
         if (initial.Ollama.Enabled)
@@ -184,6 +205,13 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             services.TryAddSingleton<SherpaOnnxRuntime>();
             services.AddSingleton<ILocalRuntime>(static sp => sp.GetRequiredService<SherpaOnnxRuntime>());
             services.TryAddSingleton<IVoiceActivityDetector>(static sp => sp.GetRequiredService<SherpaOnnxRuntime>());
+        }
+
+        if (initial.LlamaCpp.Enabled)
+        {
+            services.TryAddSingleton<LlamaCppProcessHost, ManagedLlamaCppProcessHost>();
+            services.TryAddSingleton<LlamaCppRuntime>();
+            services.AddSingleton<ILocalRuntime>(static sp => sp.GetRequiredService<LlamaCppRuntime>());
         }
 
         foreach (var (name, entry) in initial.Attach)

@@ -95,39 +95,6 @@ internal sealed class ConnectionSecretBinder(
             ct);
     }
 
-    public Task<ConnectionView> BindBearerEndpointAsync(
-        BrainId brain,
-        string connectorId,
-        string connectionKey,
-        string url,
-        string title,
-        string secretRef,
-        bool probe = true,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(url);
-        return BindCoreAsync(
-            brain,
-            connectorId,
-            connectionKey,
-            "bearer-token",
-            secretRef,
-            useGrant: false,
-            target: null,
-            scopes: null,
-            responseJson: "{}",
-            token => JsonSerializer.Serialize(
-                new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["url"] = url,
-                    ["title"] = title,
-                    ["bearerToken"] = token,
-                },
-                IdentityJsonContext.Default.DictionaryStringString),
-            probe,
-            ct);
-    }
-
     private async Task<ConnectionView> BindCoreAsync(
         BrainId brain,
         string connectorId,
@@ -208,7 +175,10 @@ internal sealed class ConnectionSecretBinder(
     private string NormalizeSecretReference(string secretRef)
     {
         var trimmed = secretRef.Trim();
-        if (trimmed.StartsWith("secret://", StringComparison.Ordinal))
+        if (trimmed.StartsWith("secret://", StringComparison.Ordinal)
+            || trimmed.StartsWith("op://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("bw://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith(SecretRef.NamedPrefix, StringComparison.Ordinal))
         {
             return trimmed;
         }

@@ -175,6 +175,7 @@ class ApplicationServer extends http.BaseClient {
   ApplicationServer({this.brainId = 'brain-1'});
   final String brainId;
   final requests = <RecordedAppRequest>[];
+  final createdBrains = <String>[];
   final events = StreamController<List<int>>.broadcast();
   final paths = <String, List<String>>{};
   int revision = 0;
@@ -202,15 +203,14 @@ class ApplicationServer extends http.BaseClient {
       return json({'developerMode': developerMode});
     }
     if (path == '/identity/brains') {
-      return request.method == 'POST'
-          ? json({'brainId': 'created-brain'})
-          : json(
-              allowed
-                  ? [
-                      {'id': 'circle-test', 'kind': 'circle'},
-                    ]
-                  : [],
-            );
+      if (request.method == 'POST') {
+        createdBrains.add('created-brain');
+        return json({'brainId': 'created-brain'});
+      }
+      return json([
+        for (final id in createdBrains) {'id': id, 'kind': 'owned'},
+        if (allowed) {'id': 'circle-test', 'kind': 'circle'},
+      ]);
     }
     if (path == '/connectors') return json(<Object>[]);
     final brain = request.url.pathSegments.length > 1
@@ -394,9 +394,16 @@ class ApplicationFixture {
   }
 
   Future<void> menu(String label) async {
-    await tester.tap(find.byTooltip('Profile'));
+    await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openCompute() async {
+    await tester.tap(find.byKey(const ValueKey('os-bar-compute')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('popover-tokens-open-compute')));
     await tester.pumpAndSettle();
   }
 

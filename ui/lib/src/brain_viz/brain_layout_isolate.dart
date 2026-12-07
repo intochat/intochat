@@ -39,11 +39,13 @@ class BrainLayoutEngine {
   Float32List _positions = Float32List(0);
   Map<String, int> _idToIndex = const {};
   int _revision = -1;
+  bool _settled = false;
 
   Float32List get positions => _positions;
   int get nodeCount => _nodeCount;
   Map<String, int> get idToIndex => _idToIndex;
   bool get isIsolateActive => _isolate != null && _isolateSendPort != null;
+  bool get isSettled => _settled;
 
   void Function(Float32List positions)? onPositionsUpdated;
 
@@ -156,6 +158,7 @@ class BrainLayoutEngine {
     _idToIndex = idMap;
     _positions = initPos;
     _revision = revision;
+    _settled = false;
 
     // Always run 2 quick warmup settle steps synchronously so the very first
     // painted frame is cleanly separated.
@@ -167,7 +170,7 @@ class BrainLayoutEngine {
       edgeTo: edgeTo,
       initialPositions: initPos,
     );
-    _syncSolver.step(dt: 0.016, orbitPhase: 0.0, iterations: 2);
+    _syncSolver.step(dt: 0.016, iterations: 2);
     _positions = Float32List.fromList(_syncSolver.positions);
     onPositionsUpdated?.call(_positions);
 
@@ -190,33 +193,27 @@ class BrainLayoutEngine {
   }
 
   /// Requests one physics step (asynchronously in the background [Isolate], or
-  /// synchronously in test/web fallback).
-  void requestStep({double dt = 0.016, double orbitPhase = 0.0}) {
-    if (_disposed || _nodeCount <= 0) return;
+  /// synchronously in test/web fallback). No-ops once settled until topology changes.
+  void requestStep({double dt = 0.016}) {
+    if (_disposed || _nodeCount <= 0 || _settled) return;
 
     if (_useIsolate && _isolateSendPort != null) {
       if (_stepInFlight) return;
       _stepInFlight = true;
-      _isolateSendPort!.send(
-        _IsolateStepMsg(revision: _revision, dt: dt, orbitPhase: orbitPhase),
-      );
+      _isolateSendPort!.send(_IsolateStepMsg(revision: _revision, dt: dt));
       return;
     }
 
-    _syncSolver.step(dt: dt, orbitPhase: orbitPhase, iterations: 1);
+    _settled = _syncSolver.step(dt: dt, iterations: 1);
     _positions = _syncSolver.positions;
     onPositionsUpdated?.call(_positions);
   }
 
   /// Runs a synchronous Barnes-Hut layout step directly (useful for
   /// deterministic benchmarks and unit tests).
-  Float32List stepSync({
-    double dt = 0.016,
-    double orbitPhase = 0.0,
-    int iterations = 1,
-  }) {
+  Float32List stepSync({double dt = 0.016, int iterations = 1}) {
     if (_nodeCount <= 0) return _positions;
-    _syncSolver.step(dt: dt, orbitPhase: orbitPhase, iterations: iterations);
+    _settled = _syncSolver.step(dt: dt, iterations: iterations);
     _positions = _syncSolver.positions;
     onPositionsUpdated?.call(_positions);
     return _positions;
@@ -260,6 +257,7 @@ class BrainLayoutEngine {
     if (message is _IsolateResultMsg) {
       _stepInFlight = false;
       if (message.revision != _revision) return;
+      _settled = message.settled;
       final byteBuf = message.positions.materialize();
       final unpacked = byteBuf.asFloat32List();
       if (unpacked.length == _nodeCount * 3) {
@@ -345,22 +343,22 @@ final class _IsolateTopologyMsg {
 }
 
 final class _IsolateStepMsg {
-  const _IsolateStepMsg({
-    required this.revision,
-    required this.dt,
-    required this.orbitPhase,
-  });
+  const _IsolateStepMsg({required this.revision, required this.dt});
 
   final int revision;
   final double dt;
-  final double orbitPhase;
 }
 
 final class _IsolateResultMsg {
-  const _IsolateResultMsg({required this.revision, required this.positions});
+  const _IsolateResultMsg({
+    required this.revision,
+    required this.positions,
+    required this.settled,
+  });
 
   final int revision;
   final TransferableTypedData positions;
+  final bool settled;
 }
 
 void _layoutIsolateEntry(SendPort mainSendPort) {
@@ -389,16 +387,13 @@ void _layoutIsolateEntry(SendPort mainSendPort) {
       if (message.revision != activeRevision) {
         return;
       }
-      solver.step(
-        dt: message.dt,
-        orbitPhase: message.orbitPhase,
-        iterations: 1,
-      );
+      final settled = solver.step(dt: message.dt, iterations: 1);
       final out = Float32List.fromList(solver.positions);
       mainSendPort.send(
         _IsolateResultMsg(
           revision: activeRevision,
           positions: TransferableTypedData.fromList([out]),
+          settled: settled,
         ),
       );
     }
@@ -414,6 +409,7 @@ class _BarnesHutSolver {
   static const int _maxDepth = 20;
 
   int _n = 0;
+  bool _hasSwirlNodes = false;
   Int32List _tiers = Int32List(0);
   Int32List _lobeOwner = Int32List(0);
   Int32List _edgeFrom = Int32List(0);
@@ -449,6 +445,13 @@ class _BarnesHutSolver {
   }) {
     _n = nodeCount;
     _tiers = tiers;
+    _hasSwirlNodes = false;
+    for (var i = 0; i < nodeCount; i++) {
+      if (tiers[i] >= 2) {
+        _hasSwirlNodes = true;
+        break;
+      }
+    }
     _lobeOwner = lobeOwner;
     _edgeFrom = edgeFrom;
     _edgeTo = edgeTo;
@@ -635,15 +638,13 @@ class _BarnesHutSolver {
     return child;
   }
 
-  void step({
-    required double dt,
-    required double orbitPhase,
-    int iterations = 1,
-  }) {
-    if (_n <= 1) return;
+  bool step({required double dt, int iterations = 1}) {
+    if (_n <= 1) return true;
     final clampedDt = dt.clamp(0.004, 0.032);
+    var maxSpeedSq = 0.0;
 
     for (var iter = 0; iter < iterations; iter++) {
+      maxSpeedSq = 0.0;
       _forces.fillRange(0, _n * 3, 0.0);
       _buildOctree();
 
@@ -771,6 +772,8 @@ class _BarnesHutSolver {
       // 4. Integrate velocities & positions with damping and stability clamp.
       const damping = 0.80;
       const maxDelta = 0.06;
+      final maxSpeed = maxDelta / clampedDt;
+      final maxSpeedLimitSq = maxSpeed * maxSpeed;
       for (var i = 0; i < _n; i++) {
         if (_tiers[i] == 0) continue;
         final base = i * 3;
@@ -780,13 +783,15 @@ class _BarnesHutSolver {
         var vz =
             (_velocities[base + 2] + _forces[base + 2] * clampedDt) * damping;
 
-        final speed = math.sqrt(vx * vx + vy * vy + vz * vz);
-        if (speed * clampedDt > maxDelta && speed > 1e-6) {
-          final scale = maxDelta / (speed * clampedDt);
+        var speedSq = vx * vx + vy * vy + vz * vz;
+        if (speedSq > maxSpeedLimitSq && speedSq > 1e-12) {
+          final scale = maxSpeed / math.sqrt(speedSq);
           vx *= scale;
           vy *= scale;
           vz *= scale;
+          speedSq = maxSpeedLimitSq;
         }
+        if (speedSq > maxSpeedSq) maxSpeedSq = speedSq;
 
         _velocities[base] = vx;
         _velocities[base + 1] = vy;
@@ -797,5 +802,6 @@ class _BarnesHutSolver {
         positions[base + 2] += vz * clampedDt;
       }
     }
+    return !_hasSwirlNodes && maxSpeedSq < 1e-7;
   }
 }

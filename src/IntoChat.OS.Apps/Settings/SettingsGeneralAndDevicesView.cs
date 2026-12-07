@@ -54,28 +54,6 @@ internal static class SettingsGeneralAndDevicesView
                             ["Desktop tone", state.DesktopTone],
                         ]),
                 ], description: "How IntoChat looks and formats dates for you"),
-                SettingsSection("sheets", "Profile, Secure Vault & OS Sheets",
-                [
-                    SettingRow("general:quick-windows", "Security & OS windows", "Open focused security windows without leaving your current workspace",
-                        below: HStack(Space.Sm)[
-                            PrimaryButton("Open profile & 2FA", "user")
-                                .Key("intent:profile")
-                                .Small()
-                                .WithIntent(IntentKind.OpenWindow, "os://window/profile"),
-                            Button("Open secure vault", Icons.KeyRound)
-                                .Key("intent:vault")
-                                .Small()
-                                .WithIntent(IntentKind.OpenWindow, "os://window/secure"),
-                            Button("Install app by link", "package-plus")
-                                .Key("intent:install")
-                                .Small()
-                                .WithIntent(IntentKind.OpenWindow, "os://sheet/install"),
-                            Button("Resolve file conflict", "git-compare")
-                                .Key("intent:conflict")
-                                .Small()
-                                .WithIntent(IntentKind.OpenWindow, "os://sheet/conflict")
-                        ]),
-                ]),
             ],
             line: "How IntoChat looks and formats dates for you.");
 

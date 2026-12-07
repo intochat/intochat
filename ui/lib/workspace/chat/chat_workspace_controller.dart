@@ -498,39 +498,6 @@ class ChatWorkspaceController extends ChangeNotifier {
     }
   }
 
-  Future<void> editMessage(String entryId, String newText) async {
-    final id = _activeThreadId;
-    if (id == null || id.isEmpty || newText.trim().isEmpty) return;
-    try {
-      await client.editMessage(id, entryId, newText.trim());
-      await refreshActiveThread(silent: true);
-    } catch (e) {
-      setError(e, action: 'edit the message');
-    }
-  }
-
-  Future<void> deleteMessage(String entryId) async {
-    final id = _activeThreadId;
-    if (id == null || id.isEmpty) return;
-    try {
-      await client.deleteMessage(id, entryId);
-      await refreshActiveThread(silent: true);
-    } catch (e) {
-      setError(e, action: 'delete the message');
-    }
-  }
-
-  Future<void> reactMessage(String entryId, String reaction) async {
-    final id = _activeThreadId;
-    if (id == null || id.isEmpty) return;
-    try {
-      await client.reactMessage(id, entryId, reaction);
-      await refreshActiveThread(silent: true);
-    } catch (e) {
-      setError(e, action: 'add a reaction');
-    }
-  }
-
   Future<void> selectModel(String modelId, {bool makeDefault = false}) async {
     final threadId =
         _activeThreadId ?? _shelf.mainInoThread?.threadId ?? 'main';

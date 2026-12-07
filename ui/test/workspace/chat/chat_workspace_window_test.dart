@@ -52,11 +52,7 @@ class _FakeChatClient implements ChatWorkspaceClient {
   }
 
   @override
-  Future<ChatPresenceDto> getPresence(String threadId) async =>
-      ChatPresenceDto(threadId: threadId);
-
-  @override
-  Future<ChatEntryDto?> sendMessage(
+  Future<void> sendMessage(
     String threadId,
     String text, {
     String? model,
@@ -79,23 +75,8 @@ class _FakeChatClient implements ChatWorkspaceClient {
         entries: [...existing.entries, entry],
       );
     }
-    return entry;
   }
 
-  @override
-  Future<void> editMessage(
-    String threadId,
-    String entryId,
-    String text,
-  ) async {}
-  @override
-  Future<void> deleteMessage(String threadId, String entryId) async {}
-  @override
-  Future<void> reactMessage(
-    String threadId,
-    String entryId,
-    String reaction,
-  ) async {}
   @override
   Future<void> stopRun(String threadId) async {
     log.add('StopRun:$threadId');
@@ -183,8 +164,6 @@ class _FakeChatClient implements ChatWorkspaceClient {
     log.add('SetPinned:$threadId:$pinned');
   }
 
-  @override
-  Future<void> setFolder(String threadId, String? folder) async {}
   @override
   Future<void> markRead(String threadId, int revision) async {
     log.add('MarkRead:$threadId:$revision');

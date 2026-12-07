@@ -236,6 +236,17 @@ public sealed class WaveDBoundedContextFacts
             ("IntoChat.OS.Modules.Workspace", "DebuggerReadsNeuron", "creator.reads"),
             ("IntoChat.OS.Modules.Workspace", "TraceReaderNeuron", "trace.reader"),
 
+            // Plugins Bounded Context (1:1 DDD aggregate twins + connection roots)
+            ("IntoChat.OS.Modules.Plugins", "GitHubRepositoryNeuron", "github"),
+            ("IntoChat.OS.Modules.Plugins", "GitHubRepoNeuron", "github.repo"),
+            ("IntoChat.OS.Modules.Plugins", "GitHubIssueNeuron", "github.issue"),
+            ("IntoChat.OS.Modules.Plugins", "GitHubPullRequestNeuron", "github.pr"),
+            ("IntoChat.OS.Modules.Plugins", "LinearWorkspaceNeuron", "linear"),
+            ("IntoChat.OS.Modules.Plugins", "LinearTeamNeuron", "linear.team"),
+            ("IntoChat.OS.Modules.Plugins", "LinearProjectNeuron", "linear.project"),
+            ("IntoChat.OS.Modules.Plugins", "LinearIssueNeuron", "linear.issue"),
+            ("IntoChat.OS.Modules.Plugins", "McpToolConnection", "mcp"),
+
             // UI Bounded Context (all 17 server-side UI widget Orleans grains preserved intact)
             ("IntoChat.OS.Modules.UI", "ButtonNeuron", "control.button"),
             ("IntoChat.OS.Modules.UI", "CanvasNeuron", "control.canvas"),
@@ -261,6 +272,7 @@ public sealed class WaveDBoundedContextFacts
             typeof(IdentityModule).Assembly,
             typeof(AIModule).Assembly,
             typeof(AppsModule).Assembly,
+            typeof(IntoChat.OS.Modules.Microsoft.GitHub.GitHubModule).Assembly,
             typeof(UiModule).Assembly,
         }.Distinct().ToDictionary(a => a.GetName().Name!, StringComparer.Ordinal);
 

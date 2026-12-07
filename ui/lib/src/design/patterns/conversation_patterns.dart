@@ -1,5 +1,6 @@
 // Ported from the design prototype (E:\intochat\design, apps/os chat/conversation.dart). Copied, not depended on.
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
@@ -8,6 +9,7 @@ import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
 import '../../primitives/display_primitives.dart';
 import 'controls.dart';
+import 'ui_avatar.dart';
 
 /// The conversation column is 760 wide; Ino's text 680 (DESIGN.md §13.3).
 const double kUiConversationColumn = 760;
@@ -339,6 +341,148 @@ class UiStatusWord extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Shared Warm Ink & Paper Markdown body for assistant replies across SDUI and
+/// headless Chat threads.
+class UiAssistantMarkdown extends StatelessWidget {
+  const UiAssistantMarkdown(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return GptMarkdownTheme(
+      gptThemeData: GptMarkdownThemeData(
+        brightness: Theme.of(context).brightness,
+        h1: textTheme.headlineSmall?.copyWith(
+          color: c.textStrong,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        h2: textTheme.titleLarge?.copyWith(
+          color: c.textStrong,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        h3: textTheme.titleMedium?.copyWith(
+          color: c.textStrong,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        h4: textTheme.titleSmall?.copyWith(
+          color: c.textStrong,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+        ),
+        hrLineColor: c.borderHairline,
+        highlightColor: c.surfaceSunk,
+      ),
+      child: GptMarkdown(text, style: UiAssistantMessage.textStyleOf(context)),
+    );
+  }
+}
+
+/// Other human participant's message in a DM or shared room: initials avatar,
+/// speaker label, `surfaceCard` bubble, and optional cards below.
+class UiPeerMessageBubble extends StatelessWidget {
+  const UiPeerMessageBubble({
+    super.key,
+    required this.senderName,
+    this.body,
+    this.below = const [],
+    this.avatarKey,
+    this.speakerKey,
+    this.bubbleKey,
+    this.bubbleWrapper,
+  });
+
+  final String senderName;
+  final Widget? body;
+  final List<Widget> below;
+  final Key? avatarKey;
+  final Key? speakerKey;
+  final Key? bubbleKey;
+  final Widget Function(Widget bubble)? bubbleWrapper;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    Widget? bubble;
+    if (body != null) {
+      bubble = Container(
+        key: bubbleKey,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: c.surfaceCard,
+          border: Border.all(color: c.borderHairline),
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(tokens.bubble),
+            topRight: Radius.circular(tokens.bubble),
+            bottomRight: Radius.circular(tokens.bubble),
+            bottomLeft: const Radius.circular(6),
+          ),
+        ),
+        child: DefaultTextStyle.merge(
+          style: UiType.textStyle(14, color: c.textStrong, height: 1.48),
+          child: body!,
+        ),
+      );
+      if (bubbleWrapper != null) {
+        bubble = bubbleWrapper!(bubble);
+      }
+    }
+
+    return LayoutBuilder(
+      builder: (context, box) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: box.maxWidth.isFinite ? box.maxWidth * 0.78 : 560,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 18, right: 10),
+              child: UiAvatar(key: avatarKey, name: senderName, size: 28),
+            ),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (senderName.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2, bottom: 4),
+                      child: Text(
+                        senderName,
+                        key: speakerKey,
+                        style: UiType.textStyle(
+                          12,
+                          weight: FontWeight.w600,
+                          color: c.textMuted,
+                        ),
+                      ),
+                    ),
+                  ?bubble,
+                  if (below.isNotEmpty) ...[
+                    if (bubble != null) const SizedBox(height: 8),
+                    for (var i = 0; i < below.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      below[i],
+                    ],
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -35,20 +35,20 @@ public sealed class SettingsDecompositionFacts
     private static readonly Type[] AllSettingsScreens =
     [
         typeof(SettingsApp),
-        typeof(GeneralAppearanceSettings),
-        typeof(DevicesSettings),
-        typeof(ConnectionsSettings),
-        typeof(ModelsBillingSettings),
-        typeof(WorkspacePrivacySettings),
-        typeof(AppsSettings),
     ];
 
     [Fact]
     public void Wave1A_SettingsAppAndAllFiveBoundedSubScreensEnforceSlotBudgetZeroMutableFieldsAndRetiredGodTypes()
     {
-        // 1. SettingsHostServices and SettingsApp.Snapshot are completely retired.
+        // 1. SettingsHostServices, SettingsApp.Snapshot, and separate child sub-screen grains are completely retired.
         var appsAssembly = typeof(SettingsApp).Assembly;
         Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.SettingsHostServices"));
+        Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.GeneralAppearanceSettings"));
+        Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.DevicesSettings"));
+        Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.ConnectionsSettings"));
+        Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.ModelsBillingSettings"));
+        Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.WorkspacePrivacySettings"));
+        Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.AppsSettings"));
         Assert.Null(typeof(SettingsApp).GetMethod("RefreshSectionProjectionAsync", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
 
         // 2. SettingsApp and each bounded sub-screen have zero mutable cached domain fields.
@@ -230,25 +230,26 @@ public sealed class SettingsDecompositionFacts
         Assert.Contains("\"key\":\"settings-shell\"", shellWire, StringComparison.Ordinal);
         Assert.Contains("Sheet \\u00B7 confirm-delete", shellWire, StringComparison.Ordinal);
 
-        // Each bounded sub-screen renders its own sections directly.
-        AssertContainsMarker(AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState(Section: "general")), "Appearance \\u0026 Regional Preferences");
-        AssertContainsMarker(AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState(Section: "desktop")), "Desktop canvas tone");
-        AssertContainsMarker(AggregateExplorer<DevicesSettingsState>.PreviewNode<DevicesSettings>(new DevicesSettingsState()), "Connect this PC to IntoChat Cloud");
-        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models")), "Connected Client Compute");
-        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models", SubPage: "local-server")), "Ollama Local Server");
-        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools")), "Web search");
-        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "keys")), "API keys");
-        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "billing")), "billing-cap-50");
-        AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "connections")), "Active Connections");
-        AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "connections", SubPage: "github")), "ConnectionPage");
-        AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "files")), "Mounted file roots");
-        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "variables")), "Variables and secrets");
-        AssertContainsMarker(AggregateExplorer<AppsSettingsState>.PreviewNode<AppsSettings>(new AppsSettingsState(Apps: [new AppTile("muncly", "Muncly CRM", "muncly", "Business", null, AppLaunch.Maximized, "compiled")])), "apps:page-muncly");
-        AssertContainsMarker(AggregateExplorer<AppsSettingsState>.PreviewNode<AppsSettings>(new AppsSettingsState(SubPage: "memory")), "apps-memory");
-        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "team")), "team:invite");
-        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "team", SubPage: "owner")), "PersonPage");
-        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "notifications")), "No pending approvals");
-        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "keyboard")), "Keyboard shortcuts");
+        // Each bounded state slice renders its own sections cleanly inline inside SettingsApp.
+        static Node PreviewSlice(SettingsAppState s) => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(s);
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "general", General = new GeneralAppearanceState(Section: "general") }), "Appearance \\u0026 Regional Preferences");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "desktop", General = new GeneralAppearanceState(Section: "desktop") }), "Desktop canvas tone");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "general", SubPage = "devices", Devices = new DevicesSettingsState() }), "Connect this PC to IntoChat Cloud");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "models", Models = new ModelsBillingSettingsState(Section: "models") }), "Connected Client Compute");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "models", SubPage = "local-server", Models = new ModelsBillingSettingsState(Section: "models", SubPage: "local-server") }), "Ollama Local Server");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "models", SubPage = "web-tools", Models = new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools") }), "Web search");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "keys", Models = new ModelsBillingSettingsState(Section: "keys") }), "API keys");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "billing", Models = new ModelsBillingSettingsState(Section: "billing") }), "billing-cap-50");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "connections", Connections = new ConnectionsSettingsState(Section: "connections") }), "Active Connections");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "connections", SubPage = "github", Connections = new ConnectionsSettingsState(Section: "connections", SubPage: "github") }), "ConnectionPage");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "files", Connections = new ConnectionsSettingsState(Section: "files") }), "Mounted file roots");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "variables", Workspace = new WorkspacePrivacySettingsState(Section: "variables") }), "Variables and secrets");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "apps", Apps = new AppsSettingsState(Apps: [new AppTile("muncly", "Muncly CRM", "muncly", "Business", null, AppLaunch.Maximized, "compiled")]) }), "apps:page-muncly");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "apps", SubPage = "memory", Apps = new AppsSettingsState(SubPage: "memory") }), "apps-memory");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "team", Workspace = new WorkspacePrivacySettingsState(Section: "team") }), "team:invite");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "team", SubPage = "owner", Workspace = new WorkspacePrivacySettingsState(Section: "team", SubPage: "owner") }), "PersonPage");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "notifications", Workspace = new WorkspacePrivacySettingsState(Section: "notifications") }), "No pending approvals");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "keyboard", Workspace = new WorkspacePrivacySettingsState(Section: "keyboard") }), "Keyboard shortcuts");
 
         static void AssertContainsMarker(Node node, string marker)
         {
@@ -272,11 +273,8 @@ public sealed class SettingsDecompositionFacts
 
         try
         {
-            var modelsFromDi = ActivatorUtilities.CreateInstance<ModelsBillingSettings>(sp);
-            Assert.Same(vault, modelsFromDi.SecretVaultPort);
-
-            var connectionsFromDi = ActivatorUtilities.CreateInstance<ConnectionsSettings>(sp);
-            Assert.Same(secretBinder, connectionsFromDi.ConnectionSecretBinder);
+            var settingsFromDi = ActivatorUtilities.CreateInstance<SettingsApp>(sp);
+            Assert.NotNull(settingsFromDi);
 
             foreach (var screenType in AllSettingsScreens)
             {

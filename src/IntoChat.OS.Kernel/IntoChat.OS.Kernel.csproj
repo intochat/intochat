@@ -41,6 +41,7 @@
     <PackageReference Include="Microsoft.Orleans.Serialization.SystemTextJson" />
     <PackageReference Include="Microsoft.Orleans.Server" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <PackageReference Include="QuikGraph" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
@@ -52,6 +53,7 @@
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
     <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" />
+    <ProjectReference Include="../Components/Mesh/IntoChat.Mesh.csproj" />
     <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />

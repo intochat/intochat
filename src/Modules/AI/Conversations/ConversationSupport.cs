@@ -177,27 +177,41 @@ internal sealed class ConversationSupport(
         return screenClass!;
     }
 
-    public ContractState ToContractState(ConversationState s, ConversationId convId, Dictionary<string, DateTimeOffset> presence) => new(
-        convId,
-        s.Revision,
-        [.. s.Participants],
-        [.. s.Log.Select(static l => l.Entry)],
-        s.ActiveRun,
-        [.. s.Runs],
-        s.Blocked,
-        s.TrustPosture == ThreadTrustPosture.CrossBrainShared ? [] : [.. s.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal)])
+    public ContractState ToContractState(
+        ConversationState s,
+        ConversationId convId,
+        Dictionary<string, DateTimeOffset> presence,
+        IReadOnlyDictionary<string, ReplyBuffer>? replies = null)
     {
-        Replacing = s.Replacing,
-        TrustPosture = s.TrustPosture,
-        Kind = s.Kind,
-        Title = s.Title,
-        LeadAgentId = s.LeadAgentId,
-        PinnedScreens = s.PinnedScreens,
-        PresentAccounts = ActivePresence(presence),
-        SeatedAgents = ProjectAgents(s),
-        HandoffLimitNotice = s.HandoffLimitNotice,
-        Archived = s.Archived,
-    };
+        var activeRun = s.ActiveRun is { } active
+            && replies is not null
+            && replies.TryGetValue(active.RunId, out var liveBuf)
+            && liveBuf.Visible.Length > (active.Reply?.Length ?? 0)
+            ? active with { Reply = liveBuf.Visible }
+            : s.ActiveRun;
+
+        return new(
+            convId,
+            s.Revision,
+            [.. s.Participants],
+            [.. s.Log.Select(static l => l.Entry)],
+            activeRun,
+            [.. s.Runs],
+            s.Blocked,
+            s.TrustPosture == ThreadTrustPosture.CrossBrainShared ? [] : [.. s.Agents.SelectMany(static a => a.Definition.Contexts).Distinct(StringComparer.Ordinal)])
+        {
+            Replacing = s.Replacing,
+            TrustPosture = s.TrustPosture,
+            Kind = s.Kind,
+            Title = s.Title,
+            LeadAgentId = s.LeadAgentId,
+            PinnedScreens = s.PinnedScreens,
+            PresentAccounts = ActivePresence(presence),
+            SeatedAgents = ProjectAgents(s),
+            HandoffLimitNotice = s.HandoffLimitNotice,
+            Archived = s.Archived,
+        };
+    }
 
     public string[] ActivePresence(Dictionary<string, DateTimeOffset> presence)
     {
@@ -489,11 +503,18 @@ internal sealed class ConversationSupport(
         return null;
     }
 
-    public async Task<ConversationView> BuildViewAsync(ConversationState state, ConversationId convId, Dictionary<string, DateTimeOffset> presence, long? sinceRevision, bool isOwner, string ownerAccount)
+    public async Task<ConversationView> BuildViewAsync(
+        ConversationState state,
+        ConversationId convId,
+        Dictionary<string, DateTimeOffset> presence,
+        IReadOnlyDictionary<string, ReplyBuffer> replies,
+        long? sinceRevision,
+        bool isOwner,
+        string ownerAccount)
     {
         var viewerAccount = isOwner ? ownerAccount : await RequireSeat(state, requireEditor: false);
         var blocked = state.Blocked || (isOwner && await ActiveInterruptReasonAsync(state) is not null);
-        var contract = ToContractState(state, convId, presence) with { Blocked = blocked };
+        var contract = ToContractState(state, convId, presence, replies) with { Blocked = blocked };
         var entries = ConversationLog.Visible(state.Log, sinceRevision, owner: isOwner);
         if (!isOwner || state.TrustPosture == ThreadTrustPosture.CrossBrainShared)
         {
@@ -508,8 +529,72 @@ internal sealed class ConversationSupport(
         public string AgentHandle { get; } = agentHandle;
         public EntryId EntryId { get; } = entryId;
         public System.Text.StringBuilder Raw { get; } = new();
-        public string Visible { get; set; } = string.Empty;
+        public string Visible { get; private set; } = string.Empty;
+        public int ConfirmedRawIndex { get; private set; }
         public int StreamedLength { get; set; }
+        public int? Holdback { get; set; }
+
+        public async Task<string> AppendAndMaskSafeDeltaAsync(string textDelta, int holdback, Func<string?, Task<string>> maskAsync)
+        {
+            Raw.Append(textDelta);
+            var windowLen = Raw.Length - ConfirmedRawIndex;
+            if (windowLen <= 0)
+            {
+                return string.Empty;
+            }
+
+            if (holdback <= 0)
+            {
+                var masked = await maskAsync(Raw.ToString(ConfirmedRawIndex, windowLen));
+                ConfirmedRawIndex = Raw.Length;
+                if (masked.Length == 0)
+                {
+                    return string.Empty;
+                }
+                Visible += masked;
+                StreamedLength = Visible.Length;
+                return masked;
+            }
+
+            if (windowLen <= holdback)
+            {
+                return string.Empty;
+            }
+
+            var window = Raw.ToString(ConfirmedRawIndex, windowLen);
+            var rawSuffix = window[(windowLen - holdback)..];
+            var maskedWindow = await maskAsync(window);
+            if (maskedWindow.Length < holdback || !maskedWindow.AsSpan().EndsWith(rawSuffix.AsSpan(), StringComparison.Ordinal))
+            {
+                return string.Empty;
+            }
+
+            var safeDelta = maskedWindow[..(maskedWindow.Length - holdback)];
+            ConfirmedRawIndex += windowLen - holdback;
+            if (safeDelta.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            Visible += safeDelta;
+            StreamedLength = Visible.Length;
+            return safeDelta;
+        }
+
+        public async Task<(string FullMasked, string RemainingDelta)> FlushAsync(Func<string?, Task<string>> maskAsync)
+        {
+            var remainingLen = Raw.Length - ConfirmedRawIndex;
+            var tailMasked = remainingLen > 0 ? await maskAsync(Raw.ToString(ConfirmedRawIndex, remainingLen)) : string.Empty;
+            ConfirmedRawIndex = Raw.Length;
+            if (tailMasked.Length > 0)
+            {
+                Visible += tailMasked;
+            }
+
+            var delta = Visible.Length > StreamedLength ? Visible[StreamedLength..] : string.Empty;
+            StreamedLength = Visible.Length;
+            return (Visible, delta);
+        }
     }
 
     private sealed class NoOpRedactor : ISecretRedactor

@@ -32,6 +32,7 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
     private readonly CancellationTokenSource _shutdown = new();
     private Task? _worker;
     private Job? _current;
+    private bool _disposed;
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -52,9 +53,12 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
             _active.Clear();
             _current = null;
             worker = _worker;
+            if (!_disposed)
+            {
+                _shutdown.Cancel();
+            }
         }
 
-        await _shutdown.CancelAsync().ConfigureAwait(false);
         _channel.Writer.TryComplete();
 
         if (worker is not null)
@@ -199,8 +203,13 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
 
     public void Dispose()
     {
-        _shutdown.Cancel();
-        _shutdown.Dispose();
+        lock (_gate)
+        {
+            if (_disposed) { return; }
+            _disposed = true;
+            _shutdown.Cancel();
+            _shutdown.Dispose();
+        }
     }
 
     private void EnsureWorkerStarted()

@@ -169,27 +169,6 @@ public static class SpecialistAuthoring
         }
     }
 
-    public static async Task<AppSnapshot> CreateAndConfigureAsync(
-        string appId,
-        AppManifest manifest,
-        Func<string, IApp> getApp,
-        Dictionary<string, string>? settings = null,
-        Dictionary<string, string>? connections = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
-        ArgumentNullException.ThrowIfNull(manifest);
-        ArgumentNullException.ThrowIfNull(getApp);
-
-        var app = getApp(appId);
-        var created = await app.Import(new AppBundle(appId, "0.1.0", manifest, string.Empty, new Dictionary<string, string>(StringComparer.Ordinal)));
-        if ((settings is { Count: > 0 }) || (connections is { Count: > 0 }))
-        {
-            return await app.Configure(settings ?? [], connections ?? []);
-        }
-
-        return created;
-    }
-
     public static bool TryParseMemoryScope(string? raw, out MemoryScope scope, out string? error)
     {
         error = null;

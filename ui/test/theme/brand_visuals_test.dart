@@ -44,6 +44,7 @@ void main() {
         'provider:foundrylocal',
         'provider:openaicompatible',
         'provider:sherpaonnx',
+        'provider:llamacpp',
       ]) {
         final spec = BrandVisuals.tryForIconKey(
           providerKey,

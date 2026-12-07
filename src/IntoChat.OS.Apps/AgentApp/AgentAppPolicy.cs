@@ -25,10 +25,6 @@ public static class AgentAppPolicy
     public static string AgentIdOf(string appId)
         => ConversationPrefix + NormalizeAppId(appId);
 
-    /// <summary>Returns <see langword="true"/> when <paramref name="conversationId"/> is a specialist <c>agent-{appId}</c> thread.</summary>
-    public static bool IsSpecialistConversationId(string? conversationId)
-        => TryAppIdOf(conversationId, out _);
-
     /// <summary>Extracts the normalized specialist app ID from an <c>agent-{appId}</c> conversation ID.</summary>
     public static bool TryAppIdOf(string? conversationId, out string appId)
     {

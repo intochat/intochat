@@ -35,10 +35,11 @@ public sealed class SettingsControlsFacts
     // The same press as Send, by another caller (a member, a delegated caller).
     private static async Task SendAs(InstalledApp<SettingsApp> settings, DigitalBrain.Access.Caller caller, string targetPath, Signal command)
     {
+        var normalizedPath = SettingsTestExtensions.NormalizeChildTargetPath(targetPath);
         var alias = command.GetType().GetCustomAttributes(typeof(SignalAttribute), false).Cast<SignalAttribute>().Single().Alias;
         using (settings.OS.Edge.Enter(caller))
         {
-            await settings.Screen.Dispatch(new Command(targetPath, alias, JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web)));
+            await settings.Screen.Dispatch(new Command(normalizedPath, alias, JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web)));
         }
         await settings.OS.Idle();
     }
@@ -51,7 +52,7 @@ public sealed class SettingsControlsFacts
 
     // Settings' rejection banner (above the section) carries a refused consent change.
     private static bool ShowsConsentRefusal(InstalledApp<SettingsApp> settings)
-        => settings.App.LastRejection is { } rejected && rejected.Messages.Contains(DevicesSettings.ConsentRefused);
+        => settings.App.LastRejection is { } rejected && rejected.Messages.Contains(SettingsApp.ConsentRefused);
 
     // Who owns the install's home brain, as Settings reads it (IBrainOwners): this account, for every brain.
     private sealed class InstallOwner(string account) : IntoChat.OS.Modules.Apps.IBrainOwners
@@ -112,8 +113,8 @@ public sealed class SettingsControlsFacts
 
         var stored = await ReadUserSettingsAsync(os);
         Assert.Contains(stored.Variables ?? [], v => v.Key == "settings.toggle.notify-jobs" && v.Value == "false");
-        var workspace = new NeuronId(Brain, "settings.workspace", ScreenExtensions.ChildAddress(new NeuronId(Brain, "app.settings", "default"), "workspace"));
-        var toggle = new NeuronId(Brain, "control.toggleSwitch", ScreenExtensions.ChildAddress(workspace, "notify-jobs"));
+        var settingsId = new NeuronId(Brain, "app.settings", "default");
+        var toggle = new NeuronId(Brain, "control.toggleSwitch", ScreenExtensions.ChildAddress(settingsId, "notify-jobs"));
         var signals = os.Journal(Brain).Signals(toggle).Select(entry => entry.Signal)
             .Where(signal => signal is not StateChanged and not ViewChanged).ToArray();
         Assert.Equal([new Toggled(false)], signals);
@@ -744,7 +745,7 @@ public sealed class SettingsControlsFacts
         {
             Seen.Add(("poked", Context.Caller!.Agency));
             await Get<IScreen>(new NeuronId(Id.Brain, "app.settings", "default")).Dispatch(new Command(
-                $"devices/{ClientComputeConsentPolicy.AllowConsoleToggleKey}", "control.setChecked", JsonSerializer.SerializeToElement(new SetChecked(true), JsonSerializerOptions.Web)));
+                ClientComputeConsentPolicy.AllowConsoleToggleKey, "control.setChecked", JsonSerializer.SerializeToElement(new SetChecked(true), JsonSerializerOptions.Web)));
         }
     }
 

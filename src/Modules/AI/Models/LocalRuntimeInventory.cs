@@ -80,14 +80,15 @@ internal sealed class LocalRuntimeInventory
         => provider is AiProvider.OpenAI or AiProvider.Anthropic or AiProvider.Google or AiProvider.XAI or AiProvider.OpenRouter or AiProvider.AzureFoundry;
 
     internal static bool IsDeviceProvider(AiProvider provider)
-        => provider is AiProvider.Ollama or AiProvider.FoundryLocal or AiProvider.OpenAICompatible or AiProvider.SherpaOnnx;
+        => provider is AiProvider.Ollama or AiProvider.FoundryLocal or AiProvider.OpenAICompatible or AiProvider.SherpaOnnx or AiProvider.LlamaCpp;
 
     internal static bool IsDeviceChatProvider(AiProvider provider)
-        => provider is AiProvider.Ollama or AiProvider.FoundryLocal or AiProvider.OpenAICompatible;
+        => provider is AiProvider.Ollama or AiProvider.FoundryLocal or AiProvider.OpenAICompatible or AiProvider.LlamaCpp;
 
     internal static AiProvider ProviderOf(RuntimeId id)
         => id == RuntimeId.Ollama ? AiProvider.Ollama
             : id == RuntimeId.FoundryLocal ? AiProvider.FoundryLocal
+            : id == RuntimeId.LlamaCpp ? AiProvider.LlamaCpp
             : string.Equals(id.Value, "sherpa-onnx", StringComparison.OrdinalIgnoreCase) ? AiProvider.SherpaOnnx
             : AiProvider.OpenAICompatible;
 

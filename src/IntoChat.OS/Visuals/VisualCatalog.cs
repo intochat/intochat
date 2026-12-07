@@ -51,6 +51,7 @@ public static class VisualCatalog
         "provider:foundrylocal",
         "provider:openaicompatible",
         "provider:sherpaonnx",
+        "provider:llamacpp",
 
         // Capabilities
         "capability:memory",
@@ -117,6 +118,9 @@ public static class VisualCatalog
 
     private static readonly VisualDescriptor SherpaOnnxProvider =
         new("sherpa-onnx", "provider:sherpaonnx", "#10A37F", "sherpa-onnx");
+
+    private static readonly VisualDescriptor LlamaCppProvider =
+        new("llama.cpp (Local GGUF)", "provider:llamacpp", "#F59E0B", "llama.cpp (Local GGUF)");
 
     private static readonly FrozenDictionary<string, VisualDescriptor> Contracts = CreateContracts();
 
@@ -249,6 +253,7 @@ public static class VisualCatalog
             "azurefoundry" or "azure-foundry" or "provider:azurefoundry" or "provider:azure-foundry" => AzureFoundryProvider,
             "openaicompatible" or "openai-compatible" or "openai-compat" or "provider:openaicompatible" => OpenAICompatibleProvider,
             "sherpaonnx" or "sherpa-onnx" or "provider:sherpaonnx" => SherpaOnnxProvider,
+            "llamacpp" or "llama-cpp" or "llama.cpp" or "provider:llamacpp" => LlamaCppProvider,
             _ => new(provider.Trim(), "brand:intochat", "#6366F1", provider.Trim()),
         };
     }
@@ -383,6 +388,7 @@ public static class VisualCatalog
         Add(AzureFoundryProvider, "provider:azurefoundry", "provider:azure-foundry");
         Add(OpenAICompatibleProvider, "provider:openaicompatible");
         Add(SherpaOnnxProvider, "provider:sherpaonnx");
+        Add(LlamaCppProvider, "provider:llamacpp");
 
         // All 17 ArtCraft Studios + IArtCraftStudio contract
         Add(new("ArtCraft", "artcraft:artcraft", "#6366F1", "ArtCraft Studio"),

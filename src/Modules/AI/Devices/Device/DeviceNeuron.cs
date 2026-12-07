@@ -93,7 +93,7 @@ internal sealed class DeviceNeuron(
                 var state = activeByModel.TryGetValue(card.Id.Value, out var queued)
                     ? queued.State
                     : loaded.Contains(card.Id) ? InstallState.Loaded : InstallState.Ready;
-                models.Add(new DeviceModel(card, runtime.Id, state, FitRule.Of(card.Bytes, hw)));
+                models.Add(new DeviceModel(card, runtime.Id, state, FitRule.Of(card, hw)));
             }
 
             foreach (var card in catalog)
@@ -105,7 +105,7 @@ internal sealed class DeviceNeuron(
                 var state = activeByModel.TryGetValue(card.Id.Value, out var queued)
                     ? queued.State
                     : InstallState.Available;
-                models.Add(new DeviceModel(card, runtime.Id, state, FitRule.Of(card.Bytes, hw)));
+                models.Add(new DeviceModel(card, runtime.Id, state, FitRule.Of(card, hw)));
             }
         }
 
@@ -118,7 +118,7 @@ internal sealed class DeviceNeuron(
             }
             var card = KnownModels.Find(entry.Model.Value)
                 ?? new ModelCard(entry.Model, AiProvider.Ollama, entry.Runtime.Value, entry.Model.Value, Where.Device, Abilities.Text, Tier.Balanced, Bytes: entry.TotalBytes > 0 ? entry.TotalBytes : null);
-            models.Add(new DeviceModel(card, entry.Runtime, entry.State, FitRule.Of(card.Bytes, hw)));
+            models.Add(new DeviceModel(card, entry.Runtime, entry.State, FitRule.Of(card, hw)));
         }
 
         return new DeviceView(thisMachine.Value, hw, probes, [.. models], [.. State.Queue, .. State.Recent]);
@@ -352,6 +352,7 @@ internal sealed class DeviceNeuron(
                 AiProvider.FoundryLocal => "foundry-local",
                 AiProvider.Ollama => "ollama",
                 AiProvider.SherpaOnnx => "sherpa-onnx",
+                AiProvider.LlamaCpp => "llama-cpp",
                 _ => null,
             };
             var owner = expectedRuntimeId is null

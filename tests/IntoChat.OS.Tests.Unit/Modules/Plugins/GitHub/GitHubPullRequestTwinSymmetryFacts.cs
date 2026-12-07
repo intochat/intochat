@@ -1,11 +1,9 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
+using IntoChat.OS.Tests.Support.Fakes.GitHub;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Tests.Unit;
@@ -19,7 +17,7 @@ public sealed class GitHubPullRequestTwinSymmetryFacts
     public async Task MarkReadyForReview_OutboundAndInboundWebhook_EmitSymmetricSignalFromPrTwin()
     {
         var now = new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
-        var state = new FakeGitHubState { FixedNow = now };
+        var state = new InMemoryGitHubInboundState { FixedNow = now };
         await using var services = new ServiceCollection()
             .AddSingleton(state)
             .BuildServiceProvider();
@@ -164,7 +162,7 @@ public sealed class GitHubPullRequestTwinSymmetryFacts
     public async Task PrCommentAndClose_OutboundAndInboundWebhook_EmitSymmetricSignalsFromPrTwin()
     {
         var now = new DateTimeOffset(2026, 12, 3, 9, 30, 0, TimeSpan.Zero);
-        var state = new FakeGitHubState { FixedNow = now };
+        var state = new InMemoryGitHubInboundState { FixedNow = now };
         await using var services = new ServiceCollection()
             .AddSingleton(state)
             .BuildServiceProvider();
@@ -283,109 +281,5 @@ public sealed class GitHubPullRequestTwinSymmetryFacts
 
         var rawPayload = GitHubRepositoryNeuron.ParseDirectConnectPayload("github_pat_only");
         Assert.Equal(("github_pat_only", null), rawPayload);
-    }
-
-    private sealed class FakeGitHubState
-    {
-        public ConcurrentDictionary<int, GitHubPrState> PullRequests { get; } = new();
-        public DateTimeOffset FixedNow { get; init; } = DateTimeOffset.UtcNow;
-        private long _nextCommentId = 5000;
-
-        public long NextCommentId() => Interlocked.Increment(ref _nextCommentId);
-    }
-
-    [Neuron("github")]
-    private sealed class FakeGitHubInbound(FakeGitHubState state) : Neuron, IGitHubInbound
-    {
-        public Task<GitHubRepository?> Coordinates()
-            => Task.FromResult<GitHubRepository?>(new GitHubRepository(GitHubTwinSupport.DefaultConnectionKey, 1, 1, 1001, "intochat", "os"));
-
-        public Task<WebhookOutcome> AcceptHook(GitHubHookDelivery delivery, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> AcceptRepositoryEvent(RepositoryEvent receipt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task RefreshHook(bool force) => Task.CompletedTask;
-        public Task<bool> RebindMcp() => Task.FromResult(false);
-        public Task Revoke(string reason) => Task.CompletedTask;
-        public Task<string> ExecuteGetDefaultBranch(CancellationToken ct = default) => Task.FromResult("main");
-        public Task<GitHubIssueSummary[]> ExecuteListOpenIssues(string? label, string? assignee, CancellationToken ct = default) => Task.FromResult<GitHubIssueSummary[]>([]);
-        public Task<GitHubPrSummary[]> ExecuteListOpenPullRequests(string? baseBranch, CancellationToken ct = default) => Task.FromResult<GitHubPrSummary[]>([]);
-        public Task<GitHubIssueState> ExecuteGetIssue(int number, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<GitHubIssueState> ExecuteCreateIssue(string title, string body, string[]? labels, string[]? assignees, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<GitHubComment> ExecuteCommentOnIssue(int issueNumber, string body, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<GitHubIssueState> ExecuteEditIssue(int issueNumber, string? title, string? body, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string[]> ExecuteAddIssueLabels(int issueNumber, string[] labels, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string[]> ExecuteRemoveIssueLabel(int issueNumber, string label, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string[]> ExecuteAssignIssue(int issueNumber, string[] logins, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<GitHubIssueState> ExecuteSetIssueOpenState(int issueNumber, bool open, CancellationToken ct = default) => throw new NotSupportedException();
-
-        public Task<GitHubPrState> ExecuteGetPullRequest(int number, CancellationToken ct = default)
-            => Task.FromResult(state.PullRequests[number]);
-
-        public Task<GitHubPrState> ExecuteCreatePullRequest(string title, string head, string baseBranch, string body, bool draft, CancellationToken ct = default)
-        {
-            var pr = new GitHubPrState
-            {
-                RepositoryId = 1001,
-                Repository = "intochat/os",
-                Number = 7,
-                Title = title,
-                Body = body,
-                FencedBody = body,
-                Url = "https://github.com/intochat/os/pull/7",
-                IsOpen = true,
-                IsDraft = draft,
-                Author = "owner",
-                HeadBranch = head,
-                BaseBranch = baseBranch,
-                HeadSha = "head-sha-7",
-                BaseSha = "base-sha-7",
-                CreatedAt = state.FixedNow,
-                UpdatedAt = state.FixedNow,
-                ObservedAt = state.FixedNow,
-                Revision = "rev-pr-7",
-            };
-            state.PullRequests[7] = pr;
-            return Task.FromResult(pr);
-        }
-
-        public Task ExecutePushBranch(string branch, string expectedCommitSha, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<string> ExecuteGetPullRequestDiff(GitHubPrState prState, CancellationToken ct = default) => Task.FromResult("diff --git a/x b/x");
-
-        public Task<GitHubComment> ExecuteCommentOnPullRequest(int prNumber, string body, CancellationToken ct = default)
-        {
-            var id = state.NextCommentId();
-            return Task.FromResult(new GitHubComment(id, "owner", body, body, $"https://github.com/intochat/os/pull/{prNumber}#issuecomment-{id}", state.FixedNow));
-        }
-
-        public Task<GitHubComment> ExecuteReplyToReviewComment(int prNumber, long commentId, string body, CancellationToken ct = default)
-        {
-            var id = state.NextCommentId();
-            return Task.FromResult(new GitHubComment(id, "owner", body, body, $"https://github.com/intochat/os/pull/{prNumber}#discussion_r{id}", state.FixedNow));
-        }
-
-        public Task<GitHubReview> ExecuteSubmitReview(int prNumber, string headSha, GitHubReviewVerdict verdict, string body, GitHubInlineComment[]? comments, CancellationToken ct = default)
-            => throw new NotSupportedException();
-
-        public Task ExecuteMarkPullRequestReadyForReview(int prNumber, CancellationToken ct = default)
-        {
-            if (state.PullRequests.TryGetValue(prNumber, out var existing))
-            {
-                state.PullRequests[prNumber] = existing with { IsDraft = false };
-            }
-
-            return Task.CompletedTask;
-        }
-
-        public Task<string> ExecuteMergePullRequest(int prNumber, GitHubMergeMethod method, string expectedHeadSha, CancellationToken ct = default)
-            => Task.FromResult("merge-sha-7");
-
-        public Task ExecuteClosePullRequest(int prNumber, CancellationToken ct = default)
-        {
-            if (state.PullRequests.TryGetValue(prNumber, out var existing))
-            {
-                state.PullRequests[prNumber] = existing with { IsOpen = false };
-            }
-
-            return Task.CompletedTask;
-        }
     }
 }

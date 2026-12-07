@@ -13,215 +13,123 @@ internal sealed class GitHubIssueNeuron : Neuron<GitHubIssueState>, IGitHubIssue
         return await EnsureHydratedAsync(ct).ConfigureAwait(true);
     }
 
-    public async Task<GitHubComment> Comment(string body, CancellationToken ct = default)
+    public Task<GitHubComment> Comment(string body, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(body);
-        ct.ThrowIfCancellationRequested();
-
-        var (slug, number) = ParseKey();
-        var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
-        var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
-        var comment = await connection.ExecuteCommentOnIssue(number, body.Trim(), ct).ConfigureAwait(true);
-
-        var eventId = GitHubTwinEvents.IssueCommented(comment.Id);
-        var next = current with
-        {
-            Comments = GitHubTwinEvents.MergeComment(current.Comments, comment),
-            CommentCount = Math.Max(current.CommentCount + 1, current.Comments.Length + 1),
-            UpdatedAt = comment.CreatedAt,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
-        };
-
-        await Save(next, new GitHubIssueCommented(
-            next.Repository,
-            next.Number,
-            comment.Id,
-            comment.Url,
-            comment.Author,
-            next.Title,
-            next.Url,
-            eventId)).ConfigureAwait(true);
-
-        await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertIssueSummary(next.ToSummary(), ct).ConfigureAwait(true);
-        return comment;
+        return MutateIssueAsync(
+            (number, conn) => conn.Mutate(new(GitHubTwinOpKind.CommentOnIssue, Number: number, TextA: body.Trim()), ct),
+            (_, current, res) =>
+            {
+                var comment = res.Comment!;
+                var eventId = GitHubTwinEvents.IssueCommented(comment.Id);
+                var next = current with
+                {
+                    Comments = GitHubTwinEvents.MergeComment(current.Comments, comment),
+                    CommentCount = Math.Max(current.CommentCount + 1, current.Comments.Length + 1),
+                    UpdatedAt = comment.CreatedAt,
+                    ObservedAt = Context.Time.GetUtcNow(),
+                    SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
+                };
+                return (next, BuildIssueSignal(next, "commented", comment.Author, eventId, comment), comment);
+            },
+            ct);
     }
 
-    public async Task Edit(string? title = null, string? body = null, CancellationToken ct = default)
+    public Task Edit(string? title = null, string? body = null, CancellationToken ct = default)
     {
-        if (title is null && body is null)
-        {
-            return;
-        }
-
-        ct.ThrowIfCancellationRequested();
-        var (slug, number) = ParseKey();
-        var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
-        var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
-        var updated = await connection.ExecuteEditIssue(number, title, body, ct).ConfigureAwait(true);
-
-        var eventId = GitHubTwinEvents.IssueEdited(number, updated.Title, updated.Body);
-        var next = updated with
-        {
-            Comments = current.Comments,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
-        };
-
-        await Save(next, new GitHubIssueEdited(
-            next.Repository,
-            next.Number,
-            next.Title,
-            next.Url,
-            CallerName(),
-            eventId)).ConfigureAwait(true);
-
-        await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertIssueSummary(next.ToSummary(), ct).ConfigureAwait(true);
+        if (title is null && body is null) { return Task.CompletedTask; }
+        return MutateIssueAsync<bool>(
+            (number, conn) => conn.Mutate(new(GitHubTwinOpKind.EditIssue, Number: number, TextA: title, TextB: body), ct),
+            (number, current, res) =>
+            {
+                var updated = res.Issue!;
+                var eventId = GitHubTwinEvents.IssueEdited(number, updated.Title, updated.Body);
+                var next = updated with
+                {
+                    Comments = current.Comments,
+                    ObservedAt = Context.Time.GetUtcNow(),
+                    SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
+                };
+                return (next, BuildIssueSignal(next, "edited", CallerName(), eventId), true);
+            },
+            ct);
     }
 
-    public async Task AddLabels(string[] labels, CancellationToken ct = default)
+    public Task AddLabels(string[] labels, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(labels);
         var normalized = labels.Where(static l => !string.IsNullOrWhiteSpace(l)).Select(static l => l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (normalized.Length == 0)
-        {
-            return;
-        }
+        if (normalized.Length == 0) { return Task.CompletedTask; }
 
-        ct.ThrowIfCancellationRequested();
-        var (slug, number) = ParseKey();
-        var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
-        var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
-        var applied = await connection.ExecuteAddIssueLabels(number, normalized, ct).ConfigureAwait(true);
-
-        var labelEventIds = normalized.Select(l => GitHubTwinEvents.IssueLabeled(number, l)).ToArray();
-        var primaryEventId = labelEventIds[0];
-        var next = current with
-        {
-            Labels = applied,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeenMany(current.SeenEventIds, labelEventIds),
-        };
-
-        await Save(next, new GitHubIssueLabeled(
-            next.Repository,
-            next.Number,
-            applied,
-            CallerName(),
-            next.Title,
-            next.Url,
-            primaryEventId)).ConfigureAwait(true);
-
-        await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertIssueSummary(next.ToSummary(), ct).ConfigureAwait(true);
+        return MutateIssueAsync<bool>(
+            (number, conn) => conn.Mutate(new(GitHubTwinOpKind.AddIssueLabels, Number: number, Items: normalized), ct),
+            (number, current, res) =>
+            {
+                var applied = res.Texts ?? [];
+                var labelEventIds = normalized.Select(l => GitHubTwinEvents.IssueLabeled(number, l)).ToArray();
+                var next = current with
+                {
+                    Labels = applied,
+                    ObservedAt = Context.Time.GetUtcNow(),
+                    SeenEventIds = GitHubTwinEvents.RecordSeenMany(current.SeenEventIds, labelEventIds),
+                };
+                return (next, BuildIssueSignal(next, "labeled", CallerName(), labelEventIds[0], addedLabels: applied), true);
+            },
+            ct);
     }
 
-    public async Task RemoveLabel(string label, CancellationToken ct = default)
+    public Task RemoveLabel(string label, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        ct.ThrowIfCancellationRequested();
-
-        var (slug, number) = ParseKey();
-        var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
-        var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
-        var remaining = await connection.ExecuteRemoveIssueLabel(number, label.Trim(), ct).ConfigureAwait(true);
-
-        var next = current with
-        {
-            Labels = remaining,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.ClearSeen(current.SeenEventIds, GitHubTwinEvents.IssueLabeled(number, label)),
-        };
-
-        await Store(next).ConfigureAwait(true);
-        await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertIssueSummary(next.ToSummary(), ct).ConfigureAwait(true);
+        return MutateIssueAsync<bool>(
+            (number, conn) => conn.Mutate(new(GitHubTwinOpKind.RemoveIssueLabel, Number: number, TextA: label.Trim()), ct),
+            (number, current, res) =>
+            {
+                var next = current with
+                {
+                    Labels = res.Texts ?? [],
+                    ObservedAt = Context.Time.GetUtcNow(),
+                    SeenEventIds = GitHubTwinEvents.ClearSeen(current.SeenEventIds, GitHubTwinEvents.IssueLabeled(number, label)),
+                };
+                return (next, null, true);
+            },
+            ct);
     }
 
-    public async Task Assign(string[] logins, CancellationToken ct = default)
+    public Task Assign(string[] logins, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(logins);
         var normalized = logins.Where(static l => !string.IsNullOrWhiteSpace(l)).Select(static l => l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (normalized.Length == 0)
-        {
-            return;
-        }
+        if (normalized.Length == 0) { return Task.CompletedTask; }
 
-        ct.ThrowIfCancellationRequested();
-        var (slug, number) = ParseKey();
-        var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
-        var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
-        var assignees = await connection.ExecuteAssignIssue(number, normalized, ct).ConfigureAwait(true);
-
-        var next = current with
-        {
-            Assignees = assignees,
-            ObservedAt = Context.Time.GetUtcNow(),
-        };
-
-        await Store(next).ConfigureAwait(true);
-        await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertIssueSummary(next.ToSummary(), ct).ConfigureAwait(true);
+        return MutateIssueAsync<bool>(
+            (number, conn) => conn.Mutate(new(GitHubTwinOpKind.AssignIssue, Number: number, Items: normalized), ct),
+            (_, current, res) => (current with { Assignees = res.Texts ?? [], ObservedAt = Context.Time.GetUtcNow() }, null, true),
+            ct);
     }
 
-    public async Task Close(CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        var (slug, number) = ParseKey();
-        var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
-        var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
-        var closed = await connection.ExecuteSetIssueOpenState(number, open: false, ct).ConfigureAwait(true);
+    public Task Close(CancellationToken ct = default) => SetOpenStateAsync(open: false, ct);
 
-        var eventId = GitHubTwinEvents.IssueClosed(number);
-        var next = closed with
-        {
-            Comments = current.Comments,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeen(
-                current.SeenEventIds,
-                eventId,
-                GitHubTwinEvents.IssueOpened(number),
-                GitHubTwinEvents.IssueReopened(number)),
-        };
+    public Task Reopen(CancellationToken ct = default) => SetOpenStateAsync(open: true, ct);
 
-        await Save(next, new GitHubIssueClosed(
-            next.Repository,
-            next.Number,
-            next.Title,
-            next.Url,
-            CallerName(),
-            eventId)).ConfigureAwait(true);
-
-        await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertIssueSummary(next.ToSummary(), ct).ConfigureAwait(true);
-    }
-
-    public async Task Reopen(CancellationToken ct = default)
-    {
-        ct.ThrowIfCancellationRequested();
-        var (slug, number) = ParseKey();
-        var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
-        var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
-        var reopened = await connection.ExecuteSetIssueOpenState(number, open: true, ct).ConfigureAwait(true);
-
-        var eventId = GitHubTwinEvents.IssueReopened(number);
-        var next = reopened with
-        {
-            Comments = current.Comments,
-            ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeen(
-                current.SeenEventIds,
-                eventId,
-                GitHubTwinEvents.IssueClosed(number)),
-        };
-
-        await Save(next, new GitHubIssueOpened(
-            next.Repository,
-            next.Number,
-            next.Title,
-            next.Url,
-            next.Author,
-            next.Labels,
-            eventId)).ConfigureAwait(true);
-
-        await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertIssueSummary(next.ToSummary(), ct).ConfigureAwait(true);
-    }
+    private Task SetOpenStateAsync(bool open, CancellationToken ct) =>
+        MutateIssueAsync<bool>(
+            (number, conn) => conn.Mutate(new(GitHubTwinOpKind.SetIssueOpenState, Number: number, Flag: open), ct),
+            (number, current, res) =>
+            {
+                var eventId = open ? GitHubTwinEvents.IssueReopened(number) : GitHubTwinEvents.IssueClosed(number);
+                string[] clearIds = open
+                    ? [GitHubTwinEvents.IssueClosed(number)]
+                    : [GitHubTwinEvents.IssueOpened(number), GitHubTwinEvents.IssueReopened(number)];
+                var next = res.Issue! with
+                {
+                    Comments = current.Comments,
+                    ObservedAt = Context.Time.GetUtcNow(),
+                    SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId, clearIds),
+                };
+                return (next, BuildIssueSignal(next, open ? "reopened" : "closed", CallerName(), eventId), true);
+            },
+            ct);
 
     public async Task ApplyOutboundCreated(GitHubIssueState created, string eventId, CancellationToken ct = default)
     {
@@ -241,14 +149,7 @@ internal sealed class GitHubIssueNeuron : Neuron<GitHubIssueState>, IGitHubIssue
             return;
         }
 
-        await Save(merged, new GitHubIssueOpened(
-            merged.Repository,
-            merged.Number,
-            merged.Title,
-            merged.Url,
-            merged.Author,
-            merged.Labels,
-            eventId)).ConfigureAwait(true);
+        await Save(merged, BuildIssueSignal(merged, "opened", merged.Author, eventId)!).ConfigureAwait(true);
     }
 
     public async Task ApplyInbound(
@@ -288,79 +189,56 @@ internal sealed class GitHubIssueNeuron : Neuron<GitHubIssueState>, IGitHubIssue
             SeenEventIds = seen,
         };
 
-        if (string.IsNullOrWhiteSpace(eventId) || GitHubTwinEvents.HasSeen(seen, eventId))
+        if (string.IsNullOrWhiteSpace(eventId) || GitHubTwinEvents.HasSeen(seen, eventId)
+            || BuildIssueSignal(merged, action, actor, eventId, comment, addedLabels) is not { } signal)
         {
             await Store(merged).ConfigureAwait(true);
             return;
         }
 
-        Signal? signal = action switch
+        await Save(merged with { SeenEventIds = GitHubTwinEvents.RecordSeen(seen, eventId, clearIds) }, signal).ConfigureAwait(true);
+    }
+
+    private async Task<TResult> MutateIssueAsync<TResult>(
+        Func<int, IGitHubInbound, Task<GitHubTwinResult>> run,
+        Func<int, GitHubIssueState, GitHubTwinResult, (GitHubIssueState Next, Signal? Signal, TResult Result)> apply,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var (slug, number) = ParseKey();
+        var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
+        var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
+        var response = await run(number, connection).ConfigureAwait(true);
+        var (next, signal, result) = apply(number, current, response);
+        if (signal is null) { await Store(next).ConfigureAwait(true); }
+        else { await Save(next, signal).ConfigureAwait(true); }
+        await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertIssueSummary(next.ToSummary(), ct).ConfigureAwait(true);
+        return result;
+    }
+
+    private static Signal? BuildIssueSignal(
+        GitHubIssueState state,
+        string action,
+        string actor,
+        string eventId,
+        GitHubComment? comment = null,
+        string[]? addedLabels = null) => action switch
         {
-            "opened" or "reopened" => new GitHubIssueOpened(
-                merged.Repository,
-                merged.Number,
-                merged.Title,
-                merged.Url,
-                merged.Author,
-                merged.Labels,
-                eventId),
-            "edited" => new GitHubIssueEdited(
-                merged.Repository,
-                merged.Number,
-                merged.Title,
-                merged.Url,
-                actor,
-                eventId),
-            "commented" when comment is not null => new GitHubIssueCommented(
-                merged.Repository,
-                merged.Number,
-                comment.Id,
-                comment.Url,
-                comment.Author,
-                merged.Title,
-                merged.Url,
-                eventId),
-            "labeled" => new GitHubIssueLabeled(
-                merged.Repository,
-                merged.Number,
-                addedLabels is { Length: > 0 } ? addedLabels : merged.Labels,
-                actor,
-                merged.Title,
-                merged.Url,
-                eventId),
-            "closed" => new GitHubIssueClosed(
-                merged.Repository,
-                merged.Number,
-                merged.Title,
-                merged.Url,
-                actor,
-                eventId),
+            "opened" or "reopened" => new GitHubIssueOpened(state.Repository, state.Number, state.Title, state.Url, state.Author, state.Labels, eventId),
+            "edited" => new GitHubIssueEdited(state.Repository, state.Number, state.Title, state.Url, actor, eventId),
+            "commented" when comment is not null => new GitHubIssueCommented(state.Repository, state.Number, comment.Id, comment.Url, comment.Author, state.Title, state.Url, eventId),
+            "labeled" => new GitHubIssueLabeled(state.Repository, state.Number, addedLabels is { Length: > 0 } ? addedLabels : state.Labels, actor, state.Title, state.Url, eventId),
+            "closed" => new GitHubIssueClosed(state.Repository, state.Number, state.Title, state.Url, actor, eventId),
             _ => null,
         };
 
-        if (signal is null)
-        {
-            await Store(merged).ConfigureAwait(true);
-            return;
-        }
-
-        var next = merged with
-        {
-            SeenEventIds = GitHubTwinEvents.RecordSeen(seen, eventId, clearIds),
-        };
-        await Save(next, signal).ConfigureAwait(true);
-    }
-
     private async Task<GitHubIssueState> EnsureHydratedAsync(CancellationToken ct)
     {
-        if (base.State.Number > 0)
-        {
-            return base.State;
-        }
+        if (base.State.Number > 0) { return base.State; }
 
         var (slug, number) = ParseKey();
         var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
-        var fetched = await connection.ExecuteGetIssue(number, ct).ConfigureAwait(true);
+        var fetched = (await connection.Query(new(GitHubTwinOpKind.GetIssue, Number: number), ct).ConfigureAwait(true)).Issue!;
         var next = fetched with
         {
             Comments = base.State.Comments,

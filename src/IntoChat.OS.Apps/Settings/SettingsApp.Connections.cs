@@ -1,28 +1,23 @@
 /*
-# ConnectionsSettings
-Sub-screen for external connector credentials, OAuth flows, MCP servers, and webhook tunnels under System Settings.
+# SettingsApp.Connections
+Bounded Connections (Catalog, GitHub Device Flow & PAT, Muncly CRM, OAuth connectors, MCP servers, Webhook Tunnel) and Files slice of System Settings.
 */
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Host.Webhooks;
-using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Webhooks;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -40,7 +35,6 @@ public sealed record ConnectionsSettingsState(
     bool WebhooksTunnelManaged = false,
     bool WebhooksTunnelOwner = false)
 {
-    // A control the brain admin listed in SETTINGS_MANAGED is drawn disabled and refused here.
     public bool IsManaged(string control) => (ManagedControls ?? []).Contains(control, StringComparer.Ordinal);
 
     public ConnectionsSettingsState() : this("connections") { }
@@ -56,53 +50,8 @@ public sealed record ConnectionsSettingsState(
         && (ActiveConnections ?? []).Select(static c => c.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == (ActiveConnections ?? []).Length;
 }
 
-/// <summary>
-/// Bounded-context Settings sub-screen for Connections (Catalog, GitHub Device Flow &amp; PAT,
-/// Muncly CRM, OAuth connectors, MCP servers) and Files mounts.
-/// </summary>
-[Neuron("settings.connections")]
-public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsState>
+public sealed partial class SettingsApp
 {
-    private IConnectionCatalog? ConnectionCatalog => OptionalNeuron<IConnectionCatalog>("main");
-
-    private T? OptionalNeuron<T>(string key) where T : class
-    {
-        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
-        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
-    }
-
-    public IOAuthDeviceFlow? OAuthDeviceFlow { get; }
-    public IConnectionSecretBinder? ConnectionSecretBinder { get; }
-    public IReadOnlyList<ConnectorDefinition>? Connectors { get; }
-    public IBrainObserver? Observer { get; }
-    public IOptions<McpModuleOptions>? McpOptions { get; }
-    public IConfiguration? Configuration { get; }
-    public TunnelSwitch? TunnelSwitch { get; }
-    public IBrainOwners? Owners { get; }
-
-    public ConnectionsSettings() : this(null, null, null, null, null, null, null, null) { }
-
-    [ActivatorUtilitiesConstructor]
-    public ConnectionsSettings(
-        IOAuthDeviceFlow? oauthDeviceFlow = null,
-        IConnectionSecretBinder? connectionSecretBinder = null,
-        IReadOnlyList<ConnectorDefinition>? connectors = null,
-        IBrainObserver? observer = null,
-        IOptions<McpModuleOptions>? mcpOptions = null,
-        IConfiguration? configuration = null,
-        TunnelSwitch? tunnelSwitch = null,
-        IBrainOwners? owners = null)
-    {
-        OAuthDeviceFlow = oauthDeviceFlow;
-        ConnectionSecretBinder = connectionSecretBinder;
-        Connectors = connectors;
-        Observer = observer;
-        McpOptions = mcpOptions;
-        Configuration = configuration;
-        TunnelSwitch = tunnelSwitch;
-        Owners = owners;
-    }
-
     private static readonly SettingsConnectorOffer[] DefaultConnectorOffers =
     [
         new("github", "GitHub", ["device", "oauth", "pat"], "GitHub"),
@@ -113,148 +62,132 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         new("mcp", "MCP Servers", ["bearer-token"], "MCP"),
     ];
 
-    protected override string Title => State.Section == "files" ? "Files" : "Connections";
+    private IConnectionCatalog? ConnectionCatalog => OptionalNeuron<IConnectionCatalog>("main");
 
-    private ILogger Log => GetLogger();
+    private Node RenderConnectionsSlice(ConnectionsSettingsState state) => state.Section == "files"
+        ? SettingsConnectionsAndKeysView.RenderFilesSection(state)
+        : SettingsConnectionsAndKeysView.RenderConnectionsSection(state, state.SubPage, ChildBuilders);
 
-    private SettingsChildren ChildBuilders => new(
-        Child<IToggleSwitchControl, ToggleSwitchProps>,
-        Child<IComboBoxControl, ComboBoxProps>,
-        Child<IFormControl, FormProps>);
-
-    protected override async Task OnActivate(CancellationToken cancellationToken)
+    private async Task<ConnectionsSettingsState> HydrateConnectionsSliceAsync(
+        ConnectionsSettingsState current, string section, string? subPage, string[]? managedControls = null)
     {
-        await base.OnActivate(cancellationToken);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.GitHubPat);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.MunclyConnect);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.McpAddForm);
-        await FollowChild<IToggleSwitchControl, Toggled>(SettingsControls.WebhooksTunnel);
+        var tunnel = Service<TunnelSwitch>();
+        var next = await RefreshConnectionsProjectionAsync(current with { Section = section, SubPage = subPage, ManagedControls = managedControls ?? [] });
+        return next with
+        {
+            WebhooksTunnelOn = tunnel?.IsOn,
+            WebhooksTunnelManaged = tunnel?.IsManaged ?? false,
+            WebhooksTunnelOwner = tunnel is not null && await CallerOwnsMachineAsync(),
+        };
     }
 
-    // The webhooks tunnel switch is machine-wide: only on a machine that can run one, only for the install's owner in person
-    // (WebhooksTunnelOwner), and refused when configuration or the brain admin fixes it.
-    [On]
-    public async Task OnToggled(Toggled toggled)
+    private async Task HandleWebhooksTunnelToggledAsync(bool isOn)
     {
-        ArgumentNullException.ThrowIfNull(toggled);
-        if (SignalChild != SettingsControls.WebhooksTunnel || TunnelSwitch is not { } tunnel || tunnel.IsOn == toggled.IsOn) { return; }
+        if (Service<TunnelSwitch>() is not { } tunnel || tunnel.IsOn == isOn) { return; }
         var owner = await CallerOwnsMachineAsync();
-        if (tunnel.IsManaged || State.IsManaged(SettingsControls.WebhooksTunnel) || !owner)
+        if (tunnel.IsManaged || await IsManagedConnectionControlAsync(SettingsControls.WebhooksTunnel) || !owner)
         {
-            await Show(State with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelManaged = tunnel.IsManaged, WebhooksTunnelOwner = owner });
+            await Show(State with { Connections = State.Connections with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelManaged = tunnel.IsManaged, WebhooksTunnelOwner = owner } });
             return;
         }
 
-        tunnel.Set(toggled.IsOn);
-        await Show(State with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelOwner = true });
+        tunnel.Set(isOn);
+        await Show(State with { Connections = State.Connections with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelOwner = true } });
     }
 
     private Task<bool> CallerOwnsMachineAsync()
-        => WebhooksTunnelOwner.IsOwner(Context.Caller, new BrainId(TunnelSwitch?.HomeBrain ?? IntoChatOSNames.DefaultOwnerBrainId), Owners, Log);
-
-    public Task<ConnectionsSettingsState> ReadState() => Task.FromResult(State);
-
-    public async Task<SettingsActionResult> Sync(string section, string? subPage, string[]? managedControls = null)
     {
-        var next = await RefreshProjectionAsync(State with { Section = section, SubPage = subPage, ManagedControls = managedControls ?? [] });
-        next = next with
-        {
-            WebhooksTunnelOn = TunnelSwitch?.IsOn,
-            WebhooksTunnelManaged = TunnelSwitch?.IsManaged ?? false,
-            WebhooksTunnelOwner = TunnelSwitch is not null && await CallerOwnsMachineAsync(),
-        };
-        await Show(next);
-        return new SettingsActionResult($"Settings · {section}");
+        var tunnel = Service<TunnelSwitch>();
+        return WebhooksTunnelOwner.IsOwner(Context.Caller, new BrainId(tunnel?.HomeBrain ?? IntoChatOSNames.DefaultOwnerBrainId), Service<IBrainOwners>(), Log);
     }
 
-    [On] public Task OnSync(SettingsSubScreenSync sync) => Sync(sync.Section, sync.SubPage, sync.ManagedControls);
-    [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
-    [On] public Task OnGoBack(SettingsGoBack _) => Publish(new SettingsSubScreenNavRequested(GoBack: true));
-    [On] public Task OnRefreshConnections(SettingsRefreshConnections req) => Report(RefreshConnections(req));
-    [On] public Task OnProbeConnection(SettingsProbeConnection req) => Report(ProbeConnection(req));
-    [On] public Task OnDisconnectConnection(SettingsDisconnectConnection req) => Report(DisconnectConnection(req));
-    [On] public Task OnStartDeviceFlow(SettingsStartDeviceFlow req) => Report(StartDeviceFlow(req));
-    [On] public Task OnCompleteDeviceFlow(SettingsCompleteDeviceFlow req) => Report(CompleteDeviceFlow(req));
-    [On] public Task OnMcpAdd(SettingsMcpAdd req) => Report(McpAdd(req));
-    [On] public Task OnMcpRemove(SettingsMcpRemove req) => Report(McpRemove(req));
+    private async Task<bool> IsManagedConnectionControlAsync(string control)
+    {
+        var managed = State.Connections.ManagedControls ?? SettingsRules.ManagedControls((await TryReadUserSettingsAsync())?.Variables);
+        return managed.Contains(control, StringComparer.Ordinal);
+    }
 
-    // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
-    private async Task Report(Task<SettingsActionResult> action) => await Publish((await action).ToOutcome());
-
-    public async Task<SettingsActionResult> RefreshConnections(SettingsRefreshConnections request)
+    [On]
+    public async Task RefreshConnections(SettingsRefreshConnections request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var (next, outcome) = await RefreshConnectionsCoreAsync(request);
+        await ApplyOutcomeAsync(next, outcome);
+    }
+
+    private async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RefreshConnectionsCoreAsync(SettingsRefreshConnections request)
+    {
         if (request.ConnectionKey is not null && string.IsNullOrWhiteSpace(request.ConnectionKey) && string.IsNullOrWhiteSpace(request.FriendApp))
         {
             var refused = Decision.Check("register-connection", SettingsRules.ValidateConnectionKey(request.ConnectionKey))!;
-            return SettingsActionResult.Refused(refused.Rejection);
+            return (State, SettingsActionResult.Refused(refused.Rejection));
         }
 
-        var refreshed = await RefreshProjectionAsync(State);
+        var refreshed = await RefreshConnectionsProjectionAsync(State.Connections);
         if (!string.IsNullOrWhiteSpace(request.ConnectionKey) || !string.IsNullOrWhiteSpace(request.FriendApp))
         {
             refreshed = ApplyManualConnectionRegistration(refreshed, request.ConnectionKey, request.FriendApp);
         }
 
-        await Show(refreshed);
-        return new SettingsActionResult("Connections refreshed.");
+        return (State with { Connections = refreshed }, new SettingsActionResult("Connections refreshed."));
     }
 
-    public async Task<SettingsActionResult> StartDeviceFlow(SettingsStartDeviceFlow request)
+    [On]
+    public async Task StartDeviceFlow(SettingsStartDeviceFlow request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (OAuthDeviceFlow is not { } flow)
+        if (Service<IOAuthDeviceFlow>() is not { } flow)
         {
             const string msg = "OAuth Device Flow is unavailable in this host.";
-            await Show(State with { DeviceFlowStatus = msg });
-            return new SettingsActionResult(msg);
+            await ApplyOutcomeAsync(State with { Connections = State.Connections with { DeviceFlowStatus = msg } }, new SettingsActionResult(msg));
+            return;
         }
-
         if (TryBrainOrNull() is not { Value.Length: > 0 } brain)
         {
-            return new SettingsActionResult("Brain context is unavailable for Device Flow.");
+            await ApplyOutcomeAsync(State, new SettingsActionResult("Brain context is unavailable for Device Flow."));
+            return;
         }
 
         var connectorId = string.IsNullOrWhiteSpace(request.ConnectorId) ? "github" : request.ConnectorId.Trim().ToLowerInvariant();
         var connectionId = SettingsRules.NormalizeConnectionSlug(request.ConnectionId, fallback: "main");
-        var authMethodId = ResolveDeviceFlowMethodId(connectorId, request.AuthMethodId);
         var connectionKey = ConnectionKeys.For(brain.Value, connectorId, connectionId);
 
         try
         {
-            var started = await flow.StartAsync(brain, connectionKey, authMethodId, request.Target);
+            var started = await flow.StartAsync(brain, connectionKey, ResolveDeviceFlowMethodId(connectorId, request.AuthMethodId), request.Target);
             var verifyUrl = !string.IsNullOrWhiteSpace(started.VerificationUriComplete) ? started.VerificationUriComplete : started.VerificationUri;
-            await Show(State with
+            var nextConnections = State.Connections with
             {
                 Section = "connections",
                 DeviceFlowId = started.FlowId,
                 DeviceFlowUserCode = started.UserCode,
                 DeviceFlowVerificationUri = verifyUrl,
                 DeviceFlowStatus = $"Enter code {started.UserCode} at {started.VerificationUri}, then click Complete Sign-In.",
-            });
-            return new SettingsActionResult($"Device Flow started · Code: {started.UserCode}", NavigateSection: "connections");
+            };
+            await ApplyOutcomeAsync(State with { Connections = nextConnections }, new SettingsActionResult($"Device Flow started · Code: {started.UserCode}", NavigateSection: "connections"));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogDebug(ex, "IOAuthDeviceFlow.StartAsync failed for {ConnectionKey}.", connectionKey);
             var msg = $"Could not start Device Flow: {ex.Message}";
-            await Show(State with { DeviceFlowStatus = msg });
-            return new SettingsActionResult(msg);
+            await ApplyOutcomeAsync(State with { Connections = State.Connections with { DeviceFlowStatus = msg } }, new SettingsActionResult(msg));
         }
     }
 
-    public async Task<SettingsActionResult> CompleteDeviceFlow(SettingsCompleteDeviceFlow request)
+    [On]
+    public async Task CompleteDeviceFlow(SettingsCompleteDeviceFlow request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var flowId = !string.IsNullOrWhiteSpace(request.FlowId) ? request.FlowId.Trim() : State.DeviceFlowId;
-        if (OAuthDeviceFlow is not { } flow || string.IsNullOrWhiteSpace(flowId))
+        var flowId = !string.IsNullOrWhiteSpace(request.FlowId) ? request.FlowId.Trim() : State.Connections.DeviceFlowId;
+        if (Service<IOAuthDeviceFlow>() is not { } flow || string.IsNullOrWhiteSpace(flowId))
         {
-            return new SettingsActionResult("No active Device Flow to complete.");
+            await ApplyOutcomeAsync(State, new SettingsActionResult("No active Device Flow to complete."));
+            return;
         }
-
         if (TryBrainOrNull() is not { Value.Length: > 0 } brain)
         {
-            return new SettingsActionResult("Brain context is unavailable for Device Flow.");
+            await ApplyOutcomeAsync(State, new SettingsActionResult("Brain context is unavailable for Device Flow."));
+            return;
         }
 
         try
@@ -262,7 +195,7 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
             var poll = await flow.PollOnceAsync(brain, flowId);
             if (poll.Status == OAuthDevicePollStatus.Connected)
             {
-                var refreshed = await RefreshProjectionAsync(State with
+                var refreshed = await RefreshConnectionsProjectionAsync(State.Connections with
                 {
                     DeviceFlowId = null,
                     DeviceFlowUserCode = null,
@@ -275,36 +208,37 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
                     var row = new SettingsConnectionRow(key, conn.ConnectorId, conn.ConnectionId, ResolveConnectorDisplayName(conn.ConnectorId, conn.ConnectionId), conn.Status, conn.Account, LastProbedAt: conn.LastProbedAt, Detail: conn.Detail);
                     refreshed = refreshed with { ActiveConnections = UpsertConnectionRow(refreshed.ActiveConnections, row) };
                 }
-
-                await Show(refreshed);
-                return new SettingsActionResult("Connected via OAuth Device Flow.");
+                await ApplyOutcomeAsync(State with { Connections = refreshed }, new SettingsActionResult("Connected via OAuth Device Flow."));
+                return;
             }
-
             if (poll.Status == OAuthDevicePollStatus.Pending)
             {
-                await Show(State with { DeviceFlowStatus = "Authorization still pending — complete sign-in in your browser, then click Complete Sign-In." });
-                return new SettingsActionResult("Device Flow authorization still pending.");
+                await ApplyOutcomeAsync(
+                    State with { Connections = State.Connections with { DeviceFlowStatus = "Authorization still pending — complete sign-in in your browser, then click Complete Sign-In." } },
+                    new SettingsActionResult("Device Flow authorization still pending."));
+                return;
             }
 
             var msg = poll.Error ?? $"Device Flow {poll.Status.ToString().ToLowerInvariant()}.";
-            await Show(State with { DeviceFlowId = null, DeviceFlowUserCode = null, DeviceFlowVerificationUri = null, DeviceFlowStatus = msg });
-            return new SettingsActionResult(msg);
+            var failed = State.Connections with { DeviceFlowId = null, DeviceFlowUserCode = null, DeviceFlowVerificationUri = null, DeviceFlowStatus = msg };
+            await ApplyOutcomeAsync(State with { Connections = failed }, new SettingsActionResult(msg));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogDebug(ex, "IOAuthDeviceFlow.PollOnceAsync failed for flow {FlowId}.", flowId);
             var msg = $"Device Flow poll failed: {ex.Message}";
-            await Show(State with { DeviceFlowStatus = msg });
-            return new SettingsActionResult(msg);
+            await ApplyOutcomeAsync(State with { Connections = State.Connections with { DeviceFlowStatus = msg } }, new SettingsActionResult(msg));
         }
     }
 
-    public async Task<SettingsActionResult> ProbeConnection(SettingsProbeConnection request)
+    [On]
+    public async Task ProbeConnection(SettingsProbeConnection request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Decision.Check("probe-connection", SettingsRules.ValidateConnectionKey(request.ConnectorId), SettingsRules.ValidateConnectionKey(request.ConnectionId)) is { } refused)
         {
-            return SettingsActionResult.Refused(refused.Rejection);
+            await RejectAsync(refused.Rejection);
+            return;
         }
 
         var connectorId = request.ConnectorId.Trim().ToLowerInvariant();
@@ -331,24 +265,25 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
             status = $"Brain context is unavailable for {connectorId}/{connectionId}.";
         }
 
-        var next = await RefreshProjectionAsync(State);
+        var nextConnections = await RefreshConnectionsProjectionAsync(State.Connections);
         if (probed is not null)
         {
-            var prev = (next.ActiveConnections ?? []).FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase));
+            var prev = (nextConnections.ActiveConnections ?? []).FirstOrDefault(r => string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase));
             var updated = new SettingsConnectionRow(key, connectorId, connectionId, ResolveConnectorDisplayName(connectorId, connectionId), probed.Status, probed.Account, prev?.ToolCount ?? 0, prev?.Endpoint, probed.LastProbedAt, probed.Detail);
-            next = next with { ActiveConnections = UpsertConnectionRow(next.ActiveConnections, updated) };
+            nextConnections = nextConnections with { ActiveConnections = UpsertConnectionRow(nextConnections.ActiveConnections, updated) };
         }
 
-        await Show(next);
-        return new SettingsActionResult(status);
+        await ApplyOutcomeAsync(State with { Connections = nextConnections }, new SettingsActionResult(status));
     }
 
-    public async Task<SettingsActionResult> DisconnectConnection(SettingsDisconnectConnection request)
+    [On]
+    public async Task DisconnectConnection(SettingsDisconnectConnection request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Decision.Check("disconnect-connection", SettingsRules.ValidateConnectionKey(request.ConnectorId), SettingsRules.ValidateConnectionKey(request.ConnectionId)) is { } refused)
         {
-            return SettingsActionResult.Refused(refused.Rejection);
+            await RejectAsync(refused.Rejection);
+            return;
         }
 
         var connectorId = request.ConnectorId.Trim().ToLowerInvariant();
@@ -367,34 +302,33 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
             }
         }
 
-        var remaining = (State.ActiveConnections ?? []).Where(r => !string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var remaining = (State.Connections.ActiveConnections ?? []).Where(r => !string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase)).ToArray();
         var mcpRows = string.Equals(connectorId, IMcpToolConnection.TypeName, StringComparison.OrdinalIgnoreCase)
-            ? (State.McpServers ?? []).Select(row => string.Equals(row.Name, connectionId, StringComparison.OrdinalIgnoreCase) ? row with { Connected = false, ToolCount = 0 } : row).ToArray()
-            : State.McpServers;
+            ? (State.Connections.McpServers ?? []).Select(row => string.Equals(row.Name, connectionId, StringComparison.OrdinalIgnoreCase) ? row with { Connected = false, ToolCount = 0 } : row).ToArray()
+            : State.Connections.McpServers;
 
-        var refreshed = await RefreshProjectionAsync(State with { ActiveConnections = remaining, McpServers = mcpRows });
-        await Show(refreshed with
+        var refreshed = await RefreshConnectionsProjectionAsync(State.Connections with { ActiveConnections = remaining, McpServers = mcpRows });
+        var nextConnections = refreshed with
         {
             ActiveConnections = (refreshed.ActiveConnections ?? []).Where(r => !string.Equals(r.Key, key, StringComparison.OrdinalIgnoreCase) || r.Status != ConnectionStatus.Disconnected).ToArray(),
-        });
-        return new SettingsActionResult($"Disconnected {connectorId}/{connectionId}.");
+        };
+        await ApplyOutcomeAsync(State with { Connections = nextConnections }, new SettingsActionResult($"Disconnected {connectorId}/{connectionId}."));
     }
 
-    public Task<SettingsActionResult> McpAdd(SettingsMcpAdd request)
+    [On]
+    public async Task McpAdd(SettingsMcpAdd request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return State.IsManaged(SettingsControls.McpAddForm)
-            ? Task.FromResult(SettingsActionResult.Refused(SettingsRules.ManagedRejection("mcp-add")))
-            : McpAddAsync(request.Name, request.Url, secretRefs: null, rawTitle: request.Title);
+        if (await IsManagedConnectionControlAsync(SettingsControls.McpAddForm)) { await RejectAsync(SettingsRules.ManagedRejection("mcp-add")); return; }
+        var (next, outcome) = await McpAddCoreAsync(request.Name, request.Url, secretRefs: null, rawTitle: request.Title);
+        await ApplyOutcomeAsync(next, outcome);
     }
 
-    public async Task<SettingsActionResult> McpRemove(SettingsMcpRemove request)
+    [On]
+    public async Task McpRemove(SettingsMcpRemove request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (Decision.Check("mcp-remove", SettingsRules.ValidateMcpServerNameRule(request.Name)) is { } refused)
-        {
-            return SettingsActionResult.Refused(refused.Rejection);
-        }
+        if (Decision.Check("mcp-remove", SettingsRules.ValidateMcpServerNameRule(request.Name)) is { } refused) { await RejectAsync(refused.Rejection); return; }
 
         var name = request.Name!.Trim().ToLowerInvariant();
         if (TryBrainOrNull() is { Value.Length: > 0 } brain)
@@ -404,43 +338,35 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         }
 
         var mcpKey = $"connection/mcp/{name}";
-        await Show(State with
+        var nextConnections = State.Connections with
         {
-            McpServers = (State.McpServers ?? []).Select(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase) ? r with { Connected = false } : r).OrderBy(static r => r.Name, StringComparer.Ordinal).ToArray(),
-            ActiveConnections = (State.ActiveConnections ?? []).Where(r => !string.Equals(r.Key, mcpKey, StringComparison.OrdinalIgnoreCase)).ToArray(),
-        });
-        return new SettingsActionResult($"Disconnected MCP server '{name}'.");
-    }
-
-    [On]
-    public Task OnSubmitted(Submitted submitted)
-    {
-        ArgumentNullException.ThrowIfNull(submitted);
-        string? Val(string f) => submitted.Values.TryGetValue(f, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
-        var form = SignalChild;
-        if (form is SettingsControls.GitHubPat or SettingsControls.MunclyConnect or SettingsControls.McpAddForm && State.IsManaged(form))
-        {
-            return Report(Task.FromResult(SettingsActionResult.Refused(SettingsRules.ManagedRejection(form))));
-        }
-
-        return form switch
-        {
-            SettingsControls.GitHubPat => Report(ConnectGitHubAsync(Val("Repository"), Val("ConnectionSlug"), submitted.SecretRefs)),
-            SettingsControls.MunclyConnect => Report(ConnectMunclyAsync(Val("Url"), submitted.SecretRefs)),
-            SettingsControls.McpAddForm => Report(McpAddAsync(Val("name"), Val("url"), submitted.SecretRefs)),
-            _ => Task.CompletedTask,
+            McpServers = (State.Connections.McpServers ?? []).Select(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase) ? r with { Connected = false } : r).OrderBy(static r => r.Name, StringComparer.Ordinal).ToArray(),
+            ActiveConnections = (State.Connections.ActiveConnections ?? []).Where(r => !string.Equals(r.Key, mcpKey, StringComparison.OrdinalIgnoreCase)).ToArray(),
         };
+        await ApplyOutcomeAsync(State with { Connections = nextConnections }, new SettingsActionResult($"Disconnected MCP server '{name}'."));
     }
 
-    protected override Node Render(ConnectionsSettingsState state) => state.Section == "files"
-        ? SettingsConnectionsAndKeysView.RenderFilesSection(state)
-        : SettingsConnectionsAndKeysView.RenderConnectionsSection(state, state.SubPage, ChildBuilders);
+    private async Task HandleConnectionsSubmittedAsync(string form, Submitted submitted)
+    {
+        string? Val(string f) => submitted.Values.TryGetValue(f, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+        if (await IsManagedConnectionControlAsync(form)) { await RejectAsync(SettingsRules.ManagedRejection(form)); return; }
 
-    private async Task<SettingsActionResult> ConnectGitHubAsync(string? rawRepository, string? rawSlug, IReadOnlyDictionary<string, string>? secretRefs)
+        var (next, outcome) = form switch
+        {
+            SettingsControls.GitHubPat => await ConnectGitHubCoreAsync(Val("Repository"), Val("ConnectionSlug"), submitted.SecretRefs),
+            SettingsControls.MunclyConnect => await ConnectMunclyCoreAsync(Val("Url"), submitted.SecretRefs),
+            SettingsControls.McpAddForm => await McpAddCoreAsync(Val("name"), Val("url"), submitted.SecretRefs),
+            _ => (State, new SettingsActionResult(State.Status)),
+        };
+        await ApplyOutcomeAsync(next, outcome);
+    }
+
+    private async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConnectGitHubCoreAsync(
+        string? rawRepository, string? rawSlug, IReadOnlyDictionary<string, string>? secretRefs)
     {
         if (Decision.Check("connect-github-pat", SettingsRules.ValidateGitHubRepositoryRule(rawRepository)) is { } refused)
         {
-            return SettingsActionResult.Refused(refused.Rejection);
+            return (State, SettingsActionResult.Refused(refused.Rejection));
         }
 
         var normalizedRepo = SettingsRules.NormalizeGitHubRepository(rawRepository)!;
@@ -451,31 +377,21 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         {
             return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, "Personal Access Token is required to connect GitHub.");
         }
-
-        if (ConnectionSecretBinder is not { } binder)
+        if (Service<IConnectionSecretBinder>() is not { } binder)
         {
             return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, "Connection secret binder is unavailable.");
         }
 
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal) { ["auth_kind"] = "pat", ["repository"] = normalizedRepo };
-
         ConnectionStatus status;
         string? detail = null;
         if (TryBrainOrNull() is { Value.Length: > 0 } brain)
         {
-            var fullKey = ConnectionKeys.For(brain.Value, "github", slug);
             try
             {
                 var view = await binder.BindGrantAsync(
-                    brain,
-                    "github",
-                    fullKey,
-                    "pat",
-                    patRef.Trim(),
-                    normalizedRepo,
-                    "issues:write,pull_requests:write,contents:write,metadata:read",
-                    metadata,
-                    probe: false);
+                    brain, "github", ConnectionKeys.For(brain.Value, "github", slug), "pat", patRef.Trim(),
+                    normalizedRepo, "issues:write,pull_requests:write,contents:write,metadata:read", metadata, probe: false);
                 status = view.Status;
                 detail = view.Detail;
             }
@@ -495,42 +411,46 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, status, detail);
     }
 
-    private async Task<SettingsActionResult> RecordGitHubOutcomeAsync(string key, string slug, string repo, ConnectionStatus status, string? detail)
+    private async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RecordGitHubOutcomeAsync(
+        string key, string slug, string repo, ConnectionStatus status, string? detail)
     {
         var row = new SettingsConnectionRow(key, "github", slug, $"GitHub · {slug}", status, repo, Detail: detail);
-        var refreshed = await RefreshProjectionAsync(State with { Section = "connections", SubPage = null, ActiveConnections = UpsertConnectionRow(State.ActiveConnections, row) });
-        await Show(refreshed);
+        var refreshed = await RefreshConnectionsProjectionAsync(State.Connections with
+        {
+            Section = "connections",
+            SubPage = null,
+            ActiveConnections = UpsertConnectionRow(State.Connections.ActiveConnections, row),
+        });
         var outcome = status == ConnectionStatus.Connected ? $"Connected GitHub {repo}." : $"GitHub {repo} is {status.ToString().ToLowerInvariant()}";
-        return new SettingsActionResult(string.IsNullOrWhiteSpace(detail) ? outcome : $"{outcome}: {detail}", NavigateSection: "connections");
+        return (State with { Connections = refreshed },
+            new SettingsActionResult(string.IsNullOrWhiteSpace(detail) ? outcome : $"{outcome}: {detail}", NavigateSection: "connections"));
     }
 
-    private Task<SettingsActionResult> ConnectMunclyAsync(string? rawUrl, IReadOnlyDictionary<string, string>? secretRefs)
+    private Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConnectMunclyCoreAsync(string? rawUrl, IReadOnlyDictionary<string, string>? secretRefs)
     {
         var candidate = string.IsNullOrWhiteSpace(rawUrl) ? SettingsRules.DefaultMunclyCrmUrl : rawUrl.Trim();
         if (Decision.Check("connect-muncly", SettingsRules.ValidateMcpServerUrlRule(candidate)) is { } refused)
         {
-            return Task.FromResult(SettingsActionResult.Refused(refused.Rejection));
+            return Task.FromResult((State, SettingsActionResult.Refused(refused.Rejection)));
         }
-
         var trimmed = candidate.TrimEnd('/');
         var mcpUrl = trimmed.EndsWith("/api/mcp", StringComparison.OrdinalIgnoreCase) ? trimmed : $"{trimmed}/api/mcp";
         return ConnectMcpServerCoreAsync(SettingsRules.MunclyMcpServerName, mcpUrl, "Muncly CRM", secretRefs?.GetValueOrDefault("BearerToken"), navigateToConnections: true);
     }
 
-    private async Task<SettingsActionResult> McpAddAsync(string? rawName, string? rawUrl, IReadOnlyDictionary<string, string>? secretRefs, string? rawTitle = null)
+    private Task<(SettingsAppState Next, SettingsActionResult Outcome)> McpAddCoreAsync(
+        string? rawName, string? rawUrl, IReadOnlyDictionary<string, string>? secretRefs, string? rawTitle = null)
     {
         if (Decision.Check("mcp-add", SettingsRules.ValidateMcpServerNameRule(rawName), SettingsRules.ValidateMcpServerUrlRule(rawUrl)) is { } refused)
         {
-            return SettingsActionResult.Refused(refused.Rejection);
+            return Task.FromResult((State, SettingsActionResult.Refused(refused.Rejection)));
         }
-
         var name = rawName!.Trim().ToLowerInvariant();
-        var url = rawUrl!.Trim();
-        var title = string.IsNullOrWhiteSpace(rawTitle) ? name : rawTitle.Trim();
-        return await ConnectMcpServerCoreAsync(name, url, title, secretRefs?.GetValueOrDefault("token"), navigateToConnections: false);
+        return ConnectMcpServerCoreAsync(name, rawUrl!.Trim(), string.IsNullOrWhiteSpace(rawTitle) ? name : rawTitle.Trim(), secretRefs?.GetValueOrDefault("token"), navigateToConnections: false);
     }
 
-    private async Task<SettingsActionResult> ConnectMcpServerCoreAsync(string name, string url, string title, string? tokenRef, bool navigateToConnections)
+    private async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ConnectMcpServerCoreAsync(
+        string name, string url, string title, string? tokenRef, bool navigateToConnections)
     {
         McpServerRow mcpRow;
         var connStatus = ConnectionStatus.Disconnected;
@@ -543,7 +463,7 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
             try
             {
                 McpServerState? serverState = null;
-                if (ConnectionSecretBinder is { } binder && !string.IsNullOrWhiteSpace(tokenRef))
+                if (Service<IConnectionSecretBinder>() is { } binder && !string.IsNullOrWhiteSpace(tokenRef))
                 {
                     var fullKey = ConnectionKeys.For(brain.Value, IMcpToolConnection.TypeName, name);
                     var view = await binder.BindBearerEndpointAsync(brain, IMcpToolConnection.TypeName, fullKey, url, title, tokenRef.Trim(), probe: true);
@@ -588,25 +508,24 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         }
 
         var connRow = new SettingsConnectionRow($"connection/mcp/{name}", IMcpToolConnection.TypeName, name, mcpRow.Title, connStatus, mcpRow.Url, mcpRow.ToolCount, mcpRow.Url, Detail: connDetail ?? mcpRow.Error);
-        await Show(State with
+        var nextConnections = State.Connections with
         {
-            Section = navigateToConnections ? "connections" : State.Section,
-            McpServers = UpsertMcpRow(State.McpServers, mcpRow),
-            ActiveConnections = UpsertConnectionRow(State.ActiveConnections, connRow),
+            Section = navigateToConnections ? "connections" : State.Connections.Section,
+            McpServers = UpsertMcpRow(State.Connections.McpServers, mcpRow),
+            ActiveConnections = UpsertConnectionRow(State.Connections.ActiveConnections, connRow),
             AvailableConnectors = ResolveAvailableConnectors(),
-        });
-        return new SettingsActionResult(statusMessage, NavigateSection: navigateToConnections ? "connections" : null);
+        };
+        return (State with { Connections = nextConnections }, new SettingsActionResult(statusMessage, NavigateSection: navigateToConnections ? "connections" : null));
     }
 
-    private async Task<ConnectionsSettingsState> RefreshProjectionAsync(ConnectionsSettingsState baseline)
+    private async Task<ConnectionsSettingsState> RefreshConnectionsProjectionAsync(ConnectionsSettingsState baseline)
     {
         var byKey = (baseline.ActiveConnections ?? []).Where(static r => !string.IsNullOrWhiteSpace(r.Key)).ToDictionary(static r => r.Key, StringComparer.OrdinalIgnoreCase);
         if (TryBrainOrNull() is { Value.Length: > 0 } && ConnectionCatalog is { } catalog)
         {
             try
             {
-                var snapshot = await catalog.Read();
-                foreach (var row in snapshot.Rows)
+                foreach (var row in (await catalog.Read()).Rows)
                 {
                     if (string.IsNullOrWhiteSpace(row.Key) && (string.IsNullOrWhiteSpace(row.ConnectorId) || string.IsNullOrWhiteSpace(row.ConnectionId))) { continue; }
                     var key = NormalizeRelativeConnectionKey(row.ConnectorId, row.ConnectionId, row.Key);
@@ -640,11 +559,11 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         if (TryBrainOrNull() is not { Value.Length: > 0 } brain) { return [.. existingByName.Values.OrderBy(static r => r.Name, StringComparer.Ordinal)]; }
 
         var candidates = new Dictionary<string, NeuronId>(StringComparer.OrdinalIgnoreCase);
-        if (Observer is not null)
+        if (Service<IBrainObserver>() is { } observer)
         {
             try
             {
-                await foreach (var inst in Observer.Instances(IMcpToolConnection.TypeName))
+                await foreach (var inst in observer.Instances(IMcpToolConnection.TypeName))
                 {
                     if (TryExtractMcpServer(brain, inst.Key, out var id, out var name)) { candidates[name] = id; }
                 }
@@ -652,7 +571,8 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IBrainObserver.Instances failed."); }
         }
 
-        foreach (var name in (McpOptions?.Value?.Servers?.Keys ?? Enumerable.Empty<string>()).Concat(existingByName.Keys))
+        var configuredServers = Service<IOptions<McpModuleOptions>>()?.Value?.Servers?.Keys ?? Enumerable.Empty<string>();
+        foreach (var name in configuredServers.Concat(existingByName.Keys))
         {
             if (!string.IsNullOrWhiteSpace(name) && !candidates.ContainsKey(name))
             {
@@ -684,21 +604,22 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
 
     private SettingsConnectorOffer[] ResolveAvailableConnectors()
     {
-        if (Connectors is not { Count: > 0 }) { return DefaultConnectorOffers; }
-        var offers = Connectors.Where(static c => !string.IsNullOrWhiteSpace(c.Id)).Select(static c => new SettingsConnectorOffer(c.Id, string.IsNullOrWhiteSpace(c.DisplayName) ? c.Id : c.DisplayName, [.. (c.AuthMethods ?? []).Concat((c.DeviceMethods ?? []).Select(static d => d.Id)).Distinct(StringComparer.OrdinalIgnoreCase)], string.IsNullOrWhiteSpace(c.ExternalSystem) ? c.DisplayName : c.ExternalSystem)).ToArray();
+        if (Service<IReadOnlyList<ConnectorDefinition>>() is not { Count: > 0 } connectors) { return DefaultConnectorOffers; }
+        var offers = connectors.Where(static c => !string.IsNullOrWhiteSpace(c.Id)).Select(static c => new SettingsConnectorOffer(
+            c.Id, string.IsNullOrWhiteSpace(c.DisplayName) ? c.Id : c.DisplayName,
+            [.. (c.AuthMethods ?? []).Concat((c.DeviceMethods ?? []).Select(static d => d.Id)).Distinct(StringComparer.OrdinalIgnoreCase)],
+            string.IsNullOrWhiteSpace(c.ExternalSystem) ? c.DisplayName : c.ExternalSystem)).ToArray();
         return offers.Length > 0 ? offers : DefaultConnectorOffers;
     }
 
     private string ResolveDeviceFlowMethodId(string connectorId, string? requestedMethodId)
-    {
-        if (!string.IsNullOrWhiteSpace(requestedMethodId)) { return requestedMethodId.Trim(); }
-        return Connectors?.FirstOrDefault(c => string.Equals(c.Id, connectorId, StringComparison.OrdinalIgnoreCase))?.DeviceMethods?.FirstOrDefault()?.Id ?? "device";
-    }
+        => !string.IsNullOrWhiteSpace(requestedMethodId)
+            ? requestedMethodId.Trim()
+            : Service<IReadOnlyList<ConnectorDefinition>>()?.FirstOrDefault(c => string.Equals(c.Id, connectorId, StringComparison.OrdinalIgnoreCase))?.DeviceMethods?.FirstOrDefault()?.Id ?? "device";
 
     private string ResolveConnectorDisplayName(string connectorId, string connectionId)
     {
-        var offer = ResolveAvailableConnectors().FirstOrDefault(c => string.Equals(c.Id, connectorId, StringComparison.OrdinalIgnoreCase));
-        var baseName = offer?.DisplayName ?? connectorId;
+        var baseName = ResolveAvailableConnectors().FirstOrDefault(c => string.Equals(c.Id, connectorId, StringComparison.OrdinalIgnoreCase))?.DisplayName ?? connectorId;
         return string.IsNullOrWhiteSpace(connectionId) || string.Equals(connectionId, "main", StringComparison.OrdinalIgnoreCase) ? baseName : $"{baseName} · {connectionId}";
     }
 
@@ -784,7 +705,4 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         var slash = trimmed.LastIndexOf('/');
         return slash >= 0 ? trimmed[(slash + 1)..] : trimmed;
     }
-
-    private BrainId? TryBrainOrNull()
-        => ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable in ConnectionsSettings."));
 }

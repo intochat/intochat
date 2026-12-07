@@ -49,6 +49,7 @@ internal static class ModelDecisionPolicy
     internal const string NotInstalledReason = "Not installed";
     internal const string OllamaNotRunningReason = "Ollama is not running";
     internal const string FoundryNotAvailableReason = "Foundry Local is not available";
+    internal const string LlamaCppNotAvailableReason = "llama.cpp is not available";
     internal const string NotConfiguredReason = "Not configured";
 
     /// <summary>Applies the shared local-topology Ollama endpoint and optional local model override.</summary>
@@ -231,6 +232,17 @@ internal static class ModelDecisionPolicy
                 if (local.ProviderProbes.TryGetValue(AiProvider.FoundryLocal, out var foundryProbe) && !foundryProbe.AnyReachable)
                 {
                     return (false, FoundryNotAvailableReason);
+                }
+                return (false, NotInstalledReason);
+
+            case AiProvider.LlamaCpp:
+                if (local.TryGetInstalled(card.Id.Value, out var llamaHit) && llamaHit.Probe.Reachable)
+                {
+                    return (true, null);
+                }
+                if (local.ProviderProbes.TryGetValue(AiProvider.LlamaCpp, out var llamaProbe) && !llamaProbe.AnyReachable)
+                {
+                    return (false, LlamaCppNotAvailableReason);
                 }
                 return (false, NotInstalledReason);
 

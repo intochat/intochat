@@ -2,7 +2,6 @@ using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Linear.Signals;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Linear;
 
@@ -14,22 +13,11 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
     {
         RequireSameBrain();
         var identifier = EffectiveIdentifier();
-        if (string.IsNullOrEmpty(base.State.Id))
+        if (string.IsNullOrEmpty(base.State.Id)
+            && await LinearTwinSupport.QueryFirstConnectedAsync(
+                Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.ReadIssue, Key: identifier), static r => r.Issue, ct).ConfigureAwait(true) is { } remote)
         {
-            if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-            {
-                try
-                {
-                    if (await Brain.Get<ILinearInbound>(connId).ReadIssue(identifier, ct).ConfigureAwait(true) is { } remote)
-                    {
-                        return remote with { Identifier = identifier };
-                    }
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    GetLogger().LogDebug(error, "Reading remote Linear issue {Identifier} fell back to local state.", identifier);
-                }
-            }
+            return remote with { Identifier = identifier };
         }
 
         return EnsureIdentity(base.State, identifier);
@@ -47,13 +35,8 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             return;
         }
 
-        LinearIssueState? remote = null;
-        if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-        {
-            remote = await Brain.Get<ILinearInbound>(connId)
-                .TransitionIssue(current.Identifier, targetStatus, ct)
-                .ConfigureAwait(true);
-        }
+        var remote = (await LinearTwinSupport.MutateFirstConnectedAsync(
+            Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.TransitionIssue, Key: current.Identifier, TextA: targetStatus), ct).ConfigureAwait(true))?.Issue;
 
         var now = Context.Time.GetUtcNow();
         var next = MergeRemote(current, remote, now) with { Status = remote?.Status is { Length: > 0 } s ? s : targetStatus };
@@ -93,29 +76,19 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             return;
         }
 
-        LinearIssueState? remote = null;
-        if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-        {
-            remote = await Brain.Get<ILinearInbound>(connId)
-                .UpdateIssueSpec(current.Identifier, title, description, addBlockedBy, ct)
-                .ConfigureAwait(true);
-        }
+        var remote = (await LinearTwinSupport.MutateFirstConnectedAsync(
+            Brain, Id.Brain, GetLogger(),
+            new(LinearTwinOpKind.UpdateIssueSpec, Key: current.Identifier, TextA: title, TextB: description, Items: addBlockedBy),
+            ct).ConfigureAwait(true))?.Issue;
 
-        var now = Context.Time.GetUtcNow();
-        var merged = MergeRemote(current, remote, now);
-        var nextTitle = title ?? merged.Title;
-        var nextDescription = description ?? merged.Description;
-        var nextBlockedBy = LinearTwinSupport.MergeUnique(merged.BlockedBy, addBlockedBy, StringComparer.OrdinalIgnoreCase);
-
+        var merged = MergeRemote(current, remote, Context.Time.GetUtcNow());
         var next = merged with
         {
-            Title = nextTitle,
-            Description = nextDescription,
-            BlockedBy = nextBlockedBy,
+            Title = title ?? merged.Title,
+            Description = description ?? merged.Description,
+            BlockedBy = LinearTwinSupport.MergeUnique(merged.BlockedBy, addBlockedBy, StringComparer.OrdinalIgnoreCase),
         };
-
-        var dedupeKey = IssueDedupeKey("update", next.Id, next.UpdatedAt);
-        next = next with { SeenEventKeys = LinearTwinSupport.RecordEventKey(next.SeenEventKeys, dedupeKey) };
+        next = next with { SeenEventKeys = LinearTwinSupport.RecordEventKey(next.SeenEventKeys, IssueDedupeKey("update", next.Id, next.UpdatedAt)) };
 
         await Save(next, BuildUpdatedSignal(next, organizationId: null)).ConfigureAwait(true);
         await NotifyAggregatesAsync(next, ct).ConfigureAwait(true);
@@ -127,21 +100,14 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
         var current = EnsureIdentity(base.State, EffectiveIdentifier());
         var targetAssignee = string.IsNullOrWhiteSpace(userOrAgent) ? null : userOrAgent.Trim();
 
-        LinearIssueState? remote = null;
-        if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-        {
-            remote = await Brain.Get<ILinearInbound>(connId)
-                .AssignIssue(current.Identifier, targetAssignee, ct)
-                .ConfigureAwait(true);
-        }
+        var remote = (await LinearTwinSupport.MutateFirstConnectedAsync(
+            Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.AssignIssue, Key: current.Identifier, TextA: targetAssignee), ct).ConfigureAwait(true))?.Issue;
 
-        var now = Context.Time.GetUtcNow();
-        var next = MergeRemote(current, remote, now) with
+        var next = MergeRemote(current, remote, Context.Time.GetUtcNow()) with
         {
             Assignee = remote is not null ? remote.Assignee : targetAssignee,
         };
-        var dedupeKey = IssueDedupeKey("update", next.Id, next.UpdatedAt);
-        next = next with { SeenEventKeys = LinearTwinSupport.RecordEventKey(next.SeenEventKeys, dedupeKey) };
+        next = next with { SeenEventKeys = LinearTwinSupport.RecordEventKey(next.SeenEventKeys, IssueDedupeKey("update", next.Id, next.UpdatedAt)) };
 
         await Save(next, BuildUpdatedSignal(next, organizationId: null)).ConfigureAwait(true);
         await NotifyAggregatesAsync(next, ct).ConfigureAwait(true);
@@ -153,13 +119,8 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
         ArgumentException.ThrowIfNullOrWhiteSpace(markdown);
 
         var current = EnsureIdentity(base.State, EffectiveIdentifier());
-        LinearCommentEntry? remoteComment = null;
-        if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-        {
-            remoteComment = await Brain.Get<ILinearInbound>(connId)
-                .CreateComment(current.Identifier, markdown, ct)
-                .ConfigureAwait(true);
-        }
+        var remoteComment = (await LinearTwinSupport.MutateFirstConnectedAsync(
+            Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.CreateComment, Key: current.Identifier, TextA: markdown), ct).ConfigureAwait(true))?.Comment;
 
         var now = Context.Time.GetUtcNow();
         var entry = remoteComment ?? new LinearCommentEntry
@@ -171,34 +132,13 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             CreatedAt = now,
         };
 
-        var commentKey = CommentDedupeKey(entry.Id);
-        if (LinearTwinSupport.HasSeen(current.SeenEventKeys, commentKey))
-        {
-            return;
-        }
-
-        var next = current with
-        {
-            Comments = UpsertComment(current.Comments, entry),
-            UpdatedAt = entry.CreatedAt > current.UpdatedAt ? entry.CreatedAt : now,
-            SeenEventKeys = LinearTwinSupport.RecordEventKey(current.SeenEventKeys, commentKey),
-        };
-
-        var signal = new LinearCommentAdded(
-            entry.Id,
-            next.Id,
-            next.Identifier,
-            entry.Author,
-            LinearTwinSupport.SubjectOf(null, next.Id),
-            entry.Url);
-
-        await Save(next, signal).ConfigureAwait(true);
+        await RecordCommentAsync(current, entry, organizationId: null, emitSignal: true, fallbackUpdatedAt: now).ConfigureAwait(true);
     }
 
     public Task SeedFromTeam(LinearIssueState state, string dedupeKey, string? organizationId = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(state);
-        RequireCallerAllowed();
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "issue");
 
         var createKey = IssueDedupeKey("create", state.Id, state.UpdatedAt);
         var alreadyCreated = LinearTwinSupport.HasSeen(base.State.SeenEventKeys, dedupeKey)
@@ -212,19 +152,15 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
                 createKey),
         };
 
-        if (alreadyCreated)
-        {
-            return Store(next);
-        }
-
-        var signals = BuildIssueChangeSignals(next, organizationId ?? "", isNew: true, previousStatus: next.Status, hadPrior: false);
-        return Save(next, signals);
+        return alreadyCreated
+            ? Store(next)
+            : Save(next, BuildIssueChangeSignals(next, organizationId ?? "", isNew: true, previousStatus: next.Status, hadPrior: false));
     }
 
     public Task ApplyWebhookEvent(LinearWebhookEvent receipt, string organizationId, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(receipt);
-        RequireCallerAllowed();
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "issue");
 
         var now = Context.Time.GetUtcNow();
         var current = EnsureIdentity(base.State, !string.IsNullOrWhiteSpace(receipt.Identifier) ? LinearKeys.NormalizeIssueKey(receipt.Identifier!) : EffectiveIdentifier());
@@ -238,12 +174,6 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
                 return Task.CompletedTask;
             }
 
-            var commentKey = CommentDedupeKey(commentId);
-            if (LinearTwinSupport.HasSeen(current.SeenEventKeys, commentKey))
-            {
-                return Task.CompletedTask;
-            }
-
             var entry = new LinearCommentEntry
             {
                 Id = commentId,
@@ -252,23 +182,8 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
                 Url = receipt.Url ?? "",
                 CreatedAt = receipt.CreatedAt ?? receipt.UpdatedAt ?? now,
             };
-
-            var nextCommentState = current with
-            {
-                Id = string.IsNullOrWhiteSpace(base.State.Id) ? commentedIssueId : current.Id,
-                Comments = UpsertComment(current.Comments, entry),
-                SeenEventKeys = LinearTwinSupport.RecordEventKey(current.SeenEventKeys, commentKey),
-            };
-
-            var signal = new LinearCommentAdded(
-                commentId,
-                commentedIssueId,
-                nextCommentState.Identifier,
-                entry.Author,
-                LinearTwinSupport.SubjectOf(organizationId, commentedIssueId),
-                receipt.Url ?? "");
-
-            return Save(nextCommentState, signal);
+            var basis = string.IsNullOrWhiteSpace(base.State.Id) ? current with { Id = commentedIssueId } : current;
+            return RecordCommentAsync(basis, entry, organizationId, emitSignal: true, subjectIssueId: commentedIssueId);
         }
 
         if (receipt.Type != "Issue" || receipt.IssueId is not { Length: > 0 } issueId)
@@ -306,7 +221,6 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
 
         var hadPrior = !string.IsNullOrEmpty(base.State.Id);
         var previousStatus = current.Status;
-        var nextStatus = !string.IsNullOrWhiteSpace(receipt.State) ? receipt.State! : current.Status;
         var nextIssue = current with
         {
             Id = issueId,
@@ -314,7 +228,7 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             Title = receipt.Title ?? current.Title,
             Description = receipt.Description ?? current.Description,
             Url = receipt.Url ?? current.Url,
-            Status = nextStatus,
+            Status = !string.IsNullOrWhiteSpace(receipt.State) ? receipt.State! : current.Status,
             Priority = receipt.Priority != 0 ? receipt.Priority : current.Priority,
             Assignee = receipt.Assignee ?? current.Assignee,
             Team = !string.IsNullOrWhiteSpace(receipt.Team) ? LinearKeys.NormalizeTeamKey(receipt.Team!) : current.Team,
@@ -336,11 +250,10 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
     public Task ApplySyncedIssue(LinearIssueState snapshot, string organizationId, bool isNew, bool emitSignal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        RequireCallerAllowed();
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "issue");
 
         var existingKnown = !string.IsNullOrEmpty(base.State.Id);
-        var action = isNew ? "create" : "update";
-        var dedupeKey = IssueDedupeKey(action, snapshot.Id, snapshot.UpdatedAt);
+        var dedupeKey = IssueDedupeKey(isNew ? "create" : "update", snapshot.Id, snapshot.UpdatedAt);
         if ((existingKnown && base.State.UpdatedAt >= snapshot.UpdatedAt)
             || LinearTwinSupport.HasSeen(base.State.SeenEventKeys, dedupeKey))
         {
@@ -355,21 +268,26 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             SeenEventKeys = LinearTwinSupport.RecordEventKey(base.State.SeenEventKeys, dedupeKey),
         };
 
-        if (!emitSignal)
-        {
-            return Store(next);
-        }
-
-        var signals = BuildIssueChangeSignals(next, organizationId, isNew, previousStatus, existingKnown);
-        return Save(next, signals);
+        return emitSignal
+            ? Save(next, BuildIssueChangeSignals(next, organizationId, isNew, previousStatus, existingKnown))
+            : Store(next);
     }
 
     public Task ApplySyncedComment(LinearCommentEntry comment, string organizationId, bool emitSignal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(comment);
-        RequireCallerAllowed();
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "issue");
+        return RecordCommentAsync(EnsureIdentity(base.State, EffectiveIdentifier()), comment, organizationId, emitSignal);
+    }
 
-        var current = EnsureIdentity(base.State, EffectiveIdentifier());
+    private Task RecordCommentAsync(
+        LinearIssueState current,
+        LinearCommentEntry comment,
+        string? organizationId,
+        bool emitSignal,
+        string? subjectIssueId = null,
+        DateTimeOffset? fallbackUpdatedAt = null)
+    {
         var commentKey = CommentDedupeKey(comment.Id);
         if (LinearTwinSupport.HasSeen(current.SeenEventKeys, commentKey))
         {
@@ -379,6 +297,7 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
         var next = current with
         {
             Comments = UpsertComment(current.Comments, comment),
+            UpdatedAt = fallbackUpdatedAt is { } now ? (comment.CreatedAt > current.UpdatedAt ? comment.CreatedAt : now) : current.UpdatedAt,
             SeenEventKeys = LinearTwinSupport.RecordEventKey(current.SeenEventKeys, commentKey),
         };
 
@@ -387,15 +306,14 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             return Store(next);
         }
 
-        var signal = new LinearCommentAdded(
+        var issueId = subjectIssueId ?? next.Id;
+        return Save(next, new LinearCommentAdded(
             comment.Id,
-            next.Id,
+            issueId,
             next.Identifier,
             comment.Author,
-            LinearTwinSupport.SubjectOf(organizationId, next.Id),
-            comment.Url);
-
-        return Save(next, signal);
+            LinearTwinSupport.SubjectOf(organizationId, issueId),
+            comment.Url));
     }
 
     private Signal[] BuildIssueChangeSignals(LinearIssueState next, string organizationId, bool isNew, string previousStatus, bool hadPrior)
@@ -408,21 +326,9 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             return
             [
                 new LinearIssueCreated(
-                    next.Id,
-                    next.Identifier,
-                    next.Title,
-                    next.Url,
-                    next.Status,
-                    next.Priority,
-                    next.Assignee,
-                    next.Team,
-                    next.Project,
-                    next.Milestone,
-                    next.Labels,
-                    next.Blocks,
-                    next.BlockedBy,
-                    subject,
-                    version),
+                    next.Id, next.Identifier, next.Title, next.Url, next.Status, next.Priority,
+                    next.Assignee, next.Team, next.Project, next.Milestone,
+                    next.Labels, next.Blocks, next.BlockedBy, subject, version),
             ];
         }
 
@@ -431,18 +337,8 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             return
             [
                 new LinearIssueTransitioned(
-                    next.Id,
-                    next.Identifier,
-                    previousStatus,
-                    next.Status,
-                    next.Title,
-                    next.Url,
-                    next.Assignee,
-                    next.Team,
-                    next.Project,
-                    next.Milestone,
-                    subject,
-                    version),
+                    next.Id, next.Identifier, previousStatus, next.Status, next.Title, next.Url,
+                    next.Assignee, next.Team, next.Project, next.Milestone, subject, version),
             ];
         }
 
@@ -451,20 +347,9 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
 
     private static LinearIssueUpdated BuildUpdatedSignal(LinearIssueState next, string? organizationId, bool removed = false)
         => new(
-            next.Id,
-            next.Identifier,
-            next.Title,
-            next.Url,
-            next.Status,
-            next.Priority,
-            next.Assignee,
-            next.Team,
-            next.Project,
-            next.Milestone,
-            next.Labels,
-            next.Blocks,
-            next.BlockedBy,
-            removed,
+            next.Id, next.Identifier, next.Title, next.Url, next.Status, next.Priority,
+            next.Assignee, next.Team, next.Project, next.Milestone,
+            next.Labels, next.Blocks, next.BlockedBy, removed,
             LinearTwinSupport.SubjectOf(organizationId, next.Id),
             VersionOf(next.UpdatedAt));
 
@@ -500,34 +385,29 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
             : state with { Id = id, Identifier = identifier, Team = team };
     }
 
-    private static LinearIssueState MergeRemote(LinearIssueState current, LinearIssueState? remote, DateTimeOffset now)
-    {
-        if (remote is null)
-        {
-            return current with { UpdatedAt = now };
-        }
-
-        return current with
-        {
-            Id = string.IsNullOrWhiteSpace(remote.Id) ? current.Id : remote.Id,
-            Identifier = string.IsNullOrWhiteSpace(remote.Identifier) ? current.Identifier : LinearKeys.NormalizeIssueKey(remote.Identifier),
-            Title = string.IsNullOrWhiteSpace(remote.Title) ? current.Title : remote.Title,
-            Description = string.IsNullOrEmpty(remote.Description) ? current.Description : remote.Description,
-            Url = string.IsNullOrWhiteSpace(remote.Url) ? current.Url : remote.Url,
-            Status = string.IsNullOrWhiteSpace(remote.Status) ? current.Status : remote.Status,
-            Priority = remote.Priority != 0 ? remote.Priority : current.Priority,
-            Assignee = remote.Assignee ?? current.Assignee,
-            Team = remote.Team ?? current.Team,
-            Project = remote.Project ?? current.Project,
-            Milestone = remote.Milestone ?? current.Milestone,
-            ParentId = remote.ParentId ?? current.ParentId,
-            Labels = remote.Labels.Length > 0 ? remote.Labels : current.Labels,
-            Blocks = remote.Blocks.Length > 0 ? remote.Blocks : current.Blocks,
-            BlockedBy = remote.BlockedBy.Length > 0 ? remote.BlockedBy : current.BlockedBy,
-            CreatedAt = remote.CreatedAt ?? current.CreatedAt,
-            UpdatedAt = remote.UpdatedAt > DateTimeOffset.MinValue ? remote.UpdatedAt : now,
-        };
-    }
+    private static LinearIssueState MergeRemote(LinearIssueState current, LinearIssueState? remote, DateTimeOffset now) =>
+        remote is null
+            ? current with { UpdatedAt = now }
+            : current with
+            {
+                Id = string.IsNullOrWhiteSpace(remote.Id) ? current.Id : remote.Id,
+                Identifier = string.IsNullOrWhiteSpace(remote.Identifier) ? current.Identifier : LinearKeys.NormalizeIssueKey(remote.Identifier),
+                Title = string.IsNullOrWhiteSpace(remote.Title) ? current.Title : remote.Title,
+                Description = string.IsNullOrEmpty(remote.Description) ? current.Description : remote.Description,
+                Url = string.IsNullOrWhiteSpace(remote.Url) ? current.Url : remote.Url,
+                Status = string.IsNullOrWhiteSpace(remote.Status) ? current.Status : remote.Status,
+                Priority = remote.Priority != 0 ? remote.Priority : current.Priority,
+                Assignee = remote.Assignee ?? current.Assignee,
+                Team = remote.Team ?? current.Team,
+                Project = remote.Project ?? current.Project,
+                Milestone = remote.Milestone ?? current.Milestone,
+                ParentId = remote.ParentId ?? current.ParentId,
+                Labels = remote.Labels.Length > 0 ? remote.Labels : current.Labels,
+                Blocks = remote.Blocks.Length > 0 ? remote.Blocks : current.Blocks,
+                BlockedBy = remote.BlockedBy.Length > 0 ? remote.BlockedBy : current.BlockedBy,
+                CreatedAt = remote.CreatedAt ?? current.CreatedAt,
+                UpdatedAt = remote.UpdatedAt > DateTimeOffset.MinValue ? remote.UpdatedAt : now,
+            };
 
     private static LinearCommentEntry[] UpsertComment(LinearCommentEntry[] existing, LinearCommentEntry entry)
         => [.. existing.Where(c => !string.Equals(c.Id, entry.Id, StringComparison.Ordinal)).Append(entry).OrderBy(static c => c.CreatedAt)];
@@ -535,17 +415,8 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
     private static string IssueDedupeKey(string action, string issueId, DateTimeOffset updatedAt)
         => $"issue:{action.ToLowerInvariant()}:{issueId}:{updatedAt.ToUnixTimeMilliseconds()}";
 
-    private static string CommentDedupeKey(string commentId)
-        => $"comment:{commentId}";
+    private static string CommentDedupeKey(string commentId) => $"comment:{commentId}";
 
     private static string VersionOf(DateTimeOffset updatedAt)
         => updatedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
-
-    private void RequireCallerAllowed()
-    {
-        if (!LinearTwinSupport.IsSameOrModuleCaller(Context.Caller, Id.Brain))
-        {
-            throw new UnauthorizedAccessException($"Caller may not synchronize Linear issue twin '{Id.Key}'.");
-        }
-    }
 }

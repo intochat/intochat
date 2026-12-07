@@ -15,6 +15,7 @@ import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import 'call_api.dart';
 import 'call_session_controller.dart';
+import 'domain/call_turn_model.dart';
 import 'media_device_controller.dart';
 
 /// Returns true when [participant] has no active unmuted audio publication.
@@ -1063,10 +1064,26 @@ class _CallStageViewState extends State<CallStageView> {
 
   Widget _buildControlDock(UiColors c) {
     final caps = _session.capabilities;
-    final showAskIno =
-        _wantsIno || _session.isInoConnected || caps.canPushToAsk;
-    final showInterrupt =
-        caps.canInterrupt && _session.inoPhase == CallAgentPhase.speaking;
+    final remoteHumanCount = _session.remoteParticipants
+        .where(
+          (p) =>
+              p.kind != ParticipantKind.AGENT &&
+              !p.identity.toLowerCase().contains('ino'),
+        )
+        .length;
+    final audience = resolveCallAudience(
+      hasIno: _wantsIno || _session.isInoConnected,
+      remoteHumanCount: remoteHumanCount,
+    );
+    final inoControl = resolveInoControl(
+      audience: audience,
+      isInoSpeaking: _session.inoPhase == CallAgentPhase.speaking,
+      canInterrupt: caps.canInterrupt,
+      canPushToAsk: caps.canPushToAsk,
+      pushToAskActive: _session.pushToAskActive,
+    );
+    final showAskIno = inoControl is PushToAskInoControl;
+    final showInterrupt = inoControl is InterruptInoControl;
     final canSelectSpeaker =
         caps.canSelectSpeaker && _devices.supportsSpeakerSelection;
 

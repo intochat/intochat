@@ -1,4 +1,5 @@
 using DigitalBrain;
+using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
@@ -244,6 +245,10 @@ internal static class ChatWorkspaceDomain
     {
         ArgumentNullException.ThrowIfNull(view);
         var superseded = new HashSet<EntryId>();
+        if (view.Replacing is { } activeReplaced)
+        {
+            superseded.Add(activeReplaced);
+        }
         foreach (var said in view.Entries.OfType<Said>())
         {
             if (said.Replaces is { } replaced)
@@ -253,51 +258,106 @@ internal static class ChatWorkspaceDomain
         }
 
         var messages = new List<ChatMessageDto>();
-        foreach (var said in view.Entries.OfType<Said>())
+        var pendingTools = new List<string>();
+        foreach (var entry in view.Entries)
         {
-            if (superseded.Contains(said.Id))
+            switch (entry)
             {
-                continue;
+                case Called called when !string.IsNullOrWhiteSpace(called.Tool):
+                    pendingTools.Add(called.Tool);
+                    break;
+
+                case Said said when !superseded.Contains(said.Id):
+                    if (said.By is Participant.Human)
+                    {
+                        pendingTools.Clear();
+                    }
+                    var tools = said.By is Participant.Assistant && pendingTools.Count > 0
+                        ? pendingTools.ToArray()
+                        : null;
+                    if (tools is not null)
+                    {
+                        pendingTools.Clear();
+                    }
+                    messages.Add(MapSaidToDto(said, tools));
+                    break;
             }
-
-            var role = said.CallSummary is not null
-                ? "call_summary"
-                : said.By switch
-                {
-                    Participant.Assistant => "assistant",
-                    Participant.Human => "user",
-                    _ => "system",
-                };
-
-            var (authorId, authorName) = said.By switch
-            {
-                Participant.Human h => (said.Sender?.AccountId ?? h.Account.Value, said.Sender?.DisplayName ?? h.Account.Value),
-                Participant.Assistant a => (said.Sender?.AccountId ?? a.AgentId, said.Sender?.DisplayName ?? a.AgentId),
-                _ => ("system", "System"),
-            };
-
-            var reactions = (said.Reactions ?? [])
-                .Select(static r => new ChatReactionDto(r.Emoji, r.Accounts))
-                .ToArray();
-
-            messages.Add(new ChatMessageDto(
-                EntryId: said.Id.Value,
-                Role: role,
-                AuthorId: authorId,
-                AuthorName: authorName,
-                Text: said.Deleted ? string.Empty : said.Text,
-                At: said.At,
-                ModelId: said.Model?.Value,
-                ReplyToEntryId: said.ReplyTo?.Value,
-                Attachments: said.Attachments ?? [],
-                Reactions: reactions,
-                EditedAt: said.EditedAt,
-                Deleted: said.Deleted,
-                CallSummary: said.CallSummary,
-                ClientMessageId: said.MessageId));
         }
 
-        return [.. messages];
+        var replyIdsInLog = messages.Select(static m => m.EntryId).ToHashSet(StringComparer.Ordinal);
+        var leadAgent = view.SeatedAgents.FirstOrDefault(static a => a.IsLead) ?? view.SeatedAgents.FirstOrDefault();
+        var defaultAgentId = leadAgent?.AgentId ?? ChatAssistantDefinition.DefaultAgentId;
+        var defaultAgentName = leadAgent?.DisplayName ?? "Ino";
+
+        foreach (var run in view.Runs)
+        {
+            var runEntryId = EntryIds.Reply(run.RunId).Value;
+            if (run.Status is AgentRunStatus.Failed or AgentRunStatus.Cancelled
+                && !replyIdsInLog.Contains(runEntryId)
+                && (!string.IsNullOrWhiteSpace(run.Reply) || !string.IsNullOrWhiteSpace(run.Error)))
+            {
+                var runTools = run.ToolCalls.Length > 0
+                    ? run.ToolCalls.Where(static t => !string.IsNullOrWhiteSpace(t.Name)).Select(static t => t.Name).ToArray()
+                    : null;
+                messages.Add(new ChatMessageDto(
+                    EntryId: runEntryId,
+                    Role: "assistant",
+                    AuthorId: defaultAgentId,
+                    AuthorName: defaultAgentName,
+                    Text: run.Reply ?? string.Empty,
+                    At: run.EndedAt ?? run.StartedAt,
+                    ModelId: run.Model?.Model,
+                    ReplyToEntryId: null,
+                    Attachments: [],
+                    Reactions: [],
+                    EditedAt: null,
+                    Deleted: false,
+                    ToolNames: runTools is { Length: > 0 } ? runTools : null,
+                    ErrorText: run.Error));
+            }
+        }
+
+        return [.. messages.OrderBy(static m => m.At)];
+    }
+
+    private static ChatMessageDto MapSaidToDto(Said said, string[]? toolNames)
+    {
+        var role = said.CallSummary is not null
+            ? "call_summary"
+            : said.By switch
+            {
+                Participant.Assistant => "assistant",
+                Participant.Human => "user",
+                _ => "system",
+            };
+
+        var (authorId, authorName) = said.By switch
+        {
+            Participant.Human h => (said.Sender?.AccountId ?? h.Account.Value, said.Sender?.DisplayName ?? h.Account.Value),
+            Participant.Assistant a => (said.Sender?.AccountId ?? a.AgentId, said.Sender?.DisplayName ?? a.AgentId),
+            _ => ("system", "System"),
+        };
+
+        var reactions = (said.Reactions ?? [])
+            .Select(static r => new ChatReactionDto(r.Emoji, r.Accounts))
+            .ToArray();
+
+        return new ChatMessageDto(
+            EntryId: said.Id.Value,
+            Role: role,
+            AuthorId: authorId,
+            AuthorName: authorName,
+            Text: said.Deleted ? string.Empty : said.Text,
+            At: said.At,
+            ModelId: said.Model?.Value,
+            ReplyToEntryId: said.ReplyTo?.Value,
+            Attachments: said.Attachments ?? [],
+            Reactions: reactions,
+            EditedAt: said.EditedAt,
+            Deleted: said.Deleted,
+            CallSummary: said.CallSummary,
+            ClientMessageId: said.MessageId,
+            ToolNames: toolNames);
     }
 
     public static ChatPresenceMemberDto[] ProjectPresence(

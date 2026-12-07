@@ -1,81 +1,7 @@
 import 'dart:async';
 
 import '../../src/composition/brain_session_controller.dart';
-
-/// Reads a field from a JSON map accepting either camelCase or PascalCase keys.
-Object? _pick(Map<String, dynamic> map, String camel, [String? pascal]) {
-  if (map.containsKey(camel)) return map[camel];
-  final p =
-      pascal ??
-      (camel.isEmpty ? camel : camel[0].toUpperCase() + camel.substring(1));
-  if (map.containsKey(p)) return map[p];
-  return null;
-}
-
-/// Extracts a string value, transparently unwrapping `{ "value": "..." }` value objects
-/// such as `AccountId`, `BrainId`, and `Code`.
-String _str(Map<String, dynamic> map, String camel, [String? pascal]) {
-  final v = _pick(map, camel, pascal);
-  return _unwrapString(v) ?? '';
-}
-
-String? _strOrNull(Map<String, dynamic> map, String camel, [String? pascal]) {
-  final s = _unwrapString(_pick(map, camel, pascal));
-  return (s == null || s.isEmpty) ? null : s;
-}
-
-String? _unwrapString(Object? value) {
-  if (value == null) return null;
-  if (value is String) return value.trim();
-  if (value is Map) {
-    final map = Map<String, dynamic>.from(value);
-    final inner = _pick(map, 'value') ?? _pick(map, 'id') ?? _pick(map, 'code');
-    if (inner != null) return _unwrapString(inner);
-  }
-  return '$value'.trim();
-}
-
-bool _bool(Map<String, dynamic> map, String camel, [String? pascal]) {
-  final v = _pick(map, camel, pascal);
-  if (v is bool) return v;
-  if (v is String) return v.toLowerCase() == 'true';
-  return false;
-}
-
-DateTime? _dateOrNull(
-  Map<String, dynamic> map,
-  String camel, [
-  String? pascal,
-]) {
-  final v = _pick(map, camel, pascal);
-  if (v is DateTime) return v.toUtc();
-  if (v is String && v.trim().isNotEmpty) {
-    return DateTime.tryParse(v.trim())?.toUtc();
-  }
-  return null;
-}
-
-List<Map<String, dynamic>> _mapList(
-  Map<String, dynamic> map,
-  String camel, [
-  String? pascal,
-]) {
-  final v = _pick(map, camel, pascal);
-  if (v is List) {
-    return [
-      for (final item in v)
-        if (item is Map) Map<String, dynamic>.from(item),
-    ];
-  }
-  return const [];
-}
-
-Map<String, dynamic> _unwrapPayload(Map<String, dynamic>? raw) {
-  if (raw == null) return const {};
-  final inner = _pick(raw, 'value') ?? _pick(raw, 'result');
-  if (inner is Map) return Map<String, dynamic>.from(inner);
-  return raw;
-}
+import '../shared/json_map_reader.dart';
 
 /// Connected friend entry returned by `IFriends.GetDirectory` / `Redeem` / `AcceptFriendRequest`.
 final class FriendEntryDto {
@@ -92,31 +18,31 @@ final class FriendEntryDto {
   });
 
   factory FriendEntryDto.fromJson(Map<String, dynamic> json) {
-    final account = _str(json, 'account');
+    final account = jsonStr(json, 'account');
     final rawHandle =
-        _strOrNull(json, 'handle') ??
+        jsonStrOrNull(json, 'handle') ??
         (account.isNotEmpty
             ? account
-            : (_strOrNull(json, 'brain') ?? _str(json, 'brainId')));
+            : (jsonStrOrNull(json, 'brain') ?? jsonStr(json, 'brainId')));
     final cleanHandle = rawHandle.replaceFirst(RegExp(r'^@+'), '');
     final displayName =
-        _strOrNull(json, 'displayName') ??
-        _strOrNull(json, 'name') ??
+        jsonStrOrNull(json, 'displayName') ??
+        jsonStrOrNull(json, 'name') ??
         (cleanHandle.isNotEmpty ? cleanHandle : 'Friend');
     return FriendEntryDto(
       account: account.isNotEmpty ? account : cleanHandle,
       handle: cleanHandle,
       displayName: displayName,
-      brainId: _strOrNull(json, 'brain') ?? _str(json, 'brainId'),
-      since: _dateOrNull(json, 'since'),
+      brainId: jsonStrOrNull(json, 'brain') ?? jsonStr(json, 'brainId'),
+      since: jsonDateOrNull(json, 'since'),
       dmConversationId:
-          _strOrNull(json, 'directThreadId') ??
-          _strOrNull(json, 'dmConversationId') ??
-          _strOrNull(json, 'conversationId') ??
-          _strOrNull(json, 'threadId'),
-      hasPublicKeys: _bool(json, 'hasPublicKeys'),
-      online: _bool(json, 'online'),
-      statusLine: _strOrNull(json, 'statusLine'),
+          jsonStrOrNull(json, 'directThreadId') ??
+          jsonStrOrNull(json, 'dmConversationId') ??
+          jsonStrOrNull(json, 'conversationId') ??
+          jsonStrOrNull(json, 'threadId'),
+      hasPublicKeys: jsonBool(json, 'hasPublicKeys'),
+      online: jsonBool(json, 'online'),
+      statusLine: jsonStrOrNull(json, 'statusLine'),
     );
   }
 
@@ -152,27 +78,27 @@ final class FriendRequestDto {
   });
 
   factory FriendRequestDto.fromJson(Map<String, dynamic> json) {
-    final fromHandle = _str(
+    final fromHandle = jsonStr(
       json,
       'fromHandle',
     ).replaceFirst(RegExp(r'^@+'), '');
-    final toHandle = _str(json, 'toHandle').replaceFirst(RegExp(r'^@+'), '');
+    final toHandle = jsonStr(json, 'toHandle').replaceFirst(RegExp(r'^@+'), '');
     final fromName =
-        _strOrNull(json, 'fromName') ??
-        (fromHandle.isNotEmpty ? fromHandle : _str(json, 'fromAccount'));
+        jsonStrOrNull(json, 'fromName') ??
+        (fromHandle.isNotEmpty ? fromHandle : jsonStr(json, 'fromAccount'));
     return FriendRequestDto(
-      requestId: _str(json, 'requestId'),
-      fromAccount: _str(json, 'fromAccount'),
-      fromBrain: _str(json, 'fromBrain'),
+      requestId: jsonStr(json, 'requestId'),
+      fromAccount: jsonStr(json, 'fromAccount'),
+      fromBrain: jsonStr(json, 'fromBrain'),
       fromHandle: fromHandle,
       fromName: fromName,
-      toAccount: _str(json, 'toAccount'),
-      toBrain: _str(json, 'toBrain'),
+      toAccount: jsonStr(json, 'toAccount'),
+      toBrain: jsonStr(json, 'toBrain'),
       toHandle: toHandle,
-      toName: _strOrNull(json, 'toName'),
-      createdAt: _dateOrNull(json, 'createdAt'),
-      status: _strOrNull(json, 'status') ?? 'Pending',
-      note: _strOrNull(json, 'note'),
+      toName: jsonStrOrNull(json, 'toName'),
+      createdAt: jsonDateOrNull(json, 'createdAt'),
+      status: jsonStrOrNull(json, 'status') ?? 'Pending',
+      note: jsonStrOrNull(json, 'note'),
     );
   }
 
@@ -206,20 +132,21 @@ final class ActiveFriendCodeDto {
     DateTime? fallbackExpiresAt,
   }) {
     final code =
-        _strOrNull(json, 'code') ??
-        _strOrNull(json, 'shortCode') ??
-        _str(json, 'value');
+        jsonStrOrNull(json, 'code') ??
+        jsonStrOrNull(json, 'shortCode') ??
+        jsonStr(json, 'value');
     final expiresAt =
-        _dateOrNull(json, 'expiresAt') ??
-        _dateOrNull(json, 'expiresAtUtc') ??
+        jsonDateOrNull(json, 'expiresAt') ??
+        jsonDateOrNull(json, 'expiresAtUtc') ??
         fallbackExpiresAt;
-    final hasIsShortCode = _pick(json, 'isShortCode') != null;
+    final hasIsShortCode = pickJson(json, 'isShortCode') != null;
     return ActiveFriendCodeDto(
       code: code,
       expiresAt: expiresAt,
-      isShortCode: hasIsShortCode ? _bool(json, 'isShortCode') : true,
+      isShortCode: hasIsShortCode ? jsonBool(json, 'isShortCode') : true,
       createdAt:
-          _dateOrNull(json, 'createdAt') ?? _dateOrNull(json, 'createdAtUtc'),
+          jsonDateOrNull(json, 'createdAt') ??
+          jsonDateOrNull(json, 'createdAtUtc'),
     );
   }
 
@@ -238,7 +165,7 @@ final class ActiveFriendCodeDto {
     }
     if (raw is Map) {
       return ActiveFriendCodeDto.fromJson(
-        _unwrapPayload(Map<String, dynamic>.from(raw)),
+        unwrapJsonPayload(Map<String, dynamic>.from(raw)),
         fallbackExpiresAt: fallbackExpiresAt,
       );
     }
@@ -273,14 +200,15 @@ final class FriendHandleLookupDto {
   });
 
   factory FriendHandleLookupDto.fromJson(Map<String, dynamic> json) {
-    final handle = _str(json, 'handle').replaceFirst(RegExp(r'^@+'), '');
+    final handle = jsonStr(json, 'handle').replaceFirst(RegExp(r'^@+'), '');
     return FriendHandleLookupDto(
       handle: handle,
-      found: _bool(json, 'found'),
-      brainId: _strOrNull(json, 'brain') ?? _strOrNull(json, 'brainId'),
-      displayName: _strOrNull(json, 'displayName') ?? _strOrNull(json, 'name'),
-      alreadyFriend: _bool(json, 'alreadyFriend'),
-      hasPendingRequest: _bool(json, 'hasPendingRequest'),
+      found: jsonBool(json, 'found'),
+      brainId: jsonStrOrNull(json, 'brain') ?? jsonStrOrNull(json, 'brainId'),
+      displayName:
+          jsonStrOrNull(json, 'displayName') ?? jsonStrOrNull(json, 'name'),
+      alreadyFriend: jsonBool(json, 'alreadyFriend'),
+      hasPendingRequest: jsonBool(json, 'hasPendingRequest'),
     );
   }
 
@@ -306,27 +234,30 @@ final class FriendsDirectoryDto {
   });
 
   factory FriendsDirectoryDto.fromJson(Map<String, dynamic> json) {
-    final ownHandle = _str(json, 'ownHandle').replaceFirst(RegExp(r'^@+'), '');
+    final ownHandle = jsonStr(
+      json,
+      'ownHandle',
+    ).replaceFirst(RegExp(r'^@+'), '');
     final ownDisplayName =
-        _strOrNull(json, 'ownDisplayName') ??
+        jsonStrOrNull(json, 'ownDisplayName') ??
         (ownHandle.isNotEmpty ? ownHandle : '');
     return FriendsDirectoryDto(
       ownHandle: ownHandle,
       ownDisplayName: ownDisplayName,
       friends: List.unmodifiable([
-        for (final item in _mapList(json, 'friends'))
+        for (final item in jsonMapList(json, 'friends'))
           FriendEntryDto.fromJson(item),
       ]),
       incomingRequests: List.unmodifiable([
-        for (final item in _mapList(json, 'incomingRequests'))
+        for (final item in jsonMapList(json, 'incomingRequests'))
           FriendRequestDto.fromJson(item),
       ]),
       outgoingRequests: List.unmodifiable([
-        for (final item in _mapList(json, 'outgoingRequests'))
+        for (final item in jsonMapList(json, 'outgoingRequests'))
           FriendRequestDto.fromJson(item),
       ]),
       activeCodes: List.unmodifiable([
-        for (final item in _mapList(json, 'activeCodes'))
+        for (final item in jsonMapList(json, 'activeCodes'))
           ActiveFriendCodeDto.fromJson(item),
       ]),
     );
@@ -377,63 +308,50 @@ final class BrainFriendsClient implements FriendsClient {
 
   final BrainSessionController session;
 
+  Future<Map<String, dynamic>?> _call(
+    String method, [
+    List<Object?> args = const [],
+  ]) => session.callNeuron(neuronContract, neuronKey, method, args);
+
+  Future<void> _callVoid(String method, List<Object?> args) =>
+      _call(method, args).then((_) {});
+
   @override
   Future<FriendsDirectoryDto> getDirectory() async {
-    final raw = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'GetDirectory',
-      const [],
-    );
-    if (raw == null) return const FriendsDirectoryDto();
-    return FriendsDirectoryDto.fromJson(_unwrapPayload(raw));
+    final raw = await _call('GetDirectory');
+    return raw == null
+        ? const FriendsDirectoryDto()
+        : FriendsDirectoryDto.fromJson(unwrapJsonPayload(raw));
   }
 
   @override
-  Future<ActiveFriendCodeDto> mintShortCode() async {
-    final raw = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'MintShortCode',
-      const [],
-    );
-    final fallbackExpiry = DateTime.now().toUtc().add(
-      const Duration(minutes: 15),
-    );
-    return ActiveFriendCodeDto.fromRaw(raw, fallbackExpiresAt: fallbackExpiry);
-  }
+  Future<ActiveFriendCodeDto> mintShortCode() async =>
+      ActiveFriendCodeDto.fromRaw(
+        await _call('MintShortCode'),
+        fallbackExpiresAt: DateTime.now().toUtc().add(
+          const Duration(minutes: 15),
+        ),
+      );
 
   @override
-  Future<void> revokeCode(String code) async {
-    await session.callNeuron(neuronContract, neuronKey, 'Revoke', [
-      code.trim(),
-    ]);
-  }
+  Future<void> revokeCode(String code) => _callVoid('Revoke', [code.trim()]);
 
   @override
-  Future<FriendEntryDto> redeemCode(String code) async {
-    final raw = await session.callNeuron(neuronContract, neuronKey, 'Redeem', [
-      code.trim(),
-    ]);
-    return FriendEntryDto.fromJson(_unwrapPayload(raw));
-  }
+  Future<FriendEntryDto> redeemCode(String code) async =>
+      FriendEntryDto.fromJson(
+        unwrapJsonPayload(await _call('Redeem', [code.trim()])),
+      );
 
   @override
   Future<FriendHandleLookupDto> lookupHandle(String handle) async {
     final clean = handle.trim();
-    final raw = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'LookupHandle',
-      [clean],
-    );
-    if (raw == null) {
-      return FriendHandleLookupDto(
-        handle: clean.replaceFirst(RegExp(r'^@+'), ''),
-        found: false,
-      );
-    }
-    return FriendHandleLookupDto.fromJson(_unwrapPayload(raw));
+    final raw = await _call('LookupHandle', [clean]);
+    return raw == null
+        ? FriendHandleLookupDto(
+            handle: clean.replaceFirst(RegExp(r'^@+'), ''),
+            found: false,
+          )
+        : FriendHandleLookupDto.fromJson(unwrapJsonPayload(raw));
   }
 
   @override
@@ -442,52 +360,35 @@ final class BrainFriendsClient implements FriendsClient {
     String? note,
   }) async {
     final cleanNote = note?.trim();
-    final raw = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'SendFriendRequest',
-      [
-        handle.trim(),
-        (cleanNote == null || cleanNote.isEmpty) ? null : cleanNote,
-      ],
-    );
-    return FriendRequestDto.fromJson(_unwrapPayload(raw));
-  }
-
-  @override
-  Future<FriendEntryDto> acceptFriendRequest(String requestId) async {
-    final raw = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'AcceptFriendRequest',
-      [requestId.trim()],
-    );
-    return FriendEntryDto.fromJson(_unwrapPayload(raw));
-  }
-
-  @override
-  Future<void> declineFriendRequest(String requestId) async {
-    await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'DeclineFriendRequest',
-      [requestId.trim()],
+    return FriendRequestDto.fromJson(
+      unwrapJsonPayload(
+        await _call('SendFriendRequest', [
+          handle.trim(),
+          (cleanNote == null || cleanNote.isEmpty) ? null : cleanNote,
+        ]),
+      ),
     );
   }
 
   @override
-  Future<void> cancelFriendRequest(String requestId) async {
-    await session.callNeuron(neuronContract, neuronKey, 'CancelFriendRequest', [
-      requestId.trim(),
-    ]);
-  }
+  Future<FriendEntryDto> acceptFriendRequest(String requestId) async =>
+      FriendEntryDto.fromJson(
+        unwrapJsonPayload(
+          await _call('AcceptFriendRequest', [requestId.trim()]),
+        ),
+      );
 
   @override
-  Future<void> unfriend(String account) async {
-    await session.callNeuron(neuronContract, neuronKey, 'Unfriend', [
-      account.trim(),
-    ]);
-  }
+  Future<void> declineFriendRequest(String requestId) =>
+      _callVoid('DeclineFriendRequest', [requestId.trim()]);
+
+  @override
+  Future<void> cancelFriendRequest(String requestId) =>
+      _callVoid('CancelFriendRequest', [requestId.trim()]);
+
+  @override
+  Future<void> unfriend(String account) =>
+      _callVoid('Unfriend', [account.trim()]);
 
   @override
   Stream<Map<String, dynamic>> watchChanges() =>

@@ -118,11 +118,10 @@ internal sealed class ModelCatalogNeuron(
         }
     }
 
-    // A built-in shell screen ("app.*" or "settings.*") acting in this brain; a stored or proxied app carries its own key.
+    // A built-in shell screen ("app.*") acting in this brain; a stored or proxied app carries its own key.
     private static bool IsTrustedShellCaller(DigitalBrain.Access.Caller caller, string? brain)
         => brain is not null
             && string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal)
             && caller.Actor is DigitalBrain.Access.Actor.App { Key: var appId }
-            && (appId.StartsWith("app.", StringComparison.Ordinal)
-                || appId.StartsWith("settings.", StringComparison.Ordinal));
+            && appId.StartsWith("app.", StringComparison.Ordinal);
 }

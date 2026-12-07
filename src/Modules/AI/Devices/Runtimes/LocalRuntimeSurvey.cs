@@ -15,7 +15,7 @@ internal static class LocalRuntimeSurvey
 {
     internal static ILocalRuntime[] Order(IEnumerable<ILocalRuntime>? runtimes)
         => [.. (runtimes ?? [])
-            .OrderBy(static r => r.Id == RuntimeId.Ollama ? 0 : r.Id == RuntimeId.FoundryLocal ? 1 : 2)
+            .OrderBy(static r => r.Id == RuntimeId.Ollama ? 0 : r.Id == RuntimeId.FoundryLocal ? 1 : r.Id == RuntimeId.LlamaCpp ? 2 : 3)
             .ThenBy(static r => r.Id.Value, StringComparer.Ordinal)];
 
     // Probes every runtime concurrently and lists the installed models of each reachable one, in precedence order.

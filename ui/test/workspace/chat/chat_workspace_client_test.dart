@@ -212,6 +212,7 @@ void main() {
                     'text': 'Summary posted.',
                     'at': '2026-12-05T02:00:20Z',
                     'modelId': 'anthropic/claude-sonnet-4',
+                    'toolNames': ['ai_memory_search', 'web_read'],
                     'deleted': false,
                   },
                   {
@@ -337,15 +338,12 @@ void main() {
       expect(page.activeRunId, 'run-77');
       expect(page.runStatus, ChatRunStatus.running);
       expect(page.activeModel, 'anthropic/claude-sonnet-4');
-      expect(page.seatedAgents.single.agentId, 'ino');
-      expect(page.seatedAgents.single.isLead, isTrue);
       expect(page.presenceMembers.single.account, 'acct-sam');
       expect(page.presence?.onlineCount, 1);
       expect(page.entries, hasLength(3));
       expect(page.entries[0].isSelf, isTrue);
-      expect(page.entries[0].reactions.single.reaction, 'thumbs_up');
-      expect(page.entries[0].reactions.single.count, 2);
       expect(page.entries[1].isIno, isTrue);
+      expect(page.entries[1].toolNames, ['ai_memory_search', 'web_read']);
       expect(page.entries[2].kind, ChatEntryKind.callSummary);
       expect(page.entries[2].callSummary?.roomId, 'livekit-room-42');
       expect(page.entries[2].callSummary?.isVideo, isTrue);
@@ -357,16 +355,9 @@ void main() {
         '2026-12-05T02:00:40Z',
       );
 
-      final presence = await client.getPresence('dm-sam');
-      expect(presence.onlineCount, 1);
-      expect(presence.typingNames, ['Sam Rivera']);
-
-      final sent = await client.sendMessage(
-        'dm-sam',
-        'Ship it',
-        clientMessageId: 'cid-1',
-      );
-      expect(sent?.id, 'e-4');
+      await client.sendMessage('dm-sam', 'Ship it', clientMessageId: 'cid-1');
+      final sendCall = calls.singleWhere((c) => c.$3 == 'SendMessage');
+      expect(sendCall.$4.take(5), ['dm-sam', 'Ship it', null, null, 'cid-1']);
 
       await client.regenerateReply('dm-sam', 'e-2');
       final cleared = await client.clearTodaySessions();

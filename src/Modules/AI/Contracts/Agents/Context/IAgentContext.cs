@@ -59,8 +59,8 @@ public static class ContextKeys
 }
 
 // The brain's security posture: its interrupt stops the agents, so only the brain's owner or the platform raises, overwrites
-// or clears it. The owner acts directly or through one of these shipped screens of the brain (Settings, whose Danger zone
-// lives in settings.general, and the assistant's screen); the same screens carry the owner's interrupt in every other agent context.
+// or clears it. The owner acts directly or through one of these shipped screens of the brain (Settings and the assistant's
+// screen); the same screens carry the owner's interrupt in every other agent context.
 public static class SecurityPosture
 {
     public const string Key = "context/security.posture";
@@ -75,5 +75,5 @@ public static class SecurityPosture
     public static bool IsOwnerStop(ContextEntry? entry)
         => entry is { Name: StopEntry } && entry.EffectiveTags.Contains(ContextTags.Interrupt) && entry.Provenance?.Trust == ContextTrust.User;
 
-    public static readonly string[] OwnerSurfaces = ["app.settings", "settings.general", "chat.workspace"];
+    public static readonly string[] OwnerSurfaces = ["app.settings", "chat.workspace"];
 }

@@ -8,25 +8,16 @@ using Orleans.Runtime;
 namespace DigitalBrain.Runtime.Orleans.Hosting;
 
 /// <summary>A resolved Orleans <see cref="INeuronHost"/> grain and, when indexed in-process, its concrete neuron class.</summary>
-/// <param name="Host">The Orleans host grain reference.</param>
-/// <param name="NeuronClass">The concrete neuron class when known in-process; otherwise <see langword="null"/>.</param>
 public readonly record struct ResolvedNeuronHost(INeuronHost Host, Type? NeuronClass);
 
 /// <summary>
 /// Unified local Orleans host-grain resolution and interleave-aware dispatch for plain neurons.
-/// Uses the in-process <see cref="IHostedNeuronTypes"/> and <see cref="CallPolicy.MayInterleave"/> fast path when the
-/// neuron class is indexed locally, avoiding extra <see cref="INeuronHostCatalog.HostType"/> and
-/// <see cref="INeuronHost.IsInterleaved"/> grain RPC hops, and falls back cleanly when unindexed.
 /// </summary>
 public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronTypes? types = null)
 {
     private readonly IGrainFactory _grains = grains ?? throw new ArgumentNullException(nameof(grains));
     private readonly IHostedNeuronTypes? _types = types;
 
-    /// <summary>
-    /// Resolves the <see cref="INeuronHost"/> grain for <paramref name="target"/> using the in-process type registry first,
-    /// falling back to <paramref name="localHostTypeLookup"/> or <see cref="INeuronHostCatalog.HostType"/> when unindexed.
-    /// </summary>
     public ValueTask<ResolvedNeuronHost> ResolveAsync(
         NeuronId target,
         bool requireHosted = false,
@@ -39,8 +30,7 @@ public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronT
         {
             if (_types.TryGetNeuronClass(target.Type, out var neuronClass) && neuronClass is not null)
             {
-                var grainType = NeuronTypeRegistry.GrainTypeOf(NeuronTypeRegistry.PolicyOf(neuronClass));
-                return ValueTask.FromResult(new ResolvedNeuronHost(_grains.GetGrain<INeuronHost>(GrainId.Create(grainType, key)), neuronClass));
+                return ValueTask.FromResult(new ResolvedNeuronHost(_grains.GetGrain<INeuronHost>(GrainId.Create(HostGrainTypeOf(neuronClass), key)), neuronClass));
             }
 
             if (!requireHosted)
@@ -49,15 +39,13 @@ public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronT
             }
         }
 
-        if (localHostTypeLookup?.Invoke(target.Type) is { } localHostType)
-        {
-            return ValueTask.FromResult(new ResolvedNeuronHost(_grains.GetGrain<INeuronHost>(GrainId.Create(localHostType, key)), null));
-        }
-
-        return ResolveFromCatalogAsync(target.Type, key, requireHosted, continueOnCapturedContext, cancellationToken);
+        return localHostTypeLookup?.Invoke(target.Type) is { } localHostType
+            ? ValueTask.FromResult(new ResolvedNeuronHost(_grains.GetGrain<INeuronHost>(GrainId.Create(localHostType, key)), null))
+            : ResolveFromCatalogAsync(target.Type, key, requireHosted, continueOnCapturedContext, cancellationToken);
     }
 
-    /// <summary>Resolves <paramref name="target"/> against an explicit host grain type.</summary>
+    public static string HostGrainTypeOf(Type neuronClass) => NeuronTypeRegistry.GrainTypeOf(NeuronTypeRegistry.PolicyOf(neuronClass));
+
     public ResolvedNeuronHost ResolveFixedHost(NeuronId target, string hostType)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostType);
@@ -66,21 +54,44 @@ public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronT
         return new ResolvedNeuronHost(_grains.GetGrain<INeuronHost>(GrainId.Create(hostType, target.ToString())), neuronClass);
     }
 
-    /// <summary>Dispatches a request-response invocation to a previously resolved host grain.</summary>
     public static async Task<JsonElement?> InvokeAsync(
         ResolvedNeuronHost resolved,
         RuntimeInvocation call,
         bool continueOnCapturedContext = false,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(call);
-        var interleaved = resolved.NeuronClass is { } neuronClass
-            ? CallPolicy.MayInterleave(neuronClass, NeuronHostGrainBase.Bind(neuronClass, call), call)
-            : await resolved.Host.IsInterleaved(call).WaitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext);
+        var interleaved = await IsInterleavedAsync(resolved, call, continueOnCapturedContext, cancellationToken).ConfigureAwait(continueOnCapturedContext);
         var result = await (interleaved
             ? resolved.Host.InvokeInterleaved(call, cancellationToken)
             : resolved.Host.Invoke(call, cancellationToken)).ConfigureAwait(false);
         return UnwrapOutcome(result);
+    }
+
+    public static async Task PostAsync(
+        ResolvedNeuronHost resolved,
+        RuntimeInvocation call,
+        bool continueOnCapturedContext = false)
+    {
+        var interleaved = await IsInterleavedAsync(resolved, call, continueOnCapturedContext, CancellationToken.None).ConfigureAwait(continueOnCapturedContext);
+        await (interleaved
+            ? resolved.Host.PostInterleaved(call)
+            : resolved.Host.Post(call)).ConfigureAwait(false);
+    }
+
+    private static ValueTask<bool> IsInterleavedAsync(
+        ResolvedNeuronHost resolved,
+        RuntimeInvocation call,
+        bool continueOnCapturedContext,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        if (resolved.NeuronClass is { } neuronClass)
+        {
+            return ValueTask.FromResult(CallPolicy.MayInterleave(neuronClass, NeuronHostGrainBase.Bind(neuronClass, call), call));
+        }
+
+        _ = continueOnCapturedContext;
+        return new ValueTask<bool>(ct.CanBeCanceled ? resolved.Host.IsInterleaved(call).WaitAsync(ct) : resolved.Host.IsInterleaved(call));
     }
 
     private static JsonElement? UnwrapOutcome(JsonElement? result)
@@ -103,38 +114,16 @@ public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronT
         return result;
     }
 
-    /// <summary>Dispatches a one-way invocation to a previously resolved host grain.</summary>
-    public static async Task PostAsync(
-        ResolvedNeuronHost resolved,
-        RuntimeInvocation call,
-        bool continueOnCapturedContext = false)
+    public async Task<JsonElement?> InvokeAsync(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(call);
-        var interleaved = resolved.NeuronClass is { } neuronClass
-            ? CallPolicy.MayInterleave(neuronClass, NeuronHostGrainBase.Bind(neuronClass, call), call)
-            : await resolved.Host.IsInterleaved(call).ConfigureAwait(continueOnCapturedContext);
-        await (interleaved
-            ? resolved.Host.PostInterleaved(call)
-            : resolved.Host.Post(call)).ConfigureAwait(false);
+        return await InvokeAsync(await ResolveAsync(target, cancellationToken: cancellationToken).ConfigureAwait(false), call, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Resolves <paramref name="target"/> and dispatches a request-response invocation.</summary>
-    public async Task<JsonElement?> InvokeAsync(
-        NeuronId target,
-        RuntimeInvocation call,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(call);
-        var resolved = await ResolveAsync(target, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return await InvokeAsync(resolved, call, cancellationToken: cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Resolves <paramref name="target"/> and dispatches a one-way invocation.</summary>
     public async Task PostAsync(NeuronId target, RuntimeInvocation call)
     {
         ArgumentNullException.ThrowIfNull(call);
-        var resolved = await ResolveAsync(target, cancellationToken: CancellationToken.None).ConfigureAwait(false);
-        await PostAsync(resolved, call).ConfigureAwait(false);
+        await PostAsync(await ResolveAsync(target, cancellationToken: CancellationToken.None).ConfigureAwait(false), call).ConfigureAwait(false);
     }
 
     private async ValueTask<ResolvedNeuronHost> ResolveFromCatalogAsync(
@@ -144,17 +133,8 @@ public sealed class OrleansNeuronDispatcher(IGrainFactory grains, IHostedNeuronT
         bool continueOnCapturedContext,
         CancellationToken cancellationToken)
     {
-        var grainType = await _grains.GetGrain<INeuronHostCatalog>("/").HostType(neuronType).WaitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext);
-        if (grainType is null)
-        {
-            if (requireHosted)
-            {
-                throw new InvalidOperationException($"No neuron class is hosted for type '{neuronType}'.");
-            }
-
-            grainType = NeuronTypeRegistry.AffineGrainType;
-        }
-
+        var grainType = await _grains.GetGrain<INeuronHostCatalog>("/").HostType(neuronType).WaitAsync(cancellationToken).ConfigureAwait(continueOnCapturedContext)
+            ?? (requireHosted ? throw new InvalidOperationException($"No neuron class is hosted for type '{neuronType}'.") : NeuronTypeRegistry.AffineGrainType);
         return new ResolvedNeuronHost(_grains.GetGrain<INeuronHost>(GrainId.Create(grainType, key)), null);
     }
 }

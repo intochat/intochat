@@ -21,18 +21,10 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
 
         var (connection, coords) = resolved.Value;
         var defaultBranch = string.IsNullOrWhiteSpace(base.State.DefaultBranch) || base.State.DefaultBranch == "main"
-            ? await connection.ExecuteGetDefaultBranch(ct).ConfigureAwait(true)
+            ? (await connection.Query(new(GitHubTwinOpKind.GetDefaultBranch), ct).ConfigureAwait(true)).Text ?? "main"
             : base.State.DefaultBranch;
 
-        var next = base.State with
-        {
-            RepositoryId = coords.RepositoryId,
-            Owner = coords.Owner,
-            Name = coords.Name,
-            DefaultBranch = defaultBranch,
-            Connected = true,
-            ConnectionKey = coords.Key,
-        };
+        var next = WithCoords(coords) with { DefaultBranch = defaultBranch };
         await Store(next).ConfigureAwait(true);
         return next;
     }
@@ -41,21 +33,11 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
     {
         ct.ThrowIfCancellationRequested();
         var (connection, coords) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, Id.Key, ct).ConfigureAwait(true);
-        var issues = await connection.ExecuteListOpenIssues(label, assignee, ct).ConfigureAwait(true);
+        var issues = (await connection.Query(new(GitHubTwinOpKind.ListOpenIssues, TextA: label, TextB: assignee), ct).ConfigureAwait(true)).IssueSummaries ?? [];
 
         if (string.IsNullOrWhiteSpace(label) && string.IsNullOrWhiteSpace(assignee))
         {
-            var next = base.State with
-            {
-                RepositoryId = coords.RepositoryId,
-                Owner = coords.Owner,
-                Name = coords.Name,
-                Connected = true,
-                ConnectionKey = coords.Key,
-                OpenIssues = issues,
-                LastSyncedAt = Context.Time.GetUtcNow(),
-            };
-            await Store(next).ConfigureAwait(true);
+            await Store(WithCoords(coords) with { OpenIssues = issues, LastSyncedAt = Context.Time.GetUtcNow() }).ConfigureAwait(true);
         }
 
         return issues;
@@ -65,21 +47,11 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
     {
         ct.ThrowIfCancellationRequested();
         var (connection, coords) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, Id.Key, ct).ConfigureAwait(true);
-        var prs = await connection.ExecuteListOpenPullRequests(baseBranch, ct).ConfigureAwait(true);
+        var prs = (await connection.Query(new(GitHubTwinOpKind.ListOpenPullRequests, TextA: baseBranch), ct).ConfigureAwait(true)).PrSummaries ?? [];
 
         if (string.IsNullOrWhiteSpace(baseBranch))
         {
-            var next = base.State with
-            {
-                RepositoryId = coords.RepositoryId,
-                Owner = coords.Owner,
-                Name = coords.Name,
-                Connected = true,
-                ConnectionKey = coords.Key,
-                OpenPullRequests = prs,
-                LastSyncedAt = Context.Time.GetUtcNow(),
-            };
-            await Store(next).ConfigureAwait(true);
+            await Store(WithCoords(coords) with { OpenPullRequests = prs, LastSyncedAt = Context.Time.GetUtcNow() }).ConfigureAwait(true);
         }
 
         return prs;
@@ -95,7 +67,7 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ct.ThrowIfCancellationRequested();
         var (connection, coords) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, Id.Key, ct).ConfigureAwait(true);
-        var created = await connection.ExecuteCreateIssue(title, body, labels, assignees, ct).ConfigureAwait(true);
+        var created = (await connection.Mutate(new(GitHubTwinOpKind.CreateIssue, TextA: title, TextB: body, Items: labels, SecondaryItems: assignees), ct).ConfigureAwait(true)).Issue!;
         var eventId = GitHubTwinEvents.IssueOpened(created.Number);
 
         await Brain.Get<IGitHubIssueSync>(GitHubIssueKey.Of(created.Repository, created.Number))
@@ -103,17 +75,11 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
             .ConfigureAwait(true);
 
         var summary = created.ToSummary();
-        var next = base.State with
+        await Store(WithCoords(coords) with
         {
-            RepositoryId = coords.RepositoryId,
-            Owner = coords.Owner,
-            Name = coords.Name,
-            Connected = true,
-            ConnectionKey = coords.Key,
             OpenIssues = UpsertSummary(base.State.OpenIssues, summary, static s => s.Number, summary.IsOpen),
             SeenEventIds = GitHubTwinEvents.RecordSeen(base.State.SeenEventIds, eventId),
-        };
-        await Store(next).ConfigureAwait(true);
+        }).ConfigureAwait(true);
         return summary;
     }
 
@@ -129,7 +95,7 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
         ArgumentException.ThrowIfNullOrWhiteSpace(head);
         ct.ThrowIfCancellationRequested();
         var (connection, coords) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, Id.Key, ct).ConfigureAwait(true);
-        var created = await connection.ExecuteCreatePullRequest(title, head, baseBranch, body, draft, ct).ConfigureAwait(true);
+        var created = (await connection.Mutate(new(GitHubTwinOpKind.CreatePullRequest, TextA: title, TextB: head, TextC: baseBranch, Flag: draft, TextD: body), ct).ConfigureAwait(true)).PullRequest!;
         var eventId = GitHubTwinEvents.PrOpened(created.Number);
 
         await Brain.Get<IGitHubPullRequestSync>(GitHubPullRequestKey.Of(created.Repository, created.Number))
@@ -137,17 +103,11 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
             .ConfigureAwait(true);
 
         var summary = created.ToSummary();
-        var next = base.State with
+        await Store(WithCoords(coords) with
         {
-            RepositoryId = coords.RepositoryId,
-            Owner = coords.Owner,
-            Name = coords.Name,
-            Connected = true,
-            ConnectionKey = coords.Key,
             OpenPullRequests = UpsertSummary(base.State.OpenPullRequests, summary, static s => s.Number, summary.IsOpen),
             SeenEventIds = GitHubTwinEvents.RecordSeen(base.State.SeenEventIds, eventId),
-        };
-        await Store(next).ConfigureAwait(true);
+        }).ConfigureAwait(true);
         return summary;
     }
 
@@ -157,7 +117,7 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedCommitSha);
         ct.ThrowIfCancellationRequested();
         var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, Id.Key, ct).ConfigureAwait(true);
-        await connection.ExecutePushBranch(branch, expectedCommitSha, ct).ConfigureAwait(true);
+        await connection.Mutate(new(GitHubTwinOpKind.PushBranch, TextA: branch, TextB: expectedCommitSha), ct).ConfigureAwait(true);
     }
 
     public Task SyncMetadata(GitHubRepoState metadata, CancellationToken ct = default)
@@ -204,6 +164,15 @@ internal sealed class GitHubRepoNeuron : Neuron<GitHubRepoState>, IGitHubRepo, I
             LastWebhookAt = lastWebhookAt ?? base.State.LastWebhookAt,
         });
     }
+
+    private GitHubRepoState WithCoords(GitHubRepository coords) => base.State with
+    {
+        RepositoryId = coords.RepositoryId,
+        Owner = coords.Owner,
+        Name = coords.Name,
+        Connected = true,
+        ConnectionKey = coords.Key,
+    };
 
     private static T[] UpsertSummary<T>(T[] existing, T item, Func<T, int> keyOf, bool keepOpen)
     {

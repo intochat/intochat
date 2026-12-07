@@ -1,3 +1,6 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
@@ -69,7 +72,7 @@ internal static class LegacyImport
                 }
                 if (resultJson is null && (call.Code is not null || call.Error is not null))
                 {
-                    resultJson = AgentHistoryCompactor.SerializeToolError(call.Code ?? "tool_error", call.Error ?? "The tool call failed.");
+                    resultJson = SerializeToolError(call.Code ?? "tool_error", call.Error ?? "The tool call failed.");
                 }
 
                 if (resultJson is not null)
@@ -98,5 +101,19 @@ internal static class LegacyImport
         }
 
         return ([.. entries], [.. state.Runs]);
+    }
+
+    private static string SerializeToolError(string code, string message)
+    {
+        var buffer = new ArrayBufferWriter<byte>(code.Length + message.Length + 48);
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteBoolean("isError", true);
+            writer.WriteString("code", code);
+            writer.WriteString("message", message);
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 }

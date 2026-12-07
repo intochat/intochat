@@ -64,8 +64,10 @@ internal static class SettingsControls
 
     public static readonly string[] SupportedVoicePersonas =
     [
-        "default", "marin", "cedar", "coral", "sage", "alloy", "verse",
-        "Kore", "Puck", "Aoede", "Charon", "Fenrir",
+        "default", "Heart", "Bella", "Emma", "Nova", "Fenrir", "George", "Daniel", "Michael",
+        "F1", "F2", "M1", "M2",
+        "marin", "cedar", "coral", "sage", "alloy", "verse",
+        "Kore", "Puck", "Aoede", "Charon",
     ];
 
     public static string RoleKey(ModelRole role) => $"role-{role.ToString().ToLowerInvariant()}";
@@ -174,7 +176,7 @@ internal static class SettingsControls
     {
         var managed = SettingsRules.IsManaged(state.Variables, InstallModel);
         return children.Form(InstallModel, new FormProps(
-            [new FormInput("model", "Model ID", Placeholder: "e.g. gemma4:e2b", MaxLength: 120)],
+            [new FormInput("model", "Model ID", Placeholder: "e.g. qwen4-35b-a3b-uncensored, supertonic-3, gemma4:e2b", MaxLength: 120)],
             "Install model",
             IsEnabled: !managed,
             AutomationName: "Install a model"));
@@ -218,19 +220,6 @@ internal static class SettingsControls
             hasVaultKey ? "Replace" : "Save",
             IsEnabled: !managed,
             AutomationName: $"{(hasVaultKey ? "Replace" : "Save")} {provider.DisplayName} API key"));
-    }
-
-    public static Node ApiKeysForm(SettingsChildren children, ModelsBillingSettingsState state)
-    {
-        var managed = SettingsRules.IsManaged(state.Variables, ApiKeys);
-        var inputs = ProviderCredentialCatalog.All
-            .Select(static p => new FormInput(p.SecretName, p.DisplayName, FormFieldKind.Secret, Placeholder: p.Placeholder))
-            .ToArray();
-        return children.Form(ApiKeys, new FormProps(
-            inputs,
-            "Save to vault",
-            IsEnabled: !managed,
-            AutomationName: "Save API keys to encrypted vault"));
     }
 
     public static Node GitHubPatForm(SettingsChildren children, ConnectionsSettingsState state)

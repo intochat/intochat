@@ -28,9 +28,11 @@
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../Components/Mesh/IntoChat.Mesh.csproj" IsAspireProjectResource="false" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Components/Aspire/Hosting/**/*.cs" LinkBase="Hosting/Components/Aspire" />
+    <Compile Include="../Components/Mesh/Hosting/**/*.cs" LinkBase="Hosting/Components/Mesh" />
     <!-- Build inputs an AppHost needs at run time; packed as content so a downstream AppHost gets them in its output too. -->
     <None Include="Hosting/Modules/Web/searxng/settings.yml" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/Web/searxng/" PackageCopyToOutput="true" />
     <None Include="Hosting/Modules/ArtCraft/docker/*.Dockerfile" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/ArtCraft/docker/" PackageCopyToOutput="true" />

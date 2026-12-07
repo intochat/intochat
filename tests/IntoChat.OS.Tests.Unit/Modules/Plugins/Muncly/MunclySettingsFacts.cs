@@ -105,7 +105,7 @@ public sealed class MunclySettingsFacts
         Assert.Contains("Re-probe", json, StringComparison.Ordinal);
         Assert.Contains("\"word\":true", json, StringComparison.Ordinal);
         Assert.DoesNotContain("statusWord", json, StringComparison.Ordinal);
-        Assert.Contains(AppsSettings.ToggleKey("tool:delete_record"), json, StringComparison.Ordinal);
+        Assert.Contains(SettingsApp.ToggleKey("tool:delete_record"), json, StringComparison.Ordinal);
 
         await settings.Request("app-setting", new SettingsAppSettingApply("muncly", "tool:delete_record", false));
         Assert.Equal(["list_records", "update_record"], RecordingMcpConnection.Last!.AllowedTools ?? []);
@@ -122,11 +122,11 @@ public sealed class MunclySettingsFacts
         await os.SendChildCommandAsync("apps", new SettingsAppFilter("  update "));
 
         var json = await os.ReadChildJsonAsync("apps");
-        Assert.Contains(AppsSettings.ToggleKey("tool:update_record"), json, StringComparison.Ordinal);
-        Assert.DoesNotContain(AppsSettings.ToggleKey("tool:list_records"), json, StringComparison.Ordinal);
+        Assert.Contains(SettingsApp.ToggleKey("tool:update_record"), json, StringComparison.Ordinal);
+        Assert.DoesNotContain(SettingsApp.ToggleKey("tool:list_records"), json, StringComparison.Ordinal);
 
         await os.SendChildCommandAsync("apps", new SettingsAppFilter(""));
-        Assert.Contains(AppsSettings.ToggleKey("tool:list_records"), await os.ReadChildJsonAsync("apps"), StringComparison.Ordinal);
+        Assert.Contains(SettingsApp.ToggleKey("tool:list_records"), await os.ReadChildJsonAsync("apps"), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -30,7 +30,7 @@ public sealed partial class DuplicateShapesFacts
     {
         Assert.NotEmpty(Repository.ModuleRootSourceFiles("*.cs"));
         var offenders = Repository.ModuleRootSourceFiles("*.cs")
-            .Where(path => Path.GetFileName(path) is not "GitHubRepositoryNeuron.cs" && PrivateRequireCallerKind().IsMatch(File.ReadAllText(path)))
+            .Where(path => PrivateRequireCallerKind().IsMatch(File.ReadAllText(path)))
             .Select(Repository.Relative)
             .Order()
             .ToArray();

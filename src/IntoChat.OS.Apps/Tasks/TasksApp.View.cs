@@ -28,8 +28,6 @@ public sealed partial class TasksApp
 
     public static string FieldKey(string field) => $"apps/{AppName}/{field}";
 
-    public static Intent OpenTrace(string traceId) => AppSignals.OpenApp("creator", $"trace/{traceId}");
-
     private sealed record TasksChildren(
         Func<string, TabStripProps, Node> Tabs,
         Func<string, KanbanProps, Node> Kanban,
@@ -308,40 +306,7 @@ public sealed partial class TasksApp
             "Changes that wait for you to confirm"));
         if (confirmations.Length > 0 || approvals.Length > 0)
         {
-            foreach (var conf in confirmations)
-            {
-                var sha = ExtractBoundSha(conf.PlanId, conf.Plan.TargetLabel, conf.Plan.Body);
-                var shaBadge = sha is not null ? $"SHA {sha[..Math.Min(8, sha.Length)]}" : "Person Gate";
-                var isFocused = string.Equals(state.FocusedConfirmationId, conf.PlanId, StringComparison.Ordinal);
-                children.Add(HStack(Space.Xs)[
-                    StatusPill(isFocused ? StatusKind.Working : StatusKind.NeedsYou, shaBadge),
-                    MutedText(conf.Plan.RequiresPerson ? "Only you can confirm this" : conf.Plan.Title)
-                ]);
-                var visual = VisualCatalog.ForApproval(conf.Plan.TargetLabel);
-                children.Add(new ApprovalCardNode(
-                    $"inspector:confirm:{conf.PlanId}",
-                    conf.PlanId,
-                    conf.Plan.Title,
-                    conf.Plan.Body,
-                    sha is not null ? [new ApprovalRowNode("Bound SHA", "HEAD", sha)] : [],
-                    Icon: visual.IconKey,
-                    CapabilityLabel: visual.Label));
-            }
-
-            var coveredPlans = confirmations.Select(static c => c.PlanId).ToHashSet(StringComparer.Ordinal);
-            foreach (var apprv in approvals.Where(a => !coveredPlans.Contains(a.PlanId)))
-            {
-                var sha = ExtractBoundSha(apprv.PlanId, apprv.Subject, apprv.Detail);
-                var visual = VisualCatalog.ForApproval(apprv.Subject);
-                children.Add(new ApprovalCardNode(
-                    $"inspector:approval:{apprv.PlanId}",
-                    apprv.PlanId,
-                    apprv.Title,
-                    apprv.Detail,
-                    sha is not null ? [new ApprovalRowNode("Bound SHA", "HEAD", sha)] : [],
-                    Icon: visual.IconKey,
-                    CapabilityLabel: visual.Label));
-            }
+            children.AddRange(BuildApprovalGateCards("inspector", approvals, confirmations, state.FocusedConfirmationId, includeBadges: true));
         }
         else
         {
@@ -372,37 +337,7 @@ public sealed partial class TasksApp
 
         if (confirmations.Length > 0 || approvals.Length > 0)
         {
-            List<Node?> gateCards = [];
-            var coveredPlans = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var conf in confirmations)
-            {
-                coveredPlans.Add(conf.PlanId);
-                var sha = ExtractBoundSha(conf.PlanId, conf.Plan.TargetLabel, conf.Plan.Body);
-                var visual = VisualCatalog.ForApproval(conf.Plan.TargetLabel);
-                gateCards.Add(new ApprovalCardNode(
-                    $"tab:confirm:{conf.PlanId}",
-                    conf.PlanId,
-                    conf.Plan.Title,
-                    conf.Plan.Body,
-                    sha is not null ? [new ApprovalRowNode("Bound SHA", "HEAD", sha)] : [],
-                    Icon: visual.IconKey,
-                    CapabilityLabel: visual.Label));
-            }
-
-            foreach (var apprv in approvals.Where(a => !coveredPlans.Contains(a.PlanId)))
-            {
-                var sha = ExtractBoundSha(apprv.PlanId, apprv.Subject, apprv.Detail);
-                var visual = VisualCatalog.ForApproval(apprv.Subject);
-                gateCards.Add(new ApprovalCardNode(
-                    $"tab:approval:{apprv.PlanId}",
-                    apprv.PlanId,
-                    apprv.Title,
-                    apprv.Detail,
-                    sha is not null ? [new ApprovalRowNode("Bound SHA", "HEAD", sha)] : [],
-                    Icon: visual.IconKey,
-                    CapabilityLabel: visual.Label));
-            }
-
+            var gateCards = BuildApprovalGateCards("tab", approvals, confirmations, focusedConfirmationId: null, includeBadges: false);
             sections.Add(Surface(SurfaceKind.Elevated, "Pending Confirmations", string.Create(CultureInfo.InvariantCulture, $"{gateCards.Count} item(s)"))
                 .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
                 VStack(Space.Sm, [.. gateCards])
@@ -441,6 +376,46 @@ public sealed partial class TasksApp
         }
 
         return VStack(Space.Md, [.. sections]);
+    }
+
+    private static List<Node?> BuildApprovalGateCards(
+        string prefix,
+        Approval[] approvals,
+        ConfirmationRequested[] confirmations,
+        string? focusedConfirmationId,
+        bool includeBadges)
+    {
+        List<Node?> cards = [];
+        var coveredPlans = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var conf in confirmations)
+        {
+            coveredPlans.Add(conf.PlanId);
+            var sha = ExtractBoundSha(conf.PlanId, conf.Plan.TargetLabel, conf.Plan.Body);
+            if (includeBadges)
+            {
+                var shaBadge = sha is not null ? $"SHA {sha[..Math.Min(8, sha.Length)]}" : "Person Gate";
+                var isFocused = string.Equals(focusedConfirmationId, conf.PlanId, StringComparison.Ordinal);
+                cards.Add(HStack(Space.Xs)[
+                    StatusPill(isFocused ? StatusKind.Working : StatusKind.NeedsYou, shaBadge),
+                    MutedText(conf.Plan.RequiresPerson ? "Only you can confirm this" : conf.Plan.Title)
+                ]);
+            }
+
+            cards.Add(MakeApprovalCard($"{prefix}:confirm:{conf.PlanId}", conf.PlanId, conf.Plan.TargetLabel, conf.Plan.Title, conf.Plan.Body, sha));
+        }
+
+        foreach (var apprv in approvals.Where(a => !coveredPlans.Contains(a.PlanId)))
+        {
+            cards.Add(MakeApprovalCard($"{prefix}:approval:{apprv.PlanId}", apprv.PlanId, apprv.Subject, apprv.Title, apprv.Detail, ExtractBoundSha(apprv.PlanId, apprv.Subject, apprv.Detail)));
+        }
+
+        return cards;
+    }
+
+    private static ApprovalCardNode MakeApprovalCard(string key, string planId, string? targetLabel, string title, string body, string? sha)
+    {
+        var visual = VisualCatalog.ForApproval(targetLabel);
+        return new ApprovalCardNode(key, planId, title, body, sha is not null ? [new ApprovalRowNode("Bound SHA", "HEAD", sha)] : [], Icon: visual.IconKey, CapabilityLabel: visual.Label);
     }
 
     private static string? ExtractBoundSha(params string?[] candidates)

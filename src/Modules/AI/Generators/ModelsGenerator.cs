@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Runtime.Serialization.Json;
 using System.Text;
+using System.Xml;
+using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
@@ -21,7 +25,7 @@ public sealed class ModelsGenerator : IIncrementalGenerator
 
     private static readonly HashSet<string> ValidProviders = new(StringComparer.Ordinal)
     {
-        "OpenAI", "Anthropic", "Google", "XAI", "Ollama", "FoundryLocal", "OpenRouter", "TypeSafe", "Host", "OpenAICompatible", "SherpaOnnx", "AzureFoundry",
+        "OpenAI", "Anthropic", "Google", "XAI", "Ollama", "FoundryLocal", "OpenRouter", "TypeSafe", "Host", "OpenAICompatible", "SherpaOnnx", "AzureFoundry", "LlamaCpp",
     };
 
     private static readonly HashSet<string> ValidWheres = new(StringComparer.Ordinal)
@@ -81,65 +85,64 @@ public sealed class ModelsGenerator : IIncrementalGenerator
             return;
         }
 
-        JsonValue rootValue;
+        XElement root;
         try
         {
-            rootValue = JsonParser.Parse(text);
+            root = ParseJsonRoot(text);
         }
-        catch (FormatException ex)
+        catch (Exception ex) when (ex is XmlException or FormatException)
         {
             Report(context, $"Malformed models.json ('{path}'): {ex.Message}");
             return;
         }
 
-        if (rootValue.Kind != JsonKind.Object || rootValue.ObjectValue is null)
+        if (!string.Equals(JsonType(root), "object", StringComparison.Ordinal))
         {
             Report(context, "models.json root must be a JSON object.");
             return;
         }
 
-        var root = rootValue.ObjectValue;
-        foreach (var pair in root)
+        foreach (var el in root.Elements())
         {
-            if (!AllowedRootKeys.Contains(pair.Key))
+            var key = JsonKey(el);
+            if (!AllowedRootKeys.Contains(key))
             {
-                Report(context, $"Unknown top-level member '{pair.Key}' in models.json.");
+                Report(context, $"Unknown top-level member '{key}' in models.json.");
                 return;
             }
         }
 
         if (!TryGetProperty(root, "version", out var versionVal)
-            || versionVal.Kind != JsonKind.Number
-            || !int.TryParse(versionVal.RawNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out var version)
+            || !IsJsonType(versionVal, "number")
+            || !int.TryParse(versionVal.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var version)
             || version != 1)
         {
             Report(context, "models.json must specify \"version\": 1.");
             return;
         }
 
-        if (!TryGetProperty(root, "models", out var modelsVal)
-            || modelsVal.Kind != JsonKind.Array
-            || modelsVal.ArrayValue is null)
+        if (!TryGetProperty(root, "models", out var modelsVal) || !IsJsonType(modelsVal, "array"))
         {
             Report(context, "models.json must contain a \"models\" array.");
             return;
         }
 
-        var entries = new List<ModelEntry>(modelsVal.ArrayValue.Count);
+        var modelItems = modelsVal.Elements().ToList();
+        var entries = new List<ModelEntry>(modelItems.Count);
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenMembers = new HashSet<string>(StringComparer.Ordinal);
         var seenLookupKeys = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        for (var i = 0; i < modelsVal.ArrayValue.Count; i++)
+        for (var i = 0; i < modelItems.Count; i++)
         {
-            var item = modelsVal.ArrayValue[i];
-            if (item.Kind != JsonKind.Object || item.ObjectValue is null)
+            var item = modelItems[i];
+            if (!IsJsonType(item, "object"))
             {
                 Report(context, $"models[{i}] must be a JSON object.");
                 return;
             }
 
-            if (!ParseModelEntry(context, i, item.ObjectValue, out var entry))
+            if (!ParseModelEntry(context, i, item, out var entry))
             {
                 return;
             }
@@ -181,37 +184,34 @@ public sealed class ModelsGenerator : IIncrementalGenerator
 
         var deviceDefaults = new List<KeyValuePair<string, string>>();
         var cloudDefaults = new List<KeyValuePair<string, string>>();
-        if (TryGetProperty(root, "defaults", out var defaultsVal) && defaultsVal.Kind != JsonKind.Null)
+        if (TryGetProperty(root, "defaults", out var defaultsVal) && !IsJsonType(defaultsVal, "null"))
         {
-            if (defaultsVal.Kind != JsonKind.Object || defaultsVal.ObjectValue is null)
+            if (!IsJsonType(defaultsVal, "object"))
             {
                 Report(context, "models.json \"defaults\" must be an object.");
                 return;
             }
 
-            foreach (var pair in defaultsVal.ObjectValue)
+            foreach (var el in defaultsVal.Elements())
             {
-                if (!AllowedDefaultsKeys.Contains(pair.Key))
+                var key = JsonKey(el);
+                if (!AllowedDefaultsKeys.Contains(key))
                 {
-                    Report(context, $"Unknown member '{pair.Key}' in models.json defaults.");
+                    Report(context, $"Unknown member '{key}' in models.json defaults.");
                     return;
                 }
             }
 
-            if (TryGetProperty(defaultsVal.ObjectValue, "device", out var deviceVal) && deviceVal.Kind != JsonKind.Null)
+            if (TryGetProperty(defaultsVal, "device", out var deviceVal) && !IsJsonType(deviceVal, "null")
+                && !ParseDefaultMap(context, "defaults.device", deviceVal, seenIds, deviceDefaults))
             {
-                if (!ParseDefaultMap(context, "defaults.device", deviceVal, seenIds, deviceDefaults))
-                {
-                    return;
-                }
+                return;
             }
 
-            if (TryGetProperty(defaultsVal.ObjectValue, "cloud", out var cloudVal) && cloudVal.Kind != JsonKind.Null)
+            if (TryGetProperty(defaultsVal, "cloud", out var cloudVal) && !IsJsonType(cloudVal, "null")
+                && !ParseDefaultMap(context, "defaults.cloud", cloudVal, seenIds, cloudDefaults))
             {
-                if (!ParseDefaultMap(context, "defaults.cloud", cloudVal, seenIds, cloudDefaults))
-                {
-                    return;
-                }
+                return;
             }
         }
 
@@ -222,17 +222,18 @@ public sealed class ModelsGenerator : IIncrementalGenerator
     private static bool ParseModelEntry(
         SourceProductionContext context,
         int index,
-        List<KeyValuePair<string, JsonValue>> obj,
+        XElement obj,
         out ModelEntry entry)
     {
         entry = default!;
         var label = TryGetString(obj, "id") ?? TryGetString(obj, "member") ?? $"models[{index}]";
 
-        foreach (var pair in obj)
+        foreach (var el in obj.Elements())
         {
-            if (!AllowedModelKeys.Contains(pair.Key))
+            var key = JsonKey(el);
+            if (!AllowedModelKeys.Contains(key))
             {
-                Report(context, $"Unknown member '{pair.Key}' on model entry '{label}'.");
+                Report(context, $"Unknown member '{key}' on model entry '{label}'.");
                 return false;
             }
         }
@@ -251,28 +252,28 @@ public sealed class ModelsGenerator : IIncrementalGenerator
         if (!RequireEnum(context, label, obj, "where", ValidWheres, out var where)) { return false; }
         if (!RequireEnum(context, label, obj, "tier", ValidTiers, out var tier)) { return false; }
 
-        if (!TryGetProperty(obj, "can", out var canVal) || canVal.Kind != JsonKind.Array || canVal.ArrayValue is null || canVal.ArrayValue.Count == 0)
+        if (!TryGetProperty(obj, "can", out var canVal) || !IsJsonType(canVal, "array") || !canVal.HasElements)
         {
             Report(context, $"Model entry '{label}' must define a non-empty \"can\" array.");
             return false;
         }
 
-        var abilities = new List<string>(canVal.ArrayValue.Count);
-        foreach (var item in canVal.ArrayValue)
+        var abilities = new List<string>();
+        foreach (var item in canVal.Elements())
         {
-            if (item.Kind != JsonKind.String || item.StringValue is null || !ValidAbilities.Contains(item.StringValue))
+            if (!IsJsonType(item, "string") || !ValidAbilities.Contains(item.Value))
             {
-                Report(context, $"Model entry '{label}' has invalid ability '{item.StringValue ?? item.Kind.ToString()}'.");
+                Report(context, $"Model entry '{label}' has invalid ability '{(IsJsonType(item, "string") ? item.Value : JsonType(item))}'.");
                 return false;
             }
-            abilities.Add(item.StringValue);
+            abilities.Add(item.Value);
         }
 
         long? bytes = null;
-        if (TryGetProperty(obj, "bytes", out var bytesVal) && bytesVal.Kind != JsonKind.Null)
+        if (TryGetProperty(obj, "bytes", out var bytesVal) && !IsJsonType(bytesVal, "null"))
         {
-            if (bytesVal.Kind != JsonKind.Number
-                || !long.TryParse(bytesVal.RawNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedBytes)
+            if (!IsJsonType(bytesVal, "number")
+                || !long.TryParse(bytesVal.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedBytes)
                 || parsedBytes < 0)
             {
                 Report(context, $"Model entry '{label}' has invalid \"bytes\" value.");
@@ -282,10 +283,10 @@ public sealed class ModelsGenerator : IIncrementalGenerator
         }
 
         int? contextWindowTokens = null;
-        if (TryGetProperty(obj, "context", out var contextVal) && contextVal.Kind != JsonKind.Null)
+        if (TryGetProperty(obj, "context", out var contextVal) && !IsJsonType(contextVal, "null"))
         {
-            if (contextVal.Kind != JsonKind.Number
-                || !int.TryParse(contextVal.RawNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedContext)
+            if (!IsJsonType(contextVal, "number")
+                || !int.TryParse(contextVal.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedContext)
                 || parsedContext <= 0)
             {
                 Report(context, $"Model entry '{label}' has invalid \"context\" value.");
@@ -295,47 +296,48 @@ public sealed class ModelsGenerator : IIncrementalGenerator
         }
 
         var aliases = new List<string>();
-        if (TryGetProperty(obj, "aliases", out var aliasesVal) && aliasesVal.Kind != JsonKind.Null)
+        if (TryGetProperty(obj, "aliases", out var aliasesVal) && !IsJsonType(aliasesVal, "null"))
         {
-            if (aliasesVal.Kind != JsonKind.Array || aliasesVal.ArrayValue is null)
+            if (!IsJsonType(aliasesVal, "array"))
             {
                 Report(context, $"Model entry '{label}' \"aliases\" must be an array of strings.");
                 return false;
             }
 
-            foreach (var item in aliasesVal.ArrayValue)
+            foreach (var item in aliasesVal.Elements())
             {
-                if (item.Kind != JsonKind.String || string.IsNullOrWhiteSpace(item.StringValue))
+                if (!IsJsonType(item, "string") || string.IsNullOrWhiteSpace(item.Value))
                 {
                     Report(context, $"Model entry '{label}' contains an invalid alias.");
                     return false;
                 }
-                aliases.Add(item.StringValue!);
+                aliases.Add(item.Value);
             }
         }
 
         PriceEntry? price = null;
-        if (TryGetProperty(obj, "price", out var priceVal) && priceVal.Kind != JsonKind.Null)
+        if (TryGetProperty(obj, "price", out var priceVal) && !IsJsonType(priceVal, "null"))
         {
-            if (priceVal.Kind != JsonKind.Object || priceVal.ObjectValue is null)
+            if (!IsJsonType(priceVal, "object"))
             {
                 Report(context, $"Model entry '{label}' \"price\" must be an object.");
                 return false;
             }
 
-            foreach (var pair in priceVal.ObjectValue)
+            foreach (var el in priceVal.Elements())
             {
-                if (!AllowedPriceKeys.Contains(pair.Key))
+                var key = JsonKey(el);
+                if (!AllowedPriceKeys.Contains(key))
                 {
-                    Report(context, $"Unknown member '{pair.Key}' in \"price\" on model entry '{label}'.");
+                    Report(context, $"Unknown member '{key}' in \"price\" on model entry '{label}'.");
                     return false;
                 }
             }
 
-            if (!RequireDecimal(context, label, priceVal.ObjectValue, "input", out var input)) { return false; }
-            if (!RequireDecimal(context, label, priceVal.ObjectValue, "output", out var output)) { return false; }
-            if (!OptionalDecimal(context, label, priceVal.ObjectValue, "cached", out var cached)) { return false; }
-            if (!OptionalDecimal(context, label, priceVal.ObjectValue, "reasoning", out var reasoning)) { return false; }
+            if (!RequireDecimal(context, label, priceVal, "input", out var input)) { return false; }
+            if (!RequireDecimal(context, label, priceVal, "output", out var output)) { return false; }
+            if (!OptionalDecimal(context, label, priceVal, "cached", out var cached)) { return false; }
+            if (!OptionalDecimal(context, label, priceVal, "reasoning", out var reasoning)) { return false; }
             price = new PriceEntry(input, output, cached, reasoning);
         }
 
@@ -346,38 +348,39 @@ public sealed class ModelsGenerator : IIncrementalGenerator
     private static bool ParseDefaultMap(
         SourceProductionContext context,
         string section,
-        JsonValue val,
+        XElement val,
         HashSet<string> knownIds,
         List<KeyValuePair<string, string>> target)
     {
-        if (val.Kind != JsonKind.Object || val.ObjectValue is null)
+        if (!IsJsonType(val, "object"))
         {
             Report(context, $"models.json \"{section}\" must be an object.");
             return false;
         }
 
-        foreach (var pair in val.ObjectValue)
+        foreach (var el in val.Elements())
         {
-            if (!ValidRoles.Contains(pair.Key))
+            var roleKey = JsonKey(el);
+            if (!ValidRoles.Contains(roleKey))
             {
-                Report(context, $"Unknown role '{pair.Key}' in models.json {section}.");
+                Report(context, $"Unknown role '{roleKey}' in models.json {section}.");
                 return false;
             }
 
-            if (pair.Value.Kind != JsonKind.String || string.IsNullOrWhiteSpace(pair.Value.StringValue))
+            if (!IsJsonType(el, "string") || string.IsNullOrWhiteSpace(el.Value))
             {
-                Report(context, $"Role '{pair.Key}' in models.json {section} must name a model id string.");
+                Report(context, $"Role '{roleKey}' in models.json {section} must name a model id string.");
                 return false;
             }
 
-            var modelId = pair.Value.StringValue!;
+            var modelId = el.Value;
             if (!knownIds.Contains(modelId))
             {
-                Report(context, $"Role '{pair.Key}' in models.json {section} references unknown model id '{modelId}'.");
+                Report(context, $"Role '{roleKey}' in models.json {section} references unknown model id '{modelId}'.");
                 return false;
             }
 
-            target.Add(new KeyValuePair<string, string>(pair.Key, modelId));
+            target.Add(new KeyValuePair<string, string>(roleKey, modelId));
         }
 
         return true;
@@ -570,44 +573,61 @@ public sealed class ModelsGenerator : IIncrementalGenerator
     private static void Report(SourceProductionContext context, string message)
         => context.ReportDiagnostic(Diagnostic.Create(InvalidCatalog, Location.None, message));
 
-    private static bool TryGetProperty(List<KeyValuePair<string, JsonValue>> obj, string name, out JsonValue value)
+    private static XElement ParseJsonRoot(string text)
     {
-        for (var i = 0; i < obj.Count; i++)
+        using var reader = JsonReaderWriterFactory.CreateJsonReader(
+            Encoding.UTF8.GetBytes(text),
+            XmlDictionaryReaderQuotas.Max);
+        return XElement.Load(reader);
+    }
+
+    private static string JsonKey(XElement el)
+        => el.Attribute("item")?.Value ?? XmlConvert.DecodeName(el.Name.LocalName);
+
+    private static string JsonType(XElement el)
+        => el.Attribute("type")?.Value ?? "string";
+
+    private static bool IsJsonType(XElement el, string expected)
+        => string.Equals(JsonType(el), expected, StringComparison.Ordinal);
+
+    private static bool TryGetProperty(XElement obj, string name, out XElement value)
+    {
+        foreach (var child in obj.Elements())
         {
-            if (string.Equals(obj[i].Key, name, StringComparison.Ordinal))
+            if (string.Equals(JsonKey(child), name, StringComparison.Ordinal))
             {
-                value = obj[i].Value;
+                value = child;
                 return true;
             }
         }
-        value = default;
+        value = null!;
         return false;
     }
 
-    private static string? TryGetString(List<KeyValuePair<string, JsonValue>> obj, string name)
-        => TryGetProperty(obj, name, out var v) && v.Kind == JsonKind.String ? v.StringValue : null;
+    private static string? TryGetString(XElement obj, string name)
+        => TryGetProperty(obj, name, out var v) && IsJsonType(v, "string") ? v.Value : null;
 
     private static bool RequireNonEmptyString(
         SourceProductionContext context,
         string label,
-        List<KeyValuePair<string, JsonValue>> obj,
+        XElement obj,
         string name,
         out string value)
     {
-        if (!TryGetProperty(obj, name, out var v) || v.Kind != JsonKind.String || string.IsNullOrWhiteSpace(v.StringValue))
+        if (!TryGetProperty(obj, name, out var v) || !IsJsonType(v, "string") || string.IsNullOrWhiteSpace(v.Value))
         {
             Report(context, $"Model entry '{label}' is missing required string member '{name}'.");
             value = string.Empty;
             return false;
         }
-        value = v.StringValue!;
+        value = v.Value;
         return true;
     }
 
     private static bool RequireEnum(
         SourceProductionContext context,
         string label,
-        List<KeyValuePair<string, JsonValue>> obj,
+        XElement obj,
         string name,
         HashSet<string> allowed,
         out string value)
@@ -624,13 +644,13 @@ public sealed class ModelsGenerator : IIncrementalGenerator
     private static bool RequireDecimal(
         SourceProductionContext context,
         string label,
-        List<KeyValuePair<string, JsonValue>> obj,
+        XElement obj,
         string name,
         out decimal value)
     {
         if (!TryGetProperty(obj, name, out var v)
-            || v.Kind != JsonKind.Number
-            || !decimal.TryParse(v.RawNumber, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
+            || !IsJsonType(v, "number")
+            || !decimal.TryParse(v.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
             || value < 0m)
         {
             Report(context, $"Model entry '{label}' has missing or invalid price.{name}.");
@@ -643,17 +663,17 @@ public sealed class ModelsGenerator : IIncrementalGenerator
     private static bool OptionalDecimal(
         SourceProductionContext context,
         string label,
-        List<KeyValuePair<string, JsonValue>> obj,
+        XElement obj,
         string name,
         out decimal? value)
     {
-        if (!TryGetProperty(obj, name, out var v) || v.Kind == JsonKind.Null)
+        if (!TryGetProperty(obj, name, out var v) || IsJsonType(v, "null"))
         {
             value = null;
             return true;
         }
-        if (v.Kind != JsonKind.Number
-            || !decimal.TryParse(v.RawNumber, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed)
+        if (!IsJsonType(v, "number")
+            || !decimal.TryParse(v.Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed)
             || parsed < 0m)
         {
             Report(context, $"Model entry '{label}' has invalid price.{name}.");
@@ -680,15 +700,14 @@ public sealed class ModelsGenerator : IIncrementalGenerator
         sb.Append('"');
         for (var i = 0; i < s.Length; i++)
         {
-            var c = s[i];
-            switch (c)
+            switch (s[i])
             {
                 case '\\': sb.Append("\\\\"); break;
                 case '"': sb.Append("\\\""); break;
                 case '\r': sb.Append("\\r"); break;
                 case '\n': sb.Append("\\n"); break;
                 case '\t': sb.Append("\\t"); break;
-                default: sb.Append(c); break;
+                default: sb.Append(s[i]); break;
             }
         }
         sb.Append('"');
@@ -698,299 +717,39 @@ public sealed class ModelsGenerator : IIncrementalGenerator
     private static string FormatDecimal(decimal value)
         => value.ToString(CultureInfo.InvariantCulture) + "m";
 
-    private sealed class PriceEntry
+    private sealed class PriceEntry(decimal input, decimal output, decimal? cached, decimal? reasoning)
     {
-        public PriceEntry(decimal input, decimal output, decimal? cached, decimal? reasoning)
-        {
-            Input = input;
-            Output = output;
-            Cached = cached;
-            Reasoning = reasoning;
-        }
-
-        public decimal Input { get; }
-        public decimal Output { get; }
-        public decimal? Cached { get; }
-        public decimal? Reasoning { get; }
+        public decimal Input { get; } = input;
+        public decimal Output { get; } = output;
+        public decimal? Cached { get; } = cached;
+        public decimal? Reasoning { get; } = reasoning;
     }
 
-    private sealed class ModelEntry
+    private sealed class ModelEntry(
+        string id,
+        string member,
+        string provider,
+        string family,
+        string name,
+        string where,
+        List<string> can,
+        string tier,
+        long? bytes,
+        int? contextWindowTokens,
+        List<string> aliases,
+        PriceEntry? price)
     {
-        public ModelEntry(
-            string id,
-            string member,
-            string provider,
-            string family,
-            string name,
-            string where,
-            List<string> can,
-            string tier,
-            long? bytes,
-            int? contextWindowTokens,
-            List<string> aliases,
-            PriceEntry? price)
-        {
-            Id = id;
-            Member = member;
-            Provider = provider;
-            Family = family;
-            Name = name;
-            Where = where;
-            Can = can;
-            Tier = tier;
-            Bytes = bytes;
-            ContextWindowTokens = contextWindowTokens;
-            Aliases = aliases;
-            Price = price;
-        }
-
-        public string Id { get; }
-        public string Member { get; }
-        public string Provider { get; }
-        public string Family { get; }
-        public string Name { get; }
-        public string Where { get; }
-        public List<string> Can { get; }
-        public string Tier { get; }
-        public long? Bytes { get; }
-        public int? ContextWindowTokens { get; }
-        public List<string> Aliases { get; }
-        public PriceEntry? Price { get; }
-    }
-
-    private enum JsonKind { Null, Bool, Number, String, Array, Object }
-
-    private readonly struct JsonValue
-    {
-        public JsonKind Kind { get; }
-        public string? StringValue { get; }
-        public string? RawNumber { get; }
-        public bool BoolValue { get; }
-        public List<JsonValue>? ArrayValue { get; }
-        public List<KeyValuePair<string, JsonValue>>? ObjectValue { get; }
-
-        private JsonValue(
-            JsonKind kind,
-            string? str = null,
-            string? num = null,
-            bool b = false,
-            List<JsonValue>? arr = null,
-            List<KeyValuePair<string, JsonValue>>? obj = null)
-        {
-            Kind = kind;
-            StringValue = str;
-            RawNumber = num;
-            BoolValue = b;
-            ArrayValue = arr;
-            ObjectValue = obj;
-        }
-
-        public static JsonValue Null() => new(JsonKind.Null);
-        public static JsonValue Bool(bool value) => new(JsonKind.Bool, b: value);
-        public static JsonValue Number(string raw) => new(JsonKind.Number, num: raw);
-        public static JsonValue String(string value) => new(JsonKind.String, str: value);
-        public static JsonValue Array(List<JsonValue> items) => new(JsonKind.Array, arr: items);
-        public static JsonValue Object(List<KeyValuePair<string, JsonValue>> pairs) => new(JsonKind.Object, obj: pairs);
-    }
-
-    private sealed class JsonParser
-    {
-        private readonly string _text;
-        private int _pos;
-
-        private JsonParser(string text) => _text = text;
-
-        public static JsonValue Parse(string text)
-        {
-            var p = new JsonParser(text);
-            p.SkipWhitespace();
-            var val = p.ReadValue();
-            p.SkipWhitespace();
-            if (p._pos != p._text.Length)
-            {
-                throw new FormatException($"Unexpected trailing character '{p._text[p._pos]}' at position {p._pos}.");
-            }
-            return val;
-        }
-
-        private JsonValue ReadValue()
-        {
-            SkipWhitespace();
-            if (_pos >= _text.Length)
-            {
-                throw new FormatException("Unexpected end of JSON input.");
-            }
-
-            return _text[_pos] switch
-            {
-                '{' => ReadObject(),
-                '[' => ReadArray(),
-                '"' => JsonValue.String(ReadString()),
-                't' => ReadLiteral("true", JsonValue.Bool(true)),
-                'f' => ReadLiteral("false", JsonValue.Bool(false)),
-                'n' => ReadLiteral("null", JsonValue.Null()),
-                '-' or (>= '0' and <= '9') => ReadNumber(),
-                _ => throw new FormatException($"Unexpected character '{_text[_pos]}' at position {_pos}."),
-            };
-        }
-
-        private JsonValue ReadObject()
-        {
-            _pos++; // '{'
-            var pairs = new List<KeyValuePair<string, JsonValue>>();
-            SkipWhitespace();
-            if (_pos < _text.Length && _text[_pos] == '}')
-            {
-                _pos++;
-                return JsonValue.Object(pairs);
-            }
-
-            while (true)
-            {
-                SkipWhitespace();
-                if (_pos >= _text.Length || _text[_pos] != '"')
-                {
-                    throw new FormatException($"Expected string property name at position {_pos}.");
-                }
-                var key = ReadString();
-                SkipWhitespace();
-                if (_pos >= _text.Length || _text[_pos] != ':')
-                {
-                    throw new FormatException($"Expected ':' after property '{key}' at position {_pos}.");
-                }
-                _pos++;
-                var val = ReadValue();
-                pairs.Add(new KeyValuePair<string, JsonValue>(key, val));
-                SkipWhitespace();
-                if (_pos >= _text.Length)
-                {
-                    throw new FormatException("Unterminated JSON object.");
-                }
-                if (_text[_pos] == '}')
-                {
-                    _pos++;
-                    return JsonValue.Object(pairs);
-                }
-                if (_text[_pos] != ',')
-                {
-                    throw new FormatException($"Expected ',' or '}}' at position {_pos}.");
-                }
-                _pos++;
-            }
-        }
-
-        private JsonValue ReadArray()
-        {
-            _pos++; // '['
-            var items = new List<JsonValue>();
-            SkipWhitespace();
-            if (_pos < _text.Length && _text[_pos] == ']')
-            {
-                _pos++;
-                return JsonValue.Array(items);
-            }
-
-            while (true)
-            {
-                items.Add(ReadValue());
-                SkipWhitespace();
-                if (_pos >= _text.Length)
-                {
-                    throw new FormatException("Unterminated JSON array.");
-                }
-                if (_text[_pos] == ']')
-                {
-                    _pos++;
-                    return JsonValue.Array(items);
-                }
-                if (_text[_pos] != ',')
-                {
-                    throw new FormatException($"Expected ',' or ']' at position {_pos}.");
-                }
-                _pos++;
-            }
-        }
-
-        private string ReadString()
-        {
-            _pos++; // '"'
-            var sb = new StringBuilder();
-            while (_pos < _text.Length)
-            {
-                var c = _text[_pos++];
-                if (c == '"') { return sb.ToString(); }
-                if (c == '\\')
-                {
-                    if (_pos >= _text.Length) { throw new FormatException("Unterminated escape sequence."); }
-                    var esc = _text[_pos++];
-                    switch (esc)
-                    {
-                        case '"': sb.Append('"'); break;
-                        case '\\': sb.Append('\\'); break;
-                        case '/': sb.Append('/'); break;
-                        case 'b': sb.Append('\b'); break;
-                        case 'f': sb.Append('\f'); break;
-                        case 'n': sb.Append('\n'); break;
-                        case 'r': sb.Append('\r'); break;
-                        case 't': sb.Append('\t'); break;
-                        case 'u':
-                            if (_pos + 4 > _text.Length) { throw new FormatException("Truncated \\u escape."); }
-                            var hex = _text.Substring(_pos, 4);
-                            if (!int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code))
-                            {
-                                throw new FormatException($"Invalid \\u{hex} escape.");
-                            }
-                            sb.Append((char)code);
-                            _pos += 4;
-                            break;
-                        default:
-                            throw new FormatException($"Invalid escape '\\{esc}'.");
-                    }
-                }
-                else
-                {
-                    sb.Append(c);
-                }
-            }
-            throw new FormatException("Unterminated JSON string.");
-        }
-
-        private JsonValue ReadNumber()
-        {
-            var start = _pos;
-            if (_text[_pos] == '-') { _pos++; }
-            while (_pos < _text.Length && char.IsDigit(_text[_pos])) { _pos++; }
-            if (_pos < _text.Length && _text[_pos] == '.')
-            {
-                _pos++;
-                while (_pos < _text.Length && char.IsDigit(_text[_pos])) { _pos++; }
-            }
-            if (_pos < _text.Length && (_text[_pos] == 'e' || _text[_pos] == 'E'))
-            {
-                _pos++;
-                if (_pos < _text.Length && (_text[_pos] == '+' || _text[_pos] == '-')) { _pos++; }
-                while (_pos < _text.Length && char.IsDigit(_text[_pos])) { _pos++; }
-            }
-            return JsonValue.Number(_text.Substring(start, _pos - start));
-        }
-
-        private JsonValue ReadLiteral(string literal, JsonValue result)
-        {
-            if (_pos + literal.Length > _text.Length
-                || string.Compare(_text, _pos, literal, 0, literal.Length, StringComparison.Ordinal) != 0)
-            {
-                throw new FormatException($"Expected '{literal}' at position {_pos}.");
-            }
-            _pos += literal.Length;
-            return result;
-        }
-
-        private void SkipWhitespace()
-        {
-            while (_pos < _text.Length && char.IsWhiteSpace(_text[_pos]))
-            {
-                _pos++;
-            }
-        }
+        public string Id { get; } = id;
+        public string Member { get; } = member;
+        public string Provider { get; } = provider;
+        public string Family { get; } = family;
+        public string Name { get; } = name;
+        public string Where { get; } = where;
+        public List<string> Can { get; } = can;
+        public string Tier { get; } = tier;
+        public long? Bytes { get; } = bytes;
+        public int? ContextWindowTokens { get; } = contextWindowTokens;
+        public List<string> Aliases { get; } = aliases;
+        public PriceEntry? Price { get; } = price;
     }
 }

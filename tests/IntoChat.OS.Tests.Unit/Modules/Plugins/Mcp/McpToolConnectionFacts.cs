@@ -466,43 +466,6 @@ public sealed class McpToolConnectionFacts
         await Assert.ThrowsAsync<ArgumentException>(() => conn.Run("echo", "{broken", Ct));
     }
 
-    [Fact]
-    public async Task BrainToolsConnectionAggregatesAcrossSources()
-    {
-        var t1 = new ToolDescriptor("source1_tool", "S1", "First source tool", "{}", true);
-        var t2 = new ToolDescriptor("source2_tool", "S2", "Second source tool", "{}", true);
-
-        var source1 = new StubToolSource("S1", [t1], (_, _) => new ToolResult(false, """{"from":1}""", []));
-        var source2 = new StubToolSource("S2", [t2], (_, _) => new ToolResult(false, """{"from":2}""", []));
-
-        var brainServices = new ServiceCollection()
-            .AddSingleton<IToolSource>(source1)
-            .AddSingleton<IToolSource>(source2)
-            .BuildServiceProvider();
-        var brainTools = ActivatorUtilities.CreateInstance<BrainToolsConnection>(brainServices);
-        var context = new FakeNeuronContext(NeuronId.Parse("facts/brain.tools/main"));
-        NeuronAttachment.Attach(brainTools, context);
-        await NeuronAttachment.Activate(brainTools, Ct);
-
-        var all = await brainTools.List();
-        Assert.Equal(2, all.Count);
-        Assert.Contains("source1_tool", all);
-        Assert.Contains("source2_tool", all);
-
-        var search1 = await brainTools.Search("First", Ct);
-        Assert.Equal("source1_tool", Assert.Single(search1).Name);
-
-        var res1 = await brainTools.Run("source1_tool", JsonDocument.Parse("{}").RootElement, Ct);
-        Assert.Equal(1, res1.GetProperty("from").GetInt32());
-
-        var res2 = await brainTools.Run("source2_tool", JsonDocument.Parse("{}").RootElement, Ct);
-        Assert.Equal(2, res2.GetProperty("from").GetInt32());
-
-        var ex = await Assert.ThrowsAsync<ToolExecutionException>(() =>
-            brainTools.Run("missing_tool", JsonDocument.Parse("{}").RootElement, Ct));
-        Assert.True(ex.IsNotFound);
-    }
-
     private static TestOS CreateHost(HttpMessageHandler handler, ISecretSealer? sealer = null, bool withConfirmations = false)
     {
         var services = new ServiceCollection()
@@ -522,12 +485,6 @@ public sealed class McpToolConnectionFacts
         }
 
         return os;
-    }
-
-    private sealed class StubToolSource(string title, ToolDescriptor[] tools, Func<string, string, ToolResult> onRun) : IToolSource
-    {
-        public Task<ToolSet> Tools(CancellationToken ct = default) => Task.FromResult(new ToolSet(title, tools));
-        public Task<ToolResult> Run(string tool, string arguments, CancellationToken ct = default) => Task.FromResult(onRun(tool, arguments));
     }
 
     private sealed class PrefixSealer : ISecretSealer

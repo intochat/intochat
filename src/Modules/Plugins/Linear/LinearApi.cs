@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Http;
 using Microsoft.Extensions.Options;
 
@@ -18,74 +19,33 @@ internal sealed class LinearAccessDeniedException(string message) : Exception(me
 internal interface ILinearApi
 {
     Task<LinearIdentity> ReadIdentityAsync(string token, CancellationToken ct);
-
     Task<LinearIssueState[]> ListIssuesUpdatedSinceAsync(string token, DateTimeOffset since, CancellationToken ct);
-
     Task<LinearComment[]> ListCommentsCreatedSinceAsync(string token, DateTimeOffset since, CancellationToken ct);
-
-    // An organization webhook for Issue and Comment events, signed with the connection's own secret. Its id, or null when the
-    // credential may not manage webhooks (that needs an admin of the workspace).
     Task<string?> CreateWebhookAsync(string token, Uri url, string secret, CancellationToken ct);
-
-    // False when the webhook is gone; the caller creates a new one.
     Task<bool> UpdateWebhookAsync(string token, string webhookId, Uri url, string secret, CancellationToken ct);
-
     Task DeleteWebhookAsync(string token, string webhookId, CancellationToken ct);
-
-    // Revokes an OAuth grant this kernel signed in (not one the cloud brokered) at Linear: its refresh token first, then its access
-    // token, authenticated as the OAuth client. Revoked only when Linear revoked both or holds them invalid already; Failed
-    // otherwise (the caller keeps the grant and retries). RefreshRevoked says the refresh token is gone even when the access
-    // token was not, so a retry sends the access token only; refreshRevoked runs as soon as Linear confirms it, before the access
-    // token is sent, so the caller can persist that first.
     Task<LinearRevokeResult> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, Func<Task> refreshRevoked, CancellationToken ct);
 
     Task<LinearIssueState?> CreateIssueAsync(
-        string token,
-        string teamKey,
-        string title,
-        string description,
-        string? project,
-        string? milestone,
-        string? parentId,
-        int priority,
-        string[]? labels,
-        CancellationToken ct) => Task.FromResult<LinearIssueState?>(null);
-
-    Task<LinearIssueState?> UpdateIssueStateAsync(string token, string issueIdOrIdentifier, string statusName, CancellationToken ct)
-        => Task.FromResult<LinearIssueState?>(null);
-
-    Task<LinearIssueState?> UpdateIssueSpecAsync(string token, string issueIdOrIdentifier, string? title, string? description, string[]? addBlockedBy, CancellationToken ct)
-        => Task.FromResult<LinearIssueState?>(null);
-
-    Task<LinearIssueState?> AssignIssueAsync(string token, string issueIdOrIdentifier, string? userOrAgent, CancellationToken ct)
-        => Task.FromResult<LinearIssueState?>(null);
-
-    Task<LinearCommentEntry?> CreateCommentAsync(string token, string issueIdOrIdentifier, string markdown, CancellationToken ct)
-        => Task.FromResult<LinearCommentEntry?>(null);
-
-    Task<LinearMilestoneSummary?> EnsureProjectMilestoneAsync(string token, string projectSlugOrId, string name, string description, CancellationToken ct)
-        => Task.FromResult<LinearMilestoneSummary?>(null);
-
-    Task<LinearIssueState?> ReadIssueAsync(string token, string issueIdOrIdentifier, CancellationToken ct)
-        => Task.FromResult<LinearIssueState?>(null);
-
-    Task<LinearProjectState?> ReadProjectAsync(string token, string projectSlugOrId, CancellationToken ct)
-        => Task.FromResult<LinearProjectState?>(null);
-
-    Task<LinearTeamState?> ReadTeamAsync(string token, string teamKey, CancellationToken ct)
-        => Task.FromResult<LinearTeamState?>(null);
+        string token, string teamKey, string title, string description, string? project,
+        string? milestone, string? parentId, int priority, string[]? labels, CancellationToken ct);
+    Task<LinearIssueState?> UpdateIssueStateAsync(string token, string issueIdOrIdentifier, string statusName, CancellationToken ct);
+    Task<LinearIssueState?> UpdateIssueSpecAsync(string token, string issueIdOrIdentifier, string? title, string? description, string[]? addBlockedBy, CancellationToken ct);
+    Task<LinearIssueState?> AssignIssueAsync(string token, string issueIdOrIdentifier, string? userOrAgent, CancellationToken ct);
+    Task<LinearCommentEntry?> CreateCommentAsync(string token, string issueIdOrIdentifier, string markdown, CancellationToken ct);
+    Task<LinearMilestoneSummary?> EnsureProjectMilestoneAsync(string token, string projectSlugOrId, string name, string description, CancellationToken ct);
+    Task<LinearIssueState?> ReadIssueAsync(string token, string issueIdOrIdentifier, CancellationToken ct);
+    Task<LinearProjectState?> ReadProjectAsync(string token, string projectSlugOrId, CancellationToken ct);
+    Task<LinearTeamState?> ReadTeamAsync(string token, string teamKey, CancellationToken ct);
 }
 
 internal readonly record struct LinearRevokeResult(LinearRevocation Outcome, bool RefreshRevoked);
 
-// NoClient: no client id is configured to revoke with. NotGrantOwner: the cloud will never revoke this brokered grant.
 internal enum LinearRevocation { Revoked, Failed, NoClient, NotGrantOwner }
 
 internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options) : ILinearApi
 {
-    // The one host the Linear client may reach (EgressPolicy.FixedHosts).
     public const string Host = "api.linear.app";
-
     public const string HttpClientName = "IntoChat.OS.Linear";
     internal const int Page = 100;
 
@@ -126,11 +86,7 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
     private const string TeamsByKeyQuery = """
         query($key: String!) {
           teams(filter: { key: { eq: $key } }) {
-            nodes {
-              id key name
-              states { nodes { id name } }
-              projects(first: 50) { nodes { id slugId name } }
-            }
+            nodes { id key name }
           }
         }
         """;
@@ -182,7 +138,6 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         """;
 
     private const string IssueLabelsQuery = "query { issueLabels(first: 200) { nodes { id name } } }";
-
     private const string UsersQuery = "query { users(first: 200) { nodes { id name displayName email } } }";
 
     private const string IssueCreateMutation = """
@@ -207,83 +162,47 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         }
         """;
 
-    private const string IssueRelationCreateMutation = """
-        mutation($input: IssueRelationCreateInput!) {
-          issueRelationCreate(input: $input) { success }
-        }
-        """;
-
-    private const string CommentCreateMutation = """
-        mutation($input: CommentCreateInput!) {
-          commentCreate(input: $input) {
-            success
-            comment { id body url createdAt user { name displayName } }
-          }
-        }
-        """;
-
-    private const string ProjectMilestoneCreateMutation = """
-        mutation($input: ProjectMilestoneCreateInput!) {
-          projectMilestoneCreate(input: $input) {
-            success
-            projectMilestone { id name description targetDate sortOrder }
-          }
-        }
-        """;
-
-    private const string WebhookCreate = """
-        mutation($input: WebhookCreateInput!) { webhookCreate(input: $input) { success webhook { id } } }
-        """;
-
-    private const string WebhookUpdate = """
-        mutation($id: String!, $input: WebhookUpdateInput!) { webhookUpdate(id: $id, input: $input) { success } }
-        """;
-
-    private const string WebhookDelete = """
-        mutation($id: String!) { webhookDelete(id: $id) { success } }
-        """;
+    private const string IssueRelationCreateMutation = "mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }";
+    private const string CommentCreateMutation = "mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { id body url createdAt user { name displayName } } } }";
+    private const string ProjectMilestoneCreateMutation = "mutation($input: ProjectMilestoneCreateInput!) { projectMilestoneCreate(input: $input) { success projectMilestone { id name description targetDate sortOrder } } }";
+    private const string WebhookCreate = "mutation($input: WebhookCreateInput!) { webhookCreate(input: $input) { success webhook { id } } }";
+    private const string WebhookUpdate = "mutation($id: String!, $input: WebhookUpdateInput!) { webhookUpdate(id: $id, input: $input) { success } }";
+    private const string WebhookDelete = "mutation($id: String!) { webhookDelete(id: $id) { success } }";
 
     public async Task<LinearIdentity> ReadIdentityAsync(string token, CancellationToken ct)
     {
-        using var document = await QueryAsync(token, IdentityQuery, variables: null, ct).ConfigureAwait(false);
-        var data = document.RootElement.GetProperty("data");
-        var organization = data.GetProperty("organization");
-        var viewer = data.GetProperty("viewer");
+        var data = await QueryAsync(token, IdentityQuery, LinearJson.Default.GraphQlResponseIdentityData, ct).ConfigureAwait(false);
         return new LinearIdentity(
-            organization.GetProperty("id").GetString()!,
-            organization.GetProperty("name").GetString() ?? "",
-            organization.TryGetProperty("urlKey", out var urlKey) ? urlKey.GetString() ?? "" : "",
-            Text(viewer, "displayName") ?? Text(viewer, "name") ?? "");
+            data.Organization.Id,
+            data.Organization.Name ?? "",
+            data.Organization.UrlKey ?? "",
+            data.Viewer.BestName);
     }
 
     public async Task<LinearIssueState[]> ListIssuesUpdatedSinceAsync(string token, DateTimeOffset since, CancellationToken ct)
     {
         var collected = new List<LinearIssueState>();
+        var sinceIso = since.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
         string? after = null;
+
         for (var page = 0; page < 20; page++)
         {
-            using var document = await QueryAsync(token, IssuesQuery, Variables(writer =>
-            {
-                writer.WriteString("since", since.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
-                if (after is not null) { writer.WriteString("after", after); }
-            }), ct).ConfigureAwait(false);
+            var data = await QueryAsync(
+                token, IssuesQuery, new SinceAfterVars(sinceIso, after),
+                LinearJson.Default.GraphQlRequestSinceAfterVars,
+                LinearJson.Default.GraphQlResponseIssuesData, ct).ConfigureAwait(false);
 
-            var issues = document.RootElement.GetProperty("data").GetProperty("issues");
-            foreach (var node in issues.GetProperty("nodes").EnumerateArray())
+            if (data.Issues.Nodes is { Length: > 0 } nodes)
             {
-                collected.Add(Issue(node));
+                collected.AddRange(nodes.Select(static n => n.ToDomainState()));
             }
 
-            if (!issues.TryGetProperty("pageInfo", out var pageInfo)
-                || pageInfo.ValueKind != JsonValueKind.Object
-                || !pageInfo.TryGetProperty("hasNextPage", out var hasNext)
-                || hasNext.ValueKind != JsonValueKind.True
-                || Text(pageInfo, "endCursor") is not { Length: > 0 } cursor)
+            if (data.Issues.PageInfo is not { HasNextPage: true, EndCursor.Length: > 0 } info)
             {
                 break;
             }
 
-            after = cursor;
+            after = info.EndCursor;
         }
 
         return [.. collected];
@@ -291,172 +210,118 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
 
     public async Task<LinearComment[]> ListCommentsCreatedSinceAsync(string token, DateTimeOffset since, CancellationToken ct)
     {
-        using var document = await QueryAsync(token, CommentsQuery, Since(since), ct).ConfigureAwait(false);
-        return [.. document.RootElement.GetProperty("data").GetProperty("comments").GetProperty("nodes").EnumerateArray()
-            .Where(static node => node.TryGetProperty("issue", out var issue) && issue.ValueKind == JsonValueKind.Object)
-            .Select(static node => new LinearComment(
-                node.GetProperty("id").GetString()!,
-                node.GetProperty("issue").GetProperty("id").GetString()!,
-                Text(node.GetProperty("issue"), "identifier") ?? "",
-                UserName(node),
-                Text(node, "url") ?? "",
-                node.GetProperty("createdAt").GetDateTimeOffset(),
-                Text(node, "body") ?? ""))];
+        var sinceIso = since.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+        var data = await QueryAsync(
+            token, CommentsQuery, new SinceAfterVars(sinceIso),
+            LinearJson.Default.GraphQlRequestSinceAfterVars,
+            LinearJson.Default.GraphQlResponseCommentsData, ct).ConfigureAwait(false);
+
+        return data.Comments.Nodes is { Length: > 0 } nodes
+            ? [.. nodes
+                .Where(static n => n.Issue?.Id is { Length: > 0 } && n.Id is { Length: > 0 })
+                .Select(static n => new LinearComment(
+                    n.Id!,
+                    n.Issue!.Id!,
+                    n.Issue.Identifier ?? "",
+                    n.User?.BestName ?? "",
+                    n.Url ?? "",
+                    n.CreatedAt ?? DateTimeOffset.MinValue,
+                    n.Body ?? ""))]
+            : [];
     }
 
     public async Task<LinearIssueState?> CreateIssueAsync(
-        string token,
-        string teamKey,
-        string title,
-        string description,
-        string? project,
-        string? milestone,
-        string? parentId,
-        int priority,
-        string[]? labels,
-        CancellationToken ct)
+        string token, string teamKey, string title, string description, string? project,
+        string? milestone, string? parentId, int priority, string[]? labels, CancellationToken ct)
     {
         var teamId = await ResolveTeamIdAsync(token, teamKey, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Linear team '{teamKey}' was not found.");
 
         string? projectId = null;
         string? milestoneId = null;
-        if (!string.IsNullOrWhiteSpace(project))
+        if (!string.IsNullOrWhiteSpace(project) && await ReadProjectAsync(token, project, ct).ConfigureAwait(false) is { } projectState)
         {
-            var projectState = await ReadProjectAsync(token, project, ct).ConfigureAwait(false);
-            if (projectState is not null)
+            projectId = projectState.ProjectId;
+            if (!string.IsNullOrWhiteSpace(milestone))
             {
-                projectId = projectState.ProjectId;
-                if (!string.IsNullOrWhiteSpace(milestone))
-                {
-                    milestoneId = projectState.Milestones
-                        .FirstOrDefault(m => string.Equals(m.Name, milestone, StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(m.Id, milestone, StringComparison.OrdinalIgnoreCase))?.Id;
-                }
+                milestoneId = projectState.Milestones
+                    .FirstOrDefault(m => string.Equals(m.Name, milestone, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(m.Id, milestone, StringComparison.OrdinalIgnoreCase))?.Id;
             }
         }
 
         string? resolvedParentId = null;
         if (!string.IsNullOrWhiteSpace(parentId))
         {
-            var parentIssue = await ReadIssueAsync(token, parentId, ct).ConfigureAwait(false);
-            resolvedParentId = parentIssue?.Id ?? parentId;
+            resolvedParentId = (await ReadIssueAsync(token, parentId, ct).ConfigureAwait(false))?.Id ?? parentId;
         }
 
-        string[]? labelIds = null;
-        if (labels is { Length: > 0 })
-        {
-            labelIds = await ResolveLabelIdsAsync(token, labels, ct).ConfigureAwait(false);
-        }
+        var labelIds = labels is { Length: > 0 } ? await ResolveLabelIdsAsync(token, labels, ct).ConfigureAwait(false) : null;
+        var input = new IssueCreateInput(
+            TeamId: teamId,
+            Title: title,
+            Description: string.IsNullOrEmpty(description) ? null : description,
+            Priority: priority > 0 ? priority : null,
+            ProjectId: projectId,
+            ProjectMilestoneId: milestoneId,
+            ParentId: resolvedParentId,
+            LabelIds: labelIds);
 
-        using var document = await QueryAsync(token, IssueCreateMutation, Variables(writer =>
-        {
-            writer.WriteStartObject("input");
-            writer.WriteString("teamId", teamId);
-            writer.WriteString("title", title);
-            if (!string.IsNullOrEmpty(description)) { writer.WriteString("description", description); }
-            if (priority > 0) { writer.WriteNumber("priority", priority); }
-            if (projectId is not null) { writer.WriteString("projectId", projectId); }
-            if (milestoneId is not null) { writer.WriteString("projectMilestoneId", milestoneId); }
-            if (resolvedParentId is not null) { writer.WriteString("parentId", resolvedParentId); }
-            if (labelIds is { Length: > 0 })
-            {
-                writer.WriteStartArray("labelIds");
-                foreach (var labelId in labelIds) { writer.WriteStringValue(labelId); }
-                writer.WriteEndArray();
-            }
-            writer.WriteEndObject();
-        }), ct).ConfigureAwait(false);
+        var data = await QueryAsync(
+            token, IssueCreateMutation, new InputVars<IssueCreateInput>(input),
+            LinearJson.Default.GraphQlRequestInputVarsIssueCreateInput,
+            LinearJson.Default.GraphQlResponseIssueCreateData, ct).ConfigureAwait(false);
 
-        var created = document.RootElement.GetProperty("data").GetProperty("issueCreate");
-        return created.TryGetProperty("issue", out var node) && node.ValueKind == JsonValueKind.Object ? Issue(node) : null;
+        return data.IssueCreate.Issue?.ToDomainState();
     }
 
     public async Task<LinearIssueState?> UpdateIssueStateAsync(string token, string issueIdOrIdentifier, string statusName, CancellationToken ct)
     {
-        using var issueDoc = await QueryAsync(token, IssueByIdQuery, Variables(w => w.WriteString("id", issueIdOrIdentifier)), ct).ConfigureAwait(false);
-        var issueNode = issueDoc.RootElement.GetProperty("data").GetProperty("issue");
-        if (issueNode.ValueKind != JsonValueKind.Object) { return null; }
+        var issueData = await QueryAsync(
+            token, IssueByIdQuery, new IdVars(issueIdOrIdentifier),
+            LinearJson.Default.GraphQlRequestIdVars,
+            LinearJson.Default.GraphQlResponseIssueByIdData, ct).ConfigureAwait(false);
 
-        var issueUuid = issueNode.GetProperty("id").GetString()!;
-        string? stateId = null;
-        if (issueNode.TryGetProperty("team", out var team)
-            && team.TryGetProperty("states", out var states)
-            && states.TryGetProperty("nodes", out var stateNodes)
-            && stateNodes.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var state in stateNodes.EnumerateArray())
-            {
-                if (string.Equals(Text(state, "name"), statusName, StringComparison.OrdinalIgnoreCase))
-                {
-                    stateId = Text(state, "id");
-                    break;
-                }
-            }
-        }
+        if (issueData.Issue is not { } issueNode) { return null; }
 
-        if (stateId is null)
-        {
-            throw new InvalidOperationException($"Workflow state '{statusName}' was not found for issue '{issueIdOrIdentifier}'.");
-        }
+        var stateId = issueNode.Team?.States?.Nodes?
+            .FirstOrDefault(s => string.Equals(s.Name, statusName, StringComparison.OrdinalIgnoreCase))?.Id
+            ?? throw new InvalidOperationException($"Workflow state '{statusName}' was not found for issue '{issueIdOrIdentifier}'.");
 
-        using var updateDoc = await QueryAsync(token, IssueUpdateMutation, Variables(writer =>
-        {
-            writer.WriteString("id", issueUuid);
-            writer.WriteStartObject("input");
-            writer.WriteString("stateId", stateId);
-            writer.WriteEndObject();
-        }), ct).ConfigureAwait(false);
+        var updated = await QueryAsync(
+            token, IssueUpdateMutation, new IdInputVars<IssueStateUpdateInput>(issueNode.Id, new IssueStateUpdateInput(stateId)),
+            LinearJson.Default.GraphQlRequestIdInputVarsIssueStateUpdateInput,
+            LinearJson.Default.GraphQlResponseIssueUpdateData, ct).ConfigureAwait(false);
 
-        var updated = updateDoc.RootElement.GetProperty("data").GetProperty("issueUpdate");
-        return updated.TryGetProperty("issue", out var node) && node.ValueKind == JsonValueKind.Object ? Issue(node) : null;
+        return updated.IssueUpdate.Issue?.ToDomainState();
     }
 
     public async Task<LinearIssueState?> UpdateIssueSpecAsync(
-        string token,
-        string issueIdOrIdentifier,
-        string? title,
-        string? description,
-        string[]? addBlockedBy,
-        CancellationToken ct)
+        string token, string issueIdOrIdentifier, string? title, string? description, string[]? addBlockedBy, CancellationToken ct)
     {
         var current = await ReadIssueAsync(token, issueIdOrIdentifier, ct).ConfigureAwait(false);
         if (current is null) { return null; }
 
-        LinearIssueState? latest = current;
+        var latest = current;
         if (title is not null || description is not null)
         {
-            using var updateDoc = await QueryAsync(token, IssueUpdateMutation, Variables(writer =>
-            {
-                writer.WriteString("id", current.Id);
-                writer.WriteStartObject("input");
-                if (title is not null) { writer.WriteString("title", title); }
-                if (description is not null) { writer.WriteString("description", description); }
-                writer.WriteEndObject();
-            }), ct).ConfigureAwait(false);
-
-            var updated = updateDoc.RootElement.GetProperty("data").GetProperty("issueUpdate");
-            if (updated.TryGetProperty("issue", out var node) && node.ValueKind == JsonValueKind.Object)
-            {
-                latest = Issue(node);
-            }
+            var updated = await QueryAsync(
+                token, IssueUpdateMutation, new IdInputVars<IssueSpecUpdateInput>(current.Id, new IssueSpecUpdateInput(title, description)),
+                LinearJson.Default.GraphQlRequestIdInputVarsIssueSpecUpdateInput,
+                LinearJson.Default.GraphQlResponseIssueUpdateData, ct).ConfigureAwait(false);
+            latest = updated.IssueUpdate.Issue?.ToDomainState() ?? latest;
         }
 
         if (addBlockedBy is { Length: > 0 })
         {
             foreach (var blocker in addBlockedBy.Where(static b => !string.IsNullOrWhiteSpace(b)))
             {
-                var blockerIssue = await ReadIssueAsync(token, blocker.Trim(), ct).ConfigureAwait(false);
-                if (blockerIssue is null) { continue; }
-
-                using var _ = await QueryAsync(token, IssueRelationCreateMutation, Variables(writer =>
-                {
-                    writer.WriteStartObject("input");
-                    writer.WriteString("issueId", blockerIssue.Id);
-                    writer.WriteString("relatedIssueId", current.Id);
-                    writer.WriteString("type", "blocks");
-                    writer.WriteEndObject();
-                }), ct).ConfigureAwait(false);
+                if (await ReadIssueAsync(token, blocker.Trim(), ct).ConfigureAwait(false) is not { } blockerIssue) { continue; }
+                await QueryAsync(
+                    token, IssueRelationCreateMutation,
+                    new InputVars<IssueRelationCreateInput>(new IssueRelationCreateInput(blockerIssue.Id, current.Id, "blocks")),
+                    LinearJson.Default.GraphQlRequestInputVarsIssueRelationCreateInput,
+                    LinearJson.Default.GraphQlResponseIssueRelationCreateData, ct).ConfigureAwait(false);
             }
 
             latest = await ReadIssueAsync(token, current.Id, ct).ConfigureAwait(false) ?? latest;
@@ -470,157 +335,102 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         var current = await ReadIssueAsync(token, issueIdOrIdentifier, ct).ConfigureAwait(false);
         if (current is null) { return null; }
 
-        string? assigneeId = null;
-        if (!string.IsNullOrWhiteSpace(userOrAgent))
-        {
-            assigneeId = await ResolveUserIdAsync(token, userOrAgent.Trim(), ct).ConfigureAwait(false);
-        }
+        var assigneeId = !string.IsNullOrWhiteSpace(userOrAgent)
+            ? await ResolveUserIdAsync(token, userOrAgent.Trim(), ct).ConfigureAwait(false)
+            : null;
 
-        using var updateDoc = await QueryAsync(token, IssueUpdateMutation, Variables(writer =>
-        {
-            writer.WriteString("id", current.Id);
-            writer.WriteStartObject("input");
-            if (assigneeId is null) { writer.WriteNull("assigneeId"); }
-            else { writer.WriteString("assigneeId", assigneeId); }
-            writer.WriteEndObject();
-        }), ct).ConfigureAwait(false);
+        var updated = await QueryAsync(
+            token, IssueUpdateMutation, new IdInputVars<IssueAssigneeInput>(current.Id, new IssueAssigneeInput(assigneeId)),
+            LinearJson.Default.GraphQlRequestIdInputVarsIssueAssigneeInput,
+            LinearJson.Default.GraphQlResponseIssueUpdateData, ct).ConfigureAwait(false);
 
-        var updated = updateDoc.RootElement.GetProperty("data").GetProperty("issueUpdate");
-        return updated.TryGetProperty("issue", out var node) && node.ValueKind == JsonValueKind.Object ? Issue(node) : null;
+        return updated.IssueUpdate.Issue?.ToDomainState();
     }
 
     public async Task<LinearCommentEntry?> CreateCommentAsync(string token, string issueIdOrIdentifier, string markdown, CancellationToken ct)
     {
-        var current = await ReadIssueAsync(token, issueIdOrIdentifier, ct).ConfigureAwait(false);
-        var issueId = current?.Id ?? issueIdOrIdentifier;
+        var issueId = (await ReadIssueAsync(token, issueIdOrIdentifier, ct).ConfigureAwait(false))?.Id ?? issueIdOrIdentifier;
+        var data = await QueryAsync(
+            token, CommentCreateMutation, new InputVars<CommentCreateInput>(new CommentCreateInput(issueId, markdown)),
+            LinearJson.Default.GraphQlRequestInputVarsCommentCreateInput,
+            LinearJson.Default.GraphQlResponseCommentCreateData, ct).ConfigureAwait(false);
 
-        using var doc = await QueryAsync(token, CommentCreateMutation, Variables(writer =>
-        {
-            writer.WriteStartObject("input");
-            writer.WriteString("issueId", issueId);
-            writer.WriteString("body", markdown);
-            writer.WriteEndObject();
-        }), ct).ConfigureAwait(false);
-
-        var created = doc.RootElement.GetProperty("data").GetProperty("commentCreate");
-        if (!created.TryGetProperty("comment", out var node) || node.ValueKind != JsonValueKind.Object) { return null; }
-
-        return new LinearCommentEntry
-        {
-            Id = Text(node, "id") ?? "",
-            Author = UserName(node),
-            Body = Text(node, "body") ?? markdown,
-            Url = Text(node, "url") ?? "",
-            CreatedAt = node.TryGetProperty("createdAt", out var at) && at.ValueKind == JsonValueKind.String
-                ? at.GetDateTimeOffset()
-                : DateTimeOffset.MinValue,
-        };
+        return data.CommentCreate.Comment?.ToEntry(markdown);
     }
 
     public async Task<LinearMilestoneSummary?> EnsureProjectMilestoneAsync(
-        string token,
-        string projectSlugOrId,
-        string name,
-        string description,
-        CancellationToken ct)
+        string token, string projectSlugOrId, string name, string description, CancellationToken ct)
     {
         var project = await ReadProjectAsync(token, projectSlugOrId, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"Linear project '{projectSlugOrId}' was not found.");
 
-        var existing = project.Milestones.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null) { return existing; }
-
-        using var doc = await QueryAsync(token, ProjectMilestoneCreateMutation, Variables(writer =>
+        if (project.Milestones.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)) is { } existing)
         {
-            writer.WriteStartObject("input");
-            writer.WriteString("projectId", project.ProjectId);
-            writer.WriteString("name", name);
-            if (!string.IsNullOrEmpty(description)) { writer.WriteString("description", description); }
-            writer.WriteEndObject();
-        }), ct).ConfigureAwait(false);
+            return existing;
+        }
 
-        var created = doc.RootElement.GetProperty("data").GetProperty("projectMilestoneCreate");
-        if (!created.TryGetProperty("projectMilestone", out var node) || node.ValueKind != JsonValueKind.Object) { return null; }
-        return Milestone(node);
+        var data = await QueryAsync(
+            token, ProjectMilestoneCreateMutation,
+            new InputVars<MilestoneCreateInput>(new MilestoneCreateInput(project.ProjectId, name, string.IsNullOrEmpty(description) ? null : description)),
+            LinearJson.Default.GraphQlRequestInputVarsMilestoneCreateInput,
+            LinearJson.Default.GraphQlResponseMilestoneCreateData, ct).ConfigureAwait(false);
+
+        return data.ProjectMilestoneCreate.ProjectMilestone?.ToSummary();
     }
 
     public async Task<LinearIssueState?> ReadIssueAsync(string token, string issueIdOrIdentifier, CancellationToken ct)
     {
-        using var doc = await QueryAsync(token, IssueByIdQuery, Variables(w => w.WriteString("id", issueIdOrIdentifier)), ct).ConfigureAwait(false);
-        if (!doc.RootElement.GetProperty("data").TryGetProperty("issue", out var node) || node.ValueKind != JsonValueKind.Object)
-        {
-            return null;
-        }
-
-        return Issue(node);
+        var data = await QueryAsync(
+            token, IssueByIdQuery, new IdVars(issueIdOrIdentifier),
+            LinearJson.Default.GraphQlRequestIdVars,
+            LinearJson.Default.GraphQlResponseIssueByIdData, ct).ConfigureAwait(false);
+        return data.Issue?.ToDomainState();
     }
 
     public async Task<LinearProjectState?> ReadProjectAsync(string token, string projectSlugOrId, CancellationToken ct)
     {
-        using var doc = await QueryAsync(token, ProjectsListQuery, variables: null, ct).ConfigureAwait(false);
-        var nodes = doc.RootElement.GetProperty("data").GetProperty("projects").GetProperty("nodes");
-        foreach (var node in nodes.EnumerateArray())
+        var data = await QueryAsync(token, ProjectsListQuery, LinearJson.Default.GraphQlResponseProjectsData, ct).ConfigureAwait(false);
+        var node = data.Projects.Nodes?.FirstOrDefault(n =>
+            string.Equals(n.Id, projectSlugOrId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n.SlugId, projectSlugOrId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n.Name, projectSlugOrId, StringComparison.OrdinalIgnoreCase));
+
+        if (node is null) { return null; }
+
+        return new LinearProjectState
         {
-            var id = Text(node, "id") ?? "";
-            var slug = Text(node, "slugId") ?? "";
-            var name = Text(node, "name") ?? "";
-            if (!string.Equals(id, projectSlugOrId, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(slug, projectSlugOrId, StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(name, projectSlugOrId, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var milestones = node.TryGetProperty("projectMilestones", out var ms) && ms.TryGetProperty("nodes", out var msNodes) && msNodes.ValueKind == JsonValueKind.Array
-                ? msNodes.EnumerateArray().Select(Milestone).ToArray()
-                : [];
-            var issues = node.TryGetProperty("issues", out var iss) && iss.TryGetProperty("nodes", out var issNodes) && issNodes.ValueKind == JsonValueKind.Array
-                ? issNodes.EnumerateArray().Select(static n => Issue(n).ToSummary()).ToArray()
-                : [];
-            string? teamKey = node.TryGetProperty("teams", out var teams) && teams.TryGetProperty("nodes", out var teamNodes) && teamNodes.ValueKind == JsonValueKind.Array
-                ? teamNodes.EnumerateArray().Select(static t => Text(t, "key")).FirstOrDefault(static k => !string.IsNullOrWhiteSpace(k))
-                : null;
-
-            return new LinearProjectState
-            {
-                ProjectId = id,
-                Slug = slug.Length > 0 ? slug : projectSlugOrId,
-                Name = name,
-                Description = Text(node, "description") ?? "",
-                TeamKey = teamKey,
-                Url = Text(node, "url") ?? "",
-                Milestones = milestones,
-                Issues = issues,
-                UpdatedAt = node.TryGetProperty("updatedAt", out var upd) && upd.ValueKind == JsonValueKind.String ? upd.GetDateTimeOffset() : null,
-            };
-        }
-
-        return null;
+            ProjectId = node.Id ?? "",
+            Slug = !string.IsNullOrEmpty(node.SlugId) ? node.SlugId : projectSlugOrId,
+            Name = node.Name ?? "",
+            Description = node.Description ?? "",
+            TeamKey = node.Teams?.Nodes?.Select(static t => t.Key).FirstOrDefault(static k => !string.IsNullOrWhiteSpace(k)),
+            Url = node.Url ?? "",
+            Milestones = node.ProjectMilestones?.Nodes is { Length: > 0 } ms ? [.. ms.Select(static m => m.ToSummary())] : [],
+            Issues = node.Issues?.Nodes is { Length: > 0 } iss ? [.. iss.Select(static i => i.ToDomainState().ToSummary())] : [],
+            UpdatedAt = node.UpdatedAt,
+        };
     }
 
     public async Task<LinearTeamState?> ReadTeamAsync(string token, string teamKey, CancellationToken ct)
     {
-        using var doc = await QueryAsync(token, TeamWithIssuesQuery, Variables(w => w.WriteString("key", teamKey)), ct).ConfigureAwait(false);
-        var nodes = doc.RootElement.GetProperty("data").GetProperty("teams").GetProperty("nodes");
-        var node = nodes.EnumerateArray().FirstOrDefault();
-        if (node.ValueKind != JsonValueKind.Object) { return null; }
+        var data = await QueryAsync(
+            token, TeamWithIssuesQuery, new KeyVars(teamKey),
+            LinearJson.Default.GraphQlRequestKeyVars,
+            LinearJson.Default.GraphQlResponseTeamsData, ct).ConfigureAwait(false);
 
-        var projects = node.TryGetProperty("projects", out var proj) && proj.TryGetProperty("nodes", out var projNodes) && projNodes.ValueKind == JsonValueKind.Array
-            ? projNodes.EnumerateArray().Select(static p => Text(p, "slugId") ?? Text(p, "name") ?? "").Where(static s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray()
-            : [];
-        var issues = node.TryGetProperty("issues", out var iss) && iss.TryGetProperty("nodes", out var issNodes) && issNodes.ValueKind == JsonValueKind.Array
-            ? issNodes.EnumerateArray().Select(static n => Issue(n).ToSummary()).ToArray()
-            : [];
+        if (data.Teams.Nodes?.FirstOrDefault() is not { } node) { return null; }
 
         return new LinearTeamState
         {
-            TeamId = Text(node, "id") ?? "",
-            Key = Text(node, "key") ?? teamKey,
-            Name = Text(node, "name") ?? teamKey,
-            OrganizationId = Nested(node, "organization", "id") ?? "",
-            OrganizationName = Nested(node, "organization", "name") ?? "",
-            ProjectSlugs = projects,
-            Issues = issues,
+            TeamId = node.Id ?? "",
+            Key = node.Key ?? teamKey,
+            Name = node.Name ?? teamKey,
+            OrganizationId = node.Organization?.Id ?? "",
+            OrganizationName = node.Organization?.Name ?? "",
+            ProjectSlugs = node.Projects?.Nodes is { Length: > 0 } proj
+                ? [.. proj.Select(static p => p.SlugId ?? p.Name ?? "").Where(static s => s.Length > 0).Distinct(StringComparer.Ordinal)]
+                : [],
+            Issues = node.Issues?.Nodes is { Length: > 0 } iss ? [.. iss.Select(static i => i.ToDomainState().ToSummary())] : [],
         };
     }
 
@@ -628,22 +438,12 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
     {
         try
         {
-            using var document = await QueryAsync(token, WebhookCreate, Variables(writer =>
-            {
-                writer.WriteStartObject("input");
-                writer.WriteString("url", url.AbsoluteUri);
-                writer.WriteString("secret", secret);
-                writer.WriteString("label", "IntoChat");
-                writer.WriteBoolean("allPublicTeams", true);
-                writer.WriteStartArray("resourceTypes");
-                writer.WriteStringValue("Issue");
-                writer.WriteStringValue("Comment");
-                writer.WriteEndArray();
-                writer.WriteEndObject();
-            }), ct).ConfigureAwait(false);
-            var created = document.RootElement.GetProperty("data").GetProperty("webhookCreate");
-            return created.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True
-                && created.TryGetProperty("webhook", out var webhook) && webhook.ValueKind == JsonValueKind.Object ? Text(webhook, "id") : null;
+            var input = new WebhookCreateInput(url.AbsoluteUri, secret, "IntoChat", AllPublicTeams: true, ["Issue", "Comment"]);
+            var data = await QueryAsync(
+                token, WebhookCreate, new InputVars<WebhookCreateInput>(input),
+                LinearJson.Default.GraphQlRequestInputVarsWebhookCreateInput,
+                LinearJson.Default.GraphQlResponseWebhookCreateData, ct).ConfigureAwait(false);
+            return data.WebhookCreate.Success ? data.WebhookCreate.Webhook?.Id : null;
         }
         catch (LinearAccessDeniedException) { return null; }
     }
@@ -652,15 +452,11 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
     {
         try
         {
-            using var document = await QueryAsync(token, WebhookUpdate, Variables(writer =>
-            {
-                writer.WriteString("id", webhookId);
-                writer.WriteStartObject("input");
-                writer.WriteString("url", url.AbsoluteUri);
-                writer.WriteString("secret", secret);
-                writer.WriteEndObject();
-            }), ct).ConfigureAwait(false);
-            return document.RootElement.GetProperty("data").GetProperty("webhookUpdate").TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.True;
+            var data = await QueryAsync(
+                token, WebhookUpdate, new IdInputVars<WebhookUpdateInput>(webhookId, new WebhookUpdateInput(url.AbsoluteUri, secret)),
+                LinearJson.Default.GraphQlRequestIdInputVarsWebhookUpdateInput,
+                LinearJson.Default.GraphQlResponseWebhookUpdateData, ct).ConfigureAwait(false);
+            return data.WebhookUpdate.Success;
         }
         catch (HttpRequestException) { return false; }
     }
@@ -669,11 +465,13 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
     {
         try
         {
-            using var _ = await QueryAsync(token, WebhookDelete, Variables(writer => writer.WriteString("id", webhookId)), ct).ConfigureAwait(false);
+            await QueryAsync(
+                token, WebhookDelete, new IdVars(webhookId),
+                LinearJson.Default.GraphQlRequestIdVars,
+                LinearJson.Default.GraphQlResponseWebhookDeleteData, ct).ConfigureAwait(false);
         }
         catch (HttpRequestException error)
         {
-            // Already gone on Linear's side: nothing is left to delete.
             DigitalBrain.Log.Swallow.LogSwallowed(global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LinearApi>.Instance, error, "deleting a Linear webhook that is already gone");
         }
     }
@@ -683,7 +481,6 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
         ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
         var revoke = new Uri(options.Value.ApiUrl, "/oauth/revoke");
-        // The refresh token first: it is what keeps the grant alive once the access token has expired.
         var revokedRefresh = false;
         if (refreshToken is { Length: > 0 })
         {
@@ -719,111 +516,20 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
 
     internal static bool TokenNotHeld(HttpStatusCode status, string body)
     {
-        string? code;
-        int properties;
         try
         {
             using var document = JsonDocument.Parse(body);
             if (document.RootElement.ValueKind != JsonValueKind.Object) { return false; }
-            properties = document.RootElement.EnumerateObject().Count();
-            code = document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String ? error.GetString() : null;
+            var properties = document.RootElement.EnumerateObject().Count();
+            var code = document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String ? error.GetString() : null;
+            return code switch
+            {
+                TokenNotFound => properties == 1 && status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized,
+                "invalid_grant" or "invalid_token" => status == HttpStatusCode.BadRequest,
+                _ => false,
+            };
         }
         catch (JsonException) { return false; }
-
-        return code switch
-        {
-            TokenNotFound => properties == 1 && status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized,
-            "invalid_grant" or "invalid_token" => status == HttpStatusCode.BadRequest,
-            _ => false,
-        };
-    }
-
-    internal static LinearIssueState Issue(JsonElement node)
-    {
-        string[] labels = node.TryGetProperty("labels", out var lbls)
-            && lbls.TryGetProperty("nodes", out var lblNodes)
-            && lblNodes.ValueKind == JsonValueKind.Array
-            ? [.. lblNodes.EnumerateArray().Select(static l => Text(l, "name")).Where(static n => !string.IsNullOrWhiteSpace(n)).Select(static n => n!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)]
-            : [];
-
-        LinearCommentEntry[] comments = node.TryGetProperty("comments", out var cmts)
-            && cmts.TryGetProperty("nodes", out var cmtNodes)
-            && cmtNodes.ValueKind == JsonValueKind.Array
-            ? [.. cmtNodes.EnumerateArray().Select(static c => new LinearCommentEntry
-            {
-                Id = Text(c, "id") ?? "",
-                Author = UserName(c),
-                Body = Text(c, "body") ?? "",
-                Url = Text(c, "url") ?? "",
-                CreatedAt = c.TryGetProperty("createdAt", out var cat) && cat.ValueKind == JsonValueKind.String ? cat.GetDateTimeOffset() : DateTimeOffset.MinValue,
-            })]
-            : [];
-
-        return new LinearIssueState
-        {
-            Id = node.GetProperty("id").GetString()!,
-            Identifier = Text(node, "identifier") ?? "",
-            Title = Text(node, "title") ?? "",
-            Description = Text(node, "description") ?? "",
-            Url = Text(node, "url") ?? "",
-            Status = Nested(node, "state", "name") ?? "",
-            Priority = node.TryGetProperty("priority", out var priority) && priority.ValueKind == JsonValueKind.Number ? (int)priority.GetDouble() : 0,
-            Assignee = Nested(node, "assignee", "displayName") ?? Nested(node, "assignee", "name"),
-            Team = Nested(node, "team", "key"),
-            Project = Nested(node, "project", "slugId") ?? Nested(node, "project", "name"),
-            Milestone = Nested(node, "projectMilestone", "name"),
-            ParentId = Nested(node, "parent", "identifier"),
-            Labels = labels,
-            Blocks = RelationIdentifiers(node, "relations", "relatedIssue") ?? [],
-            BlockedBy = RelationIdentifiers(node, "inverseRelations", "issue") ?? [],
-            Comments = comments,
-            CreatedAt = node.TryGetProperty("createdAt", out var created) && created.ValueKind == JsonValueKind.String ? created.GetDateTimeOffset() : null,
-            UpdatedAt = node.TryGetProperty("updatedAt", out var updated) && updated.ValueKind == JsonValueKind.String ? updated.GetDateTimeOffset() : DateTimeOffset.MinValue,
-        };
-    }
-
-    internal static string[]? RelationIdentifiers(JsonElement node, string relationField, string targetIssueField)
-    {
-        if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty(relationField, out var container))
-        {
-            return null;
-        }
-
-        JsonElement items;
-        if (container.ValueKind == JsonValueKind.Object
-            && container.TryGetProperty("nodes", out var nodes)
-            && nodes.ValueKind == JsonValueKind.Array)
-        {
-            items = nodes;
-        }
-        else if (container.ValueKind == JsonValueKind.Array)
-        {
-            items = container;
-        }
-        else
-        {
-            return null;
-        }
-
-        List<string>? identifiers = null;
-        HashSet<string>? seen = null;
-        foreach (var item in items.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object) { continue; }
-            var type = Text(item, "type");
-            if (!string.Equals(type, "blocks", StringComparison.OrdinalIgnoreCase)) { continue; }
-            var identifier = Nested(item, targetIssueField, "identifier");
-            if (string.IsNullOrWhiteSpace(identifier)) { continue; }
-            var clean = identifier.Trim();
-            seen ??= new HashSet<string>(StringComparer.Ordinal);
-            if (seen.Add(clean))
-            {
-                identifiers ??= [];
-                identifiers.Add(clean);
-            }
-        }
-
-        return identifiers is { Count: > 0 } ? [.. identifiers] : null;
     }
 
     internal static string AuthorizationOf(string token)
@@ -831,117 +537,81 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
 
     private async Task<string?> ResolveTeamIdAsync(string token, string teamKey, CancellationToken ct)
     {
-        using var doc = await QueryAsync(token, TeamsByKeyQuery, Variables(w => w.WriteString("key", teamKey)), ct).ConfigureAwait(false);
-        var nodes = doc.RootElement.GetProperty("data").GetProperty("teams").GetProperty("nodes");
-        var first = nodes.EnumerateArray().FirstOrDefault();
-        return first.ValueKind == JsonValueKind.Object ? Text(first, "id") : null;
+        var data = await QueryAsync(
+            token, TeamsByKeyQuery, new KeyVars(teamKey),
+            LinearJson.Default.GraphQlRequestKeyVars,
+            LinearJson.Default.GraphQlResponseTeamsData, ct).ConfigureAwait(false);
+        return data.Teams.Nodes?.FirstOrDefault()?.Id;
     }
 
     private async Task<string[]?> ResolveLabelIdsAsync(string token, string[] labels, CancellationToken ct)
     {
-        using var doc = await QueryAsync(token, IssueLabelsQuery, variables: null, ct).ConfigureAwait(false);
-        var nodes = doc.RootElement.GetProperty("data").GetProperty("issueLabels").GetProperty("nodes");
         var wanted = labels.Where(static l => !string.IsNullOrWhiteSpace(l)).Select(static l => l.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (wanted.Count == 0) { return null; }
 
-        var ids = new List<string>();
-        foreach (var node in nodes.EnumerateArray())
-        {
-            if (Text(node, "name") is { } name && wanted.Contains(name) && Text(node, "id") is { } id)
-            {
-                ids.Add(id);
-            }
-        }
-
-        return ids.Count > 0 ? [.. ids] : null;
+        var data = await QueryAsync(token, IssueLabelsQuery, LinearJson.Default.GraphQlResponseLabelsData, ct).ConfigureAwait(false);
+        var ids = data.IssueLabels.Nodes?
+            .Where(n => n.Name is not null && wanted.Contains(n.Name) && n.Id is not null)
+            .Select(static n => n.Id!)
+            .ToArray();
+        return ids is { Length: > 0 } ? ids : null;
     }
 
     private async Task<string?> ResolveUserIdAsync(string token, string userOrAgent, CancellationToken ct)
     {
-        using var doc = await QueryAsync(token, UsersQuery, variables: null, ct).ConfigureAwait(false);
-        var nodes = doc.RootElement.GetProperty("data").GetProperty("users").GetProperty("nodes");
-        foreach (var node in nodes.EnumerateArray())
-        {
-            if (string.Equals(Text(node, "id"), userOrAgent, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(Text(node, "name"), userOrAgent, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(Text(node, "displayName"), userOrAgent, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(Text(node, "email"), userOrAgent, StringComparison.OrdinalIgnoreCase))
-            {
-                return Text(node, "id");
-            }
-        }
-
-        return null;
+        var data = await QueryAsync(token, UsersQuery, LinearJson.Default.GraphQlResponseUsersData, ct).ConfigureAwait(false);
+        return data.Users.Nodes?.FirstOrDefault(n =>
+            string.Equals(n.Id, userOrAgent, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n.Name, userOrAgent, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n.DisplayName, userOrAgent, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(n.Email, userOrAgent, StringComparison.OrdinalIgnoreCase))?.Id;
     }
 
-    private static LinearMilestoneSummary Milestone(JsonElement node) => new()
-    {
-        Id = Text(node, "id") ?? "",
-        Name = Text(node, "name") ?? "",
-        Description = Text(node, "description") ?? "",
-        TargetDate = node.TryGetProperty("targetDate", out var target) && target.ValueKind == JsonValueKind.String && target.TryGetDateTimeOffset(out var dt) ? dt : null,
-        SortOrder = node.TryGetProperty("sortOrder", out var sort) && sort.ValueKind == JsonValueKind.Number ? (int)sort.GetDouble() : 0,
-    };
+    private Task<TData> QueryAsync<TData>(
+        string token,
+        string query,
+        JsonTypeInfo<GraphQlResponse<TData>> responseTypeInfo,
+        CancellationToken ct)
+        => QueryAsync<EmptyVars, TData>(token, query, variables: null, LinearJson.Default.GraphQlRequestEmptyVars, responseTypeInfo, ct);
 
-    private static string Since(DateTimeOffset since)
-        => Variables(writer => writer.WriteString("since", since.UtcDateTime.ToString("O", CultureInfo.InvariantCulture)));
-
-    // A GraphQL variables object, written with Utf8JsonWriter (no reflection).
-    private static string Variables(Action<Utf8JsonWriter> write)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            write(writer);
-            writer.WriteEndObject();
-        }
-
-        return Encoding.UTF8.GetString(buffer.ToArray());
-    }
-
-    private async Task<JsonDocument> QueryAsync(string token, string query, string? variables, CancellationToken ct)
+    private async Task<TData> QueryAsync<TVariables, TData>(
+        string token,
+        string query,
+        TVariables? variables,
+        JsonTypeInfo<GraphQlRequest<TVariables>> requestTypeInfo,
+        JsonTypeInfo<GraphQlResponse<TData>> responseTypeInfo,
+        CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        var client = egress.Client(HttpClientName);
-        var body = new StringBuilder("{\"query\":").Append(JsonSerializer.Serialize(query, LinearJson.Default.String));
-        if (variables is not null) { body.Append(",\"variables\":").Append(variables); }
-
-        body.Append('}');
+        var payload = JsonSerializer.Serialize(new GraphQlRequest<TVariables>(query, variables), requestTypeInfo);
         using var request = new HttpRequestMessage(HttpMethod.Post, options.Value.ApiUrl)
         {
-            Content = new StringContent(body.ToString(), Encoding.UTF8, "application/json"),
+            Content = new StringContent(payload, Encoding.UTF8, "application/json"),
         };
         request.Headers.TryAddWithoutValidation("Authorization", AuthorizationOf(token));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+
+        using var response = await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             throw new LinearAccessDeniedException("Linear refused the credential. Connect Linear again.");
         }
 
         response.EnsureSuccessStatusCode();
-        var document = JsonDocument.Parse(await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false));
-        if (document.RootElement.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array && errors.GetArrayLength() > 0)
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        var parsed = await JsonSerializer.DeserializeAsync(stream, responseTypeInfo, ct).ConfigureAwait(false)
+            ?? throw new HttpRequestException("Linear returned an empty GraphQL response.");
+
+        if (parsed.Errors is { Length: > 0 } errors)
         {
-            var authentication = errors.EnumerateArray().Any(static error =>
-                error.TryGetProperty("extensions", out var extensions) && Text(extensions, "code") is "AUTHENTICATION_ERROR" or "FORBIDDEN");
-            document.Dispose();
-            if (authentication) { throw new LinearAccessDeniedException("Linear refused the credential. Connect Linear again."); }
+            if (errors.Any(static e => e.Extensions?.Code is "AUTHENTICATION_ERROR" or "FORBIDDEN"))
+            {
+                throw new LinearAccessDeniedException("Linear refused the credential. Connect Linear again.");
+            }
+
             throw new HttpRequestException("Linear answered the query with errors.");
         }
 
-        return document;
+        return parsed.Data ?? throw new HttpRequestException("Linear response contained no data.");
     }
-
-    private static string UserName(JsonElement node)
-        => node.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object
-            ? Text(user, "displayName") ?? Text(user, "name") ?? ""
-            : "";
-
-    private static string? Text(JsonElement value, string name)
-        => value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() : null;
-
-    private static string? Nested(JsonElement value, string parent, string name)
-        => value.TryGetProperty(parent, out var found) && found.ValueKind == JsonValueKind.Object ? Text(found, name) : null;
 }

@@ -478,7 +478,7 @@ public sealed class HouseRules22Facts
             }
         }
 
-        const int RatchetCap = 260;
+        const int RatchetCap = 240;
         Assert.True(count <= RatchetCap, $"Raw `string brainId` parameters regressed to {count} (ratchet cap {RatchetCap}); use BrainId.");
     }
 
@@ -1540,7 +1540,6 @@ public sealed class HouseRules22Facts
             "INavigatedTo",
             "INavigatedFrom",
             // Module-internal host, call-pipeline, memory, and storage seams
-            "IAppModule",
             "IOsModule",
             "IInfraProvider",
             "IVectorMemoryIndex",
@@ -1691,7 +1690,7 @@ public sealed class HouseRules22Facts
         }
 
         const int AppsAmbientReachCap = 0;
-        const int ModulesAmbientReachCap = 206;
+        const int ModulesAmbientReachCap = 95;
 
         Assert.True(
             appsCount <= AppsAmbientReachCap,

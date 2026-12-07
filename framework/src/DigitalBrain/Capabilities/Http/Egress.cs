@@ -1,8 +1,17 @@
 using System.Net;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DigitalBrain.Capabilities.Http;
+
+public sealed record MeshPeerOptions(
+    X509Certificate2 ClientCertificate,
+    Func<X509Certificate2, bool> ValidateServerCertificate,
+    Uri? LoopbackSocks5ProxyUri = null,
+    bool AllowLoopbackDirect = false);
 
 public static class Egress
 {
@@ -121,6 +130,95 @@ public static class Egress
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton(loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted);
         return services;
+    }
+
+    /// <summary>
+    /// Builds a zero-trust Mesh peer outbound handler: no redirects, mandatory client mTLS certificate,
+    /// pinned NIST P-256 server SPKI verification (zero public CA trust), and optional loopback-only SOCKS5
+    /// userspace WireGuard proxy (<c>socks5://127.0.0.1:1055</c>).
+    /// </summary>
+    public static SocketsHttpHandler MeshPeerHandler(MeshPeerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.ClientCertificate);
+        ArgumentNullException.ThrowIfNull(options.ValidateServerCertificate);
+        if (!options.ClientCertificate.HasPrivateKey)
+        {
+            throw new ArgumentException("Mesh mTLS client certificate must carry a private key.", nameof(options));
+        }
+
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            SslOptions = new SslClientAuthenticationOptions
+            {
+                EnabledSslProtocols = SslProtocols.Tls13 | SslProtocols.Tls12,
+                ClientCertificates = [options.ClientCertificate],
+                CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
+                RemoteCertificateValidationCallback = (_, certificate, _, _) =>
+                {
+                    if (certificate is null)
+                    {
+                        return false;
+                    }
+
+                    using var cert2 = certificate as X509Certificate2 ?? new X509Certificate2(certificate);
+                    return options.ValidateServerCertificate(cert2);
+                },
+            },
+        };
+
+        if (options.LoopbackSocks5ProxyUri is { } proxyUri)
+        {
+            ValidateLoopbackSocks5Uri(proxyUri);
+            handler.UseProxy = true;
+            handler.Proxy = new WebProxy(proxyUri);
+        }
+        else
+        {
+            handler.UseProxy = false;
+            var connect = new VettedConnect(VettedConnect.Dns, options.AllowLoopbackDirect, fixedHosts: null);
+            handler.ConnectCallback = connect.Connect;
+        }
+
+        return handler;
+    }
+
+    public static IEgress StandaloneMeshPeer(MeshPeerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new StandaloneEgress(new Lazy<SocketsHttpHandler>(() => MeshPeerHandler(options)));
+    }
+
+    public static IHttpClientBuilder AddMeshEgressClient(
+        this IServiceCollection services,
+        string name,
+        Func<IServiceProvider, MeshPeerOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        services.AddSingleton(new EgressDeclaration(name, EgressPolicy.LoopbackAllowed));
+        services.TryAddSingleton<IEgress, DeclaredEgress>();
+        return services.AddHttpClient(name)
+            .ConfigurePrimaryHttpMessageHandler(sp => MeshPeerHandler(configure(sp)));
+    }
+
+    private static void ValidateLoopbackSocks5Uri(Uri proxyUri)
+    {
+        if (!proxyUri.IsAbsoluteUri || !string.Equals(proxyUri.Scheme, "socks5", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"Mesh userspace proxy URI must use the 'socks5' scheme: '{proxyUri}'.", nameof(proxyUri));
+        }
+
+        var host = proxyUri.IdnHost.Trim('[', ']');
+        var isLoopback = string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip));
+        if (!isLoopback)
+        {
+            throw new ArgumentException($"Mesh userspace SOCKS5 proxy must bind loopback (127.0.0.1 or ::1), got '{proxyUri.Host}'.", nameof(proxyUri));
+        }
     }
 
     private sealed class DeclaredEgress(IHttpClientFactory clients, IEnumerable<EgressDeclaration> declarations) : IEgress

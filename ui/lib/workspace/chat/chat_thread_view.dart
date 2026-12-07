@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/chat/model_picker.dart';
 import '../../src/core/friendly_error_banner.dart';
+import '../../src/design/patterns/conversation_patterns.dart';
 import '../../src/design/patterns/session_patterns.dart';
 import '../../src/design/patterns/ui_avatar.dart';
 import '../../src/primitives/display_primitives.dart';
@@ -458,7 +459,8 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               const SizedBox(height: 10),
             ],
             if (streaming.isNotEmpty) ...[
-              _InoReplyBlock(
+              _buildAssistantReply(
+                c,
                 text: streaming,
                 streaming: true,
                 modelLabel: ctrl.activeModelLabel,
@@ -568,11 +570,13 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     if (entry.isIno) {
       return Align(
         alignment: Alignment.centerLeft,
-        child: _InoReplyBlock(
+        child: _buildAssistantReply(
+          c,
           key: ValueKey('msg-ino:${entry.id}'),
           text: entry.text,
           modelLabel: entry.modelLabel ?? entry.modelId,
           roomOnly: isRoom && entry.roomOnly,
+          toolNames: entry.toolNames,
           errorText: entry.errorText,
           copied: _copiedEntryId == entry.id,
           onCopy: () => unawaited(_copyEntry(entry)),
@@ -585,61 +589,114 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     // Other human participant message in DM / Room.
     return Align(
       alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            UiAvatar(name: entry.senderName, size: 28),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (entry.senderName.isNotEmpty) ...[
-                    Text(
-                      entry.senderName,
-                      style: UiType.textStyle(
-                        12,
-                        weight: FontWeight.w600,
-                        color: c.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                  ],
-                  Container(
-                    key: ValueKey('msg-peer:${entry.id}'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.surfaceCard,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(6),
-                        topRight: Radius.circular(18),
-                        bottomLeft: Radius.circular(18),
-                        bottomRight: Radius.circular(18),
-                      ),
-                      border: Border.all(color: c.borderHairline),
-                    ),
-                    child: SelectableText(
-                      entry.text,
-                      style: UiType.textStyle(
-                        14,
-                        color: c.textStrong,
-                        height: 1.45,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+      child: UiPeerMessageBubble(
+        senderName: entry.senderName,
+        bubbleKey: ValueKey('msg-peer:${entry.id}'),
+        body: SelectableText(
+          entry.text,
+          style: UiType.textStyle(14, color: c.textStrong, height: 1.45),
         ),
       ),
+    );
+  }
+
+  Widget _buildAssistantReply(
+    UiColors c, {
+    Key? key,
+    required String text,
+    String? modelLabel,
+    bool roomOnly = false,
+    bool streaming = false,
+    List<String> toolNames = const [],
+    String? errorText,
+    bool copied = false,
+    VoidCallback? onCopy,
+    VoidCallback? onRetry,
+  }) {
+    final trimmedError = errorText?.trim();
+    return UiAssistantMessage(
+      key: key,
+      keepActionsVisible: copied,
+      model: modelLabel,
+      modelIcon: streaming ? WorkingSpinner(size: 11, color: c.accent) : null,
+      actions: [
+        if (!streaming && onCopy != null)
+          UiMessageAction(
+            icon: copied ? LucideIcons.check : LucideIcons.copy,
+            hint: copied ? 'Copied' : 'Copy reply',
+            onTap: onCopy,
+          ),
+        if (!streaming && onRetry != null)
+          UiMessageAction(
+            icon: LucideIcons.rotateCcw,
+            hint: 'Regenerate reply',
+            onTap: onRetry,
+          ),
+      ],
+      above: [
+        if (roomOnly)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '@Ino',
+                style: UiType.textStyle(
+                  12,
+                  weight: FontWeight.w600,
+                  color: c.textStrong,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: c.surfaceSunk,
+                  borderRadius: BorderRadius.circular(UiRadius.xs),
+                  border: Border.all(color: c.borderHairline),
+                ),
+                child: Text(
+                  'Room only',
+                  style: UiType.textStyle(11.5, color: c.textMuted),
+                ),
+              ),
+            ],
+          ),
+        if (toolNames.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final tool in toolNames)
+                _ToolCallChip(
+                  toolCall: ToolCallState(
+                    id: tool,
+                    name: tool,
+                    completed: true,
+                  ),
+                ),
+            ],
+          ),
+      ],
+      body: text.isNotEmpty
+          ? SelectionArea(child: UiAssistantMarkdown(text))
+          : const SizedBox.shrink(),
+      below: [
+        if (trimmedError != null && trimmedError.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: c.errorBg,
+              borderRadius: BorderRadius.circular(UiRadius.sm),
+              border: Border.all(color: c.error.withValues(alpha: 0.35)),
+            ),
+            child: Text(
+              trimmedError,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: UiType.textStyle(12.5, color: c.error, height: 1.35),
+            ),
+          ),
+      ],
     );
   }
 
@@ -780,157 +837,6 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InoReplyBlock extends StatelessWidget {
-  const _InoReplyBlock({
-    super.key,
-    required this.text,
-    this.modelLabel,
-    this.roomOnly = false,
-    this.streaming = false,
-    this.errorText,
-    this.copied = false,
-    this.onCopy,
-    this.onRetry,
-  });
-
-  final String text;
-  final String? modelLabel;
-  final bool roomOnly;
-  final bool streaming;
-  final String? errorText;
-  final bool copied;
-  final VoidCallback? onCopy;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 680),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (roomOnly)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '@Ino',
-                    style: UiType.textStyle(
-                      12,
-                      weight: FontWeight.w600,
-                      color: c.textStrong,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.surfaceSunk,
-                      borderRadius: BorderRadius.circular(UiRadius.xs),
-                      border: Border.all(color: c.borderHairline),
-                    ),
-                    child: Text(
-                      'Room only',
-                      style: UiType.textStyle(11.5, color: c.textMuted),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          if (text.isNotEmpty)
-            SelectableText(
-              text,
-              style: UiType.textStyle(14, color: c.textBody, height: 1.55),
-            ),
-          if (errorText != null && errorText!.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: c.errorBg,
-                borderRadius: BorderRadius.circular(UiRadius.sm),
-                border: Border.all(color: c.error.withValues(alpha: 0.35)),
-              ),
-              child: Text(
-                errorText!.trim(),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(12.5, color: c.error, height: 1.35),
-              ),
-            ),
-          ],
-          const SizedBox(height: 6),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (streaming) ...[
-                WorkingSpinner(size: 11, color: c.accent),
-                const SizedBox(width: 6),
-              ],
-              if (modelLabel != null && modelLabel!.trim().isNotEmpty)
-                Text(
-                  modelLabel!.trim(),
-                  style: UiType.textStyle(12, color: c.textMuted),
-                ),
-              if (!streaming && onCopy != null) ...[
-                const SizedBox(width: 8),
-                _MicroActionButton(
-                  icon: copied ? LucideIcons.check : LucideIcons.copy,
-                  tooltip: copied ? 'Copied' : 'Copy reply',
-                  onTap: onCopy!,
-                ),
-              ],
-              if (!streaming && onRetry != null) ...[
-                const SizedBox(width: 4),
-                _MicroActionButton(
-                  icon: LucideIcons.rotateCcw,
-                  tooltip: 'Regenerate reply',
-                  onTap: onRetry!,
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MicroActionButton extends StatelessWidget {
-  const _MicroActionButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(UiRadius.xs),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Icon(icon, size: 13, color: c.textMuted),
         ),
       ),
     );

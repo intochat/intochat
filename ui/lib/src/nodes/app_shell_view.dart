@@ -406,13 +406,18 @@ class _AppShellViewState extends State<AppShellView> {
           if (sidebarToggle == null && inspectorToggle == null) {
             return paddedPanes;
           }
-          return Stack(
+          final toggleStrip = Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+            child: Row(
+              children: [?sidebarToggle, const Spacer(), ?inspectorToggle],
+            ),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: boundedHeight ? MainAxisSize.max : MainAxisSize.min,
             children: [
-              paddedPanes,
-              if (sidebarToggle != null)
-                Positioned(top: 6, left: 6, child: sidebarToggle),
-              if (inspectorToggle != null)
-                Positioned(top: 6, right: 6, child: inspectorToggle),
+              toggleStrip,
+              if (boundedHeight) Expanded(child: paddedPanes) else paddedPanes,
             ],
           );
         }

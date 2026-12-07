@@ -4,8 +4,8 @@ using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Linear.Signals;
+using IntoChat.OS.Tests.Support.Fakes.Linear;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Linear.Tests.Unit;
@@ -27,7 +27,7 @@ public sealed class LinearTwinSymmetryFacts
         var catalogState = new FakeCatalogState();
         await using var services = new ServiceCollection()
             .AddSingleton(catalogState)
-            .AddSingleton(new FakeLinearBackend())
+            .AddSingleton(new InMemoryLinearBackend())
             .BuildServiceProvider();
 
         await using var os = TestOS.Local(o =>
@@ -61,7 +61,7 @@ public sealed class LinearTwinSymmetryFacts
                 new CatalogRow("owner/connection/linear/main", LinearModule.ManifestName, "main", ConnectionStatus.Connected, "Acme", DateTimeOffset.UtcNow),
             ],
         };
-        var backend = new FakeLinearBackend { ReturnNullOnCreate = true };
+        var backend = new InMemoryLinearBackend { ReturnNullOnCreate = true };
 
         await using var services = new ServiceCollection()
             .AddSingleton(catalogState)
@@ -107,7 +107,7 @@ public sealed class LinearTwinSymmetryFacts
                 new CatalogRow("owner/connection/linear/main", LinearModule.ManifestName, "main", ConnectionStatus.Connected, "Acme", createdAt),
             ],
         };
-        var outboundBackend = new FakeLinearBackend
+        var outboundBackend = new InMemoryLinearBackend
         {
             OrganizationId = organizationId,
             OrganizationName = "Acme",
@@ -263,17 +263,6 @@ public sealed class LinearTwinSymmetryFacts
         public CatalogRow[] Rows { get; init; } = [];
     }
 
-    private sealed class FakeLinearBackend
-    {
-        public bool ReturnNullOnCreate { get; init; }
-        public string OrganizationId { get; init; } = "org-1";
-        public string OrganizationName { get; init; } = "Acme";
-        public string NextIssueId { get; init; } = "iss-1";
-        public string NextIdentifier { get; init; } = "ACME-1";
-        public string NextUrl { get; init; } = "https://linear.app/acme/issue/ACME-1";
-        public DateTimeOffset FixedNow { get; init; } = DateTimeOffset.UtcNow;
-    }
-
     private sealed class RecordingProbeState
     {
         public List<LinearIssueCreated> Received { get; } = [];
@@ -286,96 +275,6 @@ public sealed class LinearTwinSymmetryFacts
 
         public Task<ConnectionCatalog> Read()
             => Task.FromResult(new ConnectionCatalog { Rows = state.Rows, Revision = 1 });
-    }
-
-    [Neuron(LinearModule.ManifestName)]
-    private sealed class FakeLinearInbound(FakeLinearBackend backend) : Neuron, ILinearInbound
-    {
-        public Task<WebhookOutcome> AcceptHook(LinearHookDelivery delivery, CancellationToken cancellationToken = default)
-            => Task.FromResult(WebhookOutcome.Accepted);
-
-        public Task RefreshHook(bool force) => Task.CompletedTask;
-
-        public Task<bool> RebindMcp() => Task.FromResult(false);
-
-        public Task RetryRevoke() => Task.CompletedTask;
-
-        public Task<string?> BeginSignIn(CancellationToken cancellationToken = default)
-            => Task.FromResult<string?>(null);
-
-        public Task<LinearConnectionView> Sync(CancellationToken cancellationToken = default)
-            => ReadConnection(cancellationToken);
-
-        public Task<LinearConnectionView> ReadConnection(CancellationToken cancellationToken = default)
-            => Task.FromResult(new LinearConnectionView(
-                "main",
-                Connected: true,
-                backend.OrganizationId,
-                backend.OrganizationName,
-                UrlKey: "acme",
-                Viewer: "Ada",
-                KnownIssueCount: 0,
-                LastSyncedAt: backend.FixedNow,
-                LastWebhookAt: null));
-
-        public Task<LinearIssueState?> CreateIssue(
-            string teamKey,
-            string title,
-            string description,
-            string? project,
-            string? milestone,
-            string? parentId,
-            int priority,
-            string[]? labels,
-            CancellationToken ct = default)
-        {
-            if (backend.ReturnNullOnCreate)
-            {
-                return Task.FromResult<LinearIssueState?>(null);
-            }
-
-            return Task.FromResult<LinearIssueState?>(new LinearIssueState
-            {
-                Id = backend.NextIssueId,
-                Identifier = backend.NextIdentifier,
-                Title = title,
-                Description = description,
-                Url = backend.NextUrl,
-                Status = "Todo",
-                Priority = priority,
-                Team = teamKey,
-                Project = project,
-                Milestone = milestone,
-                ParentId = parentId,
-                Labels = labels ?? [],
-                CreatedAt = backend.FixedNow,
-                UpdatedAt = backend.FixedNow,
-            });
-        }
-
-        public Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default)
-            => Task.FromResult<LinearIssueState?>(null);
-
-        public Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default)
-            => Task.FromResult<LinearIssueState?>(null);
-
-        public Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default)
-            => Task.FromResult<LinearIssueState?>(null);
-
-        public Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default)
-            => Task.FromResult<LinearCommentEntry?>(null);
-
-        public Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default)
-            => Task.FromResult<LinearMilestoneSummary?>(null);
-
-        public Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default)
-            => Task.FromResult<LinearIssueState?>(null);
-
-        public Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default)
-            => Task.FromResult<LinearProjectState?>(null);
-
-        public Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default)
-            => Task.FromResult<LinearTeamState?>(null);
     }
 
     [Neuron("test.linear-issue-subscriber")]

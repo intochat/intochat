@@ -139,10 +139,16 @@ public static class DeploymentChain
         {
             // No local device runtimes declared (e.g. local host + cloud AI): suppress auto-starting
             // Ollama, FoundryLocal, and SherpaOnnx/Silero unless explicitly overridden in configuration.
+            // LlamaCppRuntime is 100% on-demand (0 background threads/processes until installed & called),
+            // so keep it enabled on local topology so the owner can install local GGUF models from Settings.
             var devicesOptions = ModuleConfiguration.ModuleOptionsSection("devices");
             os.SetDefaultSetting($"{devicesOptions}:Ollama:Enabled", "false");
             os.SetDefaultSetting($"{devicesOptions}:FoundryLocal:Enabled", "false");
             os.SetDefaultSetting($"{devicesOptions}:SherpaOnnx:Enabled", "false");
+            if (profile.Cloud)
+            {
+                os.SetDefaultSetting($"{devicesOptions}:LlamaCpp:Enabled", "false");
+            }
         }
 
         if (plan.Web is not null && profile.IsEnabled("webtools"))

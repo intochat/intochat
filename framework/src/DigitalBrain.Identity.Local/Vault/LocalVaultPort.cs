@@ -23,7 +23,8 @@ public sealed class LocalVaultPort(
     ICallerAmbient? callers = null,
     IBrainSecretSealer? brainSealer = null,
     IBrainCapabilityPolicy? capabilityPolicy = null,
-    CachingSecretValueSource? redactionCache = null) : ISecretVaultPort
+    CachingSecretValueSource? redactionCache = null,
+    IEnumerable<ExternalSecretResolver>? externalResolvers = null) : ISecretVaultPort
 {
     private const string SecretScheme = "secret://";
 
@@ -32,6 +33,7 @@ public sealed class LocalVaultPort(
     private readonly IConfiguration? _configuration = configuration;
     private readonly IBrainCapabilityPolicy? _capabilityPolicy = capabilityPolicy;
     private readonly CachingSecretValueSource? _redactionCache = redactionCache;
+    private readonly ExternalSecretResolver[] _externalResolvers = externalResolvers?.ToArray() ?? [];
 
     /// <inheritdoc />
     public async Task<SecretVaultResult> Set(
@@ -125,6 +127,26 @@ public sealed class LocalVaultPort(
         }
 
         var reference = secret.Reference ?? "";
+        if (reference.StartsWith("op://", StringComparison.OrdinalIgnoreCase)
+            || reference.StartsWith("bw://", StringComparison.OrdinalIgnoreCase))
+        {
+            if (VaultPolicy.VaultOwner(caller) is null
+                || !await IsDurableSecretsAllowedAsync(caller, reference, cancellationToken).ConfigureAwait(false))
+            {
+                return SecretVaultResult.Denied;
+            }
+
+            foreach (var resolver in _externalResolvers)
+            {
+                if (await resolver(reference, cancellationToken).ConfigureAwait(false) is { Length: > 0 } extVal)
+                {
+                    return SecretVaultResult.Resolved(extVal);
+                }
+            }
+
+            return SecretVaultResult.NotFound;
+        }
+
         if (!reference.StartsWith(SecretScheme, StringComparison.Ordinal))
         {
             return SecretVaultResult.NotFound;

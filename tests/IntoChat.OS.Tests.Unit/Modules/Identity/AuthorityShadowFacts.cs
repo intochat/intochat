@@ -61,15 +61,13 @@ public sealed class AuthorityShadowFacts
 
     // Known, intended disagreements. Each is a reason the predicate and the old check differ, and the decision that explains it.
     private const string UnionOfSurfaces =
-        "owner decision (d): one declared [OwnerSurface] set (app.settings, settings.general, app.ino, app.files) replaces the two per-check lists";
+        "owner decision (d): one declared [OwnerSurface] set (app.settings, app.ino, app.files) replaces the two per-check lists";
     private const string CliIsAnOwnerSurface =
         "owner decision (b): the shipped cli with the owner's live session is OwnerSurface(edge:cli) and may do owner-present acts";
     private const string StandingOnlyFromDecide =
         "standing is proven only by the edge's membership decision: a person minted without it (an edge outside the brain route groups, a relayed or bootstrap person) stands at None";
     private const string InsideWithoutSender =
         "a call that reached the check inside the cluster without a kernel hop from the neuron it names (a resolver proxy, a direct grain call) is not the person in person; the old checks read a missing or earlier Via as direct";
-    private const string ConnectionsPageNotDeclared =
-        "the tunnel switch lives on settings.connections, which the old check lists as an owner screen; it is not a declared [OwnerSurface] yet, so the predicate sees a delegated hop";
     private const string RemoteRelayUnproven =
         "the cross-cloud relay edge does not prove standing yet (VerifiedRemotePerson stands at None); the old check trusts the verified handshake";
 
@@ -86,8 +84,6 @@ public sealed class AuthorityShadowFacts
         {
             ["owner direct"] = owner,
             ["owner via app.settings"] = TestCallers.Hop(owner, At("app.settings"), typeof(SettingsApp)),
-            ["owner via settings.connections"] = TestCallers.Hop(owner, At("settings.connections"), typeof(ConnectionsSettings)),
-            ["owner via settings.general"] = TestCallers.Hop(owner, At("settings.general"), typeof(GeneralAppearanceSettings)),
             ["owner via chat.workspace"] = TestCallers.Hop(owner, At("chat.workspace"), typeof(ChatWorkspaceNeuron)),
             ["owner via app.files"] = throughFiles,
             ["owner via a plain neuron"] = TestCallers.Hop(owner, At("notes.store"), typeof(PlainNeuron)),
@@ -127,7 +123,6 @@ public sealed class AuthorityShadowFacts
         new("person-acts", "owner direct", true, true, null),
         new("person-acts", "owner via app.settings", true, true, null),
         new("person-acts", "owner via app.files", false, true, UnionOfSurfaces),
-        new("person-acts", "owner via settings.general", false, true, UnionOfSurfaces),
         new("person-acts", "owner via chat.workspace", false, true, UnionOfSurfaces),
         new("person-acts", "owner via a plain neuron", false, false, null),
         new("person-acts", "member direct", false, false, null),
@@ -149,10 +144,9 @@ public sealed class AuthorityShadowFacts
         new("person-acts", "member via app.settings", false, false, null),
         new("person-acts", "owner of another brain, in it", true, true, null),
 
-        // InterruptByOwner.IsOwner (Stop Ino and Resume): old surfaces app.settings, settings.general and app.ino.
+        // InterruptByOwner.IsOwner (Stop Ino and Resume): old surfaces app.settings and app.ino.
         new("interrupt", "owner direct", true, true, null),
         new("interrupt", "owner via app.settings", true, true, null),
-        new("interrupt", "owner via settings.general", true, true, null),
         new("interrupt", "owner via chat.workspace", true, true, null),
         new("interrupt", "owner via app.files", false, true, UnionOfSurfaces),
         new("interrupt", "owner via a plain neuron", false, false, null),
@@ -193,8 +187,6 @@ public sealed class AuthorityShadowFacts
         // or through an owner screen; an agent or app acting for the owner is refused.
         new("webhooks-tunnel", "owner direct", true, true, null),
         new("webhooks-tunnel", "owner via app.settings", true, true, null),
-        new("webhooks-tunnel", "owner via settings.connections", true, false, ConnectionsPageNotDeclared),
-        new("webhooks-tunnel", "owner via settings.general", true, true, null),
         new("webhooks-tunnel", "owner via chat.workspace", true, true, null),
         new("webhooks-tunnel", "owner via app.files", true, true, null),
         new("webhooks-tunnel", "owner via a plain neuron", false, false, null),
@@ -221,7 +213,6 @@ public sealed class AuthorityShadowFacts
         // BrainDirectory.OwnedBy (members and grants): Direct or declared OwnerSurface owner (including stood edge:cli).
         new("directory", "owner direct", true, true, null),
         new("directory", "owner via app.settings", true, true, null),
-        new("directory", "owner via settings.general", true, true, null),
         new("directory", "owner via chat.workspace", true, true, null),
         new("directory", "owner via app.files", true, true, null),
         new("directory", "owner via a plain neuron", false, false, null),
@@ -262,7 +253,7 @@ public sealed class AuthorityShadowFacts
     {
         var reasons = Table.Select(r => r.Reason).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(
-            new[] { UnionOfSurfaces, CliIsAnOwnerSurface, StandingOnlyFromDecide, InsideWithoutSender, RemoteRelayUnproven, ConnectionsPageNotDeclared }.Order(StringComparer.Ordinal),
+            new[] { UnionOfSurfaces, CliIsAnOwnerSurface, StandingOnlyFromDecide, InsideWithoutSender, RemoteRelayUnproven }.Order(StringComparer.Ordinal),
             reasons);
     }
 

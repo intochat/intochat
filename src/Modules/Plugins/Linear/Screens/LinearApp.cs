@@ -281,7 +281,7 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
             }
 
             var view = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, row.ConnectionId)).ReadConnection(ct);
-            var teamStates = await ReadTeamStatesAsync(view.TeamKeys, ct);
+            var teamStates = await LinearTwinSupport.ReadTeamStatesAsync(Brain, view.TeamKeys, ct);
             var issues = teamStates
                 .SelectMany(static s => s.Issues)
                 .GroupBy(static i => string.IsNullOrWhiteSpace(i.Id) ? i.Identifier : i.Id, StringComparer.OrdinalIgnoreCase)
@@ -307,21 +307,5 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
             GetLogger().LogDebug(error, "Reading the Linear connection for its app failed.");
             return basis;
         }
-    }
-
-    private async Task<LinearTeamState[]> ReadTeamStatesAsync(string[]? teamKeys, CancellationToken ct)
-    {
-        if (teamKeys is not { Length: > 0 })
-        {
-            return [];
-        }
-
-        var states = new LinearTeamState[teamKeys.Length];
-        for (var i = 0; i < teamKeys.Length; i++)
-        {
-            states[i] = await Brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(teamKeys[i])).State(ct);
-        }
-
-        return states;
     }
 }

@@ -28,6 +28,8 @@ public sealed class ModelCardFacts
         Assert.Equal(9, (int)AiProvider.OpenAICompatible);
         Assert.Equal(10, (int)AiProvider.SherpaOnnx);
         Assert.Equal(11, (int)AiProvider.Device);
+        Assert.Equal(12, (int)AiProvider.AzureFoundry);
+        Assert.Equal(13, (int)AiProvider.LlamaCpp);
     }
 
     [Theory]
@@ -42,6 +44,7 @@ public sealed class ModelCardFacts
     [InlineData(AiProvider.Host, "brand:intochat")]
     [InlineData(AiProvider.OpenAICompatible, "provider:openaicompatible")]
     [InlineData(AiProvider.SherpaOnnx, "provider:sherpaonnx")]
+    [InlineData(AiProvider.LlamaCpp, "provider:llamacpp")]
     public void IconKeyMatchesCanonicalProviderVocabulary(AiProvider provider, string key) =>
         Assert.Equal(key, new ModelCard(new("x"), provider, "F", "N", Where.Device, Abilities.Text, Tier.Fast).IconKey());
 

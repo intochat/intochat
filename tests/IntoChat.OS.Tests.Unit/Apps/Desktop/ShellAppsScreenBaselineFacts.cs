@@ -76,7 +76,7 @@ public sealed class ShellAppsScreenBaselineFacts
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(23, concreteScreens.Count);
+        Assert.Equal(17, concreteScreens.Count);
         foreach (var expected in AllShellApps)
         {
             Assert.Contains(expected, concreteScreens);

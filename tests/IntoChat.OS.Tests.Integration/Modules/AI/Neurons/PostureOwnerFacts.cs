@@ -84,8 +84,8 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
         var held = Assert.Single(await Entries(runtime));
         Assert.Equal(ContextTrust.User, held.Provenance?.Trust);
 
-        // Through the Settings screen that carries the Danger zone, too.
-        var settings = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(runtime.Brain, "settings.general", "default"));
+        // Through Settings, which carries the Danger zone, too.
+        var settings = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(runtime.Brain, "app.settings", "default"));
         await As(runtime, settings, () => Posture(runtime).Set(Stop(text: "Stopped again.")));
         Assert.Equal("Stopped again.", Assert.Single(await Entries(runtime)).Text);
 
@@ -96,7 +96,6 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
     // Every screen SecurityPosture.OwnerSurfaces lists carries the owner's stop and resume; a screen of another brain does not.
     [Theory]
     [InlineData("app.settings")]
-    [InlineData("settings.general")]
     [InlineData("chat.workspace")]
     public async Task TheOwnerActsThroughEachOwnerSurface(string surface)
     {

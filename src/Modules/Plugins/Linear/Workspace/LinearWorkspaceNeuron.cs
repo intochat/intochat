@@ -52,36 +52,44 @@ internal interface ILinearInbound
     [ReadOnlyCall]
     Task<LinearConnectionView> ReadConnection(CancellationToken cancellationToken = default);
 
-    Task<LinearIssueState?> CreateIssue(
-        string teamKey,
-        string title,
-        string description,
-        string? project,
-        string? milestone,
-        string? parentId,
-        int priority,
-        string[]? labels,
-        CancellationToken ct = default);
-
-    Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default);
-
-    Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default);
-
-    Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default);
-
-    Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default);
-
-    Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default);
-
     [ReadOnlyCall]
-    Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default);
+    Task<LinearTwinResult> Query(LinearTwinOp op, CancellationToken ct = default);
 
-    [ReadOnlyCall]
-    Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default);
-
-    [ReadOnlyCall]
-    Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default);
+    Task<LinearTwinResult> Mutate(LinearTwinOp op, CancellationToken ct = default);
 }
+
+internal enum LinearTwinOpKind
+{
+    ReadIssue,
+    ReadProject,
+    ReadTeam,
+    CreateIssue,
+    TransitionIssue,
+    UpdateIssueSpec,
+    AssignIssue,
+    CreateComment,
+    EnsureMilestone,
+}
+
+[GenerateSerializer, Alias("linear.twin-op")]
+internal sealed record LinearTwinOp(
+    [property: Id(0)] LinearTwinOpKind Kind,
+    [property: Id(1)] string Key = "",
+    [property: Id(2)] string? TextA = null,
+    [property: Id(3)] string? TextB = null,
+    [property: Id(4)] string? TextC = null,
+    [property: Id(5)] string? TextD = null,
+    [property: Id(6)] string? TextE = null,
+    [property: Id(7)] int Priority = 0,
+    [property: Id(8)] string[]? Items = null);
+
+[GenerateSerializer, Alias("linear.twin-result")]
+internal sealed record LinearTwinResult(
+    [property: Id(0)] LinearIssueState? Issue = null,
+    [property: Id(1)] LinearProjectState? Project = null,
+    [property: Id(2)] LinearTeamState? Team = null,
+    [property: Id(3)] LinearCommentEntry? Comment = null,
+    [property: Id(4)] LinearMilestoneSummary? Milestone = null);
 
 // One Linear workspace connection, keyed {brain}/connection/linear/{id}. Owns OAuth (PKCE, actor=app, cloud-brokered or loopback),
 // personal API key vault sealing, webhook HMAC verification, and MCP binding, and routes inbound events/sync to the 1:1
@@ -613,85 +621,39 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         return View();
     }
 
-    public Task<LinearIssueState?> CreateIssue(
-        string teamKey,
-        string title,
-        string description,
-        string? project,
-        string? milestone,
-        string? parentId,
-        int priority,
-        string[]? labels,
-        CancellationToken ct = default)
+    public Task<LinearTwinResult> Query(LinearTwinOp op, CancellationToken ct = default)
     {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.CreateIssueAsync(credential.Value, teamKey, title, description, project, milestone, parentId, priority, labels, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
+        ArgumentNullException.ThrowIfNull(op);
+        return WhenConnectedAsync(async (tokenValue, token) => op.Kind switch
+        {
+            LinearTwinOpKind.ReadIssue => new LinearTwinResult(Issue: await _api.ReadIssueAsync(tokenValue, op.Key, token).ConfigureAwait(true)),
+            LinearTwinOpKind.ReadProject => new LinearTwinResult(Project: await _api.ReadProjectAsync(tokenValue, op.Key, token).ConfigureAwait(true)),
+            LinearTwinOpKind.ReadTeam => new LinearTwinResult(Team: await _api.ReadTeamAsync(tokenValue, op.Key, token).ConfigureAwait(true)),
+            _ => throw new ArgumentOutOfRangeException(nameof(op), op.Kind, "Unsupported Linear query."),
+        }, ct);
     }
 
-    public Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default)
+    public Task<LinearTwinResult> Mutate(LinearTwinOp op, CancellationToken ct = default)
     {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.UpdateIssueStateAsync(credential.Value, issueKey, statusName, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
+        ArgumentNullException.ThrowIfNull(op);
+        return WhenConnectedAsync(async (tokenValue, token) => op.Kind switch
+        {
+            LinearTwinOpKind.CreateIssue => new LinearTwinResult(Issue: await _api.CreateIssueAsync(tokenValue, op.Key, op.TextA ?? "", op.TextB ?? "", op.TextC, op.TextD, op.TextE, op.Priority, op.Items, token).ConfigureAwait(true)),
+            LinearTwinOpKind.TransitionIssue => new LinearTwinResult(Issue: await _api.UpdateIssueStateAsync(tokenValue, op.Key, op.TextA ?? "", token).ConfigureAwait(true)),
+            LinearTwinOpKind.UpdateIssueSpec => new LinearTwinResult(Issue: await _api.UpdateIssueSpecAsync(tokenValue, op.Key, op.TextA, op.TextB, op.Items, token).ConfigureAwait(true)),
+            LinearTwinOpKind.AssignIssue => new LinearTwinResult(Issue: await _api.AssignIssueAsync(tokenValue, op.Key, op.TextA, token).ConfigureAwait(true)),
+            LinearTwinOpKind.CreateComment => new LinearTwinResult(Comment: await _api.CreateCommentAsync(tokenValue, op.Key, op.TextA ?? "", token).ConfigureAwait(true)),
+            LinearTwinOpKind.EnsureMilestone => new LinearTwinResult(Milestone: await _api.EnsureProjectMilestoneAsync(tokenValue, op.Key, op.TextA ?? "", op.TextB ?? "", token).ConfigureAwait(true)),
+            _ => throw new ArgumentOutOfRangeException(nameof(op), op.Kind, "Unsupported Linear mutation."),
+        }, ct);
     }
 
-    public Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default)
+    private Task<LinearTwinResult> WhenConnectedAsync(Func<string, CancellationToken, Task<LinearTwinResult>> op, CancellationToken ct)
     {
         RequireOwnBrain();
         return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.UpdateIssueSpecAsync(credential.Value, issueKey, title, description, addBlockedBy, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
-    }
-
-    public Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.AssignIssueAsync(credential.Value, issueKey, userOrAgent, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
-    }
-
-    public Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.CreateCommentAsync(credential.Value, issueKey, markdown, token), ct)
-            : Task.FromResult<LinearCommentEntry?>(null);
-    }
-
-    public Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.EnsureProjectMilestoneAsync(credential.Value, projectSlug, name, description, token), ct)
-            : Task.FromResult<LinearMilestoneSummary?>(null);
-    }
-
-    public Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.ReadIssueAsync(credential.Value, issueKey, token), ct)
-            : Task.FromResult<LinearIssueState?>(null);
-    }
-
-    public Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.ReadProjectAsync(credential.Value, projectSlug, token), ct)
-            : Task.FromResult<LinearProjectState?>(null);
-    }
-
-    public Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default)
-    {
-        RequireOwnBrain();
-        return Snapshot.Status == ConnectionStatus.Connected
-            ? UseCredentialAsync((credential, token) => _api.ReadTeamAsync(credential.Value, teamKey, token), ct)
-            : Task.FromResult<LinearTeamState?>(null);
+            ? UseCredentialAsync((credential, token) => op(credential.Value, token), ct)
+            : Task.FromResult(new LinearTwinResult());
     }
 
     // One-shot since-query (Linear has no redelivery): what changed since the last delivery or catch-up, synced to the 1:1 twins.

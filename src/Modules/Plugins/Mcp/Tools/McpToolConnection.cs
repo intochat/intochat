@@ -748,7 +748,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
             {
                 using var doc = JsonDocument.Parse(trimmed);
                 var root = doc.RootElement;
-                return ReadString(root, "token");
+                return ReadString(root, "token") ?? ReadString(root, "bearerToken");
             }
             catch (JsonException)
             {

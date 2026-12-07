@@ -11,7 +11,6 @@ namespace IntoChat.OS.Apps.Settings;
 [JsonSerializable(typeof(SettingsLookupHandle))]
 [JsonSerializable(typeof(SettingsSetFriendPermission))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
-[JsonSerializable(typeof(MemorySnapshot))]
 internal sealed partial class SettingsJson : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]

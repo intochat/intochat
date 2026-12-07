@@ -49,8 +49,21 @@ internal static class SettingsModelsAndWebView
                 icon: provider.Icon));
         }
 
+        var deviceModels = state.Device?.Models ?? [];
         var installQueue = state.Device?.Queue ?? [];
-        var installRows = new List<Node>(installQueue.Length + 2);
+        var installRows = new List<Node>(deviceModels.Length + installQueue.Length + 2);
+        foreach (var deviceModel in deviceModels)
+        {
+            var sizeGiB = deviceModel.Card.Bytes is { } b && b > 0
+                ? string.Create(CultureInfo.InvariantCulture, $" · {b / (1024d * 1024d * 1024d):0.##} GB")
+                : string.Empty;
+            installRows.Add(SettingRow(
+                $"models:catalog:{deviceModel.Card.Id.Value}",
+                deviceModel.Card.Name,
+                $"{deviceModel.Card.Id.Value} · {deviceModel.Runtime.Value}{sizeGiB} · Fit: {deviceModel.Fit}",
+                control: StatusPill(InstallStatusKind(deviceModel.State), deviceModel.State.ToString())));
+        }
+
         if (installQueue.Length > 0)
         {
             foreach (var install in installQueue)
@@ -63,7 +76,7 @@ internal static class SettingsModelsAndWebView
                     control: StatusPill(InstallStatusKind(install.State), FormatInstallStatus(install))));
             }
         }
-        else
+        else if (deviceModels.Length == 0)
         {
             installRows.Add(SettingRow("models:install:none", "No model installs in progress."));
         }
@@ -122,6 +135,14 @@ internal static class SettingsModelsAndWebView
                         below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state),
                         [
                             new ComboBoxOption("default", "Default"),
+                            new ComboBoxOption("Heart", "Heart (Local Kokoro · Warm EN)"),
+                            new ComboBoxOption("Bella", "Bella (Local Kokoro · EN)"),
+                            new ComboBoxOption("Emma", "Emma (Local Kokoro · British EN)"),
+                            new ComboBoxOption("George", "George (Local Kokoro · British EN)"),
+                            new ComboBoxOption("F1", "F1 (Local Supertonic 3 · EN/UK/RU)"),
+                            new ComboBoxOption("F2", "F2 (Local Supertonic 3 · EN/UK/RU)"),
+                            new ComboBoxOption("M1", "M1 (Local Supertonic 3 · EN/UK/RU)"),
+                            new ComboBoxOption("M2", "M2 (Local Supertonic 3 · EN/UK/RU)"),
                             new ComboBoxOption("marin", "Marin (OpenAI)"),
                             new ComboBoxOption("cedar", "Cedar (OpenAI)"),
                             new ComboBoxOption("coral", "Coral (OpenAI)"),

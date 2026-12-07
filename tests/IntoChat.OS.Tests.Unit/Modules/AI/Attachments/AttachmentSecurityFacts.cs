@@ -5,7 +5,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Secrets;
-using IntoChat.OS.Apps.AgentApp;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Conversations;
@@ -269,7 +268,7 @@ public sealed class AttachmentSecurityFacts
     }
 
     [Fact]
-    public void ModelContextProjectsVoiceNoteTranscriptsAndMultimodalAttachmentsAndThreadProjectionMirrorsThem()
+    public void ModelContextProjectsVoiceNoteTranscriptsAndMultimodalAttachments()
     {
         var now = DateTimeOffset.UtcNow;
         var voiceNote = new AttachmentRef(
@@ -310,23 +309,6 @@ public sealed class AttachmentSecurityFacts
         Assert.Contains("Attached image: arch.png", text, StringComparison.Ordinal);
         var aiImage = Assert.IsType<AiImage>(content[1]);
         Assert.Equal("image/png", aiImage.MediaType);
-
-        var view = new ConversationView(
-            ConversationId.Parse("main"),
-            1,
-            [new Participant.Human(new AccountId("alice"))],
-            [said],
-            Active: null,
-            Runs: [],
-            Blocked: false,
-            Contexts: []);
-        var threadMessages = ConversationThreadProjection.ToThreadMessages(view);
-        var userMsg = Assert.Single(threadMessages);
-        Assert.Equal(2, userMsg.Attachments.Count);
-        Assert.Equal("voice-note", userMsg.Attachments[0].Kind);
-        Assert.Equal(12_000, userMsg.Attachments[0].DurationMs);
-        Assert.Equal("Please summarize this architecture diagram.", userMsg.Attachments[0].Transcript);
-        Assert.Equal("image", userMsg.Attachments[1].Kind);
     }
 
     private static DefaultHttpContext CreateUploadContext(Caller caller, byte[] body, string fileName, string contentType, string? kind = null)

@@ -1,0 +1,78 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intochat_os_flutter_shell/src/calls/domain/call_turn_model.dart';
+
+void main() {
+  group('resolveCallAudience', () {
+    test('returns humansOnly when Ino is not in the call', () {
+      expect(
+        resolveCallAudience(hasIno: false, remoteHumanCount: 0),
+        CallAudience.humansOnly,
+      );
+      expect(
+        resolveCallAudience(hasIno: false, remoteHumanCount: 2),
+        CallAudience.humansOnly,
+      );
+    });
+
+    test('returns directIno for 1:1 call with Ino', () {
+      expect(
+        resolveCallAudience(hasIno: true, remoteHumanCount: 0),
+        CallAudience.directIno,
+      );
+    });
+
+    test('returns groupWithIno when other humans are in the call', () {
+      expect(
+        resolveCallAudience(hasIno: true, remoteHumanCount: 1),
+        CallAudience.groupWithIno,
+      );
+    });
+  });
+
+  group('resolveInoControl', () {
+    test('hides Ask Ino in 1:1 direct Ino call when idle', () {
+      final action = resolveInoControl(
+        audience: CallAudience.directIno,
+        isInoSpeaking: false,
+        canInterrupt: true,
+        canPushToAsk: true,
+        pushToAskActive: false,
+      );
+      expect(action, isA<NoInoControl>());
+    });
+
+    test('shows Interrupt when Ino is speaking in 1:1 or group call', () {
+      final action = resolveInoControl(
+        audience: CallAudience.directIno,
+        isInoSpeaking: true,
+        canInterrupt: true,
+        canPushToAsk: true,
+        pushToAskActive: false,
+      );
+      expect(action, isA<InterruptInoControl>());
+    });
+
+    test('shows PushToAsk in group call with Ino when not speaking', () {
+      final action = resolveInoControl(
+        audience: CallAudience.groupWithIno,
+        isInoSpeaking: false,
+        canInterrupt: true,
+        canPushToAsk: true,
+        pushToAskActive: true,
+      );
+      expect(action, isA<PushToAskInoControl>());
+      expect((action as PushToAskInoControl).active, isTrue);
+    });
+  });
+
+  group('isBenignInoError', () {
+    test('filters benign realtime cancel races', () {
+      expect(
+        isBenignInoError('Cancellation failed: no active response found'),
+        isTrue,
+      );
+      expect(isBenignInoError('response_cancel_not_active'), isTrue);
+      expect(isBenignInoError('Upstream audio disconnected'), isFalse);
+    });
+  });
+}

@@ -31,6 +31,7 @@ internal sealed class ConversationNeuron(
     : AiNeuron<ConversationState>, IConversation
 {
     private const int MaxSayCharacters = 32_000;
+    private const int MaxTrackedStartedReplies = 256;
     private const string WatchdogTimerName = "conversation.watchdog";
     private const string ResponderTimeoutTimerName = "conversation.responder.timeout";
     private static readonly TimeSpan WatchdogDelay = TimeSpan.FromSeconds(2);
@@ -40,6 +41,7 @@ internal sealed class ConversationNeuron(
     private readonly Dictionary<string, DateTimeOffset> _presence = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ConversationSupport.ReplyBuffer> _replies = new(StringComparer.Ordinal);
     private readonly HashSet<string> _startedReplies = new(StringComparer.Ordinal);
+    private readonly Queue<string> _startedRepliesOrder = new();
     private PendingWatchdog? _pendingWatchdog;
     private CancellationTokenSource? _virtualWatchdogCts;
     private ParkedResponder? _parkedResponder;
@@ -66,12 +68,18 @@ internal sealed class ConversationNeuron(
         }
     }
 
-    protected override Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
+    protected override async Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
     {
         CancelWatchdog();
         _parkedResponder = null;
         Context.Timers.Stop(ResponderTimeoutTimerName);
-        return base.OnDeactivate(cause, cancellationToken);
+        if (State.ActiveRun is { } open
+            && _replies.TryGetValue(open.RunId, out var buf)
+            && buf.Visible.Length > (open.Reply?.Length ?? 0))
+        {
+            await Store(State with { ActiveRun = open with { Reply = buf.Visible } });
+        }
+        await base.OnDeactivate(cause, cancellationToken);
     }
 
     protected override async Task OnReminder(string name, CancellationToken cancellationToken)
@@ -183,13 +191,13 @@ internal sealed class ConversationNeuron(
             finally { _writeGate.Release(); }
         }
         var blocked = State.Blocked || (IsSameBrainCaller() && await Sup.ActiveInterruptReasonAsync(State) is not null);
-        return Sup.ToContractState(State, ConvId, _presence) with { Blocked = blocked };
+        return Sup.ToContractState(State, ConvId, _presence, _replies) with { Blocked = blocked };
     }
 
     public async Task<ConversationView> Read(long? sinceRevision = null)
     {
         await ((IConversation)this).State();
-        return await Sup.BuildViewAsync(State, ConvId, _presence, sinceRevision, IsSameBrainCaller(), CallerAccount().Value);
+        return await Sup.BuildViewAsync(State, ConvId, _presence, _replies, sinceRevision, IsSameBrainCaller(), CallerAccount().Value);
     }
 
     public Task<ConversationEntry> PostUserMessage(string text, AttachmentRef[]? attachments = null, string? clientMessageId = null, CancellationToken ct = default)
@@ -341,24 +349,51 @@ internal sealed class ConversationNeuron(
         Context.Timers.Start(WatchdogTimerName, WatchdogDelay, period: null);
 
         // On virtual-clock runtimes (TestOS), Context.Timers waits for explicit Advance().
-        // Schedule a cancellable wall-clock fallback so unmounted-router tests without Advance() still settle cleanly.
+        // Schedule a cancellable wall-clock fallback that invokes CheckWatchdogAsync on this neuron's turn scheduler.
         if (Sup.IsVirtualClock)
         {
             var cts = new CancellationTokenSource();
             _virtualWatchdogCts = cts;
-            _ = Task.Delay(VirtualClockWatchdogDelay, cts.Token).ContinueWith(
-                _ =>
+            using var outerScope = Sup.OwnModuleIfForeign();
+            var self = Context.Get<IConversation>(Id);
+            Context.Detach(async _ =>
+            {
+                try { await Task.Delay(VirtualClockWatchdogDelay, cts.Token); }
+                catch (OperationCanceledException) { return; }
+
+                if (!cts.IsCancellationRequested)
                 {
-                    if (cts.IsCancellationRequested || !ReferenceEquals(_pendingWatchdog, pending)) { return; }
-                    CancelWatchdog();
-                    if (!HasReplyStarted(pending.EntryId, pending.RunId))
-                    {
-                        DispatchWatchdog(pending);
-                    }
-                },
-                CancellationToken.None,
-                TaskContinuationOptions.NotOnCanceled | TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
+                    using var innerScope = Sup.OwnModuleIfForeign();
+                    await self.CheckWatchdogAsync(pending.EntryId, CancellationToken.None);
+                }
+            });
+        }
+    }
+
+    public Task CheckWatchdogAsync(EntryId entryId, CancellationToken ct = default)
+    {
+        _ = ct;
+        RequireSameBrain();
+        if (_pendingWatchdog is { } pending && pending.EntryId == entryId)
+        {
+            CancelWatchdog();
+            if (!HasReplyStarted(pending.EntryId, pending.RunId))
+            {
+                DispatchWatchdog(pending);
+            }
+        }
+        return Task.CompletedTask;
+    }
+
+    private void TrackStartedReply(string id)
+    {
+        if (_startedReplies.Add(id))
+        {
+            _startedRepliesOrder.Enqueue(id);
+            while (_startedRepliesOrder.Count > MaxTrackedStartedReplies)
+            {
+                _startedReplies.Remove(_startedRepliesOrder.Dequeue());
+            }
         }
     }
 
@@ -398,8 +433,8 @@ internal sealed class ConversationNeuron(
         try
         {
             CancelWatchdog();
-            _startedReplies.Add(replyId);
-            if (!string.IsNullOrWhiteSpace(inReplyToId)) { _startedReplies.Add(inReplyToId.Trim()); }
+            TrackStartedReply(replyId);
+            if (!string.IsNullOrWhiteSpace(inReplyToId)) { TrackStartedReply(inReplyToId.Trim()); }
             _replies[replyId] = new ConversationSupport.ReplyBuffer(cleanHandle, entryId);
             var activeRun = new AgentRun(replyId, AgentRunStatus.Running, State.ActiveRun?.UserText ?? "", Clock.GetUtcNow())
             {
@@ -413,47 +448,40 @@ internal sealed class ConversationNeuron(
 
     public async Task StreamDelta(string replyId, string textDelta, CancellationToken ct = default)
     {
+        _ = ct;
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         RequireSameBrain();
         if (string.IsNullOrEmpty(textDelta)) { return; }
         var buf = _replies.TryGetValue(replyId, out var found) ? found : (_replies[replyId] = new ConversationSupport.ReplyBuffer(Sup.DefaultAgentId, EntryIds.Reply(replyId)));
-        buf.Raw.Append(textDelta);
-        var masked = await Sup.Mask(buf.Raw.ToString());
-        var safeLen = Math.Max(0, masked.Length - await Sup.TailLength());
-        if (safeLen > buf.Visible.Length) { buf.Visible = safeLen == masked.Length ? masked : masked[..safeLen]; }
-        if (buf.Visible.Length <= buf.StreamedLength) { return; }
+        var holdback = buf.Holdback ??= await Sup.TailLength();
         var at = buf.StreamedLength;
-        var delta = buf.Visible[at..];
-        buf.StreamedLength = buf.Visible.Length;
-        if (State.ActiveRun is { } open && string.Equals(open.RunId, replyId, StringComparison.Ordinal))
-        {
-            await _writeGate.WaitAsync(ct);
-            try
-            {
-                if (State.ActiveRun is { } current && string.Equals(current.RunId, replyId, StringComparison.Ordinal))
-                {
-                    await CommitAsync(State with { ActiveRun = current with { Reply = buf.Visible } }, announce: false);
-                }
-            }
-            finally { _writeGate.Release(); }
-        }
+        var delta = await buf.AppendAndMaskSafeDeltaAsync(textDelta, holdback, Sup.Mask);
+        if (delta.Length == 0) { return; }
         await PublishEphemeral(new TextDelta(ConvId, buf.EntryId, delta) { At = at });
     }
 
-    public async Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default)
+    public async Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default, string? modelId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         RequireSameBrain();
         _replies.Remove(replyId, out var buf);
-        var masked = await Sup.Mask(buf?.Raw.ToString() ?? State.ActiveRun?.Reply ?? string.Empty);
-        if (buf is not null && masked.Length > buf.StreamedLength)
+        string masked;
+        if (buf is not null)
         {
-            var tail = masked[buf.StreamedLength..];
             var at = buf.StreamedLength;
-            buf.StreamedLength = masked.Length;
-            await PublishEphemeral(new TextDelta(ConvId, buf.EntryId, tail) { At = at });
+            var (fullMasked, tail) = await buf.FlushAsync(Sup.Mask);
+            masked = fullMasked;
+            if (tail.Length > 0)
+            {
+                await PublishEphemeral(new TextDelta(ConvId, buf.EntryId, tail) { At = at });
+            }
         }
-        await CommitAssistantReplyAsync(replyId, buf?.EntryId ?? EntryIds.Reply(replyId), buf?.AgentHandle ?? Sup.DefaultAgentId, masked, Visibility.Everyone, cards, State.Replacing, singleTool, ct);
+        else
+        {
+            masked = await Sup.Mask(State.ActiveRun?.Reply ?? string.Empty);
+        }
+        ModelId? model = !string.IsNullOrWhiteSpace(modelId) ? new ModelId(modelId.Trim()) : null;
+        await CommitAssistantReplyAsync(replyId, buf?.EntryId ?? EntryIds.Reply(replyId), buf?.AgentHandle ?? Sup.DefaultAgentId, masked, model, Visibility.Everyone, cards, State.Replacing, singleTool, ct);
     }
 
     public async Task FailReply(string replyId, string error, CancellationToken ct = default)
@@ -488,10 +516,14 @@ internal sealed class ConversationNeuron(
         await _writeGate.WaitAsync(ct);
         try
         {
-            var agent = new Participant.Assistant(_replies.TryGetValue(replyId, out var buf) ? buf.AgentHandle : Sup.DefaultAgentId);
+            var hasBuf = _replies.TryGetValue(replyId, out var buf);
+            var agent = new Participant.Assistant(hasBuf ? buf!.AgentHandle : Sup.DefaultAgentId);
             var maskedArgs = await Sup.Mask(argumentsJson ?? "{}");
             var entry = new Called(EntryIds.Call(replyId, callId), agent, Clock.GetUtcNow(), toolName, maskedArgs);
-            var next = State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) };
+            var activeRun = State.ActiveRun is { } open && string.Equals(open.RunId, replyId, StringComparison.Ordinal) && buf is not null && buf.Visible.Length > (open.Reply?.Length ?? 0)
+                ? open with { Reply = buf.Visible }
+                : State.ActiveRun;
+            var next = State with { ActiveRun = activeRun, Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) };
             await CommitAsync(next, announce: true);
         }
         finally { _writeGate.Release(); }
@@ -506,7 +538,9 @@ internal sealed class ConversationNeuron(
         await _writeGate.WaitAsync(ct);
         try
         {
-            var agent = new Participant.Assistant(_replies.TryGetValue(replyId, out var buf) ? buf.AgentHandle : Sup.DefaultAgentId);
+            var hasBuf = _replies.TryGetValue(replyId, out var buf);
+            buf?.Holdback = null;
+            var agent = new Participant.Assistant(hasBuf ? buf!.AgentHandle : Sup.DefaultAgentId);
             var maskedResult = await Sup.Mask(resultJson ?? "{}");
             var entry = new Returned(EntryIds.Result(replyId, callId), agent, Clock.GetUtcNow(), toolName, maskedResult, ok, null);
             var next = State with { Log = ConversationLog.Append(State.Log, State.Revision + 1, entry) };
@@ -521,7 +555,7 @@ internal sealed class ConversationNeuron(
         if (string.IsNullOrWhiteSpace(text) && cards is not { Length: > 0 }) { throw new ArgumentException("Reply requires text or cards.", nameof(text)); }
         RequireSameBrain();
         var replyId = Guid.NewGuid().ToString("N");
-        return await CommitAssistantReplyAsync(replyId, EntryIds.Reply(replyId), agentHandle.Trim(), await Sup.Mask(text ?? string.Empty), Visibility.Everyone, cards, replaces: null, singleTool: null, ct);
+        return await CommitAssistantReplyAsync(replyId, EntryIds.Reply(replyId), agentHandle.Trim(), await Sup.Mask(text ?? string.Empty), model: null, Visibility.Everyone, cards, replaces: null, singleTool: null, ct);
     }
 
     public async Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null)
@@ -552,7 +586,7 @@ internal sealed class ConversationNeuron(
 
             _parkedResponder = null;
             Context.Timers.Stop(ResponderTimeoutTimerName);
-            await CommitAssistantReplyAsync(parked.RunId, entryId, parked.AgentId, await Sup.Mask(text), visibility, cards: null, replaces: null, singleTool: null, CancellationToken.None);
+            await CommitAssistantReplyAsync(parked.RunId, entryId, parked.AgentId, await Sup.Mask(text), model: null, visibility, cards: null, replaces: null, singleTool: null, CancellationToken.None);
             return;
         }
 
@@ -561,7 +595,7 @@ internal sealed class ConversationNeuron(
             throw new InvalidOperationException("The conversation is answering; post again when the run ends.");
         }
 
-        await CommitAssistantReplyAsync("post/" + id, entryId, State.Agents.FirstOrDefault()?.AgentId ?? Sup.DefaultAgentId, await Sup.Mask(text), visibility, cards: null, replaces: null, singleTool: null, CancellationToken.None);
+        await CommitAssistantReplyAsync("post/" + id, entryId, State.Agents.FirstOrDefault()?.AgentId ?? Sup.DefaultAgentId, await Sup.Mask(text), model: null, visibility, cards: null, replaces: null, singleTool: null, CancellationToken.None);
     }
 
     public async Task PostCallSummary(CallSummaryDto summary, string id, CancellationToken ct = default)
@@ -664,9 +698,9 @@ internal sealed class ConversationNeuron(
             if (State.ActiveRun is not { } open) { return; }
             cancelledRunId = open.RunId;
             string? partialReply = open.Reply;
-            if (_replies.Remove(open.RunId, out var buf) && !string.IsNullOrEmpty(buf.Visible))
+            if (_replies.Remove(open.RunId, out var buf) && buf.Raw.Length > 0)
             {
-                partialReply = buf.Visible;
+                partialReply = (await buf.FlushAsync(Sup.Mask)).FullMasked;
             }
             var closed = open with
             {
@@ -903,6 +937,7 @@ internal sealed class ConversationNeuron(
         EntryId entryId,
         string agentHandle,
         string maskedText,
+        ModelId? model,
         Visibility visibility,
         UiCardPayload[]? cards,
         EntryId? replaces,
@@ -919,7 +954,7 @@ internal sealed class ConversationNeuron(
             userText = State.Log.Select(static l => l.Entry).OfType<Said>().LastOrDefault(s => !s.Deleted && s.By is Participant.Human)?.Text
                 ?? State.ActiveRun?.UserText
                 ?? string.Empty;
-            var (next, builtEntry, builtSignal) = Sup.PrepareAssistantReply(State, ConvId, replyId, entryId, agentHandle, maskedText, model: null, visibility, cards, replaces);
+            var (next, builtEntry, builtSignal) = Sup.PrepareAssistantReply(State, ConvId, replyId, entryId, agentHandle, maskedText, model, visibility, cards, replaces);
             await CommitAsync(next, announce: true);
             entry = builtEntry;
             signal = builtSignal;

@@ -451,11 +451,15 @@ public sealed class SettingsAppFacts
         var dot = graph.ToDot();
         Assert.Contains("digraph SettingsAppState", dot, StringComparison.Ordinal);
 
-        // Also explore ModelsBillingSettings budget guard and GeneralAppearanceSettings preferences guard.
-        var modelsGraph = AggregateExplorer<ModelsBillingSettingsState>.ExploreScreen<ModelsBillingSettings>(maxStates: 24).EnsureHealthy();
+        // Also explore ModelsBillingSettingsState budget guard and GeneralAppearanceState preferences guard.
+        var modelsGraph = AggregateExplorer<ModelsBillingSettingsState>.Explore(
+            render: s => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = s.Section, SubPage = s.SubPage, Models = s }),
+            maxStates: 24).EnsureHealthy();
         Assert.Contains(modelsGraph.RejectedTransitions, t => t.BrokenRules.Contains("valid_monthly_budget", StringComparer.Ordinal));
 
-        var generalGraph = AggregateExplorer<GeneralAppearanceState>.ExploreScreen<GeneralAppearanceSettings>(maxStates: 24).EnsureHealthy();
+        var generalGraph = AggregateExplorer<GeneralAppearanceState>.Explore(
+            render: s => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = s.Section, General = s }),
+            maxStates: 24).EnsureHealthy();
         Assert.Contains(generalGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_display_name", StringComparer.Ordinal));
         Assert.Contains(generalGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_theme", StringComparer.Ordinal));
     }
@@ -864,7 +868,7 @@ public sealed class SettingsAppFacts
         };
 
         var json = JsonSerializer.Serialize(
-            AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(state),
+            AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "models", SubPage = "web-tools", Models = state }),
             DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(Node)));
 
         Assert.Contains("web-search-provider", json, StringComparison.Ordinal);
@@ -882,7 +886,7 @@ public sealed class SettingsAppFacts
             new McpServerRow("broken", "Broken", "https://broken.example/mcp", Connected: false, ToolCount: 0, Error: "401 Unauthorized"),
         ]);
         var connectionsJson = JsonSerializer.Serialize(
-            AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(connections),
+            AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "connections", Connections = connections }),
             DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(Node)));
         Assert.Contains("\"key\":\"mcp:microsoft-learn\"", connectionsJson, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"mcp:broken\"", connectionsJson, StringComparison.Ordinal);

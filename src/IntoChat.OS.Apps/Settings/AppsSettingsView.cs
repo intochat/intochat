@@ -469,7 +469,7 @@ internal static class AppsSettingsView
                                 .Small()
                                 .Sends(new SettingsAppToggleSchema(row.Id))
                                 .ToNode(),
-                        toggle(AppsSettings.ToggleKey(row.Id), new ToggleSwitchProps("", IsEnabled: row.Enabled, AutomationName: row.Label, IsOn: row.On))
+                        toggle(SettingsApp.ToggleKey(row.Id), new ToggleSwitchProps("", IsEnabled: row.Enabled, AutomationName: row.Label, IsOn: row.On))
                     ],
                     below: open ? Text(schema!).Mono().ToNode() : null,
                     tag: tag);

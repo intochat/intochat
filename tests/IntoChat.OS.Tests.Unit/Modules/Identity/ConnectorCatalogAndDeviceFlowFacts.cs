@@ -270,6 +270,7 @@ public sealed class ConnectorCatalogAndDeviceFlowFacts
         var vault = new FakeSecretVaultPort(new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["secret://ada/forge-pat"] = "plain-secret-value-42",
+            ["op://IntoChat/Forge/pat"] = "op-secret-value-99",
         });
 
         var binder = BuildSecretBinder(key, connection, vault);
@@ -289,6 +290,21 @@ public sealed class ConnectorCatalogAndDeviceFlowFacts
         Assert.Equal("pat", connection.LastAuthMethodId);
         Assert.Equal("formatted:plain-secret-value-42", connection.LastConnectedValue);
         Assert.Equal(1, connection.ProbeCount);
+
+        // 1b. External op:// reference is preserved without prefixing secret:// and BindBearerEndpointAsync emits "token".
+        await ((IConnectionSecretBinder)binder).BindBearerEndpointAsync(
+            brain,
+            "forge",
+            "main",
+            "https://mcp.example.test/api",
+            "Forge MCP",
+            "op://IntoChat/Forge/pat",
+            probe: false,
+            ct: Ct);
+        using (var payloadDoc = System.Text.Json.JsonDocument.Parse(connection.LastConnectedValue!))
+        {
+            Assert.Equal("op-secret-value-99", payloadDoc.RootElement.GetProperty("token").GetString());
+        }
 
         // 2. BindGrantAsync with probe = false uses AcceptGrant and skips Probe.
         var grantView = await binder.BindGrantAsync(

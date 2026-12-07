@@ -109,42 +109,7 @@ public sealed record SettingsLookupHandle(string? Handle = null) : Signal;
 [Signal("settings.set-friend-permission")]
 public sealed record SettingsSetFriendPermission(string? Account = null, string? Permission = null, bool Allowed = true) : Signal;
 
-[Signal("settings.subscreen-sync")]
-public sealed record SettingsSubScreenSync(
-    string Section = "general",
-    string? SubPage = null,
-    bool ResolveAutomaticModel = false,
-    string[]? ManagedControls = null) : Signal;
-
-[Signal("settings.subscreen-nav")]
-public sealed record SettingsSubScreenNavRequested(
-    string? Section = null,
-    string? SubPage = null,
-    string? Sheet = null,
-    bool GoBack = false,
-    string? Status = null) : Signal;
-
-// A sub-screen's answer to one action: the status it reached and where Settings should land, or the rejection.
-[Signal("settings.subscreen-outcome")]
-public sealed record SettingsSubScreenOutcome(
-    string Status = "",
-    string? Section = null,
-    string? SubPage = null,
-    string? Sheet = null,
-    string? Operation = null,
-    string[]? Rules = null,
-    string[]? Messages = null) : Signal;
-
-// What changed on People & Team after Settings acted on the friends directory; the Workspace sub-screen redraws from it.
-[Signal("settings.team-sync")]
-public sealed record SettingsTeamSynced(
-    string? ActiveFriendCode = null,
-    DateTimeOffset? ActiveFriendCodeExpiresAt = null,
-    string? RemovedAccount = null,
-    string? TeamError = null) : Signal;
-
-// Reads the enrolled devices again as the owner's own press (a command to the devices screen). A refresh that runs inside a reaction
-// (a sub-screen navigation) is refused the list and keeps the rows it last read.
+// Reads the enrolled devices again as the owner's own press (a command to Settings).
 [Signal("settings.refresh-devices")]
 public sealed record SettingsRefreshDevices : Signal;
 

@@ -79,7 +79,7 @@ public interface IConversation
         => throw new NotSupportedException();
 
     [Interleaves]
-    Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default)
+    Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default, string? modelId = null)
         => throw new NotSupportedException();
 
     [Interleaves]
@@ -166,5 +166,8 @@ public interface IConversation
 
     [Shared, Interleaves]
     Task SetTyping(bool isTyping, CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    Task CheckWatchdogAsync(EntryId entryId, CancellationToken ct = default)
         => Task.CompletedTask;
 }

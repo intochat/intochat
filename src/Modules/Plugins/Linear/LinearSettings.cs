@@ -187,11 +187,7 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
             };
         }
 
-        var states = new LinearTeamState[teamKeys.Length];
-        for (var i = 0; i < teamKeys.Length; i++)
-        {
-            states[i] = await Brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(teamKeys[i])).State(ct);
-        }
+        var states = await LinearTwinSupport.ReadTeamStatesAsync(Brain, teamKeys, ct);
 
         return new LinearTeamState
         {

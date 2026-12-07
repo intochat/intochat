@@ -9,9 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../connections/connect_window.dart';
 import '../desktop/command_palette.dart';
 import '../desktop/desktop_overlays.dart';
-import '../desktop/guest_status_pill.dart';
 import '../desktop/live_desktop_shell.dart';
-import '../desktop/smart_desktop.dart';
 import 'apps/app_activations.dart';
 import 'secret_vault_sheet.dart';
 import 'shell_activation_router.dart';
@@ -89,11 +87,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   Duration? get _guestRemaining =>
       widget.guestRemaining ?? widget.programmingClient?.guestRemaining;
-
-  Uri? get _downloadHubUri =>
-      (widget.kernelBaseUri ?? widget.programmingClient?.baseUri)?.resolve(
-        '/download',
-      );
 
   void _triggerSaveGuestBrain() {
     if (widget.onSaveGuestBrain != null) {
@@ -589,8 +582,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
       switch (name) {
         case 'preferences':
           await _activate(WorkspaceAppActivation.settings());
-        case 'connections':
-          await _activate(const ConnectionsActivation());
         case 'compute':
           navigator.push(
             MaterialPageRoute<void>(
@@ -604,65 +595,8 @@ class WorkspaceAppState extends State<WorkspaceApp>
               ),
             ),
           );
-        case 'download':
-          await showDownloadAppsDialog(
-            navigator.context,
-            onOpenUrl: widget.onOpenUrl == null
-                ? null
-                : (uri) => unawaited(widget.onOpenUrl!(uri)),
-            downloadHubUri: _downloadHubUri,
-          );
-        case 'new':
-          final brain = await client.createWorkspace();
-          if (mounted) await _selectBrain(brain);
-        case 'gallery':
-          await _activate(
-            const WorkspaceAppActivation(
-              application: 'gallery',
-              operation: 'open',
-            ),
-          );
         case 'palette':
           setState(() => _paletteOpen = !_paletteOpen);
-        case 'smart-desktop':
-          final brainDataSource = _session?.brainTelemetry;
-          navigator.push(
-            MaterialPageRoute<void>(
-              builder: (_) => Scaffold(
-                appBar: AppBar(title: const Text('Smart Desktop · Brain')),
-                body: SmartDesktop(
-                  initialBrainMode: true,
-                  brainDataSource: brainDataSource,
-                  stylePreset: _currentStylePreset(),
-                  barLayout: _barLayout,
-                  onLaunchApp: (appId) {
-                    navigator.pop();
-                    unawaited(
-                      _activate(
-                        WorkspaceAppActivation(
-                          application: appId,
-                          operation: 'open',
-                        ),
-                      ),
-                    );
-                  },
-                  onOpenPalette: () {
-                    navigator.pop();
-                    setState(() => _paletteOpen = true);
-                  },
-                  onSelectPreset: (preset) =>
-                      unawaited(_tool('theme:${preset.id}')),
-                  onCycleBarLayout: () {
-                    setState(() {
-                      _barLayout =
-                          BarLayout.values[(_barLayout.index + 1) %
-                              BarLayout.values.length];
-                    });
-                  },
-                ),
-              ),
-            ),
-          );
         case final String preset when preset.startsWith('theme:'):
           await _localPreferences.write(
             PreferenceStore.localTheme,
@@ -680,10 +614,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
       }
     }
   }
-
-  IcStylePreset _currentStylePreset() => _hasCustomThemeSeeds
-      ? _themeSeeds.preset
-      : IcStylePreset.fromId(store.settings.theme);
 
   UiThemeSeeds _resolveActiveSeeds(BuildContext context) {
     final effectiveTheme = _effectiveTheme;
@@ -715,29 +645,14 @@ class WorkspaceAppState extends State<WorkspaceApp>
   String get _effectiveTheme => store.settings.theme;
 
   Widget _menu() => PopupMenuButton<String>(
-    tooltip: 'Profile',
+    tooltip: 'Account',
     icon: const Icon(Icons.person_outline),
     onSelected: (value) => unawaited(_tool(value)),
     itemBuilder: (_) => [
-      const PopupMenuItem(
-        value: 'preferences',
-        child: Text('Workspace configuration'),
-      ),
-      const PopupMenuItem(value: 'connections', child: Text('Connections')),
-      const PopupMenuItem(value: 'compute', child: Text('Compute')),
-      const PopupMenuItem(value: 'gallery', child: Text('UI Gallery')),
-      const PopupMenuItem(
-        value: 'smart-desktop',
-        child: Text('Smart Desktop (3D)'),
-      ),
+      const PopupMenuItem(value: 'preferences', child: Text('Settings')),
       const PopupMenuItem(
         value: 'palette',
         child: Text('Command Palette (⌘K)'),
-      ),
-      const PopupMenuItem(value: 'new', child: Text('New workspace')),
-      const PopupMenuItem(
-        value: 'download',
-        child: Text('Download desktop & mobile apps'),
       ),
       if (widget.onSwitchAccount != null)
         const PopupMenuItem(value: 'switch', child: Text('Switch account')),

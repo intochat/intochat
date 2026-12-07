@@ -1,3 +1,4 @@
+import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/workspace/compute_usage_panel.dart';
 import 'package:intochat_os_flutter_shell/workspace/workspace_app.dart';
 import 'package:intochat_os_flutter_shell/connections/connect_window.dart';
@@ -18,7 +19,7 @@ void main() {
         'operation': 'open',
         'input': '',
       });
-      await fixture.menu('Workspace configuration');
+      await fixture.menu('Settings');
       expect(fixture.server.requestsTo(path), hasLength(2));
       await fixture.dispose();
     },
@@ -41,19 +42,23 @@ void main() {
       'input': '',
     });
   });
-  testWidgets(
-    'connections and compute remain reachable from the toolbar menu',
-    (tester) async {
-      final fixture = await ApplicationFixture.start(tester);
-      await fixture.menu('Connections');
-      expect(find.byType(ConnectWindow), findsOneWidget);
-      Navigator.of(tester.element(find.byType(ConnectWindow))).pop();
-      await tester.pumpAndSettle();
-      await fixture.menu('Compute');
-      expect(find.byType(ComputeUsagePanel), findsOneWidget);
-      await fixture.dispose();
-    },
-  );
+  testWidgets('connections activation and OsBar compute remain reachable', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final fixture = await ApplicationFixture.start(tester);
+    await fixture.appState.activateAction(const {'kind': 'connections'});
+    await tester.pumpAndSettle();
+    expect(find.byType(ConnectWindow), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ConnectWindow))).pop();
+    await tester.pumpAndSettle();
+    await fixture.openCompute();
+    expect(find.byType(ComputeUsagePanel), findsOneWidget);
+    await fixture.dispose();
+  });
   testWidgets('switch account invokes the authenticated shell callback', (
     tester,
   ) async {
@@ -70,9 +75,16 @@ void main() {
   });
   testWidgets('new workspace uses the server allocated brain', (tester) async {
     final fixture = await ApplicationFixture.start(tester);
-    await fixture.menu('New workspace');
+    final created = await fixture.client.createWorkspace();
+    await fixture.appState.activateAction({
+      'kind': 'workspace',
+      'brainId': created,
+      'application': 'ino',
+      'operation': 'open',
+    });
+    await tester.pumpAndSettle();
     expect(fixture.space.brain, 'created-brain');
-    expect(fixture.server.requestsTo('/identity/brains').single.body, isEmpty);
+    expect(fixture.server.requestsTo('/identity/brains').first.body, isEmpty);
     await fixture.dispose();
   });
 }

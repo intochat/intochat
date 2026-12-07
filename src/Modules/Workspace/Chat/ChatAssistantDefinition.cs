@@ -15,21 +15,6 @@ internal static class ChatAssistantDefinition
     public const string DefaultHandle = "@ino";
     public const string ReasoningEffortVariable = "ai.reasoning.effort";
 
-    private static readonly string[] DefaultContexts =
-    [
-        "context/user.profile",
-        "context/working.memory",
-        "context/session.journal",
-        "context/conversation.summary",
-        "context/conversation.inference",
-        "context/apps.capabilities",
-        "context/security.posture",
-        "context/ui.focus",
-        "context/ui.state",
-        "context/memory.recall",
-        "context/personal.standing",
-    ];
-
     private static readonly string[] DefaultContracts =
     [
         .. AppAgentContractPolicy.UniversalBaselineContracts,
@@ -66,7 +51,7 @@ internal static class ChatAssistantDefinition
             Instructions = PersonaTemplate.Replace("{user}", displayName, StringComparison.Ordinal).Trim(),
             Model = modelId is null && reasoning is null ? null : new ModelSelection(modelId, Reasoning: reasoning),
             Contracts = DefaultContracts,
-            Contexts = DefaultContexts,
+            Contexts = AppAgentContractPolicy.UniversalBaselineContexts,
             IncludeComponentOperations = true,
         };
     }

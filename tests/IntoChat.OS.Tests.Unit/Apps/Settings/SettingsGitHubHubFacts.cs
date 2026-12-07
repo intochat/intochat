@@ -565,7 +565,7 @@ public sealed class SettingsGitHubHubFacts
         };
 
         Assert.True(hubState.ValidConnectionsInvariant);
-        var node = AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(hubState);
+        var node = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "connections", Connections = hubState });
         var wire = JsonSerializer.Serialize(node, RuntimeProtocol.OptionsFor(typeof(Node)));
         Assert.DoesNotContain("\"mono\":true", wire, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Active Connections", wire, StringComparison.Ordinal);
@@ -714,7 +714,7 @@ public sealed class SettingsGitHubHubFacts
     private static async Task SubmitForm(InstalledApp<SettingsApp> settings, string formKey, Dictionary<string, string> values, Dictionary<string, string>? secretRefs = null)
     {
         var submit = new Submit(values, secretRefs);
-        await settings.Screen.Dispatch(new Command($"connections/{formKey}", "control.submit", JsonSerializer.SerializeToElement(submit, JsonSerializerOptions.Web)));
+        await settings.Screen.Dispatch(new Command(formKey, "control.submit", JsonSerializer.SerializeToElement(submit, JsonSerializerOptions.Web)));
         await settings.OS.Idle();
     }
 }

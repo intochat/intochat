@@ -59,7 +59,7 @@ internal static class McpAppSettings
     {
         ArgumentNullException.ThrowIfNull(server);
         var effective = access.InoOff ? access.RememberedAllowedTools : server.AllowedTools;
-        var enabled = server.Tools.Count(t => McpClientSession.IsToolAllowed(t.Name, effective));
+        var enabled = EnabledCount(server, access);
         AppSettingRow[] rows =
         [
             new(AllToolsRow, "Turn every tool on", AppSettingRowKind.Action, Enabled: enabled < server.Tools.Length),

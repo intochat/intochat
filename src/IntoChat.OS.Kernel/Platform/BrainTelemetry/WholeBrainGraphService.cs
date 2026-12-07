@@ -1,7 +1,5 @@
-using System.Buffers;
 using System.Globalization;
 using System.Reflection;
-using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Secrets;
@@ -63,6 +61,28 @@ public sealed class WholeBrainGraphService(
         ("lobe:ui", "UI & Shell", "lobe.ui"),
     ];
 
+    private static readonly string[] RelateLabelKeys = ["name", "title", "identifier", "id", "slug"];
+
+    private static readonly (string LobeId, string[] Keywords)[] LobeKeywordRules =
+    [
+        ("lobe:memory", ["memory", "knowledge", "journal"]),
+        ("lobe:chat", ["conversation", "ai.", "chat", "llm"]),
+        ("lobe:identity", ["identity", "secret", "vault", "grant", "friend"]),
+        ("lobe:devbox", ["devbox", "roslyn", "sandbox", "creator", "behavior", "script"]),
+        ("lobe:relatedb", ["relate"]),
+        ("lobe:integrations", ["github", "linear", "gmail", "drive", "salesforce", "azure", "postgres", "clickhouse", "windows", "mcp", "connection", "integration"]),
+    ];
+
+    private static readonly (string LobeId, string[] Prefixes)[] SignalPrefixRules =
+    [
+        ("lobe:chat", ["conversation.", "ino."]),
+        ("lobe:memory", ["ai.memory"]),
+        ("lobe:identity", ["identity.", "secrets.", "friends."]),
+        ("lobe:relatedb", ["relate."]),
+        ("lobe:devbox", ["devbox.", "behavior.", "synapse."]),
+        ("lobe:integrations", ["github.", "linear.", "connection.", "mcp."]),
+    ];
+
     /// <summary>Builds a complete 3-tier topology snapshot for <paramref name="brainId"/>.</summary>
     public async Task<BrainGraphSnapshotProto> BuildSnapshotAsync(
         string brainId,
@@ -74,317 +94,115 @@ public sealed class WholeBrainGraphService(
         using var callerScope = EnterKernelReadScope(brain);
         var nowMs = _time.GetUtcNow().ToUnixTimeMilliseconds();
 
-        var builder = new WholeBrainGraphBuilder(_hub?.GetRecentlyActiveNodeIds(brainId, ActiveNodeWindow));
+        var graph = new BrainTopologyGraph(_hub?.GetRecentlyActiveNodeIds(brainId, ActiveNodeWindow));
 
-        // 0. Core Tier 0 lobes
         foreach (var (id, label, contract) in CoreLobes)
         {
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = id,
-                Label = label,
-                Kind = "lobe",
-                Tier = 0,
-                LobeId = id,
-                ContractOrType = contract,
-                Weight = 1.5,
-                Active = false,
-            });
+            graph.UpsertNode(id, label, "lobe", tier: 0, id, contract, weight: 1.5, active: false);
         }
 
-        // Load compiled/runtime types for alias->contract resolution and availability checks
-        BrainType[] brainTypes = [];
-        try
-        {
-            brainTypes = await _observer.Types(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to read compiled brain types.");
-        }
+        var brainTypes = await TryReadAsync(
+            () => _observer.Types(ct),
+            [],
+            "WholeBrainGraphService failed to read compiled brain types.").ConfigureAwait(false);
 
         var contractByAlias = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var type in brainTypes)
         {
             if (type.Kind == TypeKind.Neuron && !string.IsNullOrWhiteSpace(type.Alias))
             {
-                contractByAlias.TryAdd(type.Alias, type.Name);
+                _ = contractByAlias.TryAdd(type.Alias, type.Name);
             }
         }
 
-        // 0b. Installed Experiences (Tier 0 Cortical Lobes)
-        var installedTiles = await TryReadInstalledAppsAsync(brain, contractByAlias, ct).ConfigureAwait(false);
         var experienceIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var tile in installedTiles)
+        foreach (var tile in await ReadInstalledAppsAsync(brain, contractByAlias, ct).ConfigureAwait(false))
         {
-            if (string.IsNullOrWhiteSpace(tile.Id))
+            if (!string.IsNullOrWhiteSpace(tile.Id))
             {
-                continue;
+                _ = experienceIds.Add(tile.Id);
+                var lobeId = $"lobe:exp:{tile.Id}";
+                graph.UpsertNode(
+                    lobeId,
+                    string.IsNullOrWhiteSpace(tile.Title) ? tile.Id : tile.Title,
+                    "experience_lobe",
+                    tier: 0,
+                    lobeId,
+                    string.IsNullOrWhiteSpace(tile.Kind) ? "experience" : tile.Kind,
+                    weight: 1.35,
+                    graph.IsRecentlyActive(lobeId));
             }
-
-            experienceIds.Add(tile.Id);
-            var lobeId = $"lobe:exp:{tile.Id}";
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = lobeId,
-                Label = string.IsNullOrWhiteSpace(tile.Title) ? tile.Id : tile.Title,
-                Kind = "experience_lobe",
-                Tier = 0,
-                LobeId = lobeId,
-                ContractOrType = string.IsNullOrWhiteSpace(tile.Kind) ? "experience" : tile.Kind,
-                Weight = 1.35,
-                Active = builder.IsRecentlyActive(lobeId),
-            });
         }
 
-        // Fallback compiled apps if IInstalledApps wasn't registered (e.g., minimal hosts)
         if (_services.GetService<ICompiledApps>() is { } compiledApps)
         {
             foreach (var app in compiledApps.List())
             {
-                if (string.IsNullOrWhiteSpace(app.Name) || ShippedApps.Services.Contains(app.Name))
-                {
-                    continue;
-                }
-
-                if (experienceIds.Add(app.Name))
+                if (!string.IsNullOrWhiteSpace(app.Name)
+                    && !ShippedApps.Services.Contains(app.Name)
+                    && experienceIds.Add(app.Name))
                 {
                     var lobeId = $"lobe:exp:{app.Name}";
-                    builder.UpsertNode(new BrainNodeProto
-                    {
-                        Id = lobeId,
-                        Label = string.IsNullOrWhiteSpace(app.Title) ? app.Name : app.Title,
-                        Kind = "experience_lobe",
-                        Tier = 0,
-                        LobeId = lobeId,
-                        ContractOrType = "compiled",
-                        Weight = 1.25,
-                        Active = builder.IsRecentlyActive(lobeId),
-                    });
+                    graph.UpsertNode(
+                        lobeId,
+                        string.IsNullOrWhiteSpace(app.Title) ? app.Name : app.Title,
+                        "experience_lobe",
+                        tier: 0,
+                        lobeId,
+                        "compiled",
+                        weight: 1.25,
+                        graph.IsRecentlyActive(lobeId));
                 }
             }
         }
 
-        // 1a. Live grain instances (IBrainObserver.Instances)
-        try
-        {
-            await foreach (var instance in _observer.Instances(null, ct).ConfigureAwait(false))
-            {
-                var neuronId = NormalizeInstanceNeuronId(brain, instance.Type, instance.Key);
-                var nodeId = neuronId.ToString();
-                var contract = contractByAlias.TryGetValue(instance.Type, out var c) ? c : instance.Type;
-                var lobeId = ResolveLobeId(instance.Type, contract, experienceIds);
+        await AddLiveInstancesAsync(brain, graph, contractByAlias, experienceIds, ct).ConfigureAwait(false);
+        await AddUnitCatalogNodesAsync(brain, graph, experienceIds, ct).ConfigureAwait(false);
 
-                builder.UpsertNode(new BrainNodeProto
-                {
-                    Id = nodeId,
-                    Label = FormatNeuronLabel(neuronId),
-                    Kind = ClassifyNeuronKind(neuronId.Type),
-                    Tier = 1,
-                    LobeId = lobeId,
-                    ContractOrType = contract,
-                    Weight = 1.0,
-                    Active = builder.IsRecentlyActive(nodeId),
-                });
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to enumerate live neuron instances.");
-        }
-
-        // 1b. Static + dynamic unit catalogs (ISynapseCatalogSource / UnitResolver)
-        await AddUnitCatalogNodesAsync(brain, builder, experienceIds, ct).ConfigureAwait(false);
-
-        // 1c. Observed active neurons from live telemetry (captures stateless & transient neurons)
         if (_hub is not null)
         {
             foreach (var active in _hub.GetObservedNeurons(brainId))
             {
                 var nodeId = active.Id.ToString();
-                if (!builder.HasNode(nodeId))
+                if (!graph.HasNode(nodeId))
                 {
                     var contract = contractByAlias.TryGetValue(active.Id.Type, out var c) ? c : active.Contract;
-                    builder.UpsertNode(new BrainNodeProto
-                    {
-                        Id = nodeId,
-                        Label = FormatNeuronLabel(active.Id),
-                        Kind = ClassifyNeuronKind(active.Id.Type),
-                        Tier = 1,
-                        LobeId = ResolveLobeId(active.Id.Type, contract, experienceIds),
-                        ContractOrType = string.IsNullOrWhiteSpace(contract) ? active.Id.Type : contract,
-                        Weight = 0.9,
-                        Active = builder.IsRecentlyActive(nodeId),
-                    });
+                    graph.UpsertNode(
+                        nodeId,
+                        FormatNeuronLabel(active.Id),
+                        ClassifyNeuronKind(active.Id.Type),
+                        tier: 1,
+                        ResolveLobeId(active.Id.Type, contract, experienceIds),
+                        string.IsNullOrWhiteSpace(contract) ? active.Id.Type : contract,
+                        weight: 0.9,
+                        graph.IsRecentlyActive(nodeId));
                 }
             }
         }
 
-        // 1d. Mounted IBehaviorHost C# scripts
-        var mountedScripts = await TryReadMountedBehaviorsAsync(brain, contractByAlias, ct).ConfigureAwait(false);
-        var mountedById = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var script in mountedScripts)
-        {
-            if (string.IsNullOrWhiteSpace(script.ScriptId))
-            {
-                continue;
-            }
+        var mountedById = await AddBehaviorNodesAsync(brain, graph, contractByAlias, experienceIds, ct).ConfigureAwait(false);
+        await AddHeldSynapsesAsync(brain, graph, mountedById, contractByAlias, experienceIds, ct).ConfigureAwait(false);
+        await AddSubscribedWiresAsync(graph, contractByAlias, experienceIds, ct).ConfigureAwait(false);
 
-            mountedById.Add(script.ScriptId);
-            var nodeId = $"behavior:{script.ScriptId}";
-            var lobeId = ResolveLobeId(script.ExperienceId ?? script.ScriptId, script.ExperienceId, experienceIds);
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = nodeId,
-                Label = ShortScriptLabel(script.ScriptId),
-                Kind = "behavior_script",
-                Tier = 1,
-                LobeId = lobeId,
-                ContractOrType = nameof(DigitalBrain.IBrain),
-                Weight = 1.0 + Math.Min(1.0, Math.Log10(1 + script.ProcessedCount) * 0.25),
-                Active = script.Status == BehaviorMountStatus.Running || builder.IsRecentlyActive(nodeId),
-            });
-
-            AddBehaviorEdges(builder, nodeId, script.SubscribedSignals, script.ScopedContracts, contractByAlias, experienceIds);
-        }
-
-        // 1e. Built-in @Ino behaviors (merged with live ino.* neurons when present)
-        foreach (var builtin in CreatorBehaviorCatalog.BuiltInBehaviors())
-        {
-            if (mountedById.Contains(builtin.ScriptId))
-            {
-                continue;
-            }
-
-            var nodeId = $"behavior:{builtin.ScriptId}";
-            var lobeId = ResolveLobeId(builtin.ExperienceId, builtin.ExperienceId, experienceIds);
-            var runtimeNeuronType = ResolveBuiltinNeuronType(builtin.ScriptId);
-            var isLive = runtimeNeuronType is not null
-                && (contractByAlias.ContainsKey(runtimeNeuronType)
-                    || builder.HasNode(new NeuronId(brain, runtimeNeuronType, "default").ToString()));
-
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = nodeId,
-                Label = builtin.DisplayName,
-                Kind = "builtin_behavior",
-                Tier = 1,
-                LobeId = lobeId,
-                ContractOrType = runtimeNeuronType ?? "InoBehavior",
-                Weight = 1.15,
-                Active = isLive || builder.IsRecentlyActive(nodeId),
-            });
-
-            AddBehaviorEdges(builder, nodeId, builtin.SubscribedSignals, builtin.ScopedContracts, contractByAlias, experienceIds);
-        }
-
-        // 1f. Held synapses (active script cursor followers)
-        if (_services.GetService<IHeldSynapses>() is { } heldSynapses)
-        {
-            try
-            {
-                foreach (var held in await heldSynapses.List(brain, ct).ConfigureAwait(false))
-                {
-                    var scriptName = IScriptCursor.ScriptOf(held.Subscriber);
-                    var targetId = mountedById.Contains(scriptName) ? $"behavior:{scriptName}" : held.Subscriber.ToString();
-                    if (!builder.HasNode(targetId))
-                    {
-                        builder.UpsertNode(new BrainNodeProto
-                        {
-                            Id = targetId,
-                            Label = ShortScriptLabel(scriptName),
-                            Kind = "behavior_script",
-                            Tier = 1,
-                            LobeId = ResolveLobeId(scriptName, null, experienceIds),
-                            ContractOrType = nameof(IScriptCursor),
-                            Weight = 1.0,
-                            Active = string.Equals(held.Status, "active", StringComparison.OrdinalIgnoreCase) || builder.IsRecentlyActive(targetId),
-                        });
-                    }
-
-                    foreach (var alias in held.Aliases)
-                    {
-                        var sourceId = held.Source is { } pub
-                            ? EnsureNeuronNode(builder, pub, contractByAlias, experienceIds)
-                            : ResolveSignalLobe(alias);
-                        builder.UpsertEdge(new BrainEdgeProto
-                        {
-                            Id = $"held:{sourceId}->{targetId}:{alias}",
-                            SourceId = sourceId,
-                            TargetId = targetId,
-                            Kind = "held_synapse",
-                            Label = alias,
-                        });
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "WholeBrainGraphService failed to list held synapses.");
-            }
-        }
-
-        // 1g. Subscribed signal edges (IBrainObserver.Wires)
-        try
-        {
-            var wires = await _observer.Wires(ct).ConfigureAwait(false);
-            foreach (var wire in wires)
-            {
-                if (string.IsNullOrWhiteSpace(wire.To) || string.IsNullOrWhiteSpace(wire.Signal))
-                {
-                    continue;
-                }
-
-                var targetId = EnsureNodeIdFromString(builder, wire.To, contractByAlias, experienceIds);
-                var sourceId = string.IsNullOrWhiteSpace(wire.From) || wire.From == "*"
-                    ? ResolveSignalLobe(wire.Signal)
-                    : EnsureNodeIdFromString(builder, wire.From, contractByAlias, experienceIds);
-
-                builder.UpsertEdge(new BrainEdgeProto
-                {
-                    Id = $"wire:{sourceId}->{targetId}:{wire.Signal}",
-                    SourceId = sourceId,
-                    TargetId = targetId,
-                    Kind = "synapse",
-                    Label = wire.Signal,
-                });
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to enumerate brain wires.");
-        }
-
-        // 1h. Observed dynamic Brain.Get<T> call edges from BrainActivityHub
         if (_hub is not null)
         {
             foreach (var callEdge in _hub.GetObservedEdges(brainId))
             {
-                var sourceId = EnsureNeuronNode(builder, callEdge.Source, contractByAlias, experienceIds);
-                var targetId = EnsureNeuronNode(builder, callEdge.Target, contractByAlias, experienceIds);
+                var sourceId = EnsureNeuronNode(graph, callEdge.Source, contractByAlias, experienceIds);
+                var targetId = EnsureNeuronNode(graph, callEdge.Target, contractByAlias, experienceIds);
                 var label = BrainActivityHub.ShortContractName(callEdge.Contract);
-                builder.UpsertEdge(new BrainEdgeProto
-                {
-                    Id = $"call:{sourceId}->{targetId}:{label}",
-                    SourceId = sourceId,
-                    TargetId = targetId,
-                    Kind = "call",
-                    Label = label,
-                });
+                graph.UpsertEdge($"call:{sourceId}->{targetId}:{label}", sourceId, targetId, "call", label);
             }
         }
 
-        // 2. Tier 2 Constellations (IMemory & RelateDB)
         if (includeTier2Constellations)
         {
-            await AddTier2MemoryAsync(brain, builder, contractByAlias, ct).ConfigureAwait(false);
-            await AddTier2RelateDbAsync(brain, builder, ct).ConfigureAwait(false);
+            await AddTier2MemoryAsync(brain, graph, contractByAlias, ct).ConfigureAwait(false);
+            await AddTier2RelateDbAsync(brain, graph, ct).ConfigureAwait(false);
         }
 
-        // Mark lobe activity when any child node is active
-        builder.PropagateLobeActivity();
-
-        return builder.BuildSnapshot(nowMs);
+        graph.PropagateLobeActivity();
+        return graph.BuildSnapshot(nowMs, maxTier: includeTier2Constellations ? 2 : 1);
     }
 
     /// <summary>Streams initial snapshot, optional replay batch, live topology deltas, and 60Hz signal flight batches.</summary>
@@ -431,7 +249,7 @@ public sealed class WholeBrainGraphService(
 
         try
         {
-            await Task.WhenAny(tasks).ConfigureAwait(false);
+            _ = await Task.WhenAny(tasks).ConfigureAwait(false);
         }
         finally
         {
@@ -475,15 +293,11 @@ public sealed class WholeBrainGraphService(
             var state = await _observer.State(neuronId, ct).ConfigureAwait(false);
             stateJson = state is { } json ? json.GetRawText() : "{}";
 
-            var builtinId = ResolveBuiltinScriptId(neuronId.Type);
-            if (builtinId is not null)
+            if (ResolveBuiltinScriptId(neuronId.Type) is { } builtinId
+                && CreatorBehaviorCatalog.BuiltInBehaviors().FirstOrDefault(b => b.ScriptId == builtinId) is { } builtin)
             {
-                var builtin = CreatorBehaviorCatalog.BuiltInBehaviors().FirstOrDefault(b => b.ScriptId == builtinId);
-                if (builtin is not null)
-                {
-                    csharpSource = builtin.CSharpSource;
-                    featureSource = builtin.FeatureText;
-                }
+                csharpSource = builtin.CSharpSource;
+                featureSource = builtin.FeatureText;
             }
         }
         else if (elementId.StartsWith("behavior:", StringComparison.Ordinal))
@@ -491,25 +305,17 @@ public sealed class WholeBrainGraphService(
             var scriptId = elementId["behavior:".Length..];
             title = ShortScriptLabel(scriptId);
             resolvedKind = string.IsNullOrWhiteSpace(kind) ? "behavior_script" : kind;
-            var details = await InspectBehaviorScriptAsync(brain, scriptId, ct).ConfigureAwait(false);
-            stateJson = details.StateJson;
-            csharpSource = details.CSharpSource;
-            featureSource = details.FeatureSource;
+            (stateJson, csharpSource, featureSource) = await InspectBehaviorScriptAsync(brain, scriptId, ct).ConfigureAwait(false);
         }
         else if (elementId.StartsWith("mem:", StringComparison.Ordinal))
         {
             resolvedKind = string.IsNullOrWhiteSpace(kind) ? "memory_node" : kind;
-            var memDetails = await InspectMemoryElementAsync(brain, elementId, ct).ConfigureAwait(false);
-            title = memDetails.Title;
-            stateJson = memDetails.StateJson;
-            payloadJson = memDetails.PayloadJson;
+            (title, stateJson, payloadJson) = await InspectMemoryElementAsync(brain, elementId, ct).ConfigureAwait(false);
         }
         else if (elementId.StartsWith("relate:", StringComparison.Ordinal))
         {
             resolvedKind = string.IsNullOrWhiteSpace(kind) ? "relate_node" : kind;
-            var relateDetails = await InspectRelateElementAsync(brain, elementId, ct).ConfigureAwait(false);
-            title = relateDetails.Title;
-            stateJson = relateDetails.StateJson;
+            (title, stateJson) = await InspectRelateElementAsync(brain, elementId, ct).ConfigureAwait(false);
         }
         else if (elementId.StartsWith("lobe:", StringComparison.Ordinal))
         {
@@ -518,17 +324,11 @@ public sealed class WholeBrainGraphService(
             var lobe = snapshot.Nodes.FirstOrDefault(n => n.Id == elementId);
             title = lobe?.Label ?? elementId;
             var childCount = snapshot.Nodes.Count(n => n.LobeId == elementId && n.Tier > 0);
-            stateJson = WriteJson(w =>
-            {
-                w.WriteStartObject();
-                w.WriteString("lobeId", elementId);
-                w.WriteString("label", title);
-                w.WriteNumber("childCount", childCount);
-                w.WriteEndObject();
-            });
+            stateJson = JsonSerializer.Serialize(
+                new LobeInspectionDto(elementId, title, childCount),
+                BrainTelemetryJsonContext.Default.LobeInspectionDto);
         }
 
-        // Populate causal chain from BrainActivityHub (by traceId or elementId)
         var hops = _hub?.GetTraceChain(request.BrainId, request.TraceId, elementId) ?? [];
         var causalChain = new List<CausalHopProto>(hops.Count);
         foreach (var hop in hops)
@@ -545,13 +345,11 @@ public sealed class WholeBrainGraphService(
             });
         }
 
-        // Enrich payload_json from journaled signal history when trace_id is provided and payload is still empty
         if (string.IsNullOrEmpty(payloadJson) && !string.IsNullOrWhiteSpace(request.TraceId))
         {
             payloadJson = await TryReadTracePayloadAsync(brain, request.TraceId, ct).ConfigureAwait(false);
         }
 
-        // MANDATORY vault secret redaction on all inspectable text fields
         if (_services.GetService<ISecretRedactor>() is not { } redactor)
         {
             redactor = new SecretRedactor(_services);
@@ -585,12 +383,13 @@ public sealed class WholeBrainGraphService(
         var nextNodeIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in next.Nodes)
         {
-            nextNodeIds.Add(node.Id);
+            _ = nextNodeIds.Add(node.Id);
             if (!prevNodes.TryGetValue(node.Id, out var prior) || !NodesEqual(prior, node))
             {
                 delta.UpsertedNodes.Add(node);
             }
         }
+
         foreach (var priorId in prevNodes.Keys)
         {
             if (!nextNodeIds.Contains(priorId))
@@ -603,12 +402,13 @@ public sealed class WholeBrainGraphService(
         var nextEdgeIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var edge in next.Edges)
         {
-            nextEdgeIds.Add(edge.Id);
+            _ = nextEdgeIds.Add(edge.Id);
             if (!prevEdges.TryGetValue(edge.Id, out var prior) || !EdgesEqual(prior, edge))
             {
                 delta.UpsertedEdges.Add(edge);
             }
         }
+
         foreach (var priorId in prevEdges.Keys)
         {
             if (!nextEdgeIds.Contains(priorId))
@@ -625,7 +425,7 @@ public sealed class WholeBrainGraphService(
             : delta;
     }
 
-    private async Task RunFlightPumpAsync(
+    private static async Task RunFlightPumpAsync(
         BrainActivityHub.ActivitySubscription subscription,
         BrainActivityHub hub,
         IServerStreamWriter<BrainActivityFrameProto> responseStream,
@@ -664,7 +464,7 @@ public sealed class WholeBrainGraphService(
             }
             finally
             {
-                writeGate.Release();
+                _ = writeGate.Release();
             }
         }
     }
@@ -709,66 +509,205 @@ public sealed class WholeBrainGraphService(
             }
             finally
             {
-                writeGate.Release();
+                _ = writeGate.Release();
             }
         }
     }
 
-    private async Task<AppTile[]> TryReadInstalledAppsAsync(
+    private async Task AddLiveInstancesAsync(
         BrainId brain,
+        BrainTopologyGraph graph,
         IReadOnlyDictionary<string, string> contractByAlias,
+        IReadOnlySet<string> experienceIds,
         CancellationToken ct)
     {
-        if (contractByAlias.Count > 0 && !contractByAlias.ContainsKey("apps.installed"))
-        {
-            return [];
-        }
-
-        if (TryGetNeuronProxy<IInstalledApps>(new NeuronId(brain, "apps.installed", IInstalledApps.DefaultKey)) is not { } apps)
-        {
-            return [];
-        }
-
         try
         {
-            return await apps.List().WaitAsync(ct).ConfigureAwait(false);
+            await foreach (var instance in _observer.Instances(null, ct).ConfigureAwait(false))
+            {
+                var neuronId = NormalizeInstanceNeuronId(brain, instance.Type, instance.Key);
+                var nodeId = neuronId.ToString();
+                var contract = contractByAlias.TryGetValue(instance.Type, out var c) ? c : instance.Type;
+                graph.UpsertNode(
+                    nodeId,
+                    FormatNeuronLabel(neuronId),
+                    ClassifyNeuronKind(neuronId.Type),
+                    tier: 1,
+                    ResolveLobeId(instance.Type, contract, experienceIds),
+                    contract,
+                    weight: 1.0,
+                    graph.IsRecentlyActive(nodeId));
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to read IInstalledApps.");
-            return [];
+            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to enumerate live neuron instances.");
         }
     }
 
-    private async Task<BehaviorScriptManifest[]> TryReadMountedBehaviorsAsync(
+    private async Task<HashSet<string>> AddBehaviorNodesAsync(
+        BrainId brain,
+        BrainTopologyGraph graph,
+        IReadOnlyDictionary<string, string> contractByAlias,
+        IReadOnlySet<string> experienceIds,
+        CancellationToken ct)
+    {
+        var mountedScripts = await ReadMountedBehaviorsAsync(brain, contractByAlias, ct).ConfigureAwait(false);
+        var mountedById = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var script in mountedScripts)
+        {
+            if (string.IsNullOrWhiteSpace(script.ScriptId))
+            {
+                continue;
+            }
+
+            _ = mountedById.Add(script.ScriptId);
+            var nodeId = $"behavior:{script.ScriptId}";
+            graph.UpsertNode(
+                nodeId,
+                ShortScriptLabel(script.ScriptId),
+                "behavior_script",
+                tier: 1,
+                ResolveLobeId(script.ExperienceId ?? script.ScriptId, script.ExperienceId, experienceIds),
+                nameof(IBrain),
+                weight: 1.0 + Math.Min(1.0, Math.Log10(1 + script.ProcessedCount) * 0.25),
+                script.Status == BehaviorMountStatus.Running || graph.IsRecentlyActive(nodeId));
+
+            AddBehaviorEdges(graph, nodeId, script.SubscribedSignals, script.ScopedContracts, contractByAlias, experienceIds);
+        }
+
+        foreach (var builtin in CreatorBehaviorCatalog.BuiltInBehaviors())
+        {
+            if (mountedById.Contains(builtin.ScriptId))
+            {
+                continue;
+            }
+
+            var nodeId = $"behavior:{builtin.ScriptId}";
+            var runtimeNeuronType = ResolveBuiltinNeuronType(builtin.ScriptId);
+            var isLive = runtimeNeuronType is not null
+                && (contractByAlias.ContainsKey(runtimeNeuronType)
+                    || graph.HasNode(new NeuronId(brain, runtimeNeuronType, "default").ToString()));
+
+            graph.UpsertNode(
+                nodeId,
+                builtin.DisplayName,
+                "builtin_behavior",
+                tier: 1,
+                ResolveLobeId(builtin.ExperienceId, builtin.ExperienceId, experienceIds),
+                runtimeNeuronType ?? "InoBehavior",
+                weight: 1.15,
+                isLive || graph.IsRecentlyActive(nodeId));
+
+            AddBehaviorEdges(graph, nodeId, builtin.SubscribedSignals, builtin.ScopedContracts, contractByAlias, experienceIds);
+        }
+
+        return mountedById;
+    }
+
+    private async Task AddHeldSynapsesAsync(
+        BrainId brain,
+        BrainTopologyGraph graph,
+        HashSet<string> mountedById,
+        IReadOnlyDictionary<string, string> contractByAlias,
+        IReadOnlySet<string> experienceIds,
+        CancellationToken ct)
+    {
+        if (_services.GetService<IHeldSynapses>() is not { } heldSynapses)
+        {
+            return;
+        }
+
+        var list = await TryReadAsync(
+            () => heldSynapses.List(brain, ct),
+            [],
+            "WholeBrainGraphService failed to list held synapses.").ConfigureAwait(false);
+
+        foreach (var held in list)
+        {
+            var scriptName = IScriptCursor.ScriptOf(held.Subscriber);
+            var targetId = mountedById.Contains(scriptName) ? $"behavior:{scriptName}" : held.Subscriber.ToString();
+            if (!graph.HasNode(targetId))
+            {
+                graph.UpsertNode(
+                    targetId,
+                    ShortScriptLabel(scriptName),
+                    "behavior_script",
+                    tier: 1,
+                    ResolveLobeId(scriptName, null, experienceIds),
+                    nameof(IScriptCursor),
+                    weight: 1.0,
+                    string.Equals(held.Status, "active", StringComparison.OrdinalIgnoreCase) || graph.IsRecentlyActive(targetId));
+            }
+
+            foreach (var alias in held.Aliases)
+            {
+                var sourceId = held.Source is { } pub
+                    ? EnsureNeuronNode(graph, pub, contractByAlias, experienceIds)
+                    : ResolveSignalLobe(alias);
+                graph.UpsertEdge($"held:{sourceId}->{targetId}:{alias}", sourceId, targetId, "held_synapse", alias);
+            }
+        }
+    }
+
+    private async Task AddSubscribedWiresAsync(
+        BrainTopologyGraph graph,
+        IReadOnlyDictionary<string, string> contractByAlias,
+        IReadOnlySet<string> experienceIds,
+        CancellationToken ct)
+    {
+        var wires = await TryReadAsync(
+            () => _observer.Wires(ct),
+            [],
+            "WholeBrainGraphService failed to enumerate brain wires.").ConfigureAwait(false);
+
+        foreach (var wire in wires)
+        {
+            if (string.IsNullOrWhiteSpace(wire.To) || string.IsNullOrWhiteSpace(wire.Signal))
+            {
+                continue;
+            }
+
+            var targetId = EnsureNodeIdFromString(graph, wire.To, contractByAlias, experienceIds);
+            var sourceId = string.IsNullOrWhiteSpace(wire.From) || wire.From == "*"
+                ? ResolveSignalLobe(wire.Signal)
+                : EnsureNodeIdFromString(graph, wire.From, contractByAlias, experienceIds);
+
+            graph.UpsertEdge($"wire:{sourceId}->{targetId}:{wire.Signal}", sourceId, targetId, "synapse", wire.Signal);
+        }
+    }
+
+    private Task<AppTile[]> ReadInstalledAppsAsync(
         BrainId brain,
         IReadOnlyDictionary<string, string> contractByAlias,
         CancellationToken ct)
     {
-        if (contractByAlias.Count > 0 && !contractByAlias.ContainsKey("behavior.host"))
+        if ((contractByAlias.Count > 0 && !contractByAlias.ContainsKey("apps.installed"))
+            || TryGetNeuronProxy<IInstalledApps>(new NeuronId(brain, "apps.installed", IInstalledApps.DefaultKey)) is not { } apps)
         {
-            return [];
+            return Task.FromResult<AppTile[]>([]);
         }
 
-        if (TryGetNeuronProxy<IBehaviorHost>(new NeuronId(brain, "behavior.host", IBehaviorHost.DefaultKey)) is not { } host)
+        return TryReadAsync(() => apps.List().WaitAsync(ct), [], "WholeBrainGraphService failed to read IInstalledApps.");
+    }
+
+    private Task<BehaviorScriptManifest[]> ReadMountedBehaviorsAsync(
+        BrainId brain,
+        IReadOnlyDictionary<string, string> contractByAlias,
+        CancellationToken ct)
+    {
+        if ((contractByAlias.Count > 0 && !contractByAlias.ContainsKey("behavior.host"))
+            || TryGetNeuronProxy<IBehaviorHost>(new NeuronId(brain, "behavior.host", IBehaviorHost.DefaultKey)) is not { } host)
         {
-            return [];
+            return Task.FromResult<BehaviorScriptManifest[]>([]);
         }
 
-        try
-        {
-            return await host.ListMounted(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to read IBehaviorHost.ListMounted.");
-            return [];
-        }
+        return TryReadAsync(() => host.ListMounted(ct), [], "WholeBrainGraphService failed to read IBehaviorHost.ListMounted.");
     }
 
     private async Task AddUnitCatalogNodesAsync(
         BrainId brain,
-        WholeBrainGraphBuilder builder,
+        BrainTopologyGraph graph,
         IReadOnlySet<string> experienceIds,
         CancellationToken ct)
     {
@@ -780,84 +719,77 @@ public sealed class WholeBrainGraphService(
 
         if (_services.GetService<UnitResolver>() is { } resolver)
         {
-            try
-            {
-                catalogs.AddRange(await resolver.Catalogs(brain, ct).WaitAsync(ct).ConfigureAwait(false));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "WholeBrainGraphService failed to resolve dynamic unit catalogs.");
-            }
+            var dynamicCatalogs = await TryReadAsync(
+                () => resolver.Catalogs(brain, ct).WaitAsync(ct),
+                [],
+                "WholeBrainGraphService failed to resolve dynamic unit catalogs.").ConfigureAwait(false);
+            catalogs.AddRange(dynamicCatalogs);
         }
 
         foreach (var catalog in catalogs)
         {
             foreach (var alias in catalog.States.Keys)
             {
-                var neuronId = new NeuronId(brain, alias, BrainTopologyNode.UnitStateKey);
-                var nodeId = neuronId.ToString();
-                if (!builder.HasNode(nodeId))
-                {
-                    builder.UpsertNode(new BrainNodeProto
-                    {
-                        Id = nodeId,
-                        Label = alias,
-                        Kind = "unit",
-                        Tier = 1,
-                        LobeId = ResolveLobeId(alias, alias, experienceIds),
-                        ContractOrType = alias,
-                        Weight = 1.0,
-                        Active = builder.IsRecentlyActive(nodeId),
-                    });
-                }
+                _ = EnsureUnitNode(brain, graph, alias, experienceIds);
             }
 
             foreach (var synapse in catalog.Synapses.Where(static s => s.Kind != SynapseKind.View))
             {
-                var signal = synapse.SignalAlias ?? synapse.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? synapse.Signal?.Name ?? "";
+                var signal = synapse.SignalAlias ?? synapse.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? synapse.Signal?.Name ?? string.Empty;
                 if (signal.Length == 0)
                 {
                     continue;
                 }
 
-                var targetId = new NeuronId(brain, synapse.StateAlias, BrainTopologyNode.UnitStateKey).ToString();
+                var targetId = EnsureUnitNode(brain, graph, synapse.StateAlias, experienceIds);
                 var sourceId = ResolveSignalLobe(signal);
-                builder.UpsertEdge(new BrainEdgeProto
-                {
-                    Id = $"unit:{sourceId}->{targetId}:{signal}",
-                    SourceId = sourceId,
-                    TargetId = targetId,
-                    Kind = "reaction",
-                    Label = signal,
-                });
+                graph.UpsertEdge($"unit:{sourceId}->{targetId}:{signal}", sourceId, targetId, "reaction", signal);
             }
         }
     }
 
+    private static string EnsureUnitNode(
+        BrainId brain,
+        BrainTopologyGraph graph,
+        string alias,
+        IReadOnlySet<string> experienceIds)
+    {
+        var nodeId = new NeuronId(brain, alias, BrainTopologyNode.UnitStateKey).ToString();
+        if (!graph.HasNode(nodeId))
+        {
+            graph.UpsertNode(
+                nodeId,
+                alias,
+                "unit",
+                tier: 1,
+                ResolveLobeId(alias, alias, experienceIds),
+                alias,
+                weight: 1.0,
+                graph.IsRecentlyActive(nodeId));
+        }
+
+        return nodeId;
+    }
+
     private async Task AddTier2MemoryAsync(
         BrainId brain,
-        WholeBrainGraphBuilder builder,
+        BrainTopologyGraph graph,
         IReadOnlyDictionary<string, string> contractByAlias,
         CancellationToken ct)
     {
-        if (contractByAlias.Count > 0 && !contractByAlias.ContainsKey("ai.memory"))
+        if ((contractByAlias.Count > 0 && !contractByAlias.ContainsKey("ai.memory"))
+            || TryGetNeuronProxy<IMemory>(new NeuronId(brain, "ai.memory", IMemory.DefaultKey)) is not { } memory)
         {
             return;
         }
 
-        if (TryGetNeuronProxy<IMemory>(new NeuronId(brain, "ai.memory", IMemory.DefaultKey)) is not { } memory)
-        {
-            return;
-        }
+        var snapshot = await TryReadAsync<MemorySnapshot?>(
+            async () => await memory.Read().WaitAsync(ct).ConfigureAwait(false),
+            null,
+            "WholeBrainGraphService failed to read IMemory snapshot for Tier 2 constellations.").ConfigureAwait(false);
 
-        MemorySnapshot snapshot;
-        try
+        if (snapshot is null)
         {
-            snapshot = await memory.Read().WaitAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to read IMemory snapshot for Tier 2 constellations.");
             return;
         }
 
@@ -868,25 +800,17 @@ public sealed class WholeBrainGraphService(
             .Take(MaxTier2MemoryItemsPerKind))
         {
             var id = $"mem:note:{note.Id}";
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = id,
-                Label = Truncate(string.IsNullOrWhiteSpace(note.Subject) ? note.Body : note.Subject, 48),
-                Kind = note.Trust == MemoryTrust.Owner ? "memory_rule" : "memory_note",
-                Tier = 2,
-                LobeId = "lobe:memory",
-                ContractOrType = note.Scope,
-                Weight = Math.Clamp(note.Importance / 10.0, 0.25, 1.5),
-                Active = false,
-            });
-            builder.UpsertEdge(new BrainEdgeProto
-            {
-                Id = $"mem:{id}->lobe:memory",
-                SourceId = "lobe:memory",
-                TargetId = id,
-                Kind = "constellation",
-                Label = note.Trust == MemoryTrust.Owner ? "rule" : note.Kind,
-            });
+            var isOwnerRule = note.Trust == MemoryTrust.Owner;
+            graph.UpsertNode(
+                id,
+                Truncate(string.IsNullOrWhiteSpace(note.Subject) ? note.Body : note.Subject, 48),
+                isOwnerRule ? "memory_rule" : "memory_note",
+                tier: 2,
+                "lobe:memory",
+                note.Scope,
+                Math.Clamp(note.Importance / 10.0, 0.25, 1.5),
+                active: false);
+            graph.UpsertEdge($"mem:{id}->lobe:memory", "lobe:memory", id, "constellation", isOwnerRule ? "rule" : note.Kind);
         }
 
         foreach (var fact in snapshot.Facts
@@ -895,25 +819,16 @@ public sealed class WholeBrainGraphService(
             .Take(MaxTier2MemoryItemsPerKind))
         {
             var id = $"mem:fact:{fact.Id}";
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = id,
-                Label = Truncate(string.IsNullOrWhiteSpace(fact.Subject) ? fact.Text : fact.Subject, 48),
-                Kind = "memory_fact",
-                Tier = 2,
-                LobeId = "lobe:memory",
-                ContractOrType = "fact",
-                Weight = Math.Clamp(fact.Importance / 10.0, 0.25, 1.5),
-                Active = false,
-            });
-            builder.UpsertEdge(new BrainEdgeProto
-            {
-                Id = $"mem:{id}->lobe:memory",
-                SourceId = "lobe:memory",
-                TargetId = id,
-                Kind = "constellation",
-                Label = "fact",
-            });
+            graph.UpsertNode(
+                id,
+                Truncate(string.IsNullOrWhiteSpace(fact.Subject) ? fact.Text : fact.Subject, 48),
+                "memory_fact",
+                tier: 2,
+                "lobe:memory",
+                "fact",
+                Math.Clamp(fact.Importance / 10.0, 0.25, 1.5),
+                active: false);
+            graph.UpsertEdge($"mem:{id}->lobe:memory", "lobe:memory", id, "constellation", "fact");
         }
 
         foreach (var episode in snapshot.Episodes
@@ -922,25 +837,16 @@ public sealed class WholeBrainGraphService(
             .Take(MaxTier2MemoryItemsPerKind))
         {
             var id = $"mem:ep:{episode.Id}";
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = id,
-                Label = Truncate(episode.Summary, 48),
-                Kind = "memory_episode",
-                Tier = 2,
-                LobeId = "lobe:memory",
-                ContractOrType = episode.Agent,
-                Weight = Math.Clamp(episode.Importance / 10.0, 0.25, 1.5),
-                Active = false,
-            });
-            builder.UpsertEdge(new BrainEdgeProto
-            {
-                Id = $"mem:{id}->lobe:memory",
-                SourceId = "lobe:memory",
-                TargetId = id,
-                Kind = "constellation",
-                Label = episode.Agent,
-            });
+            graph.UpsertNode(
+                id,
+                Truncate(episode.Summary, 48),
+                "memory_episode",
+                tier: 2,
+                "lobe:memory",
+                episode.Agent,
+                Math.Clamp(episode.Importance / 10.0, 0.25, 1.5),
+                active: false);
+            graph.UpsertEdge($"mem:{id}->lobe:memory", "lobe:memory", id, "constellation", episode.Agent);
         }
 
         var entityBudget = MaxTier2MemoryEntities;
@@ -948,70 +854,38 @@ public sealed class WholeBrainGraphService(
         {
             var srcId = $"mem:entity:{edge.SourceEntity}";
             var dstId = $"mem:entity:{edge.TargetEntity}";
-            if (!builder.HasNode(srcId) && entityBudget > 0)
-            {
-                entityBudget--;
-                builder.UpsertNode(new BrainNodeProto
-                {
-                    Id = srcId,
-                    Label = Truncate(edge.SourceEntity, 40),
-                    Kind = "memory_entity",
-                    Tier = 2,
-                    LobeId = "lobe:memory",
-                    ContractOrType = "entity",
-                    Weight = 0.65,
-                    Active = false,
-                });
-            }
-            if (!builder.HasNode(dstId) && entityBudget > 0)
-            {
-                entityBudget--;
-                builder.UpsertNode(new BrainNodeProto
-                {
-                    Id = dstId,
-                    Label = Truncate(edge.TargetEntity, 40),
-                    Kind = "memory_entity",
-                    Tier = 2,
-                    LobeId = "lobe:memory",
-                    ContractOrType = "entity",
-                    Weight = 0.65,
-                    Active = false,
-                });
-            }
+            EnsureEntityNode(graph, srcId, edge.SourceEntity, ref entityBudget);
+            EnsureEntityNode(graph, dstId, edge.TargetEntity, ref entityBudget);
 
-            if (builder.HasNode(srcId) && builder.HasNode(dstId))
+            if (graph.HasNode(srcId) && graph.HasNode(dstId))
             {
-                builder.UpsertEdge(new BrainEdgeProto
-                {
-                    Id = $"mem:rel:{srcId}->{dstId}:{edge.Relation}",
-                    SourceId = srcId,
-                    TargetId = dstId,
-                    Kind = "memory_link",
-                    Label = edge.Relation,
-                });
+                graph.UpsertEdge($"mem:rel:{srcId}->{dstId}:{edge.Relation}", srcId, dstId, "memory_link", edge.Relation);
             }
         }
     }
 
-    private async Task AddTier2RelateDbAsync(BrainId brain, WholeBrainGraphBuilder builder, CancellationToken ct)
+    private static void EnsureEntityNode(BrainTopologyGraph graph, string id, string rawEntity, ref int budget)
+    {
+        if (!graph.HasNode(id) && budget > 0)
+        {
+            budget--;
+            graph.UpsertNode(id, Truncate(rawEntity, 40), "memory_entity", tier: 2, "lobe:memory", "entity", weight: 0.65, active: false);
+        }
+    }
+
+    private async Task AddTier2RelateDbAsync(BrainId brain, BrainTopologyGraph graph, CancellationToken ct)
     {
         if (_services.GetService<IRelateGraphs>()?.For(brain) is not { IsAvailable: true } store)
         {
             return;
         }
 
-        RelateGraphSnapshot snap;
-        try
-        {
-            snap = await store.SnapshotAsync(MaxTier2RelateNodes, MaxTier2RelateEdges, ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, "WholeBrainGraphService failed to read RelateDB snapshot for Tier 2 constellations.");
-            return;
-        }
+        var snap = await TryReadAsync<RelateGraphSnapshot?>(
+            async () => await store.SnapshotAsync(MaxTier2RelateNodes, MaxTier2RelateEdges, ct).ConfigureAwait(false),
+            null,
+            "WholeBrainGraphService failed to read RelateDB snapshot for Tier 2 constellations.").ConfigureAwait(false);
 
-        if (!snap.IsAvailable)
+        if (snap is not { IsAvailable: true })
         {
             return;
         }
@@ -1020,44 +894,30 @@ public sealed class WholeBrainGraphService(
         foreach (var node in snap.Nodes)
         {
             var id = $"relate:{node.ElementId}";
-            snappedIds.Add(node.ElementId);
+            _ = snappedIds.Add(node.ElementId);
             var primaryLabel = node.Labels.Count > 0 ? node.Labels[0] : "Node";
-            var displayName = ExtractRelateNodeLabel(node, primaryLabel);
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = id,
-                Label = Truncate(displayName, 48),
-                Kind = "relate_node",
-                Tier = 2,
-                LobeId = "lobe:relatedb",
-                ContractOrType = primaryLabel,
-                Weight = 0.75,
-                Active = false,
-            });
-            builder.UpsertEdge(new BrainEdgeProto
-            {
-                Id = $"relate:orbit:{id}",
-                SourceId = "lobe:relatedb",
-                TargetId = id,
-                Kind = "constellation",
-                Label = primaryLabel,
-            });
+            graph.UpsertNode(
+                id,
+                Truncate(ExtractRelateNodeLabel(node, primaryLabel), 48),
+                "relate_node",
+                tier: 2,
+                "lobe:relatedb",
+                primaryLabel,
+                weight: 0.75,
+                active: false);
+            graph.UpsertEdge($"relate:orbit:{id}", "lobe:relatedb", id, "constellation", primaryLabel);
         }
 
         foreach (var rel in snap.Relationships)
         {
             if (snappedIds.Contains(rel.StartNodeElementId) && snappedIds.Contains(rel.EndNodeElementId))
             {
-                var src = $"relate:{rel.StartNodeElementId}";
-                var dst = $"relate:{rel.EndNodeElementId}";
-                builder.UpsertEdge(new BrainEdgeProto
-                {
-                    Id = $"relate:edge:{rel.ElementId}",
-                    SourceId = src,
-                    TargetId = dst,
-                    Kind = "relate_link",
-                    Label = rel.Type,
-                });
+                graph.UpsertEdge(
+                    $"relate:edge:{rel.ElementId}",
+                    $"relate:{rel.StartNodeElementId}",
+                    $"relate:{rel.EndNodeElementId}",
+                    "relate_link",
+                    rel.Type);
             }
         }
     }
@@ -1067,63 +927,40 @@ public sealed class WholeBrainGraphService(
         string scriptId,
         CancellationToken ct)
     {
-        var builtin = CreatorBehaviorCatalog.BuiltInBehaviors().FirstOrDefault(b => string.Equals(b.ScriptId, scriptId, StringComparison.Ordinal));
+        var builtin = CreatorBehaviorCatalog.BuiltInBehaviors()
+            .FirstOrDefault(b => string.Equals(b.ScriptId, scriptId, StringComparison.Ordinal));
         var csharp = builtin?.CSharpSource ?? string.Empty;
         var feature = builtin?.FeatureText ?? string.Empty;
 
-        BehaviorScriptManifest? mountedManifest = null;
+        BehaviorScriptManifest? mounted = null;
         if (TryGetNeuronProxy<IBehaviorHost>(new NeuronId(brain, "behavior.host", IBehaviorHost.DefaultKey)) is { } host)
         {
-            try
-            {
-                var list = await host.ListMounted(ct).ConfigureAwait(false);
-                mountedManifest = list.FirstOrDefault(m => string.Equals(m.ScriptId, scriptId, StringComparison.Ordinal));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "InspectBehaviorScript failed querying IBehaviorHost.");
-            }
+            var list = await TryReadAsync(
+                () => host.ListMounted(ct),
+                [],
+                "InspectBehaviorScript failed querying IBehaviorHost.").ConfigureAwait(false);
+            mounted = list.FirstOrDefault(m => string.Equals(m.ScriptId, scriptId, StringComparison.Ordinal));
         }
 
-        if (string.IsNullOrEmpty(csharp) && !string.IsNullOrEmpty(mountedManifest?.CSharpSource))
+        if (string.IsNullOrEmpty(csharp) && !string.IsNullOrEmpty(mounted?.CSharpSource))
         {
-            csharp = mountedManifest.CSharpSource;
+            csharp = mounted.CSharpSource;
         }
 
-        var stateJson = WriteJson(w =>
-        {
-            w.WriteStartObject();
-            w.WriteString("scriptId", scriptId);
-            if (mountedManifest is not null)
-            {
-                w.WriteString("status", mountedManifest.Status.ToString());
-                w.WriteString("sha256", mountedManifest.Sha256);
-                w.WriteNumber("processedCount", mountedManifest.ProcessedCount);
-                if (!string.IsNullOrWhiteSpace(mountedManifest.LastError))
-                {
-                    w.WriteString("lastError", mountedManifest.LastError);
-                }
-                w.WriteStartArray("scopedContracts");
-                foreach (var c in mountedManifest.ScopedContracts) { w.WriteStringValue(c); }
-                w.WriteEndArray();
-                w.WriteStartArray("subscribedSignals");
-                foreach (var s in mountedManifest.SubscribedSignals) { w.WriteStringValue(s); }
-                w.WriteEndArray();
-            }
-            else if (builtin is not null)
-            {
-                w.WriteString("status", "builtin");
-                w.WriteString("sha256", builtin.Sha256);
-                w.WriteStartArray("scopedContracts");
-                foreach (var c in builtin.ScopedContracts) { w.WriteStringValue(c); }
-                w.WriteEndArray();
-                w.WriteStartArray("subscribedSignals");
-                foreach (var s in builtin.SubscribedSignals) { w.WriteStringValue(s); }
-                w.WriteEndArray();
-            }
-            w.WriteEndObject();
-        });
+        var dto = mounted is not null
+            ? new BehaviorInspectionDto(
+                scriptId,
+                mounted.Status.ToString(),
+                mounted.Sha256,
+                mounted.ProcessedCount,
+                string.IsNullOrWhiteSpace(mounted.LastError) ? null : mounted.LastError,
+                mounted.ScopedContracts,
+                mounted.SubscribedSignals)
+            : builtin is not null
+                ? new BehaviorInspectionDto(scriptId, "builtin", builtin.Sha256, null, null, builtin.ScopedContracts, builtin.SubscribedSignals)
+                : new BehaviorInspectionDto(scriptId, null, null, null, null, null, null);
 
+        var stateJson = JsonSerializer.Serialize(dto, BrainTelemetryJsonContext.Default.BehaviorInspectionDto);
         return (stateJson, csharp, feature);
     }
 
@@ -1148,70 +985,66 @@ public sealed class WholeBrainGraphService(
             return (elementId, "{}", string.Empty);
         }
 
-        try
+        var snap = await TryReadAsync<MemorySnapshot?>(
+            async () => await memory.Read().WaitAsync(ct).ConfigureAwait(false),
+            null,
+            "InspectMemoryElement failed reading IMemory.").ConfigureAwait(false);
+
+        if (snap is null)
         {
-            var snap = await memory.Read().WaitAsync(ct).ConfigureAwait(false);
-            if (elementId.StartsWith("mem:note:", StringComparison.Ordinal))
+            return (elementId, "{}", string.Empty);
+        }
+
+        if (elementId.StartsWith("mem:note:", StringComparison.Ordinal))
+        {
+            var id = elementId["mem:note:".Length..];
+            if (snap.Notes.FirstOrDefault(n => n.Id == id) is { } note)
             {
-                var id = elementId["mem:note:".Length..];
-                if (snap.Notes.FirstOrDefault(n => n.Id == id) is { } note)
-                {
-                    var json = WriteJson(w =>
-                    {
-                        w.WriteStartObject();
-                        w.WriteString("id", note.Id);
-                        w.WriteString("kind", note.Kind);
-                        w.WriteString("scope", note.Scope);
-                        w.WriteString("trust", note.Trust.ToString());
-                        w.WriteString("subject", note.Subject);
-                        w.WriteString("body", note.Body);
-                        w.WriteNumber("importance", note.Importance);
-                        w.WriteString("recordedAt", note.RecordedAt.ToString("O", CultureInfo.InvariantCulture));
-                        w.WriteEndObject();
-                    });
-                    return (note.Subject, json, note.Body);
-                }
-            }
-            else if (elementId.StartsWith("mem:fact:", StringComparison.Ordinal))
-            {
-                var id = elementId["mem:fact:".Length..];
-                if (snap.Facts.FirstOrDefault(f => f.Id == id) is { } fact)
-                {
-                    var json = WriteJson(w =>
-                    {
-                        w.WriteStartObject();
-                        w.WriteString("id", fact.Id);
-                        w.WriteString("subject", fact.Subject);
-                        w.WriteString("text", fact.Text);
-                        w.WriteNumber("importance", fact.Importance);
-                        w.WriteString("recordedAt", fact.RecordedAt.ToString("O", CultureInfo.InvariantCulture));
-                        w.WriteEndObject();
-                    });
-                    return (fact.Subject, json, fact.Text);
-                }
-            }
-            else if (elementId.StartsWith("mem:ep:", StringComparison.Ordinal))
-            {
-                var id = elementId["mem:ep:".Length..];
-                if (snap.Episodes.FirstOrDefault(e => e.Id == id) is { } ep)
-                {
-                    var json = WriteJson(w =>
-                    {
-                        w.WriteStartObject();
-                        w.WriteString("id", ep.Id);
-                        w.WriteString("agent", ep.Agent);
-                        w.WriteString("summary", ep.Summary);
-                        w.WriteNumber("importance", ep.Importance);
-                        w.WriteString("recordedAt", ep.RecordedAt.ToString("O", CultureInfo.InvariantCulture));
-                        w.WriteEndObject();
-                    });
-                    return ($"{ep.Agent} episode", json, ep.Summary);
-                }
+                var json = JsonSerializer.Serialize(
+                    new MemoryNoteInspectionDto(
+                        note.Id,
+                        note.Kind,
+                        note.Scope,
+                        note.Trust.ToString(),
+                        note.Subject,
+                        note.Body,
+                        note.Importance,
+                        note.RecordedAt.ToString("O", CultureInfo.InvariantCulture)),
+                    BrainTelemetryJsonContext.Default.MemoryNoteInspectionDto);
+                return (note.Subject, json, note.Body);
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        else if (elementId.StartsWith("mem:fact:", StringComparison.Ordinal))
         {
-            _logger.LogSwallowed(ex, "InspectMemoryElement failed reading IMemory.");
+            var id = elementId["mem:fact:".Length..];
+            if (snap.Facts.FirstOrDefault(f => f.Id == id) is { } fact)
+            {
+                var json = JsonSerializer.Serialize(
+                    new MemoryFactInspectionDto(
+                        fact.Id,
+                        fact.Subject,
+                        fact.Text,
+                        fact.Importance,
+                        fact.RecordedAt.ToString("O", CultureInfo.InvariantCulture)),
+                    BrainTelemetryJsonContext.Default.MemoryFactInspectionDto);
+                return (fact.Subject, json, fact.Text);
+            }
+        }
+        else if (elementId.StartsWith("mem:ep:", StringComparison.Ordinal))
+        {
+            var id = elementId["mem:ep:".Length..];
+            if (snap.Episodes.FirstOrDefault(e => e.Id == id) is { } ep)
+            {
+                var json = JsonSerializer.Serialize(
+                    new MemoryEpisodeInspectionDto(
+                        ep.Id,
+                        ep.Agent,
+                        ep.Summary,
+                        ep.Importance,
+                        ep.RecordedAt.ToString("O", CultureInfo.InvariantCulture)),
+                    BrainTelemetryJsonContext.Default.MemoryEpisodeInspectionDto);
+                return ($"{ep.Agent} episode", json, ep.Summary);
+            }
         }
 
         return (elementId, "{}", string.Empty);
@@ -1228,40 +1061,23 @@ public sealed class WholeBrainGraphService(
         }
 
         var targetElementId = elementId["relate:".Length..];
-        try
-        {
-            var snap = await store.SnapshotAsync(200, 400, ct).ConfigureAwait(false);
-            var node = snap.Nodes.FirstOrDefault(n => string.Equals(n.ElementId, targetElementId, StringComparison.Ordinal));
-            if (node is null)
-            {
-                return (elementId, "{}");
-            }
+        var snap = await TryReadAsync<RelateGraphSnapshot?>(
+            async () => await store.SnapshotAsync(200, 400, ct).ConfigureAwait(false),
+            null,
+            "InspectRelateElement failed reading RelateDB snapshot.").ConfigureAwait(false);
 
-            var primaryLabel = node.Labels.Count > 0 ? node.Labels[0] : "Node";
-            var title = ExtractRelateNodeLabel(node, primaryLabel);
-            var json = WriteJson(w =>
-            {
-                w.WriteStartObject();
-                w.WriteString("elementId", node.ElementId);
-                w.WriteStartArray("labels");
-                foreach (var l in node.Labels) { w.WriteStringValue(l); }
-                w.WriteEndArray();
-                w.WriteStartObject("properties");
-                foreach (var (k, v) in node.Properties)
-                {
-                    w.WritePropertyName(k);
-                    WriteAnyJsonValue(w, v);
-                }
-                w.WriteEndObject();
-                w.WriteEndObject();
-            });
-            return (title, json);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        var node = snap?.Nodes.FirstOrDefault(n => string.Equals(n.ElementId, targetElementId, StringComparison.Ordinal));
+        if (node is null)
         {
-            _logger.LogSwallowed(ex, "InspectRelateElement failed reading RelateDB snapshot.");
             return (elementId, "{}");
         }
+
+        var primaryLabel = node.Labels.Count > 0 ? node.Labels[0] : "Node";
+        var title = ExtractRelateNodeLabel(node, primaryLabel);
+        var json = JsonSerializer.Serialize(
+            new RelateNodeInspectionDto(node.ElementId, node.Labels, BrainTelemetryJsonContext.ToJsonObject(node.Properties)),
+            BrainTelemetryJsonContext.Default.RelateNodeInspectionDto);
+        return (title, json);
     }
 
     private async Task<string> TryReadTracePayloadAsync(BrainId brain, string traceId, CancellationToken ct)
@@ -1271,34 +1087,43 @@ public sealed class WholeBrainGraphService(
             return string.Empty;
         }
 
+        var page = await TryReadAsync<SignalPage?>(
+            async () => await historyFactory(brain).ReadTrace(traceId, 0, 20, ct).ConfigureAwait(false),
+            null,
+            "TryReadTracePayload failed reading ISignalHistory.").ConfigureAwait(false);
+
+        if (page is null || page.Signals.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var items = new TraceSignalInspectionDto[page.Signals.Count];
+        for (var i = 0; i < page.Signals.Count; i++)
+        {
+            var item = page.Signals[i];
+            var alias = item.Signal?.GetType().GetCustomAttribute<SignalAttribute>()?.Alias
+                ?? item.Signal?.GetType().Name
+                ?? string.Empty;
+            items[i] = new TraceSignalInspectionDto(
+                item.Sequence,
+                item.Publisher.ToString(),
+                alias,
+                item.At.ToString("O", CultureInfo.InvariantCulture));
+        }
+
+        return JsonSerializer.Serialize(items, BrainTelemetryJsonContext.Default.TraceSignalInspectionDtoArray);
+    }
+
+    private async Task<T> TryReadAsync<T>(Func<Task<T>> read, T fallback, string message)
+    {
         try
         {
-            var history = historyFactory(brain);
-            var page = await history.ReadTrace(traceId, 0, 20, ct).ConfigureAwait(false);
-            if (page.Signals.Count == 0)
-            {
-                return string.Empty;
-            }
-
-            return WriteJson(w =>
-            {
-                w.WriteStartArray();
-                foreach (var item in page.Signals)
-                {
-                    w.WriteStartObject();
-                    w.WriteNumber("sequence", item.Sequence);
-                    w.WriteString("publisher", item.Publisher.ToString());
-                    w.WriteString("alias", item.Signal?.GetType().GetCustomAttribute<SignalAttribute>()?.Alias ?? item.Signal?.GetType().Name ?? string.Empty);
-                    w.WriteString("at", item.At.ToString("O", CultureInfo.InvariantCulture));
-                    w.WriteEndObject();
-                }
-                w.WriteEndArray();
-            });
+            return await read().ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogSwallowed(ex, "TryReadTracePayload failed reading ISignalHistory.");
-            return string.Empty;
+            _logger.LogSwallowed(ex, message);
+            return fallback;
         }
     }
 
@@ -1328,8 +1153,8 @@ public sealed class WholeBrainGraphService(
         }
     }
 
-    private void AddBehaviorEdges(
-        WholeBrainGraphBuilder builder,
+    private static void AddBehaviorEdges(
+        BrainTopologyGraph graph,
         string behaviorNodeId,
         IReadOnlyList<string> subscribedSignals,
         IReadOnlyList<string> scopedContracts,
@@ -1338,56 +1163,38 @@ public sealed class WholeBrainGraphService(
     {
         foreach (var signal in subscribedSignals)
         {
-            if (string.IsNullOrWhiteSpace(signal))
+            if (!string.IsNullOrWhiteSpace(signal))
             {
-                continue;
+                var sourceLobe = ResolveSignalLobe(signal);
+                graph.UpsertEdge($"sub:{sourceLobe}->{behaviorNodeId}:{signal}", sourceLobe, behaviorNodeId, "subscription", signal);
             }
-
-            var sourceLobe = ResolveSignalLobe(signal);
-            builder.UpsertEdge(new BrainEdgeProto
-            {
-                Id = $"sub:{sourceLobe}->{behaviorNodeId}:{signal}",
-                SourceId = sourceLobe,
-                TargetId = behaviorNodeId,
-                Kind = "subscription",
-                Label = signal,
-            });
         }
 
         foreach (var contract in scopedContracts)
         {
-            if (string.IsNullOrWhiteSpace(contract))
+            if (!string.IsNullOrWhiteSpace(contract))
             {
-                continue;
+                var targetId = ResolveContractTargetNode(graph, contract, contractByAlias, experienceIds);
+                var label = BrainActivityHub.ShortContractName(contract);
+                graph.UpsertEdge($"scope:{behaviorNodeId}->{targetId}:{label}", behaviorNodeId, targetId, "scoped_call", label);
             }
-
-            var targetId = ResolveContractTargetNode(builder, contract, contractByAlias, experienceIds);
-            var label = BrainActivityHub.ShortContractName(contract);
-            builder.UpsertEdge(new BrainEdgeProto
-            {
-                Id = $"scope:{behaviorNodeId}->{targetId}:{label}",
-                SourceId = behaviorNodeId,
-                TargetId = targetId,
-                Kind = "scoped_call",
-                Label = label,
-            });
         }
     }
 
     private static string ResolveContractTargetNode(
-        WholeBrainGraphBuilder builder,
+        BrainTopologyGraph graph,
         string contract,
         IReadOnlyDictionary<string, string> contractByAlias,
         IReadOnlySet<string> experienceIds)
     {
         var shortName = BrainActivityHub.ShortContractName(contract);
-        var match = builder.FindNodeByContract(contract, shortName);
-        if (match is not null)
+        if (graph.FindNodeByContract(contract, shortName) is { } match)
         {
             return match;
         }
 
-        if (contractByAlias.TryGetValue(contract, out var mapped) && builder.FindNodeByContract(mapped, shortName) is { } mappedMatch)
+        if (contractByAlias.TryGetValue(contract, out var mapped)
+            && graph.FindNodeByContract(mapped, shortName) is { } mappedMatch)
         {
             return mappedMatch;
         }
@@ -1396,55 +1203,52 @@ public sealed class WholeBrainGraphService(
     }
 
     private static string EnsureNodeIdFromString(
-        WholeBrainGraphBuilder builder,
+        BrainTopologyGraph graph,
         string rawId,
         IReadOnlyDictionary<string, string> contractByAlias,
         IReadOnlySet<string> experienceIds)
     {
         if (NeuronId.TryParse(rawId, out var parsed))
         {
-            return EnsureNeuronNode(builder, parsed, contractByAlias, experienceIds);
+            return EnsureNeuronNode(graph, parsed, contractByAlias, experienceIds);
         }
 
-        if (!builder.HasNode(rawId))
+        if (!graph.HasNode(rawId))
         {
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = rawId,
-                Label = rawId.Split('/') is { Length: > 2 } parts ? string.Join('/', parts[2..]) : rawId,
-                Kind = ClassifyNeuronKind(rawId),
-                Tier = 1,
-                LobeId = ResolveLobeId(rawId, null, experienceIds),
-                ContractOrType = rawId,
-                Weight = 0.9,
-                Active = builder.IsRecentlyActive(rawId),
-            });
+            var label = rawId.Split('/') is { Length: > 2 } parts ? string.Join('/', parts[2..]) : rawId;
+            graph.UpsertNode(
+                rawId,
+                label,
+                ClassifyNeuronKind(rawId),
+                tier: 1,
+                ResolveLobeId(rawId, null, experienceIds),
+                rawId,
+                weight: 0.9,
+                graph.IsRecentlyActive(rawId));
         }
 
         return rawId;
     }
 
     private static string EnsureNeuronNode(
-        WholeBrainGraphBuilder builder,
+        BrainTopologyGraph graph,
         NeuronId neuronId,
         IReadOnlyDictionary<string, string> contractByAlias,
         IReadOnlySet<string> experienceIds)
     {
         var nodeId = neuronId.ToString();
-        if (!builder.HasNode(nodeId))
+        if (!graph.HasNode(nodeId))
         {
             var contract = contractByAlias.TryGetValue(neuronId.Type, out var c) ? c : neuronId.Type;
-            builder.UpsertNode(new BrainNodeProto
-            {
-                Id = nodeId,
-                Label = FormatNeuronLabel(neuronId),
-                Kind = ClassifyNeuronKind(neuronId.Type),
-                Tier = 1,
-                LobeId = ResolveLobeId(neuronId.Type, contract, experienceIds),
-                ContractOrType = contract,
-                Weight = 0.9,
-                Active = builder.IsRecentlyActive(nodeId),
-            });
+            graph.UpsertNode(
+                nodeId,
+                FormatNeuronLabel(neuronId),
+                ClassifyNeuronKind(neuronId.Type),
+                tier: 1,
+                ResolveLobeId(neuronId.Type, contract, experienceIds),
+                contract,
+                weight: 0.9,
+                graph.IsRecentlyActive(nodeId));
         }
 
         return nodeId;
@@ -1473,11 +1277,22 @@ public sealed class WholeBrainGraphService(
 
     private static string ClassifyNeuronKind(string type)
     {
-        if (type.StartsWith("ino.", StringComparison.Ordinal)) { return "builtin_behavior"; }
-        if (type.StartsWith("control.", StringComparison.Ordinal)) { return "control"; }
-        if (type.StartsWith("app.", StringComparison.Ordinal)) { return "app"; }
-        if (string.Equals(type, "script", StringComparison.Ordinal)) { return "behavior_script"; }
-        return "twin";
+        if (type.StartsWith("ino.", StringComparison.Ordinal))
+        {
+            return "builtin_behavior";
+        }
+
+        if (type.StartsWith("control.", StringComparison.Ordinal))
+        {
+            return "control";
+        }
+
+        if (type.StartsWith("app.", StringComparison.Ordinal))
+        {
+            return "app";
+        }
+
+        return string.Equals(type, "script", StringComparison.Ordinal) ? "behavior_script" : "twin";
     }
 
     private static string? ResolveBuiltinNeuronType(string scriptId) => scriptId switch
@@ -1503,121 +1318,86 @@ public sealed class WholeBrainGraphService(
             return $"lobe:exp:{experienceOrContract}";
         }
 
-        var t = typeOrAlias.ToLowerInvariant();
-        if (t.StartsWith("app.screen.", StringComparison.Ordinal))
+        if (typeOrAlias.StartsWith("app.screen.", StringComparison.OrdinalIgnoreCase))
         {
-            var appId = t["app.screen.".Length..].Split('.')[0];
-            if (experienceIds.Contains(appId)) { return $"lobe:exp:{appId}"; }
+            var appId = ExtractFirstDotSegment(typeOrAlias.AsSpan("app.screen.".Length));
+            if (experienceIds.Contains(appId))
+            {
+                return $"lobe:exp:{appId}";
+            }
         }
-        else if (t.StartsWith("app.", StringComparison.Ordinal))
+        else if (typeOrAlias.StartsWith("app.", StringComparison.OrdinalIgnoreCase))
         {
-            var appId = t["app.".Length..].Split('.')[0];
-            if (experienceIds.Contains(appId)) { return $"lobe:exp:{appId}"; }
+            var appId = ExtractFirstDotSegment(typeOrAlias.AsSpan("app.".Length));
+            if (experienceIds.Contains(appId))
+            {
+                return $"lobe:exp:{appId}";
+            }
         }
         else if (experienceIds.Contains(typeOrAlias))
         {
             return $"lobe:exp:{typeOrAlias}";
         }
 
-        if (t.Contains("memory", StringComparison.Ordinal) || t.Contains("knowledge", StringComparison.Ordinal) || t.Contains("journal", StringComparison.Ordinal))
-        {
-            return "lobe:memory";
-        }
-        if (t.Contains("conversation", StringComparison.Ordinal) || t.StartsWith("ino.", StringComparison.Ordinal) || t.Contains("ai.", StringComparison.Ordinal) || t.Contains("chat", StringComparison.Ordinal) || t.Contains("llm", StringComparison.Ordinal))
+        if (typeOrAlias.StartsWith("ino.", StringComparison.OrdinalIgnoreCase))
         {
             return "lobe:chat";
         }
-        if (t.Contains("identity", StringComparison.Ordinal) || t.Contains("secret", StringComparison.Ordinal) || t.Contains("vault", StringComparison.Ordinal) || t.Contains("grant", StringComparison.Ordinal) || t.Contains("friend", StringComparison.Ordinal))
+
+        foreach (var (lobeId, keywords) in LobeKeywordRules)
         {
-            return "lobe:identity";
-        }
-        if (t.Contains("devbox", StringComparison.Ordinal) || t.Contains("roslyn", StringComparison.Ordinal) || t.Contains("sandbox", StringComparison.Ordinal) || t.Contains("creator", StringComparison.Ordinal) || t.Contains("behavior", StringComparison.Ordinal) || t.Contains("script", StringComparison.Ordinal))
-        {
-            return "lobe:devbox";
-        }
-        if (t.Contains("relate", StringComparison.Ordinal))
-        {
-            return "lobe:relatedb";
-        }
-        if (t.Contains("github", StringComparison.Ordinal) || t.Contains("linear", StringComparison.Ordinal) || t.Contains("gmail", StringComparison.Ordinal) || t.Contains("drive", StringComparison.Ordinal) || t.Contains("salesforce", StringComparison.Ordinal) || t.Contains("azure", StringComparison.Ordinal) || t.Contains("postgres", StringComparison.Ordinal) || t.Contains("clickhouse", StringComparison.Ordinal) || t.Contains("windows", StringComparison.Ordinal) || t.Contains("mcp", StringComparison.Ordinal) || t.Contains("connection", StringComparison.Ordinal) || t.Contains("integration", StringComparison.Ordinal))
-        {
-            return "lobe:integrations";
+            foreach (var keyword in keywords)
+            {
+                if (typeOrAlias.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                {
+                    return lobeId;
+                }
+            }
         }
 
         return "lobe:ui";
     }
 
+    private static string ExtractFirstDotSegment(ReadOnlySpan<char> span)
+    {
+        var dot = span.IndexOf('.');
+        return (dot >= 0 ? span[..dot] : span).ToString();
+    }
+
     private static string ResolveSignalLobe(string signalAlias)
     {
-        var s = signalAlias.ToLowerInvariant();
-        if (s.StartsWith("conversation.", StringComparison.Ordinal) || s.StartsWith("ino.", StringComparison.Ordinal)) { return "lobe:chat"; }
-        if (s.StartsWith("ai.memory", StringComparison.Ordinal)) { return "lobe:memory"; }
-        if (s.StartsWith("identity.", StringComparison.Ordinal) || s.StartsWith("secrets.", StringComparison.Ordinal) || s.StartsWith("friends.", StringComparison.Ordinal)) { return "lobe:identity"; }
-        if (s.StartsWith("relate.", StringComparison.Ordinal)) { return "lobe:relatedb"; }
-        if (s.StartsWith("devbox.", StringComparison.Ordinal) || s.StartsWith("behavior.", StringComparison.Ordinal) || s.StartsWith("synapse.", StringComparison.Ordinal)) { return "lobe:devbox"; }
-        if (s.StartsWith("github.", StringComparison.Ordinal) || s.StartsWith("linear.", StringComparison.Ordinal) || s.StartsWith("connection.", StringComparison.Ordinal) || s.StartsWith("mcp.", StringComparison.Ordinal)) { return "lobe:integrations"; }
+        foreach (var (lobeId, prefixes) in SignalPrefixRules)
+        {
+            foreach (var prefix in prefixes)
+            {
+                if (signalAlias.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return lobeId;
+                }
+            }
+        }
+
         return "lobe:ui";
     }
 
     private static string ExtractRelateNodeLabel(RelateGraphNode node, string fallback)
     {
-        foreach (var key in new[] { "name", "title", "identifier", "id", "slug" })
+        foreach (var key in RelateLabelKeys)
         {
-            if (node.Properties.TryGetValue(key, out var val) && val is not null)
+            if (node.Properties.TryGetValue(key, out var val) && val?.ToString() is { } str && !string.IsNullOrWhiteSpace(str))
             {
-                var str = val.ToString();
-                if (!string.IsNullOrWhiteSpace(str))
-                {
-                    return str;
-                }
+                return str;
             }
         }
+
         return $"{fallback}:{node.ElementId}";
     }
 
     private static string Truncate(string text, int maxLength)
-    {
-        if (string.IsNullOrEmpty(text) || text.Length <= maxLength)
-        {
-            return text;
-        }
-        return text[..(maxLength - 1)] + "…";
-    }
+        => string.IsNullOrEmpty(text) || text.Length <= maxLength ? text : text[..(maxLength - 1)] + "…";
 
     private static async ValueTask<string> RedactAsync(ISecretRedactor redactor, string value, CancellationToken ct)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return string.Empty;
-        }
-        return await redactor.Redact(value, ct).ConfigureAwait(false) ?? string.Empty;
-    }
-
-    private static string WriteJson(Action<Utf8JsonWriter> write)
-    {
-        var buffer = new ArrayBufferWriter<byte>(256);
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            write(writer);
-        }
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
-    }
-
-    private static void WriteAnyJsonValue(Utf8JsonWriter writer, object? value)
-    {
-        switch (value)
-        {
-            case null: writer.WriteNullValue(); break;
-            case string s: writer.WriteStringValue(s); break;
-            case bool b: writer.WriteBooleanValue(b); break;
-            case int i: writer.WriteNumberValue(i); break;
-            case long l: writer.WriteNumberValue(l); break;
-            case double d: writer.WriteNumberValue(d); break;
-            case float f: writer.WriteNumberValue(f); break;
-            case decimal m: writer.WriteNumberValue(m); break;
-            default: writer.WriteStringValue(value.ToString()); break;
-        }
-    }
+        => string.IsNullOrEmpty(value) ? string.Empty : await redactor.Redact(value, ct).ConfigureAwait(false) ?? string.Empty;
 
     private static bool NodesEqual(BrainNodeProto a, BrainNodeProto b)
         => string.Equals(a.Label, b.Label, StringComparison.Ordinal)
@@ -1633,68 +1413,4 @@ public sealed class WholeBrainGraphService(
             && string.Equals(a.TargetId, b.TargetId, StringComparison.Ordinal)
             && string.Equals(a.Kind, b.Kind, StringComparison.Ordinal)
             && string.Equals(a.Label, b.Label, StringComparison.Ordinal);
-}
-
-internal sealed class WholeBrainGraphBuilder(HashSet<string>? recentlyActive)
-{
-    private readonly Dictionary<string, BrainNodeProto> _nodes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, BrainEdgeProto> _edges = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _recentlyActive = recentlyActive ?? new HashSet<string>(StringComparer.Ordinal);
-
-    public bool HasNode(string id) => _nodes.ContainsKey(id);
-
-    public bool IsRecentlyActive(string id) => _recentlyActive.Contains(id);
-
-    public void UpsertNode(BrainNodeProto node) => _nodes[node.Id] = node;
-
-    public void UpsertEdge(BrainEdgeProto edge) => _edges[edge.Id] = edge;
-
-    public string? FindNodeByContract(string fullContract, string shortName)
-    {
-        foreach (var node in _nodes.Values)
-        {
-            if (node.Tier == 1
-                && (string.Equals(node.ContractOrType, fullContract, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(node.ContractOrType, shortName, StringComparison.OrdinalIgnoreCase)
-                    || node.ContractOrType.EndsWith("." + shortName, StringComparison.OrdinalIgnoreCase)))
-            {
-                return node.Id;
-            }
-        }
-        return null;
-    }
-
-    public void PropagateLobeActivity()
-    {
-        var activeLobes = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var node in _nodes.Values)
-        {
-            if (node.Tier > 0 && node.Active && !string.IsNullOrEmpty(node.LobeId))
-            {
-                activeLobes.Add(node.LobeId);
-            }
-        }
-
-        foreach (var lobeId in activeLobes)
-        {
-            if (_nodes.TryGetValue(lobeId, out var lobe))
-            {
-                lobe.Active = true;
-            }
-        }
-    }
-
-    public BrainGraphSnapshotProto BuildSnapshot(long serverTimeMs)
-    {
-        var snapshot = new BrainGraphSnapshotProto { ServerTimeMs = serverTimeMs };
-        foreach (var node in _nodes.Values.OrderBy(static n => n.Tier).ThenBy(static n => n.Id, StringComparer.Ordinal))
-        {
-            snapshot.Nodes.Add(node);
-        }
-        foreach (var edge in _edges.Values.OrderBy(static e => e.Id, StringComparer.Ordinal))
-        {
-            snapshot.Edges.Add(edge);
-        }
-        return snapshot;
-    }
 }
