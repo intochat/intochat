@@ -38,8 +38,8 @@ bool isParticipantAudioMuted(Participant participant) {
 /// Auto-switches cleanly between [_AudioOrbStage] (voice-reactive orb &
 /// waveform when no video tracks are active) and [_VideoParticipantStage]
 /// (1:1 PiP or multi-participant grid when local or remote video is active),
-/// with live device pickers, toggleable transcript rail, tool chips, Ask Ino /
-/// Interrupt controls, and overflow-proof compact layout.
+/// with live device pickers, toggleable transcript rail, tool chips, Ask Ino
+/// group controls, and overflow-proof compact layout.
 class CallStageView extends StatefulWidget {
   const CallStageView({
     super.key,
@@ -222,11 +222,14 @@ class _CallStageViewState extends State<CallStageView> {
           final warningText = hasDispatchError
               ? 'Ino failed to join: $dispatchError'
               : (hasInoError ? inoError : null);
-          final showInoBadge =
+          final hasInoBadgeState =
               _session.isInoConnected || _session.inoState != null;
+          final isVideoStage =
+              _session.preferredSurfaceMode == CallSurfaceMode.videoStage;
+          final showInoBadge = hasInoBadgeState && isVideoStage;
           final showInoWaitingBanner =
               _wantsIno &&
-              !showInoBadge &&
+              !hasInoBadgeState &&
               !hasDispatchError &&
               statusError == null;
           final inoFailedToJoinWithoutError =
@@ -398,8 +401,11 @@ class _CallStageViewState extends State<CallStageView> {
                                     c,
                                     activeTools,
                                   ),
-                                if (captions.isNotEmpty)
-                                  _buildCaptionBar(c, captions),
+                                _buildCaptionBar(
+                                  c,
+                                  captions,
+                                  reserveHeight: false,
+                                ),
                                 _buildControlDock(c),
                               ],
                             ),
@@ -435,8 +441,11 @@ class _CallStageViewState extends State<CallStageView> {
                               Expanded(child: stageArea),
                               if (activeTools.any((t) => t.status == 'running'))
                                 _buildLiveRunningToolIndicator(c, activeTools),
-                              if (captions.isNotEmpty)
-                                _buildCaptionBar(c, captions),
+                              _buildCaptionBar(
+                                c,
+                                captions,
+                                reserveHeight: !isVideoStage,
+                              ),
                               _buildControlDock(c),
                             ],
                           );
@@ -925,44 +934,58 @@ class _CallStageViewState extends State<CallStageView> {
     );
   }
 
-  Widget _buildCaptionBar(UiColors c, List<CallCaptionEntry> captions) {
+  Widget _buildCaptionBar(
+    UiColors c,
+    List<CallCaptionEntry> captions, {
+    required bool reserveHeight,
+  }) {
+    if (captions.isEmpty) {
+      return reserveHeight
+          ? const SizedBox(height: 52)
+          : const SizedBox.shrink();
+    }
     final latest = captions.last;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 640),
-        child: Container(
-          key: const ValueKey('live-caption-bar'),
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: c.surfaceCard.withValues(alpha: 0.94),
-            borderRadius: BorderRadius.circular(UiRadius.input),
-            border: Border.all(color: c.borderHairline),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${latest.speaker}: ',
-                style: UiType.textStyle(
-                  12,
-                  color: c.accent,
-                  weight: FontWeight.w600,
-                ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Container(
+            key: const ValueKey('live-caption-bar'),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: c.surfaceCard.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(UiRadius.card),
+              border: Border.all(
+                color: c.borderHairline.withValues(alpha: 0.7),
               ),
-              Expanded(
-                child: Text(
-                  latest.text,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: UiType.textStyle(
-                    12,
-                    color: latest.isFinal ? c.textStrong : c.textMuted,
+            ),
+            child: RichText(
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              text: TextSpan(
+                children: [
+                  TextSpan(
+                    text: '${latest.speaker}  ',
+                    style: UiType.textStyle(
+                      12.5,
+                      color: latest.speaker == 'You' ? c.textMuted : c.accent,
+                      weight: FontWeight.w600,
+                      height: 1.4,
+                    ),
                   ),
-                ),
+                  TextSpan(
+                    text: latest.text,
+                    style: UiType.textStyle(
+                      13,
+                      color: latest.isFinal ? c.textStrong : c.textMuted,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1085,7 +1108,6 @@ class _CallStageViewState extends State<CallStageView> {
       pushToAskActive: _session.pushToAskActive,
     );
     final showAskIno = inoControl is PushToAskInoControl;
-    final showInterrupt = inoControl is InterruptInoControl;
     final canSelectSpeaker =
         caps.canSelectSpeaker && _devices.supportsSpeakerSelection;
 
@@ -1162,6 +1184,7 @@ class _CallStageViewState extends State<CallStageView> {
                       : LucideIcons.videoOff,
                   label: _session.isCameraEnabled ? 'Camera' : 'Cam Off',
                   active: _session.isCameraEnabled,
+                  alertWhenInactive: false,
                   menuOpen: _openMenu == _DeviceMenuKind.camera,
                   onToggle: _session.isConnected ? _session.toggleCamera : null,
                   onOpenMenu: () => _toggleDeviceMenu(_DeviceMenuKind.camera),
@@ -1194,32 +1217,6 @@ class _CallStageViewState extends State<CallStageView> {
                   icon: Icon(LucideIcons.sparkles, size: 15, color: c.accent),
                   label: Text(
                     _session.pushToAskActive ? 'Asking Ino' : 'Ask Ino',
-                    style: UiType.textStyle(
-                      13,
-                      weight: FontWeight.w500,
-                      color: c.textStrong,
-                    ),
-                  ),
-                ),
-              if (showInterrupt)
-                OutlinedButton.icon(
-                  key: const ValueKey('interrupt-ino-button'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: c.textStrong,
-                    backgroundColor: c.surfaceSunk,
-                    side: BorderSide(color: c.accent.withValues(alpha: 0.5)),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(UiRadius.card),
-                    ),
-                  ),
-                  onPressed: () => unawaited(_session.sendInterrupt()),
-                  icon: Icon(LucideIcons.square, size: 13, color: c.accent),
-                  label: Text(
-                    'Interrupt',
                     style: UiType.textStyle(
                       13,
                       weight: FontWeight.w500,
@@ -1305,14 +1302,8 @@ class _AudioOrbStage extends StatelessWidget {
       _ => c.done,
     };
 
-    return Container(
+    return Center(
       key: const ValueKey('call-audio-stage'),
-      decoration: BoxDecoration(
-        color: c.surfaceCard,
-        borderRadius: BorderRadius.circular(UiRadius.card),
-        border: Border.all(color: c.borderHairline),
-      ),
-      alignment: Alignment.center,
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Padding(
@@ -1358,7 +1349,9 @@ class _AudioOrbStage extends StatelessWidget {
                 style: UiType.textStyle(
                   14,
                   weight: FontWeight.w500,
-                  color: c.textMuted,
+                  color: phase == CallAgentPhase.speaking
+                      ? c.textStrong
+                      : c.textMuted,
                 ),
               ),
               const SizedBox(height: 14),
@@ -1652,6 +1645,7 @@ class _SplitDeviceControl extends StatelessWidget {
     required this.onToggle,
     required this.onOpenMenu,
     required this.menuTooltip,
+    this.alertWhenInactive = true,
   });
 
   final IconData icon;
@@ -1661,15 +1655,17 @@ class _SplitDeviceControl extends StatelessWidget {
   final VoidCallback? onToggle;
   final VoidCallback onOpenMenu;
   final String menuTooltip;
+  final bool alertWhenInactive;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final bg = active ? c.surfaceSunk : c.errorBg;
+    final showAlert = !active && alertWhenInactive;
+    final bg = showAlert ? c.errorBg : c.surfaceSunk;
     final border = menuOpen
         ? c.accent
-        : (active ? c.borderHairline : c.error.withValues(alpha: 0.5));
-    final fg = active ? c.textStrong : c.error;
+        : (showAlert ? c.error.withValues(alpha: 0.5) : c.borderHairline);
+    final fg = showAlert ? c.error : (active ? c.textStrong : c.textMuted);
 
     return Container(
       decoration: BoxDecoration(

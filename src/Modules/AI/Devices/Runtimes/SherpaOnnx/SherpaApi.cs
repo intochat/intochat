@@ -73,8 +73,8 @@ internal sealed partial class SherpaApi : ISherpaApi
 
         var config = new VadModelConfig();
         config.SileroVad.Model = modelPath;
-        config.SileroVad.Threshold = 0.5f;
-        config.SileroVad.MinSilenceDuration = 0.4f;
+        config.SileroVad.Threshold = 0.55f;
+        config.SileroVad.MinSilenceDuration = 0.85f;
         config.SileroVad.MinSpeechDuration = 0.25f;
         config.SileroVad.WindowSize = 512;
         config.SampleRate = sampleRate;

@@ -78,6 +78,37 @@ public sealed class LocalTalkFacts
     }
 
     [Fact]
+    public async Task BargeInFollowedByCompletedUtteranceRunsTheNewTurn()
+    {
+        var vad = new ScriptedVad();
+        var hear = new StubHear(["first question", "second question"]);
+        var chat = new HeldChat(["Long first answer. ", "More text."], holdAfterFirst: true);
+        var speak = new StubSpeak();
+        using var talk = new LocalTalk(hear, chat, speak, vad);
+        await using var session = await talk.CreateSessionAsync(cancellationToken: Ct);
+
+        vad.EnqueueEnded([1, 2, 3, 4]);
+        await SendChunkAsync(session);
+
+        await chat.SentFirstSentence.WaitAsync(Ct);
+        await speak.CalledOnce.WaitAsync(Ct);
+
+        // User interrupts with 300ms speech, then finishes speaking their new question.
+        vad.EnqueueSpeaking(TimeSpan.FromMilliseconds(300));
+        await SendChunkAsync(session);
+        _ = await ReadUntilAsync(session, static m => m.Type == LocalTalk.Interrupted);
+
+        chat.Release();
+        vad.EnqueueEnded([5, 6, 7, 8]);
+        await SendChunkAsync(session);
+
+        var secondTurn = await ReadUntilAsync(session, static m => m.Type == RealtimeServerMessageType.ResponseDone);
+        var secondTranscript = Assert.Single(secondTurn.OfType<InputAudioTranscriptionRealtimeServerMessage>());
+        Assert.Equal("second question", secondTranscript.Transcription);
+        Assert.Contains(secondTurn, static m => m.Type == RealtimeServerMessageType.OutputAudioDelta);
+    }
+
+    [Fact]
     public async Task ShortNoiseDoesNotBargeIn()
     {
         var vad = new ScriptedVad();

@@ -167,7 +167,8 @@ internal static class AppsSettingsView
                                     new FormInput("importance", "Importance (1-10)", FormFieldKind.Number, Value: item.Importance.ToString(CultureInfo.InvariantCulture), MaxLength: 4),
                                   ],
                             "Save changes",
-                            AutomationName: $"Edit {item.Subject}")),
+                            AutomationName: $"Edit {item.Subject}",
+                            OnSubmit: Sends(new SettingsSubmitForm(SettingsControls.MemoryEditItemForm)))),
                         GhostButton("Cancel edit", "x")
                             .Key("memory:edit-cancel")
                             .Small()
@@ -200,7 +201,8 @@ internal static class AppsSettingsView
                     new FormInput("importance", "Importance (1-10)", FormFieldKind.Number, Value: "9", MaxLength: 4),
                 ],
                 "Add rule",
-                AutomationName: "Add owner rule"))),
+                AutomationName: "Add owner rule",
+                OnSubmit: Sends(new SettingsSubmitForm(SettingsControls.MemoryAddRuleForm))))),
             SettingRow("memory:add-fact", "Durable fact", "Stored in the local knowledge graph.",
                 below: children.Form(SettingsControls.MemoryAddFactForm, new FormProps(
                 [
@@ -209,7 +211,8 @@ internal static class AppsSettingsView
                     new FormInput("importance", "Importance (1-10)", FormFieldKind.Number, Value: "5", MaxLength: 4),
                 ],
                 "Add fact",
-                AutomationName: "Add fact"))),
+                AutomationName: "Add fact",
+                OnSubmit: Sends(new SettingsSubmitForm(SettingsControls.MemoryAddFactForm))))),
         ]));
 
         // 4. Export & Bulk Clear (with typed "forget" guard)
@@ -270,43 +273,20 @@ internal static class AppsSettingsView
     internal static MemoryEntryView[] FilterByScope(MemoryEntryView[] items, string scope)
     {
         var s = (scope ?? "all").Trim();
-        if (s.Length == 0 || string.Equals(s, "all", StringComparison.OrdinalIgnoreCase))
+        return s.ToLowerInvariant() switch
         {
-            return items;
-        }
-
-        if (string.Equals(s, "owner-rules", StringComparison.OrdinalIgnoreCase))
-        {
-            return [.. items.Where(static i =>
+            "" or "all" => items,
+            "owner-rules" => [.. items.Where(static i =>
                 !string.Equals(i.Kind, "fact", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(i.Kind, "episode", StringComparison.OrdinalIgnoreCase)
                 && (string.Equals(i.Trust, "Owner", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(i.Kind, "rule", StringComparison.OrdinalIgnoreCase)))];
-        }
-
-        if (string.Equals(s, "facts", StringComparison.OrdinalIgnoreCase))
-        {
-            return [.. items.Where(static i => string.Equals(i.Kind, "fact", StringComparison.OrdinalIgnoreCase))];
-        }
-
-        if (string.Equals(s, "episodes", StringComparison.OrdinalIgnoreCase))
-        {
-            return [.. items.Where(static i => string.Equals(i.Kind, "episode", StringComparison.OrdinalIgnoreCase))];
-        }
-
-        if (string.Equals(s, "experience:*", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(s, "experience", StringComparison.OrdinalIgnoreCase))
-        {
-            return [.. items.Where(static i => i.Scope.StartsWith("experience:", StringComparison.OrdinalIgnoreCase))];
-        }
-
-        if (string.Equals(s, "repo:*", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(s, "repo", StringComparison.OrdinalIgnoreCase))
-        {
-            return [.. items.Where(static i => i.Scope.StartsWith("repo:", StringComparison.OrdinalIgnoreCase))];
-        }
-
-        return [.. items.Where(i => string.Equals(i.Scope, s, StringComparison.OrdinalIgnoreCase))];
+                    || string.Equals(i.Kind, "rule", StringComparison.OrdinalIgnoreCase)))],
+            "facts" => [.. items.Where(static i => string.Equals(i.Kind, "fact", StringComparison.OrdinalIgnoreCase))],
+            "episodes" => [.. items.Where(static i => string.Equals(i.Kind, "episode", StringComparison.OrdinalIgnoreCase))],
+            "experience:*" or "experience" => [.. items.Where(static i => i.Scope.StartsWith("experience:", StringComparison.OrdinalIgnoreCase))],
+            "repo:*" or "repo" => [.. items.Where(static i => i.Scope.StartsWith("repo:", StringComparison.OrdinalIgnoreCase))],
+            _ => [.. items.Where(i => string.Equals(i.Scope, s, StringComparison.OrdinalIgnoreCase))],
+        };
     }
 
     private static Node ScopePill(string scopeId, string label, string activeScope)
@@ -469,7 +449,14 @@ internal static class AppsSettingsView
                                 .Small()
                                 .Sends(new SettingsAppToggleSchema(row.Id))
                                 .ToNode(),
-                        toggle(SettingsApp.ToggleKey(row.Id), new ToggleSwitchProps("", IsEnabled: row.Enabled, AutomationName: row.Label, IsOn: row.On))
+                        toggle(
+                            SettingsApp.ToggleKey(row.Id),
+                            new ToggleSwitchProps(
+                                "",
+                                IsEnabled: row.Enabled,
+                                AutomationName: row.Label,
+                                IsOn: row.On,
+                                OnChange: Sends(new SettingsAppSettingApply(appId, row.Id, row.On))))
                     ],
                     below: open ? Text(schema!).Mono().ToNode() : null,
                     tag: tag);

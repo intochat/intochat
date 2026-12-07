@@ -105,33 +105,18 @@ public sealed record SettingsAppState(
     public Decision<SettingsAppState> OpenSection(
         [Sample("connections", "invalid-section")] string? section,
         [Sample("")] string? subPage = null)
-    {
-        if (Decision.Check("open-section", SupportedSectionRule(section)) is { } rejected)
-        {
-            return rejected;
-        }
-
-        return Decision.Accept(NavigateCore(section, subPage, rawSheet: null, searchQuery: null));
-    }
+        => Decision.Check("open-section", SupportedSectionRule(section)) is { } rejected
+            ? rejected
+            : Decision.Accept(NavigateCore(section, subPage, rawSheet: null, searchQuery: null));
 
     public Decision<SettingsAppState> ReturnPrevious()
-    {
-        if (Decision.Check("go-back", CanReturnRule) is { } rejected)
-        {
-            return rejected;
-        }
-
-        return Decision.Accept(GoBack());
-    }
+        => Decision.Check("go-back", CanReturnRule) is { } rejected ? rejected : Decision.Accept(GoBack());
 
     [IgnoreExplore]
     public SettingsAppState GoBack()
     {
         var history = (History ?? []).ToList();
-        if (history.Count == 0)
-        {
-            return this with { Sheet = null, SubPage = null };
-        }
+        if (history.Count == 0) { return this with { Sheet = null, SubPage = null }; }
 
         var last = history[^1];
         history.RemoveAt(history.Count - 1);
@@ -193,18 +178,9 @@ public sealed record SettingsAppState(
 
     public static string? TryResolveSectionStrict(string? rawSection)
     {
-        if (string.IsNullOrWhiteSpace(rawSection))
-        {
-            return null;
-        }
-
-        var token = rawSection.Contains(':', StringComparison.Ordinal)
-            ? rawSection.Split(':', 2, StringSplitOptions.TrimEntries)[0]
-            : rawSection.Trim();
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            return null;
-        }
+        if (string.IsNullOrWhiteSpace(rawSection)) { return null; }
+        var token = rawSection.Contains(':', StringComparison.Ordinal) ? rawSection.Split(':', 2, StringSplitOptions.TrimEntries)[0] : rawSection.Trim();
+        if (string.IsNullOrWhiteSpace(token)) { return null; }
 
         return token.ToLowerInvariant() switch
         {
@@ -219,24 +195,16 @@ public sealed record SettingsAppState(
         };
     }
 
-    public static string NormalizeSection(string? section)
-        => TryResolveSectionStrict(section) ?? "general";
+    public static string NormalizeSection(string? section) => TryResolveSectionStrict(section) ?? "general";
 
     public static IReadOnlyList<SettingsSearchEntry> FilterSections(string? query)
     {
-        if (string.IsNullOrWhiteSpace(query))
-        {
-            return SettingsApp.SearchIndex;
-        }
-
+        if (string.IsNullOrWhiteSpace(query)) { return SettingsApp.SearchIndex; }
         var q = query.Trim();
-        return
-        [
-            .. SettingsApp.SearchIndex.Where(entry =>
-                entry.SectionId.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || entry.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || entry.Keywords.Contains(q, StringComparison.OrdinalIgnoreCase)),
-        ];
+        return [.. SettingsApp.SearchIndex.Where(entry =>
+            entry.SectionId.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || entry.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || entry.Keywords.Contains(q, StringComparison.OrdinalIgnoreCase))];
     }
 
     public override string ToString()

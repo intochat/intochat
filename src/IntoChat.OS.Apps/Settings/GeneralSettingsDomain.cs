@@ -1,17 +1,15 @@
 /*
-# SettingsApp.General
-Bounded General, Desktop & Dock, and Danger Zone slice of System Settings.
+# GeneralSettingsDomain
+Bounded General, Desktop & Dock, and Danger Zone domain slice of System Settings.
 */
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
-using DigitalBrain.UI;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 
@@ -83,6 +81,15 @@ public sealed record GeneralAppearanceState(
     }
 
     [IgnoreExplore]
+    public GeneralAppearanceState ApplyBarToggle(string key, bool isOn) => key switch
+    {
+        "bar-notifications" => this with { ShowOsBarNotifications = isOn },
+        "bar-compute" => this with { ShowOsBarComputeMeter = isOn },
+        "bar-clock" => this with { ShowOsBarClock = isOn },
+        _ => this,
+    };
+
+    [IgnoreExplore]
     public GeneralAppearanceState HydrateFrom(UserSettingsState user, string? section = null, string? archiveJson = null)
     {
         ArgumentNullException.ThrowIfNull(user);
@@ -132,185 +139,145 @@ public sealed record InoStopStatus(DateTimeOffset At, string Reason, bool Cancel
             : null;
 }
 
-public sealed partial class SettingsApp
+public sealed class GeneralSettingsDomain(BrainPreferenceStore? preferenceStore = null)
 {
-    private IProfile? Profile => OptionalNeuron<IProfile>("profile");
-    private IBehaviorHost? BehaviorHost => OptionalNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
-    private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
-    private IAgentContext? Posture => OptionalNeuron<IAgentContext>(SecurityPosture.Key);
-
-    private Node RenderGeneralSlice(GeneralAppearanceState state) => state.Section switch
-    {
-        "desktop" => SettingsGeneralAndDevicesView.RenderDesktopSection(state, ChildBuilders),
-        "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(state, Child<ICheckBoxControl, CheckBoxProps>),
-        _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state, ChildBuilders),
-    };
-
-    private async Task<GeneralAppearanceState> HydrateGeneralSliceAsync(GeneralAppearanceState current, string section, UserSettingsState? user)
+    public async Task<GeneralAppearanceState> HydrateAsync(SettingsTurn turn, GeneralAppearanceState current, string section, UserSettingsState? user)
     {
         var next = user is not null ? current.HydrateFrom(user, section: section) : current with { Section = section };
-        return next with { InoStopped = InoStopStatus.Of(await TryReadPostureAsync()), ConfirmingInoStop = false };
+        return next with { InoStopped = InoStopStatus.Of(await TryReadPostureAsync(turn)), ConfirmingInoStop = false };
     }
 
-    [On]
-    public async Task ReloadPreferences(SettingsReloadPreferences _)
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ReloadPreferencesAsync(SettingsTurn turn, SettingsAppState state)
     {
-        var general = await HydrateGeneralSliceAsync(State.General, State.General.Section, await TryReadUserSettingsAsync());
-        await ApplyOutcomeAsync(State with { General = general }, new SettingsActionResult($"Settings ({general.DisplayName} · {general.Theme} · {general.DefaultModel})"));
+        var general = await HydrateAsync(turn, state.General, state.General.Section, await turn.TryReadUserSettingsAsync());
+        return (state with { General = general }, new SettingsActionResult($"Settings ({general.DisplayName} · {general.Theme} · {general.DefaultModel})"));
     }
 
-    [On]
-    public async Task SavePreferences(SettingsSavePreferences request)
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> SavePreferencesAsync(
+        SettingsTurn turn, SettingsAppState state, SettingsSavePreferences request)
     {
-        ArgumentNullException.ThrowIfNull(request);
         string?[] fields =
         [
             request.DisplayName, request.Theme, request.DefaultModel, request.StylePreset, request.BarLayout,
             request.ThemeMode, request.DesktopTone, request.Language, request.TimeZone, request.DateFormat,
         ];
-        if (fields.All(static v => v is null)) { await ApplyOutcomeAsync(State, new SettingsActionResult("Nothing to save.")); return; }
+        if (fields.All(static v => v is null)) { return (state, new SettingsActionResult("Nothing to save.")); }
 
-        var current = await TryReadUserSettingsAsync() is { } stored ? State.General.HydrateFrom(stored, section: State.General.Section) : State.General;
+        var current = await turn.TryReadUserSettingsAsync() is { } stored ? state.General.HydrateFrom(stored, section: state.General.Section) : state.General;
         var check = current.ApplyPreferences(
             request.DisplayName, request.Theme, request.DefaultModel, request.StylePreset, request.BarLayout, request.ThemeMode, request.DesktopTone);
-        if (check.IsRefused) { await RejectAsync(State with { General = current }, check.Rejection!); return; }
-        if (fields.All(string.IsNullOrWhiteSpace)) { await ApplyOutcomeAsync(State with { General = current }, new SettingsActionResult("Nothing to save.")); return; }
+        if (check.IsRefused) { return (state with { General = current }, SettingsActionResult.Refused(check.Rejection!)); }
+        if (fields.All(string.IsNullOrWhiteSpace)) { return (state with { General = current }, new SettingsActionResult("Nothing to save.")); }
 
-        var store = Service<BrainPreferenceStore>() is { } injected ? injected : new BrainPreferenceStore(UserSettings);
+        var store = preferenceStore ?? new BrainPreferenceStore(turn.UserSettings);
         var updated = await store.SaveAsync(request, current);
-        await ApplyOutcomeAsync(
-            State with { General = current.HydrateFrom(updated) },
+        return (
+            state with { General = current.HydrateFrom(updated) },
             new SettingsActionResult($"Saved: {updated.DisplayName} ({updated.Theme}, {updated.DefaultModel}, {updated.StylePreset}, {updated.BarLayout})"));
     }
 
-    [On]
-    public async Task ExportBrain(SettingsExportBrain _)
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ExportBrainAsync(SettingsTurn turn, SettingsAppState state)
     {
-        var (next, outcome) = await ExportBrainCoreAsync();
-        await ApplyOutcomeAsync(next, outcome);
-    }
-
-    [On]
-    public async Task ImportBrain(SettingsImportBrain request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var (next, outcome) = await ImportBrainCoreAsync(request);
-        await ApplyOutcomeAsync(next, outcome);
-    }
-
-    [On]
-    public async Task StopIno(SettingsStopIno request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var (next, outcome) = await StopInoCoreAsync(request);
-        await ApplyOutcomeAsync(next, outcome);
-    }
-
-    [On] public Task DismissStopIno(SettingsDismissStopIno _) => UpdateAsync(State with { General = State.General with { ConfirmingInoStop = false } });
-
-    [On]
-    public async Task ResumeIno(SettingsResumeIno _)
-    {
-        if (Posture is not { } posture) { await ApplyOutcomeAsync(State, new SettingsActionResult("Ino is not stopped.", NavigateSection: "danger")); return; }
-        try { await posture.Remove(SecurityPosture.StopEntry); }
-        catch (RuleViolationException refused) { await RejectAsync(refused.Rejected); return; }
-
-        var stopped = InoStopStatus.Of(await posture.Read());
-        await ApplyOutcomeAsync(
-            State with { General = State.General with { InoStopped = stopped } },
-            new SettingsActionResult("Ino is running again. Flows cancelled by the stop stay cancelled.", NavigateSection: "danger"));
-    }
-
-    private async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ExportBrainCoreAsync()
-    {
-        var brainId = TryBrainOrNull()?.Value ?? string.Empty;
-        var snapshot = await PortableBrainArchive.ExportAsync(brainId, UserSettings, RequireProfile(), BehaviorHost, Posts);
+        var brainId = turn.BrainId?.Value ?? string.Empty;
+        var snapshot = await PortableBrainArchive.ExportAsync(
+            brainId, turn.UserSettings, RequireProfile(turn), turn.OptionalNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey), turn.OptionalSingleton<IPosts>());
         var json = PortableBrainArchive.ToJson(snapshot);
         return (
-            State with { General = State.General with { ExportedArchiveJson = json } },
+            state with { General = state.General with { ExportedArchiveJson = json } },
             new SettingsActionResult($"Exported portable brain archive ({snapshot.Units.Count} unit(s)).", NavigateSection: "danger", NavigateSheet: "export-archive"));
     }
 
-    private async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ImportBrainCoreAsync(SettingsImportBrain request)
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ImportBrainAsync(
+        SettingsTurn turn, SettingsAppState state, SettingsImportBrain request)
     {
-        if (Decision.Check("import-brain", SettingsRules.HasPortableArchiveRule(request.ArchiveJson, State.General.ExportedArchiveJson)) is { } refused)
+        if (Decision.Check("import-brain", SettingsRules.HasPortableArchiveRule(request.ArchiveJson, state.General.ExportedArchiveJson)) is { } refused)
         {
-            return (State, SettingsActionResult.Refused(refused.Rejection));
+            return (state, SettingsActionResult.Refused(refused.Rejection));
         }
 
-        var archiveJson = string.IsNullOrWhiteSpace(request.ArchiveJson) ? State.General.ExportedArchiveJson! : request.ArchiveJson;
+        var archiveJson = string.IsNullOrWhiteSpace(request.ArchiveJson) ? state.General.ExportedArchiveJson! : request.ArchiveJson;
         var snapshot = PortableBrainArchive.FromJson(archiveJson);
-        await PortableBrainArchive.ImportAsync(snapshot, UserSettings, RequireProfile(), BehaviorHost, Posts);
-        var user = await UserSettings.Read();
+        await PortableBrainArchive.ImportAsync(
+            snapshot, turn.UserSettings, RequireProfile(turn), turn.OptionalNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey), turn.OptionalSingleton<IPosts>());
+        var user = await turn.UserSettings.Read();
         return (
-            State with { General = State.General.HydrateFrom(user, archiveJson: archiveJson) },
+            state with { General = state.General.HydrateFrom(user, archiveJson: archiveJson) },
             new SettingsActionResult($"Restored portable brain archive from {snapshot.BrainId} ({snapshot.Units.Count} unit(s)).", NavigateSection: "danger"));
     }
 
-    private async Task<(SettingsAppState Next, SettingsActionResult Outcome)> StopInoCoreAsync(SettingsStopIno request)
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> StopInoAsync(
+        SettingsTurn turn, SettingsAppState state, SettingsStopIno request)
     {
         if (!request.Confirmed)
         {
-            var armed = State with { General = State.General with { ConfirmingInoStop = true, CancelInoFlows = request.CancelFlows } };
+            var armed = state with { General = state.General with { ConfirmingInoStop = true, CancelInoFlows = request.CancelFlows } };
             return (armed, new SettingsActionResult("Confirm to stop Ino.", NavigateSection: "danger"));
         }
 
-        var posture = RequirePosture();
+        var posture = RequirePosture(turn);
         string[] tags = request.CancelFlows ? [ContextTags.Interrupt, SecurityPosture.CancelFlowsTag] : [ContextTags.Interrupt];
         try { await posture.Set(new ContextEntry(SecurityPosture.StopEntry, InoStopStatus.Text, [], tags)); }
         catch (RuleViolationException refused)
         {
-            return (State with { General = State.General with { ConfirmingInoStop = false } }, SettingsActionResult.Refused(refused.Rejected));
+            return (state with { General = state.General with { ConfirmingInoStop = false } }, SettingsActionResult.Refused(refused.Rejected));
         }
 
         var stopped = InoStopStatus.Of(await posture.Read());
-        var next = State with { General = State.General with { InoStopped = stopped, ConfirmingInoStop = false, CancelInoFlows = false } };
+        var next = state with { General = state.General with { InoStopped = stopped, ConfirmingInoStop = false, CancelInoFlows = false } };
         return (next, new SettingsActionResult(
             request.CancelFlows ? "Ino is stopped, and its running flows were cancelled." : "Ino is stopped.", NavigateSection: "danger"));
     }
 
-    private async Task HandleGeneralToggledAsync(string key, bool isOn)
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ResumeInoAsync(SettingsTurn turn, SettingsAppState state)
+    {
+        if (turn.OptionalNeuron<IAgentContext>(SecurityPosture.Key) is not { } posture)
+        {
+            return (state, new SettingsActionResult("Ino is not stopped.", NavigateSection: "danger"));
+        }
+
+        try { await posture.Remove(SecurityPosture.StopEntry); }
+        catch (RuleViolationException refused) { return (state, SettingsActionResult.Refused(refused.Rejected)); }
+
+        var stopped = InoStopStatus.Of(await posture.Read());
+        return (
+            state with { General = state.General with { InoStopped = stopped } },
+            new SettingsActionResult("Ino is running again. Flows cancelled by the stop stay cancelled.", NavigateSection: "danger"));
+    }
+
+    public async Task<SettingsAppState?> HandleToggledAsync(SettingsTurn turn, SettingsAppState state, string key, bool isOn)
     {
         if (string.Equals(key, SettingsWorkspaceAndSystemView.CancelInoFlowsKey, StringComparison.Ordinal))
         {
-            await Show(State with { General = State.General with { CancelInoFlows = isOn } });
-            return;
+            return state with { General = state.General with { CancelInoFlows = isOn } };
         }
 
-        var general = State.General;
-        var nextGeneral = key switch
-        {
-            "bar-notifications" when general.ShowOsBarNotifications != isOn => general with { ShowOsBarNotifications = isOn },
-            "bar-compute" when general.ShowOsBarComputeMeter != isOn => general with { ShowOsBarComputeMeter = isOn },
-            "bar-clock" when general.ShowOsBarClock != isOn => general with { ShowOsBarClock = isOn },
-            _ => null,
-        };
-        if (nextGeneral is null) { return; }
-        await TrySetToggleVariableAsync(key, isOn);
-        await Show(State with { General = nextGeneral });
+        var nextGeneral = state.General.ApplyBarToggle(key, isOn);
+        if (nextGeneral == state.General) { return null; }
+        await turn.TrySetToggleVariableAsync(key, isOn);
+        return state with { General = nextGeneral };
     }
 
-    private Task HandleGeneralSelectionChangedAsync(string? key, string selectedId)
+    public static SettingsSavePreferences? BuildSelectionSave(GeneralAppearanceState general, string? key, string selectedId) => key switch
     {
-        SettingsSavePreferences? save = key switch
-        {
-            SettingsControls.ThemeMode when selectedId != State.General.ThemeMode
-                => new SettingsSavePreferences(Theme: selectedId is "light" or "dark" ? selectedId : null, ThemeMode: selectedId),
-            SettingsControls.BarLayout when selectedId != State.General.BarLayout
-                => new SettingsSavePreferences(BarLayout: selectedId),
-            _ => null,
-        };
-        return save is null ? Task.CompletedTask : SavePreferences(save);
-    }
+        SettingsControls.ThemeMode when selectedId != general.ThemeMode
+            => new SettingsSavePreferences(Theme: selectedId is "light" or "dark" ? selectedId : null, ThemeMode: selectedId),
+        SettingsControls.BarLayout when selectedId != general.BarLayout
+            => new SettingsSavePreferences(BarLayout: selectedId),
+        _ => null,
+    };
 
-    private IProfile RequireProfile() => Profile ?? throw new InvalidOperationException("The profile is unavailable, so the brain archive cannot be exported or restored.");
+    private static IProfile RequireProfile(SettingsTurn turn)
+        => turn.OptionalNeuron<IProfile>("profile")
+            ?? throw new InvalidOperationException("The profile is unavailable, so the brain archive cannot be exported or restored.");
 
-    private IAgentContext RequirePosture() => Posture ?? throw new InvalidOperationException("The security posture is unavailable, so Ino cannot be stopped or resumed here.");
+    private static IAgentContext RequirePosture(SettingsTurn turn)
+        => turn.OptionalNeuron<IAgentContext>(SecurityPosture.Key)
+            ?? throw new InvalidOperationException("The security posture is unavailable, so Ino cannot be stopped or resumed here.");
 
-    private async Task<ContextSnapshot?> TryReadPostureAsync()
+    private static async Task<ContextSnapshot?> TryReadPostureAsync(SettingsTurn turn)
     {
-        if (Posture is null) { return null; }
-        try { return await Posture.Read(); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "The security posture is unavailable during detached preview."); return null; }
+        if (turn.OptionalNeuron<IAgentContext>(SecurityPosture.Key) is not { } posture) { return null; }
+        try { return await posture.Read(); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "The security posture is unavailable during detached preview."); return null; }
     }
 }

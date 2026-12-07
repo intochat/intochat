@@ -21,24 +21,25 @@ internal static class SettingsConnectionsAndKeysView
         var shown = managed ? $"{label} (managed)" : state.WebhooksTunnelOwner ? label : $"{label} (this PC's owner only)";
         return VStack(Space.Xs)[
             children.ToggleSwitch(SettingsControls.WebhooksTunnel,
-                new ToggleSwitchProps(shown, IsEnabled: !managed && state.WebhooksTunnelOwner, AutomationName: label, IsOn: isOn)),
+                new ToggleSwitchProps(
+                    shown,
+                    IsEnabled: !managed && state.WebhooksTunnelOwner,
+                    AutomationName: label,
+                    IsOn: isOn,
+                    OnChange: Sends(new SettingsSetToggle(SettingsControls.WebhooksTunnel, isOn)))),
             MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start.")
         ];
     }
 
     public static Node RenderConnectionsSection(ConnectionsSettingsState state, string? subPage, SettingsChildren children)
     {
-        var active = (state.ActiveConnections ?? [])
-            .OrderBy(static c => c.Key, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
+        var active = (state.ActiveConnections ?? []).OrderBy(static c => c.Key, StringComparer.OrdinalIgnoreCase).ToArray();
         if (!string.IsNullOrWhiteSpace(subPage))
         {
             var matched = active.FirstOrDefault(c =>
                 string.Equals(c.ConnectorId, subPage, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(c.ConnectionId, subPage, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(c.Key, subPage, StringComparison.OrdinalIgnoreCase));
-            var statusText = matched?.Status.ToString() ?? "Not connected";
             return SettingsViewRenderer.DetailSubPage(
                 $"Connections / {subPage}",
                 $"ConnectionPage · {subPage}",
@@ -46,24 +47,14 @@ internal static class SettingsConnectionsAndKeysView
                 [
                     ["Connector", matched?.ConnectorId ?? subPage],
                     ["Neuron URI", $"neuron://local/{matched?.Key ?? $"connection/{subPage}"}"],
-                    ["Status", statusText],
+                    ["Status", matched?.Status.ToString() ?? "Not connected"],
                     ["Account", matched?.Account ?? "Not configured"],
                 ],
                 "conn:back",
                 "Back to Connections");
         }
 
-        var offers = state.AvailableConnectors is { Length: > 0 }
-            ? state.AvailableConnectors
-            :
-            [
-                new SettingsConnectorOffer("github", "GitHub", ["device", "oauth", "pat"], "GitHub"),
-                new SettingsConnectorOffer("muncly", "Muncly CRM", ["bearer-token"], "Muncly CRM"),
-                new SettingsConnectorOffer("google-drive", "Google Drive", ["oauth"], "Google Drive"),
-                new SettingsConnectorOffer("gmail", "Gmail", ["oauth"], "Gmail"),
-                new SettingsConnectorOffer("salesforce", "Salesforce", ["oauth"], "Salesforce"),
-                new SettingsConnectorOffer("mcp", "MCP Servers", ["bearer-token"], "MCP"),
-            ];
+        var offers = state.AvailableConnectors is { Length: > 0 } ? state.AvailableConnectors : ConnectionsSettingsDomain.DefaultConnectorOffers;
 
         var activeRows = active.Select(static conn =>
         {

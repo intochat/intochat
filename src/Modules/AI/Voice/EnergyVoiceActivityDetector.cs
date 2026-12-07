@@ -14,9 +14,9 @@ internal sealed class EnergyVoiceActivityDetector(
     TimeSpan? maxUtteranceDuration = null,
     TimeSpan? preRollDuration = null) : IVoiceActivityDetector
 {
-    internal const double DefaultSpeechThresholdRms = 0.015;
-    internal static readonly TimeSpan DefaultMinSpeechDuration = TimeSpan.FromMilliseconds(150);
-    internal static readonly TimeSpan DefaultSilenceTailDuration = TimeSpan.FromMilliseconds(600);
+    internal const double DefaultSpeechThresholdRms = 0.022;
+    internal static readonly TimeSpan DefaultMinSpeechDuration = TimeSpan.FromMilliseconds(220);
+    internal static readonly TimeSpan DefaultSilenceTailDuration = TimeSpan.FromMilliseconds(850);
     internal static readonly TimeSpan DefaultMaxUtteranceDuration = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan DefaultPreRollDuration = TimeSpan.FromMilliseconds(200);
 

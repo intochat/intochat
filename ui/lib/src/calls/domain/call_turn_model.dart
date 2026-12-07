@@ -22,10 +22,6 @@ final class NoInoControl extends InoControlAction {
   const NoInoControl();
 }
 
-final class InterruptInoControl extends InoControlAction {
-  const InterruptInoControl();
-}
-
 final class PushToAskInoControl extends InoControlAction {
   const PushToAskInoControl({required this.active});
 
@@ -51,13 +47,7 @@ InoControlAction resolveInoControl({
   required bool canPushToAsk,
   required bool pushToAskActive,
 }) {
-  if (audience == CallAudience.humansOnly) {
-    return const NoInoControl();
-  }
-  if (canInterrupt && isInoSpeaking) {
-    return const InterruptInoControl();
-  }
-  if (audience == CallAudience.groupWithIno && canPushToAsk) {
+  if (audience == CallAudience.groupWithIno && !isInoSpeaking && canPushToAsk) {
     return PushToAskInoControl(active: pushToAskActive);
   }
   return const NoInoControl();

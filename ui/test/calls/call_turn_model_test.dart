@@ -41,15 +41,24 @@ void main() {
       expect(action, isA<NoInoControl>());
     });
 
-    test('shows Interrupt when Ino is speaking in 1:1 or group call', () {
-      final action = resolveInoControl(
+    test('never renders manual Interrupt button even when Ino is speaking', () {
+      final directSpeaking = resolveInoControl(
         audience: CallAudience.directIno,
         isInoSpeaking: true,
         canInterrupt: true,
         canPushToAsk: true,
         pushToAskActive: false,
       );
-      expect(action, isA<InterruptInoControl>());
+      expect(directSpeaking, isA<NoInoControl>());
+
+      final groupSpeaking = resolveInoControl(
+        audience: CallAudience.groupWithIno,
+        isInoSpeaking: true,
+        canInterrupt: true,
+        canPushToAsk: true,
+        pushToAskActive: false,
+      );
+      expect(groupSpeaking, isA<NoInoControl>());
     });
 
     test('shows PushToAsk in group call with Ino when not speaking', () {

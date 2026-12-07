@@ -136,9 +136,6 @@ class LiveKitCallController extends ChangeNotifier
     if (_agentDispatchError != null && _agentDispatchError!.trim().isNotEmpty) {
       return CallAgentPhase.failed;
     }
-    if (_inoError != null && _inoError!.trim().isNotEmpty) {
-      return CallAgentPhase.failed;
-    }
     if (_connecting) return CallAgentPhase.connecting;
     switch (_inoState) {
       case 'speaking':
@@ -147,6 +144,9 @@ class LiveKitCallController extends ChangeNotifier
         return CallAgentPhase.thinking;
       case 'listening':
         return CallAgentPhase.listening;
+    }
+    if (_inoError != null && _inoError!.trim().isNotEmpty) {
+      return CallAgentPhase.failed;
     }
     if (isInoConnected) return CallAgentPhase.listening;
     if (isConnected && _includeIno && !_agentDispatched) {
@@ -391,24 +391,6 @@ class LiveKitCallController extends ChangeNotifier
       })
       ..on<LocalTrackUnpublishedEvent>((_) => _safeNotify())
       ..on<ActiveSpeakersChangedEvent>((event) {
-        final inoSpeaking = event.speakers.any(isInoParticipant);
-        final humanBargeIn =
-            _micEnabled &&
-            event.speakers.any(
-              (p) => !isInoParticipant(p) && p.audioLevel >= 0.08,
-            );
-        if (_inoState == 'speaking' && humanBargeIn) {
-          _inoState = 'listening';
-          unawaited(_setInoPlayoutEnabled(false));
-          unawaited(sendInterrupt());
-        } else if (inoSpeaking && !humanBargeIn) {
-          _inoState = 'speaking';
-          if (!_speakerMuted) {
-            unawaited(_setInoPlayoutEnabled(true));
-          }
-        } else if (_inoState == 'speaking' && !inoSpeaking) {
-          _inoState = 'listening';
-        }
         var nextLocal = 0.0;
         var nextRemote = 0.0;
         for (final speaker in event.speakers) {

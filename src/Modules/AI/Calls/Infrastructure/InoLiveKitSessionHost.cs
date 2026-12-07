@@ -393,14 +393,7 @@ internal sealed class InoLiveKitSessionHost(
                             remoteAudio,
                             talk.InputRate,
                             realtimeSession,
-                            ct,
-                            isAssistantSpeaking: () => turnEngine.IsSpeaking,
-                            onLocalBargeInAsync: async () =>
-                            {
-                                turnEngine.Interrupt();
-                                await RealtimeVoiceTurnEngine.SendCancelSafeAsync(realtimeSession, logger, ct).ConfigureAwait(false);
-                                await eventSink.PublishStateAsync("listening", ct).ConfigureAwait(false);
-                            }),
+                            ct),
                         CancellationToken.None));
                 }
                 else if (track is RemoteVideoTrack remoteVideo && videoFrameEncoder is not null)

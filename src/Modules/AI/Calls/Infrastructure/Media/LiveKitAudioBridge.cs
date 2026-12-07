@@ -25,8 +25,6 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
     /// Kept tight (200ms vs prior 1,000ms) so barge-in cuts buffered PCM almost immediately while still pacing bursty AI chunks into 10ms WebRTC frames.
     /// </summary>
     internal const int DefaultQueueSizeMs = 200;
-    private const double LocalBargeInRmsThreshold = 0.025;
-    private const int MinBargeInConsecutiveFrames = 4; // ~80ms sustained human speech triggers instant server queue clear
     private static readonly TimeSpan VideoSampleInterval = TimeSpan.FromSeconds(1);
 
     private readonly AudioSource _audioSource;
@@ -95,11 +93,8 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
         RemoteAudioTrack track,
         int targetSampleRate,
         IRealtimeClientSession session,
-        CancellationToken ct,
-        Func<bool>? isAssistantSpeaking = null,
-        Func<Task>? onLocalBargeInAsync = null)
+        CancellationToken ct)
     {
-        var speechStreak = 0;
         try
         {
             await using var stream = AudioStream.FromTrack(track, (uint)targetSampleRate, numChannels: 1);
@@ -107,27 +102,6 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
             {
                 var bytes = frameEvent.Frame.DataBytes;
                 if (bytes.Length == 0) { continue; }
-
-                // Fast in-process server barge-in (<80ms, zero cloud RTT wait):
-                if (isAssistantSpeaking?.Invoke() == true && onLocalBargeInAsync is not null)
-                {
-                    if (IntoChat.OS.Modules.AI.Voice.EnergyVoiceActivityDetector.ComputeRms(bytes) >= LocalBargeInRmsThreshold)
-                    {
-                        if (++speechStreak >= MinBargeInConsecutiveFrames)
-                        {
-                            speechStreak = 0;
-                            await onLocalBargeInAsync().ConfigureAwait(false);
-                        }
-                    }
-                    else
-                    {
-                        speechStreak = 0;
-                    }
-                }
-                else
-                {
-                    speechStreak = 0;
-                }
 
                 await session.SendAsync(
                     new InputAudioBufferAppendRealtimeClientMessage(new DataContent(bytes, "audio/pcm")),

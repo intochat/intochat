@@ -507,8 +507,8 @@ void main() {
           );
           await tester.pump();
 
-          expect(find.byKey(const ValueKey('ino-state-badge')), findsOneWidget);
-          expect(find.text('Ino · Speaking'), findsOneWidget);
+          expect(find.byKey(const ValueKey('ino-state-badge')), findsNothing);
+          expect(find.text('Speaking'), findsOneWidget);
           expect(
             find.byKey(const ValueKey('audio-unlock-cta')),
             findsOneWidget,
