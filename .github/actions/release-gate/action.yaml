@@ -1,5 +1,5 @@
 name: Release Gate
-description: Verify CI check-run succeeded for HEAD and tag matches VERSION
+description: Derive release version from tag (or VERSION fallback) and verify CI check-run
 
 inputs:
   release_tag:
@@ -9,7 +9,7 @@ inputs:
 
 outputs:
   version:
-    description: Version string from VERSION file
+    description: Version string derived from release tag (or VERSION fallback)
     value: ${{ steps.gate.outputs.version }}
   tag:
     description: Release tag (empty on plain workflow_dispatch)
@@ -21,7 +21,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - name: Guard tag matches VERSION and verify CI check-run
+    - name: Resolve version from tag and verify CI check-run
       id: gate
       shell: bash
       env:
@@ -29,7 +29,6 @@ runs:
         RELEASE_TAG: ${{ inputs.release_tag }}
       run: |
         set -euo pipefail
-        version="$(tr -d '[:space:]' < VERSION)"
         commit="$(git rev-parse HEAD)"
         tag=""
 
@@ -43,7 +42,9 @@ runs:
         fi
 
         if [ -n "${tag}" ]; then
-          [ "v${version}" = "${tag}" ] || { echo "::error::tag ${tag} does not match VERSION ${version}"; exit 1; }
+          version="${tag#v}"
+        else
+          version="$(tr -d '[:space:]' < VERSION)"
         fi
 
         ok="$(gh api "repos/${{ github.repository }}/commits/${commit}/check-runs" --jq '[.check_runs[]|select(.name=="ci" or .name=="ci / ci")|.conclusion]|index("success")')"
