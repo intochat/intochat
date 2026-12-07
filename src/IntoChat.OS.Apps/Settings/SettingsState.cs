@@ -13,10 +13,10 @@ public sealed record SettingsSearchEntry(
     string Group = "Preferences");
 
 /// <summary>
-/// Pure UI navigation and transient shell state for <see cref="SettingsApp"/>.
-/// Owns ONLY navigation route (<see cref="Section"/>, <see cref="SubPage"/>, <see cref="Sheet"/>),
-/// search filter, backstack history, and transient status/rejection feedback.
-/// All domain data lives exclusively in the 5 bounded-context sub-screens and their owning Domain Aggregate Neurons.
+/// Declarative UI navigation and bounded section state for <see cref="SettingsApp"/>.
+/// Owns navigation route (<see cref="Section"/>, <see cref="SubPage"/>, <see cref="Sheet"/>),
+/// search filter, backstack history, transient status/rejection feedback, and the six bounded
+/// section state slices hydrated lazily when their section is active.
 /// </summary>
 public sealed record SettingsAppState(
     string Title,
@@ -34,6 +34,24 @@ public sealed record SettingsAppState(
 
     [Id(41)]
     public string ActiveTransition { get; init; } = string.Empty;
+
+    [Id(50)]
+    public GeneralAppearanceState General { get; init; } = new();
+
+    [Id(51)]
+    public DevicesSettingsState Devices { get; init; } = new();
+
+    [Id(52)]
+    public ConnectionsSettingsState Connections { get; init; } = new();
+
+    [Id(53)]
+    public ModelsBillingSettingsState Models { get; init; } = new();
+
+    [Id(54)]
+    public WorkspacePrivacySettingsState Workspace { get; init; } = new();
+
+    [Id(55)]
+    public AppsSettingsState Apps { get; init; } = new();
 
     [JsonIgnore]
     public Rejected? LastRejection { get; init; }

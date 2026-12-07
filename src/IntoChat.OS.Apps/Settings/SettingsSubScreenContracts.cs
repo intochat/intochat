@@ -12,10 +12,6 @@ public sealed record SettingsActionResult(
     string? NavigateSheet = null)
 {
     public static SettingsActionResult Refused(Rejected rejection) => new(string.Join(" ", rejection.Messages), rejection);
-
-    public SettingsSubScreenOutcome ToOutcome() => Rejection is { } rejected
-        ? new SettingsSubScreenOutcome(Status, Operation: rejected.Operation, Rules: rejected.Rules, Messages: rejected.Messages)
-        : new SettingsSubScreenOutcome(Status, NavigateSection, NavigateSubPage, NavigateSheet);
 }
 
 public sealed record SettingsModelChoice(

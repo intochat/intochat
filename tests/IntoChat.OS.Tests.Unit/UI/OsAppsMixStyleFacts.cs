@@ -57,8 +57,8 @@ public sealed class OsAppsMixStyleFacts
             var settingsWire = JsonSerializer.Serialize(settingsNode, RuntimeProtocol.OptionsFor(typeof(Node)));
             Assert.DoesNotContain("\"mono\":true", settingsWire, StringComparison.OrdinalIgnoreCase);
         }
-        AssertStructuredMixStyles("Settings:General", AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState()), expectedMinStyles: 2);
-        AssertStructuredMixStyles("Settings:Models", AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState()), expectedMinStyles: 2);
+        AssertStructuredMixStyles("Settings:General", AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "general" }), expectedMinStyles: 2);
+        AssertStructuredMixStyles("Settings:Models", AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "models" }), expectedMinStyles: 2);
 
         // 4. Creator
         var creatorNode = CreatorView.Render(

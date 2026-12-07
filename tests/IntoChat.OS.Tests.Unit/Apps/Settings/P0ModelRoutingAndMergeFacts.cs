@@ -79,7 +79,7 @@ public sealed class P0ModelRoutingAndMergeFacts
     }
 
     [Fact]
-    public async Task ModelCatalogNeuronSetRoleAdmitsSettingsModelsSubScreenCaller()
+    public async Task ModelCatalogNeuronSetRoleAdmitsSettingsAppCaller()
     {
         var config = new ConfigurationBuilder().Build();
         TestOS? osRef = null;
@@ -104,7 +104,7 @@ public sealed class P0ModelRoutingAndMergeFacts
         var catalog = os.Get<IModelCatalog>(new NeuronId(OwnerBrain, "ai.models", "main"));
         var settings = os.Get<IUserSettings>(new NeuronId(OwnerBrain, "os.settings", "settings"));
 
-        using (os.Edge.Enter(os.Edge.App("settings.models", new Actor.Person("owner", "owner"), OwnerBrain)))
+        using (os.Edge.Enter(os.Edge.App("app.settings", new Actor.Person("owner", "owner"), OwnerBrain)))
         {
             await catalog.SetRole(ModelRole.Chat, KnownModels.Sonnet5.Id);
         }

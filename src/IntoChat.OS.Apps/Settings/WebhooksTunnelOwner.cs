@@ -14,9 +14,9 @@ public static class WebhooksTunnelOwner
 {
     public const string ShadowSite = "webhooks.tunnel";
 
-    // The screens through which the owner may flip it: Settings, its Connections page where the switch lives, and the other owner
+    // The screens through which the owner may flip it: Settings (where Connections lives) and the other owner
     // screens of SecurityPosture and file sharing.
-    public static readonly string[] Surfaces = ["app.settings", "settings.connections", "settings.general", "chat.workspace", "app.files"];
+    public static readonly string[] Surfaces = ["app.settings", "chat.workspace", "app.files"];
 
     public static async Task<bool> IsOwner(Caller? caller, BrainId home, IBrainOwners? owners, ILogger? logger = null)
     {

@@ -162,8 +162,6 @@ public sealed class Slice3PairingAndModeBFacts
 
         await using var desktopOs = TestOS.Local(o => o.Services = desktopServices)
             .RegisterCatalog()
-            .Register<GeneralAppearanceSettings>()
-            .Register<DevicesSettings>()
             .Register<FakeDeviceLink>();
 
         var desktopInstalled = await desktopOs.Install<SettingsApp>();
@@ -176,7 +174,7 @@ public sealed class Slice3PairingAndModeBFacts
             await desktopInstalled.Request("navigate", new SettingsNavigate("devices"));
             Assert.Equal(0, FakeDeviceLink.JoinCalls);
 
-            var desktopChild = await desktopInstalled.Screen.ReadChild("devices");
+            var desktopChild = await desktopInstalled.Screen.Read();
             Assert.NotNull(desktopChild);
             var desktopViewJson = desktopChild!.View.GetRawText();
             Assert.Contains("Connect this PC to IntoChat Cloud", desktopViewJson, StringComparison.Ordinal);
@@ -215,7 +213,7 @@ public sealed class Slice3PairingAndModeBFacts
             Assert.Contains("Linked to", await DevicesView(), StringComparison.Ordinal);
         }
 
-        async Task<string> DevicesView() => (await desktopInstalled.Screen.ReadChild("devices"))!.View.GetRawText();
+        async Task<string> DevicesView() => (await desktopInstalled.Screen.Read())!.View.GetRawText();
 
         // Cloud (cloud topology)
         var cloudConfig = new ConfigurationBuilder()
@@ -239,7 +237,7 @@ public sealed class Slice3PairingAndModeBFacts
         {
             await cloudInstalled.Request("open", new SettingsOpen("general"));
             await cloudInstalled.Request("navigate", new SettingsNavigate("devices"));
-            var cloudChild = await cloudInstalled.Screen.ReadChild("devices");
+            var cloudChild = await cloudInstalled.Screen.Read();
             Assert.NotNull(cloudChild);
             var cloudViewJson = cloudChild!.View.GetRawText();
             Assert.Contains("Connected devices", cloudViewJson, StringComparison.Ordinal);
@@ -247,7 +245,7 @@ public sealed class Slice3PairingAndModeBFacts
             Assert.Contains("Link new PC", cloudViewJson, StringComparison.Ordinal);
 
             await cloudInstalled.Request("mint-enrollment-code", new SettingsMintEnrollmentCode());
-            var mintedJson = (await cloudInstalled.Screen.ReadChild("devices"))!.View.GetRawText();
+            var mintedJson = (await cloudInstalled.Screen.Read())!.View.GetRawText();
             Assert.Contains("intochat://enroll?", mintedJson, StringComparison.Ordinal);
 
             await cloudInstalled.Request("revoke-enrolled-device", new SettingsRevokeEnrolledDevice("win-pc-1"));

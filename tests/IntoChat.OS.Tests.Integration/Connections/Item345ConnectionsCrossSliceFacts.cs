@@ -194,7 +194,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             Assert.DoesNotContain(deviceAccessToken, stateJson, StringComparison.Ordinal);
             Assert.DoesNotContain(patSecret, stateJson, StringComparison.Ordinal);
             Assert.DoesNotContain(webhookSecret, stateJson, StringComparison.Ordinal);
-            var childView = await settingsScreen.ReadChild("connections");
+            var childView = await settingsScreen.Read();
             Assert.NotNull(childView);
             var childJson = childView!.View.GetRawText();
             Assert.DoesNotContain(deviceAccessToken, childJson, StringComparison.Ordinal);
@@ -257,7 +257,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             await settingsScreen.Request("settings.navigate", JsonSerializer.SerializeToElement(new SettingsNavigate("connections"), JsonSerializerOptions.Web));
             await os.Idle();
 
-            var connectionsChild = await settingsScreen.ReadChild("connections");
+            var connectionsChild = await settingsScreen.Read();
             Assert.NotNull(connectionsChild);
             var connectionsJson = connectionsChild!.View.GetRawText();
             Assert.Contains("Muncly CRM", connectionsJson, StringComparison.Ordinal);
@@ -281,7 +281,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["Url"] = SettingsApp.DefaultMunclyCrmUrl },
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["BearerToken"] = munclySecretRef });
             await settingsScreen.Dispatch(new Command(
-                $"connections/{SettingsControls.MunclyConnect}",
+                SettingsControls.MunclyConnect,
                 "control.submit",
                 JsonSerializer.SerializeToElement(settingsMunclySubmit, JsonSerializerOptions.Web)));
             await os.Idle();
@@ -362,12 +362,6 @@ public sealed class Item345ConnectionsCrossSliceFacts
             .Register(typeof(GitHubModule).Assembly)
             .Register<IntoChat.OS.Modules.Apps.UserSettingsNeuron>()
             .Register<SettingsApp>()
-            .Register<GeneralAppearanceSettings>()
-            .Register<DevicesSettings>()
-            .Register<ConnectionsSettings>()
-            .Register<ModelsBillingSettings>()
-            .Register<WorkspacePrivacySettings>()
-            .Register<AppsSettings>()
             .Register<MunclyApp>();
 
         osRef = os;

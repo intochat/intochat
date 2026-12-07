@@ -57,17 +57,12 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
 
         // 1. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
         var settingsApp = fixture.AttachSilo<SettingsApp>(brain);
-        var settingsId = new NeuronId(new BrainId(brain), "settingsapp", "settingsapp");
-        async Task<string> SettingsChildView(string type, string key)
-        {
-            var child = await SiloNeurons.Get<IScreen>(fixture.Services, new NeuronId(new BrainId(brain), type, ScreenExtensions.ChildAddress(settingsId, key))).Read();
-            Assert.NotNull(child);
-            return child!.View.GetRawText();
-        }
+        string RenderSettingsJson()
+            => System.Text.Json.JsonSerializer.Serialize(settingsApp.Render(), DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(DigitalBrain.UI.View)));
 
         await settingsApp.Open(new SettingsOpen());
         Assert.Equal("general", settingsApp.State.Section);
-        var hydrated = await SettingsChildView("settings.general", "general");
+        var hydrated = RenderSettingsJson();
         Assert.Contains("Ada Lovelace", hydrated, StringComparison.Ordinal);
         Assert.Contains("gpt-5", hydrated, StringComparison.Ordinal);
 
@@ -78,7 +73,6 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
             StylePreset: "cyber-synaptic",
             BarLayout: "split-top-dock"));
 
-        // Settings awaits its General sub-screen's save, so the person's settings neuron holds it when the call returns.
         var persistedSettings = await settingsNeuron.Read();
         Assert.Equal("Grace Hopper", persistedSettings.DisplayName);
         Assert.Equal("dark", persistedSettings.Theme);
@@ -89,8 +83,9 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         await settingsApp.RefreshConnections(new SettingsRefreshConnections(
             ConnectionKey: "neuron://local/connection/postgres/analytics",
             FriendApp: "app:local/apps/datavisualizer"));
-        Assert.Contains("Grace Hopper", await SettingsChildView("settings.general", "general"), StringComparison.Ordinal);
-        Assert.Contains("connection/postgres/analytics", await SettingsChildView("settings.connections", "connections"), StringComparison.Ordinal);
+        Assert.Contains("Grace Hopper", RenderSettingsJson(), StringComparison.Ordinal);
+        await settingsApp.Navigate(new SettingsNavigate("connections"));
+        Assert.Contains("connection/postgres/analytics", RenderSettingsJson(), StringComparison.Ordinal);
 
         await fixture.PublishAppViewToSiloAsync(brain, "settings", null, settingsApp.Render());
         var settingsView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/settings/view").Read();

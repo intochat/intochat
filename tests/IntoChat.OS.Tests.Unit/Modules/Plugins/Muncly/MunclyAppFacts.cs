@@ -199,7 +199,7 @@ public sealed class MunclyAppFacts
             var settings = await os.Install<SettingsApp>();
             await settings.Request("navigate", new SettingsNavigate("connections"));
             await settings.Request("refresh-connections", new SettingsRefreshConnections("connection/mcp/muncly-crm"));
-            var connChild = await settings.Screen.ReadChild("connections");
+            var connChild = await settings.Screen.Read();
             Assert.NotNull(connChild);
             var connJson = connChild!.View.GetRawText();
             Assert.Contains("connection/mcp/muncly-crm", connJson, StringComparison.Ordinal);

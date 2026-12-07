@@ -443,11 +443,11 @@ public sealed class DeviceLinkFacts
         public IDisposable AsApp(string brain)
             => TestEdge.Authority.Enter(TestEdge.Authority.App($"{brain}/apps/test", new Actor.Person(brain, brain), new BrainId(brain)));
 
-        // The owner acting through Settings: their in-person call hops through the devices screen, a declared owner surface.
+        // The owner acting through Settings: their in-person call hops through SettingsApp, a declared owner surface.
         public IDisposable AsOwnerThroughSettings(string brain)
             => TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Hop(
                 DigitalBrain.Testing.TestCallers.Stand(TestEdge.Authority.Person(brain, brain, new BrainId(brain)), Standing.Owner),
-                new NeuronId(new BrainId(brain), "settings.devices", "default"), typeof(IntoChat.OS.Apps.Settings.DevicesSettings)));
+                new NeuronId(new BrainId(brain), "app.settings", "default"), typeof(IntoChat.OS.Apps.Settings.SettingsApp)));
 
         // An app that only calls itself Settings: the old check admitted any app keyed so.
         public IDisposable AsAppNamedSettings(string brain)

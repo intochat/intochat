@@ -50,7 +50,8 @@ public sealed class SettingsFilesReactorFacts
             maxStates: 48).EnsureHealthy();
 
         Assert.True(graph.IsHealthy);
-        var modelsGraph = AggregateExplorer<ModelsBillingSettingsState>.ExploreScreen<ModelsBillingSettings>(
+        var modelsGraph = AggregateExplorer<ModelsBillingSettingsState>.Explore(
+            render: s => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = s.Section, SubPage = s.SubPage, Models = s }),
             choices: choices,
             maxStates: 24).EnsureHealthy();
         Assert.Contains(
