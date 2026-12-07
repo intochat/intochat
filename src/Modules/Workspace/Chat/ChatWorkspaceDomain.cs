@@ -189,8 +189,10 @@ internal static class ChatWorkspaceDomain
         var favouriteIds = favourites.Select(static s => s.Id).ToHashSet(StringComparer.Ordinal);
 
         var today = activeSummaries
-            .Where(s => !pinnedIds.Contains(s.Id)
+            .Where(s => !s.IsMain
+                && !pinnedIds.Contains(s.Id)
                 && !favouriteIds.Contains(s.Id)
+                && string.IsNullOrWhiteSpace(s.Folder)
                 && s.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad)
             .OrderByDescending(static s => s.UpdatedAt)
             .ThenBy(static s => s.Id, StringComparer.Ordinal)
@@ -199,8 +201,9 @@ internal static class ChatWorkspaceDomain
         var friendsAndRooms = activeSummaries
             .Where(s => !pinnedIds.Contains(s.Id)
                 && !favouriteIds.Contains(s.Id)
-                && s.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom)
-            .OrderByDescending(static s => s.UpdatedAt)
+                && (s.IsMain || s.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom))
+            .OrderByDescending(static s => s.IsMain)
+            .ThenByDescending(static s => s.UpdatedAt)
             .ThenBy(static s => s.Id, StringComparer.Ordinal)
             .ToArray();
 

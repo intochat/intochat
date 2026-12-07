@@ -107,48 +107,41 @@ internal sealed class TalkToolDispatcher(
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(brain);
-        if (string.IsNullOrWhiteSpace(toolName))
+        if (string.IsNullOrWhiteSpace(toolName) || string.Equals(toolName.Trim(), BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
         {
             return (false, string.Empty);
         }
 
-        switch (toolName.Trim().ToLowerInvariant())
+        var fn = CreateCuratedVoiceTools(brain, brainId)
+            .OfType<AIFunction>()
+            .FirstOrDefault(f => string.Equals(f.Name, toolName.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (fn is null)
         {
-            case "personal_memory_search":
-                {
-                    var query = ReadStringArg(arguments, "query") ?? string.Empty;
-                    var person = ReadStringArg(arguments, "person");
-                    var limit = ReadIntArg(arguments, "limit", defaultValue: 8);
-                    return (true, await ExecutePersonalMemorySearchAsync(brain, brainId, query, person, limit, ct).ConfigureAwait(false));
-                }
-            case "personal_memory_person_brief":
-                {
-                    var nameOrEmail = ReadStringArg(arguments, "nameOrEmail", "name_or_email") ?? string.Empty;
-                    return (true, await ExecutePersonalMemoryPersonBriefAsync(brain, brainId, nameOrEmail, ct).ConfigureAwait(false));
-                }
-            case "personal_memory_import_exports":
-                {
-                    var calendarPath = ReadStringArg(arguments, "calendarPath", "calendar_path");
-                    var plaudPath = ReadStringArg(arguments, "plaudPath", "plaud_path");
-                    return (true, await ExecutePersonalMemoryImportExportsAsync(brain, brainId, calendarPath, plaudPath).ConfigureAwait(false));
-                }
-            case "behavior_authoring_propose":
-                {
-                    var scriptId = ReadStringArg(arguments, "scriptId", "script_id") ?? string.Empty;
-                    var title = ReadStringArg(arguments, "title") ?? string.Empty;
-                    var csharpSource = ReadStringArg(arguments, "csharpSource", "csharp_source") ?? string.Empty;
-                    return (true, await ExecuteBehaviorAuthoringProposeAsync(brain, brainId, scriptId, title, csharpSource, ct).ConfigureAwait(false));
-                }
-            case "tasks_create":
-                {
-                    var title = ReadStringArg(arguments, "title") ?? string.Empty;
-                    var description = ReadStringArg(arguments, "description") ?? string.Empty;
-                    return (true, await ExecuteTasksCreateAsync(brain, brainId, title, description).ConfigureAwait(false));
-                }
-            default:
-                return (false, string.Empty);
+            return (false, string.Empty);
         }
+
+        var argDict = new AIFunctionArguments();
+        if (arguments is { ValueKind: JsonValueKind.Object } obj)
+        {
+            foreach (var prop in obj.EnumerateObject())
+            {
+                argDict[NormalizeCamelArg(prop.Name)] = prop.Value;
+            }
+        }
+
+        var result = await fn.InvokeAsync(argDict, ct).ConfigureAwait(false);
+        return (true, result?.ToString() ?? string.Empty);
     }
+
+    private static string NormalizeCamelArg(string raw) => raw switch
+    {
+        "name_or_email" => "nameOrEmail",
+        "calendar_path" => "calendarPath",
+        "plaud_path" => "plaudPath",
+        "script_id" => "scriptId",
+        "csharp_source" => "csharpSource",
+        _ => raw,
+    };
 
     private static async Task<string> ExecutePersonalMemorySearchAsync(
         INeuronProxies brain,
@@ -213,50 +206,6 @@ internal sealed class TalkToolDispatcher(
         var tasks = brain.Get<ITasks>(ITasks.Key(brainId));
         var created = await tasks.Create(title, description ?? string.Empty).ConfigureAwait(false);
         return JsonSerializer.Serialize(created);
-    }
-
-    private static string? ReadStringArg(JsonElement? arguments, params string[] names)
-    {
-        if (arguments is not { ValueKind: JsonValueKind.Object } obj)
-        {
-            return null;
-        }
-
-        foreach (var name in names)
-        {
-            if (obj.TryGetProperty(name, out var prop))
-            {
-                return prop.ValueKind switch
-                {
-                    JsonValueKind.String => prop.GetString(),
-                    JsonValueKind.Null or JsonValueKind.Undefined => null,
-                    _ => prop.ToString(),
-                };
-            }
-        }
-
-        return null;
-    }
-
-    private static int ReadIntArg(JsonElement? arguments, string name, int defaultValue)
-    {
-        if (arguments is not { ValueKind: JsonValueKind.Object } obj
-            || !obj.TryGetProperty(name, out var prop))
-        {
-            return defaultValue;
-        }
-
-        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var value))
-        {
-            return value;
-        }
-
-        if (prop.ValueKind == JsonValueKind.String && int.TryParse(prop.GetString(), out var parsed))
-        {
-            return parsed;
-        }
-
-        return defaultValue;
     }
 
     private static string? ResolveSqliteExportPath(string? pathOrDir, string defaultFileName)

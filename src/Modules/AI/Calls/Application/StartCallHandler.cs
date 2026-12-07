@@ -1,6 +1,8 @@
 using DigitalBrain.Access;
+using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Configuration;
@@ -15,12 +17,12 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 ///   <c>/ai/talk</c> WebSocket voice mode.
 /// </summary>
 internal sealed class StartCallHandler(
-    IRealtimeWebRtcTokenPort webRtc,
     IVoiceClients voiceClients,
     TalkTicketStore tickets,
     IConfiguration configuration,
     ICallRoomRepository? rooms = null,
-    IMediaRoomPort? mediaRoom = null)
+    IMediaRoomPort? mediaRoom = null,
+    IAiCredentials? credentials = null)
 {
     public async Task<VoiceReadiness> GetReadinessAsync(string brainId, CancellationToken ct)
     {
@@ -37,7 +39,15 @@ internal sealed class StartCallHandler(
                 : null;
         speak.Client?.Dispose();
 
-        var (cloudReady, cloudReason) = await webRtc.CheckReadinessAsync(brainId, ct).ConfigureAwait(false);
+        var cloudReady = !string.IsNullOrWhiteSpace(configuration["OpenAI:ApiKey"])
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY"));
+        if (!cloudReady && credentials is not null)
+        {
+            cloudReady = await HasProviderKeyAsync(credentials, brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
+                || await HasProviderKeyAsync(credentials, brainId, AiProvider.Google, ct).ConfigureAwait(false);
+        }
+
+        var cloudReason = cloudReady ? null : "OpenAI or Gemini Realtime API key is not configured.";
 
         return new VoiceReadiness(
             CloudWebRtcReady: cloudReady,
@@ -45,6 +55,26 @@ internal sealed class StartCallHandler(
             DictationReady: dictationReady,
             CloudUnavailableReason: cloudReason,
             LocalUnavailableReason: localReason);
+    }
+
+    private static async Task<bool> HasProviderKeyAsync(IAiCredentials creds, string brainId, AiProvider provider, CancellationToken ct)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(await creds.BrainKey(brainId, provider, ct).ConfigureAwait(false)))
+            {
+                return true;
+            }
+
+            var released = await creds.MaterializeAsync(AiIntegrations.IdOf(provider), ct).ConfigureAwait(false);
+            return released.Values.Values.Any(static v => !string.IsNullOrWhiteSpace(v));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<StartCallHandler>.Instance
+                .LogSwallowed(ex, "checking voice provider credential readiness");
+            return false;
+        }
     }
 
     public async Task<CallLaunchPlan> HandleAsync(

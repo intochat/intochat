@@ -36,7 +36,7 @@ internal sealed class FileAttachmentStore
     private readonly string _rootDir;
     private readonly TimeProvider _clock;
 
-    public FileAttachmentStore(IConfiguration configuration, TimeProvider? clock = null)
+    public FileAttachmentStore(IConfiguration? configuration = null, TimeProvider? clock = null)
         : this(ResolveRootDirectory(configuration), clock)
     {
     }
@@ -165,9 +165,9 @@ internal sealed class FileAttachmentStore
             PathConfinement.ResolveUnder(brainDir, id + ".meta.json", refuseLinks: true));
     }
 
-    private static string ResolveRootDirectory(IConfiguration configuration)
+    private static string ResolveRootDirectory(IConfiguration? configuration)
     {
-        var home = configuration[IntoChatOSNames.HomeKey];
+        var home = configuration?[IntoChatOSNames.HomeKey];
         if (!string.IsNullOrWhiteSpace(home))
         {
             return Path.Combine(home, "attachments");

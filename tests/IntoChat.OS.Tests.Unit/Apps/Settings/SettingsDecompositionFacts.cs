@@ -238,7 +238,7 @@ public sealed class SettingsDecompositionFacts
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "models", Models = new ModelsBillingSettingsState(Section: "models") }), "Connected Client Compute");
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "models", SubPage = "local-server", Models = new ModelsBillingSettingsState(Section: "models", SubPage: "local-server") }), "Ollama Local Server");
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "models", SubPage = "web-tools", Models = new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools") }), "Web search");
-        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "keys", Models = new ModelsBillingSettingsState(Section: "keys") }), "API keys");
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "keys", Models = new ModelsBillingSettingsState(Section: "keys") }), "Vault \\u0026 API keys");
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "billing", Models = new ModelsBillingSettingsState(Section: "billing") }), "billing-cap-50");
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "connections", Connections = new ConnectionsSettingsState(Section: "connections") }), "Active Connections");
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "connections", SubPage = "github", Connections = new ConnectionsSettingsState(Section: "connections", SubPage: "github") }), "ConnectionPage");

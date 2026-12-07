@@ -157,20 +157,6 @@ public sealed class CallRoomFacts
     }
 
     [Fact]
-    public async Task OpenAiRealtimeWebRtcAdapter_resolves_key_via_MaterializeAsync()
-    {
-        var credentials = new MaterializingOpenAiCredentials("sk-materialized-test-key");
-        var config = new ConfigurationBuilder().Build();
-        var egress = new RecordingEgress();
-        var adapter = new OpenAiRealtimeWebRtcAdapter(credentials, config, egress);
-
-        var ticket = await adapter.MintSessionAsync("brain-1", voice: "alloy", instructions: "Be brief.", Ct);
-
-        Assert.Equal("ephemeral-secret-123", ticket.ClientSecret);
-        Assert.Equal("Bearer sk-materialized-test-key", egress.LastAuthHeader);
-    }
-
-    [Fact]
     public void TalkEndpoint_sets_TranscriptionOptions_only_when_not_recording_itself()
     {
         var cloudTalk = new TalkVoice(Client: null, Model: KnownModels.GptRealtime.Id, RecordsItself: false, InputRate: 24_000, Unavailable: null);
@@ -242,8 +228,7 @@ public sealed class CallRoomFacts
         var credentials = new MaterializingOpenAiCredentials("sk-readiness-key");
         var config = new ConfigurationBuilder().Build();
         var egress = new RecordingEgress();
-        var webRtc = new OpenAiRealtimeWebRtcAdapter(credentials, config, egress);
-        var handler = new StartCallHandler(webRtc, new StubVoiceClients(), new TalkTicketStore(TimeProvider.System), config);
+        var handler = new StartCallHandler(new StubVoiceClients(), new TalkTicketStore(TimeProvider.System), config, credentials: credentials);
 
         var readiness = await handler.GetReadinessAsync("owner", Ct);
 
@@ -372,7 +357,6 @@ public sealed class CallRoomFacts
         builder.Services.AddSingleton(transport);
         builder.Services.AddSingleton<JoinCallHandler>();
         builder.Services.AddSingleton<StartCallHandler>(_ => null!);
-        builder.Services.AddSingleton<IRealtimeWebRtcTokenPort>(_ => null!);
         builder.Services.AddSingleton(proxies);
         builder.Services.AddOptions<AuthOptions>().BindConfiguration(AuthKeys.SectionName);
 

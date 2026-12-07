@@ -165,18 +165,6 @@
         }
       }
     },
-    "/ai/calls/realtime-session": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/ai/calls/start": {
       "post": {
         "tags": [

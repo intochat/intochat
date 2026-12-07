@@ -60,7 +60,7 @@ internal sealed class AgentTurnLoop(
     }
 
     internal static IReadOnlyList<AIFunction> Boosted(IReadOnlyList<AIFunction> routed, IReadOnlyList<AIFunction> pool, string[]? preferredContracts, SystemOneHint? fastPath)
-        => TurnToolWidener.Boosted(routed, pool, preferredContracts, fastPath);
+        => AgentToolSet.Boosted(routed, pool, preferredContracts, fastPath);
 
     // "{brain}/{app}/conversations/{id}" names the agent after its app; a key with no app segment names itself.
     internal static string AgentName(string conversation)
@@ -153,6 +153,10 @@ internal sealed class AgentTurnLoop(
 
         var catalog = services.GetRequiredService<ModelCatalog>();
         var (selection, settings) = InferenceMapping.Merge(plan.Model, plan.Options, overrides);
+        if (!string.IsNullOrWhiteSpace(plan.Model?.Model) && selection is not null)
+        {
+            selection = selection with { Model = plan.Model.Model };
+        }
         var resolved = await catalog.Resolve(plan.ScopeId, selection, allTools.Count > 0, ct);
         IChatClient? client = null;
         if (resolved.Provider == AiProvider.Device)
@@ -177,23 +181,13 @@ internal sealed class AgentTurnLoop(
                 && await IsNativeWebSearchEnabledAsync(restricted, edge, plan.Conversation, ct);
             if (useNativeWebSearch)
             {
-                contractTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
-                routableTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
-                allTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
+                contractTools.RemoveAll(AgentToolSet.IsWebSearchTool);
+                routableTools.RemoveAll(AgentToolSet.IsWebSearchTool);
+                allTools.RemoveAll(AgentToolSet.IsWebSearchTool);
             }
 
-            IReadOnlyList<AIFunction> routed;
-            if (routableTools.Count <= 16 || meta.Count == 0)
-            {
-                routed = routableTools;
-            }
-            else
-            {
-                var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
-                var router = new ToolRouter(routableTools, ResolveEmbeddings(services));
-                routed = await router.Route(inputText, 8, ct);
-            }
-            routed = Boosted(routed, routableTools, plan.PreferredContracts, plan.FastPath);
+            var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
+            var routed = AgentToolSet.SelectInitial(routableTools, inputText, plan.PreferredContracts, plan.FastPath, hasMetaDiscovery: meta.Count > 0);
             activeTools.AddRange(meta);
             activeTools.AddRange(routed);
             if (useNativeWebSearch)
@@ -203,6 +197,13 @@ internal sealed class AgentTurnLoop(
         }
 
         var (options, selectedDescriptor, effectivePlan) = BuildTurnOptions(catalog, plan, selection, settings, resolved, activeTools, openApps);
+        if (routableTools.Count > activeTools.OfType<AIFunction>().Count() && meta.Count > 0)
+        {
+            var searchFn = AgentToolSet.CreateToolsSearchFunction(routableTools, activeTools, options);
+            allTools.Add(searchFn);
+            activeTools.Add(searchFn);
+            options.Tools = [.. activeTools];
+        }
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
         client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct);
         var messages = new List<ChatMessage>();
@@ -318,30 +319,24 @@ internal sealed class AgentTurnLoop(
                                 fault.Throw();
                             }
 
-                            var targetOptions = context.Options ?? options;
                             if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))
                             {
-                                TurnToolWidener.WidenToolsFromSearch(result, serialized, routableTools, activeTools, targetOptions);
-                                if (!ReferenceEquals(targetOptions, options))
-                                {
-                                    options.Tools = targetOptions.Tools;
-                                    options.ToolMode = targetOptions.ToolMode;
-                                }
+                                AgentToolSet.WidenFromNeuronsSearch(result, serialized, routableTools, activeTools, options, context.Options);
                             }
                             else if (operationProxies is not null
                                 && ToolPolicy.TryExtractLaunchedAppId(context.Function.Name, call.Arguments) is { } launchedAppId)
                             {
-                                var beforeCount = allTools.Count;
-                                TurnToolWidener.WidenOperationsForLaunchedApp(launchedAppId, edge, operationProxies, plan.Conversation, routableTools, allTools, activeTools, targetOptions);
-                                for (var i = beforeCount; i < allTools.Count; i++)
-                                {
-                                    additionalTools.Add(allTools[i]);
-                                }
-                                if (!ReferenceEquals(targetOptions, options))
-                                {
-                                    options.Tools = targetOptions.Tools;
-                                    options.ToolMode = targetOptions.ToolMode;
-                                }
+                                AgentToolSet.WidenOperationsForLaunchedApp(
+                                    launchedAppId,
+                                    edge,
+                                    operationProxies,
+                                    plan.Conversation,
+                                    routableTools,
+                                    allTools,
+                                    activeTools,
+                                    additionalTools,
+                                    options,
+                                    context.Options);
                             }
 
                             await pump.EmitAndAwaitConsumedAsync(
@@ -516,12 +511,6 @@ internal sealed class AgentTurnLoop(
 
     internal static bool IsTrustedInterrupt(ContextEntry entry)
         => entry.EffectiveTags.Contains(ContextTags.Interrupt) && entry.Provenance?.Trust is ContextTrust.User or ContextTrust.Platform;
-
-    private static IEmbeddingGenerator<string, Embedding<float>>? ResolveEmbeddings(IServiceProvider services)
-    {
-        try { return services.GetService<IEmbeddingGenerator<string, Embedding<float>>>(); }
-        catch (InvalidOperationException) { return null; }
-    }
 
     private static async Task<bool> IsNativeWebSearchEnabledAsync(
         NeuronSurface restricted,

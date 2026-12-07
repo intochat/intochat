@@ -17,7 +17,6 @@ namespace IntoChat.OS.Modules.Infrastructure.Secrets;
 /// <list type="bullet">
 /// <item><c>Default</c> / empty: built-in Orleans grain state (<c>mydata.state</c>).</item>
 /// <item><c>AzureKeyVault</c>: <c>AzureKeyVaultSecretStoreBackend</c>.</item>
-/// <item><c>Bitwarden</c>: <c>BitwardenSecretStoreBackend</c>.</item>
 /// </list>
 /// Any unknown backend name fails closed at startup.
 /// </summary>
@@ -52,26 +51,8 @@ public static class SecretsBackendHosting
             return services;
         }
 
-        if (string.Equals(backend, "Bitwarden", StringComparison.OrdinalIgnoreCase))
-        {
-            var options = new BitwardenSecretStoreOptions();
-            configuration.GetSection(BitwardenSecretStoreOptions.SectionName).Bind(options);
-            options.Validate();
-
-            services.TryAddSingleton(options);
-            services.AddHttpClient(HttpBitwardenSecretsClient.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30));
-            services.TryAddSingleton<IBitwardenSecretsClient>(sp => new HttpBitwardenSecretsClient(
-                sp.GetRequiredService<IHttpClientFactory>().CreateClient(HttpBitwardenSecretsClient.HttpClientName),
-                sp.GetRequiredService<BitwardenSecretStoreOptions>()));
-            services.TryAddSingleton<ISecretStoreBackend>(sp => new BitwardenSecretStoreBackend(
-                sp.GetRequiredService<IBitwardenSecretsClient>(),
-                sp.GetRequiredService<IMasterKeyCustody>(),
-                sp.GetRequiredService<BitwardenSecretStoreOptions>()));
-            return services;
-        }
-
         throw new InvalidOperationException(
-            $"Unknown secrets backend '{backend}' in {BackendConfigKey}. Supported values: Default, AzureKeyVault, Bitwarden.");
+            $"Unknown secrets backend '{backend}' in {BackendConfigKey}. Supported values: Default, AzureKeyVault.");
     }
 
     /// <summary>

@@ -331,7 +331,7 @@ internal static class SettingsConnectionsAndKeysView
 
         return SettingsPage(
             "keys",
-            "API keys",
+            "Vault & API keys",
             [
                 SettingsSection("vault-keys", "Provider keys", keyRows),
                 SettingsSection("credential-vault", "Secret vault", [.. vaultRows]),

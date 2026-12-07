@@ -28,7 +28,6 @@ internal sealed record JoinCallRequest(
 internal sealed record LeaveCallRequest(string RoomId, string? HostBrain = null);
 internal sealed record CreateInviteRequest(string ConversationId, int? TtlMinutes = null, string? HostBrain = null);
 internal sealed record JoinByInviteRequest(string InviteCode, string? DisplayName = null);
-internal sealed record RealtimeSessionRequest(string? Voice = null, string? Instructions = null);
 internal sealed record StartCallRequest(
     string ConversationId,
     string? Mode = null,
@@ -258,27 +257,6 @@ internal static class CallsEndpoints
                 return Results.Problem(title: "Forbidden", detail: ex.Message, statusCode: StatusCodes.Status403Forbidden);
             }
         }).AllowAnonymous().WithMetadata(IntoChat.OS.Host.Http.OptionalSessionMetadata.Instance);
-
-        endpoints.MapPost("/ai/calls/realtime-session", async (HttpContext http, IRealtimeWebRtcTokenPort tokens, CancellationToken ct) =>
-        {
-            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-
-            RealtimeSessionRequest? req = null;
-            if (http.Request.ContentLength is > 0 || http.Request.HasJsonContentType())
-            {
-                req = await http.Request.ReadFromJsonAsync<RealtimeSessionRequest>(ct).ConfigureAwait(false);
-            }
-
-            try
-            {
-                var ticket = await tokens.MintSessionAsync(caller.Brain.Value, req?.Voice, req?.Instructions, ct).ConfigureAwait(false);
-                return Results.Ok(ticket);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Results.Problem(ex.Message, statusCode: StatusCodes.Status503ServiceUnavailable);
-            }
-        });
     }
 
     private static bool TryResolveHostBrain(string? requestedHostBrain, BrainId callerBrain, out BrainId hostBrain)

@@ -44,6 +44,8 @@ internal sealed class RealtimeVoiceTurnEngine(
 {
     private readonly SessionTurnState _turnState = new();
 
+    public bool IsSpeaking => _turnState.IsSpeaking;
+
     public void Interrupt()
     {
         audioOutput.ClearQueue();
@@ -246,6 +248,7 @@ internal sealed class RealtimeVoiceTurnEngine(
 
         public void SetHeard(string heard) { lock (_gate) { ResetUnlocked(); _heard = heard; } }
         public string? PeekHeard() { lock (_gate) { return _heard; } }
+        public bool IsSpeaking { get { lock (_gate) { return _speaking; } } }
         public void MarkDelegatedToBrain() { lock (_gate) { _delegatedToBrain = true; } }
         public void AppendText(string delta) { lock (_gate) { _textReply.Append(delta); } }
         public void AppendTranscript(string delta) { lock (_gate) { _transcriptReply.Append(delta); } }

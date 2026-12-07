@@ -316,6 +316,7 @@ class _CallStageViewState extends State<CallStageView> {
                                       width: railWidth,
                                       child: _TranscriptRail(
                                         captions: captions,
+                                        tools: activeTools,
                                         onClose: () => setState(
                                           () => _showTranscript = false,
                                         ),
@@ -340,6 +341,7 @@ class _CallStageViewState extends State<CallStageView> {
                                       height: 132,
                                       child: _TranscriptRail(
                                         captions: captions,
+                                        tools: activeTools,
                                         compact: true,
                                         onClose: () => setState(
                                           () => _showTranscript = false,
@@ -389,8 +391,13 @@ class _CallStageViewState extends State<CallStageView> {
                                   height: _showTranscript ? 260 : 156,
                                   child: stageArea,
                                 ),
-                                if (activeTools.isNotEmpty)
-                                  _buildToolChipsBar(c, activeTools),
+                                if (activeTools.any(
+                                  (t) => t.status == 'running',
+                                ))
+                                  _buildLiveRunningToolIndicator(
+                                    c,
+                                    activeTools,
+                                  ),
                                 if (captions.isNotEmpty)
                                   _buildCaptionBar(c, captions),
                                 _buildControlDock(c),
@@ -426,8 +433,8 @@ class _CallStageViewState extends State<CallStageView> {
                                       : null,
                                 ),
                               Expanded(child: stageArea),
-                              if (activeTools.isNotEmpty)
-                                _buildToolChipsBar(c, activeTools),
+                              if (activeTools.any((t) => t.status == 'running'))
+                                _buildLiveRunningToolIndicator(c, activeTools),
                               if (captions.isNotEmpty)
                                 _buildCaptionBar(c, captions),
                               _buildControlDock(c),
@@ -874,51 +881,46 @@ class _CallStageViewState extends State<CallStageView> {
     );
   }
 
-  Widget _buildToolChipsBar(UiColors c, List<CallToolActivity> tools) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Wrap(
-        key: const ValueKey('ino-tool-chips'),
-        spacing: 8,
-        runSpacing: 6,
-        alignment: WrapAlignment.center,
-        children: [for (final tool in tools) _buildToolChip(c, tool)],
-      ),
+  Widget _buildLiveRunningToolIndicator(
+    UiColors c,
+    List<CallToolActivity> tools,
+  ) {
+    final running = tools.lastWhere(
+      (t) => t.status == 'running',
+      orElse: () => tools.last,
     );
-  }
-
-  Widget _buildToolChip(UiColors c, CallToolActivity tool) {
-    final (color, icon) = switch (tool.status) {
-      'done' => (c.done, LucideIcons.check),
-      'failed' => (c.error, LucideIcons.circleAlert),
-      _ => (c.accent, LucideIcons.loaderCircle),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: c.surfaceCard,
-        borderRadius: BorderRadius.circular(UiRadius.pill),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: color),
-          const SizedBox(width: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 220),
-            child: Text(
-              tool.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(
-                11.5,
-                color: c.textStrong,
-                weight: FontWeight.w500,
-              ),
-            ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Center(
+        child: Container(
+          key: const ValueKey('ino-tool-chips'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(UiRadius.pill),
+            border: Border.all(color: c.accent.withValues(alpha: 0.45)),
           ),
-        ],
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.loaderCircle, size: 12, color: c.accent),
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 240),
+                child: Text(
+                  running.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: UiType.textStyle(
+                    11.5,
+                    color: c.textStrong,
+                    weight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1397,16 +1399,19 @@ class _TranscriptRail extends StatelessWidget {
   const _TranscriptRail({
     required this.captions,
     required this.onClose,
+    this.tools = const <CallToolActivity>[],
     this.compact = false,
   });
 
   final List<CallCaptionEntry> captions;
+  final List<CallToolActivity> tools;
   final VoidCallback onClose;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final isEmpty = captions.isEmpty && tools.isEmpty;
     return Container(
       key: const ValueKey('call-transcript-rail'),
       decoration: BoxDecoration(
@@ -1446,43 +1451,82 @@ class _TranscriptRail extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Expanded(
-            child: captions.isEmpty
+            child: isEmpty
                 ? Center(
                     child: Text(
                       'Live transcript will appear here.',
                       style: UiType.textStyle(12.5, color: c.textMuted),
                     ),
                   )
-                : ListView.separated(
-                    itemCount: captions.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final entry = captions[index];
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            entry.speaker,
-                            style: UiType.textStyle(
-                              11.5,
-                              weight: FontWeight.w600,
-                              color: entry.speaker == 'You'
-                                  ? c.textMuted
-                                  : c.accent,
+                : ListView(
+                    children: [
+                      for (var i = 0; i < captions.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              captions[i].speaker,
+                              style: UiType.textStyle(
+                                11.5,
+                                weight: FontWeight.w600,
+                                color: captions[i].speaker == 'You'
+                                    ? c.textMuted
+                                    : c.accent,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              captions[i].text,
+                              style: UiType.textStyle(
+                                13,
+                                color: captions[i].isFinal
+                                    ? c.textStrong
+                                    : c.textMuted,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (tools.isNotEmpty) ...[
+                        if (captions.isNotEmpty) const SizedBox(height: 10),
+                        for (final tool in tools)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  switch (tool.status) {
+                                    'done' => LucideIcons.check,
+                                    'failed' => LucideIcons.circleAlert,
+                                    _ => LucideIcons.loaderCircle,
+                                  },
+                                  size: 12,
+                                  color: switch (tool.status) {
+                                    'done' => c.done,
+                                    'failed' => c.error,
+                                    _ => c.accent,
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    tool.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: UiType.textStyle(
+                                      11.5,
+                                      color: c.textMuted,
+                                      weight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            entry.text,
-                            style: UiType.textStyle(
-                              13,
-                              color: entry.isFinal ? c.textStrong : c.textMuted,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+                      ],
+                    ],
                   ),
           ),
         ],

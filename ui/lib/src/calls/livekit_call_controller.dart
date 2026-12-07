@@ -392,9 +392,21 @@ class LiveKitCallController extends ChangeNotifier
       ..on<LocalTrackUnpublishedEvent>((_) => _safeNotify())
       ..on<ActiveSpeakersChangedEvent>((event) {
         final inoSpeaking = event.speakers.any(isInoParticipant);
-        if (inoSpeaking) {
+        final humanBargeIn =
+            _micEnabled &&
+            event.speakers.any(
+              (p) => !isInoParticipant(p) && p.audioLevel >= 0.08,
+            );
+        if (_inoState == 'speaking' && humanBargeIn) {
+          _inoState = 'listening';
+          unawaited(_setInoPlayoutEnabled(false));
+          unawaited(sendInterrupt());
+        } else if (inoSpeaking && !humanBargeIn) {
           _inoState = 'speaking';
-        } else if (_inoState == 'speaking') {
+          if (!_speakerMuted) {
+            unawaited(_setInoPlayoutEnabled(true));
+          }
+        } else if (_inoState == 'speaking' && !inoSpeaking) {
           _inoState = 'listening';
         }
         var nextLocal = 0.0;
@@ -590,6 +602,9 @@ class LiveKitCallController extends ChangeNotifier
               state == 'thinking' ||
               state == 'speaking') {
             _inoState = state;
+            if (state == 'speaking' && !_speakerMuted) {
+              unawaited(_setInoPlayoutEnabled(true));
+            }
             _safeNotify();
           }
         case 'transcript':
@@ -805,7 +820,26 @@ class LiveKitCallController extends ChangeNotifier
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
+    _inoState = 'listening';
+    unawaited(_setInoPlayoutEnabled(false));
     await _publishControlPayload(const <String, dynamic>{'type': 'interrupt'});
+  }
+
+  Future<void> _setInoPlayoutEnabled(bool enabled) async {
+    final ino = inoParticipant;
+    if (ino == null) return;
+    for (final pub in ino.audioTrackPublications) {
+      final track = pub.track;
+      if (track is RemoteAudioTrack) {
+        try {
+          if (enabled && !_speakerMuted) {
+            await track.enable();
+          } else {
+            await track.disable();
+          }
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> _publishControlPayload(Map<String, dynamic> payload) async {

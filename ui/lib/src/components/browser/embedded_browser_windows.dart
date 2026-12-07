@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:webview_windows/webview_windows.dart';
 
-// One native environment per process; each window has its own marked CDP page.
+// One native environment per process. User-facing embedded web apps (Muncly CRM, Orleans, Relate, DevUI)
+// use a persistent brain-scoped userDataPath WITHOUT `--remote-debugging-port` so persisted cookies and
+// logins are never exposed over an unauthenticated localhost CDP socket.
 
 Future<int>? _environment;
 typedef EnvironmentFactory = Future<int> Function();
@@ -19,23 +21,34 @@ EnvironmentFactory environmentFactory = _defaultEnvironmentFactory;
 @visibleForTesting
 bool? debugBrowserPlatformSupported;
 
+String _resolvePersistentProfilePath() {
+  final rawBrain = IntoChatOSUiClient.activeClient?.defaultBrainId ?? 'default';
+  final safeBrain = rawBrain.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+  final appData = Platform.environment['LOCALAPPDATA'];
+  if (appData != null && appData.trim().isNotEmpty) {
+    final dir = Directory(
+      '$appData${Platform.pathSeparator}IntoChatOS${Platform.pathSeparator}webview2${Platform.pathSeparator}$safeBrain',
+    );
+    dir.createSync(recursive: true);
+    return dir.path;
+  }
+  return Directory.systemTemp.createTempSync('intochat-os-browser-').path;
+}
+
 Future<int> _defaultEnvironmentFactory() async {
-  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = socket.port;
-  await socket.close();
-  final profile = await Directory.systemTemp.createTemp('intochat-os-browser-');
+  final userDataPath = _resolvePersistentProfilePath();
   try {
     await WebviewController.initializeEnvironment(
-      userDataPath: profile.path,
+      userDataPath: userDataPath,
       additionalArguments:
-          '--remote-debugging-port=$port '
-          '--remote-debugging-address=127.0.0.1 --disable-background-networking '
-          '--disable-features=ServiceWorker --force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+          '--disable-background-networking '
+          '--disable-features=ServiceWorker '
+          '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
     );
   } on PlatformException catch (e) {
     if (e.code != 'environment_already_initialized') rethrow;
   }
-  return port;
+  return 0;
 }
 
 Future<bool> _isLoopbackPortOpen(int port) async {
@@ -178,9 +191,11 @@ class _EmbeddedBrowserState extends State<EmbeddedBrowser> {
       await controller.loadUrl(initialUrl);
       if (!mounted) return;
       setState(() => _ready = true);
-      _connected = true;
-      await widget.onConnect?.call(port, _session);
-      if (!mounted) await widget.onDisconnect?.call(_session);
+      if (port > 0) {
+        _connected = true;
+        await widget.onConnect?.call(port, _session);
+        if (!mounted) await widget.onDisconnect?.call(_session);
+      }
     } catch (error) {
       _environment = null;
       final message =

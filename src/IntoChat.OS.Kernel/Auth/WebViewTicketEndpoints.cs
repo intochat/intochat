@@ -75,6 +75,7 @@ public static class WebViewTicketEndpoints
         endpoints.MapGet(EnterPath, async (HttpContext http, WebViewTickets tickets) =>
         {
             http.Response.Headers.CacheControl = "no-store";
+            http.Response.Headers["Referrer-Policy"] = "no-referrer";
 
             var token = http.Request.Query["ticket"].ToString();
             if (string.IsNullOrWhiteSpace(token))

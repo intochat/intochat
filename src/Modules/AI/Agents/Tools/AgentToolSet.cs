@@ -1,0 +1,354 @@
+using System.ComponentModel;
+using System.Text.Json;
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Connections.Integrations;
+using DigitalBrain.Log;
+using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Modules.Web;
+using Microsoft.Extensions.AI;
+
+namespace IntoChat.OS.Modules.AI.Agents.Tools;
+
+/// <summary>
+/// DDD Value Object / Aggregate managing an agent turn's active and deferred tool catalog.
+/// Replaces the old ASCII 3-gram <c>ToolRouter</c> + <c>TurnToolWidener</c> split:
+/// <list type="number">
+/// <item>User-connected external MCP / <c>IToolSource</c> packs (up to 24 tools, e.g. Muncly CRM, Linear) stay coherent and are NEVER sliced apart by ASCII trigram hashing on non-English queries.</item>
+/// <item>Internal OS contract &amp; operation tools are narrowed lexically when &gt;16, while preserving preferred contracts and System-1 fast-path hints.</item>
+/// <item>Exposes an official MEAI <c>tools_search</c> function (using English keywords over tool names + descriptions) and widens via <c>neurons_search</c> or app-launch signals cleanly.</item>
+/// </list>
+/// </summary>
+internal sealed class AgentToolSet
+{
+    public const string ToolsSearchName = "tools_search";
+    private const int InlineExternalPackLimit = 24;
+    private const int InlineOsToolLimit = 16;
+    private const int RoutedOsTopK = 8;
+
+    public static IReadOnlyList<AIFunction> SelectInitial(
+        IReadOnlyList<AIFunction> routableTools,
+        string inputText,
+        string[]? preferredContracts,
+        SystemOneHint? fastPath,
+        bool hasMetaDiscovery)
+    {
+        if (routableTools.Count == 0)
+        {
+            return [];
+        }
+
+        // Partition user-connected external integrations (Muncly CRM, MCP servers) from internal OS contract/operation tools
+        // so Cyrillic/multilingual prompts ("сколько у меня контактов?") never slice an explicit user integration in half!
+        var externalSourceTools = routableTools
+            .Where(static t => t is ToolSourceTools.ToolSourceFunction)
+            .ToArray();
+        var internalOsTools = routableTools
+            .Where(static t => t is not ToolSourceTools.ToolSourceFunction)
+            .ToArray();
+
+        var selected = new List<AIFunction>(Math.Min(routableTools.Count, InlineExternalPackLimit + RoutedOsTopK + 8));
+
+        if (externalSourceTools.Length <= InlineExternalPackLimit)
+        {
+            selected.AddRange(externalSourceTools);
+        }
+        else
+        {
+            selected.AddRange(RankLexically(externalSourceTools, inputText, InlineExternalPackLimit));
+        }
+
+        if (internalOsTools.Length <= InlineOsToolLimit || !hasMetaDiscovery)
+        {
+            foreach (var tool in internalOsTools)
+            {
+                if (!selected.Contains(tool)) { selected.Add(tool); }
+            }
+        }
+        else
+        {
+            foreach (var tool in RankLexically(internalOsTools, inputText, RoutedOsTopK))
+            {
+                if (!selected.Contains(tool)) { selected.Add(tool); }
+            }
+        }
+
+        return Boosted(selected, routableTools, preferredContracts, fastPath);
+    }
+
+    public static AIFunction CreateToolsSearchFunction(
+        List<AIFunction> routableTools,
+        List<AITool> activeTools,
+        ChatOptions turnOptions)
+        => AIFunctionFactory.Create(
+            ([Description("English keywords matching tool names or descriptions (e.g. 'contact count crm', 'file write', 'linear issue'). Always translate non-English intents to English keywords.")] string query) =>
+            {
+                var matches = RankLexically(routableTools, query, k: 12, requirePositiveScore: true);
+                var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+                var widened = false;
+                foreach (var match in matches)
+                {
+                    if (activeNames.Add(match.Name))
+                    {
+                        activeTools.Add(match);
+                        widened = true;
+                    }
+                }
+
+                if (widened)
+                {
+                    SyncTools(activeTools, turnOptions, FunctionInvokingChatClient.CurrentContext?.Options);
+                }
+
+                return matches.Select(static m => new { name = m.Name, description = m.Description }).ToArray();
+            },
+            ToolsSearchName,
+            "Search all available MCP and OS tools by English keywords and enable matching tools immediately for this turn.");
+
+    public static IReadOnlyList<AIFunction> RankLexically(
+        IReadOnlyList<AIFunction> pool,
+        string? query,
+        int k = 8,
+        bool requirePositiveScore = false)
+    {
+        if (k <= 0 || pool.Count == 0)
+        {
+            return [];
+        }
+
+        if (!requirePositiveScore && pool.Count <= 2 * k)
+        {
+            return pool;
+        }
+
+        var terms = ExtractTerms(query);
+        var scored = pool
+            .Select(tool => (Tool: tool, Score: ScoreTool(tool, terms)))
+            .Where(entry => !requirePositiveScore || entry.Score > 0)
+            .OrderByDescending(static entry => entry.Score)
+            .ThenBy(static entry => entry.Tool.Name, StringComparer.Ordinal)
+            .Take(k)
+            .Select(static entry => entry.Tool)
+            .ToArray();
+
+        return scored;
+    }
+
+    public static IReadOnlyList<AIFunction> Boosted(
+        IReadOnlyList<AIFunction> routed,
+        IReadOnlyList<AIFunction> pool,
+        string[]? preferredContracts,
+        SystemOneHint? fastPath)
+    {
+        if ((preferredContracts is not { Length: > 0 }) && fastPath is null) { return routed; }
+        var preferred = new HashSet<string>(preferredContracts ?? [], StringComparer.Ordinal);
+        var result = new List<AIFunction>(routed.Count + 8);
+        if (fastPath is not null && pool.FirstOrDefault(tool => string.Equals(tool.Name, fastPath.Tool, StringComparison.Ordinal)) is { } hinted)
+        {
+            result.Add(hinted);
+        }
+
+        foreach (var tool in routed)
+        {
+            if (!result.Contains(tool)) { result.Add(tool); }
+        }
+
+        var added = 0;
+        foreach (var tool in pool)
+        {
+            if (added >= 8) { break; }
+            if (tool is ContractTool contract && preferred.Contains(contract.Schema.Contract) && !result.Contains(tool))
+            {
+                result.Add(tool);
+                added++;
+            }
+        }
+
+        return result;
+    }
+
+    public static bool IsWebSearchTool(AIFunction tool)
+        => tool is ContractTool contractTool
+           && string.Equals(contractTool.Schema.Contract, typeof(IWebSearch).FullName, StringComparison.Ordinal)
+           && string.Equals(contractTool.Schema.Method, nameof(IWebSearch.Search), StringComparison.Ordinal);
+
+    public static void WidenFromNeuronsSearch(
+        object? result,
+        string serialized,
+        IReadOnlyList<AIFunction> routableTools,
+        List<AITool> activeTools,
+        ChatOptions turnOptions,
+        ChatOptions? contextOptions = null)
+    {
+        var hitContracts = ExtractSearchHitContracts(result, serialized);
+        if (hitContracts.Count == 0) { return; }
+
+        var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var widened = false;
+        foreach (var candidate in routableTools)
+        {
+            var contract = candidate switch
+            {
+                ContractTool contractTool => contractTool.Schema.Contract,
+                ToolSourceTools.ToolSourceFunction sourceTool => sourceTool.ContractName,
+                _ => null,
+            };
+            if (contract is not null && hitContracts.Contains(contract) && activeNames.Add(candidate.Name))
+            {
+                activeTools.Add(candidate);
+                widened = true;
+            }
+        }
+
+        if (widened)
+        {
+            SyncTools(activeTools, turnOptions, contextOptions);
+        }
+    }
+
+    public static void WidenOperationsForLaunchedApp(
+        string launchedAppId,
+        EdgeAuthority? edge,
+        INeuronProxies proxies,
+        string conversation,
+        List<AIFunction> routableTools,
+        List<AIFunction> allTools,
+        List<AITool> activeTools,
+        List<AITool> additionalTools,
+        ChatOptions turnOptions,
+        ChatOptions? contextOptions = null)
+    {
+        var launchedOps = AgentTools.Operations(edge, proxies, conversation, [launchedAppId]);
+        if (launchedOps.Count == 0) { return; }
+
+        var allNames = allTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var widened = false;
+        foreach (var op in launchedOps)
+        {
+            if (allNames.Add(op.Name))
+            {
+                routableTools.Add(op);
+                allTools.Add(op);
+                additionalTools.Add(op);
+            }
+
+            if (activeNames.Add(op.Name))
+            {
+                activeTools.Add(op);
+                widened = true;
+            }
+        }
+
+        if (widened)
+        {
+            SyncTools(activeTools, turnOptions, contextOptions);
+        }
+    }
+
+    private static void SyncTools(List<AITool> activeTools, ChatOptions turnOptions, ChatOptions? contextOptions)
+    {
+        IList<AITool> snapshot = [.. activeTools];
+        turnOptions.Tools = snapshot;
+        turnOptions.ToolMode = ChatToolMode.Auto;
+        if (contextOptions is not null && !ReferenceEquals(contextOptions, turnOptions))
+        {
+            contextOptions.Tools = snapshot;
+            contextOptions.ToolMode = ChatToolMode.Auto;
+        }
+    }
+
+    private static string[] ExtractTerms(string? query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) { return []; }
+        return query
+            .Split([' ', '\t', '\r', '\n', '_', '-', '.', ',', '?', '!', ':', ';', '/', '\\', '(', ')', '[', ']', '"', '\''],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(static t => t.Length >= 2)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static int ScoreTool(AIFunction tool, string[] terms)
+    {
+        if (terms.Length == 0) { return 0; }
+        var score = 0;
+        var name = tool.Name ?? string.Empty;
+        var desc = tool.Description ?? string.Empty;
+        foreach (var term in terms)
+        {
+            if (name.Contains(term, StringComparison.OrdinalIgnoreCase))
+            {
+                score += 4;
+            }
+            if (desc.Contains(term, StringComparison.OrdinalIgnoreCase))
+            {
+                score += 2;
+            }
+            if (term.Length >= 4)
+            {
+                var stem = term[..^1];
+                if (name.Contains(stem, StringComparison.OrdinalIgnoreCase)) { score += 2; }
+                else if (desc.Contains(stem, StringComparison.OrdinalIgnoreCase)) { score += 1; }
+            }
+        }
+        return score;
+    }
+
+    private static HashSet<string> ExtractSearchHitContracts(object? result, string serialized)
+    {
+        var contracts = new HashSet<string>(StringComparer.Ordinal);
+        if (result is IEnumerable<NeuronTypeHit> hits)
+        {
+            foreach (var hit in hits)
+            {
+                if (!string.IsNullOrWhiteSpace(hit.Type.Contract)) { contracts.Add(hit.Type.Contract); }
+            }
+            return contracts;
+        }
+
+        if (result is JsonElement element)
+        {
+            CollectContractsFromJson(element, contracts);
+            return contracts;
+        }
+
+        if (!string.IsNullOrWhiteSpace(serialized))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(serialized);
+                CollectContractsFromJson(doc.RootElement, contracts);
+            }
+            catch (JsonException error)
+            {
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentToolSet>.Instance.LogSwallowed(error, "parsing neurons_search result for tool widening");
+            }
+        }
+        return contracts;
+    }
+
+    private static void CollectContractsFromJson(JsonElement root, HashSet<string> contracts)
+    {
+        if (root.ValueKind != JsonValueKind.Array) { return; }
+        foreach (var item in root.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) { continue; }
+            if ((item.TryGetProperty("type", out var typeEl) || item.TryGetProperty("Type", out typeEl))
+                && typeEl.ValueKind == JsonValueKind.Object
+                && (item.TryGetProperty("type", out _) || item.TryGetProperty("Type", out _))
+                && (typeEl.TryGetProperty("contract", out var nested) || typeEl.TryGetProperty("Contract", out nested))
+                && nested.ValueKind == JsonValueKind.String
+                && nested.GetString() is { Length: > 0 } nestedName)
+            {
+                contracts.Add(nestedName);
+            }
+            else if ((item.TryGetProperty("contract", out var direct) || item.TryGetProperty("Contract", out direct))
+                && direct.ValueKind == JsonValueKind.String
+                && direct.GetString() is { Length: > 0 } directName)
+            {
+                contracts.Add(directName);
+            }
+        }
+    }
+}

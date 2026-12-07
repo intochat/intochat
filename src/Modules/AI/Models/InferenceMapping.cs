@@ -8,14 +8,12 @@ namespace IntoChat.OS.Modules.AI.Models;
 internal static class InferenceMapping
 {
     // Reasoning and MaxOutputTokens belong to the model selection; the options handed on never carry Reasoning.
-    // Explicit per-turn or seated baseSelection.Model takes precedence over brain-wide context/conversation.inference overrides.
+    // Later overrides win per field. Persona is not an inference setting and is read by the caller.
     public static (ModelSelection? Selection, InferenceOptions? Settings) Merge(
         ModelSelection? baseSelection, InferenceOptions? baseOptions, params InferenceOverride?[] overrides)
     {
         var applied = (overrides ?? []).OfType<InferenceOverride>().ToArray();
-        var model = !string.IsNullOrWhiteSpace(baseSelection?.Model)
-            ? baseSelection.Model
-            : applied.Select(o => o.Model).LastOrDefault(v => v is not null);
+        var model = applied.Select(o => o.Model).LastOrDefault(v => v is not null);
         var temperature = applied.Select(o => o.Temperature).LastOrDefault(v => v is not null) ?? baseOptions?.Temperature;
         var topP = applied.Select(o => o.TopP).LastOrDefault(v => v is not null) ?? baseOptions?.TopP;
         var reasoning = applied.Select(o => o.Reasoning).LastOrDefault(v => v is not null) ?? baseOptions?.Reasoning;

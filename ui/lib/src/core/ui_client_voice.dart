@@ -54,31 +54,6 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Talk ticket response missing ticket.');
   }
 
-  /// Mints a short-lived OpenAI Realtime WebRTC session ticket via `POST /ai/calls/realtime-session`
-  /// using the client's authenticated headers (`Authorization`, `X-IntoChat-Presence`, etc.).
-  Future<Map<String, dynamic>> mintRealtimeSession({
-    String? voice,
-    String? instructions,
-  }) async {
-    final response = await _request(
-      'POST',
-      '/ai/calls/realtime-session',
-      body: <String, dynamic>{
-        if (voice != null && voice.isNotEmpty) 'voice': voice,
-        if (instructions != null && instructions.isNotEmpty)
-          'instructions': instructions,
-      },
-      timeout: const Duration(seconds: 20),
-    );
-    final decoded = response.body.isEmpty
-        ? const <String, dynamic>{}
-        : jsonDecode(response.body);
-    if (decoded is Map<String, dynamic>) {
-      return decoded;
-    }
-    throw StateError('Realtime session response was not a JSON object.');
-  }
-
   /// Plans a voice or video call via `POST /ai/calls/start`.
   Future<Map<String, dynamic>> startCall({
     required String conversationId,

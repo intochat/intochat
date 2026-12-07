@@ -396,7 +396,7 @@ public sealed partial class SettingsApp
 
     private async Task<(bool Connected, IReadOnlyList<VaultItemSummary> Items)> InspectExternalCredentialVaultsAsync()
     {
-        var vaults = Services?.GetServices<ICredentialVault>().ToArray() ?? [];
+        var vaults = (Services?.GetService(typeof(IEnumerable<ICredentialVault>)) as IEnumerable<ICredentialVault>)?.ToArray() ?? [];
         if (vaults.Length == 0) { return (false, []); }
         var items = new List<VaultItemSummary>();
         foreach (var vault in vaults)

@@ -346,8 +346,10 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
                 ct).ConfigureAwait(false);
         }
 
-        var canDispatchHostAgent = authenticatedParticipantId is null
-            || string.Equals(authenticatedParticipantId.Value.Value, hostBrain.Value, StringComparison.Ordinal);
+        // Security Gate (Finding S4): NEVER allow an unauthenticated / anonymous invite redeem
+        // to spawn or control the host owner's paid voice assistant! Only the authenticated host owner may spawn it.
+        var canDispatchHostAgent = authenticatedParticipantId is not null
+            && string.Equals(authenticatedParticipantId.Value.Value, hostBrain.Value, StringComparison.Ordinal);
 
         if (canDispatchHostAgent && room.IncludeIno && (wasEmpty || !room.AgentDispatched))
         {

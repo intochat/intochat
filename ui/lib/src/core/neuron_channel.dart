@@ -81,19 +81,21 @@ final class _NeuronAuthAndDeadlineInterceptor extends grpc.ClientInterceptor {
     grpc.CallOptions options, {
     required bool applyDefaultDeadline,
   }) {
-    final defaults = grpc.CallOptions(
-      metadata: authorization == null
-          ? const {}
-          : {'authorization': authorization!},
-      timeout: applyDefaultDeadline ? defaultUnaryTimeout : null,
-      providers: [
-        if (sessionHeaders != null)
-          (metadata, uri) {
-            for (final entry in sessionHeaders!().entries) {
-              metadata.putIfAbsent(entry.key, () => entry.value);
-            }
-          },
-      ],
+    final defaults = transport.platformCallOptions().mergedWith(
+      grpc.CallOptions(
+        metadata: authorization == null
+            ? const {}
+            : {'authorization': authorization!},
+        timeout: applyDefaultDeadline ? defaultUnaryTimeout : null,
+        providers: [
+          if (sessionHeaders != null)
+            (metadata, uri) {
+              for (final entry in sessionHeaders!().entries) {
+                metadata.putIfAbsent(entry.key, () => entry.value);
+              }
+            },
+        ],
+      ),
     );
     return defaults.mergedWith(options);
   }

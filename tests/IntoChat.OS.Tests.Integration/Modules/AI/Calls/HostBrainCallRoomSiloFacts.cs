@@ -43,7 +43,6 @@ public sealed class HostBrainCallRoomSiloFacts
         var config = new ConfigurationBuilder().Build();
 
         var startHandler = new StartCallHandler(
-            new FakeWebRtcPort(),
             new StubVoiceClients(),
             new TalkTicketStore(TimeProvider.System),
             config,
@@ -197,15 +196,6 @@ public sealed class HostBrainCallRoomSiloFacts
             LastDispatchOptions = options;
             return Task.FromResult(new AgentDispatchResult(Dispatched: true));
         }
-    }
-
-    private sealed class FakeWebRtcPort : IRealtimeWebRtcTokenPort
-    {
-        public Task<RealtimeWebRtcSessionTicket> MintSessionAsync(string brainId, string? voice, string? instructions, CancellationToken ct)
-            => throw new InvalidOperationException("Not configured");
-
-        public Task<(bool Ready, string? UnavailableReason)> CheckReadinessAsync(string brainId, CancellationToken ct)
-            => Task.FromResult<(bool, string?)>((false, "Not configured"));
     }
 
 #pragma warning disable MEAI001

@@ -133,10 +133,15 @@ public sealed class CallsP0FixesFacts
 
         // 1. LiveKit configured -> BOTH videoEnabled: false AND videoEnabled: true route to peer_room.
         var lkConfig = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["LiveKit:ServerUrl"] = "wss://intochat-test.livekit.cloud" })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["LiveKit:ServerUrl"] = "wss://intochat-test.livekit.cloud",
+                ["LiveKit:ApiKey"] = "APITestKey123",
+                ["LiveKit:ApiSecret"] = "StrongTestSecretValueWithEnoughEntropy32!",
+            })
             .Build();
         var rooms = new InMemoryCallRoomRepository();
-        var configuredHandler = new StartCallHandler(new DummyWebRtcPort(), voiceClients, tickets, lkConfig, rooms);
+        var configuredHandler = new StartCallHandler(voiceClients, tickets, lkConfig, rooms);
 
         var voicePlan = await configuredHandler.HandleAsync(caller, "main", VoiceModePreference.Auto, includeIno: true, roomId: null, Ct, videoEnabled: false);
         Assert.Equal("peer_room", voicePlan.Kind);
@@ -152,7 +157,7 @@ public sealed class CallsP0FixesFacts
 
         // 2. LiveKit NOT configured -> 1:1 audio falls back to websocket_talk (/ai/talk).
         var offlineConfig = new ConfigurationBuilder().Build();
-        var offlineHandler = new StartCallHandler(new DummyWebRtcPort(), voiceClients, tickets, offlineConfig, rooms);
+        var offlineHandler = new StartCallHandler(voiceClients, tickets, offlineConfig, rooms);
 
         var offlinePlan = await offlineHandler.HandleAsync(caller, "main", VoiceModePreference.Auto, includeIno: true, roomId: null, Ct, videoEnabled: false);
         Assert.Equal("websocket_talk", offlinePlan.Kind);
@@ -325,15 +330,6 @@ public sealed class CallsP0FixesFacts
             Assert.Equal(expectedKey, call.Id.Key);
             Assert.Equal("owner", call.Id.Brain.Value);
         }
-    }
-
-    private sealed class DummyWebRtcPort : IRealtimeWebRtcTokenPort
-    {
-        public Task<RealtimeWebRtcSessionTicket> MintSessionAsync(string brainId, string? voice, string? instructions, CancellationToken ct)
-            => throw new InvalidOperationException("Direct WebRTC is retired.");
-
-        public Task<(bool Ready, string? UnavailableReason)> CheckReadinessAsync(string brainId, CancellationToken ct)
-            => Task.FromResult<(bool, string?)>((true, null));
     }
 
 #pragma warning disable MEAI001 // Experimental Microsoft.Extensions.AI voice/realtime interfaces in unit test doubles.
