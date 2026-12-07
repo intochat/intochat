@@ -7,13 +7,10 @@ using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Kernel.Composition;
 using Orleans.Runtime;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
-
 
 // The os side's calls into DigitalBrain plain neurons (06-08): every call goes to the runtime host grain of the [Neuron] class of
 // the target's type, carrying the caller's neuron id in the runtime's provenance slot (RequestContext "db.caller", which host
@@ -21,11 +18,10 @@ namespace IntoChat.OS.Kernel.Composition.Kernel;
 public sealed class KernelInvocationSink(
     IGrainFactory grains,
     string caller,
-    Func<DigitalBrain.NeuronId, DigitalBrain.Invocation.RuntimeInvocation, Task>? streamAccess = null,
+    Func<NeuronId, RuntimeInvocation, Task>? streamAccess = null,
     EdgeAuthority? edge = null,
     IHostedNeuronTypes? types = null) : IInvocationSink
 {
-    // The runtime's provenance key (DigitalBrain.Runtime.Orleans HostNeuronContext.CallerKey), read by every host grain.
     public const string CallerKey = "db.caller";
 
     private static readonly ConcurrentDictionary<string, Type> Contracts = new(StringComparer.Ordinal);
@@ -33,7 +29,6 @@ public sealed class KernelInvocationSink(
 
     private readonly OrleansNeuronDispatcher _dispatcher = new(grains, types);
 
-    // A sink over the grain factory of services (a silo or a cluster client), calling as caller.
     public static KernelInvocationSink For(IServiceProvider services, string caller)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -46,37 +41,40 @@ public sealed class KernelInvocationSink(
 
     internal static void Register(Type contract) => Contracts.TryAdd(NeuronProxy.ContractName(contract), contract);
 
-    public async Task<JsonElement?> Invoke(DigitalBrain.NeuronId target, DigitalBrain.Invocation.RuntimeInvocation call, CancellationToken cancellationToken)
+    public Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken) =>
+        DispatchAsync(target, call, static (resolved, stamped, ct) =>
+            OrleansNeuronDispatcher.InvokeAsync(resolved, stamped, continueOnCapturedContext: true, cancellationToken: ct), cancellationToken);
+
+    public Task Post(NeuronId target, RuntimeInvocation call) =>
+        DispatchAsync<JsonElement?>(target, call, static async (resolved, stamped, _) =>
+        {
+            await OrleansNeuronDispatcher.PostAsync(resolved, stamped, continueOnCapturedContext: true).ConfigureAwait(false);
+            return null;
+        }, CancellationToken.None);
+
+    private async Task<T> DispatchAsync<T>(
+        NeuronId target,
+        RuntimeInvocation call,
+        Func<ResolvedNeuronHost, RuntimeInvocation, CancellationToken, Task<T>> send,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);
         using var _ = edge?.EnterInProcess();
-        // Preserve the grain scheduler until dispatch: source-origin guards use Orleans' physical caller identity.
         var resolved = await ResolveHostAsync(target, cancellationToken).ConfigureAwait(true);
         Stamp();
-        return await OrleansNeuronDispatcher.InvokeAsync(resolved, Stamped(call), continueOnCapturedContext: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return await send(resolved, Stamped(call), cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task Post(DigitalBrain.NeuronId target, DigitalBrain.Invocation.RuntimeInvocation call)
-    {
-        ArgumentNullException.ThrowIfNull(call);
-        using var _ = edge?.EnterInProcess();
-        var resolved = await ResolveHostAsync(target, CancellationToken.None).ConfigureAwait(true);
-        Stamp();
-        await OrleansNeuronDispatcher.PostAsync(resolved, Stamped(call), continueOnCapturedContext: true).ConfigureAwait(false);
-    }
-
-    public async IAsyncEnumerable<JsonElement> Stream(DigitalBrain.NeuronId target, DigitalBrain.Invocation.RuntimeInvocation call, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async IAsyncEnumerable<JsonElement> Stream(NeuronId target, RuntimeInvocation call, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(call);
         using var _ = edge?.EnterInProcess();
         Stamp();
-        // A host grain's stream passes no incoming filter, so the os access policy is asked before it starts (06-06d).
         if (streamAccess is not null) { await streamAccess(target, call).ConfigureAwait(true); }
         var resolved = await ResolveHostAsync(target, cancellationToken).ConfigureAwait(true);
         await foreach (var item in resolved.Host.Stream(Stamped(call), cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(true)) { yield return item; }
     }
 
-    // A contract by its wire name: one registered, else a loaded interface of that full name or [NeuronAlias] via LoadedContracts.
     internal static Type? ContractOf(string name)
     {
         if (Contracts.TryGetValue(name, out var known)) { return known; }
@@ -85,9 +83,7 @@ public sealed class KernelInvocationSink(
         return found;
     }
 
-    private ValueTask<ResolvedNeuronHost> ResolveHostAsync(DigitalBrain.NeuronId target, CancellationToken cancellationToken)
-        // Cluster clients carry contracts without implementation classes. Only the serving kernel can answer their host
-        // policy; a guessed affine host would address reentrant and stateless neurons incorrectly.
+    private ValueTask<ResolvedNeuronHost> ResolveHostAsync(NeuronId target, CancellationToken cancellationToken)
         => _dispatcher.ResolveAsync(
             target,
             requireHosted: true,
@@ -95,30 +91,28 @@ public sealed class KernelInvocationSink(
             continueOnCapturedContext: true,
             cancellationToken: cancellationToken);
 
-    // The host grain of the plain [Neuron] class of a type, by the runtime's policy (NeuronTypeRegistry.PolicyOf); null when no
-    // loaded class has that type.
     internal static string? HostTypeOfLoaded(string type) => HostTypeOf(type);
 
     private static string? HostTypeOf(string type) => HostTypes.GetOrAdd(type, static name =>
     {
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(assembly => !assembly.IsDynamic))
+        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies().Where(static a => !a.IsDynamic))
         {
-            Type[] types;
-            try { types = assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException error) { types = [.. error.Types.OfType<Type>()]; }
-            foreach (var candidate in types)
+            Type[] loaded;
+            try { loaded = assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException error) { loaded = [.. error.Types.OfType<Type>()]; }
+            foreach (var candidate in loaded)
             {
-                if (candidate.IsAbstract || !typeof(Neuron).IsAssignableFrom(candidate)) { continue; }
-                if (candidate.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type != name) { continue; }
-                if (candidate.IsDefined(typeof(StatelessNeuronAttribute), inherit: false)) { return "neuron.host.stateless"; }
-                return candidate.IsDefined(typeof(ReentrantAttribute), inherit: true) ? "neuron.host.reentrant" : "neuron.host";
+                if (!candidate.IsAbstract && typeof(Neuron).IsAssignableFrom(candidate)
+                    && candidate.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type == name)
+                {
+                    return OrleansNeuronDispatcher.HostGrainTypeOf(candidate);
+                }
             }
         }
         return null;
     });
 
-    private DigitalBrain.Invocation.RuntimeInvocation Stamped(DigitalBrain.Invocation.RuntimeInvocation call) => string.Equals(call.Behavior, caller, StringComparison.Ordinal) ? call : call with { Behavior = caller };
+    private RuntimeInvocation Stamped(RuntimeInvocation call) => string.Equals(call.Behavior, caller, StringComparison.Ordinal) ? call : call with { Behavior = caller };
 
-    // Called inside the async call methods, so the RequestContext change stays inside the call (as the runtime's sink does).
     private void Stamp() => RequestContext.Set(CallerKey, caller);
 }

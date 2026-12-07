@@ -34,24 +34,38 @@ internal sealed class OrleansInvocationSink(
     private readonly ICallerCarrier _callers = callers ?? OrleansCallerAmbient.Instance;
     private readonly OrleansNeuronDispatcher _dispatcher = new(grains, types);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly string _behavior = caller?.ToString() ?? string.Empty;
 
     internal static bool IsObservingHop => ObservingHop.Value;
 
-    // Async methods: the RequestContext change stays inside the call and never leaks back into the caller's flow.
-    public async Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
+    public Task<JsonElement?> Invoke(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken) =>
+        DispatchObservedAsync(
+            target,
+            call,
+            static (tr, id, stamped, ct) => tr.InvokeRemoteAsync(id, stamped, ct),
+            static (resolved, stamped, ct) => OrleansNeuronDispatcher.InvokeAsync(resolved, stamped, cancellationToken: ct),
+            cancellationToken);
+
+    public Task Post(NeuronId target, RuntimeInvocation call) =>
+        DispatchObservedAsync<JsonElement?>(
+            target,
+            call,
+            static async (tr, id, stamped, ct) => { await tr.PostRemoteAsync(id, stamped, ct).ConfigureAwait(false); return null; },
+            static async (resolved, stamped, _) => { await OrleansNeuronDispatcher.PostAsync(resolved, stamped).ConfigureAwait(false); return null; },
+            CancellationToken.None);
+
+    // Async state machine: InProcessCallerScope and RequestContext changes stay scoped to the child ExecutionContext.
+    private async Task<T> DispatchObservedAsync<T>(
+        NeuronId target,
+        RuntimeInvocation call,
+        Func<IBrainTransport, NeuronId, RuntimeInvocation, CancellationToken, Task<T>> remoteCall,
+        Func<ResolvedNeuronHost, RuntimeInvocation, CancellationToken, Task<T>> localCall,
+        CancellationToken cancellationToken)
     {
         using var _ = InProcessCallerScope.Enter();
         if (activityTap is not { IsEnabled: true } tap)
         {
-            if (transport is not null && transport.IsRemote(target.Brain))
-            {
-                Hop(target);
-                return await transport.InvokeRemoteAsync(target, Stamped(call), cancellationToken).ConfigureAwait(false);
-            }
-
-            var resolved = await ResolveHostAsync(target, call, cancellationToken).ConfigureAwait(false);
-            Hop(target);
-            return await OrleansNeuronDispatcher.InvokeAsync(resolved, Stamped(call), cancellationToken: cancellationToken).ConfigureAwait(false);
+            return await ExecuteCoreAsync(target, call, remoteCall, localCall, cancellationToken).ConfigureAwait(false);
         }
 
         var sourceNeuron = caller ?? _callers.Current?.Via;
@@ -61,45 +75,13 @@ internal sealed class OrleansInvocationSink(
         ObservingHop.Value = true;
         try
         {
-            JsonElement? result;
-            if (transport is not null && transport.IsRemote(target.Brain))
-            {
-                Hop(target);
-                result = await transport.InvokeRemoteAsync(target, Stamped(call), cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                var resolved = await ResolveHostAsync(target, call, cancellationToken).ConfigureAwait(false);
-                Hop(target);
-                result = await OrleansNeuronDispatcher.InvokeAsync(resolved, Stamped(call), cancellationToken: cancellationToken).ConfigureAwait(false);
-            }
-
-            tap.Record(new BrainActivityEvent(
-                BrainActivityKind.NeuronInvoke,
-                target.Brain,
-                sourceNeuron,
-                target,
-                call.Contract,
-                call.Method,
-                traceId,
-                (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
-                IsError: false,
-                _time.GetUtcNow()));
+            var result = await ExecuteCoreAsync(target, call, remoteCall, localCall, cancellationToken).ConfigureAwait(false);
+            RecordActivity(tap, target, sourceNeuron, call, traceId, start, isError: false);
             return result;
         }
         catch
         {
-            tap.Record(new BrainActivityEvent(
-                BrainActivityKind.NeuronInvoke,
-                target.Brain,
-                sourceNeuron,
-                target,
-                call.Contract,
-                call.Method,
-                traceId,
-                (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
-                IsError: true,
-                _time.GetUtcNow()));
+            RecordActivity(tap, target, sourceNeuron, call, traceId, start, isError: true);
             throw;
         }
         finally
@@ -108,75 +90,36 @@ internal sealed class OrleansInvocationSink(
         }
     }
 
-    public async Task Post(NeuronId target, RuntimeInvocation call)
+    private async Task<T> ExecuteCoreAsync<T>(
+        NeuronId target,
+        RuntimeInvocation call,
+        Func<IBrainTransport, NeuronId, RuntimeInvocation, CancellationToken, Task<T>> remoteCall,
+        Func<ResolvedNeuronHost, RuntimeInvocation, CancellationToken, Task<T>> localCall,
+        CancellationToken cancellationToken)
     {
-        using var _ = InProcessCallerScope.Enter();
-        if (activityTap is not { IsEnabled: true } tap)
+        if (transport is not null && transport.IsRemote(target.Brain))
         {
-            if (transport is not null && transport.IsRemote(target.Brain))
-            {
-                Hop(target);
-                await transport.PostRemoteAsync(target, Stamped(call)).ConfigureAwait(false);
-                return;
-            }
-
-            var resolved = await ResolveHostAsync(target, call, CancellationToken.None).ConfigureAwait(false);
             Hop(target);
-            await OrleansNeuronDispatcher.PostAsync(resolved, Stamped(call)).ConfigureAwait(false);
-            return;
+            return await remoteCall(transport, target, Stamped(call), cancellationToken).ConfigureAwait(false);
         }
 
-        var sourceNeuron = caller ?? _callers.Current?.Via;
-        var traceId = CurrentCause.Stamp().TraceId ?? Activity.Current?.TraceId.ToString();
-        var start = Stopwatch.GetTimestamp();
-        var previousObserving = ObservingHop.Value;
-        ObservingHop.Value = true;
-        try
-        {
-            if (transport is not null && transport.IsRemote(target.Brain))
-            {
-                Hop(target);
-                await transport.PostRemoteAsync(target, Stamped(call)).ConfigureAwait(false);
-            }
-            else
-            {
-                var resolved = await ResolveHostAsync(target, call, CancellationToken.None).ConfigureAwait(false);
-                Hop(target);
-                await OrleansNeuronDispatcher.PostAsync(resolved, Stamped(call)).ConfigureAwait(false);
-            }
-
-            tap.Record(new BrainActivityEvent(
-                BrainActivityKind.NeuronInvoke,
-                target.Brain,
-                sourceNeuron,
-                target,
-                call.Contract,
-                call.Method,
-                traceId,
-                (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
-                IsError: false,
-                _time.GetUtcNow()));
-        }
-        catch
-        {
-            tap.Record(new BrainActivityEvent(
-                BrainActivityKind.NeuronInvoke,
-                target.Brain,
-                sourceNeuron,
-                target,
-                call.Contract,
-                call.Method,
-                traceId,
-                (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
-                IsError: true,
-                _time.GetUtcNow()));
-            throw;
-        }
-        finally
-        {
-            ObservingHop.Value = previousObserving;
-        }
+        var resolved = await ResolveHostAsync(target, call, cancellationToken).ConfigureAwait(false);
+        Hop(target);
+        return await localCall(resolved, Stamped(call), cancellationToken).ConfigureAwait(false);
     }
+
+    private void RecordActivity(IBrainActivityTap tap, NeuronId target, NeuronId? sourceNeuron, RuntimeInvocation call, string? traceId, long start, bool isError) =>
+        tap.Record(new BrainActivityEvent(
+            BrainActivityKind.NeuronInvoke,
+            target.Brain,
+            sourceNeuron,
+            target,
+            call.Contract,
+            call.Method,
+            traceId,
+            (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+            isError,
+            _time.GetUtcNow()));
 
     public async IAsyncEnumerable<JsonElement> Stream(NeuronId target, RuntimeInvocation call, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
@@ -187,8 +130,6 @@ internal sealed class OrleansInvocationSink(
         await foreach (var item in resolved.Host.Stream(Stamped(call), cancellationToken).WithCancellation(cancellationToken).ConfigureAwait(false)) { yield return item; }
     }
 
-    /// <summary>The host grain for <paramref name="target"/>, and the neuron class when this process loaded it.</summary>
-    /// <exception cref="BindingException">The type is not hosted, or the call names another neuron.</exception>
     internal async Task<(INeuronHost Host, Type? NeuronClass)> Host(NeuronId target, RuntimeInvocation call, CancellationToken cancellationToken)
     {
         var resolved = await ResolveHostAsync(target, call, cancellationToken).ConfigureAwait(false);
@@ -203,9 +144,6 @@ internal sealed class OrleansInvocationSink(
         return _dispatcher.ResolveAsync(target, cancellationToken: cancellationToken);
     }
 
-    private readonly string _behavior = caller?.ToString() ?? string.Empty;
-
-    // The caller's invocation is reused when it already carries this sink's provenance: no copy on the common path.
     private RuntimeInvocation Stamped(RuntimeInvocation call)
         => string.Equals(call.Behavior, _behavior, StringComparison.Ordinal) ? call : call with { Behavior = _behavior };
 
