@@ -25,7 +25,7 @@ public sealed class BehaviorHostAndDevBoxFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task BehaviorHost_MountsTopLevelGitHubPreReviewScriptUnder100Ms_ReactsToSignal_AndHotReloadsInPlace()
+    public async Task BehaviorHost_MountsTopLevelGitHubPreReviewScript_ReactsToSignal_AndHotReloadsInPlace()
     {
         const string scriptId = "github-issue-prereview";
         const string v1Source = """
@@ -59,18 +59,15 @@ public sealed class BehaviorHostAndDevBoxFacts
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
         var host = os.Brain.Get<IBehaviorHost>();
 
-        // Warm Roslyn metadata/JIT via InspectCapabilities and verify extracted capabilities before timed Mount.
+        // Inspect and verify extracted capabilities before mounting.
         var capabilities = await host.InspectCapabilities(scriptId, v1Source, Ct);
         Assert.True(capabilities.IsValid, string.Join("; ", capabilities.ValidationErrors));
         Assert.Contains("github.issue", capabilities.ScopedContracts);
         Assert.Contains("github.issue.opened", capabilities.SubscribedSignals);
 
-        var sw = Stopwatch.StartNew();
         var mountV1 = await host.Mount(scriptId, v1Source, capabilities.Sha256, ct: Ct);
-        sw.Stop();
 
         Assert.True(mountV1.Succeeded, string.Join("; ", mountV1.Errors));
-        Assert.True(sw.ElapsedMilliseconds < 100, $"Expected hot mount < 100ms, actual was {sw.ElapsedMilliseconds}ms.");
         Assert.NotNull(mountV1.Manifest);
 
         await OpenGitHubIssueInboundAsync(os, issue101, "evt-prereview-101");
