@@ -201,32 +201,32 @@ public static class OsBundleStage
         switch (platform)
         {
             case ClientPlatform.WinX64:
-            {
-                await RunCheckedAsync(flutter, ["build", "windows", "--release"], uiDir, cancellationToken);
-                var outDir = Path.Combine(uiDir, "build", "windows", "x64", "runner", "Release");
-                RequireDirectory(outDir, "Flutter Windows desktop build");
-                CopyDirectoryPreservingLinks(outDir, shellDir);
-                break;
-            }
+                {
+                    await RunCheckedAsync(flutter, ["build", "windows", "--release"], uiDir, cancellationToken);
+                    var outDir = Path.Combine(uiDir, "build", "windows", "x64", "runner", "Release");
+                    RequireDirectory(outDir, "Flutter Windows desktop build");
+                    CopyDirectoryPreservingLinks(outDir, shellDir);
+                    break;
+                }
             case ClientPlatform.LinuxX64:
-            {
-                await RunCheckedAsync(flutter, ["build", "linux", "--release"], uiDir, cancellationToken);
-                var outDir = Path.Combine(uiDir, "build", "linux", "x64", "release", "bundle");
-                RequireDirectory(outDir, "Flutter Linux desktop build");
-                CopyDirectoryPreservingLinks(outDir, shellDir);
-                SetExecutableIfPosix(Path.Combine(shellDir, "intochat_os_flutter"));
-                break;
-            }
+                {
+                    await RunCheckedAsync(flutter, ["build", "linux", "--release"], uiDir, cancellationToken);
+                    var outDir = Path.Combine(uiDir, "build", "linux", "x64", "release", "bundle");
+                    RequireDirectory(outDir, "Flutter Linux desktop build");
+                    CopyDirectoryPreservingLinks(outDir, shellDir);
+                    SetExecutableIfPosix(Path.Combine(shellDir, "intochat_os_flutter"));
+                    break;
+                }
             case ClientPlatform.OsxArm64:
-            {
-                await RunCheckedAsync(flutter, ["build", "macos", "--release"], uiDir, cancellationToken);
-                var appBundle = Path.Combine(uiDir, "build", "macos", "Build", "Products", "Release", "intochat_os_flutter.app");
-                RequireDirectory(appBundle, "Flutter macOS desktop build");
-                var destApp = Path.Combine(shellDir, "intochat_os_flutter.app");
-                CopyDirectoryPreservingLinks(appBundle, destApp);
-                SetExecutableIfPosix(Path.Combine(destApp, "Contents", "MacOS", "intochat_os_flutter"));
-                break;
-            }
+                {
+                    await RunCheckedAsync(flutter, ["build", "macos", "--release"], uiDir, cancellationToken);
+                    var appBundle = Path.Combine(uiDir, "build", "macos", "Build", "Products", "Release", "intochat_os_flutter.app");
+                    RequireDirectory(appBundle, "Flutter macOS desktop build");
+                    var destApp = Path.Combine(shellDir, "intochat_os_flutter.app");
+                    CopyDirectoryPreservingLinks(appBundle, destApp);
+                    SetExecutableIfPosix(Path.Combine(destApp, "Contents", "MacOS", "intochat_os_flutter"));
+                    break;
+                }
         }
     }
 
