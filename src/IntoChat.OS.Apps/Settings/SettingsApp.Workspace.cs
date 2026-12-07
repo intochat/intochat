@@ -115,7 +115,10 @@ public sealed partial class SettingsApp
             var expiresAt = Context.Time.GetUtcNow().AddHours(24);
             var workspace = await SyncTeamRosterStateAsync(State.Workspace with
             {
-                Section = "team", ActiveFriendCode = code.Value, ActiveFriendCodeExpiresAt = expiresAt, TeamError = null,
+                Section = "team",
+                ActiveFriendCode = code.Value,
+                ActiveFriendCodeExpiresAt = expiresAt,
+                TeamError = null,
             });
             await UpdateAsync(State with { Section = "team", Workspace = workspace, Status = "Minted 24h friend code." });
         }

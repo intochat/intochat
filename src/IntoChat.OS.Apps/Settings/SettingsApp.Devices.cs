@@ -163,7 +163,9 @@ public sealed partial class SettingsApp
             var status = await link.Join(serverUri!, parsedCode);
             var nextDevices = State.Devices.ApplyLinkStatus(status) with
             {
-                ShowManualPairingForm = false, DevicePairingFeedback = $"Linked to {serverUri!.Host}.", DevicePairingFeedbackIsError = false,
+                ShowManualPairingForm = false,
+                DevicePairingFeedback = $"Linked to {serverUri!.Host}.",
+                DevicePairingFeedbackIsError = false,
             };
             await ApplyOutcomeAsync(State with { Devices = nextDevices }, new SettingsActionResult($"Connected this PC to {serverUri.Host}."));
         }
@@ -250,8 +252,11 @@ public sealed partial class SettingsApp
             var refreshed = await HydrateDevicesSliceAsync(State.Devices, await TryReadUserSettingsAsync());
             var nextDevices = refreshed with
             {
-                MintedEnrollmentCode = code.Value, MintedEnrollmentExpiresAt = expiresAt, MintedEnrollmentHandoffUri = handoffUri,
-                DevicePairingFeedback = "Generated a single-use pairing code.", DevicePairingFeedbackIsError = false,
+                MintedEnrollmentCode = code.Value,
+                MintedEnrollmentExpiresAt = expiresAt,
+                MintedEnrollmentHandoffUri = handoffUri,
+                DevicePairingFeedback = "Generated a single-use pairing code.",
+                DevicePairingFeedbackIsError = false,
             };
             await ApplyOutcomeAsync(State with { Devices = nextDevices }, new SettingsActionResult("Generated device pairing code."));
         }

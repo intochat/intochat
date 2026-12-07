@@ -494,7 +494,8 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
                 ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
                 ArgumentException.ThrowIfNullOrWhiteSpace(op.TextB);
                 return (false, "github.branch.push", RepoFacts(key: "Branch", value: op.TextA),
-                    async (r, t) => { await _source.PushBranchAsync(r, op.TextA, op.TextB, t).ConfigureAwait(true); return new(); });
+                    async (r, t) => { await _source.PushBranchAsync(r, op.TextA, op.TextB, t).ConfigureAwait(true); return new(); }
+                );
             case GitHubTwinOpKind.CommentOnPullRequest:
                 ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
                 ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
@@ -514,7 +515,8 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
             case GitHubTwinOpKind.MarkPullRequestReadyForReview:
                 ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
                 return (false, "github.pull-request.ready", RepoFacts(op.Number),
-                    async (r, t) => { await _source.MarkPullRequestReadyForReviewAsync(r, op.Number, t).ConfigureAwait(true); return new(); });
+                    async (r, t) => { await _source.MarkPullRequestReadyForReviewAsync(r, op.Number, t).ConfigureAwait(true); return new(); }
+                );
             case GitHubTwinOpKind.MergePullRequest:
                 ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
                 ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
@@ -523,7 +525,8 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
             case GitHubTwinOpKind.ClosePullRequest:
                 ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
                 return (false, "github.pull-request.close", RepoFacts(op.Number),
-                    async (r, t) => { await _source.ClosePullRequestAsync(r, op.Number, t).ConfigureAwait(true); return new(); });
+                    async (r, t) => { await _source.ClosePullRequestAsync(r, op.Number, t).ConfigureAwait(true); return new(); }
+                );
             default:
                 throw new ArgumentOutOfRangeException(nameof(op), op.Kind, "Unsupported GitHub mutation.");
         }

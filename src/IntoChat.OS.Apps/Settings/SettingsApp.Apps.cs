@@ -284,7 +284,11 @@ public sealed partial class SettingsApp
 
         var nextApps = await LoadMemoryAsync(State.Apps with
         {
-            MemoryClearConfirmation = "", MemoryEditingId = null, MemoryUndo = null, MemoryExportJson = null, Error = null,
+            MemoryClearConfirmation = "",
+            MemoryEditingId = null,
+            MemoryUndo = null,
+            MemoryExportJson = null,
+            Error = null,
             MemoryNotice = $"Cleared {removed} memory item(s).",
         });
         await ApplyOutcomeAsync(State with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));

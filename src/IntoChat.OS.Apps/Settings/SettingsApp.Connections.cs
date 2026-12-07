@@ -197,7 +197,10 @@ public sealed partial class SettingsApp
             {
                 var refreshed = await RefreshConnectionsProjectionAsync(State.Connections with
                 {
-                    DeviceFlowId = null, DeviceFlowUserCode = null, DeviceFlowVerificationUri = null, DeviceFlowStatus = null,
+                    DeviceFlowId = null,
+                    DeviceFlowUserCode = null,
+                    DeviceFlowVerificationUri = null,
+                    DeviceFlowStatus = null,
                 });
                 if (poll.Connection is { } conn)
                 {
@@ -414,7 +417,9 @@ public sealed partial class SettingsApp
         var row = new SettingsConnectionRow(key, "github", slug, $"GitHub · {slug}", status, repo, Detail: detail);
         var refreshed = await RefreshConnectionsProjectionAsync(State.Connections with
         {
-            Section = "connections", SubPage = null, ActiveConnections = UpsertConnectionRow(State.Connections.ActiveConnections, row),
+            Section = "connections",
+            SubPage = null,
+            ActiveConnections = UpsertConnectionRow(State.Connections.ActiveConnections, row),
         });
         var outcome = status == ConnectionStatus.Connected ? $"Connected GitHub {repo}." : $"GitHub {repo} is {status.ToString().ToLowerInvariant()}";
         return (State with { Connections = refreshed },
