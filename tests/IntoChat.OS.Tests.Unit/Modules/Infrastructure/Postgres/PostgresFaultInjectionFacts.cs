@@ -74,6 +74,34 @@ public sealed class PostgresFaultInjectionFacts
     }
 
     [Fact]
+    public async Task HealthCheckReturnsHealthyWithoutPingingWhenIntegrationIsUnconfigured()
+    {
+        var integrations = new FakeIntegrations(IntegrationStatus.Unconfigured);
+        var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
+        await using var registry = new PostgresSourceRegistry(integrations, options);
+        var provider = new IntegrationPostgresProvider(registry);
+        var healthCheck = new PostgresHosting.PostgresHealthCheck(provider, integrations);
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, result.Status);
+    }
+
+    [Fact]
+    public async Task HealthCheckReturnsDegradedWithoutThrowingWhenIntegrationIsPartial()
+    {
+        var integrations = new FakeIntegrations(IntegrationStatus.Partial);
+        var options = Options.Create(new PostgresModuleOptions { ConnectionName = "postgres" });
+        await using var registry = new PostgresSourceRegistry(integrations, options);
+        var provider = new IntegrationPostgresProvider(registry);
+        var healthCheck = new PostgresHosting.PostgresHealthCheck(provider, integrations);
+
+        var result = await healthCheck.CheckHealthAsync(new HealthCheckContext(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Degraded, result.Status);
+    }
+
+    [Fact]
     public void RegistryDoesNotThrowOnConstructionWhenUnconfigured()
     {
         var integrations = new FakeIntegrations(IntegrationStatus.Unconfigured);

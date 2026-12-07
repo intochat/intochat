@@ -40,14 +40,34 @@ internal static class PostgresHosting
 
     private sealed class PostgresRegistration;
 
-    internal sealed class PostgresHealthCheck(IPostgresProvider provider) : IHealthCheck
+    internal sealed class PostgresHealthCheck(IPostgresProvider provider, IModuleIntegrations<PostgresModule>? integrations = null) : IHealthCheck
     {
         public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
         {
-            var connection = await provider.PingAsync(cancellationToken).ConfigureAwait(false);
-            return connection.Connected
-                ? HealthCheckResult.Healthy("Postgres is reachable.")
-                : HealthCheckResult.Degraded("Postgres is unreachable.");
+            if (integrations is not null)
+            {
+                var snapshot = await integrations.Get("postgres").ReadAsync(cancellationToken).ConfigureAwait(false);
+                if (snapshot.Status == IntegrationStatus.Unconfigured)
+                {
+                    return HealthCheckResult.Healthy("Postgres integration is not configured.");
+                }
+                if (snapshot.Status != IntegrationStatus.Ready)
+                {
+                    return HealthCheckResult.Degraded("Postgres integration is partially configured.");
+                }
+            }
+
+            try
+            {
+                var connection = await provider.PingAsync(cancellationToken).ConfigureAwait(false);
+                return connection.Connected
+                    ? HealthCheckResult.Healthy("Postgres is reachable.")
+                    : HealthCheckResult.Degraded("Postgres is unreachable.");
+            }
+            catch (PostgresUnavailableException)
+            {
+                return HealthCheckResult.Degraded("Postgres is unreachable.");
+            }
         }
     }
 }
