@@ -74,6 +74,31 @@ void main() {
       expect(find.text('alice|alice-account'), findsNothing);
     },
   );
+
+  testWidgets(
+    'non-loopback kernel hides local self-registration on login screen',
+    (tester) async {
+      await tester.pumpWidget(
+        BrainSessionGate(
+          readLocalAccount: (_) async => null,
+          createClient: (_) => IntoChatOSUiClient(
+            baseUri: Uri.parse('https://cloud.intochat.io'),
+            httpClient: MockClient((request) async {
+              if (request.url.path == '/auth/check') {
+                return http.Response('', 401);
+              }
+              return http.Response('', 404);
+            }),
+          ),
+          builder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Log in to IntoChat'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Create account'), findsNothing);
+    },
+  );
 }
 
 class _SessionShell extends StatefulWidget {

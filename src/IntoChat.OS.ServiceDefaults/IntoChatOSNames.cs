@@ -36,12 +36,6 @@ public static class IntoChatOSNames
     public const string ConfiguredCustodyAcknowledgedConfigurationKey = BrainStorageConfigurationKey + ":ConfiguredCustodyAcknowledged";
     // Shared with the Windows module without a dependency on the Platform implementation.
     public const string CustodyConfigurationKey = BrainStorageConfigurationKey + ":Custody";
-    // BrainStoreOptions.Ownership: which mechanism proves one writer per brain, and the Blob lease container it uses.
-    public const string BrainStorageOwnershipKindConfigurationKey = BrainStorageConfigurationKey + ":Ownership:Kind";
-    public const string BrainStorageOwnershipContainerUriConfigurationKey = BrainStorageConfigurationKey + ":Ownership:ContainerUri";
-    // BrainLogOwnershipKind's member names, as configuration spells them.
-    public const string BrainStorageOwnershipBlobLease = "BlobLease";
-    public const string BrainStorageOwnershipWriterLock = "WriterLock";
     public const string IntegrationsSectionName = "IntoChatOS:Integrations";
     public const string ShellEnabledKey = "IntoChatOS:Shell:Enabled";
     public const string FrontEnabledKey = "IntoChatOS:Http:Front";

@@ -37,6 +37,7 @@ internal static class IdentityEndpoints
         }
         IntoChat.OS.Modules.Identity.External.ExternalSignIn.Map(routes);
         IntoChat.OS.Modules.Identity.External.GuestSignIn.Map(routes);
+        IntoChat.OS.Modules.Identity.External.GoogleOAuthSignIn.Map(routes);
         routes.MapGet("/identity/session", Session).WithMetadata(GuestSurface.Door.Instance);
         routes.MapGet("/identity/residency", Residency).WithMetadata(GuestSurface.Door.Instance);
         routes.MapPost("/identity/claim", ClaimAsync)

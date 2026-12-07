@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
-using Azure.Storage.Blobs;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Azure;
 using DigitalBrain.Runtime.Orleans.Azure.Tests.Integration;
@@ -60,8 +59,6 @@ public sealed class AzuriteOrleansTarget(AzuriteFixture azurite) : OrleansFramew
 
         public async Task Start(CancellationToken ct)
         {
-            // The environment provisions the brain lease container (BlobLeaseBrainLogOwnership); on Azurite the target does.
-            await new BlobServiceClient(storage).GetBlobContainerClient(CloudProfile.LeaseContainer).CreateIfNotExistsAsync(cancellationToken: ct);
             _host = Build();
             await _host.StartAsync(ct);
         }

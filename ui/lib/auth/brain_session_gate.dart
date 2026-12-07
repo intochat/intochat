@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
@@ -208,6 +208,20 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     });
   }
 
+  static bool _isLoopbackHost(String host) =>
+      const ['localhost', '127.0.0.1', '::1', '[::1]'].contains(host);
+
+  bool _canSelfRegister() {
+    try {
+      final client = widget.createClient(null);
+      final loopback = _isLoopbackHost(client.baseUri.host);
+      client.close();
+      return loopback;
+    } on Object {
+      return _isLoopbackHost(Uri.base.host);
+    }
+  }
+
   void _signInWithGoogle() {
     final client = widget.createClient(null);
     final target = client.baseUri.resolve('/auth/google/start');
@@ -353,8 +367,10 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
           : _phase == _Phase.login
           ? LoginScreen(
               onSubmit: _signIn,
-              onRegister: (username, password) =>
-                  _signIn(username, password, register: true),
+              onRegister: _canSelfRegister()
+                  ? (username, password) =>
+                        _signIn(username, password, register: true)
+                  : null,
               onGoogleSignIn: _signInWithGoogle,
               initialUsername: _lastUsername,
               errorMessage: _loginError,

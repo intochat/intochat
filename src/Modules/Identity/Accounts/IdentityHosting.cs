@@ -99,6 +99,7 @@ public static class IdentityHosting
                     return Task.CompletedTask;
                 };
             });
+        IntoChat.OS.Modules.Identity.External.GoogleOAuthSignIn.Register(services);
         services.TryAddSingleton<DigitalBrain.Runtime.Http.ISessionIssuer, AccountSessionIssuer>();
         services.TryAddSingleton<IPresenceProof>(provider =>
             provider.GetRequiredService<IOptions<AuthOptions>>().Value.Posture == IdentityPosture.Open

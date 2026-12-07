@@ -12,5 +12,6 @@ public static class AuthKeys
     public const string TrustedIssuers = SectionName + ":TrustedIssuers";
     public const string ExternalReturnOrigins = SectionName + ":ExternalReturnOrigins";
     public const string Day0EphemeralTry = SectionName + ":Day0EphemeralTry";
+    public const string Google = SectionName + ":Google";
     public const string ServiceSigner = SectionName + ":ServiceSigner";
 }
