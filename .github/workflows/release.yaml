@@ -72,3 +72,28 @@ jobs:
       tag: ${{ needs.gate.outputs.tag }}
       commit: ${{ needs.gate.outputs.commit }}
     secrets: inherit
+
+  deploy-cloud:
+    name: trigger-cloud-deploy
+    needs: [gate, containers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch intochat/cloud release workflow
+        env:
+          GH_TOKEN: ${{ secrets.CLOUD_DEPLOY_TOKEN || secrets.PACKAGE_TOKEN }}
+          OS_VERSION: ${{ needs.gate.outputs.version }}
+          OS_IMAGE: ${{ needs.containers.outputs.os_image }}
+          SANDBOX_IMAGE: ${{ needs.containers.outputs.sandbox_image }}
+          DEVBOX_IMAGE: ${{ needs.containers.outputs.devbox_image }}
+        run: |
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::warning::CLOUD_DEPLOY_TOKEN is not configured; skipping automatic intochat/cloud deploy dispatch."
+            exit 0
+          fi
+          gh workflow run release.yml \
+            --repo intochat/cloud \
+            -f os_version="${OS_VERSION}" \
+            -f os_image="${OS_IMAGE}" \
+            -f sandbox_image="${SANDBOX_IMAGE}" \
+            -f devbox_image="${DEVBOX_IMAGE}"

@@ -49,10 +49,6 @@ jobs:
             context: .
             file: src/IntoChat.OS.Sandbox/Dockerfile
             needs_swap: false
-          - name: devslot
-            context: .devcontainer
-            file: .devcontainer/Dockerfile
-            needs_swap: false
           - name: devbox
             context: .
             file: src/IntoChat.DevBox.Agent/Dockerfile
@@ -165,7 +161,6 @@ jobs:
         run: |
           OS_DIGEST="$(tr -d '[:space:]' < digest-os.txt)"
           SANDBOX_DIGEST="$(tr -d '[:space:]' < digest-sandbox.txt)"
-          DEVSLOT_DIGEST="$(tr -d '[:space:]' < digest-devslot.txt)"
           DEVBOX_DIGEST="$(tr -d '[:space:]' < digest-devbox.txt)"
           cat <<EOF > release-manifest.json
           {
@@ -174,7 +169,7 @@ jobs:
             "osImage": "${OS_DIGEST}",
             "sandboxImage": "${SANDBOX_DIGEST}",
             "devBoxImage": "${DEVBOX_DIGEST}",
-            "devSlotImage": "${DEVSLOT_DIGEST}"
+            "devSlotImage": "${DEVBOX_DIGEST}"
           }
           EOF
           cat release-manifest.json
@@ -182,7 +177,7 @@ jobs:
             echo "os_image=${OS_DIGEST}"
             echo "sandbox_image=${SANDBOX_DIGEST}"
             echo "devbox_image=${DEVBOX_DIGEST}"
-            echo "devslot_image=${DEVSLOT_DIGEST}"
+            echo "devslot_image=${DEVBOX_DIGEST}"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
