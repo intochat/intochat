@@ -2,8 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
-// VERSION is the single source of package versions; pipelines add only a pre.N suffix, so no
-// VersionSuffix may remain in the props. The OS host packs, but the linked features folder never rides along.
+// Builds are version-independent by default (0.0.0 in Directory.Build.props) and release tags stamp
+// IntoChatOSVersion only at pack/release time; no committed VERSION file or VersionSuffix may remain.
 public sealed partial class PackagingFacts
 {
     // MIT is stamped from Directory.Build.props only and covers every package (D-09, P2-D-27); no project
@@ -67,13 +67,13 @@ public sealed partial class PackagingFacts
     }
 
     [Fact]
-    public void VersionPrefixEqualsVersionFile()
+    public void BuildsAreVersionAgnosticWithNoCommittedVersionFile()
     {
-        var version = File.ReadAllText(Path.Combine(Repository.Root, "VERSION")).Trim();
+        Assert.False(File.Exists(Path.Combine(Repository.Root, "VERSION")), "Committed VERSION file must remain removed; releases derive version from git tags.");
         var props = File.ReadAllText(Path.Combine(Repository.Root, "Directory.Build.props"));
+        Assert.Contains("<IntoChatOSVersion Condition=\"'$(IntoChatOSVersion)' == ''\">0.0.0</IntoChatOSVersion>", props, StringComparison.Ordinal);
         Assert.Contains("<VersionPrefix>$(IntoChatOSVersion)</VersionPrefix>", props, StringComparison.Ordinal);
         Assert.DoesNotContain("<VersionSuffix>", props, StringComparison.Ordinal);
-        Assert.Matches(new Regex(@"^\d+\.\d+\.\d+$"), version);
     }
 
     [Fact]

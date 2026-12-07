@@ -11,6 +11,10 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Velopack;
+using Velopack.Sources;
+
+VelopackApp.Build().Run();
 
 var packageRoot = AppContext.BaseDirectory;
 var homeDir = DesktopBootstrap.ResolveHomeDirectory();
@@ -42,6 +46,12 @@ if (DesktopBootstrap.IsQuitCommand(args))
     TryAttachParentConsole();
     _ = await DesktopBootstrap.StopRunningKernelAsync(layout, kernelUrl.Port);
     return 0;
+}
+
+if (DesktopBootstrap.IsUpdateCommand(args))
+{
+    TryAttachParentConsole();
+    return await RunVelopackUpdateAsync(layout, kernelUrl.Port, args.Contains("--prerelease"));
 }
 
 try
@@ -461,6 +471,41 @@ static void Append(StreamWriter writer, string? text)
 {
     if (text is null) { return; }
     lock (writer) { writer.WriteLine(text); }
+}
+
+static async Task<int> RunVelopackUpdateAsync(DesktopLayout layout, int port, bool allowPrerelease)
+{
+    try
+    {
+        var feedUrl = Environment.GetEnvironmentVariable("INTOCHAT_UPDATE_URL");
+        var mgr = !string.IsNullOrWhiteSpace(feedUrl)
+            ? new UpdateManager(feedUrl.Trim())
+            : new UpdateManager(new GithubSource("https://github.com/intochat/intochat", accessToken: null, prerelease: allowPrerelease));
+
+        if (!mgr.IsInstalled)
+        {
+            Console.WriteLine("IntoChat OS is running from a portable or developer directory; install via Setup/AppImage/pkg to enable automatic delta updates.");
+            return 0;
+        }
+
+        var update = await mgr.CheckForUpdatesAsync();
+        if (update is null)
+        {
+            Console.WriteLine($"IntoChat OS ({mgr.CurrentVersion}) is already up to date.");
+            return 0;
+        }
+
+        Console.WriteLine($"Downloading IntoChat OS {update.TargetFullRelease.Version}...");
+        await mgr.DownloadUpdatesAsync(update);
+        _ = await DesktopBootstrap.StopRunningKernelAsync(layout, port);
+        mgr.ApplyUpdatesAndRestart(update);
+        return 0;
+    }
+    catch (Exception ex) when (ex is InvalidOperationException or IOException or HttpRequestException)
+    {
+        Console.Error.WriteLine($"Update check failed: {ex.Message}");
+        return 1;
+    }
 }
 
 // The launcher is a windowed app, so the backup commands borrow the calling terminal (or open one unless headless) for the passphrase.

@@ -96,24 +96,19 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
   - If you want Aspire to orchestrate the compiled Native AOT binary directly, or if you run the Native AOT `IntoChat.OS.Kernel.exe` alongside Aspire's resources (Azurite, Postgres, ClickHouse, Foundry Local / Ollama, Sandbox container), it uses the exact same `IntoChatOS:Topology` (`local`, `local+cloud`, or `cloud`) and environment variables that Aspire injects.
 
 ### Q2: Is there already an Installer / Desktop Launcher for Native AOT?
-**Yes — both the Desktop Launcher and the MSIX Packager are already built in and now configured for Native AOT!**
+**Yes — both the Native AOT Desktop Supervisor and Velopack Aspire Distribution Pipeline are built in!**
 1. **Desktop Launcher (`IntoChat.OS.Desktop`)**:
    - Located at [IntoChat.OS.Desktop.csproj](../src/IntoChat.OS.Desktop/IntoChat.OS.Desktop.csproj) and [IntoChat.OS.Desktop.cs](../src/IntoChat.OS.Desktop/IntoChat.OS.Desktop.cs).
-   - It is **already a Native AOT executable (`<PublishAot>true</PublishAot>`)** that supervises and launches `os/IntoChat.OS.Kernel.exe` and the Flutter desktop shell (`shell/intochat_os_flutter.exe`) **in parallel** (`<1.5s` cold start), manages `~/.intochat/secrets/master.key` (DPAPI-protected), and tracks `~/.intochat/run/kernel.pid`.
+   - It is a **Native AOT executable (`<PublishAot>true</PublishAot>`)** integrated with **Velopack** (`VelopackApp.Build().Run()` and `intochat --update` delta updates) that supervises and launches `os/IntoChat.OS.Kernel.exe` and the Flutter desktop shell (`shell/intochat_os_flutter.exe`) **in parallel** (`<1.5s` cold start), manages `~/.intochat/secrets/master.key` (DPAPI-protected), and tracks `~/.intochat/run/kernel.pid`.
 2. **Zero-Signing Windows One-Line Installer (`eng/install/install.ps1`)**:
-   - Recommended mainstream install path (`irm https://github.com/intochat/intochat/releases/latest/download/install.ps1 | iex`): verifies SHA-256, clears Mark-of-the-Web (`Unblock-File`) on staged files under `~/.intochat/bin`, registers User `PATH`, creates the Start Menu shortcut (`IntoChat OS.lnk`, skippable with `-NoShortcut`, optional `-DesktopShortcut`), supports opt-in local sparse package identity via `-RegisterIdentity` (`winapp create-debug-identity`), and provides clean `-Uninstall` that removes binaries, `PATH`, and shortcuts while strictly preserving `~/.intochat/secrets` (`master.key`) and `~/.intochat/state`.
-3. **Unified Windows Packager (`eng/package.cs` — MSIX + Setup `.exe` + Portable `.zip`)**:
-   - Located at [package.cs](../eng/package.cs) and invoked directly or via the `intochat.cs` launcher / `package-msix` Aspire pipeline step:
+   - Portable CLI install path (`irm https://github.com/intochat/intochat/releases/latest/download/install.ps1 | iex`): verifies SHA-256, clears Mark-of-the-Web (`Unblock-File`) on staged files under `~/.intochat/bin`, registers User `PATH`, creates the Start Menu shortcut (`IntoChat OS.lnk`), and provides clean `-Uninstall` while strictly preserving `~/.intochat/secrets` (`master.key`) and `~/.intochat/state`.
+3. **Aspire Distribution Pipeline (`stage-os` + `package-desktop` via Velopack `vpk`)**:
+   - Located in [`src/IntoChat.OS.AppHost/Hosting/Distribution/`](../src/IntoChat.OS.AppHost/Hosting/Distribution/) and invoked via `intochat.cs` or `IntoChat.OS.AppHost`:
      ```powershell
-     dotnet run eng/package.cs --platform win-x64 --dev-cert
-     # or via launcher shortcut:
-     dotnet run intochat.cs package-msix --dev-cert
+     dotnet run intochat.cs stage-os --platform win-x64
+     dotnet run intochat.cs package-desktop --platform win-x64 --version 0.30.4
      ```
-   - `PackageWindowsAsync` stages the 4-component bundle (`IntoChat.OS.Desktop.exe` + `intochat.cmd`, Native AOT `os/IntoChat.OS.Kernel.exe`, `unithost/IntoChat.OS.Sandbox.exe`, and `shell/intochat_os_flutter.exe` built from `ui/`), generates the unvirtualized `AppxManifest.xml` (`runFullTrust` + `unvirtualizedResources`, `intochat.exe`/`intochat-os.exe` execution aliases, `intochat://` protocol) and 2021 `IntoChat.OS.appinstaller` (`UpdateBlocksActivation="true"`), and invokes Microsoft's `winapp` CLI (`Microsoft.WinAppCLI`) to emit `IntoChat-{version}-win-x64.msix`, `IntoChat-win-x64.msix`, and `IntoChat.OS.appinstaller` alongside the dual-ship `intochat-{version}-win-x64.zip` and `IntoChat-Setup-{version}-win-x64.exe` artifacts.
-   - Release signing precedence in `.github/workflows/release.yml` (`package-windows`):
-     1. **Azure Artifact Signing** (`winapp az-sign`) when GitHub repository variables `AZURE_ARTIFACT_SIGNING_ENDPOINT`, `AZURE_ARTIFACT_SIGNING_ACCOUNT`, and `AZURE_ARTIFACT_SIGNING_PROFILE` (plus optional `WINDOWS_PUBLISHER_SUBJECT`) are configured.
-     2. **Persistent Windows Dev-Cert Signing** (`--cert` / `--cert-password`) when `WINDOWS_DEV_CERT_PFX_BASE64` (and `WINDOWS_DEV_CERT_PASSWORD`) repository secrets are configured; the temporary PFX in `$RUNNER_TEMP\intochat-devcert.pfx` is always overwritten and deleted in an `if: always()` cleanup step, and CI asserts `AppxSignature.p7x` is present inside `IntoChat-{version}-win-x64.msix` whenever signing is active.
-   - The matching public certificate (`eng/release/windows/IntoChat-DevCert.cer`, Subject `CN=IntoChat Dev`, Thumbprint `8A52D9EC97CEBB40629C916C292C155A1F3292CB`, valid through `2029-11-27`, zero private key material) is copied into every Windows release alongside `eng/install/trust-dev-cert.ps1`. Team members and testers trust it once with `irm https://github.com/intochat/intochat/releases/latest/download/trust-dev-cert.ps1 | iex` (pinned thumbprint guard, `-DryRun`, `-Uninstall`) to sideload and auto-update `IntoChat-win-x64.msix` / `IntoChat.OS.appinstaller` natively without `0x800B0109`.
+   - `stage-os` assembles the composite OS layout completely version-independently, and `package-desktop` stamps the version once via Velopack (`vpk pack`) to emit `IntoChat-Setup-win-x64.exe`, `intochat-win-x64.zip`, `releases.win.json`, and `zstd` delta update packages (with optional Azure Trusted Signing via `AZURE_ARTIFACT_SIGNING_*`).
 4. **Azure Infrastructure Installer (`AzureInstaller`)**:
    - Built directly into the Kernel CLI ([AzureInstaller.cs](../src/IntoChat.OS.Kernel/Install/AzureInstaller.cs)):
      ```powershell
@@ -148,9 +143,7 @@ $env:ASPNETCORE_URLS = "http://127.0.0.1:5080"
 .\artifacts\publish\IntoChat.OS.Kernel\release_win-x64\IntoChat.OS.Kernel.exe
 ```
 
-### Build Windows MSIX + Dual-Ship Portable Package (Native AOT Desktop + Kernel + Sandbox + Flutter)
+### Stage & Package Windows Release Bundle (Velopack + Portable Package)
 ```powershell
-dotnet run eng/package.cs --platform win-x64 --dev-cert --skip-flutter
-# or via launcher shortcut:
-dotnet run intochat.cs package-msix --dev-cert --skip-shell
+dotnet run intochat.cs package-desktop --platform win-x64 --version 0.30.4 --skip-flutter
 ```

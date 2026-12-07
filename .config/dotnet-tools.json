@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "vpk": {
+      "version": "1.2.161",
+      "commands": [
+        "vpk"
+      ],
+      "rollForward": false
+    },
+    "aspire.cli": {
+      "version": "17.0.1",
+      "commands": [
+        "aspire"
+      ],
+      "rollForward": false
+    }
+  }
+}
