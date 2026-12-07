@@ -86,13 +86,13 @@ public sealed record ModelsBillingSettingsState(
         (SettingsRoleRow[] Roles, SettingsProviderRow[] Providers, string? AutomaticModel, string LocalEndpoint, DeviceView? Device) info,
         bool useAutoModel = false,
         DeviceView? deviceOverride = null) => this with
-    {
-        DefaultModel = useAutoModel && !string.IsNullOrWhiteSpace(info.AutomaticModel) ? info.AutomaticModel : DefaultModel,
-        Roles = info.Roles.Length > 0 ? info.Roles : Roles,
-        Providers = info.Providers.Length > 0 ? info.Providers : Providers,
-        LocalOllamaEndpoint = info.LocalEndpoint,
-        Device = deviceOverride ?? info.Device ?? Device,
-    };
+        {
+            DefaultModel = useAutoModel && !string.IsNullOrWhiteSpace(info.AutomaticModel) ? info.AutomaticModel : DefaultModel,
+            Roles = info.Roles.Length > 0 ? info.Roles : Roles,
+            Providers = info.Providers.Length > 0 ? info.Providers : Providers,
+            LocalOllamaEndpoint = info.LocalEndpoint,
+            Device = deviceOverride ?? info.Device ?? Device,
+        };
 
     [IgnoreExplore]
     public ModelsBillingSettingsState WithCompute(ComputeState? compute)
