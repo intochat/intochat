@@ -6,6 +6,7 @@ using Aspire.Hosting.Yarp;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Hosting;
+using IntoChat.Mesh.Hosting;
 using IntoChat.OS.Host.Cluster;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Devices.Aspire.Hosting;
@@ -52,6 +53,7 @@ public static class OperatingSystemHosting
         os = os
             .WithHosting<OrleansModuleHosting, OrleansOptions>(profile.Orleans)
             .WithHosting<AspireModuleHosting>()
+            .WithHosting<MeshModuleHosting>()
             .WithHttpIdentity();
         // One desktop shell per AppHost: its debug ports are fixed, so only the first brain hosts it.
         if (profile.ShellEnabled && os.ShowsShortNames)

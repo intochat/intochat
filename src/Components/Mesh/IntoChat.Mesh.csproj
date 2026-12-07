@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>IntoChat.OS.Components.Mesh</PackageId>
+    <Description>Zero-trust peer-to-peer Mesh shard backup, capability grants, opt-in compute routing, and Headscale userspace Tailscale Aspire orchestration.</Description>
+    <NoWarn>$(NoWarn);CA1812</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Hosting/ is compiled into IntoChat.OS.AppHost via linked items. -->
+    <Compile Remove="Hosting/**" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../../framework/src/DigitalBrain.Runtime.Http/DigitalBrain.Runtime.Http.csproj" />
+    <ProjectReference Include="../../../framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
+    <ProjectReference Include="../../IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
+  </ItemGroup>
+</Project>
