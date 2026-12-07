@@ -1,4 +1,5 @@
 using System.Text.Json;
+using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 
 namespace IntoChat.OS.Modules.Linear.Webhook;
 
@@ -39,8 +40,8 @@ internal static class LinearWebhookPayload
                 Team: Nested(data, "team", "key"),
                 UpdatedAt: Timestamp(data, "updatedAt"),
                 Priority: data.TryGetProperty("priority", out var priority) && priority.ValueKind == JsonValueKind.Number ? (int)priority.GetDouble() : 0,
-                Blocks: LinearApi.RelationIdentifiers(data, "relations", "relatedIssue") ?? StringList(data, "blocks"),
-                BlockedBy: LinearApi.RelationIdentifiers(data, "inverseRelations", "issue") ?? StringList(data, "blockedBy"),
+                Blocks: RelationIdentifiers(data, "relations", "relatedIssue") ?? StringList(data, "blocks"),
+                BlockedBy: RelationIdentifiers(data, "inverseRelations", "issue") ?? StringList(data, "blockedBy"),
                 Description: Text(data, "description"),
                 Project: Nested(data, "project", "slugId") ?? Nested(data, "project", "name"),
                 Milestone: Nested(data, "projectMilestone", "name"),
@@ -62,17 +63,30 @@ internal static class LinearWebhookPayload
         };
     }
 
-    private static DateTimeOffset? Timestamp(JsonElement value, string name)
-        => value.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String && prop.TryGetDateTimeOffset(out var dt) ? dt : null;
+    private static DateTimeOffset? Timestamp(JsonElement value, string name) => ConnectorJson.Timestamp(value, name);
 
-    private static string? Text(JsonElement value, string name)
-        => value.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() : null;
+    private static string? Text(JsonElement value, string name) => ConnectorJson.OptionalString(value, name);
 
-    private static string? Nested(JsonElement value, string parent, string name)
-        => value.TryGetProperty(parent, out var found) && found.ValueKind == JsonValueKind.Object ? Text(found, name) : null;
+    private static string? Nested(JsonElement value, string parent, string name) => ConnectorJson.NestedString(value, parent, name);
 
     private static string? Nested(JsonElement value, string parent, string child, string name)
         => value.TryGetProperty(parent, out var found) && found.ValueKind == JsonValueKind.Object ? Nested(found, child, name) : null;
+
+    private static string[]? RelationIdentifiers(JsonElement node, string field, string targetField)
+    {
+        if (!node.TryGetProperty(field, out var container)) { return null; }
+        var items = container.ValueKind == JsonValueKind.Object && container.TryGetProperty("nodes", out var nodes) ? nodes : container;
+        if (items.ValueKind != JsonValueKind.Array) { return null; }
+
+        var result = items.EnumerateArray()
+            .Where(static item => item.ValueKind == JsonValueKind.Object && string.Equals(Text(item, "type"), "blocks", StringComparison.OrdinalIgnoreCase))
+            .Select(item => Nested(item, targetField, "identifier"))
+            .Where(static id => !string.IsNullOrWhiteSpace(id))
+            .Select(static id => id!.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return result.Length > 0 ? result : null;
+    }
 
     private static string[]? LabelNames(JsonElement data)
     {

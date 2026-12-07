@@ -301,24 +301,29 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
     }
 
     private static readonly string LoadedMarker = new("loaded".ToCharArray());
+    private static readonly bool StateDeclaresStateProperty = typeof(TState)
+        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Any(static p => string.Equals(p.Name, "State", StringComparison.OrdinalIgnoreCase));
 
     internal override async Task<TState?> LoadState()
     {
         _cause = "reaction";
         _view = null;
-        if (await Seat.Load<System.Text.Json.Nodes.JsonObject>().ConfigureAwait(true) is { } json)
+        using (var doc = await Seat.Load<JsonDocument>().ConfigureAwait(true))
         {
-            var rawBytes = System.Text.Encoding.UTF8.GetBytes(json.ToJsonString());
-            if (IsLegacyStoredStateEnvelope(json))
+            if (doc is { RootElement: { ValueKind: JsonValueKind.Object } root })
             {
-                var legacy = (StoredState<TState>?)RuntimeProtocol.Deserialize(rawBytes, typeof(StoredState<TState>));
-                _view = Normalized(legacy?.View);
-                if (legacy?.State is not null && legacy.View is not null) { _cause = LoadedMarker; }
-                return legacy?.State;
+                if (IsLegacyStoredStateEnvelope(root))
+                {
+                    var legacy = (StoredState<TState>?)RuntimeProtocol.Deserialize(root, typeof(StoredState<TState>));
+                    _view = Normalized(legacy?.View);
+                    if (legacy?.State is not null && legacy.View is not null) { _cause = LoadedMarker; }
+                    return legacy?.State;
+                }
+                var loaded = (TState?)RuntimeProtocol.Deserialize(root, typeof(TState));
+                if (loaded is not null) { _cause = LoadedMarker; }
+                return loaded;
             }
-            var loaded = (TState?)RuntimeProtocol.Deserialize(rawBytes, typeof(TState));
-            if (loaded is not null) { _cause = LoadedMarker; }
-            return loaded;
         }
         if (await Seat.Load<TState>().ConfigureAwait(true) is { } direct)
         {
@@ -371,19 +376,20 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
         return wire;
     }
 
-    private static bool IsLegacyStoredStateEnvelope(System.Text.Json.Nodes.JsonObject json)
+    private static bool IsLegacyStoredStateEnvelope(JsonElement json)
     {
-        if (json.Count is 0 or > 2) { return false; }
+        var count = 0;
         var hasState = false;
         var hasView = false;
-        foreach (var pair in json)
+        foreach (var prop in json.EnumerateObject())
         {
-            if (string.Equals(pair.Key, "state", StringComparison.OrdinalIgnoreCase)) { hasState = true; }
-            else if (string.Equals(pair.Key, "view", StringComparison.OrdinalIgnoreCase))
+            if (++count > 2) { return false; }
+            if (string.Equals(prop.Name, "state", StringComparison.OrdinalIgnoreCase)) { hasState = true; }
+            else if (string.Equals(prop.Name, "view", StringComparison.OrdinalIgnoreCase))
             {
-                if (pair.Value is not null && (pair.Value is not System.Text.Json.Nodes.JsonObject viewObj
-                    || !viewObj.Any(p => string.Equals(p.Key, "alias", StringComparison.OrdinalIgnoreCase))
-                    || !viewObj.Any(p => string.Equals(p.Key, "generation", StringComparison.OrdinalIgnoreCase))))
+                if (prop.Value.ValueKind != JsonValueKind.Null && (prop.Value.ValueKind != JsonValueKind.Object
+                    || !HasPropertyIgnoreCase(prop.Value, "alias")
+                    || !HasPropertyIgnoreCase(prop.Value, "generation")))
                 {
                     return false;
                 }
@@ -391,8 +397,16 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
             }
             else { return false; }
         }
-        return hasView || (hasState && !typeof(TState).GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Any(p => string.Equals(p.Name, "State", StringComparison.OrdinalIgnoreCase)));
+        return count > 0 && (hasView || (hasState && !StateDeclaresStateProperty));
+    }
+
+    private static bool HasPropertyIgnoreCase(JsonElement obj, string name)
+    {
+        foreach (var p in obj.EnumerateObject())
+        {
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) { return true; }
+        }
+        return false;
     }
 
     // A UI child of the current view: its address and the props its parent gave it (null for a plain child).

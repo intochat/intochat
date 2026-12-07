@@ -178,44 +178,41 @@ public static class AccountSession
 
         if (credential is not null && credential.Matches(context.Request.Headers.Authorization))
         {
-            var owner = string.Equals(credential.Username, DefaultLogin, StringComparison.Ordinal);
-            return Build(owner ? DefaultLogin : credential.Username, owner ? DefaultLogin : credential.Username, context);
+            var login = credential.NormalizedLogin;
+            return Build(login, login, context);
         }
 
+        return VerifyPresenceProof(context.Request, posture, context.RequestServices?.GetService<IPresenceProof>()) == PresenceCheckResult.Valid
+            ? Build(DefaultLogin, DefaultLogin, context)
+            : null;
+    }
+
+    internal enum PresenceCheckResult { Absent, Valid, Invalid }
+
+    internal static PresenceCheckResult VerifyPresenceProof(HttpRequest request, IdentityPosture? posture, IPresenceProof? presenceProof)
+    {
         if (posture != IdentityPosture.Open)
         {
-            return null;
+            return PresenceCheckResult.Absent;
         }
 
-        var presenceProof = context.RequestServices?.GetService<IPresenceProof>();
-        if (context.Request.Headers.TryGetValue(PresenceProof.HeaderName, out var presenceHeaders) && presenceHeaders.Count > 0)
+        if (request.Headers.TryGetValue(PresenceProof.HeaderName, out var presenceHeaders) && presenceHeaders.Count > 0)
         {
-            if (presenceHeaders.Count == 1
-                && presenceProof is not null
-                && presenceProof.MatchesHeader(presenceHeaders[0]))
-            {
-                return Build(DefaultLogin, DefaultLogin, context);
-            }
-
-            // An explicit presence header that is missing a validator or fails constant-time verification
-            // fails closed with 401 so stale shells refresh rather than downgrading silently.
-            return null;
+            return presenceHeaders.Count == 1 && presenceProof is not null && presenceProof.MatchesHeader(presenceHeaders[0])
+                ? PresenceCheckResult.Valid
+                : PresenceCheckResult.Invalid;
         }
 
-        if (context.Request.Cookies.TryGetValue(PresenceProof.CookieName, out var presenceCookie)
-            && !string.IsNullOrEmpty(presenceCookie))
+        if (request.Cookies.TryGetValue(PresenceProof.CookieName, out var presenceCookie) && !string.IsNullOrEmpty(presenceCookie))
         {
-            if (presenceProof is not null
-                && PresenceProofValidator.IsSameOriginRequest(context.Request)
-                && presenceProof.MatchesCookie(presenceCookie))
-            {
-                return Build(DefaultLogin, DefaultLogin, context);
-            }
-
-            return null;
+            return presenceProof is not null
+                && PresenceProofValidator.IsSameOriginRequest(request)
+                && presenceProof.MatchesCookie(presenceCookie)
+                    ? PresenceCheckResult.Valid
+                    : PresenceCheckResult.Invalid;
         }
 
-        return null;
+        return PresenceCheckResult.Absent;
     }
 
     private static Caller? Build(string principalId, string accountId, HttpContext context, string? claimBrain = null)
@@ -278,6 +275,8 @@ public static class AccountSession
             => _expected = Encoding.UTF8.GetBytes($"{username}:{password}");
 
         public string Username { get; private init; } = "";
+
+        public string NormalizedLogin => string.Equals(Username, DefaultLogin, StringComparison.Ordinal) ? DefaultLogin : Username;
 
         public static BasicCredential? FromOptions(AuthOptions options)
         {

@@ -61,6 +61,12 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
 
   final List<CallCaptionEntry> _captions = <CallCaptionEntry>[];
   final List<CallToolActivity> _tools = <CallToolActivity>[];
+  List<RemoteParticipant> _remoteParticipants = const [];
+
+  void setRemoteParticipants(List<RemoteParticipant> participants) {
+    _remoteParticipants = participants;
+    notifyListeners();
+  }
 
   void addCaption(CallCaptionEntry entry) {
     _captions.add(entry);
@@ -127,7 +133,7 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
   @override
   LocalParticipant? get localParticipant => null;
   @override
-  List<RemoteParticipant> get remoteParticipants => const [];
+  List<RemoteParticipant> get remoteParticipants => _remoteParticipants;
   @override
   List<Participant> get allParticipants => const [];
   @override
@@ -419,7 +425,8 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.byKey(const ValueKey('ask-ino-button')), findsOneWidget);
+        // 1:1 call while speaking: Ask Ino is hidden, Interrupt is shown.
+        expect(find.byKey(const ValueKey('ask-ino-button')), findsNothing);
         expect(
           find.byKey(const ValueKey('interrupt-ino-button')),
           findsOneWidget,
@@ -439,13 +446,7 @@ void main() {
         expect(find.text('Can you check my calendar?'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
-        // Trigger Ask Ino and Interrupt controls (scroll into view on compact 360x300).
-        final askBtn = find.byKey(const ValueKey('ask-ino-button'));
-        await tester.ensureVisible(askBtn);
-        await tester.tap(askBtn);
-        await tester.pump();
-        expect(session.pushToAskCalls, 1);
-
+        // Trigger Interrupt in 1:1 speaking state (transitions to listening).
         final interruptBtn = find.byKey(const ValueKey('interrupt-ino-button'));
         await tester.ensureVisible(interruptBtn);
         await tester.tap(interruptBtn);
@@ -455,6 +456,17 @@ void main() {
           find.byKey(const ValueKey('interrupt-ino-button')),
           findsNothing,
         );
+        expect(find.byKey(const ValueKey('ask-ino-button')), findsNothing);
+
+        // Group call with a remote human: Ask Ino appears when Ino is not speaking.
+        session.setRemoteParticipants([_FakeRemoteHuman()]);
+        await tester.pump();
+        final askBtn = find.byKey(const ValueKey('ask-ino-button'));
+        expect(askBtn, findsOneWidget);
+        await tester.ensureVisible(askBtn);
+        await tester.tap(askBtn);
+        await tester.pump();
+        expect(session.pushToAskCalls, 1);
         expect(tester.takeException(), isNull);
 
         session.dispose();
@@ -590,4 +602,18 @@ void main() {
     expect(mic.stopped, isTrue);
     expect(out.stopped, isTrue);
   });
+}
+
+class _FakeRemoteHuman implements RemoteParticipant {
+  @override
+  ParticipantKind get kind => ParticipantKind.STANDARD;
+
+  @override
+  String get identity => 'alice';
+
+  @override
+  String get name => 'Alice';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -72,7 +72,8 @@ public static class MasterKeyServiceCollectionExtensions
             sp.GetService<ICallerAmbient>(),
             sp.GetService<IBrainSecretSealer>(),
             new LazyBrainCapabilityPolicy(sp),
-            sp.GetService<CachingSecretValueSource>()));
+            sp.GetService<CachingSecretValueSource>(),
+            sp.GetServices<ExternalSecretResolver>()));
         // A try-* guest keeps its secrets in RAM for the life of its ephemeral brain; every other caller reaches the durable vault.
         services.TryAddSingleton(sp => new EphemeralSecretStore(() => sp.GetService<IBrainResidencyRegistry>()));
         services.TryAddSingleton<ISecretVaultPort>(sp => new GuestSecretVault(

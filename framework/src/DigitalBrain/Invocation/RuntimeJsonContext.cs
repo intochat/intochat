@@ -32,6 +32,7 @@ namespace DigitalBrain.Invocation;
 [JsonSerializable(typeof(Guid))]
 [JsonSerializable(typeof(DateTimeOffset))]
 [JsonSerializable(typeof(JsonElement))]
+[JsonSerializable(typeof(JsonDocument))]
 internal sealed partial class RuntimeJsonContext : JsonSerializerContext;
 
 /// <summary>

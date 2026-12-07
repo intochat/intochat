@@ -74,7 +74,7 @@ public interface IConnectionSecretBinder
             writer.WriteStartObject();
             writer.WriteString("url", url);
             writer.WriteString("title", title);
-            writer.WriteString("bearerToken", bearerToken);
+            writer.WriteString("token", bearerToken);
             writer.WriteEndObject();
         }
 

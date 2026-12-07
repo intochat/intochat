@@ -114,6 +114,7 @@ public static class SecretsBackendHosting
         services.TryAddSingleton<ICredentialVault>(sp => new OnePasswordCredentialVault(
             sp.GetRequiredService<IEgress>().Client(OnePasswordCredentialVault.HttpClientName),
             sp.GetRequiredService<OnePasswordConnectOptions>()));
+        services.TryAddSingleton<ExternalSecretResolver>(ResolveFromCredentialVaults);
         return services;
     }
 
@@ -142,6 +143,21 @@ public static class SecretsBackendHosting
         services.TryAddSingleton<ICredentialVault>(sp => new VaultwardenCredentialVault(
             sp.GetRequiredService<IEgress>().Client(VaultwardenCredentialVault.HttpClientName),
             sp.GetRequiredService<VaultwardenOptions>()));
+        services.TryAddSingleton<ExternalSecretResolver>(ResolveFromCredentialVaults);
         return services;
     }
+
+    private static ExternalSecretResolver ResolveFromCredentialVaults(IServiceProvider sp) => async (referenceUri, ct) =>
+    {
+        var vaultRef = new VaultSecretRef(referenceUri);
+        foreach (var vault in sp.GetServices<ICredentialVault>())
+        {
+            if (await vault.ResolveAsync(vaultRef, ct).ConfigureAwait(false) is { Length: > 0 } resolved)
+            {
+                return resolved;
+            }
+        }
+
+        return null;
+    };
 }

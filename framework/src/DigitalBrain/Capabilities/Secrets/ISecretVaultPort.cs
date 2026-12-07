@@ -83,3 +83,6 @@ public interface ISecretVaultPort
     Task<SecretVaultResult> Named(string name, CancellationToken cancellationToken)
         => Task.FromResult(SecretVaultResult.Denied);
 }
+
+/// <summary>Resolves external vault references (<c>op://</c>, <c>bw://</c>) after <see cref="ISecretVaultPort"/> caller admission.</summary>
+public delegate ValueTask<string?> ExternalSecretResolver(string referenceUri, CancellationToken cancellationToken = default);

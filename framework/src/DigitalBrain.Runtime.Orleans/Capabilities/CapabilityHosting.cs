@@ -79,53 +79,51 @@ public static class CapabilityHosting
     }
 
     internal static bool IsDeniedIdentityFallback(ServiceDescriptor descriptor)
-        => descriptor.IsKeyedService
-            && (ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedIdentityFactory)
-                || ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedGrantsFactory)
-                || ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedSecretsFactory)
-                || ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedSessionsCapabilityFactory)
-                || ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedSessionsFactory)
-                || ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedIdentityDescriptorFactory));
+        => MatchesKeyedFactory(
+            descriptor,
+            DeniedIdentityFactory,
+            DeniedGrantsFactory,
+            DeniedSecretsFactory,
+            DeniedSessionsCapabilityFactory,
+            DeniedSessionsFactory,
+            DeniedIdentityDescriptorFactory);
 
     internal static void RemoveDeniedIdentityFallbacks(IServiceCollection services)
-    {
-        for (var index = services.Count - 1; index >= 0; index--)
-        {
-            var descriptor = services[index];
-            if (descriptor.IsKeyedService
-                && (ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedIdentityFactory)
-                    || ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedGrantsFactory)))
-            {
-                services.RemoveAt(index);
-            }
-        }
-    }
+        => RemoveKeyedFactories(services, DeniedIdentityFactory, DeniedGrantsFactory);
 
     internal static void RemoveDeniedSecretsFallbacks(IServiceCollection services)
+        => RemoveKeyedFactories(services, DeniedSecretsFactory);
+
+    internal static void RemoveDeniedSessionsFallbacks(IServiceCollection services)
+        => RemoveKeyedFactories(services, DeniedSessionsCapabilityFactory, DeniedSessionsFactory, DeniedIdentityDescriptorFactory);
+
+    private static void RemoveKeyedFactories(IServiceCollection services, params ReadOnlySpan<Delegate> factories)
     {
         for (var index = services.Count - 1; index >= 0; index--)
         {
-            var descriptor = services[index];
-            if (descriptor.IsKeyedService && ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedSecretsFactory))
+            if (MatchesKeyedFactory(services[index], factories))
             {
                 services.RemoveAt(index);
             }
         }
     }
 
-    internal static void RemoveDeniedSessionsFallbacks(IServiceCollection services)
+    private static bool MatchesKeyedFactory(ServiceDescriptor descriptor, params ReadOnlySpan<Delegate> factories)
     {
-        for (var index = services.Count - 1; index >= 0; index--)
+        if (!descriptor.IsKeyedService || descriptor.KeyedImplementationFactory is not { } candidate)
         {
-            var descriptor = services[index];
-            if (descriptor.IsKeyedService
-                && (ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedSessionsCapabilityFactory)
-                    || ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedSessionsFactory)
-                    || ReferenceEquals(descriptor.KeyedImplementationFactory, DeniedIdentityDescriptorFactory)))
+            return false;
+        }
+
+        foreach (var factory in factories)
+        {
+            if (ReferenceEquals(candidate, factory))
             {
-                services.RemoveAt(index);
+                return true;
             }
         }
+
+        return false;
     }
 
     /// <summary>
@@ -193,52 +191,17 @@ public static class CapabilityHosting
 
     internal static IEnumerable<Assembly> RegisteredPortAssemblies(IServiceProvider services)
     {
-        var descriptors = services.GetServices<RegisteredPortDescriptor>().ToArray();
-        var hasDirectoryDescriptor = false;
-        var hasVaultDescriptor = false;
-        var hasConnectionsDescriptor = false;
-
-        foreach (var descriptor in descriptors)
+        foreach (var (serviceType, portType) in EnumerateActivePorts(services, includeConnections: true))
         {
-            if (descriptor.ServiceType == typeof(IIdentityDirectoryPort))
+            yield return portType.Assembly;
+            if (serviceType == typeof(IIdentityDirectoryPort))
             {
-                hasDirectoryDescriptor = true;
-                yield return descriptor.PortType.Assembly;
                 yield return typeof(IIdentity).Assembly;
             }
-            else if (descriptor.ServiceType == typeof(ISecretVaultPort))
+            else if (serviceType == typeof(ICapabilityConnections))
             {
-                hasVaultDescriptor = true;
-                yield return descriptor.PortType.Assembly;
-            }
-            else if (descriptor.ServiceType == typeof(ICapabilityConnections))
-            {
-                hasConnectionsDescriptor = true;
-                yield return descriptor.PortType.Assembly;
                 yield return typeof(ICapabilityConnections).Assembly;
             }
-        }
-
-        if (!hasDirectoryDescriptor
-            && services.GetService<IIdentityDirectoryPort>() is { } directory
-            && !ReferenceEquals(directory, DeniedIdentityDirectoryPort.Instance))
-        {
-            var unwrapped = directory is PlatformIdentityDirectoryPort platform ? platform.Inner : directory;
-            yield return unwrapped.GetType().Assembly;
-            yield return typeof(IIdentity).Assembly;
-        }
-        if (!hasVaultDescriptor
-            && services.GetService<ISecretVaultPort>() is { } vault
-            && !ReferenceEquals(vault, DeniedSecretVaultPort.Instance))
-        {
-            yield return vault.GetType().Assembly;
-        }
-        if (!hasConnectionsDescriptor
-            && services.GetService<ICapabilityConnections>() is { } connections
-            && !ReferenceEquals(connections, DeniedCapabilityConnections.Instance))
-        {
-            yield return connections.GetType().Assembly;
-            yield return typeof(ICapabilityConnections).Assembly;
         }
     }
 
@@ -250,49 +213,61 @@ public static class CapabilityHosting
     /// </summary>
     internal static IEnumerable<Type> RegisteredPortModules(IServiceProvider services)
     {
-        var descriptors = services.GetServices<RegisteredPortDescriptor>().ToArray();
-        var hasDirectoryDescriptor = false;
-        var hasVaultDescriptor = false;
+        foreach (var (_, portType) in EnumerateActivePorts(services, includeConnections: false))
+        {
+            foreach (var module in SameNamespaceModules(portType))
+            {
+                yield return module;
+            }
+        }
+    }
 
-        foreach (var descriptor in descriptors)
+    private static IEnumerable<(Type ServiceType, Type PortType)> EnumerateActivePorts(IServiceProvider services, bool includeConnections)
+    {
+        var hasDirectory = false;
+        var hasVault = false;
+        var hasConnections = false;
+
+        foreach (var descriptor in services.GetServices<RegisteredPortDescriptor>())
         {
             if (descriptor.ServiceType == typeof(IIdentityDirectoryPort))
             {
-                hasDirectoryDescriptor = true;
-                foreach (var module in SameNamespaceModules(descriptor.PortType))
-                {
-                    yield return module;
-                }
+                hasDirectory = true;
+                yield return (descriptor.ServiceType, descriptor.PortType);
             }
             else if (descriptor.ServiceType == typeof(ISecretVaultPort))
             {
-                hasVaultDescriptor = true;
-                foreach (var module in SameNamespaceModules(descriptor.PortType))
-                {
-                    yield return module;
-                }
+                hasVault = true;
+                yield return (descriptor.ServiceType, descriptor.PortType);
+            }
+            else if (includeConnections && descriptor.ServiceType == typeof(ICapabilityConnections))
+            {
+                hasConnections = true;
+                yield return (descriptor.ServiceType, descriptor.PortType);
             }
         }
 
-        if (!hasDirectoryDescriptor
+        if (!hasDirectory
             && services.GetService<IIdentityDirectoryPort>() is { } directory
             && !ReferenceEquals(directory, DeniedIdentityDirectoryPort.Instance))
         {
             var unwrapped = directory is PlatformIdentityDirectoryPort platform ? platform.Inner : directory;
-            foreach (var module in SameNamespaceModules(unwrapped.GetType()))
-            {
-                yield return module;
-            }
+            yield return (typeof(IIdentityDirectoryPort), unwrapped.GetType());
         }
 
-        if (!hasVaultDescriptor
+        if (!hasVault
             && services.GetService<ISecretVaultPort>() is { } vault
             && !ReferenceEquals(vault, DeniedSecretVaultPort.Instance))
         {
-            foreach (var module in SameNamespaceModules(vault.GetType()))
-            {
-                yield return module;
-            }
+            yield return (typeof(ISecretVaultPort), vault.GetType());
+        }
+
+        if (includeConnections
+            && !hasConnections
+            && services.GetService<ICapabilityConnections>() is { } connections
+            && !ReferenceEquals(connections, DeniedCapabilityConnections.Instance))
+        {
+            yield return (typeof(ICapabilityConnections), connections.GetType());
         }
     }
 

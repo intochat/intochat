@@ -79,6 +79,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
 
   late final WholeBrainSceneController _ownController;
   late final BrainLayoutEngine _layoutEngine;
+  late final ValueNotifier<BrainSemanticZoomTier> _zoomTier;
   final WholeBrainRenderEngine _renderEngine = WholeBrainRenderEngine();
   final ActivePulsePool _pulsePool = ActivePulsePool();
 
@@ -137,9 +138,11 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     };
     _selectedId = widget.selectedElementId;
     _highlightedTraceId = widget.activeTraceId;
-    _includeTier2 =
-        BrainSemanticZoomTier.fromZoom(_camera.zoom) ==
-        BrainSemanticZoomTier.micro;
+    final initialTier = BrainSemanticZoomTier.fromZoom(_camera.zoom);
+    _includeTier2 = initialTier == BrainSemanticZoomTier.micro;
+    _zoomTier = ValueNotifier<BrainSemanticZoomTier>(
+      widget.compact ? BrainSemanticZoomTier.meso : initialTier,
+    );
 
     _camera.addListener(_onCameraChanged);
 
@@ -160,6 +163,9 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     if (oldWidget.controller != widget.controller) {
       (oldWidget.controller ?? _ownController).removeListener(_onCameraChanged);
       _camera.addListener(_onCameraChanged);
+      _onCameraChanged();
+    } else if (oldWidget.compact != widget.compact) {
+      _onCameraChanged();
     }
     if (oldWidget.selectedElementId != widget.selectedElementId) {
       _selectedId = widget.selectedElementId;
@@ -182,23 +188,23 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     _ticker?.dispose();
     unawaited(_streamSub?.cancel());
     _camera.removeListener(_onCameraChanged);
+    _zoomTier.dispose();
     _ownController.dispose();
     _layoutEngine.dispose();
     super.dispose();
   }
 
   void _onCameraChanged() {
-    final wantsTier2 =
-        !widget.compact &&
-        BrainSemanticZoomTier.fromZoom(_camera.zoom) ==
-            BrainSemanticZoomTier.micro;
-    if (wantsTier2 && !_includeTier2) {
+    final nextTier = widget.compact
+        ? BrainSemanticZoomTier.meso
+        : BrainSemanticZoomTier.fromZoom(_camera.zoom);
+    if (!widget.compact &&
+        nextTier == BrainSemanticZoomTier.micro &&
+        !_includeTier2) {
       _includeTier2 = true;
       _subscribeStream();
     }
-    if (mounted && _effectiveShowTimeline) {
-      setState(() {});
-    }
+    _zoomTier.value = nextTier;
   }
 
   void _subscribeStream() {
@@ -357,10 +363,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     }
 
     if (_isPlaying) {
-      _layoutEngine.requestStep(
-        dt: dtSec,
-        orbitPhase: elapsed.inMilliseconds * 0.001,
-      );
+      _layoutEngine.requestStep(dt: dtSec);
     }
 
     if (_isLive) {
@@ -562,9 +565,6 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     final tokens = UiTokens.of(context);
     final palette = BrainVizPalette.fromColors(c);
     final effectiveShader = widget.shaderMode ?? c.preset.defaultShaderMode;
-    final lod = widget.compact
-        ? BrainSemanticZoomTier.meso
-        : BrainSemanticZoomTier.fromZoom(_camera.zoom);
 
     final canvasLayer = MouseRegion(
       onHover: widget.interactive ? (e) => _handleHover(e.localPosition) : null,
@@ -644,10 +644,13 @@ class WholeBrainSceneState extends State<WholeBrainScene>
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  TagPill(
-                    label: lod.label.toUpperCase(),
-                    tone: TagTone.accent,
-                    icon: LucideIcons.orbit,
+                  ValueListenableBuilder<BrainSemanticZoomTier>(
+                    valueListenable: _zoomTier,
+                    builder: (_, lod, _) => TagPill(
+                      label: lod.label.toUpperCase(),
+                      tone: TagTone.accent,
+                      icon: LucideIcons.orbit,
+                    ),
                   ),
                   TagPill(
                     label:
@@ -777,9 +780,12 @@ class WholeBrainSceneState extends State<WholeBrainScene>
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            '${_camera.zoom.toStringAsFixed(2)}x',
-            style: UiType.tabularStyle(12, color: c.textMuted),
+          ListenableBuilder(
+            listenable: _camera,
+            builder: (_, _) => Text(
+              '${_camera.zoom.toStringAsFixed(2)}x',
+              style: UiType.tabularStyle(12, color: c.textMuted),
+            ),
           ),
           const SizedBox(width: 6),
           _ScrubberBtn(
