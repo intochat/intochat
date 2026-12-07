@@ -116,8 +116,26 @@ public static class AppAgentContractPolicy
         typeof(Behaviors.ILiveChartWriter).FullName!,
     ];
 
+    private static readonly string[] CuratedContexts =
+    [
+        "context/user.profile",
+        "context/working.memory",
+        "context/session.journal",
+        "context/conversation.summary",
+        "context/conversation.inference",
+        "context/apps.capabilities",
+        "context/security.posture",
+        "context/ui.focus",
+        "context/ui.state",
+        "context/memory.recall",
+        "context/personal.standing",
+    ];
+
     /// <summary>The universal agent capability baseline, in the order agents are given it.</summary>
     public static string[] UniversalBaselineContracts => [.. CuratedContracts];
+
+    /// <summary>The universal owner-trusted agent context baseline.</summary>
+    public static string[] UniversalBaselineContexts => [.. CuratedContexts];
 
     public static string[] CuratedAllowedContracts => [.. CuratedContracts];
 

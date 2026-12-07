@@ -37,21 +37,6 @@ internal sealed class AgentTurnEngineNeuron(
 {
     private const int MaxModelCalls = 16;
 
-    private static readonly string[] DefaultInoContexts =
-    [
-        "context/user.profile",
-        "context/working.memory",
-        "context/session.journal",
-        "context/conversation.summary",
-        "context/conversation.inference",
-        "context/apps.capabilities",
-        "context/security.posture",
-        "context/ui.focus",
-        "context/ui.state",
-        "context/memory.recall",
-        "context/personal.standing",
-    ];
-
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeTurns = new(StringComparer.Ordinal);
 
     private ILogger Logger => (ILogger?)logger ?? GetLogger();
@@ -89,18 +74,23 @@ internal sealed class AgentTurnEngineNeuron(
         }
 
         // Kernel-enforced security.posture gate: no Cortex script may bypass owner pause.
-        try
+        if (Context.ClassOf("agent-context") is not null)
         {
-            var postureKey = new NeuronId(Id.Brain, "agent.context", "context/security.posture").FullKey();
-            var posture = await Brain.Get<IAgentContext>(postureKey).Read().ConfigureAwait(true);
-            if (posture.Entries.Any(e => e.Tags.Contains("interrupt", StringComparer.OrdinalIgnoreCase)))
+            try
             {
-                return new AgentTurnOutcome(false, Error: "Agent turns are paused by security.posture interrupt.");
+                var postureId = ConversationSupport.NormalizeContextNeuronId(Id.Brain, SecurityPosture.Key);
+                var posture = await Brain.Get<IAgentContext>(postureId).Read().ConfigureAwait(true);
+                if (posture.Entries.Any(static e =>
+                    e.EffectiveTags.Contains(ContextTags.Interrupt, StringComparer.Ordinal)
+                    && e.Provenance is { Trust: ContextTrust.User or ContextTrust.Platform }))
+                {
+                    return new AgentTurnOutcome(false, Error: "Agent turns are paused by security.posture interrupt.");
+                }
             }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Logger.LogDebug(ex, "ai.turn-engine posture check skipped.");
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Logger.LogDebug(ex, "ai.turn-engine posture check skipped.");
+            }
         }
 
         var defaultAgent = (services?.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic).DefaultAgentId;
@@ -139,10 +129,6 @@ internal sealed class AgentTurnEngineNeuron(
             SharedRoomAgentPolicy.AssertConfined(seated);
         }
 
-        var ownerRulesBlock = isSharedRoom
-            ? string.Empty
-            : await ReadOwnerRulesAsync(request.UserMessage, ct).ConfigureAwait(true);
-        var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
         var contracts = isSharedRoom
             ? (seated?.Contracts ?? [])
             : seated?.Contracts is { Length: > 0 } seatedContracts
@@ -151,21 +137,25 @@ internal sealed class AgentTurnEngineNeuron(
         var contexts = isSharedRoom
             ? []
             : seated?.Contexts is { Length: > 0 } seatedContexts
-                ? [.. seatedContexts.Concat(DefaultInoContexts).Select(c => NormalizeContextKey(c, Id.Brain.Value)).Distinct(StringComparer.Ordinal)]
-                : DefaultInoContexts;
+                ? [.. seatedContexts.Concat(AppAgentContractPolicy.UniversalBaselineContexts).Select(c => NormalizeContextKey(c, Id.Brain.Value)).Distinct(StringComparer.Ordinal)]
+                : AppAgentContractPolicy.UniversalBaselineContexts;
         var resolvedModel = ResolveTurnModel(request.ModelId, seated?.Model);
 
+        var ownerRulesBlock = string.Empty;
         if (!isSharedRoom)
         {
             transcript = await FoldSummaryIfNeededAsync(transcript, seated?.MaxHistoryMessages, contexts, ct).ConfigureAwait(true);
-            await PopulateMemoryRecallContextAsync(request.UserMessage, contexts, ct).ConfigureAwait(true);
+            ownerRulesBlock = await LoadMemoryAndPopulateContextAsync(request.UserMessage, contexts, ct).ConfigureAwait(true);
         }
+
+        var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
 
         var replyHandle = await conversation.BeginReply(handle, request.MessageId, ct).ConfigureAwait(true);
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _activeTurns[replyHandle.ReplyId] = turnCts;
         var turnCt = turnCts.Token;
         string? singleTool = null;
+        string? actualModelId = resolvedModel?.Model;
         string? failureError = null;
         var streamedAny = false;
         var cancelledByStop = false;
@@ -237,6 +227,9 @@ internal sealed class AgentTurnEngineNeuron(
 
                     switch (enumerator.Current)
                     {
+                        case AgentTurnEvent.ModelSelected selected when !string.IsNullOrWhiteSpace(selected.Model.Model):
+                            actualModelId = selected.Model.Model;
+                            break;
                         case AgentTurnEvent.TextChunk { Content.Length: > 0 } chunk:
                             streamedAny = true;
                             await conversation.StreamDelta(replyHandle.ReplyId, chunk.Content, turnCt).ConfigureAwait(true);
@@ -315,7 +308,7 @@ internal sealed class AgentTurnEngineNeuron(
             return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: failureError);
         }
 
-        await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct).ConfigureAwait(true);
+        await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct, modelId: actualModelId).ConfigureAwait(true);
         return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
     }
 
@@ -349,35 +342,56 @@ internal sealed class AgentTurnEngineNeuron(
         return kept;
     }
 
-    private async Task PopulateMemoryRecallContextAsync(string userMessage, string[] contexts, CancellationToken ct)
+    private async Task<string> LoadMemoryAndPopulateContextAsync(string userMessage, string[] contexts, CancellationToken ct)
     {
-        if (!contexts.Contains("context/memory.recall", StringComparer.Ordinal) || Context.ClassOf("agent-context") is null)
-        {
-            return;
-        }
-
+        MemoryRecallPack pack;
         try
         {
-            var pack = await Brain.Get<IMemory>(IMemory.DefaultKey)
+            pack = await Brain.Get<IMemory>(IMemory.DefaultKey)
                 .RecallPack(userMessage, activeScope: "owner", limit: 8)
                 .WaitAsync(ct)
                 .ConfigureAwait(true);
-            var lines = new List<string>();
-            foreach (var hit in pack.RecalledItems)
-            {
-                if (!string.IsNullOrWhiteSpace(hit.Text)) { lines.Add("- " + hit.Text.Trim()); }
-            }
-
-            if (lines.Count > 0)
-            {
-                var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, "context/memory.recall"));
-                await ctx.Set(new ContextEntry("recall", string.Join('\n', lines), [], [])).WaitAsync(ct).ConfigureAwait(true);
-            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "Writing memory recall context failed.");
+            Logger.LogDebug(ex, "Memory recall skipped during turn setup.");
+            return string.Empty;
         }
+
+        if (contexts.Contains("context/memory.recall", StringComparer.Ordinal) && Context.ClassOf("agent-context") is not null)
+        {
+            var lines = pack.RecalledItems
+                .Where(static hit => !string.IsNullOrWhiteSpace(hit.Text))
+                .Select(static hit => "- " + hit.Text.Trim())
+                .ToArray();
+            if (lines.Length > 0)
+            {
+                try
+                {
+                    var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, "context/memory.recall"));
+                    await ctx.Set(new ContextEntry("recall", string.Join('\n', lines), [], [])).WaitAsync(ct).ConfigureAwait(true);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logger.LogDebug(ex, "Writing memory recall context failed.");
+                }
+            }
+        }
+
+        if (pack.OwnerRules is not { Length: > 0 })
+        {
+            return string.Empty;
+        }
+
+        var sb = new StringBuilder("Standing owner rules (always follow):\n");
+        foreach (var rule in pack.OwnerRules)
+        {
+            if (!string.IsNullOrWhiteSpace(rule.Body))
+            {
+                sb.Append("- ").AppendLine(rule.Body.Trim());
+            }
+        }
+        return sb.ToString().Trim();
     }
 
     private static string NormalizeContextKey(string key, string brainId)
@@ -396,36 +410,6 @@ internal sealed class AgentTurnEngineNeuron(
         }
 
         return seatedModel;
-    }
-
-    private async Task<string> ReadOwnerRulesAsync(string userMessage, CancellationToken ct)
-    {
-        try
-        {
-            var pack = await Brain.Get<IMemory>(IMemory.DefaultKey)
-                .RecallPack(userMessage, activeScope: "owner", limit: 10)
-                .WaitAsync(ct)
-                .ConfigureAwait(true);
-            if (pack.OwnerRules is not { Length: > 0 })
-            {
-                return string.Empty;
-            }
-
-            var sb = new StringBuilder("Standing owner rules (always follow):\n");
-            foreach (var rule in pack.OwnerRules)
-            {
-                if (!string.IsNullOrWhiteSpace(rule.Body))
-                {
-                    sb.Append("- ").AppendLine(rule.Body.Trim());
-                }
-            }
-            return sb.ToString().Trim();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Logger.LogDebug(ex, "OwnerRules recall skipped during turn setup.");
-            return string.Empty;
-        }
     }
 
     private static string BuildInstructions(string handle, AgentDefinition? seated, string ownerRulesBlock)

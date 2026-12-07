@@ -14,17 +14,19 @@ class UiSessionRow extends StatefulWidget {
   const UiSessionRow({
     super.key,
     required this.title,
-    required this.icon,
+    this.icon,
+    this.leading,
     this.preview,
     this.active = false,
     this.unread = 0,
     this.working = false,
     this.trailing,
     this.onTap,
-  });
+  }) : assert(icon != null || leading != null);
 
   final String title;
-  final IconData icon;
+  final IconData? icon;
+  final Widget? leading;
 
   /// The thread's latest line; null draws one line.
   final String? preview;
@@ -64,11 +66,12 @@ class _UiSessionRowState extends State<UiSessionRow> {
       ),
       child: Row(
         children: [
-          Icon(
-            widget.icon,
-            size: 15,
-            color: active ? c.textStrong : c.textMuted,
-          ),
+          widget.leading ??
+              Icon(
+                widget.icon!,
+                size: 15,
+                color: active ? c.textStrong : c.textMuted,
+              ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

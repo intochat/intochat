@@ -1,9 +1,11 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Inference;
@@ -197,6 +199,53 @@ public sealed class AgentTurnEngineFacts
         {
             FakeStreamingLlmNeuron.ThrowOnStream = false;
         }
+    }
+
+    [Fact]
+    public async Task SecurityPostureInterruptBlocksAgentTurnEngineAndStreamedReplyPreservesModelId()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<ConversationNeuron>();
+        os.Register<MemoryNeuron>();
+        os.Register<AgentContextNeuron>();
+        os.Register<AgentTurnEngineNeuron>();
+        os.Register<FakeStreamingLlmNeuron>();
+
+        var posture = os.Get<IAgentContext>(new NeuronId(OwnerBrain, "agent-context", SecurityPosture.Key));
+        using (os.Edge.Enter(os.Edge.Kernel(OwnerBrain)))
+        {
+            await posture.Set(new ContextEntry(SecurityPosture.StopEntry, SecurityPosture.StopText, [], [ContextTags.Interrupt]));
+        }
+
+        using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+        var paused = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+            new AgentTurnRequest("ino", "conversations/posture-test", "Hello while paused", ModelId: "gpt-5.4"),
+            Ct);
+        Assert.False(paused.Succeeded);
+        Assert.Contains("security.posture", paused.Error, StringComparison.Ordinal);
+
+        using (os.Edge.Enter(os.Edge.Kernel(OwnerBrain)))
+        {
+            await posture.Remove(SecurityPosture.StopEntry);
+        }
+
+        var resumed = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+            new AgentTurnRequest("ino", "conversations/posture-test", "Hello after resume", ModelId: "gpt-5.4"),
+            Ct);
+        Assert.True(resumed.Succeeded);
+
+        var view = await os.Brain.Get<IConversation>("conversations/posture-test").Read();
+        var assistantSaid = Assert.Single(view.Entries.OfType<Said>(), static s => s.By is Participant.Assistant);
+        Assert.Equal("gpt-5.4", assistantSaid.Model?.Value);
     }
 
     [Neuron("ai.llm")]

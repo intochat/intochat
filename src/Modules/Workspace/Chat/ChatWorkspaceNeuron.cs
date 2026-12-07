@@ -14,8 +14,6 @@ namespace IntoChat.OS.Modules.Apps;
 internal sealed record ChatWorkspaceState
 {
     [Id(0)] public string ActiveThreadId { get; init; } = ChatWorkspaceDomain.MainThreadId;
-    [Id(1)] public string[] ExpandedFolders { get; init; } = [];
-    [Id(2)] public bool SidebarOpen { get; init; } = true;
 }
 
 /// <summary>
@@ -360,8 +358,9 @@ internal sealed class ChatWorkspaceNeuron : Neuron<ChatWorkspaceState>, IChatWor
             return [];
         }
 
-        var page = await Directory.List(archived: archived, skip: 0, take: Threads.MaxPage);
-        return page.Entries;
+        return archived
+            ? (await Directory.List(archived: true, skip: 0, take: Threads.MaxPage)).Entries
+            : (await Directory.Shelf()).Entries;
     }
 
     private async Task<ThreadEntry?> GetThreadEntryAsync(string threadId)

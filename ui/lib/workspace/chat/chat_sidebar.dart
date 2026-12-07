@@ -5,11 +5,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../src/design/patterns/session_patterns.dart';
 import '../../src/design/patterns/ui_avatar.dart';
-import '../../src/primitives/display_primitives.dart';
 import '../../src/primitives/field.dart';
 import '../../src/primitives/icon_button.dart';
 import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_shadows.dart';
 import '../../src/theme/ui_theme.dart';
 import '../../src/theme/ui_tokens.dart';
 import '../friends/friends_controller.dart';
@@ -175,22 +173,25 @@ class _ChatSidebarState extends State<ChatSidebar> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _FooterNavRow(
+                UiSessionRow(
                   key: const ValueKey('sidebar-footer-people'),
                   icon: LucideIcons.users,
-                  label: 'People & Friends',
-                  selected: ctrl.mode == ChatWorkspaceMode.people,
-                  count: friendsCount,
-                  highlightCount: pendingReqCount,
+                  title: 'People & Friends',
+                  active: ctrl.mode == ChatWorkspaceMode.people,
+                  trailing: _buildFooterTrailing(
+                    c,
+                    count: friendsCount,
+                    highlightCount: pendingReqCount,
+                  ),
                   onTap: () => ctrl.openPeople(),
                 ),
                 const SizedBox(height: 2),
-                _FooterNavRow(
+                UiSessionRow(
                   key: const ValueKey('sidebar-footer-history'),
                   icon: LucideIcons.history,
-                  label: 'History',
-                  selected: ctrl.mode == ChatWorkspaceMode.history,
-                  count: archivedCount,
+                  title: 'History',
+                  active: ctrl.mode == ChatWorkspaceMode.history,
+                  trailing: _buildFooterTrailing(c, count: archivedCount),
                   onTap: () => unawaited(ctrl.openHistory()),
                 ),
               ],
@@ -396,7 +397,7 @@ class _ChatSidebarState extends State<ChatSidebar> {
       trailing = Icon(LucideIcons.pin, size: 12, color: c.textMuted);
     }
 
-    return _SidebarThreadItem(
+    return UiSessionRow(
       key: ValueKey('sidebar-thread:${thread.threadId}'),
       title: thread.title,
       preview: thread.preview,
@@ -408,127 +409,33 @@ class _ChatSidebarState extends State<ChatSidebar> {
       onTap: () => unawaited(widget.controller.selectThread(thread.threadId)),
     );
   }
-}
 
-class _SidebarThreadItem extends StatefulWidget {
-  const _SidebarThreadItem({
-    super.key,
-    required this.title,
-    required this.leading,
-    this.preview,
-    this.active = false,
-    this.unread = 0,
-    this.working = false,
-    this.trailing,
-    this.onTap,
-  });
-
-  final String title;
-  final Widget leading;
-  final String? preview;
-  final bool active;
-  final int unread;
-  final bool working;
-  final Widget? trailing;
-  final VoidCallback? onTap;
-
-  @override
-  State<_SidebarThreadItem> createState() => _SidebarThreadItemState();
-}
-
-class _SidebarThreadItemState extends State<_SidebarThreadItem> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final preview = widget.preview?.trim();
-    final hasPreview = preview != null && preview.isNotEmpty;
-    final active = widget.active;
-
-    return Semantics(
-      button: true,
-      selected: active,
-      label: hasPreview ? '${widget.title}, $preview' : widget.title,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: UiMotionTokens.fast,
-            constraints: BoxConstraints(minHeight: hasPreview ? 46 : 34),
-            margin: const EdgeInsets.symmetric(vertical: 1),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: active
-                  ? c.surfaceCard
-                  : (_hover ? c.hoverOverlay : UiColors.transparent),
-              borderRadius: BorderRadius.circular(UiRadius.sm),
-              border: active ? Border.all(color: c.borderHairline) : null,
-              boxShadow: active ? UiShadows.sm(c) : null,
-            ),
-            child: Row(
-              children: [
-                widget.leading,
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: UiType.textStyle(
-                          13,
-                          weight: active || widget.unread > 0
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: active ? c.textStrong : c.textBody,
-                        ),
-                      ),
-                      if (hasPreview)
-                        Text(
-                          preview,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: UiType.textStyle(12, color: c.textMuted),
-                        ),
-                    ],
-                  ),
-                ),
-                if (widget.working)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: WorkingSpinner(size: 12, color: c.working),
-                  )
-                else if (widget.unread > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: Text(
-                      '${widget.unread}',
-                      style: UiType.tabularStyle(
-                        12,
-                        weight: FontWeight.w600,
-                        color: c.accent,
-                      ),
-                    ),
-                  )
-                else if (widget.trailing != null)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: widget.trailing,
-                  ),
-              ],
-            ),
+  Widget? _buildFooterTrailing(
+    UiColors c, {
+    required int count,
+    int highlightCount = 0,
+  }) {
+    if (highlightCount > 0) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: c.accentTint,
+          borderRadius: BorderRadius.circular(UiRadius.pill),
+        ),
+        child: Text(
+          '$highlightCount',
+          style: UiType.tabularStyle(
+            11.5,
+            weight: FontWeight.w700,
+            color: c.accent,
           ),
         ),
-      ),
-    );
+      );
+    }
+    if (count > 0) {
+      return Text('$count', style: UiType.tabularStyle(12, color: c.textMuted));
+    }
+    return null;
   }
 }
 
@@ -684,106 +591,6 @@ class _SidebarLinkAction extends StatelessWidget {
             12,
             weight: FontWeight.w500,
             color: c.textMuted,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FooterNavRow extends StatefulWidget {
-  const _FooterNavRow({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.count,
-    this.highlightCount = 0,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final int count;
-  final int highlightCount;
-  final VoidCallback onTap;
-
-  @override
-  State<_FooterNavRow> createState() => _FooterNavRowState();
-}
-
-class _FooterNavRowState extends State<_FooterNavRow> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final selected = widget.selected;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: UiMotionTokens.fast,
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? c.surfaceCard
-                : (_hover ? c.hoverOverlay : UiColors.transparent),
-            borderRadius: BorderRadius.circular(UiRadius.sm),
-            border: selected ? Border.all(color: c.borderHairline) : null,
-            boxShadow: selected ? UiShadows.sm(c) : null,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                widget.icon,
-                size: 15,
-                color: selected ? c.textStrong : c.textMuted,
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: UiType.textStyle(
-                    13,
-                    weight: selected ? FontWeight.w600 : FontWeight.w500,
-                    color: selected ? c.textStrong : c.textBody,
-                  ),
-                ),
-              ),
-              if (widget.highlightCount > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.accentTint,
-                    borderRadius: BorderRadius.circular(UiRadius.pill),
-                  ),
-                  child: Text(
-                    '${widget.highlightCount}',
-                    style: UiType.tabularStyle(
-                      11.5,
-                      weight: FontWeight.w700,
-                      color: c.accent,
-                    ),
-                  ),
-                )
-              else if (widget.count > 0)
-                Text(
-                  '${widget.count}',
-                  style: UiType.tabularStyle(12, color: c.textMuted),
-                ),
-            ],
           ),
         ),
       ),

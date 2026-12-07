@@ -5,66 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../../src/composition/brain_session_controller.dart';
-
-/// Reads a field from a JSON map accepting either camelCase or PascalCase keys.
-Object? _pick(Map<String, dynamic> map, String camel, [String? pascal]) {
-  if (map.containsKey(camel)) return map[camel];
-  final p =
-      pascal ??
-      (camel.isEmpty ? camel : camel[0].toUpperCase() + camel.substring(1));
-  if (map.containsKey(p)) return map[p];
-  return null;
-}
-
-String _str(Map<String, dynamic> map, String camel, [String? pascal]) {
-  final v = _pick(map, camel, pascal);
-  return v == null ? '' : '$v';
-}
-
-String? _strOrNull(Map<String, dynamic> map, String camel, [String? pascal]) {
-  final v = _pick(map, camel, pascal);
-  if (v == null) return null;
-  final s = '$v';
-  return s.isEmpty ? null : s;
-}
-
-int? _intOrNull(Map<String, dynamic> map, String camel, [String? pascal]) {
-  final v = _pick(map, camel, pascal);
-  if (v is int) return v;
-  if (v is num) return v.toInt();
-  if (v is String) return int.tryParse(v);
-  return null;
-}
-
-double _double(Map<String, dynamic> map, String camel, [String? pascal]) {
-  final v = _pick(map, camel, pascal);
-  if (v is double) return v;
-  if (v is num) return v.toDouble();
-  if (v is String) return double.tryParse(v) ?? 0.0;
-  return 0.0;
-}
-
-bool _bool(Map<String, dynamic> map, String camel, [String? pascal]) {
-  final v = _pick(map, camel, pascal);
-  if (v is bool) return v;
-  if (v is String) return v.toLowerCase() == 'true';
-  return false;
-}
-
-List<Map<String, dynamic>> _mapList(
-  Map<String, dynamic> map,
-  String camel, [
-  String? pascal,
-]) {
-  final v = _pick(map, camel, pascal);
-  if (v is List) {
-    return [
-      for (final e in v)
-        if (e is Map) Map<String, dynamic>.from(e),
-    ];
-  }
-  return const [];
-}
+import '../shared/json_map_reader.dart';
 
 /// Formats byte counts into compact human-readable strings (e.g. `14.2 MB`).
 String formatByteSize(int? bytes) {
@@ -98,7 +39,7 @@ final class StorageSummaryDto {
   });
 
   factory StorageSummaryDto.fromJson(Map<String, dynamic> json) {
-    final rawFlags = _pick(json, 'flags');
+    final rawFlags = pickJson(json, 'flags');
     final flags = <String>[];
     if (rawFlags is List) {
       for (final f in rawFlags) {
@@ -111,13 +52,13 @@ final class StorageSummaryDto {
       }
     }
     return StorageSummaryDto(
-      connection: _str(json, 'connection'),
-      label: _str(json, 'label'),
-      kind: _str(json, 'kind'),
+      connection: jsonStr(json, 'connection', trim: false),
+      label: jsonStr(json, 'label', trim: false),
+      kind: jsonStr(json, 'kind', trim: false),
       flags: List.unmodifiable(flags),
-      usedBytes: _intOrNull(json, 'usedBytes'),
-      totalBytes: _intOrNull(json, 'totalBytes'),
-      error: _strOrNull(json, 'error'),
+      usedBytes: jsonIntOrNull(json, 'usedBytes'),
+      totalBytes: jsonIntOrNull(json, 'totalBytes'),
+      error: jsonStrOrNull(json, 'error', trim: false),
     );
   }
 
@@ -153,8 +94,10 @@ final class BreadcrumbDto {
   const BreadcrumbDto({required this.id, required this.name});
 
   factory BreadcrumbDto.fromJson(Map<String, dynamic> json) => BreadcrumbDto(
-    id: _strOrNull(json, 'itemId') ?? _str(json, 'id'),
-    name: _str(json, 'name'),
+    id:
+        jsonStrOrNull(json, 'itemId', trim: false) ??
+        jsonStr(json, 'id', trim: false),
+    name: jsonStr(json, 'name', trim: false),
   );
 
   final String id;
@@ -183,8 +126,9 @@ final class FileItemDto {
     String fallbackConnection = '',
   }) {
     final rawMod =
-        _strOrNull(json, 'modifiedAt') ?? _strOrNull(json, 'modified');
-    final rawFlags = _pick(json, 'flags');
+        jsonStrOrNull(json, 'modifiedAt', trim: false) ??
+        jsonStrOrNull(json, 'modified', trim: false);
+    final rawFlags = pickJson(json, 'flags');
     final flags = <String>[];
     if (rawFlags is List) {
       for (final f in rawFlags) {
@@ -192,17 +136,21 @@ final class FileItemDto {
       }
     }
     return FileItemDto(
-      id: _strOrNull(json, 'itemId') ?? _str(json, 'id'),
-      name: _str(json, 'name'),
-      kind: _str(json, 'kind').toLowerCase(),
-      connection: _strOrNull(json, 'connection') ?? fallbackConnection,
-      sizeBytes: _intOrNull(json, 'sizeBytes') ?? _intOrNull(json, 'size'),
+      id:
+          jsonStrOrNull(json, 'itemId', trim: false) ??
+          jsonStr(json, 'id', trim: false),
+      name: jsonStr(json, 'name', trim: false),
+      kind: jsonStr(json, 'kind', trim: false).toLowerCase(),
+      connection:
+          jsonStrOrNull(json, 'connection', trim: false) ?? fallbackConnection,
+      sizeBytes:
+          jsonIntOrNull(json, 'sizeBytes') ?? jsonIntOrNull(json, 'size'),
       modifiedAt: rawMod != null ? DateTime.tryParse(rawMod) : null,
-      mimeType: _strOrNull(json, 'mimeType'),
-      contentUrl: _strOrNull(json, 'contentUrl'),
-      displayPath: _strOrNull(json, 'displayPath'),
-      neuronUri: _strOrNull(json, 'neuronUri'),
-      parentId: _strOrNull(json, 'parentId'),
+      mimeType: jsonStrOrNull(json, 'mimeType', trim: false),
+      contentUrl: jsonStrOrNull(json, 'contentUrl', trim: false),
+      displayPath: jsonStrOrNull(json, 'displayPath', trim: false),
+      neuronUri: jsonStrOrNull(json, 'neuronUri', trim: false),
+      parentId: jsonStrOrNull(json, 'parentId', trim: false),
       flags: List.unmodifiable(flags),
     );
   }
@@ -253,21 +201,25 @@ final class DirectoryPageDto {
   });
 
   factory DirectoryPageDto.fromJson(Map<String, dynamic> json) {
-    final connection = _str(json, 'connection');
+    final connection = jsonStr(json, 'connection', trim: false);
     return DirectoryPageDto(
       connection: connection,
-      folderId: _strOrNull(json, 'folderId'),
+      folderId: jsonStrOrNull(json, 'folderId', trim: false),
       breadcrumbs: [
-        for (final b in _mapList(json, 'breadcrumbs'))
+        for (final b in jsonMapList(json, 'breadcrumbs'))
           BreadcrumbDto.fromJson(b),
       ],
       items: [
-        for (final item in _mapList(json, 'items'))
+        for (final item in jsonMapList(json, 'items'))
           FileItemDto.fromJson(item, fallbackConnection: connection),
       ],
-      nextCursor: _strOrNull(json, 'nextCursor'),
-      uploadTicketBaseUrl: _strOrNull(json, 'uploadTicketBaseUrl'),
-      error: _strOrNull(json, 'error'),
+      nextCursor: jsonStrOrNull(json, 'nextCursor', trim: false),
+      uploadTicketBaseUrl: jsonStrOrNull(
+        json,
+        'uploadTicketBaseUrl',
+        trim: false,
+      ),
+      error: jsonStrOrNull(json, 'error', trim: false),
     );
   }
 
@@ -292,17 +244,17 @@ final class SearchGroupDto {
   });
 
   factory SearchGroupDto.fromJson(Map<String, dynamic> json) {
-    final connection = _str(json, 'connection');
+    final connection = jsonStr(json, 'connection', trim: false);
     return SearchGroupDto(
       connection: connection,
-      label: _str(json, 'label'),
+      label: jsonStr(json, 'label', trim: false),
       items: [
-        for (final item in _mapList(json, 'items'))
+        for (final item in jsonMapList(json, 'items'))
           FileItemDto.fromJson(item, fallbackConnection: connection),
       ],
-      failed: _bool(json, 'failed'),
-      bounded: _bool(json, 'bounded'),
-      cursor: _strOrNull(json, 'cursor'),
+      failed: jsonBool(json, 'failed'),
+      bounded: jsonBool(json, 'bounded'),
+      cursor: jsonStrOrNull(json, 'cursor', trim: false),
     );
   }
 
@@ -320,9 +272,10 @@ final class SearchResultsDto {
 
   factory SearchResultsDto.fromJson(Map<String, dynamic> json) =>
       SearchResultsDto(
-        query: _str(json, 'query'),
+        query: jsonStr(json, 'query', trim: false),
         groups: [
-          for (final g in _mapList(json, 'groups')) SearchGroupDto.fromJson(g),
+          for (final g in jsonMapList(json, 'groups'))
+            SearchGroupDto.fromJson(g),
         ],
       );
 
@@ -346,14 +299,14 @@ final class FilePreviewDto {
   });
 
   factory FilePreviewDto.fromJson(Map<String, dynamic> json) => FilePreviewDto(
-    connection: _str(json, 'connection'),
-    itemId: _str(json, 'itemId'),
-    name: _str(json, 'name'),
-    kind: _str(json, 'kind').toLowerCase(),
-    textContent: _strOrNull(json, 'textContent'),
-    editable: _bool(json, 'editable'),
-    contentUrl: _strOrNull(json, 'contentUrl'),
-    note: _strOrNull(json, 'note'),
+    connection: jsonStr(json, 'connection', trim: false),
+    itemId: jsonStr(json, 'itemId', trim: false),
+    name: jsonStr(json, 'name', trim: false),
+    kind: jsonStr(json, 'kind', trim: false).toLowerCase(),
+    textContent: jsonStrOrNull(json, 'textContent', trim: false),
+    editable: jsonBool(json, 'editable'),
+    contentUrl: jsonStrOrNull(json, 'contentUrl', trim: false),
+    note: jsonStrOrNull(json, 'note', trim: false),
   );
 
   final String connection;
@@ -387,12 +340,12 @@ final class OperationStatusDto {
 
   factory OperationStatusDto.fromJson(Map<String, dynamic> json) =>
       OperationStatusDto(
-        id: _str(json, 'id'),
-        label: _str(json, 'label'),
-        fraction: _double(json, 'fraction').clamp(0.0, 1.0),
-        done: _bool(json, 'done'),
-        failed: _bool(json, 'failed'),
-        status: _str(json, 'status'),
+        id: jsonStr(json, 'id', trim: false),
+        label: jsonStr(json, 'label', trim: false),
+        fraction: jsonDouble(json, 'fraction').clamp(0.0, 1.0),
+        done: jsonBool(json, 'done'),
+        failed: jsonBool(json, 'failed'),
+        status: jsonStr(json, 'status', trim: false),
       );
 
   final String id;
@@ -485,20 +438,23 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
   final BrainSessionController session;
   final http.Client? httpClient;
 
+  Future<Map<String, dynamic>?> _call(
+    String method, [
+    List<Object?> args = const [],
+  ]) => session.callNeuron(neuronContract, neuronKey, method, args);
+
+  Future<void> _callVoid(String method, List<Object?> args) =>
+      _call(method, args).then((_) {});
+
   @override
   Future<List<StorageSummaryDto>> listStorages() async {
-    final res = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'ListStorages',
-      const [],
-    );
+    final res = await _call('ListStorages');
     if (res == null) return const [];
     final raw =
-        _pick(res, 'value') ??
-        _pick(res, 'storages') ??
-        _pick(res, 'items') ??
-        _pick(res, 'result');
+        pickJson(res, 'value') ??
+        pickJson(res, 'storages') ??
+        pickJson(res, 'items') ??
+        pickJson(res, 'result');
     if (raw is List) {
       return [
         for (final item in raw)
@@ -516,16 +472,10 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? cursor,
     int pageSize = 100,
   }) async {
-    final res = await session.callNeuron(neuronContract, neuronKey, 'Browse', [
-      connection,
-      folderId,
-      cursor,
-      pageSize,
-    ]);
-    if (res == null) {
-      return DirectoryPageDto(connection: connection, folderId: folderId);
-    }
-    return DirectoryPageDto.fromJson(res);
+    final res = await _call('Browse', [connection, folderId, cursor, pageSize]);
+    return res == null
+        ? DirectoryPageDto(connection: connection, folderId: folderId)
+        : DirectoryPageDto.fromJson(res);
   }
 
   @override
@@ -535,14 +485,15 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? withinFolderId,
     bool everywhere = false,
   }) async {
-    final res = await session.callNeuron(neuronContract, neuronKey, 'Search', [
+    final res = await _call('Search', [
       query,
       connection,
       withinFolderId,
       everywhere,
     ]);
-    if (res == null) return SearchResultsDto(query: query);
-    return SearchResultsDto.fromJson(res);
+    return res == null
+        ? SearchResultsDto(query: query)
+        : SearchResultsDto.fromJson(res);
   }
 
   @override
@@ -550,36 +501,27 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     required String connection,
     required String itemId,
   }) async {
-    final res = await session.callNeuron(neuronContract, neuronKey, 'Preview', [
-      connection,
-      itemId,
-    ]);
-    if (res == null) {
-      return FilePreviewDto(
-        connection: connection,
-        itemId: itemId,
-        name: itemId,
-        kind: 'binary',
-        note: 'Preview unavailable.',
-      );
-    }
-    return FilePreviewDto.fromJson(res);
+    final res = await _call('Preview', [connection, itemId]);
+    return res == null
+        ? FilePreviewDto(
+            connection: connection,
+            itemId: itemId,
+            name: itemId,
+            kind: 'binary',
+            note: 'Preview unavailable.',
+          )
+        : FilePreviewDto.fromJson(res);
   }
 
   @override
   Future<List<OperationStatusDto>> listOperations() async {
-    final res = await session.callNeuron(
-      neuronContract,
-      neuronKey,
-      'ListOperations',
-      const [],
-    );
+    final res = await _call('ListOperations');
     if (res == null) return const [];
     final raw =
-        _pick(res, 'value') ??
-        _pick(res, 'operations') ??
-        _pick(res, 'items') ??
-        _pick(res, 'result');
+        pickJson(res, 'value') ??
+        pickJson(res, 'operations') ??
+        pickJson(res, 'items') ??
+        pickJson(res, 'result');
     if (raw is List) {
       return [
         for (final item in raw)
@@ -602,13 +544,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     required String connection,
     String? parentFolderId,
     required String name,
-  }) async {
-    await session.callNeuron(neuronContract, neuronKey, 'CreateFolder', [
-      connection,
-      parentFolderId ?? '',
-      name,
-    ]);
-  }
+  }) => _callVoid('CreateFolder', [connection, parentFolderId ?? '', name]);
 
   @override
   Future<void> writeText({
@@ -617,28 +553,20 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     required String name,
     required String content,
     String conflict = 'fail',
-  }) async {
-    await session.callNeuron(neuronContract, neuronKey, 'WriteTextFile', [
-      connection,
-      parentFolderId ?? '',
-      name,
-      content,
-      _conflictPolicyCode(conflict),
-    ]);
-  }
+  }) => _callVoid('WriteTextFile', [
+    connection,
+    parentFolderId ?? '',
+    name,
+    content,
+    _conflictPolicyCode(conflict),
+  ]);
 
   @override
   Future<void> rename({
     required String connection,
     required String itemId,
     required String newName,
-  }) async {
-    await session.callNeuron(neuronContract, neuronKey, 'Rename', [
-      connection,
-      itemId,
-      newName,
-    ]);
-  }
+  }) => _callVoid('Rename', [connection, itemId, newName]);
 
   @override
   Future<void> transfer({
@@ -648,34 +576,22 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
     String? destFolderId,
     required bool isMove,
     String conflict = 'fail',
-  }) async {
-    await session.callNeuron(neuronContract, neuronKey, 'Transfer', [
-      sourceConnection,
-      sourceItemId,
-      destConnection,
-      destFolderId ?? '',
-      isMove,
-      _conflictPolicyCode(conflict),
-    ]);
-  }
+  }) => _callVoid('Transfer', [
+    sourceConnection,
+    sourceItemId,
+    destConnection,
+    destFolderId ?? '',
+    isMove,
+    _conflictPolicyCode(conflict),
+  ]);
 
   @override
-  Future<void> trash({
-    required String connection,
-    required String itemId,
-  }) async {
-    await session.callNeuron(neuronContract, neuronKey, 'Trash', [
-      connection,
-      itemId,
-    ]);
-  }
+  Future<void> trash({required String connection, required String itemId}) =>
+      _callVoid('Trash', [connection, itemId]);
 
   @override
-  Future<void> cancelOperation(String operationId) async {
-    await session.callNeuron(neuronContract, neuronKey, 'CancelOperation', [
-      operationId,
-    ]);
-  }
+  Future<void> cancelOperation(String operationId) =>
+      _callVoid('CancelOperation', [operationId]);
 
   @override
   Future<Uint8List?> downloadBytes(String contentUrl) async {
@@ -734,7 +650,7 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
         );
       }
       final ticketMap = Map<String, dynamic>.from(decoded);
-      final rawUploadUrl = _strOrNull(ticketMap, 'url');
+      final rawUploadUrl = jsonStrOrNull(ticketMap, 'url', trim: false);
       if (rawUploadUrl == null) {
         throw StateError('Upload ticket response missing upload url.');
       }
@@ -758,7 +674,11 @@ final class BrainFilesBrowserClient implements FilesBrowserClient {
         try {
           final body = jsonDecode(putResponse.body);
           if (body is Map) {
-            planId = _strOrNull(Map<String, dynamic>.from(body), 'planId');
+            planId = jsonStrOrNull(
+              Map<String, dynamic>.from(body),
+              'planId',
+              trim: false,
+            );
           }
         } on FormatException {
           // Non-JSON conflict body; fall back to generic conflict message.

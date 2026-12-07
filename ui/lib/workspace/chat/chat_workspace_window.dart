@@ -213,29 +213,26 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
               onCreateRoom: () => unawaited(_openCreateRoomSheet()),
             );
 
+            void toggleSidebar() {
+              if (isNarrow) {
+                setState(() => _narrowDrawerOpen = !_narrowDrawerOpen);
+              } else {
+                _controller.setSidebarVisible(true);
+              }
+            }
+
             final mainSurface = switch (_controller.mode) {
               ChatWorkspaceMode.thread => ChatThreadView(
                 controller: _controller,
                 callCoordinator: _callCoordinator,
                 showSidebarToggle: showSidebarToggle,
-                onToggleSidebar: () {
-                  if (isNarrow) {
-                    setState(() => _narrowDrawerOpen = !_narrowDrawerOpen);
-                  } else {
-                    _controller.setSidebarVisible(true);
-                  }
-                },
+                onToggleSidebar: toggleSidebar,
                 onRenameThread: (t) => unawaited(_openRenameDialog(t)),
               ),
-              ChatWorkspaceMode.people => _IntegratedPeopleSurface(
+              ChatWorkspaceMode.people => _IntegratedSurface(
+                title: 'People & Friends',
                 showSidebarToggle: showSidebarToggle,
-                onToggleSidebar: () {
-                  if (isNarrow) {
-                    setState(() => _narrowDrawerOpen = !_narrowDrawerOpen);
-                  } else {
-                    _controller.setSidebarVisible(true);
-                  }
-                },
+                onToggleSidebar: toggleSidebar,
                 child: FriendsPanelView(
                   key: const ValueKey('chat-integrated-friends-panel'),
                   controller: _controller.friends,
@@ -247,15 +244,10 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
                       unawaited(_startFriendCall(friend, video: true)),
                 ),
               ),
-              ChatWorkspaceMode.history => _IntegratedHistorySurface(
+              ChatWorkspaceMode.history => _IntegratedSurface(
+                title: 'History',
                 showSidebarToggle: showSidebarToggle,
-                onToggleSidebar: () {
-                  if (isNarrow) {
-                    setState(() => _narrowDrawerOpen = !_narrowDrawerOpen);
-                  } else {
-                    _controller.setSidebarVisible(true);
-                  }
-                },
+                onToggleSidebar: toggleSidebar,
                 child: ChatHistoryView(controller: _controller),
               ),
             };
@@ -303,21 +295,23 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   }
 }
 
-class _IntegratedPeopleSurface extends StatelessWidget {
-  const _IntegratedPeopleSurface({
+class _IntegratedSurface extends StatelessWidget {
+  const _IntegratedSurface({
+    required this.title,
     required this.showSidebarToggle,
     required this.onToggleSidebar,
     required this.child,
   });
 
+  final String title;
   final bool showSidebarToggle;
   final VoidCallback onToggleSidebar;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
     if (!showSidebarToggle) return child;
+    final c = UiColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -339,7 +333,7 @@ class _IntegratedPeopleSurface extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                'People & Friends',
+                title,
                 style: UiType.textStyle(
                   14,
                   weight: FontWeight.w600,
@@ -355,54 +349,73 @@ class _IntegratedPeopleSurface extends StatelessWidget {
   }
 }
 
-class _IntegratedHistorySurface extends StatelessWidget {
-  const _IntegratedHistorySurface({
-    required this.showSidebarToggle,
-    required this.onToggleSidebar,
-    required this.child,
+class _DialogCard extends StatelessWidget {
+  const _DialogCard({
+    required this.title,
+    required this.submitLabel,
+    this.submitKey,
+    required this.onSubmit,
+    required this.children,
   });
 
-  final bool showSidebarToggle;
-  final VoidCallback onToggleSidebar;
-  final Widget child;
+  final String title;
+  final String submitLabel;
+  final Key? submitKey;
+  final VoidCallback onSubmit;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    if (!showSidebarToggle) return child;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+    final tokens = UiTokens.of(context);
+    return Dialog(
+      backgroundColor: UiColors.transparent,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Container(
           decoration: BoxDecoration(
-            color: c.surfacePage,
-            border: Border(bottom: BorderSide(color: c.borderHairline)),
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(tokens.card),
+            border: Border.all(color: c.borderHairline),
+            boxShadow: UiShadows.lg(c),
           ),
-          child: Row(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              UiMixIconButton(
-                icon: LucideIcons.panelLeftOpen,
-                tooltip: 'Show sidebar',
-                size: 28,
-                iconSize: 15,
-                onPressed: onToggleSidebar,
-              ),
-              const SizedBox(width: 8),
               Text(
-                'History',
-                style: UiType.textStyle(
-                  14,
-                  weight: FontWeight.w600,
+                title,
+                style: UiType.displayStyle(
+                  20,
+                  weight: FontWeight.w700,
                   color: c.textStrong,
                 ),
+              ),
+              const SizedBox(height: 14),
+              ...children,
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  UiMixButton.preset(
+                    label: 'Cancel',
+                    style: UiMixButtonStyle.secondary,
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  const SizedBox(width: 8),
+                  UiMixButton.preset(
+                    key: submitKey,
+                    label: submitLabel,
+                    style: UiMixButtonStyle.primary,
+                    onPressed: onSubmit,
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        Expanded(child: child),
-      ],
+      ),
     );
   }
 }
@@ -427,81 +440,39 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
-    return Dialog(
-      backgroundColor: UiColors.transparent,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Container(
-          decoration: BoxDecoration(
-            color: c.surfaceCard,
-            borderRadius: BorderRadius.circular(tokens.card),
-            border: Border.all(color: c.borderHairline),
-            boxShadow: UiShadows.lg(c),
-          ),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'New encrypted room',
-                style: UiType.displayStyle(
-                  20,
-                  weight: FontWeight.w700,
-                  color: c.textStrong,
-                ),
-              ),
-              const SizedBox(height: 14),
-              UiMixField(
-                key: const ValueKey('create-room-title-field'),
-                label: 'Room name',
-                controller: _titleCtrl,
-                placeholder: 'Design sprint',
-                autofocus: true,
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Checkbox(
-                    value: _includeIno,
-                    onChanged: (v) => setState(() => _includeIno = v ?? true),
-                  ),
-                  Expanded(
-                    child: Text(
-                      'Include @Ino in this room',
-                      style: UiType.textStyle(13.5, color: c.textBody),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  UiMixButton.preset(
-                    label: 'Cancel',
-                    style: UiMixButtonStyle.secondary,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 8),
-                  UiMixButton.preset(
-                    key: const ValueKey('create-room-submit-btn'),
-                    label: 'Create room',
-                    style: UiMixButtonStyle.primary,
-                    onPressed: () {
-                      final title = _titleCtrl.text.trim();
-                      if (title.isEmpty) return;
-                      Navigator.of(context)
-                          .pop((title: title, includeIno: _includeIno));
-                    },
-                  ),
-                ],
-              ),
-            ],
-          ),
+    return _DialogCard(
+      title: 'New encrypted room',
+      submitLabel: 'Create room',
+      submitKey: const ValueKey('create-room-submit-btn'),
+      onSubmit: () {
+        final title = _titleCtrl.text.trim();
+        if (title.isEmpty) return;
+        Navigator.of(context).pop((title: title, includeIno: _includeIno));
+      },
+      children: [
+        UiMixField(
+          key: const ValueKey('create-room-title-field'),
+          label: 'Room name',
+          controller: _titleCtrl,
+          placeholder: 'Design sprint',
+          autofocus: true,
         ),
-      ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Checkbox(
+              value: _includeIno,
+              onChanged: (v) => setState(() => _includeIno = v ?? true),
+            ),
+            Expanded(
+              child: Text(
+                'Include @Ino in this room',
+                style: UiType.textStyle(13.5, color: c.textBody),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -527,63 +498,18 @@ class _RenameThreadDialogState extends State<_RenameThreadDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
-    return Dialog(
-      backgroundColor: UiColors.transparent,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: Container(
-          decoration: BoxDecoration(
-            color: c.surfaceCard,
-            borderRadius: BorderRadius.circular(tokens.card),
-            border: Border.all(color: c.borderHairline),
-            boxShadow: UiShadows.lg(c),
-          ),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Rename chat',
-                style: UiType.displayStyle(
-                  20,
-                  weight: FontWeight.w700,
-                  color: c.textStrong,
-                ),
-              ),
-              const SizedBox(height: 14),
-              UiMixField(
-                key: const ValueKey('rename-chat-field'),
-                label: 'Chat title',
-                controller: _ctrl,
-                autofocus: true,
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  UiMixButton.preset(
-                    label: 'Cancel',
-                    style: UiMixButtonStyle.secondary,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 8),
-                  UiMixButton.preset(
-                    key: const ValueKey('rename-chat-submit-btn'),
-                    label: 'Save',
-                    style: UiMixButtonStyle.primary,
-                    onPressed: () =>
-                        Navigator.of(context).pop(_ctrl.text.trim()),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) => _DialogCard(
+    title: 'Rename chat',
+    submitLabel: 'Save',
+    submitKey: const ValueKey('rename-chat-submit-btn'),
+    onSubmit: () => Navigator.of(context).pop(_ctrl.text.trim()),
+    children: [
+      UiMixField(
+        key: const ValueKey('rename-chat-field'),
+        label: 'Chat title',
+        controller: _ctrl,
+        autofocus: true,
       ),
-    );
-  }
+    ],
+  );
 }

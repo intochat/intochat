@@ -2,14 +2,11 @@ using System.Text.Json.Nodes;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.AgentApp;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -114,57 +111,6 @@ public sealed class P0ModelRoutingAndMergeFacts
             var stored = await settings.Read();
             Assert.Equal(KnownModels.Sonnet5.Id, stored.RoleOf(ModelRole.Chat));
         }
-    }
-
-    [Fact]
-    public void ConversationThreadProjection_MergeView_ReplacesEditedDeletedAndReactedEntriesInPlace()
-    {
-        var convId = ConversationId.Parse("conv-merge");
-        var id1 = EntryIds.Said("1");
-        var id2 = EntryIds.Said("2");
-        var human = new Participant.Human(new AccountId("owner"));
-        var t0 = DateTimeOffset.UtcNow;
-
-        var original = new ConversationView(
-            convId,
-            Revision: 2,
-            Participants: [human],
-            Entries:
-            [
-                new Said(id1, human, t0, "Original text"),
-                new Said(id2, human, t0.AddSeconds(1), "Second message"),
-            ],
-            Active: null,
-            Runs: [],
-            Blocked: false,
-            Contexts: []);
-
-        var editedEntry1 = new Said(
-            id1,
-            human,
-            t0,
-            "Edited text",
-            EditedAt: t0.AddSeconds(5),
-            Reactions: [new MessageReaction("👍", ["owner"])]);
-        var deletedEntry2 = new Said(id2, human, t0.AddSeconds(1), "Second message", Deleted: true);
-
-        var delta = original with
-        {
-            Revision = 4,
-            Entries = [editedEntry1, deletedEntry2],
-        };
-
-        var merged = ConversationThreadProjection.MergeView(original, delta, full: false);
-
-        Assert.Equal(2, merged.Entries.Length);
-        var m1 = Assert.IsType<Said>(merged.Entries[0]);
-        Assert.Equal("Edited text", m1.Text);
-        Assert.NotNull(m1.EditedAt);
-        Assert.Single(m1.Reactions!);
-        Assert.Equal("👍", m1.Reactions![0].Emoji);
-
-        var m2 = Assert.IsType<Said>(merged.Entries[1]);
-        Assert.True(m2.Deleted);
     }
 
     private sealed class TestOsProxies(TestOS os) : DigitalBrain.Neurons.INeuronProxies

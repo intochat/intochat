@@ -2,10 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../core/friendly_error_formatter.dart';
 import '../design/patterns/ui_call_pill.dart';
+import '../widgets/voice/audio_out.dart';
+import '../widgets/voice/mic_stream.dart';
+import '../widgets/voice/talk_socket.dart';
 import 'call_api.dart';
 import 'call_stage_view.dart';
 import 'livekit_call_controller.dart';
+import 'talk_call_session_controller.dart';
+import 'web_audio_unlock.dart';
 
 /// Presentation state for an active call so users can minimize to a floating PiP bar
 /// while continuing to browse Chat, Memory, or Studios.
@@ -220,4 +226,155 @@ VoidCallback showLiveKitCallOverlay({
   );
   unawaited(callController.connect(roomId: roomId, includeIno: includeIno));
   return close;
+}
+
+/// Launches an offline/local `/ai/talk` WebSocket call inside the root [Overlay].
+VoidCallback showVoiceTalkOverlay({
+  required BuildContext context,
+  required String conversationId,
+  required String callTitle,
+  required Future<TalkSocket> Function(String conversationId) connectSocket,
+  MicStream Function()? createMicStream,
+  AudioOut Function()? createAudioOut,
+  VoidCallback? onClosed,
+}) {
+  final talkSession = TalkCallSessionController(
+    conversationId: conversationId,
+    callTitle: callTitle,
+    connectSocket: () => connectSocket(conversationId),
+    mic: (createMicStream ?? RecordMicStream.new)(),
+    out: (createAudioOut ?? SoLoudAudioOut.new)(),
+  );
+  final close = showCallOverlay(
+    context: context,
+    session: talkSession,
+    callTitle: callTitle,
+    includeIno: true,
+    onClosed: onClosed,
+  );
+  unawaited(talkSession.connect());
+  return close;
+}
+
+/// Shared call-plan negotiation & overlay launcher used by both [ChatCallCoordinator]
+/// and [ConversationView] (`primeWebAudioFromUserGesture` -> `CallApi.startCall` ->
+/// `CallLaunchKind` routing -> `FriendlyErrorFormatter`).
+Future<({VoidCallback? closeHandle, FriendlyError? error})> executeCallLaunch({
+  required BuildContext context,
+  required CallApi? api,
+  required String? conversationId,
+  required String callTitle,
+  required bool videoEnabled,
+  required bool includeIno,
+  String mode = 'auto',
+  String? talkFallbackId,
+  Future<TalkSocket> Function(String conversationId)? talkConnector,
+  MicStream Function()? createMicStream,
+  AudioOut Function()? createAudioOut,
+  bool errorWhenNoApi = false,
+  VoidCallback? onClosed,
+}) async {
+  primeWebAudioFromUserGesture();
+  final actionLabel = videoEnabled
+      ? 'start the video call'
+      : 'start the voice call';
+
+  VoidCallback? tryOpenTalk(String? id) {
+    final target = id ?? conversationId;
+    if (videoEnabled || talkConnector == null || target == null) return null;
+    return showVoiceTalkOverlay(
+      context: context,
+      conversationId: target,
+      callTitle: callTitle,
+      connectSocket: talkConnector,
+      createMicStream: createMicStream,
+      createAudioOut: createAudioOut,
+      onClosed: onClosed,
+    );
+  }
+
+  if (api == null) {
+    final close = tryOpenTalk(talkFallbackId);
+    if (close != null || !errorWhenNoApi) {
+      return (closeHandle: close, error: null);
+    }
+    return (
+      closeHandle: null,
+      error: FriendlyErrorFormatter.format(
+        StateError('Calls are not connected for this session.'),
+        action: actionLabel,
+      ),
+    );
+  }
+
+  if (conversationId == null || conversationId.trim().isEmpty) {
+    return (
+      closeHandle: null,
+      error: FriendlyErrorFormatter.format(
+        'Conversation ID is missing. Reopen this chat and try again.',
+        action: actionLabel,
+      ),
+    );
+  }
+
+  try {
+    final plan = await api.startCall(
+      conversationId: conversationId,
+      mode: mode,
+      includeIno: includeIno,
+      videoEnabled: videoEnabled,
+    );
+    if (!context.mounted) return (closeHandle: null, error: null);
+
+    switch (plan.launchKind) {
+      case CallLaunchKind.peerRoom:
+        return (
+          closeHandle: showLiveKitCallOverlay(
+            context: context,
+            api: api,
+            conversationId: conversationId,
+            callTitle: callTitle,
+            roomId: plan.roomId,
+            includeIno: plan.includeIno,
+            initialVideoEnabled: videoEnabled || plan.videoEnabled,
+            onClosed: onClosed,
+          ),
+          error: null,
+        );
+
+      case CallLaunchKind.websocketTalk:
+      case CallLaunchKind.directWebRtc:
+        final close = tryOpenTalk(talkFallbackId);
+        if (close != null) return (closeHandle: close, error: null);
+        return (
+          closeHandle: null,
+          error: FriendlyError(
+            summary: videoEnabled
+                ? 'Video calls need a live room connection. Try a voice call instead.'
+                : 'Direct cloud voice is unavailable in this view. Try starting a local voice or video call.',
+            technicalDetails: 'Launch plan: ${plan.kind}',
+          ),
+        );
+
+      case CallLaunchKind.unavailable:
+      case CallLaunchKind.unknown:
+        final reason = plan.unavailableReason?.trim();
+        return (
+          closeHandle: null,
+          error: FriendlyError(
+            summary: (reason != null && reason.isNotEmpty)
+                ? reason
+                : 'Calling is currently unavailable.',
+            technicalDetails: plan.launchKind == CallLaunchKind.unknown
+                ? 'Unexpected launch plan: ${plan.kind}'
+                : null,
+          ),
+        );
+    }
+  } catch (error) {
+    return (
+      closeHandle: null,
+      error: FriendlyErrorFormatter.format(error, action: actionLabel),
+    );
+  }
 }

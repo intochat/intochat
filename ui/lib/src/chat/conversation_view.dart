@@ -7,7 +7,6 @@ import '../design/voice_huddle_strip.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart' hide Focus;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -30,10 +29,6 @@ import '../theme/brand_visuals.dart';
 import '../theme/wire_node_values.dart';
 import '../calls/call_api.dart';
 import '../calls/call_overlay_shell.dart';
-import '../calls/talk_call_session_controller.dart';
-import '../calls/web_audio_unlock.dart';
-import '../widgets/voice/audio_out.dart';
-import '../widgets/voice/mic_stream.dart';
 import '../widgets/voice/ui_voice_input.dart';
 import 'conversation_controller.dart';
 import 'model_label.dart';
@@ -664,62 +659,8 @@ class _ConversationViewState extends State<ConversationView> {
   bool get _includeInoInCall =>
       parseAvatarKind(widget.avatarKind) == WireAvatarKind.agent;
 
-  void _showCallError(Object error, {required bool videoEnabled}) {
-    if (!mounted) return;
-    final formatted = FriendlyErrorFormatter.format(
-      error,
-      action: videoEnabled ? 'start the video call' : 'start the voice call',
-    );
-    setState(() {
-      _lastCallVideoEnabled = videoEnabled;
-      _callPlanError = formatted;
-    });
-  }
-
-  void _openTalkCallOverlay(String conversationId) {
-    final talk = widget.ctx.talk;
-    if (talk == null) return;
-    final talkSession = TalkCallSessionController(
-      conversationId: conversationId,
-      callTitle: _title,
-      connectSocket: () => talk(conversationId),
-      mic: (widget.ctx.createMicStream ?? RecordMicStream.new)(),
-      out: (widget.ctx.createAudioOut ?? SoLoudAudioOut.new)(),
-    );
-    showCallOverlay(
-      context: context,
-      session: talkSession,
-      callTitle: _title,
-      includeIno: true,
-    );
-    unawaited(talkSession.connect());
-  }
-
   Future<void> _startCall({required bool videoEnabled}) async {
     if (_startingCall) return;
-
-    // Synchronously unlock Web AudioContext inside the user's button gesture
-    // BEFORE awaiting HTTP calls (`POST /ai/calls/start`).
-    primeWebAudioFromUserGesture();
-
-    final api = widget.callApi;
-    final canonicalId = _canonicalConversationId;
-    if (api == null) {
-      final talk = _talkConversation;
-      if (!videoEnabled && talk != null) {
-        _openTalkCallOverlay(talk);
-      }
-      return;
-    }
-
-    if (canonicalId == null) {
-      _showCallError(
-        'Conversation ID is missing. Reopen this chat and try again.',
-        videoEnabled: videoEnabled,
-      );
-      return;
-    }
-
     setState(() {
       _startingCall = true;
       _lastCallVideoEnabled = videoEnabled;
@@ -727,48 +668,22 @@ class _ConversationViewState extends State<ConversationView> {
     });
 
     try {
-      final plan = await api.startCall(
-        conversationId: canonicalId,
-        mode: 'auto',
-        includeIno: _includeInoInCall,
+      final result = await executeCallLaunch(
+        context: context,
+        api: widget.callApi,
+        conversationId: _canonicalConversationId,
+        callTitle: _title,
         videoEnabled: videoEnabled,
+        includeIno: _includeInoInCall,
+        talkFallbackId: _talkConversation,
+        talkConnector: widget.ctx.talk,
+        createMicStream: widget.ctx.createMicStream,
+        createAudioOut: widget.ctx.createAudioOut,
       );
       if (!mounted) return;
-
-      switch (plan.launchKind) {
-        case CallLaunchKind.websocketTalk:
-          _openTalkCallOverlay(canonicalId);
-        case CallLaunchKind.peerRoom:
-          showLiveKitCallOverlay(
-            context: context,
-            api: api,
-            conversationId: canonicalId,
-            callTitle: _title,
-            roomId: plan.roomId,
-            includeIno: plan.includeIno,
-            initialVideoEnabled: videoEnabled || plan.videoEnabled,
-          );
-        case CallLaunchKind.directWebRtc:
-          final talk = _talkConversation;
-          if (!videoEnabled && talk != null) {
-            _openTalkCallOverlay(talk);
-          } else {
-            _showCallError(
-              'Direct cloud voice is unavailable in this view. Try starting a local voice or video call.',
-              videoEnabled: videoEnabled,
-            );
-          }
-        case CallLaunchKind.unavailable:
-        case CallLaunchKind.unknown:
-          _showCallError(
-            plan.unavailableReason?.trim().isNotEmpty == true
-                ? plan.unavailableReason!.trim()
-                : 'Calling is currently unavailable.',
-            videoEnabled: videoEnabled,
-          );
+      if (result.error != null) {
+        setState(() => _callPlanError = result.error);
       }
-    } catch (error) {
-      _showCallError(error, videoEnabled: videoEnabled);
     } finally {
       if (mounted) {
         setState(() => _startingCall = false);
@@ -1352,21 +1267,8 @@ class _OtherHumanMessageItem extends StatelessWidget {
   final SenderIdentity sender;
   final NodeContext ctx;
 
-  static String _initials(String name) {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return '?';
-    final first = trimmed.substring(0, 1);
-    final space = trimmed.lastIndexOf(' ');
-    if (space > 0 && space + 1 < trimmed.length) {
-      return '$first${trimmed.substring(space + 1, space + 2)}'.toUpperCase();
-    }
-    return first.toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final tokens = UiTokens.of(context);
     final displayName = sender.displayName.trim().isNotEmpty
         ? sender.displayName.trim()
         : sender.accountId;
@@ -1375,94 +1277,18 @@ class _OtherHumanMessageItem extends StatelessWidget {
     return Align(
       key: ValueKey('msg-human:${message.id}'),
       alignment: Alignment.centerLeft,
-      child: LayoutBuilder(
-        builder: (context, box) => ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: box.maxWidth.isFinite ? box.maxWidth * 0.78 : 520,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                key: ValueKey('msg-avatar:${message.id}'),
-                width: 28,
-                height: 28,
-                margin: const EdgeInsets.only(top: 18, right: 10),
-                decoration: BoxDecoration(
-                  color: c.accentTint,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: c.accentBorder),
-                ),
-                child: Center(
-                  child: Text(
-                    _initials(displayName),
-                    style: UiType.textStyle(
-                      12,
-                      weight: FontWeight.w600,
-                      color: c.accent,
-                    ),
-                  ),
-                ),
-              ),
-              Flexible(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(left: 2, bottom: 4),
-                      child: Text(
-                        displayName,
-                        key: ValueKey('msg-speaker:${message.id}'),
-                        style: UiType.textStyle(
-                          12,
-                          weight: FontWeight.w600,
-                          color: c.textMuted,
-                        ),
-                      ),
-                    ),
-                    if (message.text.isNotEmpty)
-                      UiCopyableMessage(
-                        copyText: (_) => message.text,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 11,
-                          ),
-                          decoration: BoxDecoration(
-                            color: c.surfaceCard,
-                            border: Border.all(color: c.borderHairline),
-                            borderRadius: BorderRadius.only(
-                              topLeft: Radius.circular(tokens.bubble),
-                              topRight: Radius.circular(tokens.bubble),
-                              bottomRight: Radius.circular(tokens.bubble),
-                              bottomLeft: const Radius.circular(6),
-                            ),
-                          ),
-                          child: Text(
-                            message.text,
-                            style: UiType.textStyle(
-                              14,
-                              color: c.textStrong,
-                              height: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (cards.isNotEmpty) ...[
-                      if (message.text.isNotEmpty) const SizedBox(height: 8),
-                      for (var i = 0; i < cards.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 8),
-                        NodeRenderer.render(cards[i], ctx),
-                      ],
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+      child: UiPeerMessageBubble(
+        senderName: displayName,
+        avatarKey: ValueKey('msg-avatar:${message.id}'),
+        speakerKey: ValueKey('msg-speaker:${message.id}'),
+        body: message.text.isNotEmpty ? Text(message.text) : null,
+        bubbleWrapper: message.text.isNotEmpty
+            ? (bubble) => UiCopyableMessage(
+                copyText: (_) => message.text,
+                child: bubble,
+              )
+            : null,
+        below: [for (final card in cards) NodeRenderer.render(card, ctx)],
       ),
     );
   }
@@ -1581,38 +1407,7 @@ class _AssistantMessageItem extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (text.isNotEmpty)
-              GptMarkdownTheme(
-                gptThemeData: GptMarkdownThemeData(
-                  brightness: Theme.of(context).brightness,
-                  h1: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: c.textStrong,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w600,
-                  ),
-                  h2: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: c.textStrong,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w600,
-                  ),
-                  h3: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: c.textStrong,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w600,
-                  ),
-                  h4: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: c.textStrong,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w600,
-                  ),
-                  hrLineColor: c.borderHairline,
-                  highlightColor: c.surfaceSunk,
-                ),
-                child: GptMarkdown(
-                  text,
-                  style: UiAssistantMessage.textStyleOf(context),
-                ),
-              ),
+            if (text.isNotEmpty) UiAssistantMarkdown(text),
             if (isRunning) ...[
               if (text.isNotEmpty) const SizedBox(height: 6),
               WorkingSpinner(size: 14, color: c.working),
