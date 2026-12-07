@@ -11,11 +11,17 @@ WORKDIR /src
 COPY nuget.config Directory.Build.props Directory.Build.targets Directory.Packages.props Intochat.OS.slnx global.json VERSION .editorconfig ./
 COPY src/IntoChat.OS/ ./src/IntoChat.OS/
 COPY src/IntoChat.OS.Contracts/ ./src/IntoChat.OS.Contracts/
+COPY src/IntoChat.OS.ServiceDefaults/ ./src/IntoChat.OS.ServiceDefaults/
 COPY src/IntoChat.OS.Host/ ./src/IntoChat.OS.Host/
+COPY src/IntoChat.OS.UI/ ./src/IntoChat.OS.UI/
 COPY src/IntoChat.DevBox.Agent/ ./src/IntoChat.DevBox.Agent/
+COPY src/Modules/AI/Generators/ ./src/Modules/AI/Generators/
+COPY src/Modules/AI/Models/models.json ./src/Modules/AI/Models/models.json
 COPY src/Modules/Identity/Contracts/ ./src/Modules/Identity/Contracts/
 COPY src/Modules/AI/Contracts/ ./src/Modules/AI/Contracts/
+COPY src/Modules/Infrastructure/Contracts/ ./src/Modules/Infrastructure/Contracts/
 COPY src/Modules/Workspace/Contracts/ ./src/Modules/Workspace/Contracts/
+COPY src/Modules/Workspace/DevBox/DevBoxWorkspaceCore.cs ./src/Modules/Workspace/DevBox/DevBoxWorkspaceCore.cs
 COPY src/Modules/Roslyn/Contracts/ ./src/Modules/Roslyn/Contracts/
 COPY src/Modules/Roslyn/ ./src/Modules/Roslyn/
 COPY src/Modules/Plugins/Contracts/ ./src/Modules/Plugins/Contracts/
@@ -29,6 +35,8 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
     if [ -z "${TOKEN}" ] && [ -f /run/secrets/nuget_token ] && [ -s /run/secrets/nuget_token ]; then \
         TOKEN="$(cat /run/secrets/nuget_token)"; \
     fi; \
+    dotnet nuget remove source local --configfile nuget.config >/dev/null 2>&1 || true; \
+    dotnet nuget remove source local-feed --configfile nuget.config >/dev/null 2>&1 || true; \
     if [ -n "${TOKEN}" ]; then \
         dotnet nuget update source github \
             --username "intochat" \

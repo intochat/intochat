@@ -49,4 +49,13 @@ public sealed class BlobLeaseOwnershipFacts(AzuriteFixture azurite)
         await using var b = await Owner(container).ClaimAsync("unused", "brain-b", ct);
         Assert.True(a.IsHeld && b.IsHeld);
     }
+
+    [Fact]
+    public async Task Claim_creates_the_lease_container_when_not_preprovisioned()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var uncreated = new BlobServiceClient(azurite.Require()).GetBlobContainerClient("leases-auto-" + Guid.NewGuid().ToString("N")[..12]);
+        await using var lease = await Owner(uncreated).ClaimAsync("unused", "brain-auto", ct);
+        Assert.True(lease.IsHeld);
+    }
 }
