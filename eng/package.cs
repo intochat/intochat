@@ -276,7 +276,7 @@ internal static class ReleasePackageScript
             return Task.FromResult(requestedVersion.Trim());
         }
 
-        return Task.FromResult("0.0.0-dev");
+        return Task.FromResult("0.0.0");
     }
 
     private static string[] AssertInputs(string repoRoot, string platform, bool skipFlutter, bool skipMsix)
