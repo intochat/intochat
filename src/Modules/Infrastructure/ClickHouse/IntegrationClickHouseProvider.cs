@@ -12,7 +12,14 @@ internal sealed class IntegrationClickHouseProvider(IModuleIntegrations<ClickHou
     private ClickHouseDriverProvider? _current;
     private long _revision = -1;
 
-    public async Task InitializeAsync(CancellationToken cancellationToken) => _ = await Materialize(cancellationToken);
+    public async Task InitializeAsync(CancellationToken cancellationToken)
+    {
+        var snapshot = await integrations.Get("clickhouse").ReadAsync(cancellationToken);
+        if (snapshot.Status == IntegrationStatus.Ready)
+        {
+            _ = await Materialize(cancellationToken);
+        }
+    }
     public string ProviderName => ClickHouseModule.DriverProviderName;
 
     internal async Task<ClickHouseDriverProvider> Materialize(CancellationToken ct)
