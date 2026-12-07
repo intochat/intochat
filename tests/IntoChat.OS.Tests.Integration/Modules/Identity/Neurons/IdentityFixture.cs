@@ -45,6 +45,6 @@ public sealed class IdentityFixture : BothRuntimesFixture
         services.TryAddSingleton<AuthorityMirror>();
         services.TryAddSingleton<DigitalBrain.Identity.Local.Directory.IDirectoryChangeObserver>(sp => sp.GetRequiredService<AuthorityMirror>());
         services.TryAddSingleton<AuthorityNeurons>();
-        services.TryAddSingleton<IIdentityClient, LocalIdentityClient>();
+        IntoChat.OS.Modules.Identity.Directory.OsDirectoryHosting.AddOsDirectoryPort(services);
     }
 }

@@ -35,6 +35,7 @@ part 'ui_client_workspace.dart';
 final class IntoChatOSUiClient {
   /// Gated on the kernel; 404 when the kernel runs ungated.
   static const authCheckPath = '/auth/check';
+  static const authCapabilitiesPath = '/auth/capabilities';
   static const localPresencePath = '/auth/local-presence';
   static const webViewTicketPath = '/auth/webview-ticket';
 
@@ -107,13 +108,8 @@ final class IntoChatOSUiClient {
   bool isEphemeralSession = false;
   DateTime? guestExpiresAt;
 
-  /// True while the client is on a lobby session: an anonymous visitor of a deployment that serves one
-  /// (`GET /lobby/session`). The lobby brain is the default brain and its app renders on its own root, so the
-  /// shell shows no chrome around it. The flag is generic: any session may carry it.
+  /// True when the active session renders without surrounding desktop shell chrome.
   bool chromeless = false;
-
-  /// Set by the shell while a lobby session is open; [endLobby] calls it.
-  Future<void> Function()? onLobbyEnded;
 
   final CookieHttpClient _http;
   final bool _ownsClient;

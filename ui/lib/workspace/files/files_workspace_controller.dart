@@ -192,7 +192,7 @@ class FilesWorkspaceController extends ChangeNotifier {
     _changeSub?.cancel();
     _changeSub = client.watchChanges().listen((_) {
       unawaited(refresh());
-    });
+    }, onError: (Object _) {});
     await loadStorages();
   }
 

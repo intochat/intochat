@@ -20,6 +20,7 @@ public sealed record AiMessage(string Role, IReadOnlyList<AiContent> Content)
 [JsonDerivedType(typeof(AiReasoning), "reasoning")]
 [JsonDerivedType(typeof(AiImage), "image")]
 [JsonDerivedType(typeof(AiAudio), "audio")]
+[JsonDerivedType(typeof(AiBinary), "binary")]
 [JsonDerivedType(typeof(AiToolCall), "tool-call")]
 [JsonDerivedType(typeof(AiToolResult), "tool-result")]
 public abstract record AiContent;
@@ -27,6 +28,7 @@ public sealed record AiText(string Text) : AiContent;
 public sealed record AiReasoning(string Text) : AiContent;
 public sealed record AiImage(string Uri, string? MediaType = null) : AiContent;
 public sealed record AiAudio(string Uri, string? MediaType = null) : AiContent;
+public sealed record AiBinary(ReadOnlyMemory<byte> Data, string MediaType) : AiContent;
 public sealed record AiToolCall(string CallId, string Name, string ArgumentsJson) : AiContent;
 public sealed record AiToolResult(string CallId, string ResultJson) : AiContent;
 public sealed record InferenceTool(string Name, string Description, string ParametersJson);

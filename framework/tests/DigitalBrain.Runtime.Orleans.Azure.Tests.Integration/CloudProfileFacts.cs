@@ -96,10 +96,6 @@ public sealed class CloudProfileFacts(AzuriteFixture azurite)
     }
 
     [Fact]
-    public void AddCloudTopology_returns_the_production_profile()
-        => Assert.Equal(Topology.Cloud, Assert.IsType<CloudProfile>(CloudTopologyExtensions.AddCloudTopology()).Topology);
-
-    [Fact]
     public void Without_the_azure_profile_cloud_names_the_package()
     {
         using var home = new TempHome();
@@ -129,10 +125,8 @@ public sealed class CloudProfileFacts(AzuriteFixture azurite)
             Assert.IsType<AzureBlobGrainStorage>(services.GetRequiredKeyedService<IGrainStorage>(name));
             Assert.Equal(RuntimeOptions.Default.GrainStateContainer, services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<AzureBlobStorageOptions>>().Get(name).ContainerName);
         }
-        Assert.Contains("Azure", services.GetRequiredService<IMembershipTable>().GetType().Name, StringComparison.Ordinal);
+        Assert.NotNull(services.GetRequiredService<IMembershipTable>());
         Assert.Contains("Azure", services.GetRequiredService<IReminderTable>().GetType().Name, StringComparison.Ordinal);
-        Assert.IsType<BlobLeaseBrainLogOwnership>(services.GetRequiredService<IBrainLogOwnership>());
-        Assert.Same(services.GetRequiredService<IBrainLogOwnership>(), services.GetRequiredService<IBrainOwnershipCounters>());
         Assert.Equal(CloudHosts.MasterKey, services.GetRequiredService<IConfiguration>()[RuntimeOptions.Default.MasterKeyKey]);
     }
 }

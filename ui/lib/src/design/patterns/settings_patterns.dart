@@ -1,4 +1,6 @@
 // Aligned with the IntoChat Warm Ink & Paper design language (DESIGN.md).
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -170,55 +172,76 @@ class UiSettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final labelColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                style: UiType.textStyle(
+                  14,
+                  weight: FontWeight.w500,
+                  color: c.textStrong,
+                ),
+              ),
+            ),
+            if (labelTrailing != null) ...[
+              const SizedBox(width: 8),
+              Flexible(child: labelTrailing!),
+            ],
+          ],
+        ),
+        if (help != null && help!.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(help!, style: UiType.textStyle(13.5, color: c.textMuted)),
+        ],
+      ],
+    );
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
       decoration: BoxDecoration(
         border: first ? null : Border(top: BorderSide(color: c.borderHairline)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stackControl =
+              control != null &&
+              constraints.hasBoundedWidth &&
+              constraints.maxWidth < 520;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (leading != null) ...[leading!, const SizedBox(width: 12)],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            label,
-                            style: UiType.textStyle(
-                              14,
-                              weight: FontWeight.w500,
-                              color: c.textStrong,
-                            ),
-                          ),
-                        ),
-                        if (labelTrailing != null) ...[
-                          const SizedBox(width: 8),
-                          labelTrailing!,
-                        ],
-                      ],
-                    ),
-                    if (help != null && help!.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        help!,
-                        style: UiType.textStyle(13.5, color: c.textMuted),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (leading != null) ...[leading!, const SizedBox(width: 12)],
+                  Expanded(child: labelColumn),
+                  if (control != null && !stackControl) ...[
+                    const SizedBox(width: 24),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.hasBoundedWidth
+                            ? math.max(120, constraints.maxWidth * 0.55)
+                            : double.infinity,
                       ),
-                    ],
+                      child: control!,
+                    ),
                   ],
-                ),
+                ],
               ),
-              if (control != null) ...[const SizedBox(width: 24), control!],
+              if (stackControl) ...[
+                const SizedBox(height: 10),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: control!,
+                ),
+              ],
+              if (below != null) ...[const SizedBox(height: 14), below!],
             ],
-          ),
-          if (below != null) ...[const SizedBox(height: 14), below!],
-        ],
+          );
+        },
       ),
     );
   }

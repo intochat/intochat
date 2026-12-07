@@ -50,11 +50,39 @@ String mediaTypeForFileName(String name) {
     'gif' => 'image/gif',
     'webp' => 'image/webp',
     'pdf' => 'application/pdf',
-    'txt' || 'md' => 'text/plain',
-    'csv' => 'text/csv',
-    'json' => 'application/json',
+    'md' || 'markdown' || 'mdx' => 'text/markdown',
+    'csv' || 'tsv' => 'text/csv',
+    'json' || 'jsonl' || 'arb' => 'application/json',
+    'yaml' || 'yml' => 'application/x-yaml',
+    'txt' ||
+    'log' ||
+    'cs' ||
+    'dart' ||
+    'ts' ||
+    'tsx' ||
+    'py' ||
+    'rb' ||
+    'go' ||
+    'rs' ||
+    'java' ||
+    'kt' ||
+    'swift' ||
+    'c' ||
+    'h' ||
+    'cpp' ||
+    'hpp' ||
+    'sql' ||
+    'toml' ||
+    'ini' ||
+    'cfg' ||
+    'env' ||
+    'feature' ||
+    'proto' => 'text/plain',
     'wav' => 'audio/wav',
     'mp3' => 'audio/mpeg',
+    'ogg' || 'oga' || 'opus' => 'audio/ogg',
+    'm4a' || 'mp4' => 'audio/mp4',
+    'webm' => 'audio/webm',
     _ => 'application/octet-stream',
   };
 }

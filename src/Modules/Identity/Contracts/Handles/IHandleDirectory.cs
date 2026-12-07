@@ -5,6 +5,13 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Handles;
 
+public sealed record HandleLandingResponse(string ContentType, string Body, string? ContentSecurityPolicy = null);
+
+public interface IHandleLandingRenderer
+{
+    Task<HandleLandingResponse> RenderAsync(string normalizedHandle, BrainId brain, bool wantsJson, CancellationToken cancellationToken);
+}
+
 [Shareable, NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
 [DigitalBrain.Brains.GuestDenied]
 public interface IHandleDirectory

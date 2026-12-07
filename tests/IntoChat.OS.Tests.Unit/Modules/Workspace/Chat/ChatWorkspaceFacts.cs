@@ -66,6 +66,22 @@ public sealed class ChatWorkspaceFacts
         var archivedSummary = Assert.Single(shelf.Archived);
         Assert.Equal("session-old", archivedSummary.Id);
         Assert.False(archivedSummary.CanCall);
+
+        // Unpinning `main` ("Ino" / "Hey") moves it to Direct & Rooms (FriendsAndRooms), NEVER into disposable Today!
+        var unpinnedMain = main with { IsPinned = false, Title = "Hey" };
+        var unpinnedShelf = ChatWorkspaceDomain.BuildShelf(
+            ownBrain: OwnerBrain,
+            persistedActiveThreadId: "main",
+            activeEntries: [unpinnedMain, today, dm],
+            archivedEntries: [],
+            pendingFriendRequestCount: 0,
+            models: models,
+            activeCallRooms: null,
+            now: T0);
+        Assert.DoesNotContain(unpinnedShelf.Today, static t => t.Id == "main");
+        Assert.Contains(unpinnedShelf.FriendsAndRooms, static t => t.Id == "main");
+        Assert.All(unpinnedShelf.Today, static t => Assert.True(ChatWorkspaceDomain.ShouldClearToday(
+            new ThreadEntry(t.Id, t.Title, t.UpdatedAt, t.Archived, Kind: t.Kind, IsPinned: t.IsPinned, IsFavourite: t.IsFavourite, Folder: t.Folder))));
     }
 
     [Fact]
@@ -316,6 +332,19 @@ public sealed class ChatWorkspaceFacts
             Assert.Contains(afterClear.Pinned, static t => t.Id == "main");
             Assert.Contains(afterClear.Pinned, t => t.Id == pinnedSession.Id);
             Assert.Contains(afterClear.Archived, t => t.Id == session.Id);
+            Assert.NotNull(afterClear.Contacts);
+            Assert.Contains(afterClear.Contacts!, static c => c.ContactId == "agent:ino" && c.IsAgent);
+
+            // 4b. Unpinning "main" (e.g. after it is renamed or touched) moves it to Direct & Rooms (FriendsAndRooms), NEVER into disposable Today!
+            await chat.SetPinned("main", false, Ct);
+            var afterUnpinMain = await chat.GetShelf(ct: Ct);
+            Assert.DoesNotContain(afterUnpinMain.Pinned, static t => t.Id == "main");
+            Assert.DoesNotContain(afterUnpinMain.Today, static t => t.Id == "main");
+            Assert.Contains(afterUnpinMain.FriendsAndRooms, static t => t.Id == "main" && !t.IsPinned);
+
+            await chat.SetPinned("main", true, Ct);
+            var afterRepinMain = await chat.GetShelf(ct: Ct);
+            Assert.Contains(afterRepinMain.Pinned, static t => t.Id == "main" && t.IsPinned);
         }
 
         // 5. Cross-brain caller is strictly refused.

@@ -284,6 +284,10 @@ internal static class ScreenViewResolver
         {
             return "app.gallery";
         }
+        if (string.Equals(app.Name, "vault", StringComparison.OrdinalIgnoreCase))
+        {
+            return "app.settings";
+        }
         if (app.Name is "swe-board" or "swe-arch" or "swe-dev" or "swe-qa")
         {
             return "app.engineer";
@@ -321,6 +325,10 @@ internal static class ScreenViewResolver
         if (string.Equals(normalized, "widgetbook", StringComparison.OrdinalIgnoreCase))
         {
             return "gallery";
+        }
+        if (string.Equals(normalized, "vault", StringComparison.OrdinalIgnoreCase))
+        {
+            return "settings";
         }
         if (normalized is "swe-board" or "swe-arch" or "swe-dev" or "swe-qa")
         {

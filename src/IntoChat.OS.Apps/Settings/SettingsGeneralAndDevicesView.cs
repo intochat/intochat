@@ -82,11 +82,11 @@ internal static class SettingsGeneralAndDevicesView
                 SettingsSection("indicators", "OS bar indicators",
                 [
                     SettingRow("desktop:bar-notifications", "Notifications badge",
-                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-notifications", "Show notifications badge in OS bar", state.ShowOsBarNotifications)),
+                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-notifications", "Show notifications badge in OS bar", state.ShowOsBarNotifications, Sends(new SettingsSetToggle("bar-notifications", state.ShowOsBarNotifications)))),
                     SettingRow("desktop:bar-compute", "Live token & compute meter",
-                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-compute", "Show live token & compute meter in OS bar", state.ShowOsBarComputeMeter)),
+                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-compute", "Show live token & compute meter in OS bar", state.ShowOsBarComputeMeter, Sends(new SettingsSetToggle("bar-compute", state.ShowOsBarComputeMeter)))),
                     SettingRow("desktop:bar-clock", "Clock & schedule calendar",
-                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-clock", "Show clock & schedule calendar in OS bar", state.ShowOsBarClock)),
+                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-clock", "Show clock & schedule calendar in OS bar", state.ShowOsBarClock, Sends(new SettingsSetToggle("bar-clock", state.ShowOsBarClock)))),
                 ]),
             ],
             line: "Ambient canvas tone, adaptive bar layout, and status indicators.");

@@ -10,7 +10,7 @@ namespace IntoChat.OS.Modules.Identity.Grants;
 
 // The silo's admission rule for grain calls. An OS silo has no external callers: the product ships no out-of-process cluster
 // client (the command-line host calls the edge), so a grain call this silo process did not send (SiloOrigin) is refused, whatever
-// caller it states and whichever port it came in on. SingleSiloGuard keeps the silo alone in its cluster, which is what makes
+// caller it states and whichever port it came in on. Single-node silos run UseLocalhostClustering with NoGateway, which makes
 // "sent by this process" the same as "sent from inside". Of the calls the process sent, every grain method needs a stamped caller,
 // except the entries below. Grants are not decided here: a neuron contract call is admitted by GrantAccessAdmissionStage, which the
 // framework AccessGate runs inside the host grain on this silo exactly as it does on TestOS.

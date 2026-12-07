@@ -10,6 +10,7 @@ import 'package:intochat_os_flutter_shell/src/calls/call_session_controller.dart
 import 'package:intochat_os_flutter_shell/src/calls/call_stage_view.dart';
 import 'package:intochat_os_flutter_shell/src/calls/media_device_controller.dart';
 import 'package:intochat_os_flutter_shell/src/calls/talk_call_session_controller.dart';
+import 'package:intochat_os_flutter_shell/src/theme/ui_colors.dart';
 import 'package:intochat_os_flutter_shell/src/theme/ui_theme.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/audio_out.dart';
 import 'package:intochat_os_flutter_shell/src/widgets/voice/mic_stream.dart';
@@ -346,6 +347,13 @@ void main() {
       expect(find.byTooltip('Switch Speaker'), findsOneWidget);
       expect(find.byTooltip('Switch Camera'), findsOneWidget);
 
+      // Cam Off uses calm neutral styling rather than error-red styling.
+      final camOffText = tester.widget<Text>(find.text('Cam Off'));
+      final stageColors = UiTheme.intochat(Brightness.dark)
+          .extension<UiColors>()!;
+      expect(camOffText.style?.color, isNot(equals(stageColors.error)));
+      expect(camOffText.style?.color, equals(stageColors.textMuted));
+
       // Open mic device picker while in audio-only voice call, then close it.
       await tester.tap(find.byTooltip('Switch Microphone'));
       await tester.pump();
@@ -425,12 +433,14 @@ void main() {
         );
         await tester.pump();
 
-        // 1:1 call while speaking: Ask Ino is hidden, Interrupt is shown.
+        // 1:1 call while speaking: natural voice barge-in handles interruption, so neither Ask Ino nor Interrupt button is shown.
         expect(find.byKey(const ValueKey('ask-ino-button')), findsNothing);
         expect(
           find.byKey(const ValueKey('interrupt-ino-button')),
-          findsOneWidget,
+          findsNothing,
         );
+        // Audio stage already displays Speaking/Listening under the orb, avoiding a duplicate top badge.
+        expect(find.byKey(const ValueKey('ino-state-badge')), findsNothing);
         expect(
           find.byKey(const ValueKey('call-transcript-rail')),
           findsNothing,
@@ -446,19 +456,8 @@ void main() {
         expect(find.text('Can you check my calendar?'), findsOneWidget);
         expect(tester.takeException(), isNull);
 
-        // Trigger Interrupt in 1:1 speaking state (transitions to listening).
-        final interruptBtn = find.byKey(const ValueKey('interrupt-ino-button'));
-        await tester.ensureVisible(interruptBtn);
-        await tester.tap(interruptBtn);
-        await tester.pump();
-        expect(session.interruptCalls, 1);
-        expect(
-          find.byKey(const ValueKey('interrupt-ino-button')),
-          findsNothing,
-        );
-        expect(find.byKey(const ValueKey('ask-ino-button')), findsNothing);
-
-        // Group call with a remote human: Ask Ino appears when Ino is not speaking.
+        // Group call with a remote human: Ask Ino appears when Ino is listening.
+        session.inoPhase = CallAgentPhase.listening;
         session.setRemoteParticipants([_FakeRemoteHuman()]);
         await tester.pump();
         final askBtn = find.byKey(const ValueKey('ask-ino-button'));

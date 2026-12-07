@@ -21,18 +21,12 @@ internal sealed partial class TrustedIssuerKeys : IDisposable
 
     public bool Any => _issuers.Count > 0;
 
-    public bool AnyGuests => _issuers.Values.Any(issuer => issuer.Options.Guests);
-
     // The key and audience for a sign-in ticket: every listed issuer.
     public (ECDsa Key, string Audience)? Of(string issuer) => _issuers.TryGetValue(issuer, out var trusted) ? (trusted.Key, trusted.Audience) : null;
 
     // The key and audience for a service assertion: only an issuer listed with Services.
     public (ECDsa Key, string Audience)? ServicesOf(string issuer)
         => _issuers.TryGetValue(issuer, out var trusted) && trusted.Options.Services ? (trusted.Key, trusted.Audience) : null;
-
-    // The key and audience for a guest ticket: only an issuer listed with Guests.
-    public (ECDsa Key, string Audience)? GuestsOf(string issuer)
-        => _issuers.TryGetValue(issuer, out var trusted) && trusted.Options.Guests ? (trusted.Key, trusted.Audience) : null;
 
     public void Dispose()
     {

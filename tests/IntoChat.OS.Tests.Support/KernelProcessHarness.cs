@@ -471,7 +471,6 @@ public sealed partial class KernelProcessHarness : IAsyncDisposable
         psi.Environment[ToEnvKey(IntoChatOSNames.TopologyKey)] = IntoChatOSNames.TopologyLocal;
         psi.Environment[ToEnvKey(IntoChatOSNames.ShellEnabledKey)] = "false";
         psi.Environment[ToEnvKey(IntoChatOSNames.FrontEnabledKey)] = "false";
-        psi.Environment[ToEnvKey(IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey)] = "true";
         psi.Environment["IntoChatOS__Auth__Posture"] = "Open";
         psi.Environment["IntoChatOS__Authority__Identity__Posture"] = "Open";
         psi.Environment["IntoChatOS__OrleansDashboard__Enabled"] = "false";

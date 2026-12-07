@@ -12,6 +12,8 @@ namespace IntoChat.OS.Modules.Apps;
 [JsonSerializable(typeof(ChatModelOptionDto))]
 [JsonSerializable(typeof(ChatModelOptionDto[]))]
 [JsonSerializable(typeof(ChatModelCatalogDto))]
+[JsonSerializable(typeof(ChatContactDto))]
+[JsonSerializable(typeof(ChatContactDto[]))]
 [JsonSerializable(typeof(ChatShelfDto))]
 [JsonSerializable(typeof(CallTranscriptLineDto))]
 [JsonSerializable(typeof(CallTranscriptLineDto[]))]

@@ -30,8 +30,6 @@ public static class OperatingSystemHosting
     private static readonly string[] ForwardedKernelKeys =
     [
         IntoChatOSNames.CustodyConfigurationKey,
-        IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey,
-        IntoChatOSNames.BrainStorageWriteFormatConfigurationKey,
         "IntoChatOS:AspireDashboardUrl",
         "ASPIRE_DASHBOARD_URL",
         "DOTNET_DASHBOARD_URLS",

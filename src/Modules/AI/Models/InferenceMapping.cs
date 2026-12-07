@@ -58,6 +58,7 @@ internal static class InferenceMapping
         AiReasoning reasoning => new TextReasoningContent(reasoning.Text),
         AiImage image => Media(image.Uri, image.MediaType, "image/"),
         AiAudio audio => Media(audio.Uri, audio.MediaType, "audio/"),
+        AiBinary binary => Binary(binary.Data, binary.MediaType),
         AiToolCall call => new FunctionCallContent(call.CallId, call.Name,
             (Dictionary<string, object?>?)JsonSerializer.Deserialize(call.ArgumentsJson, ToolJson.Type<Dictionary<string, object?>>())
                 ?? throw new ArgumentException("Tool arguments must be a JSON object.")),
@@ -91,6 +92,7 @@ internal static class InferenceMapping
         UriContent uri when uri.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) => new AiAudio(uri.Uri.ToString(), uri.MediaType),
         DataContent data when data.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) => new AiImage(data.Uri, data.MediaType),
         DataContent data when data.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) => new AiAudio(data.Uri, data.MediaType),
+        DataContent data => new AiBinary(data.Data, data.MediaType),
         FunctionCallContent call => new AiToolCall(call.CallId, call.Name, ToolJson.Serialize(call.Arguments)),
         FunctionResultContent result => new AiToolResult(result.CallId, ToolJson.Serialize(result.Result)),
         _ => throw new NotSupportedException($"Unsupported provider content {content.GetType().Name}; it cannot be silently dropped."),
@@ -115,14 +117,29 @@ internal static class InferenceMapping
         return new UriContent(parsed, mediaType);
     }
 
+    private static DataContent Binary(ReadOnlyMemory<byte> data, string mediaType)
+    {
+        const int maximumBytes = 25 * 1024 * 1024;
+        if (data.Length is 0 or > maximumBytes)
+        {
+            throw new ArgumentException("Binary media must contain between 1 byte and 25 MiB.", nameof(data));
+        }
+        if (string.IsNullOrWhiteSpace(mediaType))
+        {
+            throw new ArgumentException("Binary media requires a valid media type.", nameof(mediaType));
+        }
+        return new DataContent(data, mediaType);
+    }
+
     internal static void ValidateRequest(InferenceRequest request, ModelDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(descriptor);
         if (request.Messages is not { Count: > 0 }) { throw new ArgumentException("At least one message is required.", nameof(request)); }
-        if (request.Messages.SelectMany(m => m.Content).Any(c => c is AiImage) && descriptor.Vision != CapabilitySupport.Supported)
+        if (request.Messages.SelectMany(m => m.Content).Any(c => c is AiImage || (c is AiBinary b && b.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)))
+            && descriptor.Vision != CapabilitySupport.Supported)
         { throw new ArgumentException("The model does not declare vision support.", nameof(request)); }
-        if (request.Messages.SelectMany(m => m.Content).Any(c => c is AiAudio))
+        if (request.Messages.SelectMany(m => m.Content).Any(c => c is AiAudio || (c is AiBinary b && b.MediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase))))
         { throw new ArgumentException("These chat adapters do not declare audio input support; use transcription first.", nameof(request)); }
         if (request.Tools is { Count: > 0 } && descriptor.Tools != CapabilitySupport.Supported)
         { throw new ArgumentException("The model does not declare tool support.", nameof(request)); }

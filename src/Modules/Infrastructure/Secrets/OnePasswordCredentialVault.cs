@@ -17,6 +17,15 @@ public sealed class OnePasswordConnectOptions
     /// <summary>1Password Connect API bearer token (JWT).</summary>
     public string Token { get; set; } = string.Empty;
 
+    /// <summary>Optional allowlist of 1Password vault names or IDs permitted for resolution. Empty permits all token-scoped vaults.</summary>
+    public string[] AllowedVaults { get; set; } = [];
+
+    public bool IsVaultAllowed(string vaultName, string? vaultId = null)
+        => AllowedVaults is not { Length: > 0 }
+            || AllowedVaults.Any(allowed =>
+                string.Equals(allowed, vaultName, StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrEmpty(vaultId) && string.Equals(allowed, vaultId, StringComparison.OrdinalIgnoreCase)));
+
     public void Validate()
     {
         if (Host is null || !Host.IsAbsoluteUri
@@ -88,10 +97,12 @@ internal sealed class OnePasswordCredentialVault : ICredentialVault
             return [];
         }
 
-        var targetVaults = string.IsNullOrWhiteSpace(vaultName)
-            ? vaults
-            : vaults.Where(v => string.Equals(v.Name, vaultName, StringComparison.OrdinalIgnoreCase)
-                                || string.Equals(v.Id, vaultName, StringComparison.OrdinalIgnoreCase)).ToList();
+        var targetVaults = (string.IsNullOrWhiteSpace(vaultName)
+                ? vaults
+                : vaults.Where(v => string.Equals(v.Name, vaultName, StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(v.Id, vaultName, StringComparison.OrdinalIgnoreCase)))
+            .Where(v => _options.IsVaultAllowed(v.Name, v.Id))
+            .ToList();
 
         var results = new List<VaultItemSummary>();
         foreach (var vault in targetVaults)
@@ -118,9 +129,10 @@ internal sealed class OnePasswordCredentialVault : ICredentialVault
     private async Task<string?> FindVaultIdAsync(string vaultNameOrId, CancellationToken cancellationToken)
     {
         var vaults = await SendGetAsync("/v1/vaults", OnePasswordJsonContext.Default.ListOpVault, cancellationToken).ConfigureAwait(false);
-        return vaults?.FirstOrDefault(v =>
+        var match = vaults?.FirstOrDefault(v =>
             string.Equals(v.Name, vaultNameOrId, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(v.Id, vaultNameOrId, StringComparison.OrdinalIgnoreCase))?.Id;
+            || string.Equals(v.Id, vaultNameOrId, StringComparison.OrdinalIgnoreCase));
+        return match is not null && _options.IsVaultAllowed(match.Name, match.Id) ? match.Id : null;
     }
 
     private async Task<string?> FindItemIdAsync(string vaultId, string itemTitleOrId, CancellationToken cancellationToken)

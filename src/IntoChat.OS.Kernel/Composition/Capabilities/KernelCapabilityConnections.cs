@@ -45,9 +45,9 @@ public static class KernelCapabilities
         builder.Services.TryAddSingleton<ICapabilityConnections, KernelCapabilityConnections>();
         // secrets@1 and identity@1 (05-12): the runtime capabilities over ports to the Authority vault and directory.
         IntoChat.OS.Modules.Identity.Secrets.MasterKeyServiceCollectionExtensions.AddOsSecretVaultPort(builder.Services);
-        builder.Services.AddSecretsCapability<DigitalBrain.Identity.Local.Vault.LocalVaultPort>();
+        builder.Services.AddSecretsCapability<DigitalBrain.Identity.Local.Vault.LocalVaultPort>(static sp => sp.GetRequiredService<DigitalBrain.Capabilities.Secrets.ISecretVaultPort>());
         IntoChat.OS.Modules.Identity.Directory.OsDirectoryHosting.AddOsDirectoryPort(builder.Services);
-        builder.Services.AddIdentityCapability<IntoChat.OS.Modules.Identity.Directory.EphemeralDirectoryPort>();
+        builder.Services.AddIdentityCapability<IntoChat.OS.Modules.Identity.Directory.OsIdentityDirectory>();
         return builder;
     }
 }

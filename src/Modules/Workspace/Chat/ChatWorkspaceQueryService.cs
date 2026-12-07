@@ -12,12 +12,23 @@ namespace IntoChat.OS.Modules.Apps;
 /// </summary>
 internal static class ChatWorkspaceQueryService
 {
+    private static async Task<T> TryReadAsync<T>(Func<Task<T>> read, T fallback, ILogger logger, string context)
+    {
+        try { return await read().ConfigureAwait(true); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogDebug(error, "Optional chat query read skipped ({Context}).", context);
+            return fallback;
+        }
+    }
+
     public static async Task<ChatShelfDto> GetShelfAsync(
         BrainId ownBrain,
         string? persistedActiveThreadId,
         bool includeArchived,
         DateTimeOffset now,
         Func<bool, Task<ThreadEntry[]>> listThreadsAsync,
+        Func<Task<Friend[]>> listFriendsAsync,
         Func<Task<int>> countPendingFriendRequestsAsync,
         Func<Task<UserSettingsState?>> readSettingsAsync,
         Func<Task<(ModelCard[] Cards, ModelAvailability[] Availability)>> readCatalogAsync,
@@ -26,73 +37,20 @@ internal static class ChatWorkspaceQueryService
         CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-
-        ThreadEntry[] active = [];
-        try
-        {
-            active = await listThreadsAsync(false).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "Thread directory active listing unavailable for brain '{Brain}'.", ownBrain.Value);
-        }
-
-        ThreadEntry[] archived = [];
-        if (includeArchived)
-        {
-            try
-            {
-                archived = await listThreadsAsync(true).ConfigureAwait(true);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                logger.LogDebug(error, "Thread directory archived listing unavailable for brain '{Brain}'.", ownBrain.Value);
-            }
-        }
-
-        var pendingRequests = 0;
-        try
-        {
-            pendingRequests = await countPendingFriendRequestsAsync().ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "Pending friend request count skipped for brain '{Brain}'.", ownBrain.Value);
-        }
-
-        UserSettingsState? settings = null;
-        try
-        {
-            settings = await readSettingsAsync().ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "User settings read skipped while building chat shelf for brain '{Brain}'.", ownBrain.Value);
-        }
-
-        ModelCard[] cards = [];
-        ModelAvailability[] availability = [];
-        try
-        {
-            (cards, availability) = await readCatalogAsync().ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "Model catalog read skipped while building chat shelf for brain '{Brain}'.", ownBrain.Value);
-        }
+        var active = await TryReadAsync(() => listThreadsAsync(false), [], logger, "active-threads").ConfigureAwait(true);
+        var archived = includeArchived
+            ? await TryReadAsync(() => listThreadsAsync(true), [], logger, "archived-threads").ConfigureAwait(true)
+            : [];
+        var friends = await TryReadAsync(listFriendsAsync, [], logger, "friends").ConfigureAwait(true);
+        var pendingRequests = await TryReadAsync(countPendingFriendRequestsAsync, 0, logger, "pending-requests").ConfigureAwait(true);
+        var settings = await TryReadAsync(readSettingsAsync, null, logger, "user-settings").ConfigureAwait(true);
+        var (cards, availability) = await TryReadAsync(readCatalogAsync, ([], []), logger, "model-catalog").ConfigureAwait(true);
 
         var activeCallRooms = new Dictionary<string, string>(StringComparer.Ordinal);
         var activeId = string.IsNullOrWhiteSpace(persistedActiveThreadId) ? ChatWorkspaceDomain.MainThreadId : persistedActiveThreadId;
-        try
+        if (await TryReadAsync(() => probeActiveCallRoomAsync(activeId), null, logger, "active-call-room").ConfigureAwait(true) is { Length: > 0 } roomId)
         {
-            if (await probeActiveCallRoomAsync(activeId).ConfigureAwait(true) is { Length: > 0 } roomId)
-            {
-                activeCallRooms[activeId] = roomId;
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "Active call room probe skipped for thread '{ThreadId}'.", activeId);
+            activeCallRooms[activeId] = roomId;
         }
 
         var modelCatalog = ChatWorkspaceDomain.BuildModelCatalog(settings, cards, availability);
@@ -104,7 +62,8 @@ internal static class ChatWorkspaceQueryService
             pendingRequests,
             modelCatalog,
             activeCallRooms,
-            now);
+            now,
+            friends);
     }
 
     public static async Task<ChatThreadPageDto> GetThreadAsync(
@@ -121,29 +80,10 @@ internal static class ChatWorkspaceQueryService
     {
         ct.ThrowIfCancellationRequested();
         var cleanId = string.IsNullOrWhiteSpace(threadId) ? ChatWorkspaceDomain.MainThreadId : threadId.Trim();
-
-        ThreadEntry? entry = null;
-        try
-        {
-            entry = await getThreadEntryAsync(cleanId).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "Thread directory lookup skipped for '{ThreadId}'.", cleanId);
-        }
-
+        var entry = await TryReadAsync(() => getThreadEntryAsync(cleanId), null, logger, "thread-entry").ConfigureAwait(true);
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(ownBrain, cleanId, entry);
         var view = await readConversationAsync(convId, sinceRevision > 0 ? sinceRevision : null).ConfigureAwait(true);
-
-        string? activeCallRoomId = null;
-        try
-        {
-            activeCallRoomId = await probeActiveCallRoomAsync(cleanId).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "Active call room probe skipped for thread '{ThreadId}'.", cleanId);
-        }
+        var activeCallRoomId = await TryReadAsync(() => probeActiveCallRoomAsync(cleanId), null, logger, "thread-call-room").ConfigureAwait(true);
 
         var summary = entry is not null
             ? ChatWorkspaceDomain.ToSummary(ownBrain, entry, activeCallRoomId)
@@ -201,16 +141,7 @@ internal static class ChatWorkspaceQueryService
     {
         ct.ThrowIfCancellationRequested();
         var cleanId = string.IsNullOrWhiteSpace(threadId) ? ChatWorkspaceDomain.MainThreadId : threadId.Trim();
-        ThreadEntry? entry = null;
-        try
-        {
-            entry = await getThreadEntryAsync(cleanId).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogDebug(error, "Thread directory lookup skipped during GetPresence for '{ThreadId}'.", cleanId);
-        }
-
+        var entry = await TryReadAsync(() => getThreadEntryAsync(cleanId), null, logger, "presence-thread-entry").ConfigureAwait(true);
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(ownBrain, cleanId, entry);
         var view = await readConversationAsync(convId).ConfigureAwait(true);
         return ChatWorkspaceDomain.ProjectPresence(view, getTypingMap(cleanId), now);

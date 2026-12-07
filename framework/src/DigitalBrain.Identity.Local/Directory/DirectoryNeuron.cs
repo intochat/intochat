@@ -97,9 +97,6 @@ public interface IDirectory
     /// <summary>Returns a point-in-time snapshot of <paramref name="brainId"/> for policy evaluation.</summary>
     Task<DirectoryBrainSnapshot> SnapshotOf(string brainId);
 
-    /// <summary>Atomically spends one-time grants by identifier in <paramref name="brainId"/>; returns false when any is no longer live.</summary>
-    Task<bool> SpendOnce(string brainId, string[] grantIds);
-
     /// <summary>Promotes an ephemeral brain into the durable directory under <paramref name="principalId"/>, preserving <paramref name="brainScopeId"/>.</summary>
     Task<BrainProvision> ClaimBrain(string brainScopeId, string principalId, string displayName, Grant[]? carriedGrants = null);
 }
@@ -257,6 +254,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly IDirectoryChangeObserver? _observer = observer;
+    private string? _lastChangedBrainId;
 
     /// <inheritdoc />
     protected override async Task OnActivate(CancellationToken cancellationToken)
@@ -270,7 +268,34 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
     }
 
     /// <inheritdoc />
-    protected override void OnCommitted() => _observer?.OnDirectoryChanged(State);
+    protected override void OnCommitted()
+    {
+        var changedBrain = Interlocked.Exchange(ref _lastChangedBrainId, null);
+        if (_observer is null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(changedBrain))
+        {
+            _observer.OnBrainChanged(changedBrain, State.SnapshotOf(changedBrain));
+            return;
+        }
+
+        _observer.OnDirectoryChanged(State);
+    }
+
+    private Task SaveBrain(string brainId, DirectoryState next, params Signal[] facts)
+    {
+        _lastChangedBrainId = brainId;
+        return Save(next, facts);
+    }
+
+    private Task SaveBrain(string brainId, DirectoryState next, ImmutableArray<Signal> facts)
+    {
+        _lastChangedBrainId = brainId;
+        return Save(next, facts);
+    }
 
     /// <inheritdoc />
     public Task<Account?> ReadAccount(string accountId)
@@ -337,7 +362,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
             Brains = [.. next.Brains, brain],
             Members = [.. next.Members, provision.Member],
         };
-        await Save(next, facts).ConfigureAwait(true);
+        await SaveBrain(provision.Member.BrainId, next, facts).ConfigureAwait(true);
         return provision;
     }
 
@@ -372,7 +397,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
             [.. accountFacts,
             new BrainCreated(owner.BrainId, owner.AccountId, BrainKind.Personal),
             new MemberAdded(stamped)]);
-        await Save(next, facts).ConfigureAwait(true);
+        await SaveBrain(owner.BrainId, next, facts).ConfigureAwait(true);
         return new BrainProvision(stamped, true);
     }
 
@@ -402,7 +427,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
             Brains = [.. next.Brains, brain],
             Members = [.. next.Members, provision.Member],
         };
-        await Save(next, facts).ConfigureAwait(true);
+        await SaveBrain(provision.Member.BrainId, next, facts).ConfigureAwait(true);
         return provision;
     }
 
@@ -440,7 +465,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
 
         if (outcome.Changed)
         {
-            await Save(State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
+            await SaveBrain(member.BrainId, State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
         }
 
         return nextBrain.MemberOf(member.PrincipalId);
@@ -457,7 +482,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
 
         if (outcome.Changed)
         {
-            await Save(State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
+            await SaveBrain(brainScopeId, State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
         }
     }
 
@@ -472,7 +497,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
 
         if (outcome.Changed)
         {
-            await Save(State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
+            await SaveBrain(brainScopeId, State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
         }
     }
 
@@ -487,7 +512,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
 
         if (outcome.Changed)
         {
-            await Save(State.With(outcome.Next), outcome.Facts).ConfigureAwait(true);
+            await SaveBrain(caller.Brain.Value, State.With(outcome.Next), outcome.Facts).ConfigureAwait(true);
         }
 
         return decision;
@@ -535,7 +560,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
                         && string.Equals(n.Scope, stored.Scope, StringComparison.Ordinal));
             }).ToImmutableArray();
             var updatedBrain = brain with { Grants = remaining.Add(stored) };
-            await Save(State.With(updatedBrain), new GrantRecorded(stored)).ConfigureAwait(true);
+            await SaveBrain(brainId, State.With(updatedBrain), new GrantRecorded(stored)).ConfigureAwait(true);
             return stored;
         }
 
@@ -549,7 +574,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         var nextBrain = outcome.OrThrow(caller, brainId);
         if (outcome.Changed)
         {
-            await Save(State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
+            await SaveBrain(brainId, State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
         }
 
         return nextBrain.Grants.FirstOrDefault(g => g.AppId == grant.AppId && g.SemanticTypeId == grant.SemanticTypeId && g.Mode == grant.Mode && g.WorkspaceId == brainId && !g.Revoked);
@@ -571,7 +596,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         var nextBrain = outcome.OrThrow(caller, brainId);
         if (outcome.Changed)
         {
-            await Save(State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
+            await SaveBrain(brainId, State.With(nextBrain), outcome.Facts).ConfigureAwait(true);
         }
 
         return true;
@@ -593,7 +618,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         var remaining = brain.Grants.Where(g => !string.Equals(g.Id, grantId, StringComparison.Ordinal)).ToImmutableArray();
         if (remaining.Length != brain.Grants.Length)
         {
-            await Save(State.With(brain with { Grants = remaining }), new DirectoryChanged(brainId)).ConfigureAwait(true);
+            await SaveBrain(brainId, State.With(brain with { Grants = remaining }), new DirectoryChanged(brainId)).ConfigureAwait(true);
         }
 
         return true;
@@ -604,33 +629,6 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         return Task.FromResult(State.SnapshotOf(brainId));
-    }
-
-    /// <inheritdoc />
-    public async Task<bool> SpendOnce(string brainId, string[] grantIds)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
-        ArgumentNullException.ThrowIfNull(grantIds);
-
-        if (grantIds.Length == 0)
-        {
-            return false;
-        }
-
-        var brain = State.Brain(brainId);
-        var live = brain.Grants
-            .Where(g => !g.Revoked)
-            .Select(g => g.Id)
-            .ToHashSet(StringComparer.Ordinal);
-        if (!grantIds.All(live.Contains))
-        {
-            return false;
-        }
-
-        var spent = grantIds.ToHashSet(StringComparer.Ordinal);
-        var remaining = brain.Grants.Where(g => !spent.Contains(g.Id)).ToImmutableArray();
-        await Save(State.With(brain with { Grants = remaining }), new DirectoryChanged(brainId)).ConfigureAwait(true);
-        return true;
     }
 
     /// <inheritdoc />
@@ -735,7 +733,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
             [.. accountFacts,
             new BrainCreated(brainScopeId, accountId, BrainKind.Personal),
             new MemberAdded(member)]);
-        await Save(next, facts).ConfigureAwait(true);
+        await SaveBrain(brainScopeId, next, facts).ConfigureAwait(true);
         return new BrainProvision(member, true);
     }
 

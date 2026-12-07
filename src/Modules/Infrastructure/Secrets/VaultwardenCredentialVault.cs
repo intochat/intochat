@@ -43,6 +43,9 @@ internal sealed class VaultwardenCredentialVault : ICredentialVault
 
     private readonly HttpClient _http;
     private readonly VaultwardenOptions _options;
+    private IReadOnlyList<VaultItemSummary>? _cachedSummaries;
+    private Dictionary<string, string>? _idByTitle;
+    private DateTimeOffset _indexExpiresAt;
 
     public VaultwardenCredentialVault(HttpClient http, VaultwardenOptions options)
     {
@@ -58,10 +61,31 @@ internal sealed class VaultwardenCredentialVault : ICredentialVault
             throw new ArgumentException($"Unsupported secret reference '{reference}'. Expected 'bw://item/field'.", nameof(reference));
         }
 
-        var response = await SendGetAsync("/api/ciphers", VaultwardenJsonContext.Default.BwCipherListResponse, cancellationToken).ConfigureAwait(false);
-        var cipher = response?.Data?.FirstOrDefault(c =>
-            string.Equals(c.Name, itemName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(c.Id, itemName, StringComparison.OrdinalIgnoreCase));
+        // Fast path: if itemName is already a UUID or present in the lightweight header index, fetch ONLY that single cipher.
+        string? targetId = Guid.TryParse(itemName, out _) ? itemName : null;
+        if (targetId is null)
+        {
+            await EnsureIndexAsync(cancellationToken).ConfigureAwait(false);
+            _idByTitle?.TryGetValue(itemName, out targetId);
+        }
+
+        BwCipher? cipher = null;
+        if (!string.IsNullOrEmpty(targetId))
+        {
+            cipher = await SendGetAsync(
+                $"/api/ciphers/{Uri.EscapeDataString(targetId)}",
+                VaultwardenJsonContext.Default.BwCipher,
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        if (cipher is null)
+        {
+            var response = await SendGetAsync("/api/ciphers", VaultwardenJsonContext.Default.BwCipherListResponse, cancellationToken).ConfigureAwait(false);
+            RebuildIndex(response?.Data);
+            cipher = response?.Data?.FirstOrDefault(c =>
+                string.Equals(c.Name, itemName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(c.Id, itemName, StringComparison.OrdinalIgnoreCase));
+        }
 
         if (cipher is null)
         {
@@ -89,14 +113,34 @@ internal sealed class VaultwardenCredentialVault : ICredentialVault
 
     public async ValueTask<IReadOnlyList<VaultItemSummary>> ListItemsAsync(string? vaultName = null, CancellationToken cancellationToken = default)
     {
-        var response = await SendGetAsync("/api/ciphers", VaultwardenJsonContext.Default.BwCipherListResponse, cancellationToken).ConfigureAwait(false);
-        if (response?.Data is null || response.Data.Count == 0)
+        await EnsureIndexAsync(cancellationToken).ConfigureAwait(false);
+        return _cachedSummaries ?? [];
+    }
+
+    private async Task EnsureIndexAsync(CancellationToken cancellationToken)
+    {
+        if (_cachedSummaries is not null && DateTimeOffset.UtcNow < _indexExpiresAt)
         {
-            return [];
+            return;
         }
 
-        var results = new List<VaultItemSummary>(response.Data.Count);
-        foreach (var cipher in response.Data)
+        var response = await SendGetAsync("/api/ciphers", VaultwardenJsonContext.Default.BwCipherListResponse, cancellationToken).ConfigureAwait(false);
+        RebuildIndex(response?.Data);
+    }
+
+    private void RebuildIndex(List<BwCipher>? ciphers)
+    {
+        if (ciphers is null || ciphers.Count == 0)
+        {
+            _cachedSummaries = [];
+            _idByTitle = new(StringComparer.OrdinalIgnoreCase);
+            _indexExpiresAt = DateTimeOffset.UtcNow.AddSeconds(30);
+            return;
+        }
+
+        var summaries = new List<VaultItemSummary>(ciphers.Count);
+        var idMap = new Dictionary<string, string>(ciphers.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var cipher in ciphers)
         {
             var category = cipher.Type switch
             {
@@ -104,12 +148,16 @@ internal sealed class VaultwardenCredentialVault : ICredentialVault
                 2 => "SECURE_NOTE",
                 3 => "CARD",
                 4 => "IDENTITY",
-                _ => "ITEM"
+                _ => "ITEM",
             };
-            results.Add(new VaultItemSummary(cipher.Id, cipher.Name, "Vaultwarden", category));
+            summaries.Add(new VaultItemSummary(cipher.Id, cipher.Name, "Vaultwarden", category));
+            idMap.TryAdd(cipher.Name, cipher.Id);
         }
 
-        return results;
+        // Only retain non-secret metadata (IDs & titles) in memory — never cache plaintext logins or notes.
+        _cachedSummaries = summaries;
+        _idByTitle = idMap;
+        _indexExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2);
     }
 
     private async Task<T?> SendGetAsync<T>(string relativePath, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> jsonTypeInfo, CancellationToken cancellationToken)
@@ -135,4 +183,5 @@ internal sealed record BwField(string? Name, string? Value);
 
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(BwCipherListResponse))]
+[JsonSerializable(typeof(BwCipher))]
 internal sealed partial class VaultwardenJsonContext : JsonSerializerContext;

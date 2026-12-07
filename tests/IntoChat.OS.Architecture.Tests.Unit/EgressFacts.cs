@@ -9,7 +9,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 public sealed partial class EgressFacts
 {
     // Raw outbound sites in src and framework/src outside the exemptions. Lower it when a site moves onto IEgress.
-    internal const int RawSitesCap = 40;
+    internal const int RawSitesCap = 39;
 
     // Where a raw site is the point, not a gap.
     internal static readonly IReadOnlyDictionary<string, string> Exemptions = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -21,7 +21,7 @@ public sealed partial class EgressFacts
 
     // IHttpClientFactory.CreateClient calls outside IEgress: a factory hands any name a client, declared or not, so each one is a
     // client that may carry no policy. They move to IEgress.Client (which refuses an undeclared name) and the cap goes down.
-    internal const int FactoryClientsCap = 20;
+    internal const int FactoryClientsCap = 19;
 
     // The one OS file that may name the person's own machine: it derives the host from the bind policy (BindPolicy.IsLocal).
     internal static readonly string OwnMachineDoor = ModuleFolderFacts.SourceFolder + "/IntoChat.OS.ServiceDefaults/ServiceDefaults/EgressHosting.cs";

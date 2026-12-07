@@ -1,6 +1,5 @@
 using DigitalBrain.Identity.Local.Custody;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Platform;
@@ -12,10 +11,8 @@ public static class BrainStoreCustody
     {
         ArgumentNullException.ThrowIfNull(services);
         var options = services.GetRequiredService<IOptions<OsBrainStoreOptions>>().Value;
-        var configured = services.GetRequiredService<IMasterKeyCustody>() is DigitalBrain.Identity.Local.Custody.ConfiguredMasterKeyCustody;
+        var configured = services.GetRequiredService<IMasterKeyCustody>() is ConfiguredMasterKeyCustody;
         if (options.Custody == MasterKeyCustodyKind.Tpm && configured)
         { throw new InvalidOperationException("TPM custody requires the Windows connector and an available TPM."); }
-        if (services.GetRequiredService<IHostEnvironment>().IsProduction() && configured && !options.ConfiguredCustodyAcknowledged)
-        { throw new InvalidOperationException("Production storage requires TPM custody or explicit ConfiguredCustodyAcknowledged."); }
     }
 }

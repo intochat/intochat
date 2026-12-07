@@ -1507,7 +1507,6 @@ public sealed class HouseRules22Facts
             "ILlmProviderFactory",
             "ILocalProcessProbe",
             "IHardwareProbe",
-            "IToolRouter",
             "IMemoryEmbedder",
             "ITypeTable",
             "IConditionallyAvailable",
@@ -1548,7 +1547,6 @@ public sealed class HouseRules22Facts
             "ICallTransport",
             "IMediaRoomPort",
             "IVideoFrameEncoder",
-            "IRealtimeWebRtcTokenPort",
             "ISqliteProvider",
         };
 

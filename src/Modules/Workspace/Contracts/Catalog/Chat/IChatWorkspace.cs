@@ -55,6 +55,17 @@ public sealed record ChatModelCatalogDto(
     [property: Id(0)] string? DefaultModelId,
     [property: Id(1)] ChatModelOptionDto[] Options);
 
+[GenerateSerializer, Alias("chat.contact")]
+public sealed record ChatContactDto(
+    [property: Id(0)] string ContactId,
+    [property: Id(1)] string Handle,
+    [property: Id(2)] string DisplayName,
+    [property: Id(3)] bool IsAgent,
+    [property: Id(4)] string? Account,
+    [property: Id(5)] string? BrainId,
+    [property: Id(6)] string? DirectThreadId,
+    [property: Id(7)] bool CanCall);
+
 [GenerateSerializer, Alias("chat.shelf")]
 public sealed record ChatShelfDto(
     [property: Id(0)] string ActiveThreadId,
@@ -66,7 +77,8 @@ public sealed record ChatShelfDto(
     [property: Id(6)] ChatThreadSummaryDto[] Archived,
     [property: Id(7)] int TotalUnread,
     [property: Id(8)] int PendingFriendRequestCount,
-    [property: Id(9)] ChatModelCatalogDto Models);
+    [property: Id(9)] ChatModelCatalogDto Models,
+    [property: Id(10)] ChatContactDto[]? Contacts = null);
 
 [GenerateSerializer, Alias("chat.call-transcript-line")]
 public sealed record CallTranscriptLineDto(

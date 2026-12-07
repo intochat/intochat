@@ -15,13 +15,32 @@ namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 public sealed class LiveKitOptions
 {
     public const string SectionName = "LiveKit";
+    public const string DefaultDevKey = "devkey";
+    public const string DefaultDevSecret = "secret";
 
-    // Defaults match `livekit/livekit-server --dev` in Aspire AppHost.
+    // Defaults match `livekit/livekit-server --dev` in Aspire AppHost (loopback dev only).
     public string ServerUrl { get; set; } = "ws://localhost:7880";
     public string? InternalUrl { get; set; }
-    public string ApiKey { get; set; } = "devkey";
-    public string ApiSecret { get; set; } = "secret";
+    public string ApiKey { get; set; } = DefaultDevKey;
+    public string ApiSecret { get; set; } = DefaultDevSecret;
     public TimeSpan TokenTtl { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Fail-closed check: non-loopback LiveKit servers MUST NOT use the hardcoded <c>devkey</c>/<c>secret</c> pair.
+    /// </summary>
+    public void EnsureSecureCredentials()
+    {
+        if (Uri.TryCreate(ServerUrl, UriKind.Absolute, out var uri)
+            && !uri.IsLoopback
+            && !string.Equals(uri.Host, "livekit", StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(ApiKey, DefaultDevKey, StringComparison.Ordinal)
+                || string.Equals(ApiSecret, DefaultDevSecret, StringComparison.Ordinal)
+                || string.IsNullOrWhiteSpace(ApiSecret)))
+        {
+            throw new InvalidOperationException(
+                "Remote LiveKit servers cannot use the default 'devkey'/'secret' credentials. Configure LiveKit:ApiKey and a strong LiveKit:ApiSecret.");
+        }
+    }
 }
 
 internal sealed class InMemoryCallRoomRepository : ICallRoomRepository
@@ -78,6 +97,7 @@ internal sealed class LiveKitMediaRoomAdapter(
     {
         var options = new LiveKitOptions();
         configuration.GetSection(LiveKitOptions.SectionName).Bind(options);
+        options.EnsureSecureCredentials();
         return options;
     }
 

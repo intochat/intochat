@@ -22,9 +22,9 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
 {
     /// <summary>
     /// LiveKit buffered queue duration in milliseconds.
-    /// Must be &gt; 0 (non-zero) for bursty AI/TTS PCM producers; <c>0</c> enables direct-capture mode which rejects non-10ms frames.
+    /// Kept tight (200ms vs prior 1,000ms) so barge-in cuts buffered PCM almost immediately while still pacing bursty AI chunks into 10ms WebRTC frames.
     /// </summary>
-    internal const int DefaultQueueSizeMs = 1_000;
+    internal const int DefaultQueueSizeMs = 200;
     private static readonly TimeSpan VideoSampleInterval = TimeSpan.FromSeconds(1);
 
     private readonly AudioSource _audioSource;
@@ -102,6 +102,7 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
             {
                 var bytes = frameEvent.Frame.DataBytes;
                 if (bytes.Length == 0) { continue; }
+
                 await session.SendAsync(
                     new InputAudioBufferAppendRealtimeClientMessage(new DataContent(bytes, "audio/pcm")),
                     ct).ConfigureAwait(false);

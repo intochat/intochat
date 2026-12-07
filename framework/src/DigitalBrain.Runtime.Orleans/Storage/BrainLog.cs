@@ -404,11 +404,9 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
             var plain = serializer.SerializeToArray(brainEntry);
             if (plain.Length > MaxEntryBytes) { throw new ArgumentException("A brain change exceeds 16 MiB.", nameof(state)); }
             var bytes = Aead.SealFrame(key, Context("log"), plain);
-            var started = ownership.BeginWrite();
             try
             {
                 using var stream = files.OpenAppend(Journal);
-                var before = stream.Length;
                 var headed = stream.Length == 0;
                 var frame = new byte[(headed ? SegmentHeaderBytes : 0) + 4 + bytes.Length];
                 var offset = 0;
@@ -416,13 +414,6 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                 BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(offset), bytes.Length);
                 bytes.CopyTo(frame.AsSpan(offset + 4));
                 stream.Write(frame);
-                try { ownership.EndWrite(started); }
-                catch (BrainNotOwnedException)
-                {
-                    stream.SetLength(before);
-                    FlushToDisk(stream);
-                    throw;
-                }
                 FlushToDisk(stream);
                 lock (stateLock)
                 {
@@ -649,7 +640,6 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                 RequireOpen();
                 ct.ThrowIfCancellationRequested();
                 if (ephemeral) { return; }
-                var started = ownership.BeginWrite();
                 var previous = generation;
                 var next = Guid.NewGuid().ToString("N");
                 byte[] plain;
@@ -663,7 +653,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                 // A writer-unique staging name, so a stale owner cannot swap its manifest in under the current owner's move.
                 var staged = Path.Combine(directory, "current." + next + ".tmp");
                 WriteFlushed(staged, System.Text.Encoding.UTF8.GetBytes(next));
-                try { ownership.EndWrite(started); File.Move(staged, Path.Combine(directory, "current"), overwrite: true); }
+                try { File.Move(staged, Path.Combine(directory, "current"), overwrite: true); }
                 catch (Exception error)
                 {
                     failure = error;
@@ -716,7 +706,6 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                 }
 
                 Directory.CreateDirectory(targetDirectory);
-                var started = targetOwnership.BeginWrite();
                 var next = Guid.NewGuid().ToString("N");
                 byte[] plain;
                 lock (stateLock)
@@ -730,7 +719,6 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                     WriteFlushed(Path.Combine(targetDirectory, next + ".snapshot"), Aead.SealFrame(targetKey, Context("snapshot", next), plain));
                     WriteFlushed(Path.Combine(targetDirectory, next + ".log"), []);
                     WriteFlushed(staged, System.Text.Encoding.UTF8.GetBytes(next));
-                    targetOwnership.EndWrite(started);
                     File.Move(staged, Path.Combine(targetDirectory, "current"), overwrite: true);
                 }
                 catch
@@ -1057,13 +1045,13 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
         FlushToDisk(stream);
     }
 
-    // False once the ownership is lost or a write failed; BrainLogs then evicts this log so the brain can be claimed again.
-    internal bool Usable => !disposed && failure is null && ownership.IsHeld;
+    // False once a write failed; BrainLogs then evicts this log so the brain can be reopened cleanly.
+    internal bool Usable => !disposed && failure is null;
 
     private void RequireOpen()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        if (failure is BrainNotOwnedException || (failure is null && !ownership.IsHeld)) { throw new BrainNotOwnedException(brainId, failure); }
+        if (failure is BrainNotOwnedException) { throw new BrainNotOwnedException(brainId, failure); }
         if (failure is not null) { throw new IOException("The brain store must be reopened after a failed append or checkpoint.", failure); }
     }
 
@@ -1115,10 +1103,10 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
 
     private void TryTriggerAutoCheckpoint()
     {
-        if (disposed || failure is not null || !ownership.IsHeld) { return; }
+        if (disposed || failure is not null) { return; }
         lock (stateLock)
         {
-            if (disposed || ephemeral || failure is not null || !ownership.IsHeld) { return; }
+            if (disposed || ephemeral || failure is not null) { return; }
             if (autoCheckpointTask is { IsCompleted: false }) { return; }
             if (!NeedsAutoCheckpoint()) { return; }
             autoCheckpointTask = Task.Run(RunAutoCheckpointAsync);
@@ -1129,7 +1117,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
     {
         try
         {
-            while (!disposed && failure is null && ownership.IsHeld)
+            while (!disposed && failure is null)
             {
                 bool shouldRun;
                 lock (stateLock)
@@ -1198,9 +1186,6 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
     private sealed class EphemeralBrainLogLease : IBrainLogLease
     {
         public static EphemeralBrainLogLease Instance { get; } = new();
-        public bool IsHeld => true;
-        public long BeginWrite() => 0;
-        public void EndWrite(long started) { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

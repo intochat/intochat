@@ -70,7 +70,7 @@ internal static class ChatWorkspaceDomain
             UpdatedAt: entry.UpdatedAt,
             Preview: entry.Preview,
             UnreadCount: Math.Max(0, entry.UnreadCount),
-            IsPinned: entry.IsPinned || isMain,
+            IsPinned: entry.IsPinned,
             IsFavourite: entry.IsFavourite,
             Archived: entry.Archived,
             Folder: entry.Folder,
@@ -107,6 +107,44 @@ internal static class ChatWorkspaceDomain
             IsMain: true,
             IncludeIno: true);
 
+    public static ChatContactDto[] BuildContacts(
+        BrainId ownBrain,
+        Friend[] friends,
+        ThreadEntry[] activeEntries)
+    {
+        var contacts = new List<ChatContactDto>(friends.Length + 1)
+        {
+            new(
+                ContactId: "agent:ino",
+                Handle: ChatAssistantDefinition.DefaultHandle,
+                DisplayName: "Ino",
+                IsAgent: true,
+                Account: null,
+                BrainId: ownBrain.Value,
+                DirectThreadId: MainThreadId,
+                CanCall: true),
+        };
+
+        var directEntries = activeEntries.Where(static e => !e.Archived && e.Kind == ThreadKind.DirectPerson).ToArray();
+        foreach (var friend in friends)
+        {
+            var dmId = FriendsDomain.ResolveDirectThreadId(ownBrain, friend, directEntries);
+            var displayName = !string.IsNullOrWhiteSpace(friend.Name) ? friend.Name.Trim() : friend.Account.Value;
+            var handle = friend.Account.Value.StartsWith('@') ? friend.Account.Value : "@" + friend.Account.Value;
+            contacts.Add(new ChatContactDto(
+                ContactId: $"person:{friend.Account.Value}",
+                Handle: handle,
+                DisplayName: displayName,
+                IsAgent: false,
+                Account: friend.Account.Value,
+                BrainId: friend.Brain.Value,
+                DirectThreadId: dmId,
+                CanCall: true));
+        }
+
+        return [.. contacts];
+    }
+
     public static ChatShelfDto BuildShelf(
         BrainId ownBrain,
         string? persistedActiveThreadId,
@@ -115,7 +153,8 @@ internal static class ChatWorkspaceDomain
         int pendingFriendRequestCount,
         ChatModelCatalogDto models,
         IReadOnlyDictionary<string, string>? activeCallRooms,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Friend[]? friends = null)
     {
         string? CallRoomFor(string id)
             => activeCallRooms is not null && activeCallRooms.TryGetValue(id, out var roomId) ? roomId : null;
@@ -132,38 +171,39 @@ internal static class ChatWorkspaceDomain
             activeSummaries.Insert(0, mainSummary);
         }
 
-        var pinned = new List<ChatThreadSummaryDto> { mainSummary };
-        pinned.AddRange(activeSummaries
-            .Where(static s => !s.IsMain && s.IsPinned)
-            .OrderByDescending(static s => s.UpdatedAt)
-            .ThenBy(static s => s.Id, StringComparer.Ordinal));
+        var pinned = activeSummaries
+            .Where(static s => s.IsPinned)
+            .OrderByDescending(static s => s.IsMain)
+            .ThenByDescending(static s => s.UpdatedAt)
+            .ThenBy(static s => s.Id, StringComparer.Ordinal)
+            .ToArray();
 
         var pinnedIds = pinned.Select(static s => s.Id).ToHashSet(StringComparer.Ordinal);
 
         var favourites = activeSummaries
-            .Where(static s => !s.IsMain && s.IsFavourite)
+            .Where(static s => s.IsFavourite)
             .OrderByDescending(static s => s.UpdatedAt)
             .ThenBy(static s => s.Id, StringComparer.Ordinal)
             .ToArray();
 
         var favouriteIds = favourites.Select(static s => s.Id).ToHashSet(StringComparer.Ordinal);
 
-        // "main" appears ONLY in Pinned, never duplicated into Today.
         var today = activeSummaries
             .Where(s => !s.IsMain
                 && !pinnedIds.Contains(s.Id)
                 && !favouriteIds.Contains(s.Id)
+                && string.IsNullOrWhiteSpace(s.Folder)
                 && s.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad)
             .OrderByDescending(static s => s.UpdatedAt)
             .ThenBy(static s => s.Id, StringComparer.Ordinal)
             .ToArray();
 
         var friendsAndRooms = activeSummaries
-            .Where(s => !s.IsMain
-                && !pinnedIds.Contains(s.Id)
+            .Where(s => !pinnedIds.Contains(s.Id)
                 && !favouriteIds.Contains(s.Id)
-                && s.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom)
-            .OrderByDescending(static s => s.UpdatedAt)
+                && (s.IsMain || s.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom))
+            .OrderByDescending(static s => s.IsMain)
+            .ThenByDescending(static s => s.UpdatedAt)
             .ThenBy(static s => s.Id, StringComparer.Ordinal)
             .ToArray();
 
@@ -189,17 +229,20 @@ internal static class ChatWorkspaceDomain
             ? persistedActiveThreadId!
             : MainThreadId;
 
+        var contacts = BuildContacts(ownBrain, friends ?? [], activeEntries);
+
         return new ChatShelfDto(
             ActiveThreadId: resolvedActive,
             Favourites: favourites,
-            Pinned: [.. pinned],
+            Pinned: pinned,
             Folders: folders,
             Today: today,
             FriendsAndRooms: friendsAndRooms,
             Archived: archived,
             TotalUnread: totalUnread,
             PendingFriendRequestCount: Math.Max(0, pendingFriendRequestCount),
-            Models: models);
+            Models: models,
+            Contacts: contacts);
     }
 
     public static ChatModelCatalogDto BuildModelCatalog(

@@ -10,15 +10,9 @@ namespace IntoChat.OS.Modules.Identity.Hosting;
 /// Fail-closed startup verification for access control and grain call filtering.
 /// Ensures the silo cannot start with missing or inappropriately disabled access policies or call filters.
 /// </summary>
-public sealed class AccessPolicyValidation(IServiceProvider services) : IStartupTask, IHostedService
+public sealed class AccessPolicyValidation(IServiceProvider services) : IStartupTask
 {
-    public Task Execute(CancellationToken cancellationToken) => ValidateAsync();
-
-    public Task StartAsync(CancellationToken cancellationToken) => ValidateAsync();
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    private Task ValidateAsync()
+    public Task Execute(CancellationToken cancellationToken)
     {
         // 1. Eagerly initialize presence proof (so local Open hosts mint run/presence on boot) and IBrainAccess check
         _ = services.GetService<IPresenceProof>();

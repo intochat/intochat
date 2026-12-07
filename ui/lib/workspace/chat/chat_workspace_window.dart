@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../core/agui/agui_client.dart';
 import '../../src/calls/call_api.dart';
 import '../../src/composition/brain_session_controller.dart';
 import '../../src/primitives/button.dart';
@@ -88,16 +87,8 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
           (widget.session != null
               ? BrainFriendsClient(session: widget.session!)
               : null);
-      final uiClient = widget.session?.client;
-      final aguiRunner = uiClient != null
-          ? AguiClient(
-              baseUri: uiClient.baseUri,
-              httpClient: uiClient.httpClient,
-            )
-          : null;
       _controller = ChatWorkspaceController(
         client: chatClient,
-        aguiRunner: aguiRunner,
         friendsClient: fClient,
         initialMode: widget.initialMode,
         initialThreadId: widget.initialThreadId,
@@ -151,12 +142,20 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
   }
 
   Future<void> _openCreateRoomSheet() async {
-    final result = await showDialog<({String title, bool includeIno})>(
-      context: context,
-      builder: (_) => const _CreateRoomDialog(),
-    );
+    final availableFriends = _controller.friends.friends;
+    final result =
+        await showDialog<
+          ({String title, bool includeIno, List<String> memberAccounts})
+        >(
+          context: context,
+          builder: (_) => _CreateRoomDialog(friends: availableFriends),
+        );
     if (result == null || !mounted) return;
-    await _controller.createRoom(result.title, includeIno: result.includeIno);
+    await _controller.createRoom(
+      result.title,
+      memberAccounts: result.memberAccounts,
+      includeIno: result.includeIno,
+    );
   }
 
   Future<void> _openRenameDialog(ChatShelfThreadDto thread) async {
@@ -225,6 +224,7 @@ class _ChatWorkspaceWindowState extends State<ChatWorkspaceWindow> {
               ChatWorkspaceMode.thread => ChatThreadView(
                 controller: _controller,
                 callCoordinator: _callCoordinator,
+                session: widget.session,
                 showSidebarToggle: showSidebarToggle,
                 onToggleSidebar: toggleSidebar,
                 onRenameThread: (t) => unawaited(_openRenameDialog(t)),
@@ -421,7 +421,9 @@ class _DialogCard extends StatelessWidget {
 }
 
 class _CreateRoomDialog extends StatefulWidget {
-  const _CreateRoomDialog();
+  const _CreateRoomDialog({this.friends = const []});
+
+  final List<FriendEntryDto> friends;
 
   @override
   State<_CreateRoomDialog> createState() => _CreateRoomDialogState();
@@ -429,6 +431,7 @@ class _CreateRoomDialog extends StatefulWidget {
 
 class _CreateRoomDialogState extends State<_CreateRoomDialog> {
   final _titleCtrl = TextEditingController();
+  final Set<String> _selectedAccounts = {};
   bool _includeIno = true;
 
   @override
@@ -447,7 +450,11 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
       onSubmit: () {
         final title = _titleCtrl.text.trim();
         if (title.isEmpty) return;
-        Navigator.of(context).pop((title: title, includeIno: _includeIno));
+        Navigator.of(context).pop((
+          title: title,
+          includeIno: _includeIno,
+          memberAccounts: _selectedAccounts.toList(growable: false),
+        ));
       },
       children: [
         UiMixField(
@@ -457,6 +464,53 @@ class _CreateRoomDialogState extends State<_CreateRoomDialog> {
           placeholder: 'Design sprint',
           autofocus: true,
         ),
+        if (widget.friends.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Invite friends',
+            style: UiType.textStyle(
+              13,
+              weight: FontWeight.w600,
+              color: c.textStrong,
+            ),
+          ),
+          const SizedBox(height: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 160),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final friend in widget.friends)
+                  CheckboxListTile(
+                    key: ValueKey('create-room-friend:${friend.account}'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _selectedAccounts.contains(friend.account),
+                    title: Text(
+                      friend.displayName,
+                      style: UiType.textStyle(13.5, color: c.textStrong),
+                    ),
+                    subtitle: friend.handle.isNotEmpty
+                        ? Text(
+                            '@${friend.handle.replaceFirst(RegExp(r'^@+'), '')}',
+                            style: UiType.textStyle(12, color: c.textMuted),
+                          )
+                        : null,
+                    onChanged: (checked) {
+                      setState(() {
+                        if (checked == true) {
+                          _selectedAccounts.add(friend.account);
+                        } else {
+                          _selectedAccounts.remove(friend.account);
+                        }
+                      });
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         Row(
           children: [

@@ -73,68 +73,48 @@ internal static class SettingsControls
     public static string RoleKey(ModelRole role) => $"role-{role.ToString().ToLowerInvariant()}";
 
     public static ModelRole? RoleOf(string? key)
-    {
-        if (string.IsNullOrEmpty(key)) { return null; }
-        foreach (var role in Enum.GetValues<ModelRole>())
-        {
-            if (string.Equals(RoleKey(role), key, StringComparison.Ordinal)) { return role; }
-        }
-        return null;
-    }
+        => string.IsNullOrEmpty(key) ? null : Enum.GetValues<ModelRole>().Cast<ModelRole?>().FirstOrDefault(r => string.Equals(RoleKey(r!.Value), key, StringComparison.Ordinal));
+
+    private static string? Var(ModelsBillingSettingsState state, string key)
+        => (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, key, StringComparison.Ordinal))?.Value;
 
     public static string ResolveReasoningEffort(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var fromVar = (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, ReasoningEffortVariable, StringComparison.Ordinal))?.Value;
-        return TryNormalizeReasoningEffort(fromVar) ?? TryNormalizeReasoningEffort(state.ReasoningEffort) ?? "default";
+        return TryNormalizeReasoningEffort(Var(state, ReasoningEffortVariable)) ?? TryNormalizeReasoningEffort(state.ReasoningEffort) ?? "default";
     }
 
     public static string? TryNormalizeReasoningEffort(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) { return null; }
-        var trimmed = raw.Trim().ToLowerInvariant();
-        return SupportedReasoningEfforts.Contains(trimmed, StringComparer.Ordinal) ? trimmed : null;
-    }
+        => !string.IsNullOrWhiteSpace(raw) && SupportedReasoningEfforts.Contains(raw.Trim().ToLowerInvariant(), StringComparer.Ordinal) ? raw.Trim().ToLowerInvariant() : null;
 
     public static string ResolveVoicePersona(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var fromVar = (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, VoicePersonaVariable, StringComparison.Ordinal))?.Value;
-        return TryNormalizeVoicePersona(fromVar) ?? TryNormalizeVoicePersona(state.VoicePersona) ?? "default";
+        return TryNormalizeVoicePersona(Var(state, VoicePersonaVariable)) ?? TryNormalizeVoicePersona(state.VoicePersona) ?? "default";
     }
 
     public static string? TryNormalizeVoicePersona(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) { return null; }
-        var trimmed = raw.Trim();
-        return SupportedVoicePersonas.FirstOrDefault(p => string.Equals(p, trimmed, StringComparison.OrdinalIgnoreCase));
-    }
+        => string.IsNullOrWhiteSpace(raw) ? null : SupportedVoicePersonas.FirstOrDefault(p => string.Equals(p, raw.Trim(), StringComparison.OrdinalIgnoreCase));
 
     public static string ResolveWebSearchProvider(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var fromVar = (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, WebSearchProviderVariable, StringComparison.Ordinal))?.Value;
-        return TryNormalizeSearchProvider(fromVar) ?? TryNormalizeSearchProvider(state.WebSearchProvider) ?? nameof(SearchProvider.Off);
+        return TryNormalizeSearchProvider(Var(state, WebSearchProviderVariable)) ?? TryNormalizeSearchProvider(state.WebSearchProvider) ?? nameof(SearchProvider.Off);
     }
 
     public static string? TryNormalizeSearchProvider(string? raw)
-        => !string.IsNullOrWhiteSpace(raw)
-            && Enum.TryParse<SearchProvider>(raw.Trim(), ignoreCase: true, out var parsed)
-            && Enum.IsDefined(parsed)
-            ? parsed.ToString()
-            : null;
+        => !string.IsNullOrWhiteSpace(raw) && Enum.TryParse<SearchProvider>(raw.Trim(), ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed.ToString() : null;
 
     public static string ResolveSearxngUrl(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var fromVar = (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, WebSearxngUrlVariable, StringComparison.Ordinal))?.Value;
-        return !string.IsNullOrWhiteSpace(fromVar) ? fromVar.Trim() : state.WebSearxngUrl?.Trim() ?? string.Empty;
+        return Var(state, WebSearxngUrlVariable) is { } fromVar && !string.IsNullOrWhiteSpace(fromVar) ? fromVar.Trim() : state.WebSearxngUrl?.Trim() ?? string.Empty;
     }
 
-    public static Node ToggleSwitch(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn)
+    public static Node ToggleSwitch(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, Command? onChange = null)
     {
         var managed = SettingsRules.IsManaged(variables, key);
-        return children.ToggleSwitch(key, new ToggleSwitchProps(managed ? $"{label} (managed)" : label, IsEnabled: !managed, AutomationName: label, IsOn: isOn));
+        return children.ToggleSwitch(key, new ToggleSwitchProps(managed ? $"{label} (managed)" : label, IsEnabled: !managed, AutomationName: label, IsOn: isOn, OnChange: onChange));
     }
 
     public static Node ComboBox(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string header, string? selectedId, IReadOnlyList<ComboBoxOption> options)
@@ -149,13 +129,15 @@ internal static class SettingsControls
         => children.Form(FriendHandle, new FormProps(
             [new FormInput("handle", "Friend's @handle", Placeholder: "@handle", MaxLength: 33)],
             "Find friend",
-            AutomationName: "Find a friend by @handle"));
+            AutomationName: "Find a friend by @handle",
+            OnSubmit: Sends(new SettingsSubmitForm(FriendHandle))));
 
     public static Node FriendRedeemForm(SettingsChildren children)
         => children.Form(FriendRedeem, new FormProps(
             [new FormInput("code", "Friend code", Placeholder: "ABCD-1234", MaxLength: 64)],
             "Redeem code",
-            AutomationName: "Redeem a friend code"));
+            AutomationName: "Redeem a friend code",
+            OnSubmit: Sends(new SettingsSubmitForm(FriendRedeem))));
 
     public static Node RegionalForm(SettingsChildren children, GeneralAppearanceState state)
     {
@@ -169,7 +151,8 @@ internal static class SettingsControls
             ],
             "Save regional settings",
             IsEnabled: !managed,
-            AutomationName: "Regional settings"));
+            AutomationName: "Regional settings",
+            OnSubmit: Sends(new SettingsSubmitForm(Regional))));
     }
 
     public static Node InstallModelForm(SettingsChildren children, ModelsBillingSettingsState state)
@@ -179,7 +162,8 @@ internal static class SettingsControls
             [new FormInput("model", "Model ID", Placeholder: "e.g. qwen4-35b-a3b-uncensored, supertonic-3, gemma4:e2b", MaxLength: 120)],
             "Install model",
             IsEnabled: !managed,
-            AutomationName: "Install a model"));
+            AutomationName: "Install a model",
+            OnSubmit: Sends(new SettingsSubmitForm(InstallModel))));
     }
 
     public static Node SearxngUrlForm(SettingsChildren children, ModelsBillingSettingsState state)
@@ -189,7 +173,8 @@ internal static class SettingsControls
             [new FormInput("url", "SearXNG URL", Value: ResolveSearxngUrl(state), Placeholder: "http://localhost:8080", MaxLength: 256)],
             "Save SearXNG URL",
             IsEnabled: !managed,
-            AutomationName: "SearXNG URL"));
+            AutomationName: "SearXNG URL",
+            OnSubmit: Sends(new SettingsSubmitForm(SearxngUrl))));
     }
 
     public static Node McpAddFormControl(SettingsChildren children, ConnectionsSettingsState state)

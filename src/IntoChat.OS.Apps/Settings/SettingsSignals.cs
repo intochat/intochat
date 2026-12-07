@@ -201,3 +201,9 @@ public sealed record SettingsSubmitSheet(string Sheet = "", IReadOnlyDictionary<
 
 [Signal("settings.set-conflict-policy")]
 public sealed record SettingsSetConflictPolicy(string Policy = "fail") : Signal;
+
+[Signal("settings.set-toggle")]
+public sealed record SettingsSetToggle(string Key = "", bool IsOn = false) : Signal;
+
+[Signal("settings.submit-form")]
+public sealed record SettingsSubmitForm(string Form = "", IReadOnlyDictionary<string, string>? Values = null) : Signal;

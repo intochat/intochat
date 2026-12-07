@@ -63,6 +63,7 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.AddBuiltIn<IWorkspaceSandbox, ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<WorkspaceSandboxRouter>();
         services.TryAddSingleton<MarketplaceView>();
+        services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Handles.IHandleLandingRenderer, MarketplaceHandleLandingRenderer>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();
         services.TryAddSingleton<IBrainOwners, IdentityBrainOwners>();

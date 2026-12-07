@@ -1,6 +1,59 @@
 part of 'ui_client.dart';
 
+/// Server-reported authentication capabilities from `GET /auth/capabilities`.
+final class AuthCapabilities {
+  const AuthCapabilities({
+    this.passwordLogin = true,
+    this.selfRegister = false,
+    this.googleSignIn = false,
+    this.basicBootstrap = false,
+  });
+
+  factory AuthCapabilities.fromJson(Map<String, dynamic> json) =>
+      AuthCapabilities(
+        passwordLogin: json['passwordLogin'] != false,
+        selfRegister: json['selfRegister'] == true,
+        googleSignIn: json['googleSignIn'] == true,
+        basicBootstrap: json['basicBootstrap'] == true,
+      );
+
+  final bool passwordLogin;
+  final bool selfRegister;
+  final bool googleSignIn;
+  final bool basicBootstrap;
+}
+
 extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
+  /// Reads the anonymous `/auth/capabilities` manifest, falling back to safe
+  /// host-inferred defaults when talking to an older or offline endpoint.
+  Future<AuthCapabilities> readAuthCapabilities() async {
+    try {
+      final response = await _http
+          .get(baseUri.resolve(IntoChatOSUiClient.authCapabilitiesPath))
+          .timeout(const Duration(seconds: 5));
+      if (response.statusCode == 200 && response.body.isNotEmpty) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) {
+          return AuthCapabilities.fromJson(decoded);
+        }
+      }
+    } catch (_) {
+      // Fallback below.
+    }
+    final loopback = const [
+      'localhost',
+      '127.0.0.1',
+      '::1',
+      '[::1]',
+    ].contains(baseUri.host);
+    return AuthCapabilities(
+      passwordLogin: true,
+      selfRegister: loopback,
+      googleSignIn: false,
+      basicBootstrap: true,
+    );
+  }
+
   /// Exchanges a web `#presence=<token>` fragment proof for an `HttpOnly; SameSite=Strict`
   /// `IntoChatPresence` cookie before probing the kernel session.
   Future<void> exchangeLocalPresence(String token) async {
@@ -56,9 +109,15 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     accountId = session['accountId'] as String;
     defaultBrainId = session['brainId'] as String;
     sessionAppId = session['appId'] as String?;
+    final residency = session['residency'];
+    final residencyMap = residency is Map
+        ? Map<String, dynamic>.from(residency)
+        : null;
     isEphemeralSession =
-        session['isGuest'] == true || session['isEphemeral'] == true;
-    guestExpiresAt = _parseGuestExpiry(session);
+        residencyMap?['isEphemeral'] == true ||
+        session['isGuest'] == true ||
+        session['isEphemeral'] == true;
+    guestExpiresAt = _parseGuestExpiry(session, residencyMap);
     workspaceIdentity = '$principalId|$accountId';
   }
 
@@ -71,40 +130,6 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     if (response.statusCode == 200 && response.body.isNotEmpty) {
       _useSession(jsonDecode(response.body) as Map<String, dynamic>);
     }
-  }
-
-  /// Opens the lobby session when the deployment serves one: `GET /lobby/session` answers the lobby brain id
-  /// (marked `chromeless: true`). Returns false for any other answer, so a host without a lobby
-  /// keeps its sign-in behaviour. The visitor's lobby cookie is held by the HTTP client.
-  Future<bool> readLobbySession() async {
-    try {
-      final response = await _http
-          .get(baseUri.resolve('/lobby/session'))
-          .timeout(const Duration(seconds: 5));
-      if (response.statusCode != 200 || response.body.isEmpty) return false;
-      final body = jsonDecode(response.body);
-      final brain = body is Map<String, dynamic> ? body['brainId'] : null;
-      // Only an explicit chrome-less descriptor is a lobby: a host that answers this path with a member session
-      // (or anything else) is not offering one.
-      if (brain is! String ||
-          brain.isEmpty ||
-          (body as Map<String, dynamic>)['chromeless'] != true) {
-        return false;
-      }
-      defaultBrainId = brain;
-      chromeless = true;
-      return true;
-    } on Object {
-      return false;
-    }
-  }
-
-  /// The lobby neuron raised `LobbyEnded` (the visitor signed in and the host wrote a member session): the
-  /// shell drops the lobby connection and reads `/identity/session` again. Nothing of the lobby session is reused.
-  Future<void> endLobby() async {
-    final ended = onLobbyEnded;
-    if (!chromeless || ended == null) return;
-    await ended();
   }
 
   Future<void> signIn(
@@ -264,8 +289,15 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
   }
 }
 
-DateTime? _parseGuestExpiry(Map<String, dynamic> session) {
-  final expiresAt = session['expiresAt'];
+DateTime? _parseGuestExpiry(
+  Map<String, dynamic> session, [
+  Map<String, dynamic>? residency,
+]) {
+  final ttlSeconds = residency?['ttlSeconds'];
+  if (ttlSeconds is num) {
+    return DateTime.now().toUtc().add(Duration(seconds: ttlSeconds.round()));
+  }
+  final expiresAt = residency?['expiresAt'] ?? session['expiresAt'];
   if (expiresAt is String && expiresAt.isNotEmpty) {
     return DateTime.tryParse(expiresAt)?.toUtc();
   }

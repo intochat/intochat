@@ -44,12 +44,23 @@ public sealed class AuthOptions
     //   IntoChatOS:Auth:Day0EphemeralTry
     public bool Day0EphemeralTry { get; set; }
 
+    // Native ASP.NET Core Google OAuth 2.0 sign-in directly on this OS install (/auth/google/start -> /auth/google/callback).
+    //   IntoChatOS:Auth:Google:ClientId
+    //   IntoChatOS:Auth:Google:ClientSecret
+    public GoogleOAuthOptions? Google { get; set; }
+
     // Outbound ES256 service-assertion signing for hosted OS -> trusted service (e.g. cloud Circle relay) calls.
     //   IntoChatOS:Auth:ServiceSigner:Issuer     this install's issuer name (kid / iss)
     //   IntoChatOS:Auth:ServiceSigner:Audience   the target service audience (aud)
     //   IntoChatOS:Auth:ServiceSigner:ServiceUrl target service base URL (http(s) origin)
     //   IntoChatOS:Auth:ServiceSigner:PrivateKey P-256 PKCS#8 private key in base64 or PEM
     public ServiceSignerOptions? ServiceSigner { get; set; }
+}
+
+public sealed class GoogleOAuthOptions
+{
+    public string ClientId { get; set; } = "";
+    public string ClientSecret { get; set; } = "";
 }
 
 public sealed class ServiceSignerOptions

@@ -2,8 +2,6 @@ using DigitalBrain.Modules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Orleans.Configuration;
 using Orleans.Hosting;
 using Orleans.Storage;
@@ -12,15 +10,12 @@ namespace DigitalBrain.Runtime.Orleans.Azure;
 
 /// <summary>
 /// Hosted in the cloud (P2-D-12 revised, P2-D-22): Azure Table clustering and reminders, Azure Blob grain storage for
-/// <c>platform</c> and every module grain store, Key Vault secrets as
-/// configuration, and blob-lease brain ownership. One account (<see cref="RuntimeOptions.CloudStorageKey"/>) carries tables and blobs.
+/// <c>platform</c> and every module grain store, and Key Vault secrets as configuration.
+/// One account (<see cref="RuntimeOptions.CloudStorageKey"/>) carries tables and blobs.
 /// The <c>cluster</c> store is host-bound (BrainLog); until the host registers it, it is <see cref="UnregisteredClusterStorage"/>.
 /// </summary>
 public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
 {
-    /// <summary>The blob container holding one lease blob per brain; provisioned with the environment.</summary>
-    public const string LeaseContainer = "brain-leases";
-
     private readonly HashSet<string> _reserved;
     private readonly RuntimeOptions _options;
     private readonly Action<IConfigurationBuilder, Uri>? _keyVaultSource;
@@ -159,14 +154,20 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         ArgumentNullException.ThrowIfNull(context);
         var account = CloudStorageAccount.Parse(context.Configuration[_options.CloudStorageKey], _options);
         silo.Services.TryAddSingleton(account);
-        silo.Configure<EndpointOptions>(options =>
+        if (context.GatewayPort == TopologyContext.NoGateway)
         {
-            options.SiloPort = context.SiloPort;
-            // TopologyContext.NoGateway unless a gateway port is configured: no listener for cluster clients.
-            options.GatewayPort = context.GatewayPort;
-        });
+            silo.UseLocalhostClustering(context.SiloPort, TopologyContext.NoGateway);
+        }
+        else
+        {
+            silo.Configure<EndpointOptions>(options =>
+            {
+                options.SiloPort = context.SiloPort;
+                options.GatewayPort = context.GatewayPort;
+            });
+            silo.UseAzureStorageClustering(options => options.Configure(o => o.TableServiceClient = account.Tables()));
+        }
 
-        silo.UseAzureStorageClustering(options => options.Configure(o => o.TableServiceClient = account.Tables()));
         silo.UseAzureTableReminderService(options => options.Configure(o => o.TableServiceClient = account.Tables()));
 
         var stores = new List<string> { _options.PlatformGrainStorage };
@@ -193,16 +194,6 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         var account = CloudStorageAccount.Parse(context.Configuration[_options.CloudStorageKey], _options);
         services.TryAddSingleton(account);
         services.TryAddSingleton(TimeProvider.System);
-        services.RemoveAll<IBrainLogOwnership>();
-        services.RemoveAll<IBrainOwnershipCounters>();
-        services.AddSingleton(sp => new BlobLeaseBrainLogOwnership(
-            sp.GetRequiredService<CloudStorageAccount>().Blobs().GetBlobContainerClient(LeaseContainer),
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance,
-            BlobLeaseBrainLogOwnership.DefaultClaimTimeout,
-            BlobLeaseBrainLogOwnership.DefaultWriteTimeout));
-        services.AddSingleton<IBrainLogOwnership>(sp => sp.GetRequiredService<BlobLeaseBrainLogOwnership>());
-        services.AddSingleton<IBrainOwnershipCounters>(sp => sp.GetRequiredService<BlobLeaseBrainLogOwnership>());
     }
 
     private static string EnvironmentName(string key) => key.Replace(":", "__", StringComparison.Ordinal);

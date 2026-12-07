@@ -445,7 +445,8 @@ class BrainSessionController extends ChangeNotifier {
     }
     final client = _client;
     if (client == null) return Future.value(null);
-    return client.channel.call(_brainId, contract, key, method, const []);
+    final scopedKey = key.startsWith('$_brainId/') ? key : '$_brainId/$key';
+    return client.channel.call(_brainId, contract, scopedKey, method, const []);
   }
 
   Future<Object?> sendAction(UiAction action) {

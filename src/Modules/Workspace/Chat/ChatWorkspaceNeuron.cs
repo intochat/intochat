@@ -5,8 +5,11 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -24,9 +27,11 @@ internal sealed record ChatWorkspaceState
 /// </summary>
 [Neuron(ChatWorkspaceDefaults.TypeName, State = "chat-workspace")]
 [OwnerSurface]
-internal sealed class ChatWorkspaceNeuron : Neuron<ChatWorkspaceState>, IChatWorkspace
+internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
+    : Neuron<ChatWorkspaceState>, IChatWorkspace
 {
     private readonly Dictionary<string, Dictionary<string, DateTimeOffset>> _typing = new(StringComparer.Ordinal);
+    private bool _defaultBehaviorsEnsured;
 
     static ChatWorkspaceNeuron()
     {
@@ -69,236 +74,127 @@ internal sealed class ChatWorkspaceNeuron : Neuron<ChatWorkspaceState>, IChatWor
             typeof(FriendRemoved),
             typeof(FriendRequestReceived),
             typeof(FriendsChanged));
+        await EnsureDefaultBehaviorsMountedIfPresentAsync(cancellationToken);
     }
 
-    [On]
-    public Task On(ThreadDirectoryChanged changed)
+    private async Task EnsureDefaultBehaviorsMountedIfPresentAsync(CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(changed);
-        return Publish(new ChatShelfChanged(changed.Action ?? "directory-changed", changed.Thread?.Key));
+        if (_defaultBehaviorsEnsured
+            || Context.ClassOf("behavior.host") is null
+            || services?.GetService<IDefaultBehaviorSeeder>() is not { } seeder)
+        {
+            return;
+        }
+
+        _defaultBehaviorsEnsured = true;
+        try
+        {
+            var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
+            await seeder.EnsureMountedAsync(host, ct);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            GetLogger().LogDebug(error, "Default Ino C# behavior mounting skipped during ChatWorkspaceNeuron activation.");
+        }
     }
 
-    [On]
-    public Task On(FriendAdded added)
-    {
-        ArgumentNullException.ThrowIfNull(added);
-        return Publish(new ChatShelfChanged("friend-added", added.Account.Value));
-    }
-
-    [On]
-    public Task On(FriendRemoved removed)
-    {
-        ArgumentNullException.ThrowIfNull(removed);
-        return Publish(new ChatShelfChanged("friend-removed", removed.Account.Value));
-    }
-
-    [On]
-    public Task On(FriendRequestReceived received)
-    {
-        ArgumentNullException.ThrowIfNull(received);
-        return Publish(new ChatShelfChanged("friend-request-received", received.RequestId));
-    }
-
-    [On]
-    public Task On(FriendsChanged changed)
-    {
-        ArgumentNullException.ThrowIfNull(changed);
-        return Publish(new ChatShelfChanged($"friends-{changed.Action}", changed.SubjectId));
-    }
+    [On] public Task On(ThreadDirectoryChanged c) => Publish(new ChatShelfChanged(c?.Action ?? "directory-changed", c?.Thread?.Key));
+    [On] public Task On(FriendAdded a) => Publish(new ChatShelfChanged("friend-added", (a ?? throw new ArgumentNullException(nameof(a))).Account.Value));
+    [On] public Task On(FriendRemoved r) => Publish(new ChatShelfChanged("friend-removed", (r ?? throw new ArgumentNullException(nameof(r))).Account.Value));
+    [On] public Task On(FriendRequestReceived r) => Publish(new ChatShelfChanged("friend-request-received", (r ?? throw new ArgumentNullException(nameof(r))).RequestId));
+    [On] public Task On(FriendsChanged c) => Publish(new ChatShelfChanged($"friends-{(c ?? throw new ArgumentNullException(nameof(c))).Action}", c.SubjectId));
 
     // ── Read-Only Queries ───────────────────────────────────────────────────
 
     [ReadOnlyCall, Interleaves]
-    public Task<ChatShelfDto> GetShelf(bool includeArchived = false, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceQueryService.GetShelfAsync(
-            Id.Brain,
-            State.ActiveThreadId,
-            includeArchived,
-            Context.Time.GetUtcNow(),
-            ListThreadsAsync,
-            CountPendingFriendRequestsAsync,
-            ReadUserSettingsAsync,
-            ReadModelCatalogAsync,
-            ProbeActiveCallRoomAsync,
-            GetLogger(),
-            ct);
-    }
+    public Task<ChatShelfDto> GetShelf(bool includeArchived = false, CancellationToken ct = default) => SameBrain(() =>
+        ChatWorkspaceQueryService.GetShelfAsync(Id.Brain, State.ActiveThreadId, includeArchived, Context.Time.GetUtcNow(),
+            ListThreadsAsync, ListFriendsAsync, CountPendingFriendRequestsAsync, ReadUserSettingsAsync, ReadModelCatalogAsync, ProbeActiveCallRoomAsync, GetLogger(), ct));
 
     [ReadOnlyCall, Interleaves]
-    public Task<ChatThreadPageDto> GetThread(string threadId, long sinceRevision = 0, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceQueryService.GetThreadAsync(
-            Id.Brain,
-            threadId,
-            sinceRevision,
-            Context.Time.GetUtcNow(),
-            GetThreadEntryAsync,
-            ReadConversationAsync,
-            ProbeActiveCallRoomAsync,
-            GetTypingMap,
-            GetLogger(),
-            ct);
-    }
+    public Task<ChatThreadPageDto> GetThread(string threadId, long sinceRevision = 0, CancellationToken ct = default) => SameBrain(() =>
+        ChatWorkspaceQueryService.GetThreadAsync(Id.Brain, threadId, sinceRevision, Context.Time.GetUtcNow(),
+            GetThreadEntryAsync, ReadConversationAsync, ProbeActiveCallRoomAsync, GetTypingMap, GetLogger(), ct));
 
     [ReadOnlyCall, Interleaves]
-    public Task<ChatPresenceMemberDto[]> GetPresence(string threadId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceQueryService.GetPresenceAsync(
-            Id.Brain,
-            threadId,
-            Context.Time.GetUtcNow(),
-            GetThreadEntryAsync,
-            convId => ReadConversationAsync(convId, null),
-            GetTypingMap,
-            GetLogger(),
-            ct);
-    }
+    public Task<ChatPresenceMemberDto[]> GetPresence(string threadId, CancellationToken ct = default) => SameBrain(() =>
+        ChatWorkspaceQueryService.GetPresenceAsync(Id.Brain, threadId, Context.Time.GetUtcNow(),
+            GetThreadEntryAsync, convId => ReadConversationAsync(convId, null), GetTypingMap, GetLogger(), ct));
 
     // ── Commands ────────────────────────────────────────────────────────────
 
-    public Task<ChatSendResultDto> SendMessage(
-        string threadId,
-        string text,
-        ModelId? model = null,
-        AttachmentRef[]? attachments = null,
-        string? clientMessageId = null,
-        string? replyToEntryId = null,
-        CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.SendMessageAsync(Host(), threadId, text, model, attachments, clientMessageId, replyToEntryId, ct);
-    }
+    public Task<ChatSendResultDto> SendMessage(string threadId, string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? clientMessageId = null, string? replyToEntryId = null, CancellationToken ct = default)
+        => SameBrain(() => ChatWorkspaceCommandService.SendMessageAsync(Host(), threadId, text, model, attachments, clientMessageId, replyToEntryId, ct));
 
     public Task EditMessage(string threadId, string entryId, string text, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.EditMessageAsync(Host(), threadId, entryId, text, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.EditMessageAsync(Host(), threadId, entryId, text, ct));
 
     public Task DeleteMessage(string threadId, string entryId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.DeleteMessageAsync(Host(), threadId, entryId, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.DeleteMessageAsync(Host(), threadId, entryId, ct));
 
     public Task ReactMessage(string threadId, string entryId, string emoji, bool remove = false, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.ReactMessageAsync(Host(), threadId, entryId, emoji, remove, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.ReactMessageAsync(Host(), threadId, entryId, emoji, remove, ct));
 
     public Task StopRun(string threadId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.StopRunAsync(Host(), threadId, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.StopRunAsync(Host(), threadId, ct));
 
     public Task<string> RegenerateReply(string threadId, string replyEntryId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.RegenerateReplyAsync(Host(), threadId, replyEntryId, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.RegenerateReplyAsync(Host(), threadId, replyEntryId, ct));
 
     public Task<ChatThreadSummaryDto> CreateInoSession(string? title = null, ModelId? model = null, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.CreateInoSessionAsync(Host(), title, model, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.CreateInoSessionAsync(Host(), title, model, ct));
 
     public Task<ChatThreadSummaryDto> CreateDm(AccountId friendAccount, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.CreateDmAsync(Host(), friendAccount, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.CreateDmAsync(Host(), friendAccount, ct));
 
     public Task<ChatThreadSummaryDto> CreateRoom(string title, AccountId[] friendAccounts, bool includeAssistant = true, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.CreateRoomAsync(Host(), title, friendAccounts, includeAssistant, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.CreateRoomAsync(Host(), title, friendAccounts, includeAssistant, ct));
 
     public Task<ChatThreadSummaryDto> OpenThread(string threadId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.OpenThreadAsync(Host(), threadId, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.OpenThreadAsync(Host(), threadId, ct));
 
     public Task RenameThread(string threadId, string title, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.RenameThreadAsync(Host(), threadId, title, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.RenameThreadAsync(Host(), threadId, title, ct));
 
     public Task ArchiveThread(string threadId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.ArchiveThreadAsync(Host(), threadId, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.ArchiveThreadAsync(Host(), threadId, ct));
 
     public Task RestoreThread(string threadId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.RestoreThreadAsync(Host(), threadId, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.RestoreThreadAsync(Host(), threadId, ct));
 
     public Task<int> ClearTodaySessions(CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.ClearTodaySessionsAsync(Host(), ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.ClearTodaySessionsAsync(Host(), ct));
 
     public Task SetFavourite(string threadId, bool favourite, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.SetFavouriteAsync(Host(), threadId, favourite, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.SetFavouriteAsync(Host(), threadId, favourite, ct));
 
     public Task SetPinned(string threadId, bool pinned, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.SetPinnedAsync(Host(), threadId, pinned, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.SetPinnedAsync(Host(), threadId, pinned, ct));
 
     public Task SetFolder(string threadId, string? folder, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.SetFolderAsync(Host(), threadId, folder, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.SetFolderAsync(Host(), threadId, folder, ct));
 
     public Task MarkRead(string threadId, long revision, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.MarkReadAsync(Host(), threadId, revision, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.MarkReadAsync(Host(), threadId, revision, ct));
 
     public Task LeaveThread(string threadId, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.LeaveThreadAsync(Host(), threadId, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.LeaveThreadAsync(Host(), threadId, ct));
 
     public Task SelectModel(string threadId, ModelId model, bool makeDefault = false, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.SelectModelAsync(Host(), threadId, model, makeDefault, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.SelectModelAsync(Host(), threadId, model, makeDefault, ct));
 
     [Interleaves]
     public Task SetTyping(string threadId, bool isTyping, CancellationToken ct = default)
-    {
-        RequireSameBrain();
-        return ChatWorkspaceCommandService.SetTypingAsync(Host(), threadId, isTyping, ct);
-    }
+        => SameBrain(() => ChatWorkspaceCommandService.SetTypingAsync(Host(), threadId, isTyping, ct));
 
     [Interleaves]
     public Task HeartbeatPresence(string threadId, CancellationToken ct = default)
+        => SameBrain(() => ChatWorkspaceCommandService.HeartbeatPresenceAsync(Host(), threadId, ct));
+
+    private T SameBrain<T>(Func<T> action)
     {
         RequireSameBrain();
-        return ChatWorkspaceCommandService.HeartbeatPresenceAsync(Host(), threadId, ct);
+        return action();
     }
 
     // ── Private Host Wiring ─────────────────────────────────────────────────
@@ -368,6 +264,16 @@ internal sealed class ChatWorkspaceNeuron : Neuron<ChatWorkspaceState>, IChatWor
 
     private Task<ConversationView> ReadConversationAsync(NeuronId convId, long? sinceRevision)
         => Brain.Get<IConversation>(convId).Read(sinceRevision);
+
+    private async Task<Friend[]> ListFriendsAsync()
+    {
+        if (Context.ClassOf(FriendsDefaults.TypeName) is null)
+        {
+            return [];
+        }
+
+        return await Friends.List();
+    }
 
     private async Task<int> CountPendingFriendRequestsAsync()
     {

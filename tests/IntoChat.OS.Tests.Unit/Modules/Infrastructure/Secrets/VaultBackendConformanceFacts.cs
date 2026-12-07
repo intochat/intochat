@@ -17,55 +17,26 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IntoChat.OS.Tests.Unit.Modules.Infrastructure.Secrets;
 
 /// <summary>
-/// Shared Backend Conformance &amp; Security Fact Suite covering all 4 OS-04 secret store backends:
-/// <list type="number">
-/// <item><see cref="InMemorySecretStoreBackend"/> (default / grain state equivalent)</item>
-/// <item><see cref="LocalFileSecretStoreBackend"/> (encrypted local file)</item>
-/// <item><see cref="AzureKeyVaultSecretStoreBackend"/> (Azure Key Vault)</item>
-/// <item><see cref="BitwardenSecretStoreBackend"/> (Bitwarden Secrets Manager)</item>
-/// </list>
+/// Backend Conformance &amp; Security Fact Suite covering external secret store backends
+/// (<see cref="AzureKeyVaultSecretStoreBackend"/>).
 /// </summary>
-public sealed class VaultBackendConformanceFacts : IDisposable
+public sealed class VaultBackendConformanceFacts
 {
-    private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "os04-conformance-" + Guid.NewGuid().ToString("N"));
     private readonly IMasterKeyCustody _custody = new ConfiguredMasterKeyCustody(Encoding.UTF8.GetBytes("os04-conformance-master-key-32bytes!"));
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-        {
-            Directory.Delete(_tempDir, recursive: true);
-        }
-    }
 
     public static TheoryData<string> BackendKinds() =>
     [
-        "InMemory",
-        "LocalFile",
         "AzureKeyVault",
-        "Bitwarden",
     ];
 
     private ISecretStoreBackend CreateBackend(string kind) => kind switch
     {
-        "InMemory" => new InMemorySecretStoreBackend(),
-        "LocalFile" => new LocalFileSecretStoreBackend(Path.Combine(_tempDir, Guid.NewGuid().ToString("N")), _custody),
         "AzureKeyVault" => new AzureKeyVaultSecretStoreBackend(
             new FakeAzureKeyVaultSecretClient(),
             _custody,
             new AzureKeyVaultSecretStoreOptions
             {
                 VaultUri = new Uri("https://os04-test.vault.azure.net"),
-                DeploymentId = "dep-test-01",
-            }),
-        "Bitwarden" => new BitwardenSecretStoreBackend(
-            new FakeBitwardenSecretsClient(),
-            _custody,
-            new BitwardenSecretStoreOptions
-            {
-                OrganizationId = "org-1",
-                ProjectId = "proj-1",
-                AccessToken = "dummy-token-aaa", // gitleaks:allow
                 DeploymentId = "dep-test-01",
             }),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
@@ -231,15 +202,6 @@ public sealed class VaultBackendConformanceFacts : IDisposable
             })
             .Build();
         Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddSecretsBackend(badKeyVaultConfig));
-
-        var badBitwardenConfig = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [SecretsBackendHosting.BackendConfigKey] = "Bitwarden",
-                [BitwardenSecretStoreOptions.SectionName + ":OrganizationId"] = "org-1",
-            })
-            .Build();
-        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddSecretsBackend(badBitwardenConfig));
     }
 
     [Fact]
@@ -264,81 +226,6 @@ public sealed class VaultBackendConformanceFacts : IDisposable
         Assert.Equal(1, fakeKv.RecoveryCount);
         var restored = await kvBackend.GetAsync("alice", "item", ct);
         Assert.Equal("dummy-val-two", restored?.Value);
-    }
-
-    [Fact]
-    public async Task Bitwarden_ListEntriesAsync_skips_malformed_json_note_without_breaking_owner_redaction()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var fakeBw = new FakeBitwardenSecretsClient();
-        using var bwBackend = new BitwardenSecretStoreBackend(
-            fakeBw,
-            _custody,
-            new BitwardenSecretStoreOptions
-            {
-                OrganizationId = "org-1",
-                ProjectId = "proj-1",
-                AccessToken = "dummy-token-aaa", // gitleaks:allow
-                DeploymentId = "dep-note",
-            });
-
-        await bwBackend.SetAsync("alice", "good-item", "Good", "dummy-good-value-aaa", ct); // gitleaks:allow
-
-        // Inject a record under alice's prefix with a malformed non-JSON note
-        var badKey = SecretCoordinate.OwnerPrefix("dep-note", "alice") + "0000000000000000";
-        await fakeBw.UpsertAsync(badKey, "not-valid-base64", "{malformed-json", ct);
-
-        var values = await bwBackend.ListValuesAsync("alice", ct);
-        Assert.Equal(["dummy-good-value-aaa"], values);
-    }
-
-    [Fact]
-    public async Task Bitwarden_HttpClient_exchanges_machine_token_via_IdentityUrl_and_caches_bearer()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var tokenCalls = 0;
-        var apiAuthHeaders = new List<string?>();
-        using var handler = new StubHttpHandler(request =>
-        {
-            if (request.RequestUri!.AbsoluteUri.StartsWith("https://identity.example.test/connect/token", StringComparison.Ordinal))
-            {
-                tokenCalls++;
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent("{\"access_token\":\"dummy-exchanged-bearer\",\"expires_in\":3600}", Encoding.UTF8, "application/json"),
-                };
-            }
-
-            apiAuthHeaders.Add(request.Headers.Authorization?.ToString());
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent("{\"data\":[]}", Encoding.UTF8, "application/json"),
-            };
-        });
-
-        using var http = new HttpClient(handler);
-        var options = new BitwardenSecretStoreOptions
-        {
-            OrganizationId = "org-1",
-            ProjectId = "proj-1",
-            AccessToken = "0.client-one.secret-one:enc-key", // gitleaks:allow
-            DeploymentId = "dep-http",
-            ApiUrl = new Uri("https://api.example.test/"),
-            IdentityUrl = new Uri("https://identity.example.test/"),
-        };
-
-        using var client = new HttpBitwardenSecretsClient(http, options);
-        _ = await client.ListByKeyPrefixAsync("db-", ct);
-        _ = await client.ListByKeyPrefixAsync("db-", ct);
-
-        Assert.Equal(1, tokenCalls);
-        Assert.Equal(["Bearer dummy-exchanged-bearer", "Bearer dummy-exchanged-bearer"], apiAuthHeaders);
-    }
-
-    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromResult(responder(request));
     }
 
     private sealed class FakeAzureKeyVaultSecretClient(bool simulateSoftDelete = false) : IAzureKeyVaultSecretClient
@@ -391,28 +278,5 @@ public sealed class VaultBackendConformanceFacts : IDisposable
         public ValueTask<IReadOnlyList<AzureKeyVaultSecretItem>> ListSecretsByPrefixAsync(string namePrefix, CancellationToken cancellationToken = default)
             => ValueTask.FromResult<IReadOnlyList<AzureKeyVaultSecretItem>>(
                 [.. _store.Values.Where(v => v.Name.StartsWith(namePrefix, StringComparison.Ordinal))]);
-    }
-
-    private sealed class FakeBitwardenSecretsClient : IBitwardenSecretsClient
-    {
-        private readonly ConcurrentDictionary<string, BitwardenSecretRecord> _store = new(StringComparer.Ordinal);
-
-        public ValueTask<BitwardenSecretRecord?> GetByKeyAsync(string key, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(_store.TryGetValue(key, out var rec) ? rec : null);
-
-        public ValueTask<BitwardenSecretRecord> UpsertAsync(string key, string value, string note, CancellationToken cancellationToken = default)
-        {
-            var id = _store.TryGetValue(key, out var existing) ? existing.Id : Guid.NewGuid().ToString("D");
-            var record = new BitwardenSecretRecord(id, key, value, note);
-            _store[key] = record;
-            return ValueTask.FromResult(record);
-        }
-
-        public ValueTask<bool> DeleteByKeyAsync(string key, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(_store.TryRemove(key, out _));
-
-        public ValueTask<IReadOnlyList<BitwardenSecretRecord>> ListByKeyPrefixAsync(string keyPrefix, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<IReadOnlyList<BitwardenSecretRecord>>(
-                [.. _store.Values.Where(v => v.Key.StartsWith(keyPrefix, StringComparison.Ordinal))]);
     }
 }

@@ -190,6 +190,19 @@ internal sealed class InoLiveKitSessionHost(
         => !string.IsNullOrWhiteSpace(identity)
             && identity.Trim().StartsWith("agent-", StringComparison.OrdinalIgnoreCase);
 
+    private static bool HasOnlyOwnerParticipant(Room room, BrainId hostBrain)
+    {
+        foreach (var p in room.RemoteParticipants.Values)
+        {
+            if (IsAgentIdentity(p.Identity)) { continue; }
+            if (!string.Equals(p.Identity, hostBrain.Value, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // Thin forwarding helpers preserved for unit test compatibility.
     internal static bool TryParseControlCommand(ReadOnlySpan<byte> data, out CallControlCommand command)
         => CallDataChannelCodec.TryDecodeControl(data, out command);
@@ -292,7 +305,12 @@ internal sealed class InoLiveKitSessionHost(
                 ? VoiceSettings.NormalizeVoicePersona(voicePreferences.Voice)
                 : await VoiceSettings.ReadVoicePersonaAsync(neuronProxies, hostBrain, ct).ConfigureAwait(false);
             var resolvedVoice = ResolveProviderVoice(talk.Model, rawVoice);
-            var curatedTools = talk.RecordsItself ? null : TalkToolDispatcher.CreateCuratedVoiceTools(neuronProxies, hostBrain);
+            var isSoloOwnerCall = CountHumans(room) <= 1 && HasOnlyOwnerParticipant(room, hostBrain);
+            // Security Gate (Finding S4): Only expose private personal_memory_search / behavior_authoring / run_brain_turn
+            // tools when the owner is alone in a 1:1 call. External guests or multi-human calls never get private brain tool access!
+            var curatedTools = (talk.RecordsItself || !isSoloOwnerCall)
+                ? null
+                : TalkToolDispatcher.CreateCuratedVoiceTools(neuronProxies, hostBrain);
             var instructions = talk.RecordsItself ? null : await BuildInstructionsAsync(conversation, ct).ConfigureAwait(false);
             var sessionOptions = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools);
 
@@ -371,7 +389,11 @@ internal sealed class InoLiveKitSessionHost(
                 if (track is RemoteAudioTrack remoteAudio)
                 {
                     trackTasks.Add(Task.Run(
-                        () => audioBridge.PumpRemoteAudioAsync(remoteAudio, talk.InputRate, realtimeSession, ct),
+                        () => audioBridge.PumpRemoteAudioAsync(
+                            remoteAudio,
+                            talk.InputRate,
+                            realtimeSession,
+                            ct),
                         CancellationToken.None));
                 }
                 else if (track is RemoteVideoTrack remoteVideo && videoFrameEncoder is not null)

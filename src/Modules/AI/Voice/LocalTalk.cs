@@ -5,7 +5,7 @@ namespace IntoChat.OS.Modules.AI.Voice;
 
 internal sealed record LocalTalkOptions
 {
-    public TimeSpan BargeIn { get; init; } = TimeSpan.FromMilliseconds(250);
+    public TimeSpan BargeIn { get; init; } = TimeSpan.FromMilliseconds(280);
     public string? Voice { get; init; }
     public string? Instructions { get; init; }
 }

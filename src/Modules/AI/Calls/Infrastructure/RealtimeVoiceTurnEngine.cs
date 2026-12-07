@@ -44,6 +44,8 @@ internal sealed class RealtimeVoiceTurnEngine(
 {
     private readonly SessionTurnState _turnState = new();
 
+    public bool IsSpeaking => _turnState.IsSpeaking;
+
     public void Interrupt()
     {
         audioOutput.ClearQueue();
@@ -141,11 +143,19 @@ internal sealed class RealtimeVoiceTurnEngine(
                 }
                 else if (message.Type == RealtimeServerMessageType.OutputTextDelta && !string.IsNullOrEmpty(output.Text))
                 {
-                    _turnState.AppendText(output.Text);
+                    var liveText = _turnState.AppendText(output.Text);
+                    if (!string.IsNullOrWhiteSpace(liveText))
+                    {
+                        await eventSink.PublishTranscriptAsync(agentDisplayName, liveText, isFinal: false, _turnState.EnsureReplyTurnId(ref turnCounter), ct).ConfigureAwait(false);
+                    }
                 }
                 else if (message.Type == RealtimeServerMessageType.OutputAudioTranscriptionDelta && !string.IsNullOrEmpty(output.Text))
                 {
-                    _turnState.AppendTranscript(output.Text);
+                    var liveTranscript = _turnState.AppendTranscript(output.Text);
+                    if (liveTranscript is { Length: > 0 })
+                    {
+                        await eventSink.PublishTranscriptAsync(agentDisplayName, liveTranscript, isFinal: false, _turnState.EnsureReplyTurnId(ref turnCounter), ct).ConfigureAwait(false);
+                    }
                 }
 
                 continue;
@@ -170,11 +180,13 @@ internal sealed class RealtimeVoiceTurnEngine(
                     continue;
                 }
 
-                var (heard, reply, delegated) = _turnState.Complete();
+                var (heard, reply, delegated, activeTurnId) = _turnState.Complete();
                 if (!string.IsNullOrWhiteSpace(reply))
                 {
                     callRecord.Replied(reply);
-                    var replyTurnId = !string.IsNullOrWhiteSpace(done?.ResponseId) ? done.ResponseId : $"call-{++turnCounter}";
+                    var replyTurnId = !string.IsNullOrWhiteSpace(activeTurnId)
+                        ? activeTurnId
+                        : (!string.IsNullOrWhiteSpace(done?.ResponseId) ? done.ResponseId : $"call-{++turnCounter}");
                     await eventSink.PublishTranscriptAsync(agentDisplayName, reply, isFinal: true, replyTurnId, ct).ConfigureAwait(false);
 
                     if (!talk.RecordsItself
@@ -241,14 +253,41 @@ internal sealed class RealtimeVoiceTurnEngine(
         private readonly StringBuilder _textReply = new();
         private readonly StringBuilder _transcriptReply = new();
         private string? _heard;
+        private string? _replyTurnId;
         private bool _speaking;
         private bool _delegatedToBrain;
 
         public void SetHeard(string heard) { lock (_gate) { ResetUnlocked(); _heard = heard; } }
         public string? PeekHeard() { lock (_gate) { return _heard; } }
+        public bool IsSpeaking { get { lock (_gate) { return _speaking; } } }
         public void MarkDelegatedToBrain() { lock (_gate) { _delegatedToBrain = true; } }
-        public void AppendText(string delta) { lock (_gate) { _textReply.Append(delta); } }
-        public void AppendTranscript(string delta) { lock (_gate) { _transcriptReply.Append(delta); } }
+
+        public string EnsureReplyTurnId(ref int turnCounter)
+        {
+            lock (_gate)
+            {
+                return _replyTurnId ??= $"call-{++turnCounter}";
+            }
+        }
+
+        public string AppendText(string delta)
+        {
+            lock (_gate)
+            {
+                _textReply.Append(delta);
+                return _textReply.ToString().Trim();
+            }
+        }
+
+        public string? AppendTranscript(string delta)
+        {
+            lock (_gate)
+            {
+                _transcriptReply.Append(delta);
+                return _textReply.Length == 0 ? _transcriptReply.ToString().Trim() : null;
+            }
+        }
+
         public void Reset() { lock (_gate) { ResetUnlocked(); } }
 
         public bool MarkSpeaking()
@@ -261,11 +300,11 @@ internal sealed class RealtimeVoiceTurnEngine(
             }
         }
 
-        public (string? Heard, string Reply, bool DelegatedToBrain) Complete()
+        public (string? Heard, string Reply, bool DelegatedToBrain, string? ReplyTurnId) Complete()
         {
             lock (_gate)
             {
-                var result = (_heard, (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim(), _delegatedToBrain);
+                var result = (_heard, (_textReply.Length > 0 ? _textReply : _transcriptReply).ToString().Trim(), _delegatedToBrain, _replyTurnId);
                 ResetUnlocked();
                 return result;
             }
@@ -274,6 +313,7 @@ internal sealed class RealtimeVoiceTurnEngine(
         private void ResetUnlocked()
         {
             _heard = null;
+            _replyTurnId = null;
             _textReply.Clear();
             _transcriptReply.Clear();
             _speaking = false;

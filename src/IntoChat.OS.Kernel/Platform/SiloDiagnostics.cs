@@ -33,9 +33,6 @@ public static class SiloDiagnostics
     {
         services.AddMetrics();
         services.TryAddSingleton(TimeProvider.System);
-        // Only a default: UseBrainOwnershipCounters replaces it whether it runs before or after this.
-        services.TryAddSingleton<DigitalBrain.Runtime.Orleans.IBrainOwnershipCounters, NoBrainOwnershipCounters>();
-        services.TryAddSingleton<BrainOwnershipMetrics>();
         return services;
     }
 
@@ -43,8 +40,6 @@ public static class SiloDiagnostics
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         var services = endpoints.ServiceProvider;
-        // The observable counter lives as long as the host; a web host without the silo services has none.
-        _ = services.GetService<BrainOwnershipMetrics>();
         var configuration = services.GetRequiredService<IConfiguration>();
         if (configuration[KeyConfiguration] is not { } key || string.IsNullOrWhiteSpace(key)) { return endpoints; }
         var expected = SHA256.HashData(Encoding.UTF8.GetBytes(key));
@@ -106,9 +101,7 @@ public static class SiloDiagnostics
             provider.GetService<IOptions<ClusterOptions>>()?.Value.ClusterId,
             Revision(configuration),
             Environment.MachineName,
-            // The runtime BrainLog writes one format (DBLG 0x02, JSON payloads) since 06-02.
-            new SiloStorage("local", "Json"),
-            provider.GetRequiredService<DigitalBrain.Runtime.Orleans.IBrainOwnershipCounters>().Snapshot());
+            new SiloStorage("local", "Json"));
     }
 
     private static string? Revision(IConfiguration configuration) => configuration[RevisionVariable] is { Length: > 0 } revision ? revision : null;
@@ -116,7 +109,7 @@ public static class SiloDiagnostics
     private static string CanaryPathOf(OsBrainStoreOptions store) => Path.Combine(store.Directory, CanaryDirectory, CanaryFile);
 }
 
-public sealed record SiloReport(string? SiloAddress, string? ClusterId, string? Revision, string Hostname, SiloStorage Storage, DigitalBrain.Runtime.Orleans.BrainOwnershipCounts Ownership);
+public sealed record SiloReport(string? SiloAddress, string? ClusterId, string? Revision, string Hostname, SiloStorage Storage);
 
 public sealed record SiloStorage(string Mode, string WriteFormat);
 

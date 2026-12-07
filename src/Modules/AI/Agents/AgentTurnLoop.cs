@@ -60,7 +60,7 @@ internal sealed class AgentTurnLoop(
     }
 
     internal static IReadOnlyList<AIFunction> Boosted(IReadOnlyList<AIFunction> routed, IReadOnlyList<AIFunction> pool, string[]? preferredContracts, SystemOneHint? fastPath)
-        => TurnToolWidener.Boosted(routed, pool, preferredContracts, fastPath);
+        => AgentToolSet.Boosted(routed, pool, preferredContracts, fastPath);
 
     // "{brain}/{app}/conversations/{id}" names the agent after its app; a key with no app segment names itself.
     internal static string AgentName(string conversation)
@@ -138,12 +138,13 @@ internal sealed class AgentTurnLoop(
         }
 
         DigitalBrain.Neurons.INeuronProxies? operationProxies = null;
+        IReadOnlyList<string> openApps = [];
         if (plan.IncludeComponentOperations && services.GetService<DigitalBrain.Neurons.INeuronProxies>() is { } proxies)
         {
             operationProxies = proxies;
             edge ??= services.GetService<DigitalBrain.Access.EdgeAuthority>();
             var brainId = DigitalBrain.Brains.BrainKey.BrainOf(plan.Conversation);
-            var openApps = await ReadOpenApps(proxies, brainId, ct);
+            openApps = await ReadOpenApps(proxies, brainId, ct);
             var allowedApps = ToolPolicy.AppsForAssistant(plan.AlwaysOnOperationApps, openApps, plan.OpenedOperationApps);
             var operationTools = AgentTools.Operations(edge, proxies, plan.Conversation, allowedApps);
             routableTools.AddRange(operationTools);
@@ -152,6 +153,10 @@ internal sealed class AgentTurnLoop(
 
         var catalog = services.GetRequiredService<ModelCatalog>();
         var (selection, settings) = InferenceMapping.Merge(plan.Model, plan.Options, overrides);
+        if (!string.IsNullOrWhiteSpace(plan.Model?.Model) && selection is not null)
+        {
+            selection = selection with { Model = plan.Model.Model };
+        }
         var resolved = await catalog.Resolve(plan.ScopeId, selection, allTools.Count > 0, ct);
         IChatClient? client = null;
         if (resolved.Provider == AiProvider.Device)
@@ -176,23 +181,13 @@ internal sealed class AgentTurnLoop(
                 && await IsNativeWebSearchEnabledAsync(restricted, edge, plan.Conversation, ct);
             if (useNativeWebSearch)
             {
-                contractTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
-                routableTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
-                allTools.RemoveAll(TurnToolWidener.IsWebSearchTool);
+                contractTools.RemoveAll(AgentToolSet.IsWebSearchTool);
+                routableTools.RemoveAll(AgentToolSet.IsWebSearchTool);
+                allTools.RemoveAll(AgentToolSet.IsWebSearchTool);
             }
 
-            IReadOnlyList<AIFunction> routed;
-            if (routableTools.Count <= 16 || meta.Count == 0)
-            {
-                routed = routableTools;
-            }
-            else
-            {
-                var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
-                var router = new ToolRouter(routableTools, ResolveEmbeddings(services));
-                routed = await router.Route(inputText, 8, ct);
-            }
-            routed = Boosted(routed, routableTools, plan.PreferredContracts, plan.FastPath);
+            var inputText = string.Join(" ", plan.Input.Content.OfType<AiText>().Select(static part => part.Text));
+            var routed = AgentToolSet.SelectInitial(routableTools, inputText, plan.PreferredContracts, plan.FastPath, hasMetaDiscovery: meta.Count > 0);
             activeTools.AddRange(meta);
             activeTools.AddRange(routed);
             if (useNativeWebSearch)
@@ -201,20 +196,31 @@ internal sealed class AgentTurnLoop(
             }
         }
 
-        var (options, selectedDescriptor) = BuildTurnOptions(catalog, plan, selection, settings, resolved, activeTools);
+        var (options, selectedDescriptor, effectivePlan) = BuildTurnOptions(catalog, plan, selection, settings, resolved, activeTools, openApps);
+        if (routableTools.Count > activeTools.OfType<AIFunction>().Count() && meta.Count > 0)
+        {
+            var searchFn = AgentToolSet.CreateToolsSearchFunction(routableTools, activeTools, options);
+            allTools.Add(searchFn);
+            activeTools.Add(searchFn);
+            options.Tools = [.. activeTools];
+        }
         yield return new AgentTurnEvent.ModelSelected(resolved, selectedDescriptor);
-        client ??= await catalog.CreateClient(plan.ScopeId, resolved, ct);
+        client ??= await catalog.CreateClient(effectivePlan.ScopeId, resolved, ct);
         var messages = new List<ChatMessage>();
+        if (!string.IsNullOrWhiteSpace(effectivePlan.Summary))
+        {
+            messages.Add(new(ChatRole.System, "Earlier conversation summary:\n" + effectivePlan.Summary.Trim()));
+        }
         // Only untagged entries are knowledge for the model; tagged ones are acted on above or belong to other consumers.
         foreach (var entry in contexts.Where(entry => entry.EffectiveTags.Length == 0 && entry.Text.Length > 0)) { messages.Add(new(ChatRole.System, entry.Text)); }
-        if (plan.FastPath is { } hint && activeTools.OfType<AIFunction>().Any(tool => string.Equals(tool.Name, hint.Tool, StringComparison.Ordinal)))
+        if (effectivePlan.FastPath is { } hint && activeTools.OfType<AIFunction>().Any(tool => string.Equals(tool.Name, hint.Tool, StringComparison.Ordinal)))
         {
             messages.Add(new(ChatRole.System, hint.Instruction));
             turn?.SetTag("intochat.system_one.tool", hint.Tool);
             turn?.SetTag("intochat.system_one.confidence", hint.Confidence);
         }
-        messages.AddRange(plan.Transcript.Select(InferenceMapping.ToChatMessage));
-        messages.Add(InferenceMapping.ToChatMessage(plan.Input));
+        messages.AddRange(effectivePlan.Transcript.Select(InferenceMapping.ToChatMessage));
+        messages.Add(InferenceMapping.ToChatMessage(effectivePlan.Input));
 
         var pump = new TurnEventPump();
         var calls = new HashSet<string>(StringComparer.Ordinal);
@@ -222,7 +228,7 @@ internal sealed class AgentTurnLoop(
         var modelClient = new TurnModelClient(
             client,
             catalog,
-            plan,
+            effectivePlan,
             selection,
             settings,
             resolved,
@@ -231,7 +237,8 @@ internal sealed class AgentTurnLoop(
             additionalTools,
             calls,
             pump,
-            turn);
+            turn,
+            openApps);
         client = null; // Ownership transferred to modelClient / invokingClient.
 
         using var pumpCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -312,30 +319,24 @@ internal sealed class AgentTurnLoop(
                                 fault.Throw();
                             }
 
-                            var targetOptions = context.Options ?? options;
                             if (string.Equals(context.Function.Name, AgentTools.SearchName, StringComparison.Ordinal))
                             {
-                                TurnToolWidener.WidenToolsFromSearch(result, serialized, routableTools, activeTools, targetOptions);
-                                if (!ReferenceEquals(targetOptions, options))
-                                {
-                                    options.Tools = targetOptions.Tools;
-                                    options.ToolMode = targetOptions.ToolMode;
-                                }
+                                AgentToolSet.WidenFromNeuronsSearch(result, serialized, routableTools, activeTools, options, context.Options);
                             }
                             else if (operationProxies is not null
                                 && ToolPolicy.TryExtractLaunchedAppId(context.Function.Name, call.Arguments) is { } launchedAppId)
                             {
-                                var beforeCount = allTools.Count;
-                                TurnToolWidener.WidenOperationsForLaunchedApp(launchedAppId, edge, operationProxies, plan.Conversation, routableTools, allTools, activeTools, targetOptions);
-                                for (var i = beforeCount; i < allTools.Count; i++)
-                                {
-                                    additionalTools.Add(allTools[i]);
-                                }
-                                if (!ReferenceEquals(targetOptions, options))
-                                {
-                                    options.Tools = targetOptions.Tools;
-                                    options.ToolMode = targetOptions.ToolMode;
-                                }
+                                AgentToolSet.WidenOperationsForLaunchedApp(
+                                    launchedAppId,
+                                    edge,
+                                    operationProxies,
+                                    plan.Conversation,
+                                    routableTools,
+                                    allTools,
+                                    activeTools,
+                                    additionalTools,
+                                    options,
+                                    context.Options);
                             }
 
                             await pump.EmitAndAwaitConsumedAsync(
@@ -424,16 +425,18 @@ internal sealed class AgentTurnLoop(
         }
     }
 
-    internal static (ChatOptions Options, ModelDescriptor Descriptor) BuildTurnOptions(
+    internal static (ChatOptions Options, ModelDescriptor Descriptor, TurnPlan EffectivePlan) BuildTurnOptions(
         ModelCatalog catalog,
         TurnPlan plan,
         ModelSelection? selection,
         InferenceOptions? settings,
         ResolvedModel resolved,
-        List<AITool> activeTools)
+        List<AITool> activeTools,
+        IReadOnlyList<string>? openApps = null)
     {
         ModelDescriptor descriptor;
         ChatOptions options;
+        var effectivePlan = plan;
         if (resolved.Provider == AiProvider.Host)
         {
             // The deployment's own client: provider-neutral settings pass through, provider
@@ -446,24 +449,68 @@ internal sealed class AgentTurnLoop(
         else
         {
             descriptor = catalog.Describe(resolved);
-            InferenceMapping.ValidateRequest(new InferenceRequest([.. plan.Transcript, plan.Input], selection, plan.Options), descriptor);
+            effectivePlan = AdaptPlanToModelCapabilities(plan, descriptor);
+            InferenceMapping.ValidateRequest(new InferenceRequest([.. effectivePlan.Transcript, effectivePlan.Input], selection, effectivePlan.Options), descriptor);
             options = InferenceMapping.CreateOptions(resolved, settings, descriptor);
         }
 
-        options.Instructions = plan.Instructions;
+        options.Instructions = BuildRuntimeInstructions(effectivePlan, resolved, openApps);
         options.Tools = [.. activeTools];
         options.ToolMode = activeTools.Count == 0 ? ChatToolMode.None : ChatToolMode.Auto;
-        return (options, descriptor);
+        return (options, descriptor, effectivePlan);
+    }
+
+    private static TurnPlan AdaptPlanToModelCapabilities(TurnPlan plan, ModelDescriptor descriptor)
+    {
+        if (descriptor.Vision == CapabilitySupport.Supported)
+        {
+            return plan;
+        }
+
+        static AiMessage StripVisionMedia(AiMessage msg)
+        {
+            if (!msg.Content.Any(static c => c is AiImage || (c is AiBinary b && (b.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || string.Equals(b.MediaType, "application/pdf", StringComparison.OrdinalIgnoreCase)))))
+            {
+                return msg;
+            }
+
+            var filtered = msg.Content
+                .Select<AiContent, AiContent>(static c => c switch
+                {
+                    AiImage img => new AiText($"[Image attachment omitted: active model does not support vision ({img.MediaType ?? "image"})]"),
+                    AiBinary bin when bin.MediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) || string.Equals(bin.MediaType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+                        => new AiText($"[Binary visual attachment omitted: active model does not support vision ({bin.MediaType})]"),
+                    _ => c,
+                })
+                .ToArray();
+            return msg with { Content = filtered };
+        }
+
+        return plan with
+        {
+            Transcript = [.. plan.Transcript.Select(StripVisionMedia)],
+            Input = StripVisionMedia(plan.Input),
+        };
+    }
+
+    private static string? BuildRuntimeInstructions(TurnPlan plan, ResolvedModel resolved, IReadOnlyList<string>? openApps)
+    {
+        var card = KnownModels.Find(resolved.Model);
+        var modelLabel = card is not null ? $"{card.Name} (`{resolved.Model}`)" : $"`{resolved.Model}`";
+        var openSummary = openApps is { Count: > 0 } ? string.Join(", ", openApps) : "chat";
+        var runtimeBlock =
+            $"[Live OS Runtime]\n" +
+            $"- Active model: {modelLabel} (provider: {resolved.Provider}, reasoning: {resolved.Reasoning ?? "default"})\n" +
+            $"- Conversation: `{plan.Conversation}`\n" +
+            $"- Open workspace apps: {openSummary}";
+
+        return string.IsNullOrWhiteSpace(plan.Instructions)
+            ? runtimeBlock
+            : plan.Instructions.Trim() + "\n\n" + runtimeBlock;
     }
 
     internal static bool IsTrustedInterrupt(ContextEntry entry)
         => entry.EffectiveTags.Contains(ContextTags.Interrupt) && entry.Provenance?.Trust is ContextTrust.User or ContextTrust.Platform;
-
-    private static IEmbeddingGenerator<string, Embedding<float>>? ResolveEmbeddings(IServiceProvider services)
-    {
-        try { return services.GetService<IEmbeddingGenerator<string, Embedding<float>>>(); }
-        catch (InvalidOperationException) { return null; }
-    }
 
     private static async Task<bool> IsNativeWebSearchEnabledAsync(
         NeuronSurface restricted,

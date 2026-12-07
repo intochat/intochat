@@ -24,6 +24,8 @@ ClientChannelBase createNeuronChannel(Uri baseUri) {
   return _Http1GrpcWebClientChannel(baseUri);
 }
 
+CallOptions platformCallOptions() => CallOptions();
+
 final class _Http1GrpcWebClientChannel extends ClientChannelBase {
   _Http1GrpcWebClientChannel(this.uri);
 

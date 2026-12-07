@@ -130,7 +130,8 @@ public sealed class LocalVaultPort(
         if (reference.StartsWith("op://", StringComparison.OrdinalIgnoreCase)
             || reference.StartsWith("bw://", StringComparison.OrdinalIgnoreCase))
         {
-            if (VaultPolicy.VaultOwner(caller) is null
+            var extOwner = VaultPolicy.VaultOwner(caller);
+            if (extOwner is null
                 || !await IsDurableSecretsAllowedAsync(caller, reference, cancellationToken).ConfigureAwait(false))
             {
                 return SecretVaultResult.Denied;
@@ -140,6 +141,7 @@ public sealed class LocalVaultPort(
             {
                 if (await resolver(reference, cancellationToken).ConfigureAwait(false) is { Length: > 0 } extVal)
                 {
+                    _redactionCache?.NotifySet(extOwner, extVal);
                     return SecretVaultResult.Resolved(extVal);
                 }
             }

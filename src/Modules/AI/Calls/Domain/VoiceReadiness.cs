@@ -1,5 +1,3 @@
-using IntoChat.OS.Modules.AI.Calls.Infrastructure;
-
 namespace IntoChat.OS.Modules.AI.Calls.Domain;
 
 internal enum VoiceModePreference
@@ -19,16 +17,12 @@ internal sealed record VoiceReadiness(
 
 internal sealed record CallLaunchPlan(
     string Kind,
-    RealtimeWebRtcSessionTicket? DirectWebRtc = null,
     string? WebSocketUrl = null,
     string? RoomId = null,
     bool IncludeIno = true,
     string? UnavailableReason = null,
     bool VideoEnabled = false)
 {
-    public static CallLaunchPlan ForDirectWebRtc(RealtimeWebRtcSessionTicket ticket)
-        => new("direct_webrtc", DirectWebRtc: ticket);
-
     public static CallLaunchPlan ForWebSocketTalk(string wsUrl)
         => new("websocket_talk", WebSocketUrl: wsUrl);
 

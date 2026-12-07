@@ -9,5 +9,4 @@ public sealed class OsBrainStoreOptions
     // <Home>/state: the hosting registrations set it from IntoChatOS:Home (StateHome); it is not a configuration key.
     public string Directory { get; set; } = DigitalBrain.Runtime.Orleans.StateHome.Default().State;
     public DigitalBrain.Identity.Local.Custody.MasterKeyCustodyKind Custody { get; set; }
-    public bool ConfiguredCustodyAcknowledged { get; set; }
 }

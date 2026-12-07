@@ -104,6 +104,73 @@ void main() {
     expect(controller.lastError, isNull);
   });
 
+  test('MediaDeviceController.resolvePreferredOrDefaultDevice prefers saved preference, then machine default', () {
+    const virtualMic = MediaDevice(
+      'mic-virtual',
+      'Virtual Audio Cable',
+      'audioinput',
+      'g0',
+    );
+    const osDefaultMic = MediaDevice(
+      'default',
+      'Default - Built-in Microphone',
+      'audioinput',
+      'g1',
+    );
+    const usbMic = MediaDevice(
+      'mic-usb-2',
+      'USB Studio Mic',
+      'audioinput',
+      'g2',
+    );
+    const devices = [virtualMic, osDefaultMic, usbMic];
+
+    // No preference -> picks OS default device instead of first enumerated virtual device.
+    expect(
+      MediaDeviceController.resolvePreferredOrDefaultDevice(devices),
+      osDefaultMic,
+    );
+
+    // Saved preference present -> picks saved preference.
+    expect(
+      MediaDeviceController.resolvePreferredOrDefaultDevice(
+        devices,
+        preferredId: usbMic.deviceId,
+      ),
+      usbMic,
+    );
+
+    // Saved preference unplugged -> falls back to OS default device.
+    expect(
+      MediaDeviceController.resolvePreferredOrDefaultDevice(
+        devices,
+        preferredId: 'unplugged-mic',
+      ),
+      osDefaultMic,
+    );
+
+    // Label-based OS default fallback when deviceId is platform-specific.
+    const winDefaultSpeaker = MediaDevice(
+      '{0.0.0.00000000}.{abc}',
+      'Default - Realtek Speakers',
+      'audiooutput',
+      'g3',
+    );
+    const hdmiSpeaker = MediaDevice(
+      '{0.0.0.00000000}.{def}',
+      'HDMI Monitor Audio',
+      'audiooutput',
+      'g4',
+    );
+    expect(
+      MediaDeviceController.resolvePreferredOrDefaultDevice(const [
+        hdmiSpeaker,
+        winDefaultSpeaker,
+      ]),
+      winDefaultSpeaker,
+    );
+  });
+
   testWidgets(
     'showLiveKitCallOverlay keeps VideoCallView mounted across minimize/expand and notifies onClosed',
     (tester) async {

@@ -9,6 +9,8 @@ import 'package:livekit_client/livekit_client.dart';
 import 'call_api.dart';
 import 'call_session_controller.dart';
 import 'domain/call_turn_model.dart';
+import 'media_device_controller.dart';
+import 'media_device_preferences.dart';
 import 'web_audio_unlock.dart';
 
 export 'call_session_controller.dart';
@@ -47,7 +49,10 @@ class LiveKitCallController extends ChangeNotifier
     this.initialVideoEnabled = true,
     this.displayName,
     this.dataPublisher,
-  }) : _cameraEnabled = initialVideoEnabled;
+    MediaDevicePreferencesStore? preferencesStore,
+  }) : _cameraEnabled = initialVideoEnabled,
+       _preferencesStore =
+           preferencesStore ?? createDefaultMediaDevicePreferencesStore();
 
   final CallApi api;
   @override
@@ -57,6 +62,7 @@ class LiveKitCallController extends ChangeNotifier
   final bool initialVideoEnabled;
   final String? displayName;
   final CallDataPublisher? dataPublisher;
+  final MediaDevicePreferencesStore _preferencesStore;
 
   Room? _room;
   EventsListener<RoomEvent>? _listener;
@@ -136,9 +142,6 @@ class LiveKitCallController extends ChangeNotifier
     if (_agentDispatchError != null && _agentDispatchError!.trim().isNotEmpty) {
       return CallAgentPhase.failed;
     }
-    if (_inoError != null && _inoError!.trim().isNotEmpty) {
-      return CallAgentPhase.failed;
-    }
     if (_connecting) return CallAgentPhase.connecting;
     switch (_inoState) {
       case 'speaking':
@@ -147,6 +150,9 @@ class LiveKitCallController extends ChangeNotifier
         return CallAgentPhase.thinking;
       case 'listening':
         return CallAgentPhase.listening;
+    }
+    if (_inoError != null && _inoError!.trim().isNotEmpty) {
+      return CallAgentPhase.failed;
     }
     if (isInoConnected) return CallAgentPhase.listening;
     if (isConnected && _includeIno && !_agentDispatched) {
@@ -277,12 +283,22 @@ class LiveKitCallController extends ChangeNotifier
         error: ticket.agentDispatchError,
       );
 
+      final initialDevices = await _resolveInitialMediaDevices();
+      if (_disposed) return;
+
       final room = Room(
-        roomOptions: const RoomOptions(
+        roomOptions: RoomOptions(
           adaptiveStream: true,
           dynacast: true,
-          defaultAudioPublishOptions: AudioPublishOptions(dtx: false),
+          defaultAudioCaptureOptions: AudioCaptureOptions(
+            deviceId: initialDevices.audioInput?.deviceId,
+          ),
+          defaultAudioOutputOptions: AudioOutputOptions(
+            deviceId: initialDevices.audioOutput?.deviceId,
+          ),
+          defaultAudioPublishOptions: const AudioPublishOptions(dtx: false),
           defaultCameraCaptureOptions: CameraCaptureOptions(
+            deviceId: initialDevices.videoInput?.deviceId,
             cameraPosition: CameraPosition.front,
             params: VideoParametersPresets.h720_169,
           ),
@@ -315,10 +331,40 @@ class LiveKitCallController extends ChangeNotifier
         _canPlaybackAudio = false;
       }
 
-      await room.localParticipant?.setMicrophoneEnabled(_micEnabled);
+      if (initialDevices.audioOutput != null) {
+        try {
+          await room.setAudioOutputDevice(initialDevices.audioOutput!);
+        } catch (_) {
+          // Best-effort applying preferred/default speaker.
+        }
+      }
+
+      if (initialDevices.audioInput != null) {
+        try {
+          await room.setAudioInputDevice(initialDevices.audioInput!);
+        } catch (_) {
+          // Best-effort applying preferred/default microphone before publishing.
+        }
+      }
+
+      await room.localParticipant?.setMicrophoneEnabled(
+        _micEnabled,
+        audioCaptureOptions: initialDevices.audioInput != null
+            ? AudioCaptureOptions(deviceId: initialDevices.audioInput!.deviceId)
+            : null,
+      );
       if (_cameraEnabled) {
         try {
-          await room.localParticipant?.setCameraEnabled(true);
+          await room.localParticipant?.setCameraEnabled(
+            true,
+            cameraCaptureOptions: initialDevices.videoInput != null
+                ? CameraCaptureOptions(
+                    deviceId: initialDevices.videoInput!.deviceId,
+                    cameraPosition: CameraPosition.front,
+                    params: VideoParametersPresets.h720_169,
+                  )
+                : null,
+          );
         } catch (cameraError) {
           // Allow joining audio-only if camera permission/device is unavailable.
           _cameraEnabled = false;
@@ -332,6 +378,53 @@ class LiveKitCallController extends ChangeNotifier
       _connecting = false;
       _safeNotify();
     }
+  }
+
+  Future<
+    ({
+      MediaDevice? audioInput,
+      MediaDevice? audioOutput,
+      MediaDevice? videoInput,
+    })
+  >
+  _resolveInitialMediaDevices() async {
+    MediaDevicePreferences prefs = const MediaDevicePreferences();
+    try {
+      prefs = await _preferencesStore.load();
+    } catch (_) {
+      // Fall back to system default devices when preferences cannot be read.
+    }
+
+    List<MediaDevice> audioInputs = const [];
+    List<MediaDevice> audioOutputs = const [];
+    List<MediaDevice> videoInputs = const [];
+    try {
+      audioInputs = await Hardware.instance.audioInputs();
+    } catch (_) {}
+    try {
+      audioOutputs = await Hardware.instance.audioOutputs();
+    } catch (_) {}
+    try {
+      videoInputs = await Hardware.instance.videoInputs();
+    } catch (_) {}
+
+    return (
+      audioInput: MediaDeviceController.resolvePreferredOrDefaultDevice(
+        audioInputs,
+        preferredId: prefs.audioInputId,
+        current: Hardware.instance.selectedAudioInput,
+      ),
+      audioOutput: MediaDeviceController.resolvePreferredOrDefaultDevice(
+        audioOutputs,
+        preferredId: prefs.audioOutputId,
+        current: Hardware.instance.selectedAudioOutput,
+      ),
+      videoInput: MediaDeviceController.resolvePreferredOrDefaultDevice(
+        videoInputs,
+        preferredId: prefs.videoInputId,
+        current: Hardware.instance.selectedVideoInput,
+      ),
+    );
   }
 
   void _attachRoomListeners(EventsListener<RoomEvent> listener) {
@@ -391,12 +484,6 @@ class LiveKitCallController extends ChangeNotifier
       })
       ..on<LocalTrackUnpublishedEvent>((_) => _safeNotify())
       ..on<ActiveSpeakersChangedEvent>((event) {
-        final inoSpeaking = event.speakers.any(isInoParticipant);
-        if (inoSpeaking) {
-          _inoState = 'speaking';
-        } else if (_inoState == 'speaking') {
-          _inoState = 'listening';
-        }
         var nextLocal = 0.0;
         var nextRemote = 0.0;
         for (final speaker in event.speakers) {
@@ -590,6 +677,9 @@ class LiveKitCallController extends ChangeNotifier
               state == 'thinking' ||
               state == 'speaking') {
             _inoState = state;
+            if (state == 'speaking' && !_speakerMuted) {
+              unawaited(_setInoPlayoutEnabled(true));
+            }
             _safeNotify();
           }
         case 'transcript':
@@ -805,7 +895,26 @@ class LiveKitCallController extends ChangeNotifier
   @override
   Future<void> sendInterrupt() async {
     if (_disposed) return;
+    _inoState = 'listening';
+    unawaited(_setInoPlayoutEnabled(false));
     await _publishControlPayload(const <String, dynamic>{'type': 'interrupt'});
+  }
+
+  Future<void> _setInoPlayoutEnabled(bool enabled) async {
+    final ino = inoParticipant;
+    if (ino == null) return;
+    for (final pub in ino.audioTrackPublications) {
+      final track = pub.track;
+      if (track is RemoteAudioTrack) {
+        try {
+          if (enabled && !_speakerMuted) {
+            await track.enable();
+          } else {
+            await track.disable();
+          }
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> _publishControlPayload(Map<String, dynamic> payload) async {

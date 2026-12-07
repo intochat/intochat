@@ -108,18 +108,16 @@ public sealed class GuestSurfaceFacts
 
     [Theory]
     [InlineData(Guest)]
-    [InlineData("try-")]
     [InlineData("try-alice")]
-    public void ATryPrincipal_IsNeverAvailableToRegister(string principalId)
-        => Assert.True(new PrincipalIdIsAvailable(principalId, ExistingPrincipal: null).Broken);
-
-    [Theory]
-    [InlineData("alice")]
-    [InlineData("trying")]
-    [InlineData("retry-1")]
-    [InlineData("u-0a1b2c3d4e5f")]
-    public void OtherPrincipals_StayAvailable(string principalId)
-        => Assert.False(new PrincipalIdIsAvailable(principalId, ExistingPrincipal: null).Broken);
+    [InlineData("owner")]
+    [InlineData("integrations")]
+    public async Task ReservedAndTryPrincipals_AreNeverAvailableToRegister(string principalId)
+    {
+        var passwords = new PrincipalPasswords(null!, null!, null!);
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => passwords.Register(principalId, "correct-horse-battery-staple", "Alice"));
+        Assert.Equal("That username is unavailable.", refused.Message);
+    }
 
     [Fact]
     public async Task PasswordRegistration_RefusesATryUsername_BeforeItStoresACredential()

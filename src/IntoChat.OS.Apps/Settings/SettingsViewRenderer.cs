@@ -110,30 +110,11 @@ internal static class SettingsViewRenderer
     private static Node RenderModalSheet(SettingsAppState state, string sheet, Func<string, FormProps, Node>? form)
     {
         var (detail, formProps, extraActions) = DescribeModalSheet(sheet);
-        var children = new List<Node?> { Text(detail) };
-
-        if (form is not null)
-        {
-            children.Add(form(SettingsControls.SheetFormKey(sheet), formProps));
-        }
-
-        var actions = new List<Node?>();
-        if (extraActions is { Length: > 0 })
-        {
-            actions.AddRange(extraActions);
-        }
-
-        actions.Add(GhostButton("Dismiss", "x")
-            .Key("settings:close-sheet")
-            .Small()
-            .Sends(new SettingsNavigate(state.Section, state.SubPage, ""))
-            .ToNode());
-
-        children.Add(HStack(Space.Sm, [.. actions]));
-
+        var dismiss = GhostButton("Dismiss", "x").Key("settings:close-sheet").Small().Sends(new SettingsNavigate(state.Section, state.SubPage, "")).ToNode();
+        Node?[] actions = extraActions is { Length: > 0 } ? [.. extraActions, dismiss] : [dismiss];
         return Card($"Sheet · {sheet}", "Modal configuration sheet · Submit or dismiss with Esc")
             .Style(OsMixStyles.Card(elevated: true))[
-            VStack(Space.Sm, [.. children])
+            VStack(Space.Sm, Text(detail), form?.Invoke(SettingsControls.SheetFormKey(sheet), formProps), HStack(Space.Sm, actions))
         ];
     }
 

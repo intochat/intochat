@@ -165,18 +165,6 @@
         }
       }
     },
-    "/ai/calls/realtime-session": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/ai/calls/start": {
       "post": {
         "tags": [
@@ -405,6 +393,18 @@
               "type": "string"
             }
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/auth/capabilities": {
+      "get": {
+        "tags": [
+          "IdentityEndpoints"
         ],
         "responses": {
           "200": {
@@ -3006,7 +3006,7 @@
     "/secrets/{owner}": {
       "post": {
         "tags": [
-          "IntoChat.OS.Kernel"
+          "SecretsEndpoints"
         ],
         "parameters": [
           {
@@ -4693,6 +4693,9 @@
     },
     {
       "name": "RuntimeManagementEndpoints"
+    },
+    {
+      "name": "SecretsEndpoints"
     },
     {
       "name": "StorageContentEndpoints"

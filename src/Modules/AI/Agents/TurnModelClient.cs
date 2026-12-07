@@ -19,7 +19,8 @@ internal sealed class TurnModelClient(
     List<AITool> additionalTools,
     HashSet<string> seenCallIds,
     TurnEventPump pump,
-    Activity? turn) : IChatClient
+    Activity? turn,
+    IReadOnlyList<string>? openApps = null) : IChatClient
 {
     private IChatClient _inner = inner;
     private ResolvedModel _resolved = resolved;
@@ -166,7 +167,7 @@ internal sealed class TurnModelClient(
         _inner.Dispose();
         _resolved = await catalog.ResolveCloudFallbackAsync(
             plan.ScopeId, ModelRole.Chat, selection, allTools.Count > 0, _resolved.Model, reason, ct).ConfigureAwait(false);
-        var (rebuilt, descriptor) = AgentTurnLoop.BuildTurnOptions(catalog, plan, selection, settings, _resolved, activeTools);
+        var (rebuilt, descriptor, _) = AgentTurnLoop.BuildTurnOptions(catalog, plan, selection, settings, _resolved, activeTools, openApps);
         if (currentOptions is not null)
         {
             currentOptions.ModelId = rebuilt.ModelId;

@@ -44,10 +44,14 @@ public sealed class CompiledTypes
         ArgumentNullException.ThrowIfNull(sources);
         var contractAssemblies = assemblies.Distinct().ToArray();
         var typeSources = sources.ToArray();
-        // The host's confirmation inbox exists in every composition. Its framework signals are part of that public surface,
+        // The host's confirmation inbox and SDK notification signal exist in every composition. Their signals are part of that public surface,
         // without exposing unrelated runtime contracts or every type loaded in the host.
         var visible = contractAssemblies.SelectMany(assembly => assembly.GetExportedTypes())
-            .Concat([typeof(DigitalBrain.Confirmation.ConfirmationRequested), typeof(DigitalBrain.Confirmation.ConfirmationResolved)])
+            .Concat([
+                typeof(DigitalBrain.Confirmation.ConfirmationRequested),
+                typeof(DigitalBrain.Confirmation.ConfirmationResolved),
+                typeof(IntoChat.Sdk.NotificationSent),
+            ])
             .Distinct().ToArray();
         _neurons = visible.Where(IsNeuron).ToDictionary(type => type.FullName!, StringComparer.Ordinal);
         var aliases = new Dictionary<string, Type>(StringComparer.Ordinal);

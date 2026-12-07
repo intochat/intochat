@@ -131,6 +131,16 @@ public interface IBehaviorSandboxExecutor
         CancellationToken ct = default);
 }
 
+/// <summary>
+/// Optional registration wired by <c>ShippedShellAppsModule</c> so headless workspaces (e.g. <c>ChatWorkspaceNeuron</c>)
+/// ensure default shipped C# behavior scripts (<c>ino-router.cs</c>, etc.) are mounted on brain connect without
+/// depending on the legacy SDUI <c>OsWorkspaceRoot</c> view entry point.
+/// </summary>
+public interface IDefaultBehaviorSeeder
+{
+    Task EnsureMountedAsync(IBehaviorHost host, CancellationToken ct = default);
+}
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(BehaviorMountStatus))]
 [JsonSerializable(typeof(BehaviorCapabilities))]

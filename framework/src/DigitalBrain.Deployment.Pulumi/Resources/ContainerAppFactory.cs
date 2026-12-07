@@ -16,6 +16,15 @@ public sealed record ContainerVolumeMount(
     string MountPath);
 
 /// <summary>
+/// Declarative custom domain SNI TLS binding for an Azure Container App ingress.
+/// </summary>
+/// <param name="Hostname">Custom domain FQDN (e.g. <c>app.example.com</c>).</param>
+/// <param name="CertificateId">Optional Managed Environment Certificate resource ID; when set, binds with <see cref="BindingType.SniEnabled"/>.</param>
+public sealed record ContainerCustomDomain(
+    Input<string> Hostname,
+    Input<string>? CertificateId = null);
+
+/// <summary>
 /// Declarative specification for creating a <see cref="ContainerApp"/> via <see cref="ContainerAppFactory"/>.
 /// </summary>
 public sealed record ContainerAppDefinition
@@ -73,6 +82,9 @@ public sealed record ContainerAppDefinition
 
     /// <summary>Optional ACR login server pulled via the Container App's managed identity.</summary>
     public Input<string>? RegistryServer { get; init; }
+
+    /// <summary>Optional custom domain SNI bindings attached to the Container App ingress.</summary>
+    public IReadOnlyList<ContainerCustomDomain>? CustomDomains { get; init; }
 
     /// <summary>Optional Azure resource tags.</summary>
     public IReadOnlyDictionary<string, string>? Tags { get; init; }
@@ -201,11 +213,26 @@ public static class ContainerAppFactory
 
         if (definition.IngressEnabled)
         {
+            var customDomains = new InputList<CustomDomainArgs>();
+            if (definition.CustomDomains is { Count: > 0 })
+            {
+                foreach (var customDomain in definition.CustomDomains)
+                {
+                    customDomains.Add(new CustomDomainArgs
+                    {
+                        Name = customDomain.Hostname,
+                        BindingType = customDomain.CertificateId is null ? BindingType.Disabled : BindingType.SniEnabled,
+                        CertificateId = customDomain.CertificateId,
+                    });
+                }
+            }
+
             configurationArgs.Ingress = new IngressArgs
             {
                 External = definition.ExternalIngress,
                 TargetPort = definition.TargetPort,
                 AllowInsecure = false,
+                CustomDomains = customDomains,
             };
         }
 

@@ -95,18 +95,33 @@ class MediaDeviceController extends ChangeNotifier {
     }
   }
 
-  MediaDevice? _resolveSelection(
-    List<MediaDevice> list,
-    MediaDevice? current, {
+  /// Resolves the active device from [list], preferring:
+  /// 1. The user's saved [preferredId] (when still connected),
+  /// 2. The OS/machine default device (`deviceId == 'default'` or a `'Default...'` label),
+  /// 3. The [current] hardware selection (when still connected),
+  /// 4. The first enumerated device.
+  static MediaDevice? resolvePreferredOrDefaultDevice(
+    List<MediaDevice> list, {
     String? preferredId,
+    MediaDevice? current,
   }) {
     if (list.isEmpty) return null;
-    if (preferredId != null) {
+    if (preferredId != null && preferredId.trim().isNotEmpty) {
       final preferred = list
           .where((d) => d.deviceId == preferredId)
           .firstOrNull;
       if (preferred != null) return preferred;
     }
+    final byDefaultId = list
+        .where((d) => d.deviceId.trim().toLowerCase() == 'default')
+        .firstOrNull;
+    if (byDefaultId != null) return byDefaultId;
+
+    final byDefaultLabel = list
+        .where((d) => d.label.trim().toLowerCase().startsWith('default'))
+        .firstOrNull;
+    if (byDefaultLabel != null) return byDefaultLabel;
+
     if (current != null) {
       final match = list
           .where((d) => d.deviceId == current.deviceId)
@@ -115,6 +130,16 @@ class MediaDeviceController extends ChangeNotifier {
     }
     return list.first;
   }
+
+  MediaDevice? _resolveSelection(
+    List<MediaDevice> list,
+    MediaDevice? current, {
+    String? preferredId,
+  }) => resolvePreferredOrDefaultDevice(
+    list,
+    preferredId: preferredId,
+    current: current,
+  );
 
   Future<void> selectAudioInput(MediaDevice device) async {
     try {

@@ -1,7 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Xml.Linq;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+using DigitalBrain.Identity.Local.Custody;
+using DigitalBrain.Log;
 using IntoChat.OS;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -18,22 +22,28 @@ namespace IntoChat.OS.Modules.Identity.Accounts;
 public static class CookieProtectionStorage
 {
     public const string KeysBlobName = "keys.xml";
+    private const string SealAccount = "kernel";
+    private const string SealContext = "IntoChatOS.DataProtection.Keys.v1";
 
     // Keys persist in the grain-state blob store when the built host has one (the orleans integration's,
-    // or a client's own reference); a memory host keeps them in process, as its grain state. The choice
-    // reads the built provider, so registration order does not matter.
+    // or a client's own reference), sealed at rest via IMasterKeyCustody when registered; a memory host keeps
+    // them in process, as its grain state. The choice reads the built provider, so registration order does not matter.
     public static IServiceCollection AddCookieProtection(this IServiceCollection services)
     {
         services.AddOptions<DataProtectionOptions>().Configure<IOptions<IdentityHostOptions>>((protection, host) =>
             protection.ApplicationDiscriminator = host.Value.ProtectionApplicationName);
         services.AddDataProtection();
         services.TryAddSingleton<ProtectionContainer>();
-        services.AddOptions<KeyManagementOptions>().Configure<ProtectionContainer>((keys, store) =>
+        services.AddOptions<KeyManagementOptions>().Configure<ProtectionContainer, IServiceProvider>((keys, store, sp) =>
         {
             if (store.Container is { } container)
-            { keys.XmlRepository = new BlobKeyRepository(container.GetBlobClient(KeysBlobName)); }
+            {
+                keys.XmlRepository = new BlobKeyRepository(
+                    container.GetBlobClient(KeysBlobName),
+                    sp.GetService<IMasterKeyCustody>());
+            }
         });
-        services.AddHostedService<ContainerStartup>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ContainerStartup>());
         return services;
     }
 
@@ -44,17 +54,57 @@ public static class CookieProtectionStorage
     }
 
     // One XML document of <repository> children, written with an ETag condition so concurrent silos append
-    // rather than overwrite (the shape the Azure blob key repository writes).
-    internal sealed class BlobKeyRepository(BlobClient blob) : IXmlRepository
+    // rather than overwrite. When IMasterKeyCustody is available, every key XML element is AEAD-sealed at rest
+    // while transparently dual-reading legacy unsealed <key> elements during migration.
+    internal sealed class BlobKeyRepository(BlobClient blob, IMasterKeyCustody? custody = null) : IXmlRepository
     {
-        public IReadOnlyCollection<XElement> GetAllElements() => [.. Read().Document.Root!.Elements()];
+        private const string SealedElementName = "sealedKey";
+
+        public IReadOnlyCollection<XElement> GetAllElements()
+        {
+            var elements = new List<XElement>();
+            foreach (var child in Read().Document.Root!.Elements())
+            {
+                if (child.Name == SealedElementName)
+                {
+                    if (custody is null)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        var unwrapped = custody.Unwrap(SealAccount, SealContext, Convert.FromBase64String(child.Value));
+                        elements.Add(XElement.Parse(Encoding.UTF8.GetString(unwrapped)));
+                    }
+                    catch (Exception ex) when (ex is CryptographicException or FormatException)
+                    {
+                        global::Microsoft.Extensions.Logging.Abstractions.NullLogger<BlobKeyRepository>.Instance
+                            .LogSwallowed(ex, "skipping DataProtection key wrapped under rotated master key");
+                    }
+                }
+                else
+                {
+                    elements.Add(new XElement(child));
+                }
+            }
+
+            return elements;
+        }
 
         public void StoreElement(XElement element, string friendlyName)
         {
+            var storedNode = custody is not null
+                ? new XElement(
+                    SealedElementName,
+                    new XAttribute("name", friendlyName ?? string.Empty),
+                    Convert.ToBase64String(custody.Wrap(SealAccount, SealContext, Encoding.UTF8.GetBytes(element.ToString(SaveOptions.DisableFormatting)))))
+                : new XElement(element);
+
             while (true)
             {
                 var (document, etag) = Read();
-                document.Root!.Add(new XElement(element));
+                document.Root!.Add(new XElement(storedNode));
                 var conditions = etag is { } match ? new BlobRequestConditions { IfMatch = match } : new BlobRequestConditions { IfNoneMatch = ETag.All };
                 try
                 {

@@ -301,7 +301,14 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
     }
     final uiClient = client;
     if (uiClient != null) {
-      return uiClient.channel.call(brainId, contract, key, method, const []);
+      final scopedKey = key.startsWith('$brainId/') ? key : '$brainId/$key';
+      return uiClient.channel.call(
+        brainId,
+        contract,
+        scopedKey,
+        method,
+        const [],
+      );
     }
     return Future.value(null);
   }

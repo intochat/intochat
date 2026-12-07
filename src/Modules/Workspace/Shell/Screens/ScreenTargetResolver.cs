@@ -152,6 +152,11 @@ internal sealed class ScreenTargetResolver(
             return "marketplace";
         }
 
+        if (string.Equals(candidate, "vault", StringComparison.OrdinalIgnoreCase))
+        {
+            return "settings";
+        }
+
         if (IsCreativeStudioAlias(candidate))
         {
             return "creative-studio";

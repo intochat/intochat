@@ -21,6 +21,7 @@ public static class AccountSession
 {
     public const string DefaultLogin = IntoChat.OS.Modules.Identity.Authority.DefaultOwner.Login;
     public const string CheckPath = "/auth/check";
+    public const string CapabilitiesPath = "/auth/capabilities";
 
     private const string BasicScheme = "Basic";
 
@@ -28,7 +29,7 @@ public static class AccountSession
     private const int MaxEncodedCredentialChars = 1024;
 
     // Probed by the shell's login screen and by container probes; never gated.
-    private static readonly string[] AnonymousPaths = ["/health", "/ready", "/alive"];
+    private static readonly string[] AnonymousPaths = ["/health", "/ready", "/alive", CapabilitiesPath];
 
     public static WebApplication UseAccountSession(this WebApplication app)
     {

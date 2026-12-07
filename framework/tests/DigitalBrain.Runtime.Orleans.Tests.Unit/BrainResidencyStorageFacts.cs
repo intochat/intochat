@@ -136,9 +136,6 @@ public sealed class BrainResidencyStorageFacts : IDisposable
 
     private sealed class NoopLease : IBrainLogLease
     {
-        public bool IsHeld => true;
-        public long BeginWrite() => 1;
-        public void EndWrite(long token) { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

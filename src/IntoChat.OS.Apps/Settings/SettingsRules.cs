@@ -37,35 +37,14 @@ public static class SettingsRules
         static name => name is not null && (string.IsNullOrWhiteSpace(name) || name.Trim().Length > MaxDisplayNameLength),
         $"Display name must be non-empty and at most {MaxDisplayNameLength} characters.");
 
-    public static Rule ValidThemeRule(string? theme) => Decision.Rule(
-        "invalid_theme",
-        theme,
-        static t => t is not null && !SupportedThemes.Contains(t.Trim().ToLowerInvariant(), StringComparer.Ordinal),
-        "Theme must be 'dark' or 'light'.");
+    public static Rule ValidThemeRule(string? theme) => ChoiceRule("invalid_theme", theme, SupportedThemes, "Theme must be 'dark' or 'light'.");
+    public static Rule ValidThemeModeRule(string? themeMode) => ChoiceRule("invalid_theme_mode", themeMode, SupportedThemeModes, "Theme mode must be 'auto', 'dark', or 'light'.");
+    public static Rule ValidStylePresetRule(string? stylePreset) => ChoiceRule("invalid_style_preset", stylePreset, SupportedStylePresets, "Unsupported UI style preset.");
+    public static Rule ValidBarLayoutRule(string? barLayout) => ChoiceRule("invalid_bar_layout", barLayout, SupportedBarLayouts, "Unsupported OS bar layout.");
+    public static Rule ValidDesktopToneRule(string? desktopTone) => ChoiceRule("invalid_desktop_tone", desktopTone, SupportedDesktopTones, "Desktop tone must be 'cream', 'sand', 'peat', or 'ink'.");
 
-    public static Rule ValidThemeModeRule(string? themeMode) => Decision.Rule(
-        "invalid_theme_mode",
-        themeMode,
-        static m => m is not null && !SupportedThemeModes.Contains(m.Trim().ToLowerInvariant(), StringComparer.Ordinal),
-        "Theme mode must be 'auto', 'dark', or 'light'.");
-
-    public static Rule ValidStylePresetRule(string? stylePreset) => Decision.Rule(
-        "invalid_style_preset",
-        stylePreset,
-        static p => p is not null && !SupportedStylePresets.Contains(p.Trim().ToLowerInvariant(), StringComparer.Ordinal),
-        "Unsupported UI style preset.");
-
-    public static Rule ValidBarLayoutRule(string? barLayout) => Decision.Rule(
-        "invalid_bar_layout",
-        barLayout,
-        static b => b is not null && !SupportedBarLayouts.Contains(b.Trim().ToLowerInvariant(), StringComparer.Ordinal),
-        "Unsupported OS bar layout.");
-
-    public static Rule ValidDesktopToneRule(string? desktopTone) => Decision.Rule(
-        "invalid_desktop_tone",
-        desktopTone,
-        static tone => tone is not null && !SupportedDesktopTones.Contains(tone.Trim().ToLowerInvariant(), StringComparer.Ordinal),
-        "Desktop tone must be 'cream', 'sand', 'peat', or 'ink'.");
+    private static Rule ChoiceRule(string code, string? value, string[] allowed, string message)
+        => Decision.Rule(code, (Value: value, Allowed: allowed), static x => x.Value is not null && !x.Allowed.Contains(x.Value.Trim().ToLowerInvariant(), StringComparer.Ordinal), message);
 
     public static Rule ValidateBudget(long monthlyBudgetMicros) => Decision.Rule(
         "valid_monthly_budget",
@@ -154,80 +133,35 @@ public static class SettingsRules
         || key.EndsWith("_PASSWORD", StringComparison.OrdinalIgnoreCase);
 
     public static string RedactSecretDisplay(string key, string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return "Not set";
-        }
+        => string.IsNullOrWhiteSpace(value) ? "Not set" : IsSecretKey(key) ? "Configured" : value;
 
-        return IsSecretKey(key) ? "Configured" : value;
-    }
-
-    public static string FormatUsd(long micros)
-        => (micros / 1_000_000.0).ToString("$0.00", CultureInfo.InvariantCulture);
+    public static string FormatUsd(long micros) => (micros / 1_000_000.0).ToString("$0.00", CultureInfo.InvariantCulture);
 
     public static string NormalizeConnectionSlug(string? rawSlug, string fallback = "main")
     {
-        if (string.IsNullOrWhiteSpace(rawSlug))
-        {
-            return fallback;
-        }
-
+        if (string.IsNullOrWhiteSpace(rawSlug)) { return fallback; }
         var trimmed = rawSlug.Trim().Trim('/');
         var slash = trimmed.LastIndexOf('/');
-        if (slash >= 0 && slash < trimmed.Length - 1)
-        {
-            trimmed = trimmed[(slash + 1)..];
-        }
-
+        if (slash >= 0 && slash < trimmed.Length - 1) { trimmed = trimmed[(slash + 1)..]; }
         var chars = trimmed.Where(static ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.').ToArray();
         return chars.Length > 0 ? new string(chars).ToLowerInvariant() : fallback;
     }
 
     public static string? NormalizeGitHubRepository(string? rawRepository)
     {
-        if (string.IsNullOrWhiteSpace(rawRepository))
-        {
-            return null;
-        }
-
+        if (string.IsNullOrWhiteSpace(rawRepository)) { return null; }
         var trimmed = rawRepository.Trim();
-        if (trimmed.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase))
-        {
-            trimmed = trimmed["https://github.com/".Length..];
-        }
-        else if (trimmed.StartsWith("http://github.com/", StringComparison.OrdinalIgnoreCase))
-        {
-            trimmed = trimmed["http://github.com/".Length..];
-        }
-
+        if (trimmed.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase)) { trimmed = trimmed["https://github.com/".Length..]; }
+        else if (trimmed.StartsWith("http://github.com/", StringComparison.OrdinalIgnoreCase)) { trimmed = trimmed["http://github.com/".Length..]; }
         trimmed = trimmed.Trim('/');
-        if (trimmed.EndsWith(".git", StringComparison.OrdinalIgnoreCase) && trimmed.Length > 4)
-        {
-            trimmed = trimmed[..^4];
-        }
+        if (trimmed.EndsWith(".git", StringComparison.OrdinalIgnoreCase) && trimmed.Length > 4) { trimmed = trimmed[..^4]; }
 
         var parts = trimmed.Split('/');
-        if (parts.Length != 2)
-        {
-            return null;
-        }
+        if (parts.Length != 2) { return null; }
+        var (owner, repo) = (parts[0].Trim(), parts[1].Trim());
+        return IsValidRepoSegment(owner) && IsValidRepoSegment(repo) ? $"{owner}/{repo}" : null;
 
-        var owner = parts[0].Trim();
-        var repo = parts[1].Trim();
-        if (string.IsNullOrWhiteSpace(owner)
-            || string.IsNullOrWhiteSpace(repo)
-            || !IsValidRepoSegment(owner)
-            || !IsValidRepoSegment(repo))
-        {
-            return null;
-        }
-
-        return $"{owner}/{repo}";
-
-        static bool IsValidRepoSegment(string segment)
-            => segment.Any(char.IsLetterOrDigit)
-                && segment.All(static ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.');
+        static bool IsValidRepoSegment(string s) => !string.IsNullOrWhiteSpace(s) && s.Any(char.IsLetterOrDigit) && s.All(static ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.');
     }
 
     public static bool ResolveStoredBool(IReadOnlyList<UserVariableEntry>? variables, string key, bool fallback)
@@ -265,40 +199,14 @@ public static class SettingsRules
         => new(operation, ["settings_managed"], ["This setting is managed by your brain admin."]);
 
     private static bool IsValidMcpServerName(string value)
-    {
-        if (value.Length is 0 or > 32)
-        {
-            return false;
-        }
-
-        if (!char.IsAsciiLetterLower(value[0]) && !char.IsAsciiDigit(value[0]))
-        {
-            return false;
-        }
-
-        for (var i = 1; i < value.Length; i++)
-        {
-            var c = value[i];
-            if (!char.IsAsciiLetterLower(c) && !char.IsAsciiDigit(c) && c != '-')
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+        => value.Length is > 0 and <= 32
+            && (char.IsAsciiLetterLower(value[0]) || char.IsAsciiDigit(value[0]))
+            && value.Skip(1).All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-');
 
     private static bool IsAllowedMcpServerUrl(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)
-            || !Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri)
-            || !string.IsNullOrEmpty(uri.UserInfo)
-            || string.IsNullOrWhiteSpace(uri.Host))
-        {
-            return false;
-        }
-
-        return uri.Scheme == Uri.UriSchemeHttps
-            || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback);
-    }
+        => !string.IsNullOrWhiteSpace(raw)
+            && Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri)
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && !string.IsNullOrWhiteSpace(uri.Host)
+            && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback));
 }
