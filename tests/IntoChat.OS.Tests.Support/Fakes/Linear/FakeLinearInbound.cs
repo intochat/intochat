@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Linear;
@@ -10,6 +8,13 @@ namespace IntoChat.OS.Tests.Support.Fakes.Linear;
 public sealed class InMemoryLinearBackend
 {
     public ConcurrentDictionary<string, LinearIssueState> Issues { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public bool ReturnNullOnCreate { get; init; }
+    public string OrganizationId { get; init; } = "org-1";
+    public string OrganizationName { get; init; } = "Acme";
+    public string? NextIssueId { get; init; }
+    public string? NextIdentifier { get; init; }
+    public string? NextUrl { get; init; }
+    public DateTimeOffset? FixedNow { get; init; }
     private int _seq;
     public int NextId() => Interlocked.Increment(ref _seq);
 }
@@ -23,93 +28,71 @@ public sealed class FakeLinearInbound(InMemoryLinearBackend backend) : Neuron, I
     Task ILinearInbound.RetryRevoke() => Task.CompletedTask;
     Task<string?> ILinearInbound.BeginSignIn(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
     Task<LinearConnectionView> ILinearInbound.Sync(CancellationToken cancellationToken) => ((ILinearInbound)this).ReadConnection(cancellationToken);
-    Task<LinearConnectionView> ILinearInbound.ReadConnection(CancellationToken cancellationToken)
-        => Task.FromResult(new LinearConnectionView("main", true, "org-1", "Acme", "acme", "Ada", backend.Issues.Count, DateTimeOffset.UtcNow, null));
+    Task<LinearConnectionView> ILinearInbound.ReadConnection(CancellationToken cancellationToken) =>
+        Task.FromResult(new LinearConnectionView("main", true, backend.OrganizationId, backend.OrganizationName, "acme", "Ada", backend.Issues.Count, backend.FixedNow ?? DateTimeOffset.UtcNow, null));
 
-    Task<LinearIssueState?> ILinearInbound.CreateIssue(string teamKey, string title, string description, string? project, string? milestone, string? parentId, int priority, string[]? labels, CancellationToken ct)
+    Task<LinearTwinResult> ILinearInbound.Query(LinearTwinOp op, CancellationToken ct) => Task.FromResult(op.Kind switch
     {
-        var n = backend.NextId();
-        var identifier = LinearKeys.NormalizeIssueKey($"{teamKey}-{n}");
-        var now = DateTimeOffset.UtcNow;
-        var issue = new LinearIssueState
+        LinearTwinOpKind.ReadIssue => new LinearTwinResult(Issue: backend.Issues.GetValueOrDefault(LinearKeys.NormalizeIssueKey(op.Key))),
+        LinearTwinOpKind.ReadProject or LinearTwinOpKind.ReadTeam => new LinearTwinResult(),
+        _ => throw new NotSupportedException($"Unsupported query {op.Kind}"),
+    });
+
+    Task<LinearTwinResult> ILinearInbound.Mutate(LinearTwinOp op, CancellationToken ct)
+    {
+        var now = backend.FixedNow ?? DateTimeOffset.UtcNow;
+        switch (op.Kind)
         {
-            Id = $"issue-{n}",
-            Identifier = identifier,
-            Title = title,
-            Description = description,
-            Url = $"https://linear.app/acme/issue/{identifier}",
-            Status = "Todo",
-            Priority = priority,
-            Team = teamKey,
-            Project = project,
-            Milestone = milestone,
-            ParentId = parentId,
-            Labels = labels ?? [],
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        backend.Issues[identifier] = issue;
-        return Task.FromResult<LinearIssueState?>(issue);
+            case LinearTwinOpKind.CreateIssue:
+                if (backend.ReturnNullOnCreate) { return Task.FromResult(new LinearTwinResult()); }
+                var n = backend.NextId();
+                var identifier = LinearKeys.NormalizeIssueKey(backend.NextIdentifier ?? $"{op.Key}-{n}");
+                var issue = new LinearIssueState
+                {
+                    Id = backend.NextIssueId ?? $"issue-{n}",
+                    Identifier = identifier,
+                    Title = op.TextA ?? "",
+                    Description = op.TextB ?? "",
+                    Url = backend.NextUrl ?? $"https://linear.app/acme/issue/{identifier}",
+                    Status = "Todo",
+                    Priority = op.Priority,
+                    Team = op.Key,
+                    Project = op.TextC,
+                    Milestone = op.TextD,
+                    ParentId = op.TextE,
+                    Labels = op.Items ?? [],
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                };
+                backend.Issues[identifier] = issue;
+                return Task.FromResult(new LinearTwinResult(Issue: issue));
+            case LinearTwinOpKind.TransitionIssue:
+                return Task.FromResult(new LinearTwinResult(Issue: UpdateExisting(op.Key, existing => existing with { Status = op.TextA ?? existing.Status, UpdatedAt = now })));
+            case LinearTwinOpKind.UpdateIssueSpec:
+                return Task.FromResult(new LinearTwinResult(Issue: UpdateExisting(op.Key, existing => existing with
+                {
+                    Title = op.TextA ?? existing.Title,
+                    Description = op.TextB ?? existing.Description,
+                    BlockedBy = [.. existing.BlockedBy.Concat(op.Items ?? []).Distinct(StringComparer.OrdinalIgnoreCase)],
+                    UpdatedAt = now,
+                })));
+            case LinearTwinOpKind.AssignIssue:
+                return Task.FromResult(new LinearTwinResult(Issue: UpdateExisting(op.Key, existing => existing with { Assignee = op.TextA, UpdatedAt = now })));
+            case LinearTwinOpKind.CreateComment:
+                return Task.FromResult(new LinearTwinResult(Comment: new LinearCommentEntry { Id = $"cmt-{Guid.NewGuid():N}", Author = "Ada", Body = op.TextA ?? "", CreatedAt = now }));
+            case LinearTwinOpKind.EnsureMilestone:
+                return Task.FromResult(new LinearTwinResult(Milestone: new LinearMilestoneSummary { Id = $"ms-{op.Key}-{op.TextA}", Name = op.TextA ?? "", Description = op.TextB ?? "", SortOrder = 1 }));
+            default:
+                throw new NotSupportedException($"Unsupported mutation {op.Kind}");
+        }
     }
 
-    Task<LinearIssueState?> ILinearInbound.TransitionIssue(string issueKey, string statusName, CancellationToken ct)
+    private LinearIssueState? UpdateExisting(string issueKey, Func<LinearIssueState, LinearIssueState> mutate)
     {
         var key = LinearKeys.NormalizeIssueKey(issueKey);
-        if (!backend.Issues.TryGetValue(key, out var existing))
-        {
-            return Task.FromResult<LinearIssueState?>(null);
-        }
-
-        var updated = existing with { Status = statusName, UpdatedAt = DateTimeOffset.UtcNow };
+        if (!backend.Issues.TryGetValue(key, out var existing)) { return null; }
+        var updated = mutate(existing);
         backend.Issues[key] = updated;
-        return Task.FromResult<LinearIssueState?>(updated);
+        return updated;
     }
-
-    Task<LinearIssueState?> ILinearInbound.UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct)
-    {
-        var key = LinearKeys.NormalizeIssueKey(issueKey);
-        if (!backend.Issues.TryGetValue(key, out var existing))
-        {
-            return Task.FromResult<LinearIssueState?>(null);
-        }
-
-        var blocked = existing.BlockedBy
-            .Concat(addBlockedBy ?? [])
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        var updated = existing with
-        {
-            Title = title ?? existing.Title,
-            Description = description ?? existing.Description,
-            BlockedBy = blocked,
-            UpdatedAt = DateTimeOffset.UtcNow,
-        };
-        backend.Issues[key] = updated;
-        return Task.FromResult<LinearIssueState?>(updated);
-    }
-
-    Task<LinearIssueState?> ILinearInbound.AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct)
-    {
-        var key = LinearKeys.NormalizeIssueKey(issueKey);
-        if (!backend.Issues.TryGetValue(key, out var existing))
-        {
-            return Task.FromResult<LinearIssueState?>(null);
-        }
-
-        var updated = existing with { Assignee = userOrAgent, UpdatedAt = DateTimeOffset.UtcNow };
-        backend.Issues[key] = updated;
-        return Task.FromResult<LinearIssueState?>(updated);
-    }
-
-    Task<LinearCommentEntry?> ILinearInbound.CreateComment(string issueKey, string markdown, CancellationToken ct)
-        => Task.FromResult<LinearCommentEntry?>(new LinearCommentEntry { Id = $"cmt-{Guid.NewGuid():N}", Author = "Ada", Body = markdown, CreatedAt = DateTimeOffset.UtcNow });
-
-    Task<LinearMilestoneSummary?> ILinearInbound.EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct)
-        => Task.FromResult<LinearMilestoneSummary?>(new LinearMilestoneSummary { Id = $"ms-{projectSlug}-{name}", Name = name, Description = description, SortOrder = 1 });
-
-    Task<LinearIssueState?> ILinearInbound.ReadIssue(string issueKey, CancellationToken ct)
-        => Task.FromResult(backend.Issues.GetValueOrDefault(LinearKeys.NormalizeIssueKey(issueKey)));
-
-    Task<LinearProjectState?> ILinearInbound.ReadProject(string projectSlug, CancellationToken ct) => Task.FromResult<LinearProjectState?>(null);
-    Task<LinearTeamState?> ILinearInbound.ReadTeam(string teamKey, CancellationToken ct) => Task.FromResult<LinearTeamState?>(null);
 }

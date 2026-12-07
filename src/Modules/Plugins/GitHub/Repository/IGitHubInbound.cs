@@ -18,29 +18,64 @@ internal interface IGitHubInbound
 
     Task Revoke(string reason);
 
-    // Authenticated twin operations executed inside the connection neuron's zero-token credential scope.
-    Task<string> ExecuteGetDefaultBranch(CancellationToken ct = default);
-    Task<GitHubIssueSummary[]> ExecuteListOpenIssues(string? label, string? assignee, CancellationToken ct = default);
-    Task<GitHubPrSummary[]> ExecuteListOpenPullRequests(string? baseBranch, CancellationToken ct = default);
-    Task<GitHubIssueState> ExecuteGetIssue(int number, CancellationToken ct = default);
-    Task<GitHubIssueState> ExecuteCreateIssue(string title, string body, string[]? labels, string[]? assignees, CancellationToken ct = default);
-    Task<GitHubComment> ExecuteCommentOnIssue(int issueNumber, string body, CancellationToken ct = default);
-    Task<GitHubIssueState> ExecuteEditIssue(int issueNumber, string? title, string? body, CancellationToken ct = default);
-    Task<string[]> ExecuteAddIssueLabels(int issueNumber, string[] labels, CancellationToken ct = default);
-    Task<string[]> ExecuteRemoveIssueLabel(int issueNumber, string label, CancellationToken ct = default);
-    Task<string[]> ExecuteAssignIssue(int issueNumber, string[] logins, CancellationToken ct = default);
-    Task<GitHubIssueState> ExecuteSetIssueOpenState(int issueNumber, bool open, CancellationToken ct = default);
-    Task<GitHubPrState> ExecuteGetPullRequest(int number, CancellationToken ct = default);
-    Task<GitHubPrState> ExecuteCreatePullRequest(string title, string head, string baseBranch, string body, bool draft, CancellationToken ct = default);
-    Task ExecutePushBranch(string branch, string expectedCommitSha, CancellationToken ct = default);
-    Task<string> ExecuteGetPullRequestDiff(GitHubPrState state, CancellationToken ct = default);
-    Task<GitHubComment> ExecuteCommentOnPullRequest(int prNumber, string body, CancellationToken ct = default);
-    Task<GitHubComment> ExecuteReplyToReviewComment(int prNumber, long commentId, string body, CancellationToken ct = default);
-    Task<GitHubReview> ExecuteSubmitReview(int prNumber, string headSha, GitHubReviewVerdict verdict, string body, GitHubInlineComment[]? comments, CancellationToken ct = default);
-    Task ExecuteMarkPullRequestReadyForReview(int prNumber, CancellationToken ct = default);
-    Task<string> ExecuteMergePullRequest(int prNumber, GitHubMergeMethod method, string expectedHeadSha, CancellationToken ct = default);
-    Task ExecuteClosePullRequest(int prNumber, CancellationToken ct = default);
+    [DigitalBrain.Contracts.ReadOnlyCall]
+    Task<GitHubTwinResult> Query(GitHubTwinOp op, CancellationToken ct = default);
+
+    Task<GitHubTwinResult> Mutate(GitHubTwinOp op, CancellationToken ct = default);
 }
+
+internal enum GitHubTwinOpKind
+{
+    GetDefaultBranch,
+    ListOpenIssues,
+    ListOpenPullRequests,
+    GetIssue,
+    GetPullRequest,
+    GetPullRequestDiff,
+    CreateIssue,
+    CommentOnIssue,
+    EditIssue,
+    AddIssueLabels,
+    RemoveIssueLabel,
+    AssignIssue,
+    SetIssueOpenState,
+    CreatePullRequest,
+    PushBranch,
+    CommentOnPullRequest,
+    ReplyToReviewComment,
+    SubmitReview,
+    MarkPullRequestReadyForReview,
+    MergePullRequest,
+    ClosePullRequest,
+}
+
+[GenerateSerializer, Alias("github.twin-op")]
+internal sealed record GitHubTwinOp(
+    [property: Id(0)] GitHubTwinOpKind Kind,
+    [property: Id(1)] int Number = 0,
+    [property: Id(2)] long CommentId = 0,
+    [property: Id(3)] string? TextA = null,
+    [property: Id(4)] string? TextB = null,
+    [property: Id(5)] string? TextC = null,
+    [property: Id(6)] bool Flag = false,
+    [property: Id(7)] string[]? Items = null,
+    [property: Id(8)] string[]? SecondaryItems = null,
+    [property: Id(9)] GitHubPrState? PrState = null,
+    [property: Id(10)] GitHubReviewVerdict Verdict = default,
+    [property: Id(11)] GitHubInlineComment[]? InlineComments = null,
+    [property: Id(12)] GitHubMergeMethod MergeMethod = default,
+    [property: Id(13)] string? TextD = null);
+
+[GenerateSerializer, Alias("github.twin-result")]
+internal sealed record GitHubTwinResult(
+    [property: Id(0)] string? Text = null,
+    [property: Id(1)] string[]? Texts = null,
+    [property: Id(2)] GitHubIssueSummary[]? IssueSummaries = null,
+    [property: Id(3)] GitHubPrSummary[]? PrSummaries = null,
+    [property: Id(4)] GitHubIssueState? Issue = null,
+    [property: Id(5)] GitHubPrState? PullRequest = null,
+    [property: Id(6)] GitHubComment? Comment = null,
+    [property: Id(7)] GitHubReview? Review = null);
 
 [GenerateSerializer, Alias("github.hook-delivery")]
 internal sealed record GitHubHookDelivery(

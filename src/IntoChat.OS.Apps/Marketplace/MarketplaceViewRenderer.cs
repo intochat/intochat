@@ -20,14 +20,6 @@ internal static class MarketplaceViewRenderer
         var filteredExperiences = FilterExperiences(experiences, state.SearchQuery, state.Category);
         var filteredApps = FilterApps(apps, state.SearchQuery, state.Category);
 
-        var categories = experiences
-            .Select(static e => e.Category)
-            .Concat(apps.Select(AppCategory))
-            .Where(static c => !string.IsNullOrWhiteSpace(c))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(static c => c, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
         var headerActions = new List<Node>
         {
             GhostButton("Refresh", "refresh-cw")
@@ -381,13 +373,6 @@ internal static class MarketplaceViewRenderer
             .Key($"marketplace:tab:{id}")
             .Style(OsMixStyles.FilterPill(string.Equals(id, active, StringComparison.OrdinalIgnoreCase)))
             .Sends(new MarketplaceSetTab(id))
-            .ToNode();
-
-    private static Node CategoryPill(string id, string label, string active)
-        => (string.Equals(id, active, StringComparison.OrdinalIgnoreCase) ? PrimaryButton(label) : GhostButton(label))
-            .Small()
-            .Key($"marketplace:cat:{id}")
-            .Sends(new MarketplaceSetCategory(id))
             .ToNode();
 
     private static string AppCategory(GalleryEntry entry)

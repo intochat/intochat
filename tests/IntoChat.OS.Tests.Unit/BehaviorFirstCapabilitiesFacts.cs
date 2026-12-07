@@ -21,8 +21,9 @@ using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Linear.Signals;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
-using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.OS.Modules.RelateDb;
+using IntoChat.OS.Tests.Support.Fakes.GitHub;
+using IntoChat.OS.Tests.Support.Fakes.Linear;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit;
@@ -36,12 +37,12 @@ public sealed class BehaviorFirstCapabilitiesFacts
     public async Task BrainHandleStreamsSignalsDeliveriesAndActivityTapEvents()
     {
         var tap = new RecordingActivityTap();
-        var services = new ServiceCollection()
+        await using var services = new ServiceCollection()
             .AddSingleton<IBrainActivityTap>(tap)
             .AddSingleton(TimeProvider.System)
+            .AddSingleton(new InMemoryLinearBackend())
             .BuildServiceProvider();
 
-        FakeLinearConnection.Reset();
         await using var os = TestOS.Local(o =>
         {
             o.DefaultBrain = OwnerBrain;
@@ -51,7 +52,7 @@ public sealed class BehaviorFirstCapabilitiesFacts
         os.Register<LinearProjectNeuron>();
         os.Register<LinearIssueNeuron>();
         os.Register<FakeLinearCatalog>();
-        os.Register<FakeLinearConnection>();
+        os.Register<FakeLinearInbound>();
         os.Register<LinearCreatedProbeNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
@@ -81,13 +82,19 @@ public sealed class BehaviorFirstCapabilitiesFacts
     [Fact]
     public async Task GitHubAggregateTwinsEmitSignalsDeduplicateWebhooksAndEnforcePersonOnlyMerge()
     {
-        FakeGitHubConnection.Reset();
-        await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
+        await using var services = new ServiceCollection()
+            .AddSingleton(new InMemoryGitHubInboundState())
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
         os.Register<GitHubRepoNeuron>();
         os.Register<GitHubIssueNeuron>();
         os.Register<GitHubPullRequestNeuron>();
         os.Register<GitHubRepositoryIndex>();
-        os.Register<FakeGitHubConnection>();
+        os.Register<FakeGitHubInbound>();
 
         using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         await using var openedStream = os.Brain.On<GitHubIssueOpened>(ct: streamCts.Token).GetAsyncEnumerator(streamCts.Token);
@@ -156,13 +163,19 @@ public sealed class BehaviorFirstCapabilitiesFacts
     [Fact]
     public async Task LinearAggregateTwinsManageMilestonesTransitionsAndBlockingRelations()
     {
-        FakeLinearConnection.Reset();
-        await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
+        await using var services = new ServiceCollection()
+            .AddSingleton(new InMemoryLinearBackend())
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
         os.Register<LinearTeamNeuron>();
         os.Register<LinearProjectNeuron>();
         os.Register<LinearIssueNeuron>();
         os.Register<FakeLinearCatalog>();
-        os.Register<FakeLinearConnection>();
+        os.Register<FakeLinearInbound>();
 
         await using var transitionedStream = os.Brain.On<LinearIssueTransitioned>(ct: Ct).GetAsyncEnumerator(Ct);
 
@@ -350,54 +363,6 @@ public sealed class BehaviorFirstCapabilitiesFacts
         });
     }
 
-    [Neuron(LinearModule.ManifestName)]
-    private sealed class FakeLinearConnection : Neuron, ILinearInbound
-    {
-        private static int _seq;
-        public static void Reset() => Interlocked.Exchange(ref _seq, 0);
-
-        public Task<WebhookOutcome> AcceptHook(LinearHookDelivery delivery, CancellationToken cancellationToken = default) => Task.FromResult(WebhookOutcome.Accepted);
-        public Task RefreshHook(bool force) => Task.CompletedTask;
-        public Task<bool> RebindMcp() => Task.FromResult(false);
-        public Task RetryRevoke() => Task.CompletedTask;
-        public Task<string?> BeginSignIn(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-        public Task<LinearConnectionView> Sync(CancellationToken cancellationToken = default) => ReadConnection(cancellationToken);
-        public Task<LinearConnectionView> ReadConnection(CancellationToken cancellationToken = default)
-            => Task.FromResult(new LinearConnectionView("main", true, "org-1", "Acme", "acme", "Ada", 0, DateTimeOffset.UtcNow, null));
-
-        public Task<LinearIssueState?> CreateIssue(string teamKey, string title, string description, string? project, string? milestone, string? parentId, int priority, string[]? labels, CancellationToken ct = default)
-        {
-            var n = Interlocked.Increment(ref _seq);
-            var now = DateTimeOffset.UtcNow;
-            return Task.FromResult<LinearIssueState?>(new LinearIssueState
-            {
-                Id = $"issue-{n}",
-                Identifier = $"{teamKey}-{n}",
-                Title = title,
-                Description = description,
-                Url = $"https://linear.app/acme/issue/{teamKey}-{n}",
-                Status = "Todo",
-                Priority = priority,
-                Team = teamKey,
-                Project = project,
-                Milestone = milestone,
-                ParentId = parentId,
-                Labels = labels ?? [],
-                CreatedAt = now,
-                UpdatedAt = now,
-            });
-        }
-
-        public Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default) => Task.FromResult<LinearIssueState?>(null);
-        public Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default) => Task.FromResult<LinearIssueState?>(null);
-        public Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default) => Task.FromResult<LinearIssueState?>(null);
-        public Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default) => Task.FromResult<LinearCommentEntry?>(null);
-        public Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default) => Task.FromResult<LinearMilestoneSummary?>(null);
-        public Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default) => Task.FromResult<LinearIssueState?>(null);
-        public Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default) => Task.FromResult<LinearProjectState?>(null);
-        public Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default) => Task.FromResult<LinearTeamState?>(null);
-    }
-
     private sealed class NoSecretsRedactor : ISecretRedactor
     {
         public static NoSecretsRedactor Instance { get; } = new();
@@ -501,107 +466,5 @@ public sealed class BehaviorFirstCapabilitiesFacts
 
             return Task.FromResult("""{"subject":"","fact":""}""");
         }
-    }
-
-    [Neuron("github")]
-    private sealed class FakeGitHubConnection : Neuron, IGitHubInbound
-    {
-        private static readonly Dictionary<int, GitHubIssueState> Issues = [];
-        private static readonly Dictionary<int, GitHubPrState> PullRequests = [];
-
-        public static void Reset()
-        {
-            Issues.Clear();
-            PullRequests.Clear();
-        }
-
-        public Task<GitHubRepository?> Coordinates()
-            => Task.FromResult<GitHubRepository?>(new GitHubRepository(GitHubTwinSupport.DefaultConnectionKey, 1, 1, 1001, "intochat", "os"));
-
-        public Task<WebhookOutcome> AcceptHook(GitHubHookDelivery delivery, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<bool> AcceptRepositoryEvent(RepositoryEvent receipt, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task RefreshHook(bool force) => Task.CompletedTask;
-        public Task<bool> RebindMcp() => Task.FromResult(false);
-        public Task Revoke(string reason) => Task.CompletedTask;
-        public Task<string> ExecuteGetDefaultBranch(CancellationToken ct = default) => Task.FromResult("main");
-        public Task<GitHubIssueSummary[]> ExecuteListOpenIssues(string? label, string? assignee, CancellationToken ct = default) => Task.FromResult<GitHubIssueSummary[]>([]);
-        public Task<GitHubPrSummary[]> ExecuteListOpenPullRequests(string? baseBranch, CancellationToken ct = default) => Task.FromResult<GitHubPrSummary[]>([]);
-
-        public Task<GitHubIssueState> ExecuteGetIssue(int number, CancellationToken ct = default)
-            => Task.FromResult(Issues[number]);
-
-        public Task<GitHubIssueState> ExecuteCreateIssue(string title, string body, string[]? labels, string[]? assignees, CancellationToken ct = default)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var created = new GitHubIssueState
-            {
-                RepositoryId = 1001,
-                Repository = "intochat/os",
-                Number = 42,
-                Title = title,
-                Body = body,
-                FencedBody = body,
-                Url = "https://github.com/intochat/os/issues/42",
-                IsOpen = true,
-                Author = "owner",
-                Labels = labels ?? [],
-                Assignees = assignees ?? [],
-                CreatedAt = now,
-                UpdatedAt = now,
-                ObservedAt = now,
-                Revision = "rev-1",
-            };
-            Issues[42] = created;
-            return Task.FromResult(created);
-        }
-
-        public Task<GitHubComment> ExecuteCommentOnIssue(int issueNumber, string body, CancellationToken ct = default)
-            => Task.FromResult(new GitHubComment(9001, "owner", body, body, $"https://github.com/intochat/os/issues/{issueNumber}#issuecomment-9001", DateTimeOffset.UtcNow));
-
-        public Task<GitHubIssueState> ExecuteEditIssue(int issueNumber, string? title, string? body, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string[]> ExecuteAddIssueLabels(int issueNumber, string[] labels, CancellationToken ct = default) => Task.FromResult(labels);
-        public Task<string[]> ExecuteRemoveIssueLabel(int issueNumber, string label, CancellationToken ct = default) => Task.FromResult<string[]>([]);
-        public Task<string[]> ExecuteAssignIssue(int issueNumber, string[] logins, CancellationToken ct = default) => Task.FromResult(logins);
-        public Task<GitHubIssueState> ExecuteSetIssueOpenState(int issueNumber, bool open, CancellationToken ct = default) => throw new NotSupportedException();
-
-        public Task<GitHubPrState> ExecuteGetPullRequest(int number, CancellationToken ct = default)
-            => Task.FromResult(PullRequests[number]);
-
-        public Task<GitHubPrState> ExecuteCreatePullRequest(string title, string head, string baseBranch, string body, bool draft, CancellationToken ct = default)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var pr = new GitHubPrState
-            {
-                RepositoryId = 1001,
-                Repository = "intochat/os",
-                Number = 7,
-                Title = title,
-                Body = body,
-                FencedBody = body,
-                Url = "https://github.com/intochat/os/pull/7",
-                IsOpen = true,
-                IsDraft = draft,
-                Author = "owner",
-                HeadBranch = head,
-                BaseBranch = baseBranch,
-                HeadSha = "head-sha-7",
-                BaseSha = "base-sha-7",
-                CreatedAt = now,
-                UpdatedAt = now,
-                ObservedAt = now,
-                Revision = "rev-pr-1",
-            };
-            PullRequests[7] = pr;
-            return Task.FromResult(pr);
-        }
-
-        public Task ExecutePushBranch(string branch, string expectedCommitSha, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<string> ExecuteGetPullRequestDiff(GitHubPrState state, CancellationToken ct = default) => Task.FromResult("diff --git a/x b/x");
-        public Task<GitHubComment> ExecuteCommentOnPullRequest(int prNumber, string body, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<GitHubComment> ExecuteReplyToReviewComment(int prNumber, long commentId, string body, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<GitHubReview> ExecuteSubmitReview(int prNumber, string headSha, GitHubReviewVerdict verdict, string body, GitHubInlineComment[]? comments, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task ExecuteMarkPullRequestReadyForReview(int prNumber, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<string> ExecuteMergePullRequest(int prNumber, GitHubMergeMethod method, string expectedHeadSha, CancellationToken ct = default) => Task.FromResult("merge-sha-7");
-        public Task ExecuteClosePullRequest(int prNumber, CancellationToken ct = default) => Task.CompletedTask;
     }
 }

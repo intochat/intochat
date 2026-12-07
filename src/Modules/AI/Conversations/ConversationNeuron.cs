@@ -354,6 +354,7 @@ internal sealed class ConversationNeuron(
         {
             var cts = new CancellationTokenSource();
             _virtualWatchdogCts = cts;
+            using var outerScope = Sup.OwnModuleIfForeign();
             var self = Context.Get<IConversation>(Id);
             Context.Detach(async _ =>
             {
@@ -362,6 +363,7 @@ internal sealed class ConversationNeuron(
 
                 if (!cts.IsCancellationRequested)
                 {
+                    using var innerScope = Sup.OwnModuleIfForeign();
                     await self.CheckWatchdogAsync(pending.EntryId, CancellationToken.None);
                 }
             });

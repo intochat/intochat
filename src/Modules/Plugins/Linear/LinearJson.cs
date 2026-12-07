@@ -234,4 +234,6 @@ internal sealed record WebhookUpdateInput(string Url, string Secret);
 [JsonSerializable(typeof(GraphQlResponse<WebhookCreateData>))]
 [JsonSerializable(typeof(GraphQlResponse<WebhookUpdateData>))]
 [JsonSerializable(typeof(GraphQlResponse<WebhookDeleteData>))]
+[JsonSerializable(typeof(LinearTwinOp))]
+[JsonSerializable(typeof(LinearTwinResult))]
 internal sealed partial class LinearJson : JsonSerializerContext;

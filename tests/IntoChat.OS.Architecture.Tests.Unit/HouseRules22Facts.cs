@@ -1540,7 +1540,6 @@ public sealed class HouseRules22Facts
             "INavigatedTo",
             "INavigatedFrom",
             // Module-internal host, call-pipeline, memory, and storage seams
-            "IAppModule",
             "IOsModule",
             "IInfraProvider",
             "IVectorMemoryIndex",

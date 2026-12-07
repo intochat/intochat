@@ -146,7 +146,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
     {
         var isApp = string.Equals(authKind, "app", StringComparison.Ordinal);
         var baseState = Snapshot.RepositoryId != resolved.RepositoryId
-            ? Snapshot with { PullRequests = [], Issues = [], LastWebhookAt = null }
+            ? Snapshot with { PullRequests = [], LastWebhookAt = null }
             : Snapshot;
         var next = baseState with
         {
@@ -420,170 +420,113 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         }
     }
 
-    // Authenticated twin execution faces:
-    public Task<string> ExecuteGetDefaultBranch(CancellationToken ct = default) =>
-        ReadAsync(_source.GetDefaultBranchAsync, ct);
-
-    public Task<GitHubIssueSummary[]> ExecuteListOpenIssues(string? label, string? assignee, CancellationToken ct = default) =>
-        ReadAsync((repo, token) => _source.ListOpenIssuesAsync(repo, label, assignee, token), ct);
-
-    public Task<GitHubPrSummary[]> ExecuteListOpenPullRequests(string? baseBranch, CancellationToken ct = default) =>
-        ReadAsync((repo, token) => _source.ListOpenPullRequestsAsync(repo, baseBranch, token), ct);
-
-    public Task<GitHubIssueState> ExecuteGetIssue(int number, CancellationToken ct = default) =>
-        ReadAsync((repo, token) => _source.GetIssueAsync(repo, number, token), ct);
-
-    public Task<GitHubIssueState> ExecuteCreateIssue(string title, string body, string[]? labels, string[]? assignees, CancellationToken ct = default)
+    public Task<GitHubTwinResult> Query(GitHubTwinOp op, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        return GuardedIssueWriteAsync("github.issue.create", RepoFacts(key: "Title", value: title.Trim()),
-            (repo, token) => _source.CreateIssueAsync(repo, title, body, labels, assignees, token), ct);
-    }
-
-    public Task<GitHubComment> ExecuteCommentOnIssue(int issueNumber, string body, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        ArgumentException.ThrowIfNullOrWhiteSpace(body);
-        return GuardedIssueWriteAsync("github.issue.comment", RepoFacts(issueNumber),
-            (repo, token) => _source.CommentOnIssueAsync(repo, issueNumber, body, token), ct);
-    }
-
-    public Task<GitHubIssueState> ExecuteEditIssue(int issueNumber, string? title, string? body, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        return GuardedIssueWriteAsync("github.issue.edit", RepoFacts(issueNumber),
-            (repo, token) => _source.EditIssueAsync(repo, issueNumber, title, body, token), ct);
-    }
-
-    public Task<string[]> ExecuteAddIssueLabels(int issueNumber, string[] labels, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        ArgumentNullException.ThrowIfNull(labels);
-        return GuardedIssueWriteAsync("github.issue.label", RepoFacts(issueNumber, "Labels", string.Join(",", labels)),
-            (repo, token) => _source.AddIssueLabelsAsync(repo, issueNumber, labels, token), ct);
-    }
-
-    public Task<string[]> ExecuteRemoveIssueLabel(int issueNumber, string label, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        return GuardedIssueWriteAsync("github.issue.label", RepoFacts(issueNumber, "Label", label.Trim()),
-            (repo, token) => _source.RemoveIssueLabelAsync(repo, issueNumber, label, token), ct);
-    }
-
-    public Task<string[]> ExecuteAssignIssue(int issueNumber, string[] logins, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        ArgumentNullException.ThrowIfNull(logins);
-        return GuardedIssueWriteAsync("github.issue.assign", RepoFacts(issueNumber),
-            (repo, token) => _source.AssignIssueAsync(repo, issueNumber, logins, token), ct);
-    }
-
-    public Task<GitHubIssueState> ExecuteSetIssueOpenState(int issueNumber, bool open, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(issueNumber, 1);
-        return GuardedIssueWriteAsync(open ? "github.issue.reopen" : "github.issue.close", RepoFacts(issueNumber),
-            (repo, token) => _source.SetIssueOpenStateAsync(repo, issueNumber, open, token), ct);
-    }
-
-    public Task<GitHubPrState> ExecuteGetPullRequest(int number, CancellationToken ct = default) =>
-        ReadAsync((repo, token) => _source.GetPullRequestAsync(repo, number, token), ct);
-
-    public Task<GitHubPrState> ExecuteCreatePullRequest(string title, string head, string baseBranch, string body, bool draft, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        ArgumentException.ThrowIfNullOrWhiteSpace(head);
-        return GuardedWriteAsync("github.pull-request.create", RepoFacts(key: "Branch", value: head),
-            (repo, token) => _source.CreatePullRequestAsync(repo, title, head, baseBranch, body, draft, token), ct);
-    }
-
-    public Task ExecutePushBranch(string branch, string expectedCommitSha, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(branch);
-        ArgumentException.ThrowIfNullOrWhiteSpace(expectedCommitSha);
-        return GuardedWriteAsync("github.branch.push", RepoFacts(key: "Branch", value: branch),
-            (repo, token) => _source.PushBranchAsync(repo, branch, expectedCommitSha, token), ct);
-    }
-
-    public Task<string> ExecuteGetPullRequestDiff(GitHubPrState state, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        return ReadAsync((repo, token) => _source.GetPullRequestDiffAsync(repo, state, token), ct);
-    }
-
-    public Task<GitHubComment> ExecuteCommentOnPullRequest(int prNumber, string body, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(prNumber, 1);
-        ArgumentException.ThrowIfNullOrWhiteSpace(body);
-        return GuardedWriteAsync("github.issue.comment", RepoFacts(prNumber),
-            (repo, token) => _source.CommentOnPullRequestAsync(repo, prNumber, body, token), ct);
-    }
-
-    public Task<GitHubComment> ExecuteReplyToReviewComment(int prNumber, long commentId, string body, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(prNumber, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(commentId, 1);
-        ArgumentException.ThrowIfNullOrWhiteSpace(body);
-        return GuardedWriteAsync("github.review.reply", RepoFacts(prNumber),
-            (repo, token) => _source.ReplyToReviewCommentAsync(repo, prNumber, commentId, body, token), ct);
-    }
-
-    public Task<GitHubReview> ExecuteSubmitReview(int prNumber, string headSha, GitHubReviewVerdict verdict, string body, GitHubInlineComment[]? comments, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(prNumber, 1);
-        ArgumentException.ThrowIfNullOrWhiteSpace(headSha);
-        return GuardedWriteAsync("github.review.submit", RepoFacts(prNumber, "Verdict", verdict.ToString()),
-            (repo, token) => _source.SubmitReviewAsync(repo, prNumber, headSha, verdict, body, comments, token), ct);
-    }
-
-    public Task ExecuteMarkPullRequestReadyForReview(int prNumber, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(prNumber, 1);
-        return GuardedWriteAsync("github.pull-request.ready", RepoFacts(prNumber),
-            (repo, token) => _source.MarkPullRequestReadyForReviewAsync(repo, prNumber, token), ct);
-    }
-
-    public Task<string> ExecuteMergePullRequest(int prNumber, GitHubMergeMethod method, string expectedHeadSha, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(prNumber, 1);
-        ArgumentException.ThrowIfNullOrWhiteSpace(expectedHeadSha);
-        return GuardedWriteAsync("github.pull-request.merge", RepoFacts(prNumber),
-            (repo, token) => _source.MergePullRequestAsync(repo, prNumber, method, expectedHeadSha, token), ct);
-    }
-
-    public Task ExecuteClosePullRequest(int prNumber, CancellationToken ct = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThan(prNumber, 1);
-        return GuardedWriteAsync("github.pull-request.close", RepoFacts(prNumber),
-            (repo, token) => _source.ClosePullRequestAsync(repo, prNumber, token), ct);
-    }
-
-    private Task<T> ReadAsync<T>(Func<GitHubRepository, CancellationToken, Task<T>> op, CancellationToken ct)
-    {
+        ArgumentNullException.ThrowIfNull(op);
+        if (op.Kind == GitHubTwinOpKind.GetPullRequestDiff) { ArgumentNullException.ThrowIfNull(op.PrState); }
         RequireOwnBrain();
         RequireAvailable();
-        return ExecuteWithAuthAsync(op, ct);
+        return ExecuteWithAuthAsync<GitHubTwinResult>(async (repo, token) => op.Kind switch
+        {
+            GitHubTwinOpKind.GetDefaultBranch => new(Text: await _source.GetDefaultBranchAsync(repo, token).ConfigureAwait(true)),
+            GitHubTwinOpKind.ListOpenIssues => new(IssueSummaries: await _source.ListOpenIssuesAsync(repo, op.TextA, op.TextB, token).ConfigureAwait(true)),
+            GitHubTwinOpKind.ListOpenPullRequests => new(PrSummaries: await _source.ListOpenPullRequestsAsync(repo, op.TextA, token).ConfigureAwait(true)),
+            GitHubTwinOpKind.GetIssue => new(Issue: await _source.GetIssueAsync(repo, op.Number, token).ConfigureAwait(true)),
+            GitHubTwinOpKind.GetPullRequest => new(PullRequest: await _source.GetPullRequestAsync(repo, op.Number, token).ConfigureAwait(true)),
+            GitHubTwinOpKind.GetPullRequestDiff => new(Text: await _source.GetPullRequestDiffAsync(repo, op.PrState!, token).ConfigureAwait(true)),
+            _ => throw new ArgumentOutOfRangeException(nameof(op), op.Kind, "Unsupported GitHub query."),
+        }, ct);
     }
 
-    private Task<T> GuardedIssueWriteAsync<T>(string action, Dictionary<string, string> facts, Func<GitHubRepository, CancellationToken, Task<T>> op, CancellationToken ct)
+    public Task<GitHubTwinResult> Mutate(GitHubTwinOp op, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(op);
+        var (issueWrite, action, facts, work) = PlanMutation(op);
         RequireOwnBrain();
         RequireAvailable();
-        return ExecuteIssueWriteAsync((repo, outerCt) => Policies.Guard(action, 1m, facts, token => op(repo, token), outerCt), ct);
+        Task<GitHubTwinResult> Guarded(GitHubRepository repo, CancellationToken outerCt) =>
+            Policies.Guard(action, 1m, facts, token => work(repo, token), outerCt);
+        return issueWrite ? ExecuteIssueWriteAsync(Guarded, ct) : ExecuteWithAuthAsync(Guarded, ct);
     }
 
-    private Task<T> GuardedWriteAsync<T>(string action, Dictionary<string, string> facts, Func<GitHubRepository, CancellationToken, Task<T>> op, CancellationToken ct)
+    private (bool IssueWrite, string Action, Dictionary<string, string> Facts, Func<GitHubRepository, CancellationToken, Task<GitHubTwinResult>> Work) PlanMutation(GitHubTwinOp op)
     {
-        RequireOwnBrain();
-        RequireAvailable();
-        return ExecuteWithAuthAsync((repo, outerCt) => Policies.Guard(action, 1m, facts, token => op(repo, token), outerCt), ct);
-    }
-
-    private Task GuardedWriteAsync(string action, Dictionary<string, string> facts, Func<GitHubRepository, CancellationToken, Task> op, CancellationToken ct)
-    {
-        RequireOwnBrain();
-        RequireAvailable();
-        return ExecuteWithAuthAsync((repo, outerCt) => Policies.Guard(action, 1m, facts, token => op(repo, token), outerCt), ct);
+        switch (op.Kind)
+        {
+            case GitHubTwinOpKind.CreateIssue:
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                return (true, "github.issue.create", RepoFacts(key: "Title", value: op.TextA.Trim()),
+                    async (r, t) => new(Issue: await _source.CreateIssueAsync(r, op.TextA, op.TextB ?? "", op.Items, op.SecondaryItems, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.CommentOnIssue:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                return (true, "github.issue.comment", RepoFacts(op.Number),
+                    async (r, t) => new(Comment: await _source.CommentOnIssueAsync(r, op.Number, op.TextA, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.EditIssue:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                return (true, "github.issue.edit", RepoFacts(op.Number),
+                    async (r, t) => new(Issue: await _source.EditIssueAsync(r, op.Number, op.TextA, op.TextB, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.AddIssueLabels:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                ArgumentNullException.ThrowIfNull(op.Items);
+                return (true, "github.issue.label", RepoFacts(op.Number, "Labels", string.Join(",", op.Items)),
+                    async (r, t) => new(Texts: await _source.AddIssueLabelsAsync(r, op.Number, op.Items, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.RemoveIssueLabel:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                return (true, "github.issue.label", RepoFacts(op.Number, "Label", op.TextA.Trim()),
+                    async (r, t) => new(Texts: await _source.RemoveIssueLabelAsync(r, op.Number, op.TextA, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.AssignIssue:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                ArgumentNullException.ThrowIfNull(op.Items);
+                return (true, "github.issue.assign", RepoFacts(op.Number),
+                    async (r, t) => new(Texts: await _source.AssignIssueAsync(r, op.Number, op.Items, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.SetIssueOpenState:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                return (true, op.Flag ? "github.issue.reopen" : "github.issue.close", RepoFacts(op.Number),
+                    async (r, t) => new(Issue: await _source.SetIssueOpenStateAsync(r, op.Number, op.Flag, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.CreatePullRequest:
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextB);
+                return (false, "github.pull-request.create", RepoFacts(key: "Branch", value: op.TextB),
+                    async (r, t) => new(PullRequest: await _source.CreatePullRequestAsync(r, op.TextA, op.TextB, op.TextC ?? "main", op.TextD ?? "", op.Flag, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.PushBranch:
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextB);
+                return (false, "github.branch.push", RepoFacts(key: "Branch", value: op.TextA),
+                    async (r, t) => { await _source.PushBranchAsync(r, op.TextA, op.TextB, t).ConfigureAwait(true); return new(); });
+            case GitHubTwinOpKind.CommentOnPullRequest:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                return (false, "github.issue.comment", RepoFacts(op.Number),
+                    async (r, t) => new(Comment: await _source.CommentOnPullRequestAsync(r, op.Number, op.TextA, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.ReplyToReviewComment:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.CommentId, 1);
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                return (false, "github.review.reply", RepoFacts(op.Number),
+                    async (r, t) => new(Comment: await _source.ReplyToReviewCommentAsync(r, op.Number, op.CommentId, op.TextA, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.SubmitReview:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                return (false, "github.review.submit", RepoFacts(op.Number, "Verdict", op.Verdict.ToString()),
+                    async (r, t) => new(Review: await _source.SubmitReviewAsync(r, op.Number, op.TextA, op.Verdict, op.TextB ?? "", op.InlineComments, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.MarkPullRequestReadyForReview:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                return (false, "github.pull-request.ready", RepoFacts(op.Number),
+                    async (r, t) => { await _source.MarkPullRequestReadyForReviewAsync(r, op.Number, t).ConfigureAwait(true); return new(); });
+            case GitHubTwinOpKind.MergePullRequest:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                ArgumentException.ThrowIfNullOrWhiteSpace(op.TextA);
+                return (false, "github.pull-request.merge", RepoFacts(op.Number),
+                    async (r, t) => new(Text: await _source.MergePullRequestAsync(r, op.Number, op.MergeMethod, op.TextA, t).ConfigureAwait(true)));
+            case GitHubTwinOpKind.ClosePullRequest:
+                ArgumentOutOfRangeException.ThrowIfLessThan(op.Number, 1);
+                return (false, "github.pull-request.close", RepoFacts(op.Number),
+                    async (r, t) => { await _source.ClosePullRequestAsync(r, op.Number, t).ConfigureAwait(true); return new(); });
+            default:
+                throw new ArgumentOutOfRangeException(nameof(op), op.Kind, "Unsupported GitHub mutation.");
+        }
     }
 
     private Dictionary<string, string> RepoFacts(int? number = null, string? key = null, string? value = null)
@@ -617,7 +560,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
                 (repo, ct) => _source.ListOpenPullRequestsAsync(repo, null, ct),
                 cancellationToken).ConfigureAwait(true);
 
-            await SaveQuietly(Snapshot with { Issues = issues, PullRequests = prs }).ConfigureAwait(true);
+            await SaveQuietly(Snapshot with { PullRequests = prs }).ConfigureAwait(true);
             await Brain.Get<IGitHubRepoSync>(RepositoryFact)
                 .ReconcileSummaries(issues, prs, Snapshot.LastWebhookAt, cancellationToken)
                 .ConfigureAwait(true);
@@ -710,21 +653,13 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
             trigger.Action == "unlabeled" ? trigger.Label : null,
             cancellationToken).ConfigureAwait(true);
 
-        var summary = issue.ToSummary();
-        var nextIssues = Snapshot.Issues.Where(i => i.Number != issueNumber).ToList();
-        if (summary.IsOpen)
-        {
-            nextIssues.Add(summary);
-        }
-
         await SaveQuietly(Snapshot with
         {
-            Issues = [.. nextIssues.OrderBy(static i => i.Number)],
             ProcessedDeliveries = deliveries,
             LastWebhookAt = webhookAt ?? Snapshot.LastWebhookAt,
         }).ConfigureAwait(true);
 
-        await Brain.Get<IGitHubRepoSync>(RepositoryFact).UpsertIssueSummary(summary, cancellationToken).ConfigureAwait(true);
+        await Brain.Get<IGitHubRepoSync>(RepositoryFact).UpsertIssueSummary(issue.ToSummary(), cancellationToken).ConfigureAwait(true);
     }
 
     private (string Action, string? EventId, GitHubComment? Comment) ClassifyIssueWebhook(GitHubIssueState issue, RepositoryEvent trigger)
@@ -911,13 +846,6 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
             return await action(repository, token).ConfigureAwait(true);
         }, ct);
     }
-
-    private Task ExecuteWithAuthAsync(Func<GitHubRepository, CancellationToken, Task> action, CancellationToken ct)
-        => ExecuteWithAuthAsync<bool>(async (repo, token) =>
-        {
-            await action(repo, token).ConfigureAwait(true);
-            return true;
-        }, ct);
 
     private Task<T> ExecuteIssueWriteAsync<T>(Func<GitHubRepository, CancellationToken, Task<T>> action, CancellationToken ct)
         => Broker is { } broker && IsDirectAuth && !IsPatAuth && Snapshot.BrokerInstallationId is > 0 && Snapshot.RepositoryId > 0

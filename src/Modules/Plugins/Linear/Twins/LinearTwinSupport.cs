@@ -25,6 +25,60 @@ internal static class LinearTwinSupport
         }
     }
 
+    public static async Task<T?> QueryFirstConnectedAsync<T>(
+        IBrain brain,
+        BrainId ownerBrain,
+        ILogger logger,
+        LinearTwinOp op,
+        Func<LinearTwinResult, T?> select,
+        CancellationToken ct) where T : class
+    {
+        if (await FindActiveConnectionAsync(brain, ownerBrain, logger).ConfigureAwait(true) is not { } connId)
+        {
+            return null;
+        }
+
+        try
+        {
+            return select(await brain.Get<ILinearInbound>(connId).Query(op, ct).ConfigureAwait(true));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogDebug(error, "Reading remote Linear {Kind} {Key} fell back to local state.", op.Kind, op.Key);
+            return null;
+        }
+    }
+
+    public static async Task<LinearTwinResult?> MutateFirstConnectedAsync(
+        IBrain brain,
+        BrainId ownerBrain,
+        ILogger logger,
+        LinearTwinOp op,
+        CancellationToken ct) =>
+        await FindActiveConnectionAsync(brain, ownerBrain, logger).ConfigureAwait(true) is { } connId
+            ? await brain.Get<ILinearInbound>(connId).Mutate(op, ct).ConfigureAwait(true)
+            : null;
+
+    public static async Task<LinearTeamState[]> ReadTeamStatesAsync(IBrain brain, string[]? teamKeys, CancellationToken ct)
+    {
+        if (teamKeys is not { Length: > 0 }) { return []; }
+        var states = new LinearTeamState[teamKeys.Length];
+        for (var i = 0; i < teamKeys.Length; i++)
+        {
+            states[i] = await brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(teamKeys[i])).State(ct).ConfigureAwait(true);
+        }
+
+        return states;
+    }
+
+    public static void RequireSyncCaller(Caller? caller, NeuronId id, string kind)
+    {
+        if (!IsSameOrModuleCaller(caller, id.Brain))
+        {
+            throw new UnauthorizedAccessException($"Caller may not synchronize Linear {kind} twin '{id.Key}'.");
+        }
+    }
+
     public static string SubjectOf(string? organizationId, string issueId)
         => $"linear:{(string.IsNullOrWhiteSpace(organizationId) ? "local" : organizationId)}:issue:{issueId}";
 

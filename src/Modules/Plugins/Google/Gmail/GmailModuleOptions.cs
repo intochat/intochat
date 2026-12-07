@@ -9,8 +9,6 @@ public sealed record GmailModuleOptions : IModuleOptions
     public Uri ProfileEndpoint { get; set; } = new("https://gmail.googleapis.com/gmail/v1/users/me/profile");
     public bool HostGmail { get; set; }
 
-    public GmailModuleOptions WithGmail() { HostGmail = true; return this; }
-
     public void Validate() => ModuleValidation.ThrowIfInvalid(this, new GmailOptionsValidator());
 }
 

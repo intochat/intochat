@@ -192,5 +192,7 @@ internal sealed record GitHubCheckSuitesPageWire(
 [JsonSerializable(typeof(GitHubCommitStatusWire[]))]
 [JsonSerializable(typeof(GitHubCheckRunsPageWire))]
 [JsonSerializable(typeof(GitHubCheckSuitesPageWire))]
+[JsonSerializable(typeof(GitHubTwinOp))]
+[JsonSerializable(typeof(GitHubTwinResult))]
 [JsonSerializable(typeof(JsonElement))]
 internal sealed partial class GitHubAotJsonContext : JsonSerializerContext;

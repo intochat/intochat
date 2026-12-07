@@ -222,19 +222,6 @@ internal static class SettingsControls
             AutomationName: $"{(hasVaultKey ? "Replace" : "Save")} {provider.DisplayName} API key"));
     }
 
-    public static Node ApiKeysForm(SettingsChildren children, ModelsBillingSettingsState state)
-    {
-        var managed = SettingsRules.IsManaged(state.Variables, ApiKeys);
-        var inputs = ProviderCredentialCatalog.All
-            .Select(static p => new FormInput(p.SecretName, p.DisplayName, FormFieldKind.Secret, Placeholder: p.Placeholder))
-            .ToArray();
-        return children.Form(ApiKeys, new FormProps(
-            inputs,
-            "Save to vault",
-            IsEnabled: !managed,
-            AutomationName: "Save API keys to encrypted vault"));
-    }
-
     public static Node GitHubPatForm(SettingsChildren children, ConnectionsSettingsState state)
         => children.Form(GitHubPat, new FormProps(
             [

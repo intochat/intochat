@@ -1,5 +1,4 @@
 using DigitalBrain.Neurons;
-using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Linear;
 
@@ -11,22 +10,11 @@ internal sealed class LinearProjectNeuron : Neuron<LinearProjectState>, ILinearP
     {
         RequireSameBrain();
         var slug = EffectiveSlug();
-        if (string.IsNullOrEmpty(base.State.ProjectId) && base.State.Issues.Length == 0 && base.State.Milestones.Length == 0)
+        if (string.IsNullOrEmpty(base.State.ProjectId) && base.State.Issues.Length == 0 && base.State.Milestones.Length == 0
+            && await LinearTwinSupport.QueryFirstConnectedAsync(
+                Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.ReadProject, Key: slug), static r => r.Project, ct).ConfigureAwait(true) is { } remote)
         {
-            if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-            {
-                try
-                {
-                    if (await Brain.Get<ILinearInbound>(connId).ReadProject(slug, ct).ConfigureAwait(true) is { } remote)
-                    {
-                        return remote with { Slug = slug };
-                    }
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    GetLogger().LogDebug(error, "Reading remote Linear project {Slug} fell back to local state.", slug);
-                }
-            }
+            return remote with { Slug = slug };
         }
 
         return EnsureIdentity(base.State, slug);
@@ -46,23 +34,17 @@ internal sealed class LinearProjectNeuron : Neuron<LinearProjectState>, ILinearP
             return existing;
         }
 
-        LinearMilestoneSummary? milestone = null;
-        if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-        {
-            milestone = await Brain.Get<ILinearInbound>(connId)
-                .EnsureMilestone(slug, cleanName, cleanDescription, ct)
-                .ConfigureAwait(true);
-        }
-
-        milestone ??= existing is not null
-            ? existing with { Description = cleanDescription }
-            : new LinearMilestoneSummary
-            {
-                Id = $"ms-{Guid.NewGuid():N}",
-                Name = cleanName,
-                Description = cleanDescription,
-                SortOrder = base.State.Milestones.Length + 1,
-            };
+        var milestone = (await LinearTwinSupport.MutateFirstConnectedAsync(
+            Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.EnsureMilestone, Key: slug, TextA: cleanName, TextB: cleanDescription), ct).ConfigureAwait(true))?.Milestone
+            ?? (existing is not null
+                ? existing with { Description = cleanDescription }
+                : new LinearMilestoneSummary
+                {
+                    Id = $"ms-{Guid.NewGuid():N}",
+                    Name = cleanName,
+                    Description = cleanDescription,
+                    SortOrder = base.State.Milestones.Length + 1,
+                });
 
         var updatedMilestones = base.State.Milestones
             .Where(m => !string.Equals(m.Name, milestone.Name, StringComparison.OrdinalIgnoreCase))
@@ -71,12 +53,11 @@ internal sealed class LinearProjectNeuron : Neuron<LinearProjectState>, ILinearP
             .ThenBy(static m => m.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var next = EnsureIdentity(base.State, slug) with
+        await Store(EnsureIdentity(base.State, slug) with
         {
             Milestones = updatedMilestones,
             UpdatedAt = Context.Time.GetUtcNow(),
-        };
-        await Store(next).ConfigureAwait(true);
+        }).ConfigureAwait(true);
         return milestone;
     }
 
@@ -91,9 +72,8 @@ internal sealed class LinearProjectNeuron : Neuron<LinearProjectState>, ILinearP
     public Task UpsertIssue(LinearIssueSummary summary, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        RequireCallerAllowed();
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "project");
 
-        var slug = EffectiveSlug();
         var milestones = base.State.Milestones;
         if (summary.Milestone is { Length: > 0 } msName
             && !milestones.Any(m => string.Equals(m.Name, msName, StringComparison.OrdinalIgnoreCase)))
@@ -101,31 +81,29 @@ internal sealed class LinearProjectNeuron : Neuron<LinearProjectState>, ILinearP
             milestones = [.. milestones, new LinearMilestoneSummary { Id = $"ms-{msName}", Name = msName, SortOrder = milestones.Length + 1 }];
         }
 
-        var next = EnsureIdentity(base.State, slug) with
+        return Store(EnsureIdentity(base.State, EffectiveSlug()) with
         {
             TeamKey = base.State.TeamKey ?? summary.Team,
             Milestones = milestones,
             Issues = LinearTwinSupport.UpsertSummary(base.State.Issues, summary),
             UpdatedAt = Context.Time.GetUtcNow(),
-        };
-        return Store(next);
+        });
     }
 
     public Task RemoveIssue(string issueId, string? identifier = null, CancellationToken ct = default)
     {
-        RequireCallerAllowed();
-        var next = EnsureIdentity(base.State, EffectiveSlug()) with
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "project");
+        return Store(EnsureIdentity(base.State, EffectiveSlug()) with
         {
             Issues = LinearTwinSupport.RemoveSummary(base.State.Issues, issueId, identifier),
             UpdatedAt = Context.Time.GetUtcNow(),
-        };
-        return Store(next);
+        });
     }
 
     public Task SyncProject(LinearProjectState snapshot, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        RequireCallerAllowed();
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "project");
         return Store(snapshot with { Slug = EffectiveSlug() });
     }
 
@@ -135,12 +113,4 @@ internal sealed class LinearProjectNeuron : Neuron<LinearProjectState>, ILinearP
         => string.Equals(state.Slug, slug, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(state.Name)
             ? state
             : state with { Slug = slug, Name = string.IsNullOrWhiteSpace(state.Name) ? slug : state.Name };
-
-    private void RequireCallerAllowed()
-    {
-        if (!LinearTwinSupport.IsSameOrModuleCaller(Context.Caller, Id.Brain))
-        {
-            throw new UnauthorizedAccessException($"Caller may not synchronize Linear project twin '{Id.Key}'.");
-        }
-    }
 }

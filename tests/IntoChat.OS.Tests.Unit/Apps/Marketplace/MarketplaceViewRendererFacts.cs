@@ -82,19 +82,19 @@ public sealed class MarketplaceViewRendererFacts
             ]);
 
     [Fact]
-    public void Render_IncludesAppCategoriesInCategoryPills_AndFiltersBothExperiencesAndApps()
+    public void Render_OmitsRetiredCategoryPills_AndFiltersBothExperiencesAndAppsByCategory()
     {
         var allNode = MarketplaceViewRenderer.Render(SampleState(category: "all"));
-        var categoryKeys = AllNodes(allNode)
+        var buttonKeys = AllNodes(allNode)
             .OfType<Button>()
             .Select(b => b.Key)
-            .Where(k => k is not null && k.StartsWith("marketplace:cat:", StringComparison.Ordinal))
+            .Where(static k => !string.IsNullOrEmpty(k))
             .ToArray();
 
-        Assert.Contains("marketplace:cat:all", categoryKeys);
-        Assert.Contains("marketplace:cat:Productivity", categoryKeys);
-        Assert.Contains("marketplace:cat:Developer", categoryKeys);
-        Assert.Contains("marketplace:cat:Apps", categoryKeys);
+        Assert.DoesNotContain(buttonKeys, static k => k!.StartsWith("marketplace:cat:", StringComparison.Ordinal));
+        Assert.Contains("marketplace:tab:all", buttonKeys);
+        Assert.Contains("marketplace:tab:experiences", buttonKeys);
+        Assert.Contains("marketplace:tab:apps", buttonKeys);
 
         var allRows = RowKeys(allNode);
         Assert.Contains("marketplace:exp:alice/standup-digest", allRows);

@@ -58,7 +58,7 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
     private Task<HostProcessResult>? _runTask;
     private ModelId? _activeModel;
     private Uri? _activeEndpoint;
-    private bool _disposed;
+    private int _disposed;
 
     public ManagedLlamaCppProcessHost(IEgress egress, ILogger<ManagedLlamaCppProcessHost> logger)
     {
@@ -89,7 +89,7 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
             if (_runTask is { IsCompleted: false } && _activeModel == spec.Id && _activeEndpoint is { } running)
             {
@@ -176,15 +176,14 @@ internal sealed class ManagedLlamaCppProcessHost : LlamaCppProcessHost
 
     public override void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         _gate.Wait();
         try
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
             StopCurrentLockedAsync().GetAwaiter().GetResult();
         }
         finally

@@ -10,22 +10,6 @@ public sealed record SalesforceModuleOptions : IModuleOptions
     // A loopback endpoint is a local protocol fixture; it must be chosen explicitly.
     public bool AllowLoopbackMcp { get; set; }
 
-    public SalesforceModuleOptions WithHostedMcp(Uri? endpoint = null)
-    {
-        HostMcp = true;
-        McpEndpoint = endpoint;
-        AllowLoopbackMcp = false;
-        return this;
-    }
-
-    public SalesforceModuleOptions WithLocalMcp(Uri endpoint)
-    {
-        HostMcp = true;
-        McpEndpoint = endpoint;
-        AllowLoopbackMcp = true;
-        return this;
-    }
-
     public void Validate()
     {
         if (McpEndpoint is { IsAbsoluteUri: false })

@@ -11,22 +11,11 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
     {
         RequireSameBrain();
         var teamKey = EffectiveTeamKey();
-        if (base.State.Issues.Length == 0 && string.IsNullOrEmpty(base.State.TeamId))
+        if (base.State.Issues.Length == 0 && string.IsNullOrEmpty(base.State.TeamId)
+            && await LinearTwinSupport.QueryFirstConnectedAsync(
+                Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.ReadTeam, Key: teamKey), static r => r.Team, ct).ConfigureAwait(true) is { } remote)
         {
-            if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-            {
-                try
-                {
-                    if (await Brain.Get<ILinearInbound>(connId).ReadTeam(teamKey, ct).ConfigureAwait(true) is { } remote)
-                    {
-                        return remote with { Key = teamKey };
-                    }
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    GetLogger().LogDebug(error, "Reading remote Linear team {TeamKey} fell back to local state.", teamKey);
-                }
-            }
+            return remote with { Key = teamKey };
         }
 
         return EnsureKey(base.State, teamKey);
@@ -57,9 +46,9 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
             ?? throw new InvalidOperationException("No active Linear connection is configured for this brain.");
 
         var inbound = Brain.Get<ILinearInbound>(connId);
-        var created = await inbound
-            .CreateIssue(teamKey, cleanTitle, cleanDesc, cleanProject, cleanMilestone, cleanParent, priority, cleanLabels, ct)
-            .ConfigureAwait(true)
+        var created = (await inbound.Mutate(
+                new(LinearTwinOpKind.CreateIssue, Key: teamKey, TextA: cleanTitle, TextB: cleanDesc, TextC: cleanProject, TextD: cleanMilestone, TextE: cleanParent, Priority: priority, Items: cleanLabels),
+                ct).ConfigureAwait(true)).Issue
             ?? throw new InvalidOperationException($"Linear connection did not return a created issue for team '{teamKey}'.");
 
         created = created with
@@ -131,14 +120,13 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        RequireCallerAllowed();
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "team");
 
-        var teamKey = EffectiveTeamKey();
         var projectSlugs = summary.Project is { Length: > 0 } slug
             ? LinearTwinSupport.MergeUnique(base.State.ProjectSlugs, [slug], StringComparer.OrdinalIgnoreCase)
             : base.State.ProjectSlugs;
 
-        var next = EnsureKey(base.State, teamKey) with
+        return Store(EnsureKey(base.State, EffectiveTeamKey()) with
         {
             OrganizationId = string.IsNullOrWhiteSpace(organizationId) ? base.State.OrganizationId : organizationId,
             OrganizationName = string.IsNullOrWhiteSpace(organizationName) ? base.State.OrganizationName : organizationName,
@@ -146,19 +134,17 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
             ProjectSlugs = projectSlugs,
             LastSyncedAt = syncedAt ?? base.State.LastSyncedAt,
             LastWebhookAt = webhookAt ?? base.State.LastWebhookAt,
-        };
-        return Store(next);
+        });
     }
 
     public Task RemoveIssueSummary(string issueId, string? identifier = null, DateTimeOffset? webhookAt = null, CancellationToken ct = default)
     {
-        RequireCallerAllowed();
-        var next = EnsureKey(base.State, EffectiveTeamKey()) with
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "team");
+        return Store(EnsureKey(base.State, EffectiveTeamKey()) with
         {
             Issues = LinearTwinSupport.RemoveSummary(base.State.Issues, issueId, identifier),
             LastWebhookAt = webhookAt ?? base.State.LastWebhookAt,
-        };
-        return Store(next);
+        });
     }
 
     public Task RecordSyncMetadata(
@@ -168,15 +154,14 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
         DateTimeOffset? webhookAt = null,
         CancellationToken ct = default)
     {
-        RequireCallerAllowed();
-        var next = EnsureKey(base.State, EffectiveTeamKey()) with
+        LinearTwinSupport.RequireSyncCaller(Context.Caller, Id, "team");
+        return Store(EnsureKey(base.State, EffectiveTeamKey()) with
         {
             OrganizationId = string.IsNullOrWhiteSpace(organizationId) ? base.State.OrganizationId : organizationId,
             OrganizationName = string.IsNullOrWhiteSpace(organizationName) ? base.State.OrganizationName : organizationName,
             LastSyncedAt = syncedAt ?? base.State.LastSyncedAt,
             LastWebhookAt = webhookAt ?? base.State.LastWebhookAt,
-        };
-        return Store(next);
+        });
     }
 
     private string EffectiveTeamKey() => LinearKeys.NormalizeTeamKey(string.IsNullOrWhiteSpace(base.State.Key) ? Id.Key : base.State.Key);
@@ -185,12 +170,4 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
         => string.Equals(state.Key, teamKey, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(state.Name)
             ? state
             : state with { Key = teamKey, Name = string.IsNullOrWhiteSpace(state.Name) ? teamKey : state.Name };
-
-    private void RequireCallerAllowed()
-    {
-        if (!LinearTwinSupport.IsSameOrModuleCaller(Context.Caller, Id.Brain))
-        {
-            throw new UnauthorizedAccessException($"Caller may not synchronize Linear team twin '{Id.Key}'.");
-        }
-    }
 }

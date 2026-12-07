@@ -29,7 +29,7 @@ public sealed class ResourceNameFacts
         string[] expected =
         [
             "intochat",
-            "ai", "aspire", "mcp", "orleans", "sandbox", "web",
+            "ai", "aspire", "mcp", "mesh", "orleans", "sandbox", "web",
             "sandbox-worker",
             "os", "os-gateway", "os-rebuilder",
             "openai-api-key",
@@ -174,7 +174,7 @@ public sealed class ResourceNameFacts
         [
             "Modules", "Modules-ai", "Modules-aspire", "Modules-github", "Modules-intochat-os-master-key",
             "Modules-flutter", "FlutterShell",
-            "Modules-mcp", "Modules-orleans", "Modules-sandbox", "Modules-searxng", "Modules-searxng-secret", "Modules-webtools", "sandbox",
+            "Modules-mcp", "Modules-mesh", "Modules-orleans", "Modules-sandbox", "Modules-searxng", "Modules-searxng-secret", "Modules-webtools", "sandbox",
             "OperatingSystem-a", "OperatingSystem-front",
         ];
         Assert.Equal(string.Join(", ", expected.Order(StringComparer.Ordinal)), string.Join(", ", names));
@@ -237,10 +237,10 @@ public sealed class ResourceNameFacts
 
     private static readonly string[] TwoBrainPublishNames =
     [
-        "Modules", "Modules-ai", "Modules-aspire", "Modules-flutter", "Modules-intochat-os-master-key", "Modules-mcp",
+        "Modules", "Modules-ai", "Modules-aspire", "Modules-flutter", "Modules-intochat-os-master-key", "Modules-mcp", "Modules-mesh",
         "Modules-orleans", "Modules-sandbox", "Modules-searxng", "Modules-searxng-secret", "Modules-webtools",
         "FlutterShell", "sandbox", "OperatingSystem-container",
-        "Cloud", "Cloud-aspire", "Cloud-intochat-os-master-key", "Cloud-orleans",
+        "Cloud", "Cloud-aspire", "Cloud-intochat-os-master-key", "Cloud-mesh", "Cloud-orleans",
         "OperatingSystem-a", "OperatingSystem-front",
     ];
 

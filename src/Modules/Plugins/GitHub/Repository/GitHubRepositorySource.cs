@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
@@ -25,19 +24,17 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
     private readonly GitHubJsonSerializer _json = new();
     private readonly TimeProvider _time;
 
-    public GitHubRepositorySource(GitHubInstallationTokens tokens) : this(tokens, null, null, null)
+    public GitHubRepositorySource(GitHubInstallationTokens tokens) : this(tokens, null, null)
     {
     }
 
     internal GitHubRepositorySource(
         GitHubInstallationTokens tokens,
         HttpMessageHandler? handler,
-        TimeProvider? time,
-        Func<HostProcessRequest, CancellationToken, Task<(int ExitCode, string StdOut, string StdErr)>>? gitPushRunner = null)
+        TimeProvider? time)
     {
         _tokens = tokens;
         _time = time ?? TimeProvider.System;
-        _ = gitPushRunner;
         var ownsHandler = handler is null;
         _http = new Octokit.Internal.HttpClientAdapter(() => new BoundedResponseDelegatingHandler(handler ?? GitHubInstallationTokens.CreateDefaultHandler(), ownsHandler, maxBytes: 2_097_152));
         _http.SetRequestTimeout(TimeSpan.FromSeconds(20));
@@ -615,70 +612,66 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         return wire.Assignee?.Login is { Length: > 0 } single ? [single] : [];
     }
 
-    private async Task<GitHubComment[]> TryReadCommentsAsync(GitHubRepository repository, int number, string slug, CancellationToken token)
-    {
-        try
-        {
-            var comments = new List<GitHubComment>();
-            for (var pageNumber = 1; pageNumber <= 30; pageNumber++)
-            {
-                var page = await GetAsync<GitHubCommentWire[]>(repository, $"{repository.RepositoryPath}/pulls/{number}/comments?per_page=100&page={pageNumber}", token).ConfigureAwait(false);
-                foreach (var item in page.Body)
-                {
-                    if (item is null || item.Id <= 0) { continue; }
-                    var author = item.User?.Login ?? "reviewer";
-                    var body = item.Body ?? string.Empty;
-                    comments.Add(new GitHubComment(
-                        item.Id,
-                        author,
-                        body,
-                        GitHubIssueState.FenceUntrustedComment(slug, repository.RepositoryId, number, item.Id, author, body),
-                        item.HtmlUrl ?? "",
-                        item.CreatedAt ?? _time.GetUtcNow(),
-                        item.Path,
-                        item.Line));
-                }
-                if (!page.HasNext) { break; }
-            }
-            return [.. comments];
-        }
-        catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException or JsonException)
-        {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubRepositorySource>.Instance.LogSwallowed(error, "reading optional GitHub pull request review comments");
-            return [];
-        }
-    }
+    private Task<GitHubComment[]> TryReadCommentsAsync(GitHubRepository repository, int number, string slug, CancellationToken token) =>
+        TryReadPagedAsync<GitHubCommentWire, GitHubComment>(
+            repository,
+            $"{repository.RepositoryPath}/pulls/{number}/comments",
+            "reading optional GitHub pull request review comments",
+            item => item is { Id: > 0 }
+                ? new GitHubComment(
+                    item.Id,
+                    item.User?.Login ?? "reviewer",
+                    item.Body ?? string.Empty,
+                    GitHubIssueState.FenceUntrustedComment(slug, repository.RepositoryId, number, item.Id, item.User?.Login ?? "reviewer", item.Body ?? string.Empty),
+                    item.HtmlUrl ?? "",
+                    item.CreatedAt ?? _time.GetUtcNow(),
+                    item.Path,
+                    item.Line)
+                : null,
+            token);
 
-    private async Task<GitHubReview[]> TryReadReviewsAsync(GitHubRepository repository, int number, string slug, string headSha, CancellationToken token)
+    private Task<GitHubReview[]> TryReadReviewsAsync(GitHubRepository repository, int number, string slug, string headSha, CancellationToken token) =>
+        TryReadPagedAsync<GitHubReviewWire, GitHubReview>(
+            repository,
+            $"{repository.RepositoryPath}/pulls/{number}/reviews",
+            "reading optional GitHub pull request reviews",
+            item => item is { Id: > 0 }
+                ? new GitHubReview(
+                    item.Id,
+                    item.User?.Login ?? "reviewer",
+                    ParseReviewVerdict(item.State),
+                    item.Body ?? string.Empty,
+                    GitHubPrState.FenceUntrustedReview(slug, repository.RepositoryId, number, item.Id, item.User?.Login ?? "reviewer", item.Body ?? string.Empty),
+                    item.CommitId ?? headSha,
+                    item.SubmittedAt ?? _time.GetUtcNow(),
+                    item.HtmlUrl ?? "")
+                : null,
+            token);
+
+    private async Task<TItem[]> TryReadPagedAsync<TWire, TItem>(
+        GitHubRepository repository,
+        string path,
+        string operation,
+        Func<TWire?, TItem?> map,
+        CancellationToken token) where TItem : class
     {
         try
         {
-            var reviews = new List<GitHubReview>();
+            var items = new List<TItem>();
             for (var pageNumber = 1; pageNumber <= 30; pageNumber++)
             {
-                var page = await GetAsync<GitHubReviewWire[]>(repository, $"{repository.RepositoryPath}/pulls/{number}/reviews?per_page=100&page={pageNumber}", token).ConfigureAwait(false);
-                foreach (var item in page.Body)
+                var page = await GetAsync<TWire[]>(repository, $"{path}?per_page=100&page={pageNumber}", token).ConfigureAwait(false);
+                foreach (var wire in page.Body)
                 {
-                    if (item is null || item.Id <= 0) { continue; }
-                    var author = item.User?.Login ?? "reviewer";
-                    var body = item.Body ?? string.Empty;
-                    reviews.Add(new GitHubReview(
-                        item.Id,
-                        author,
-                        ParseReviewVerdict(item.State),
-                        body,
-                        GitHubPrState.FenceUntrustedReview(slug, repository.RepositoryId, number, item.Id, author, body),
-                        item.CommitId ?? headSha,
-                        item.SubmittedAt ?? _time.GetUtcNow(),
-                        item.HtmlUrl ?? ""));
+                    if (map(wire) is { } mapped) { items.Add(mapped); }
                 }
                 if (!page.HasNext) { break; }
             }
-            return [.. reviews];
+            return [.. items];
         }
         catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException or JsonException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubRepositorySource>.Instance.LogSwallowed(error, "reading optional GitHub pull request reviews");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubRepositorySource>.Instance.LogSwallowed(error, operation);
             return [];
         }
     }

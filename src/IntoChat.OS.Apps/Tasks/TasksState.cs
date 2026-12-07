@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json.Serialization;
 using DigitalBrain.Rules;
 using IntoChat.OS.Modules.Apps.Tasks;
@@ -380,21 +379,4 @@ public sealed record TasksWorkspaceState(
         TaskFilterStatus.Completed or TaskFilterStatus.Failed or TaskFilterStatus.Cancelled => "done",
         _ => "backlog",
     };
-
-    public static TimeSpan? ParseLag(string? text)
-    {
-        var value = text?.Trim().TrimEnd('d', 'D');
-        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var days) && days >= 0
-            ? TimeSpan.FromDays(days)
-            : null;
-    }
-
-    public static string FirstLines(string text, int count)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return lines.Length <= count
-            ? string.Join('\n', lines)
-            : string.Join('\n', lines.Take(count)) + string.Create(CultureInfo.InvariantCulture, $"\n(+{lines.Length - count} more)");
-    }
 }
