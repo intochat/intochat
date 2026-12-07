@@ -7,7 +7,7 @@
   One sovereign brain with your memory, your apps, your connectors, and an agent called Ino that builds tools for you.
 </p>
 <p align="center">
-  <a href="https://github.com/intochat/intochat/actions/workflows/ci.yml"><img src="https://github.com/intochat/intochat/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/intochat/intochat/actions/workflows/ci.yaml"><img src="https://github.com/intochat/intochat/actions/workflows/ci.yaml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/intochat/intochat" alt="License" /></a>
   <a href="https://github.com/intochat/intochat/releases/latest"><img src="https://img.shields.io/github/v/release/intochat/intochat" alt="Release" /></a>
   <img src="https://img.shields.io/badge/.NET-11_Preview-512BD4" alt=".NET 11" />

@@ -70,6 +70,27 @@ public sealed partial class NoLegacyWorkMechanismsFacts
     }
 
     [Fact]
+    public void RetiredClientSpiStreamsAndOperationGatesStayPurged()
+    {
+        var contextProps = typeof(INeuronContext).GetProperties().Select(static p => p.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.Superset(new HashSet<string>(StringComparer.Ordinal) { "Id", "Caller", "Time", "Timers", "Reminders", "Wires", "TraceId" }, contextProps);
+        Assert.DoesNotContain("Services", contextProps);
+        Assert.DoesNotContain("State", contextProps);
+        Assert.DoesNotContain("History", contextProps);
+
+        var bannedTokens = new Regex(
+            @"\b(DigitalBrain\.Client|DigitalBrain\.Spi|AddAzureQueueStreams|AddPersistentStreams|AddMemoryStreams|PubSubStore|SignalStreams|GrainNeuronResolver|INeuronResolver|KernelConfirmations|IConfirmationContexts|IOperationGate|ConfirmingOperationGate|StorageOperationGate|ProvisionalGateQueue)\b|Context\.Services\b",
+            RegexOptions.CultureInvariant);
+
+        var offenders = Sources(includeTests: false)
+            .Where(file => bannedTokens.IsMatch(File.ReadAllText(file.Path)))
+            .Select(static file => file.Key)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(offenders.Length == 0, "Production source references retired DigitalBrain.Client/Spi, Orleans streams, or legacy operation gates:\n" + string.Join('\n', offenders));
+    }
+
+    [Fact]
     public void NoOnInSynapseAssemblies()
     {
         var methods = ProductionArchitecture.Assemblies.Select(assembly => assembly.GetTypes().SelectMany(type => type.GetMethods(Declared)).ToArray());

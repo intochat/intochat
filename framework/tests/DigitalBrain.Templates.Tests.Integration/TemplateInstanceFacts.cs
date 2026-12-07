@@ -125,16 +125,13 @@ public sealed class TemplateInstanceFacts
         // DigitalBrain bundles the code-fix assembly, which none of the packed projects references, so pack's restore misses it.
         await Dotnet(root, work, null, ["restore", Path.Combine(root, "src", "DigitalBrain.Analyzers.CodeFixes", "DigitalBrain.Analyzers.CodeFixes.csproj"),
             "--artifacts-path", artifacts, "--disable-build-servers"], ct);
+        const string BaseVersion = "0.0.0";
         foreach (var id in Packed)
         {
             await Dotnet(root, work, null, ["pack", Path.Combine(root, "src", id, id + ".csproj"), "-c", "Release", "-o", feed,
-                "--artifacts-path", artifacts, "-p:VersionSuffix=" + suffix, "-p:IncludeSymbols=false", "--disable-build-servers"], ct);
+                "--artifacts-path", artifacts, "-p:IntoChatOSVersion=" + BaseVersion, "-p:VersionSuffix=" + suffix, "-p:IncludeSymbols=false", "--disable-build-servers"], ct);
         }
-        var versionDir = new DirectoryInfo(root);
-        while (versionDir is not null && !File.Exists(Path.Combine(versionDir.FullName, "VERSION"))) { versionDir = versionDir.Parent; }
-        Assert.NotNull(versionDir);
-        var version = (await File.ReadAllTextAsync(Path.Combine(versionDir.FullName, "VERSION"), ct)).Trim() + "-" + suffix;
-        return (feed, version);
+        return (feed, BaseVersion + "-" + suffix);
     }
 
     // The local feed for DigitalBrain*, the machine's package cache as an offline source, then nuget.org.

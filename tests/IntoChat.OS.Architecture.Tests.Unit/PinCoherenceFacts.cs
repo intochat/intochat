@@ -5,6 +5,21 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 public sealed class PinCoherenceFacts
 {
     [Fact]
+    public void CentralPackageManagementAndTransitivePinningAreEnforcedWithNoLocalVersionOverrides()
+    {
+        var props = XDocument.Load(Path.Combine(Repository.Root, "Directory.Packages.props"));
+        Assert.Equal("true", props.Descendants("ManagePackageVersionsCentrally").FirstOrDefault()?.Value.Trim(), ignoreCase: true);
+        Assert.Equal("true", props.Descendants("CentralPackageTransitivePinningEnabled").FirstOrDefault()?.Value.Trim(), ignoreCase: true);
+
+        var offenders = Repository.Projects.Values
+            .SelectMany(project => XDocument.Load(project.Path).Descendants("PackageReference")
+                .Where(p => p.Attribute("Version") is not null || p.Attribute("VersionOverride") is not null)
+                .Select(p => $"{project.Name}: {p.Attribute("Include")?.Value}"))
+            .ToArray();
+        Assert.True(offenders.Length == 0, "Projects must use Central Package Management with zero local Version/VersionOverride attributes:\n" + string.Join('\n', offenders));
+    }
+
+    [Fact]
     public void PinsAreCoherentPerFamily()
     {
         var props = XDocument.Load(Path.Combine(Repository.Root, "Directory.Packages.props"));

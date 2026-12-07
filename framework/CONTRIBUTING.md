@@ -32,7 +32,7 @@ dotnet run scripts/pack-local.cs -- --feed <folder>
 Each consumer's `Directory.Build.props` imports `Directory.Build.local.props` when present. In the consumer, create
 `Directory.Build.local.props` (git-ignored) setting `<RestoreAdditionalProjectSources>` to `<folder>` and, when needed,
 overriding a `PackageVersion` with `Update`. Never commit a local feed path into any repository.
-Each repository (`digitalbrain`, `modules`, `os`) maintains its own `VERSION` independently.
+Package versions default to `0.0.0` during development and are stamped from git release tags (`v<VERSION>`) at pack/release time.
 
 ## Pull requests
 
