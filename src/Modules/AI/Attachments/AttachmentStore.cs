@@ -33,7 +33,6 @@ internal sealed partial class AttachmentJsonContext : JsonSerializerContext;
 // Per-brain filesystem attachment store with strict canonical-path containment and ACL ownership checks.
 internal sealed class FileAttachmentStore
 {
-    private const int MaxInlineVisionImageBytes = 4 * 1024 * 1024;
     private readonly string _rootDir;
     private readonly TimeProvider _clock;
 
@@ -119,19 +118,6 @@ internal sealed class FileAttachmentStore
 
     public async Task<bool> OwnsAsync(BrainId callerBrain, string id, CancellationToken ct)
         => await TryReadMetadataAsync(callerBrain, id, ct).ConfigureAwait(false) is not null;
-
-    public async Task<string?> TryReadImageDataUriAsync(BrainId callerBrain, string id, CancellationToken ct)
-    {
-        var stored = await TryReadAsync(callerBrain, id, ct).ConfigureAwait(false);
-        if (stored is null
-            || !string.Equals(stored.Metadata.Kind, AttachmentValidator.KindImage, StringComparison.Ordinal)
-            || stored.Bytes.Length is 0 or > MaxInlineVisionImageBytes)
-        {
-            return null;
-        }
-
-        return $"data:{stored.Metadata.MediaType};base64,{Convert.ToBase64String(stored.Bytes)}";
-    }
 
     internal async Task<StoredAttachmentMetadata?> TryReadMetadataAsync(BrainId callerBrain, string id, CancellationToken ct)
     {

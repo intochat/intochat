@@ -16,8 +16,10 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.OS.Modules.Web;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -42,7 +44,9 @@ public sealed record ModelsBillingSettingsState(
     bool ComputeBudgetExceeded = false,
     string ComputeRowsSummary = "0 model(s) metered",
     IReadOnlyDictionary<string, bool>? SecretStatuses = null,
-    IReadOnlyList<UserVariableEntry>? Variables = null)
+    IReadOnlyList<UserVariableEntry>? Variables = null,
+    bool ExternalVaultConnected = false,
+    IReadOnlyList<VaultItemSummary>? ExternalVaultItems = null)
 {
     public ModelsBillingSettingsState()
         : this(AllowClientCodeSandbox: ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform())
@@ -103,7 +107,16 @@ public sealed partial class SettingsApp
         }
 
         if (section == "billing") { return await ReadComputeSummaryAsync(next); }
-        if (section == "keys") { return next with { SecretStatuses = await InspectSecretStatusesAsync() }; }
+        if (section == "keys")
+        {
+            var (vaultConnected, vaultItems) = await InspectExternalCredentialVaultsAsync();
+            return next with
+            {
+                SecretStatuses = await InspectSecretStatusesAsync(),
+                ExternalVaultConnected = vaultConnected,
+                ExternalVaultItems = vaultItems,
+            };
+        }
 
         var info = await TryReadModelCatalogAsync(next, next.DefaultModel);
         next = next with
@@ -379,6 +392,19 @@ public sealed partial class SettingsApp
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IBrainProviderKeyStatus optional."); }
         }
         return ProviderKeys.ToDictionary(static k => k.Key, k => configured.Contains(k.Provider, StringComparer.Ordinal), StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task<(bool Connected, IReadOnlyList<VaultItemSummary> Items)> InspectExternalCredentialVaultsAsync()
+    {
+        var vaults = Services?.GetServices<ICredentialVault>().ToArray() ?? [];
+        if (vaults.Length == 0) { return (false, []); }
+        var items = new List<VaultItemSummary>();
+        foreach (var vault in vaults)
+        {
+            try { items.AddRange(await vault.ListItemsAsync()); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "External ICredentialVault.ListItemsAsync skipped."); }
+        }
+        return (true, items);
     }
 
     private async Task<string?> TryOpenSecretRefAsync(string secretRef, string field)

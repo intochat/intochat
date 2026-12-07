@@ -167,8 +167,16 @@ internal sealed class ThreadDirectoryNeuron(
             return existing;
         }
 
+        var isMain = string.Equals(id, "main", StringComparison.OrdinalIgnoreCase);
         var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadKeyForLocal(id));
-        var entry = new ThreadEntry(id, Threads.NewChat, Now(), false, Thread: threadId, IsHost: true);
+        var entry = new ThreadEntry(
+            id,
+            isMain ? "Ino" : Threads.NewChat,
+            Now(),
+            false,
+            Thread: threadId,
+            IsHost: true,
+            IsPinned: isMain);
         await Write([.. Snapshot.Entries, entry], id);
         return entry;
     }

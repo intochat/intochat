@@ -16,7 +16,7 @@ namespace IntoChat.OS.Kernel;
 // Deployment only. The installed Workspace program composes every visible control.
 internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kernel, AppInstaller installer, ILogger<OsWorkspaceRoot> logger,
     IOptions<OsAppsOptions> options, FeatureCatalog catalog, FeatureLoader loader,
-    ICapabilityBroker capabilities) : IUiRootProvider
+    ICapabilityBroker capabilities, IntoChat.OS.Modules.Apps.Scripts.IDefaultBehaviorSeeder? behaviorSeeder = null) : IUiRootProvider
 {
     public string? ShellMode => "desktop";
 
@@ -58,15 +58,18 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
             logger.LogWarning("The app named ino in {Brain} is not the shipped Ino shell; refusing to open root view.", scope);
             throw new UnauthorizedAccessException($"The app named ino in {scope} is not the shipped Ino shell.");
         }
-        try
+        if (behaviorSeeder is not null)
         {
-            var behaviorHost = brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(
-                new NeuronId(brainId, "behavior.host", IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey));
-            await IntoChat.OS.Apps.Creator.InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(behaviorHost, cancellationToken);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            logger.LogWarning(error, "Default Ino behaviors could not mount on connect in {Brain}.", scope);
+            try
+            {
+                var behaviorHost = brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(
+                    new NeuronId(brainId, "behavior.host", IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey));
+                await behaviorSeeder.EnsureMountedAsync(behaviorHost, cancellationToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                logger.LogWarning(error, "Default Ino behaviors could not mount on connect in {Brain}.", scope);
+            }
         }
         try
         {

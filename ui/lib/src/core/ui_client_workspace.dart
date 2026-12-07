@@ -20,9 +20,7 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
           .map(_logSignalLatency);
     }
     final contract = NodeContracts.of(kind);
-    final source = kind.startsWith('ui.') && !name.startsWith('$brainId/')
-        ? '$brainId/$name'
-        : name;
+    final source = !name.startsWith('$brainId/') ? '$brainId/$name' : name;
     final signals = kind == 'confirmation'
         ? ['ConfirmationRequested', 'ConfirmationResolved']
         : [contract.changed];
@@ -352,6 +350,8 @@ bool _isExplicitScreenAddress(String name) {
 }
 
 String? _screenNeuronKey(String brainId, String name, {String? alias}) {
+  String normalizeType(String screenType) =>
+      screenType == 'app.vault' ? 'app.settings' : screenType;
   final trimmed = name.trim();
   if (trimmed.isEmpty) return null;
   final withoutView = trimmed.endsWith('/view')
@@ -361,7 +361,7 @@ String? _screenNeuronKey(String brainId, String name, {String? alias}) {
   if (parts.any((p) => p.isEmpty || p == '.' || p == '..')) return null;
 
   if (alias != null && alias.trim().isNotEmpty && !alias.contains('/')) {
-    final cleanAlias = alias.trim();
+    final cleanAlias = normalizeType(alias.trim());
     final scope =
         (parts.length >= 3 && parts[1] == 'apps') ||
             (parts.length >= 2 &&
@@ -373,28 +373,34 @@ String? _screenNeuronKey(String brainId, String name, {String? alias}) {
   }
 
   if (parts.length == 3 && parts[1] == 'apps') {
-    final screenType = parts[2].contains('.') ? parts[2] : 'app.${parts[2]}';
+    final screenType = normalizeType(
+      parts[2].contains('.') ? parts[2] : 'app.${parts[2]}',
+    );
     return '${parts[0]}/$screenType/default';
   }
   if (parts.length == 2 && parts[0] == 'apps') {
-    final screenType = parts[1].contains('.') ? parts[1] : 'app.${parts[1]}';
+    final screenType = normalizeType(
+      parts[1].contains('.') ? parts[1] : 'app.${parts[1]}',
+    );
     return brainId.isEmpty
         ? '$screenType/default'
         : '$brainId/$screenType/default';
   }
   if (parts.length == 3 && parts[1].contains('.')) {
-    return withoutView;
+    return '${parts[0]}/${normalizeType(parts[1])}/${parts[2]}';
   }
   if (parts.length == 2 && parts[0].contains('.')) {
-    return brainId.isEmpty ? withoutView : '$brainId/$withoutView';
+    final normalized = '${normalizeType(parts[0])}/${parts[1]}';
+    return brainId.isEmpty ? normalized : '$brainId/$normalized';
   }
   if (parts.length == 2 && parts[1].contains('.')) {
-    return '${parts[0]}/${parts[1]}/default';
+    return '${parts[0]}/${normalizeType(parts[1])}/default';
   }
   if (parts.length == 1 && parts[0].contains('.')) {
+    final screenType = normalizeType(parts[0]);
     return brainId.isEmpty
-        ? '${parts[0]}/default'
-        : '$brainId/${parts[0]}/default';
+        ? '$screenType/default'
+        : '$brainId/$screenType/default';
   }
   return null;
 }

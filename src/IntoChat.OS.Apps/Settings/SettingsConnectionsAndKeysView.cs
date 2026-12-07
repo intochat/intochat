@@ -302,12 +302,40 @@ internal static class SettingsConnectionsAndKeysView
                     hasVaultKey: source == CredentialSource.Vault));
         }).ToArray();
 
+        var vaultItems = state.ExternalVaultItems ?? [];
+        var vaultRows = new List<Node>
+        {
+            SettingRow(
+                "keys:seal-custom-secret",
+                "Personal encrypted vault",
+                "Seal any custom secret or token directly into your brain vault; apps only ever receive its secret:// reference.",
+                control: Button("Seal custom secret", Icons.KeyRound)
+                    .Key("keys:open-secret-vault")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, "os://window/secure")),
+            SettingRow(
+                "keys:external-vault",
+                "External credential vault",
+                state.ExternalVaultConnected
+                    ? $"{vaultItems.Count} item(s) available via op:// or bw:// references."
+                    : "Optional 1Password Connect or Vaultwarden bridge (configure IntoChatOS:Secrets:OnePassword or Vaultwarden).",
+                control: StatusPill(
+                    state.ExternalVaultConnected ? StatusKind.Done : StatusKind.Idle,
+                    state.ExternalVaultConnected ? "Connected" : "Optional")),
+        };
+        if (vaultItems.Count > 0)
+        {
+            IReadOnlyList<string>[] itemTable = [.. vaultItems.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
+            vaultRows.Add(Table("External vault items", ["Item", "Vault", "Category"], itemTable));
+        }
+
         return SettingsPage(
             "keys",
             "API keys",
             [
                 SettingsSection("vault-keys", "Provider keys", keyRows),
+                SettingsSection("credential-vault", "Secret vault", [.. vaultRows]),
             ],
-            line: "Use your own provider keys in your encrypted vault, or rely on workspace-managed credentials.");
+            line: "Use your own provider keys in your encrypted vault, seal custom secrets, or link 1Password Connect / Vaultwarden.");
     }
 }

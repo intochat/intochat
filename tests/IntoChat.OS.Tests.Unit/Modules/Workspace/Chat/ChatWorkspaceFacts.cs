@@ -316,6 +316,18 @@ public sealed class ChatWorkspaceFacts
             Assert.Contains(afterClear.Pinned, static t => t.Id == "main");
             Assert.Contains(afterClear.Pinned, t => t.Id == pinnedSession.Id);
             Assert.Contains(afterClear.Archived, t => t.Id == session.Id);
+            Assert.NotNull(afterClear.Contacts);
+            Assert.Contains(afterClear.Contacts!, static c => c.ContactId == "agent:ino" && c.IsAgent);
+
+            // 4b. Unpinning "main" (e.g. after it is renamed or touched) unlocks it cleanly into Today!
+            await chat.SetPinned("main", false, Ct);
+            var afterUnpinMain = await chat.GetShelf(ct: Ct);
+            Assert.DoesNotContain(afterUnpinMain.Pinned, static t => t.Id == "main");
+            Assert.Contains(afterUnpinMain.Today, static t => t.Id == "main" && !t.IsPinned);
+
+            await chat.SetPinned("main", true, Ct);
+            var afterRepinMain = await chat.GetShelf(ct: Ct);
+            Assert.Contains(afterRepinMain.Pinned, static t => t.Id == "main" && t.IsPinned);
         }
 
         // 5. Cross-brain caller is strictly refused.

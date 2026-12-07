@@ -57,13 +57,9 @@ internal static class ChatWorkspaceCommandService
         var runId = await conv.Say(text, model, attachments, clientMessageId, replyTo).ConfigureAwait(true);
         var view = await conv.Read().ConfigureAwait(true);
 
-        if (entry is null || entry.IsHost)
+        if ((entry is null || entry.IsHost) && model is { Value.Length: > 0 } m)
         {
-            await dir.Touch(cleanId, text, text).ConfigureAwait(true);
-            if (model is { Value.Length: > 0 } m)
-            {
-                await dir.SetModel(cleanId, m.Value).ConfigureAwait(true);
-            }
+            await dir.SetModel(cleanId, m.Value).ConfigureAwait(true);
         }
 
         await host.SetActiveThreadAsync(cleanId).ConfigureAwait(true);
@@ -304,20 +300,20 @@ internal static class ChatWorkspaceCommandService
     public static async Task SetFavouriteAsync(ChatWorkspaceCommandHost host, string threadId, bool favourite, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        await host.Threads().SetFavourite(threadId.Trim(), favourite).ConfigureAwait(true);
-        await host.EmitShelfChangedAsync("thread-favourite", threadId.Trim()).ConfigureAwait(true);
+        var cleanId = threadId.Trim();
+        var dir = host.Threads();
+        _ = await dir.Get(cleanId).ConfigureAwait(true) ?? await dir.Open(cleanId).ConfigureAwait(true);
+        await dir.SetFavourite(cleanId, favourite).ConfigureAwait(true);
+        await host.EmitShelfChangedAsync("thread-favourite", cleanId).ConfigureAwait(true);
     }
 
     public static async Task SetPinnedAsync(ChatWorkspaceCommandHost host, string threadId, bool pinned, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var cleanId = threadId.Trim();
-        if (ChatWorkspaceDomain.IsMain(cleanId) && !pinned)
-        {
-            return;
-        }
-
-        await host.Threads().SetPinned(cleanId, pinned).ConfigureAwait(true);
+        var dir = host.Threads();
+        _ = await dir.Get(cleanId).ConfigureAwait(true) ?? await dir.Open(cleanId).ConfigureAwait(true);
+        await dir.SetPinned(cleanId, pinned).ConfigureAwait(true);
         await host.EmitShelfChangedAsync("thread-pinned", cleanId).ConfigureAwait(true);
     }
 

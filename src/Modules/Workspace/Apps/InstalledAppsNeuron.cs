@@ -29,6 +29,7 @@ internal sealed class InstalledAppsNeuron(
         "swe-arch",
         "swe-dev",
         "swe-qa",
+        "vault",
     };
 
     private readonly AppVisibilityPolicy visibility = new(configuration);

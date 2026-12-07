@@ -48,6 +48,12 @@ public sealed class AttachmentSecurityFacts
 
         var md = AttachmentValidator.ValidateUpload("notes.md", "text/markdown", Encoding.UTF8.GetBytes("# Hello\nWorld"));
         Assert.Equal(AttachmentValidator.KindFile, md.Kind);
+
+        var cs = AttachmentValidator.ValidateUpload("Program.cs", "text/plain", Encoding.UTF8.GetBytes("Console.WriteLine(42);"));
+        Assert.Equal(AttachmentValidator.KindFile, cs.Kind);
+
+        var yaml = AttachmentValidator.ValidateUpload("config.yaml", "application/x-yaml", Encoding.UTF8.GetBytes("env: dev\n"));
+        Assert.Equal(AttachmentValidator.KindFile, yaml.Kind);
     }
 
     [Fact]
@@ -153,7 +159,6 @@ public sealed class AttachmentSecurityFacts
             // Different brain CANNOT read or claim ownership (prevents IDOR).
             Assert.False(await store.OwnsAsync(brainB, saved.Id, Ct));
             Assert.Null(await store.TryReadAsync(brainB, saved.Id, Ct));
-            Assert.Null(await store.TryReadImageDataUriAsync(brainB, saved.Id, Ct));
 
             // Path traversal IDs are rejected cleanly.
             Assert.False(await store.OwnsAsync(brainA, "../bob/" + saved.Id, Ct));

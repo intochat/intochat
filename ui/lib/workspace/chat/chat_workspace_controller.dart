@@ -3,13 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../../core/agui/agui_client.dart';
 import '../../src/core/friendly_error_formatter.dart';
 import '../friends/friends_client.dart';
 import '../friends/friends_controller.dart';
 import 'chat_workspace_client.dart';
-import 'domain/active_run.dart';
-import 'thread_run_controller.dart';
 
 /// Primary view surface inside the unified [ChatWorkspaceWindow].
 enum ChatWorkspaceMode { thread, people, history }
@@ -27,7 +24,6 @@ enum ChatWorkspaceMode { thread, people, history }
 class ChatWorkspaceController extends ChangeNotifier {
   ChatWorkspaceController({
     required this.client,
-    AguiRunner? aguiRunner,
     FriendsController? friendsController,
     FriendsClient? friendsClient,
     ChatWorkspaceMode initialMode = ChatWorkspaceMode.thread,
@@ -40,19 +36,12 @@ class ChatWorkspaceController extends ChangeNotifier {
            friendsController ??
            FriendsController(client: friendsClient ?? _NoopFriendsClient()) {
     friends.addListener(_onFriendsChanged);
-    if (aguiRunner != null) {
-      _runController = ThreadRunController(
-        agui: aguiRunner,
-        onRunFinished: _onAguiRunFinished,
-      )..addListener(_onRunChanged);
-    }
   }
 
   final ChatWorkspaceClient client;
   final FriendsController friends;
   final bool _ownsFriendsController;
   final bool enablePresenceHeartbeat;
-  ThreadRunController? _runController;
 
   ChatShelfDto _shelf = const ChatShelfDto();
   ChatWorkspaceMode _mode;
@@ -66,12 +55,12 @@ class ChatWorkspaceController extends ChangeNotifier {
   bool _disposed = false;
 
   String _streamingBuffer = '';
+  String? _streamingEntryId;
   List<String> _liveTypingNames = const [];
   final Map<String, Timer> _typingAccountTimers = {};
   final Map<String, String> _typingAccountLabels = {};
   final List<ChatEntryDto> _optimisticEntries = [];
   FriendlyError? _error;
-  String? _notice;
 
   StreamSubscription<Map<String, dynamic>>? _shelfSub;
   StreamSubscription<Map<String, dynamic>>? _threadChangedSub;
@@ -91,16 +80,9 @@ class ChatWorkspaceController extends ChangeNotifier {
   bool get loadingShelf => _loadingShelf;
   bool get loadingThread => _loadingThread;
   bool get sending => _sending;
-  RunPhase get runPhase => _runController?.phase ?? const RunIdle();
-  List<ToolCallState> get activeToolCalls =>
-      _runController?.toolCalls ?? const [];
-  String get streamingBuffer {
-    final aguiText = _runController?.streamingText ?? '';
-    return aguiText.isNotEmpty ? aguiText : _streamingBuffer;
-  }
+  String get streamingBuffer => _streamingBuffer;
 
   FriendlyError? get error => _error;
-  String? get notice => _notice;
 
   /// Combined list of server entries plus any pending optimistic entries not yet echoed.
   List<ChatEntryDto> get visibleEntries {
@@ -129,7 +111,6 @@ class ChatWorkspaceController extends ChangeNotifier {
   }
 
   bool get isRunBusy =>
-      runPhase.isBusy ||
       (_activeThread?.hasActiveRun ?? false) ||
       (_activeThread?.runStatus.isBusy ?? false) ||
       streamingBuffer.isNotEmpty;
@@ -184,22 +165,6 @@ class ChatWorkspaceController extends ChangeNotifier {
     _notify();
   }
 
-  void _onRunChanged() {
-    _notify();
-  }
-
-  Future<void> _onAguiRunFinished() async {
-    if (_disposed) return;
-    await refreshActiveThread(silent: true);
-    if (_disposed) return;
-    _optimisticEntries.clear();
-    _notify();
-    await refreshShelf(
-      includeArchived: _mode == ChatWorkspaceMode.history,
-      silent: true,
-    );
-  }
-
   void setSidebarVisible(bool visible) {
     if (_sidebarVisible == visible) return;
     _sidebarVisible = visible;
@@ -225,12 +190,6 @@ class ChatWorkspaceController extends ChangeNotifier {
   void dismissError() {
     if (_error == null) return;
     _error = null;
-    _notify();
-  }
-
-  void dismissNotice() {
-    if (_notice == null) return;
-    _notice = null;
     _notify();
   }
 
@@ -311,8 +270,8 @@ class ChatWorkspaceController extends ChangeNotifier {
     _mode = ChatWorkspaceMode.thread;
     _activeThreadId = cleanId;
     if (switching) {
-      _runController?.reset();
       _streamingBuffer = '';
+      _streamingEntryId = null;
       _liveTypingNames = const [];
       _clearTypingAccounts();
       _optimisticEntries.clear();
@@ -329,6 +288,7 @@ class ChatWorkspaceController extends ChangeNotifier {
       if (_disposed || _activeThreadId != cleanId) return;
       _activeThread = page;
       _streamingBuffer = '';
+      _streamingEntryId = null;
       _optimisticEntries.clear();
       if (page.thread.unreadCount > 0) {
         unawaited(
@@ -362,6 +322,11 @@ class ChatWorkspaceController extends ChangeNotifier {
       _activeThread = page;
       if (!page.hasActiveRun && !page.runStatus.isBusy) {
         _streamingBuffer = '';
+        _streamingEntryId = null;
+      } else if (_streamingEntryId != null &&
+          page.entries.any((e) => e.id == _streamingEntryId)) {
+        _streamingBuffer = '';
+        _streamingEntryId = null;
       }
       _reconcileOptimistic(page.entries);
     } catch (e) {
@@ -394,12 +359,15 @@ class ChatWorkspaceController extends ChangeNotifier {
 
   Future<void> sendMessage(
     String rawText, {
-    List<Map<String, dynamic>>? attachments,
+    List<ChatAttachmentDto> attachments = const [],
     String? replyToEntryId,
   }) async {
     final text = rawText.trim();
     final threadId = _activeThreadId;
-    if (text.isEmpty || threadId == null || threadId.isEmpty || _disposed) {
+    if ((text.isEmpty && attachments.isEmpty) ||
+        threadId == null ||
+        threadId.isEmpty ||
+        _disposed) {
       return;
     }
 
@@ -417,6 +385,7 @@ class ChatWorkspaceController extends ChangeNotifier {
           : 'You',
       isSelf: true,
       createdAt: DateTime.now().toUtc(),
+      attachments: attachments,
       clientMessageId: clientMsgId,
       optimistic: true,
     );
@@ -425,32 +394,20 @@ class ChatWorkspaceController extends ChangeNotifier {
 
     _clearTypingNow(threadId);
 
-    final useAgui =
-        _runController != null &&
-        (attachments == null || attachments.isEmpty) &&
-        (replyToEntryId == null || replyToEntryId.isEmpty) &&
-        (_activeThread == null ||
-            _activeThread!.thread.kind == ChatThreadKind.ino);
-
     try {
-      if (useAgui) {
-        // Ensure the kernel's active thread points to this conversation before streaming /agui/ino.
-        await client.openThread(threadId).catchError((Object _) {});
-        if (_disposed || _activeThreadId != threadId) return;
-        _runController!.startTurn(threadId: threadId, text: text);
-      } else {
-        await client.sendMessage(
-          threadId,
-          text,
-          model: activeModelId,
-          attachments: attachments,
-          clientMessageId: clientMsgId,
-          replyToEntryId: replyToEntryId,
-        );
-        if (_disposed) return;
-        await refreshActiveThread(silent: true);
-        _optimisticEntries.removeWhere((o) => o.clientMessageId == clientMsgId);
-      }
+      await client.sendMessage(
+        threadId,
+        text,
+        model: activeModelId,
+        attachments: attachments.isEmpty
+            ? null
+            : [for (final a in attachments) a.toJson()],
+        clientMessageId: clientMsgId,
+        replyToEntryId: replyToEntryId,
+      );
+      if (_disposed) return;
+      await refreshActiveThread(silent: true);
+      _optimisticEntries.removeWhere((o) => o.clientMessageId == clientMsgId);
     } catch (e) {
       if (_disposed) return;
       _optimisticEntries.removeWhere((o) => o.clientMessageId == clientMsgId);
@@ -466,10 +423,10 @@ class ChatWorkspaceController extends ChangeNotifier {
   Future<void> stopRun() async {
     final id = _activeThreadId;
     if (id == null || id.isEmpty) return;
-    _runController?.reset();
     try {
       await client.stopRun(id);
       _streamingBuffer = '';
+      _streamingEntryId = null;
       await refreshActiveThread(silent: true);
     } catch (e) {
       setError(e, action: 'stop the reply');
@@ -519,9 +476,6 @@ class ChatWorkspaceController extends ChangeNotifier {
           activeModelAvailable: matched?.available ?? true,
         );
       }
-      _notice = makeDefault
-          ? 'Default model updated to ${matched?.label ?? modelId}.'
-          : 'Switched this chat to ${matched?.label ?? modelId}.';
       _notify();
       await refreshShelf(silent: true);
     } catch (e) {
@@ -604,7 +558,6 @@ class ChatWorkspaceController extends ChangeNotifier {
   }
 
   Future<void> togglePin(ChatShelfThreadDto thread) async {
-    if (thread.isMain) return;
     try {
       await client.setPinned(thread.threadId, !thread.pinned);
       await refreshShelf(silent: true);
@@ -726,12 +679,45 @@ class ChatWorkspaceController extends ChangeNotifier {
       final done = payload['done'] == true || payload['final'] == true;
       if (done) {
         _streamingBuffer = '';
+        _streamingEntryId = null;
         unawaited(refreshActiveThread(silent: true));
       } else {
+        final entryId = (payload['entry'] ?? payload['Entry'])?.toString();
         final delta =
-            (payload['delta'] ?? payload['text'] ?? payload['chunk'] ?? '')
+            (payload['delta'] ??
+                    payload['Delta'] ??
+                    payload['text'] ??
+                    payload['chunk'] ??
+                    '')
                 .toString();
-        if (delta.isNotEmpty) {
+        if (delta.isEmpty) return;
+
+        if (entryId != null &&
+            entryId.isNotEmpty &&
+            _streamingEntryId != null &&
+            _streamingEntryId != entryId) {
+          _streamingBuffer = '';
+        }
+        if (entryId != null && entryId.isNotEmpty) {
+          _streamingEntryId = entryId;
+        }
+
+        final rawAt = payload['at'] ?? payload['At'];
+        if (rawAt is num) {
+          final at = rawAt.toInt();
+          if (at == _streamingBuffer.length) {
+            _streamingBuffer += delta;
+          } else if (at < _streamingBuffer.length) {
+            final overlap = _streamingBuffer.length - at;
+            if (overlap < delta.length) {
+              _streamingBuffer += delta.substring(overlap);
+            }
+          } else {
+            // Offset gap detected — append optimistically and reconcile from server snapshot.
+            _streamingBuffer += delta;
+            unawaited(refreshActiveThread(silent: true));
+          }
+        } else {
           _streamingBuffer += delta;
         }
       }
@@ -813,8 +799,6 @@ class ChatWorkspaceController extends ChangeNotifier {
     unawaited(_threadChangedSub?.cancel());
     unawaited(_textDeltaSub?.cancel());
     unawaited(_typingSub?.cancel());
-    _runController?.removeListener(_onRunChanged);
-    _runController?.dispose();
     friends.removeListener(_onFriendsChanged);
     if (_ownsFriendsController) {
       friends.dispose();

@@ -10,7 +10,7 @@ import '../../src/primitives/icon_button.dart';
 import '../../src/theme/ui_colors.dart';
 import '../../src/theme/ui_theme.dart';
 import '../../src/theme/ui_tokens.dart';
-import '../friends/friends_controller.dart';
+import '../friends/friends_client.dart';
 import 'chat_workspace_client.dart';
 import 'chat_workspace_controller.dart';
 
@@ -84,6 +84,29 @@ class _ChatSidebarState extends State<ChatSidebar> {
         ? shelf.archivedCount
         : shelf.archivedThreads.length;
 
+    // Confirmed friends from FriendsController / ChatShelfDto.contacts who do not yet have an active DM row in friendsAndRooms:
+    final representedAccounts = <String>{
+      for (final t in friendsAndRooms)
+        if (t.peerAccount != null && t.peerAccount!.isNotEmpty) t.peerAccount!,
+      for (final t in pinned)
+        if (t.peerAccount != null && t.peerAccount!.isNotEmpty) t.peerAccount!,
+    };
+    final representedThreadIds = <String>{
+      for (final t in friendsAndRooms) t.threadId,
+      for (final t in pinned) t.threadId,
+    };
+    final q = ctrl.searchQuery.trim().toLowerCase();
+    final directFriendContacts = [
+      for (final f in ctrl.friends.friends)
+        if (!representedAccounts.contains(f.account) &&
+            (f.directThreadId == null ||
+                !representedThreadIds.contains(f.directThreadId)) &&
+            (q.isEmpty ||
+                f.displayName.toLowerCase().contains(q) ||
+                f.handle.toLowerCase().contains(q)))
+          f,
+    ];
+
     return Container(
       key: const ValueKey('chat-sidebar'),
       width: 264,
@@ -121,38 +144,35 @@ class _ChatSidebarState extends State<ChatSidebar> {
                   for (final thread in pinned) _buildThreadRow(c, thread),
                 ],
                 UiSidebarHeading(
-                  'Friends & Rooms',
-                  action: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (pendingReqCount > 0)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: _PendingRequestsBadge(
-                            count: pendingReqCount,
-                            onTap: () =>
-                                ctrl.openPeople(tab: FriendsTab.requests),
-                          ),
-                        ),
-                      UiMixIconButton(
-                        key: const ValueKey('sidebar-add-friend-btn'),
-                        icon: LucideIcons.plus,
-                        tooltip: 'Add friend',
-                        size: 24,
-                        iconSize: 14,
-                        onPressed: widget.onAddFriend,
-                      ),
-                    ],
+                  'Direct & Rooms',
+                  action: UiMixIconButton(
+                    key: const ValueKey('sidebar-add-friend-btn'),
+                    icon: LucideIcons.plus,
+                    tooltip: 'Add friend',
+                    size: 24,
+                    iconSize: 14,
+                    onPressed: widget.onAddFriend,
                   ),
                 ),
-                if (friendsAndRooms.isEmpty)
-                  _EmptyFriendsHint(
-                    onAddFriend: widget.onAddFriend,
-                    onOpenPeople: () => ctrl.openPeople(),
-                  )
-                else
-                  for (final thread in friendsAndRooms)
-                    _buildThreadRow(c, thread),
+                for (final thread in friendsAndRooms)
+                  _buildThreadRow(c, thread),
+                for (final friend in directFriendContacts)
+                  _buildFriendContactRow(c, friend),
+                if (friendsAndRooms.isEmpty && directFriendContacts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+                    child: InkWell(
+                      onTap: widget.onAddFriend,
+                      borderRadius: BorderRadius.circular(UiRadius.xs),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          'Add a friend or create a room…',
+                          style: UiType.textStyle(12, color: c.textMuted),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (today.isNotEmpty) ...[
                   UiSidebarHeading(
                     'Today',
@@ -266,13 +286,6 @@ class _ChatSidebarState extends State<ChatSidebar> {
                 child: _MenuRow(
                   icon: LucideIcons.users,
                   label: 'New encrypted room',
-                ),
-              ),
-              PopupMenuItem(
-                value: 'add-friend',
-                child: _MenuRow(
-                  icon: LucideIcons.userPlus,
-                  label: 'Add friend / Friend code',
                 ),
               ),
             ],
@@ -393,8 +406,15 @@ class _ChatSidebarState extends State<ChatSidebar> {
           ],
         ),
       );
-    } else if (thread.pinned && !thread.isMain) {
-      trailing = Icon(LucideIcons.pin, size: 12, color: c.textMuted);
+    } else if (thread.pinned) {
+      trailing = UiMixIconButton(
+        key: ValueKey('sidebar-unpin:${thread.threadId}'),
+        icon: LucideIcons.pinOff,
+        tooltip: 'Unpin',
+        size: 22,
+        iconSize: 12,
+        onPressed: () => unawaited(widget.controller.togglePin(thread)),
+      );
     }
 
     return UiSessionRow(
@@ -407,6 +427,24 @@ class _ChatSidebarState extends State<ChatSidebar> {
       working: thread.working,
       trailing: trailing,
       onTap: () => unawaited(widget.controller.selectThread(thread.threadId)),
+    );
+  }
+
+  Widget _buildFriendContactRow(UiColors c, FriendEntryDto friend) {
+    return UiSessionRow(
+      key: ValueKey('sidebar-contact:${friend.account}'),
+      title: friend.displayName,
+      preview: friend.handle.isNotEmpty
+          ? '@${friend.handle.replaceFirst(RegExp(r'^@+'), '')}'
+          : null,
+      leading: UiAvatar(
+        name: friend.displayName,
+        size: 24,
+        statusIcon: friend.online ? LucideIcons.lock : null,
+        statusColor: friend.online ? c.done : c.textMuted,
+      ),
+      active: false,
+      onTap: () => unawaited(widget.controller.openOrCreateDm(friend)),
     );
   }
 
@@ -486,82 +524,6 @@ class _FavouriteTile extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _PendingRequestsBadge extends StatelessWidget {
-  const _PendingRequestsBadge({required this.count, required this.onTap});
-
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return InkWell(
-      key: const ValueKey('sidebar-pending-requests-badge'),
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(UiRadius.pill),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(
-          color: c.accentTint,
-          borderRadius: BorderRadius.circular(UiRadius.pill),
-        ),
-        child: Text(
-          '$count',
-          style: UiType.tabularStyle(
-            11.5,
-            weight: FontWeight.w700,
-            color: c.accent,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EmptyFriendsHint extends StatelessWidget {
-  const _EmptyFriendsHint({
-    required this.onAddFriend,
-    required this.onOpenPeople,
-  });
-
-  final VoidCallback onAddFriend;
-  final VoidCallback onOpenPeople;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Add a friend by @handle or 15-minute code to start an encrypted chat.',
-            style: UiType.textStyle(12, color: c.textMuted, height: 1.4),
-          ),
-          const SizedBox(height: 6),
-          InkWell(
-            onTap: onAddFriend,
-            borderRadius: BorderRadius.circular(UiRadius.xs),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Text(
-                'Add friend…',
-                style: UiType.textStyle(
-                  12.5,
-                  weight: FontWeight.w600,
-                  color: c.accent,
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

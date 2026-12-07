@@ -212,6 +212,7 @@ public sealed record SettingsAppState(
             "compute" => "billing",
             "circles" or "friends" => "team",
             "modules" or "memory" => "apps",
+            "vault" or "secrets" => "keys",
             "archived" => "files",
             var s when SettingsApp.SearchIndex.Any(entry => entry.SectionId == s) => s,
             _ => null,

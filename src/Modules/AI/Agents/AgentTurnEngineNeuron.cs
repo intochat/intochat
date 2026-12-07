@@ -9,6 +9,7 @@ using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
+using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
@@ -68,10 +69,6 @@ internal sealed class AgentTurnEngineNeuron(
     public async Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(request.UserMessage))
-        {
-            return new AgentTurnOutcome(false, Error: "UserMessage is required.");
-        }
 
         // Kernel-enforced security.posture gate: no Cortex script may bypass owner pause.
         if (Context.ClassOf("agent-context") is not null)
@@ -100,15 +97,30 @@ internal sealed class AgentTurnEngineNeuron(
 
         ConversationView? view = null;
         AgentDefinition? seated = null;
-        AiMessage[] transcript = [];
         try
         {
             view = await conversation.Read().ConfigureAwait(true);
-            transcript = BuildTranscript(view.Entries, request.MessageId, view.TrustPosture == ThreadTrustPosture.CrossBrainShared);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogDebug(ex, "Could not read conversation view for {ConversationKey}; continuing with empty transcript.", conversationKey);
+        }
+
+        var currentSaid = !string.IsNullOrWhiteSpace(request.MessageId)
+            ? view?.Entries.OfType<Said>().LastOrDefault(s => !s.Deleted && string.Equals(s.Id.Value, request.MessageId, StringComparison.Ordinal))
+            : null;
+        if (!string.IsNullOrWhiteSpace(request.MessageId)
+            && EntryIds.RunOf(new EntryId(request.MessageId.Trim())) is { } existingRunId)
+        {
+            var existingReplyId = EntryIds.Reply(existingRunId);
+            if (view?.Entries.Any(e => e.Id == existingReplyId) == true)
+            {
+                return new AgentTurnOutcome(true, ReplyMessageId: existingReplyId.Value);
+            }
+        }
+        if (string.IsNullOrWhiteSpace(request.UserMessage) && currentSaid?.Attachments is not { Length: > 0 })
+        {
+            return new AgentTurnOutcome(false, Error: "UserMessage or an attachment is required.");
         }
 
         try
@@ -140,12 +152,42 @@ internal sealed class AgentTurnEngineNeuron(
                 ? [.. seatedContexts.Concat(AppAgentContractPolicy.UniversalBaselineContexts).Select(c => NormalizeContextKey(c, Id.Brain.Value)).Distinct(StringComparer.Ordinal)]
                 : AppAgentContractPolicy.UniversalBaselineContexts;
         var resolvedModel = ResolveTurnModel(request.ModelId, seated?.Model);
+        var attachmentStore = services?.GetService<FileAttachmentStore>();
+        var supportsVision = DoesModelSupportVision(resolvedModel, services?.GetService<ModelCatalog>());
+
+        AiMessage[] transcript = [];
+        string? windowSummary = null;
+        Func<AttachmentRef, AiContent?> attachmentResolver = static _ => null;
+        if (view?.Entries is { Length: > 0 } entries)
+        {
+            var allSaid = entries.OfType<Said>().ToList();
+            if (currentSaid is not null && !allSaid.Contains(currentSaid))
+            {
+                allSaid.Add(currentSaid);
+            }
+            attachmentResolver = await ModelContext.CreateStoreResolverAsync(
+                Id.Brain,
+                allSaid,
+                attachmentStore,
+                supportsVision,
+                ct).ConfigureAwait(true);
+
+            var historyEntries = !string.IsNullOrWhiteSpace(request.MessageId)
+                ? entries.Where(e => !string.Equals(e.Id.Value, request.MessageId, StringComparison.Ordinal)).ToArray()
+                : entries;
+            var window = ModelContext.FromEntries(historyEntries, attachmentResolver, forceSpeakerAttribution: isSharedRoom);
+            transcript = window.Messages.Length <= 24 ? window.Messages : window.Messages[^24..];
+            windowSummary = window.Summary;
+        }
 
         var ownerRulesBlock = string.Empty;
+        var recallQuery = !string.IsNullOrWhiteSpace(request.UserMessage)
+            ? request.UserMessage
+            : (currentSaid is not null ? ConversationSupport.SummarizePrompt(currentSaid.Text, currentSaid.Attachments) : string.Empty);
         if (!isSharedRoom)
         {
             transcript = await FoldSummaryIfNeededAsync(transcript, seated?.MaxHistoryMessages, contexts, ct).ConfigureAwait(true);
-            ownerRulesBlock = await LoadMemoryAndPopulateContextAsync(request.UserMessage, contexts, ct).ConfigureAwait(true);
+            ownerRulesBlock = await LoadMemoryAndPopulateContextAsync(recallQuery, contexts, ct).ConfigureAwait(true);
         }
 
         var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
@@ -176,13 +218,16 @@ internal sealed class AgentTurnEngineNeuron(
                 var inputText = isSharedRoom && inputSender is not null
                     ? FrameRoomSpeakerText(inputSender, request.UserMessage)
                     : request.UserMessage;
-                var inputMessage = new AiMessage("user", [new AiText(inputText)]) { Sender = inputSender };
+                var inputContents = currentSaid is not null
+                    ? ModelContext.ProjectSaidContent(currentSaid with { Text = inputText }, attachmentResolver)
+                    : [new AiText(inputText)];
+                var inputMessage = new AiMessage("user", inputContents) { Sender = inputSender };
                 var plan = new TurnPlan(
                     ScopeId: Id.Brain.Value,
                     Conversation: conversationKey,
                     RunId: replyHandle.ReplyId,
                     Transcript: transcript,
-                    Summary: null,
+                    Summary: windowSummary,
                     Input: inputMessage,
                     Instructions: instructions,
                     Contracts: isSharedRoom ? [] : contracts,
@@ -262,8 +307,9 @@ internal sealed class AgentTurnEngineNeuron(
             else
             {
                 var llm = Brain.Get<ILLM>();
+                var fallbackPrompt = !string.IsNullOrWhiteSpace(request.UserMessage) ? request.UserMessage : recallQuery;
                 await foreach (var delta in llm.StreamTurn(
-                    request.UserMessage,
+                    fallbackPrompt,
                     instructions,
                     contracts,
                     conversationKey,
@@ -423,37 +469,16 @@ internal sealed class AgentTurnEngineNeuron(
             : basePrompt + "\n\n" + ownerRulesBlock;
     }
 
-    private static AiMessage[] BuildTranscript(ConversationEntry[]? entries, string? currentMessageId, bool isSharedRoom = false)
+    private static bool DoesModelSupportVision(ModelSelection? selection, ModelCatalog? catalog)
     {
-        if (entries is not { Length: > 0 })
+        if (!string.IsNullOrWhiteSpace(selection?.Model) && KnownModels.Find(selection.Model) is { } card)
         {
-            return [];
+            return card.Can.HasFlag(Abilities.Vision);
         }
 
-        var list = new List<AiMessage>();
-        foreach (var entry in entries)
-        {
-            if (entry is Said said && !said.Deleted && !string.IsNullOrWhiteSpace(said.Text))
-            {
-                if (!string.IsNullOrWhiteSpace(currentMessageId) &&
-                    string.Equals(said.Id.Value, currentMessageId, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var role = said.By is Participant.Human ? "user" : "assistant";
-                var sender = said.Sender ?? (said.By is Participant.Human human
-                    ? new SenderIdentity(human.Account.Value, human.Account.Value, SenderKind.Human)
-                    : null);
-                var text = isSharedRoom && said.By is Participant.Human && sender is not null
-                    ? FrameRoomSpeakerText(sender, said.Text)
-                    : said.Text;
-                list.Add(new AiMessage(role, [new AiText(text)]) { Sender = sender });
-            }
-        }
-
-        const int maxRecent = 24;
-        return list.Count <= maxRecent ? [.. list] : [.. list.Skip(list.Count - maxRecent)];
+        // When model is resolved later via catalog RoleMap (e.g. default Chat model), allow vision projection unless explicitly known non-vision;
+        // AgentTurnLoop strips unsupported binary images cleanly if the final resolved model lacks Vision.
+        return catalog is not null || selection?.Model is null;
     }
 
     private static string FrameRoomSpeakerText(SenderIdentity sender, string text)

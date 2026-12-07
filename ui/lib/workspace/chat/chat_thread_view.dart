@@ -1,25 +1,31 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:naked_ui/naked_ui.dart';
 
 import '../../src/chat/model_picker.dart';
+import '../../src/composition/brain_session_controller.dart';
 import '../../src/core/friendly_error_banner.dart';
+import '../../src/design/patterns/controls.dart';
 import '../../src/design/patterns/conversation_patterns.dart';
+import '../../src/design/patterns/prompt_dock.dart';
 import '../../src/design/patterns/session_patterns.dart';
 import '../../src/design/patterns/ui_avatar.dart';
+import '../../src/nodes/node_context.dart';
 import '../../src/primitives/display_primitives.dart';
 import '../../src/primitives/icon_button.dart';
 import '../../src/theme/ui_colors.dart';
-import '../../src/theme/ui_shadows.dart';
 import '../../src/theme/ui_theme.dart';
 import '../../src/theme/ui_tokens.dart';
+import '../../src/theme/wire_node_values.dart';
+import '../../src/widgets/voice/ui_voice_input.dart';
 import 'call_summary_card.dart';
 import 'chat_call_coordinator.dart';
 import 'chat_workspace_client.dart';
 import 'chat_workspace_controller.dart';
-import 'domain/active_run.dart';
 
 /// Native Warm Ink & Paper Chat thread surface (`DESIGN.md §13.3` & `§14`).
 ///
@@ -41,7 +47,9 @@ class ChatThreadView extends StatefulWidget {
     required this.showSidebarToggle,
     required this.onToggleSidebar,
     required this.onRenameThread,
-    this.onAttach,
+    this.session,
+    this.uploadAttachment,
+    this.transcribeAudio,
   });
 
   final ChatWorkspaceController controller;
@@ -49,7 +57,9 @@ class ChatThreadView extends StatefulWidget {
   final bool showSidebarToggle;
   final VoidCallback onToggleSidebar;
   final ValueChanged<ChatShelfThreadDto> onRenameThread;
-  final VoidCallback? onAttach;
+  final BrainSessionController? session;
+  final AttachmentUploader? uploadAttachment;
+  final VoiceTranscriber? transcribeAudio;
 
   @override
   State<ChatThreadView> createState() => _ChatThreadViewState();
@@ -59,12 +69,26 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   final _composerCtrl = TextEditingController();
   final _composerFocus = FocusNode();
   final _scrollCtrl = ScrollController();
+  final List<ChatAttachmentDto> _stagedAttachments = [];
   bool _composerFocused = false;
+  bool _uploadingAttachment = false;
   String? _copiedEntryId;
+
+  AttachmentUploader? get _uploader =>
+      widget.uploadAttachment ?? widget.session?.uploadAttachment;
+
+  VoiceTranscriber? get _transcriber =>
+      widget.transcribeAudio ?? widget.session?.transcribe;
+
+  bool get _canSend =>
+      !_uploadingAttachment &&
+      !widget.controller.sending &&
+      (_composerCtrl.text.trim().isNotEmpty || _stagedAttachments.isNotEmpty);
 
   @override
   void initState() {
     super.initState();
+    _composerCtrl.addListener(_onDraftChanged);
     _composerFocus.addListener(() {
       if (mounted && _composerFocused != _composerFocus.hasFocus) {
         setState(() => _composerFocused = _composerFocus.hasFocus);
@@ -72,8 +96,13 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     });
   }
 
+  void _onDraftChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _composerCtrl.removeListener(_onDraftChanged);
     _composerCtrl.dispose();
     _composerFocus.dispose();
     _scrollCtrl.dispose();
@@ -81,10 +110,73 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   }
 
   void _submit() {
+    if (!_canSend) return;
     final text = _composerCtrl.text.trim();
-    if (text.isEmpty) return;
+    final staged = List<ChatAttachmentDto>.unmodifiable(_stagedAttachments);
     _composerCtrl.clear();
-    unawaited(widget.controller.sendMessage(text));
+    setState(() => _stagedAttachments.clear());
+    unawaited(widget.controller.sendMessage(text, attachments: staged));
+  }
+
+  Future<void> _pickAndUploadAttachment() async {
+    final uploader = _uploader;
+    if (uploader == null || _uploadingAttachment) return;
+    final result = await FilePicker.platform.pickFiles(
+      withData: true,
+      allowMultiple: true,
+    );
+    final files = result?.files;
+    if (files == null || files.isEmpty || !mounted) return;
+    setState(() => _uploadingAttachment = true);
+    try {
+      for (final picked in files) {
+        final bytes = picked.bytes;
+        if (bytes == null || bytes.isEmpty) continue;
+        final uploaded = await uploader(
+          bytes,
+          picked.name,
+          mediaType: mediaTypeForFileName(picked.name),
+        );
+        if (!mounted) return;
+        setState(() {
+          _stagedAttachments.add(
+            ChatAttachmentDto(
+              id: uploaded.id,
+              kind: uploaded.kind,
+              fileName: uploaded.fileName,
+              mediaType: uploaded.mediaType,
+              sizeBytes: uploaded.sizeBytes,
+              url: uploaded.url,
+              durationMs: uploaded.durationMs,
+              transcript: uploaded.transcript,
+            ),
+          );
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        widget.controller.setError(e, action: 'attach this file');
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingAttachment = false);
+    }
+  }
+
+  void _appendTranscribedDraft(String transcript) {
+    final trimmed = transcript.trim();
+    if (trimmed.isEmpty) return;
+    final current = _composerCtrl.text;
+    final next = current.isEmpty
+        ? trimmed
+        : (current.endsWith(' ') || current.endsWith('\n')
+              ? '$current$trimmed'
+              : '$current $trimmed');
+    _composerCtrl.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    widget.controller.notifyComposerChanged(next);
+    _composerFocus.requestFocus();
   }
 
   Future<void> _copyEntry(ChatEntryDto entry) async {
@@ -129,8 +221,6 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                   ? widget.callCoordinator.dismissError
                   : ctrl.dismissError,
             ),
-          if (ctrl.notice != null)
-            _NoticeBar(message: ctrl.notice!, onDismiss: ctrl.dismissNotice),
           Expanded(child: _buildTimeline(context, c, page, thread)),
           _buildComposerDock(context, c, page, thread),
         ],
@@ -252,7 +342,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                     ),
             ),
           ],
-          if (thread != null && !thread.isMain) ...[
+          if (thread != null) ...[
             const SizedBox(width: 4),
             UiMixIconButton(
               key: const ValueKey('chat-header-pin-btn'),
@@ -365,8 +455,6 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     final ctrl = widget.controller;
     final entries = ctrl.visibleEntries;
     final streaming = ctrl.streamingBuffer;
-    final runPhase = ctrl.runPhase;
-    final toolCalls = ctrl.activeToolCalls;
     final typing = ctrl.typingNames;
 
     if (ctrl.loadingThread && page == null) {
@@ -448,16 +536,6 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               _buildEntry(context, c, entry, thread, isRoom: isRoom),
               const SizedBox(height: 14),
             ],
-            if (toolCalls.isNotEmpty) ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final tc in toolCalls) _ToolCallChip(toolCall: tc),
-                ],
-              ),
-              const SizedBox(height: 10),
-            ],
             if (streaming.isNotEmpty) ...[
               _buildAssistantReply(
                 c,
@@ -466,14 +544,12 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                 modelLabel: ctrl.activeModelLabel,
               ),
               const SizedBox(height: 14),
-            ] else if (runPhase case RunThinking(:final statusText)) ...[
-              _InoThinkingRow(label: statusText ?? 'Ino is thinking…'),
-              const SizedBox(height: 14),
-            ] else if (ctrl.isRunBusy && toolCalls.isEmpty) ...[
-              const _InoThinkingRow(label: 'Ino is thinking…'),
-              const SizedBox(height: 14),
-            ] else if (runPhase case RunFailed(:final message)) ...[
-              _InoRunErrorRow(message: message),
+            ] else if (ctrl.isRunBusy) ...[
+              const UiStatusWord(
+                key: ValueKey('chat-ino-thinking'),
+                tone: UiNodeTone.working,
+                label: 'Ino is thinking…',
+              ),
               const SizedBox(height: 14),
             ],
             if (typing.isNotEmpty)
@@ -544,25 +620,28 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     if (entry.isSelf) {
       return Align(
         alignment: Alignment.centerRight,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 540),
-          child: Container(
-            key: ValueKey('msg-self:${entry.id}'),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              color: c.bubbleMine,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(18),
-                topRight: Radius.circular(18),
-                bottomLeft: Radius.circular(18),
-                bottomRight: Radius.circular(6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (entry.attachments.isNotEmpty) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                children: [
+                  for (final att in entry.attachments)
+                    _AttachmentBadgeChip(attachment: att),
+                ],
               ),
-            ),
-            child: SelectableText(
-              entry.text,
-              style: UiType.textStyle(14, color: c.onBubbleMine, height: 1.45),
-            ),
-          ),
+              if (entry.text.isNotEmpty) const SizedBox(height: 6),
+            ],
+            if (entry.text.isNotEmpty)
+              UiUserBubble(
+                key: ValueKey('msg-self:${entry.id}'),
+                child: SelectableText(entry.text),
+              ),
+          ],
         ),
       );
     }
@@ -592,9 +671,27 @@ class _ChatThreadViewState extends State<ChatThreadView> {
       child: UiPeerMessageBubble(
         senderName: entry.senderName,
         bubbleKey: ValueKey('msg-peer:${entry.id}'),
-        body: SelectableText(
-          entry.text,
-          style: UiType.textStyle(14, color: c.textStrong, height: 1.45),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (entry.attachments.isNotEmpty) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final att in entry.attachments)
+                    _AttachmentBadgeChip(attachment: att),
+                ],
+              ),
+              if (entry.text.isNotEmpty) const SizedBox(height: 6),
+            ],
+            if (entry.text.isNotEmpty)
+              SelectableText(
+                entry.text,
+                style: UiType.textStyle(14, color: c.textStrong, height: 1.45),
+              ),
+          ],
         ),
       ),
     );
@@ -667,12 +764,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
             runSpacing: 4,
             children: [
               for (final tool in toolNames)
-                _ToolCallChip(
-                  toolCall: ToolCallState(
-                    id: tool,
-                    name: tool,
-                    completed: true,
-                  ),
+                UiTag(
+                  tool,
+                  key: ValueKey('chat-tool-call-$tool'),
+                  icon: LucideIcons.check,
+                  tone: UiNodeTone.done,
                 ),
             ],
           ),
@@ -708,86 +804,129 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   ) {
     final ctrl = widget.controller;
     final busy = ctrl.isRunBusy;
-    final canCall = page?.canCall ?? thread?.canCall ?? false;
     final showModelPicker =
         (thread == null || thread.kind != ChatThreadKind.dm) &&
         (ctrl.availableModels.isNotEmpty || ctrl.activeModelLabel != null);
+    final placeholder = thread == null || thread.kind == ChatThreadKind.ino
+        ? 'Ask anything…'
+        : 'Message ${thread.title}…';
+    final canAttach = _uploader != null && !_uploadingAttachment;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [c.surfacePage.withValues(alpha: 0), c.surfacePage],
+          stops: const [0.0, 0.35],
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       child: Align(
         alignment: Alignment.bottomCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
-          child: AnimatedContainer(
+          child: UiComposerFrame(
             key: const ValueKey('chat-composer'),
-            duration: UiMotionTokens.fast,
-            decoration: BoxDecoration(
-              color: c.surfaceCard,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: _composerFocused ? c.accent : c.borderInput,
-              ),
-              boxShadow: _composerFocused
-                  ? [
-                      BoxShadow(color: c.focus, blurRadius: 0, spreadRadius: 3),
-                      ...UiShadows.sm(c),
-                    ]
-                  : UiShadows.sm(c),
-            ),
-            padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+            focused: _composerFocused,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Focus(
-                  onKeyEvent: (_, event) {
-                    if (event is KeyDownEvent &&
-                        event.logicalKey == LogicalKeyboardKey.enter &&
-                        !HardwareKeyboard.instance.isShiftPressed) {
-                      _submit();
-                      return KeyEventResult.handled;
-                    }
-                    return KeyEventResult.ignored;
-                  },
-                  child: TextField(
-                    key: const ValueKey('chat-composer-input'),
-                    controller: _composerCtrl,
-                    focusNode: _composerFocus,
-                    minLines: 1,
-                    maxLines: 5,
-                    style: UiType.textStyle(14, color: c.textStrong),
-                    cursorColor: c.accent,
-                    onChanged: ctrl.notifyComposerChanged,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 6,
-                      ),
-                      hintText:
-                          thread == null || thread.kind == ChatThreadKind.ino
-                          ? 'Message Ino…'
-                          : 'Message ${thread.title}…',
-                      hintStyle: UiType.textStyle(14, color: c.textMuted),
+                if (_stagedAttachments.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final att in _stagedAttachments)
+                          _AttachmentBadgeChip(
+                            attachment: att,
+                            onRemove: () => setState(
+                              () => _stagedAttachments.removeWhere(
+                                (a) => a.id == att.id,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 6),
+                ],
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     UiMixIconButton(
                       key: const ValueKey('chat-composer-attach'),
                       icon: LucideIcons.paperclip,
-                      tooltip: 'Attach file',
-                      size: 32,
-                      iconSize: 15,
-                      onPressed: widget.onAttach,
+                      tooltip: canAttach
+                          ? 'Attach file or image'
+                          : (_uploadingAttachment
+                                ? 'Uploading attachment…'
+                                : 'Attach file'),
+                      size: 34,
+                      iconSize: 16,
+                      onPressed: canAttach ? _pickAndUploadAttachment : null,
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Focus(
+                        onKeyEvent: (_, event) {
+                          if (event is KeyDownEvent &&
+                              (event.logicalKey == LogicalKeyboardKey.enter ||
+                                  event.logicalKey ==
+                                      LogicalKeyboardKey.numpadEnter) &&
+                              !HardwareKeyboard.instance.isShiftPressed) {
+                            _submit();
+                            return KeyEventResult.handled;
+                          }
+                          return KeyEventResult.ignored;
+                        },
+                        child: NakedTextField(
+                          key: const ValueKey('chat-composer-input'),
+                          controller: _composerCtrl,
+                          focusNode: _composerFocus,
+                          minLines: 1,
+                          maxLines: 5,
+                          style: UiType.textStyle(
+                            14,
+                            color: c.textStrong,
+                            height: 1.4,
+                          ),
+                          cursorColor: c.accent,
+                          onChanged: ctrl.notifyComposerChanged,
+                          builder: (context, state, editable) => Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 8,
+                            ),
+                            child: Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [
+                                if (_composerCtrl.text.isEmpty)
+                                  IgnorePointer(
+                                    child: Text(
+                                      placeholder,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: UiType.textStyle(
+                                        14,
+                                        color: c.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                editable,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     if (showModelPicker) ...[
+                      const SizedBox(width: 4),
                       Flexible(
+                        flex: 0,
                         child: ModelPickerButton(
                           key: const ValueKey('chat-composer-model-pill'),
                           models: ctrl.availableModels,
@@ -795,7 +934,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                           activeModelLabel: ctrl.activeModelLabel,
                           activeProviderIcon: ctrl.activeProviderIcon,
                           hasWarning: ctrl.activeModelHasWarning,
-                          maxTriggerWidth: 196,
+                          maxTriggerWidth: 168,
                           onSelect: (modelId) => unawaited(
                             ctrl.selectModel(modelId, makeDefault: false),
                           ),
@@ -804,31 +943,20 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
                     ],
-                    if (canCall && thread != null) ...[
-                      UiMixIconButton(
-                        key: const ValueKey('chat-composer-voice-btn'),
-                        icon: LucideIcons.mic,
-                        tooltip: 'Voice mode',
-                        size: 34,
-                        iconSize: 16,
-                        onPressed: widget.callCoordinator.starting
-                            ? null
-                            : () => unawaited(
-                                widget.callCoordinator.startCall(
-                                  context,
-                                  thread: thread,
-                                  video: false,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
+                    const SizedBox(width: 4),
+                    UiVoiceInput(
+                      key: const ValueKey('chat-composer-voice-btn'),
+                      enabled: !busy && !_uploadingAttachment,
+                      label: 'Dictate message',
+                      onTranscribe: _transcriber,
+                      onDraft: _appendTranscribedDraft,
+                    ),
+                    const SizedBox(width: 4),
                     _ComposerSubmitButton(
                       key: const ValueKey('chat-composer-send-btn'),
                       busy: busy,
-                      sending: ctrl.sending,
+                      enabled: _canSend,
                       onSend: _submit,
                       onStop: () => unawaited(ctrl.stopRun()),
                     ),
@@ -847,38 +975,95 @@ class _ComposerSubmitButton extends StatelessWidget {
   const _ComposerSubmitButton({
     super.key,
     required this.busy,
-    required this.sending,
+    required this.enabled,
     required this.onSend,
     required this.onStop,
   });
 
   final bool busy;
-  final bool sending;
+  final bool enabled;
   final VoidCallback onSend;
   final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final active = busy || enabled;
     return Tooltip(
       message: busy ? 'Stop reply' : 'Send message',
-      child: InkWell(
-        onTap: busy ? onStop : (sending ? null : onSend),
-        borderRadius: BorderRadius.circular(UiRadius.pill),
-        child: Container(
-          width: 34,
-          height: 34,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: busy ? c.surfaceInk : c.accent,
-            borderRadius: BorderRadius.circular(UiRadius.pill),
-          ),
-          child: Icon(
-            busy ? LucideIcons.square : LucideIcons.arrowUp,
-            size: busy ? 13 : 16,
-            color: busy ? c.onInk : c.onAccent,
+      child: Opacity(
+        opacity: active ? 1.0 : 0.45,
+        child: InkWell(
+          onTap: busy ? onStop : (enabled ? onSend : null),
+          borderRadius: BorderRadius.circular(UiRadius.pill),
+          child: Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: busy ? c.surfaceInk : c.accent,
+              borderRadius: BorderRadius.circular(UiRadius.pill),
+            ),
+            child: Icon(
+              busy ? LucideIcons.square : LucideIcons.arrowUp,
+              size: busy ? 13 : 16,
+              color: busy ? c.onInk : c.onAccent,
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AttachmentBadgeChip extends StatelessWidget {
+  const _AttachmentBadgeChip({required this.attachment, this.onRemove});
+
+  final ChatAttachmentDto attachment;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final icon = switch (attachment.kind) {
+      'image' => LucideIcons.image,
+      'voice-note' => LucideIcons.mic,
+      _ => LucideIcons.fileText,
+    };
+    return Container(
+      key: ValueKey('chat-attachment-chip:${attachment.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: c.surfaceSunk,
+        borderRadius: BorderRadius.circular(UiRadius.sm),
+        border: Border.all(color: c.borderHairline),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: c.accent),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 180),
+            child: Text(
+              attachment.fileName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: UiType.textStyle(
+                12.5,
+                weight: FontWeight.w500,
+                color: c.textStrong,
+              ),
+            ),
+          ),
+          if (onRemove != null) ...[
+            const SizedBox(width: 6),
+            InkWell(
+              onTap: onRemove,
+              child: Icon(LucideIcons.x, size: 13, color: c.textMuted),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -905,121 +1090,6 @@ class _HeaderMenuRow extends StatelessWidget {
         Icon(icon, size: 14, color: danger ? c.error : c.textMuted),
         const SizedBox(width: 10),
         Text(label, style: UiType.textStyle(13, color: color)),
-      ],
-    );
-  }
-}
-
-class _NoticeBar extends StatelessWidget {
-  const _NoticeBar({required this.message, required this.onDismiss});
-
-  final String message;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: c.surfaceSunk,
-        borderRadius: BorderRadius.circular(UiRadius.sm),
-        border: Border.all(color: c.borderHairline),
-      ),
-      child: Row(
-        children: [
-          Icon(LucideIcons.check, size: 14, color: c.done),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(12.5, color: c.textStrong),
-            ),
-          ),
-          UiMixIconButton(
-            icon: LucideIcons.x,
-            tooltip: 'Dismiss',
-            size: 22,
-            iconSize: 13,
-            onPressed: onDismiss,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InoThinkingRow extends StatelessWidget {
-  const _InoThinkingRow({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Row(
-      key: const ValueKey('chat-ino-thinking'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        WorkingSpinner(size: 13, color: c.working),
-        const SizedBox(width: 8),
-        Text(label, style: UiType.textStyle(13, color: c.textMuted)),
-      ],
-    );
-  }
-}
-
-class _ToolCallChip extends StatelessWidget {
-  const _ToolCallChip({required this.toolCall});
-
-  final ToolCallState toolCall;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Container(
-      key: ValueKey('chat-tool-call-${toolCall.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: c.surfaceSunk,
-        borderRadius: BorderRadius.circular(UiRadius.pill),
-        border: Border.all(color: c.borderHairline),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (toolCall.completed)
-            Icon(LucideIcons.check, size: 12, color: c.done)
-          else
-            WorkingSpinner(size: 11, color: c.working),
-          const SizedBox(width: 6),
-          Text(toolCall.name, style: UiType.textStyle(12, color: c.textStrong)),
-        ],
-      ),
-    );
-  }
-}
-
-class _InoRunErrorRow extends StatelessWidget {
-  const _InoRunErrorRow({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Row(
-      key: const ValueKey('chat-ino-run-error'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(LucideIcons.triangleAlert, size: 14, color: c.error),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(message, style: UiType.textStyle(13, color: c.error)),
-        ),
       ],
     );
   }

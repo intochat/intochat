@@ -234,7 +234,7 @@ final class ChatShelfThreadDto {
         'unreadCount',
         fallback: jsonInt(json, 'unread'),
       ),
-      pinned: jsonBool(json, 'isPinned') || jsonBool(json, 'pinned') || isMain,
+      pinned: jsonBool(json, 'isPinned') || jsonBool(json, 'pinned'),
       favourite:
           jsonBool(json, 'isFavourite') ||
           jsonBool(json, 'favourite') ||
@@ -347,6 +347,89 @@ final class ChatShelfThreadDto {
   );
 }
 
+/// One contact in the unified Chat roster (`@ino` or confirmed human friend, mirrors C# `ChatContactDto`).
+final class ChatContactDto {
+  const ChatContactDto({
+    required this.contactId,
+    required this.handle,
+    required this.displayName,
+    this.isAgent = false,
+    this.account,
+    this.brainId,
+    this.directThreadId,
+    this.canCall = true,
+  });
+
+  factory ChatContactDto.fromJson(Map<String, dynamic> json) => ChatContactDto(
+    contactId: jsonStr(json, 'contactId'),
+    handle: jsonStr(json, 'handle'),
+    displayName: jsonStrOrNull(json, 'displayName') ?? jsonStr(json, 'handle'),
+    isAgent: jsonBool(json, 'isAgent'),
+    account: jsonStrOrNull(json, 'account'),
+    brainId: jsonStrOrNull(json, 'brainId'),
+    directThreadId: jsonStrOrNull(json, 'directThreadId'),
+    canCall: jsonBool(json, 'canCall', fallback: true),
+  );
+
+  final String contactId;
+  final String handle;
+  final String displayName;
+  final bool isAgent;
+  final String? account;
+  final String? brainId;
+  final String? directThreadId;
+  final bool canCall;
+}
+
+/// One attachment on a chat timeline entry (mirrors C# `AttachmentRef`).
+final class ChatAttachmentDto {
+  const ChatAttachmentDto({
+    required this.id,
+    required this.kind,
+    required this.fileName,
+    required this.mediaType,
+    required this.sizeBytes,
+    required this.url,
+    this.durationMs,
+    this.transcript,
+  });
+
+  factory ChatAttachmentDto.fromJson(Map<String, dynamic> json) =>
+      ChatAttachmentDto(
+        id: jsonStr(json, 'id'),
+        kind: jsonStrOrNull(json, 'kind') ?? 'file',
+        fileName: jsonStrOrNull(json, 'fileName') ?? 'attachment',
+        mediaType:
+            jsonStrOrNull(json, 'mediaType') ?? 'application/octet-stream',
+        sizeBytes: jsonInt(json, 'sizeBytes'),
+        url: jsonStrOrNull(json, 'url') ?? '',
+        durationMs: pickJson(json, 'durationMs') is num
+            ? jsonInt(json, 'durationMs')
+            : null,
+        transcript: jsonStrOrNull(json, 'transcript'),
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind,
+    'fileName': fileName,
+    'mediaType': mediaType,
+    'sizeBytes': sizeBytes,
+    'url': url,
+    if (durationMs != null) 'durationMs': durationMs,
+    if (transcript != null) 'transcript': transcript,
+  };
+
+  final String id;
+  final String kind;
+  final String fileName;
+  final String mediaType;
+  final int sizeBytes;
+  final String url;
+  final int? durationMs;
+  final String? transcript;
+}
+
 /// Full shelf projection returned by `IChatWorkspace.GetShelf`.
 ///
 /// Server responses are already partitioned & sorted by `ChatWorkspaceDomain.BuildShelf`.
@@ -358,7 +441,6 @@ final class ChatShelfDto {
     this.defaultModelLabel,
     this.defaultProviderIcon,
     this.defaultModelAvailable = true,
-    this.defaultModelNote,
     this.models = const [],
     this.threads = const [],
     this.folders = const [],
@@ -367,6 +449,7 @@ final class ChatShelfDto {
     this.pendingFriendRequestCount = 0,
     this.ownHandle = '',
     this.ownDisplayName = '',
+    this.contacts = const [],
   }) : _favourites = null,
        _pinned = null,
        _today = null,
@@ -384,7 +467,6 @@ final class ChatShelfDto {
     this.defaultModelLabel,
     this.defaultProviderIcon,
     this.defaultModelAvailable = true,
-    this.defaultModelNote,
     this.models = const [],
     this.threads = const [],
     this.folders = const [],
@@ -393,6 +475,7 @@ final class ChatShelfDto {
     this.pendingFriendRequestCount = 0,
     this.ownHandle = '',
     this.ownDisplayName = '',
+    this.contacts = const [],
   });
 
   factory ChatShelfDto.fromJson(Map<String, dynamic> json) {
@@ -448,6 +531,11 @@ final class ChatShelfDto {
         ? null
         : catalog.models.where((o) => o.id == defaultModelId).firstOrNull;
 
+    final contactsList = List<ChatContactDto>.unmodifiable([
+      for (final item in jsonMapList(json, 'contacts'))
+        ChatContactDto.fromJson(item),
+    ]);
+
     return ChatShelfDto._partitioned(
       favList,
       pinnedList,
@@ -467,8 +555,6 @@ final class ChatShelfDto {
       defaultModelAvailable: pickJson(json, 'defaultModelAvailable') != null
           ? jsonBool(json, 'defaultModelAvailable', fallback: true)
           : (defaultOption?.available ?? true),
-      defaultModelNote:
-          jsonStrOrNull(json, 'defaultModelNote') ?? defaultOption?.note,
       models: catalog.models,
       threads: List.unmodifiable(combined),
       folders: List.unmodifiable(jsonStringList(json, 'folders')),
@@ -479,6 +565,7 @@ final class ChatShelfDto {
       pendingFriendRequestCount: jsonInt(json, 'pendingFriendRequestCount'),
       ownHandle: jsonStr(json, 'ownHandle').replaceFirst(RegExp(r'^@+'), ''),
       ownDisplayName: jsonStr(json, 'ownDisplayName'),
+      contacts: contactsList,
     );
   }
 
@@ -487,7 +574,6 @@ final class ChatShelfDto {
   final String? defaultModelLabel;
   final String? defaultProviderIcon;
   final bool defaultModelAvailable;
-  final String? defaultModelNote;
   final List<ModelChoice> models;
   final List<ChatShelfThreadDto> threads;
   final List<String> folders;
@@ -496,6 +582,7 @@ final class ChatShelfDto {
   final int pendingFriendRequestCount;
   final String ownHandle;
   final String ownDisplayName;
+  final List<ChatContactDto> contacts;
 
   final List<ChatShelfThreadDto>? _favourites;
   final List<ChatShelfThreadDto>? _pinned;
@@ -519,21 +606,23 @@ final class ChatShelfDto {
       _pinned ??
       [
         for (final t in _live)
-          if (t.kind == ChatThreadKind.ino && (t.isMain || t.pinned)) t,
+          if (t.pinned) t,
       ];
 
   List<ChatShelfThreadDto> get friendsAndRooms =>
       _friendsAndRooms ??
       [
         for (final t in _live)
-          if (t.kind == ChatThreadKind.dm || t.kind == ChatThreadKind.room) t,
+          if (!t.pinned &&
+              (t.kind == ChatThreadKind.dm || t.kind == ChatThreadKind.room))
+            t,
       ];
 
   List<ChatShelfThreadDto> get todayInoSessions =>
       _today ??
       [
         for (final t in _live)
-          if (t.kind == ChatThreadKind.ino && !t.isMain && !t.pinned) t,
+          if (t.kind == ChatThreadKind.ino && !t.pinned) t,
       ];
 
   List<ChatShelfThreadDto> get archivedThreads =>
@@ -687,7 +776,6 @@ final class ChatEntryDto {
     required this.text,
     this.senderId = '',
     this.senderName = '',
-    this.senderHandle,
     this.isSelf = false,
     this.isIno = false,
     this.createdAt,
@@ -695,9 +783,9 @@ final class ChatEntryDto {
     this.deleted = false,
     this.modelId,
     this.modelLabel,
-    this.providerIcon,
     this.roomOnly = false,
     this.replyToEntryId,
+    this.attachments = const [],
     this.toolNames = const [],
     this.callSummary,
     this.errorText,
@@ -736,10 +824,6 @@ final class ChatEntryDto {
           jsonStrOrNull(json, 'authorName') ??
           jsonStrOrNull(json, 'senderName') ??
           (isIno ? 'Ino' : (isSelf ? 'You' : '')),
-      senderHandle: jsonStrOrNull(
-        json,
-        'senderHandle',
-      )?.replaceFirst(RegExp(r'^@+'), ''),
       isSelf: isSelf,
       isIno: isIno,
       createdAt:
@@ -750,9 +834,12 @@ final class ChatEntryDto {
       deleted: jsonBool(json, 'deleted'),
       modelId: jsonStrOrNull(json, 'modelId') ?? jsonStrOrNull(json, 'model'),
       modelLabel: jsonStrOrNull(json, 'modelLabel'),
-      providerIcon: jsonStrOrNull(json, 'providerIcon'),
       roomOnly: jsonBool(json, 'roomOnly'),
       replyToEntryId: jsonStrOrNull(json, 'replyToEntryId'),
+      attachments: List.unmodifiable([
+        for (final a in jsonMapList(json, 'attachments'))
+          ChatAttachmentDto.fromJson(a),
+      ]),
       toolNames: List.unmodifiable(jsonStringList(json, 'toolNames')),
       callSummary: rawSummary is Map
           ? CallSummaryDto.fromJson(Map<String, dynamic>.from(rawSummary))
@@ -769,7 +856,6 @@ final class ChatEntryDto {
   final String text;
   final String senderId;
   final String senderName;
-  final String? senderHandle;
   final bool isSelf;
   final bool isIno;
   final DateTime? createdAt;
@@ -777,9 +863,9 @@ final class ChatEntryDto {
   final bool deleted;
   final String? modelId;
   final String? modelLabel;
-  final String? providerIcon;
   final bool roomOnly;
   final String? replyToEntryId;
+  final List<ChatAttachmentDto> attachments;
   final List<String> toolNames;
   final CallSummaryDto? callSummary;
   final String? errorText;
@@ -850,16 +936,13 @@ final class ChatThreadPageDto {
     this.hasActiveRun = false,
     this.activeRunId,
     this.blocked = false,
-    this.blockedReason,
     this.runStatus = ChatRunStatus.idle,
     this.activeModel,
     this.activeModelLabel,
     this.activeProviderIcon,
     this.activeModelAvailable = true,
-    this.activeModelNote,
     this.models = const [],
     this.canCall = true,
-    this.canInvite = false,
     this.canRename = true,
     this.canArchive = true,
     this.canLeave = false,
@@ -915,7 +998,6 @@ final class ChatThreadPageDto {
       hasActiveRun: hasActiveRun || runStatus.isBusy,
       activeRunId: jsonStrOrNull(json, 'activeRunId'),
       blocked: jsonBool(json, 'blocked'),
-      blockedReason: jsonStrOrNull(json, 'blockedReason'),
       runStatus: runStatus,
       activeModel: activeModelId,
       activeModelLabel:
@@ -926,14 +1008,8 @@ final class ChatThreadPageDto {
         'activeModelAvailable',
         fallback: true,
       ),
-      activeModelNote: jsonStrOrNull(json, 'activeModelNote'),
       models: catalog.models,
       canCall: jsonBool(json, 'canCall', fallback: thread.canCall),
-      canInvite: jsonBool(
-        json,
-        'canInvite',
-        fallback: thread.kind == ChatThreadKind.room,
-      ),
       canRename: jsonBool(json, 'canRename', fallback: !thread.isMain),
       canArchive: jsonBool(
         json,
@@ -955,16 +1031,13 @@ final class ChatThreadPageDto {
   final bool hasActiveRun;
   final String? activeRunId;
   final bool blocked;
-  final String? blockedReason;
   final ChatRunStatus runStatus;
   final String? activeModel;
   final String? activeModelLabel;
   final String? activeProviderIcon;
   final bool activeModelAvailable;
-  final String? activeModelNote;
   final List<ModelChoice> models;
   final bool canCall;
-  final bool canInvite;
   final bool canRename;
   final bool canArchive;
   final bool canLeave;
@@ -983,7 +1056,6 @@ final class ChatThreadPageDto {
     String? activeModelLabel,
     String? activeProviderIcon,
     bool? activeModelAvailable,
-    String? activeModelNote,
     List<ModelChoice>? models,
     ChatPresenceDto? presence,
   }) => ChatThreadPageDto(
@@ -993,16 +1065,13 @@ final class ChatThreadPageDto {
     hasActiveRun: hasActiveRun ?? this.hasActiveRun,
     activeRunId: activeRunId,
     blocked: blocked,
-    blockedReason: blockedReason,
     runStatus: runStatus ?? this.runStatus,
     activeModel: activeModel ?? this.activeModel,
     activeModelLabel: activeModelLabel ?? this.activeModelLabel,
     activeProviderIcon: activeProviderIcon ?? this.activeProviderIcon,
     activeModelAvailable: activeModelAvailable ?? this.activeModelAvailable,
-    activeModelNote: activeModelNote ?? this.activeModelNote,
     models: models ?? this.models,
     canCall: canCall,
-    canInvite: canInvite,
     canRename: canRename,
     canArchive: canArchive,
     canLeave: canLeave,

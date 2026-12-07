@@ -42,9 +42,9 @@ internal static class AttachmentValidator
     private static readonly HashSet<string> BlockedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".exe", ".dll", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".psm1", ".sh", ".bash", ".zsh",
-        ".js", ".mjs", ".cjs", ".ts", ".vbs", ".vbe", ".wsf", ".wsh", ".msi", ".msp", ".com", ".scr",
+        ".js", ".mjs", ".cjs", ".vbs", ".vbe", ".wsf", ".wsh", ".msi", ".msp", ".com", ".scr",
         ".pif", ".jar", ".class", ".html", ".htm", ".xhtml", ".svg", ".svgz", ".xml", ".xsl",
-        ".php", ".py", ".rb", ".pl", ".hta", ".reg", ".lnk", ".app", ".dmg", ".pkg", ".deb", ".rpm",
+        ".php", ".hta", ".reg", ".lnk", ".app", ".dmg", ".pkg", ".deb", ".rpm",
     };
 
     private static readonly HashSet<string> BlockedMediaTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -54,6 +54,13 @@ internal static class AttachmentValidator
         "application/javascript", "text/javascript", "application/ecmascript",
         "text/html", "application/xhtml+xml", "image/svg+xml", "application/xml", "text/xml",
     };
+
+    private static readonly string[] PlainTextSourceExtensions =
+    [
+        ".txt", ".log", ".cs", ".dart", ".ts", ".tsx", ".py", ".rb", ".go", ".rs",
+        ".java", ".kt", ".swift", ".c", ".h", ".cpp", ".hpp", ".sql", ".yaml", ".yml",
+        ".toml", ".ini", ".cfg", ".env", ".gitignore", ".editorconfig", ".feature", ".proto",
+    ];
 
     private static bool TryGetAllowedType(string mediaType, out string kind, out string[] extensions)
     {
@@ -70,13 +77,17 @@ internal static class AttachmentValidator
             case "audio/webm": kind = KindVoiceNote; extensions = [".webm"]; return true;
             case "audio/mp4": kind = KindVoiceNote; extensions = [".m4a", ".mp4"]; return true;
             case "application/pdf": kind = KindFile; extensions = [".pdf"]; return true;
-            case "text/plain": kind = KindFile; extensions = [".txt", ".log"]; return true;
-            case "text/markdown": kind = KindFile; extensions = [".md", ".markdown"]; return true;
-            case "text/csv": kind = KindFile; extensions = [".csv"]; return true;
-            case "application/json": kind = KindFile; extensions = [".json"]; return true;
+            case "text/plain": kind = KindFile; extensions = PlainTextSourceExtensions; return true;
+            case "text/markdown": kind = KindFile; extensions = [".md", ".markdown", ".mdx"]; return true;
+            case "text/csv": kind = KindFile; extensions = [".csv", ".tsv"]; return true;
+            case "application/json": kind = KindFile; extensions = [".json", ".jsonl", ".arb"]; return true;
+            case "application/x-yaml" or "text/yaml": kind = KindFile; extensions = [".yaml", ".yml"]; return true;
             default: kind = string.Empty; extensions = []; return false;
         }
     }
+
+    public static bool IsInlineUtf8MediaType(string? rawMediaType)
+        => NormalizeMediaType(rawMediaType) is "text/plain" or "text/markdown" or "text/csv" or "application/json" or "application/x-yaml" or "text/yaml";
 
     public static bool IsValidAttachmentId(string? id)
     {
@@ -350,7 +361,7 @@ internal static class AttachmentValidator
         "application/pdf" => bytes.Length >= 5
             && bytes[0] == (byte)'%' && bytes[1] == (byte)'P' && bytes[2] == (byte)'D' && bytes[3] == (byte)'F' && bytes[4] == (byte)'-',
 
-        "text/plain" or "text/markdown" or "text/csv" => IsSafeUtf8Text(bytes, requireJson: false),
+        "text/plain" or "text/markdown" or "text/csv" or "application/x-yaml" or "text/yaml" => IsSafeUtf8Text(bytes, requireJson: false),
         "application/json" => IsSafeUtf8Text(bytes, requireJson: true),
         _ => false,
     };

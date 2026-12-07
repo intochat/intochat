@@ -11,7 +11,12 @@ internal sealed record ModelWindow(AiMessage[] Messages, EntryId[] Sources, stri
 
 internal static class ModelContext
 {
-    public static AiContent[] ProjectSaidContent(Said said, Func<AttachmentRef, AiImage?>? resolveImage = null)
+    public const int MaxInlineTextAttachmentBytes = 64 * 1024;
+    public const int MaxInlineBinaryAttachmentBytes = 8 * 1024 * 1024;
+
+    public static AiContent[] ProjectSaidContent(
+        Said said,
+        Func<AttachmentRef, AiContent?>? resolveAttachment = null)
     {
         ArgumentNullException.ThrowIfNull(said);
 
@@ -56,8 +61,17 @@ internal static class ModelContext
                         .Append(attachment.MediaType)
                         .Append(")]");
                 }
+                continue;
             }
-            else if (string.Equals(attachment.Kind, AttachmentValidator.KindImage, StringComparison.Ordinal))
+
+            var resolved = resolveAttachment?.Invoke(attachment);
+            if (resolved is AiText inlineText)
+            {
+                textBuilder.Append(inlineText.Text);
+                continue;
+            }
+
+            if (string.Equals(attachment.Kind, AttachmentValidator.KindImage, StringComparison.Ordinal))
             {
                 textBuilder.Append("[Attached image: ")
                     .Append(attachment.FileName)
@@ -66,9 +80,9 @@ internal static class ModelContext
                     .Append(", ")
                     .Append(attachment.SizeBytes.ToString(CultureInfo.InvariantCulture))
                     .Append(" bytes)]");
-                if (resolveImage?.Invoke(attachment) is { } image)
+                if (resolved is not null)
                 {
-                    parts.Add(image);
+                    parts.Add(resolved);
                 }
             }
             else
@@ -80,11 +94,70 @@ internal static class ModelContext
                     .Append(", ")
                     .Append(attachment.SizeBytes.ToString(CultureInfo.InvariantCulture))
                     .Append(" bytes)]");
+                if (resolved is not null)
+                {
+                    parts.Add(resolved);
+                }
             }
         }
 
         parts.Insert(0, new AiText(textBuilder.ToString()));
         return [.. parts];
+    }
+
+    public static async ValueTask<Func<AttachmentRef, AiContent?>> CreateStoreResolverAsync(
+        DigitalBrain.BrainId brain,
+        IEnumerable<Said> saidEntries,
+        FileAttachmentStore? store,
+        bool modelSupportsVision,
+        CancellationToken ct)
+    {
+        if (store is null)
+        {
+            return static _ => null;
+        }
+
+        var map = new Dictionary<string, AiContent>(StringComparer.Ordinal);
+        foreach (var att in saidEntries
+            .Where(static s => !s.Deleted && s.Attachments is { Length: > 0 })
+            .SelectMany(static s => s.Attachments!))
+        {
+            if (string.Equals(att.Kind, AttachmentValidator.KindVoiceNote, StringComparison.Ordinal)
+                || map.ContainsKey(att.Id))
+            {
+                continue;
+            }
+
+            var stored = await store.TryReadAsync(brain, att.Id, ct).ConfigureAwait(false);
+            if (stored is null || stored.Bytes.Length == 0)
+            {
+                continue;
+            }
+
+            if (string.Equals(att.Kind, AttachmentValidator.KindImage, StringComparison.Ordinal))
+            {
+                if (modelSupportsVision && stored.Bytes.Length <= MaxInlineBinaryAttachmentBytes)
+                {
+                    map[att.Id] = new AiBinary(stored.Bytes, stored.Metadata.MediaType);
+                }
+            }
+            else if (AttachmentValidator.IsInlineUtf8MediaType(stored.Metadata.MediaType))
+            {
+                var body = stored.Bytes.Length <= MaxInlineTextAttachmentBytes
+                    ? Encoding.UTF8.GetString(stored.Bytes)
+                    : Encoding.UTF8.GetString(stored.Bytes.AsSpan(0, MaxInlineTextAttachmentBytes)) + "\n... [truncated]";
+                map[att.Id] = new AiText(
+                    $"<attached_file name=\"{stored.Metadata.FileName}\" media_type=\"{stored.Metadata.MediaType}\">\n{body}\n</attached_file>");
+            }
+            else if (string.Equals(stored.Metadata.MediaType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+                && modelSupportsVision
+                && stored.Bytes.Length <= MaxInlineBinaryAttachmentBytes)
+            {
+                map[att.Id] = new AiBinary(stored.Bytes, "application/pdf");
+            }
+        }
+
+        return att => map.GetValueOrDefault(att.Id);
     }
 
     private static string FormatDuration(int? durationMs)
@@ -98,7 +171,10 @@ internal static class ModelContext
         return string.Create(CultureInfo.InvariantCulture, $"{totalSeconds / 60}:{totalSeconds % 60:D2}");
     }
 
-    public static ModelWindow From(LoggedEntry[] log)
+    public static ModelWindow From(
+        LoggedEntry[] log,
+        Func<AttachmentRef, AiContent?>? resolveAttachment = null,
+        bool forceSpeakerAttribution = false)
     {
         ArgumentNullException.ThrowIfNull(log);
         if (log.Length == 0)
@@ -123,7 +199,7 @@ internal static class ModelContext
                 }
             }
         }
-        var multiHuman = humanAccounts.Count > 1;
+        var multiHuman = forceSpeakerAttribution || humanAccounts.Count > 1;
 
         // Collect every superseded reply and its run, so both the old reply and its run's tool calls/results are excluded.
         var supersededReplies = new HashSet<EntryId>();
@@ -193,7 +269,7 @@ internal static class ModelContext
                     var projectedSaid = multiHuman && said.By is Participant.Human
                         ? said with { Text = FormatSpeakerAttributedText(sender, said.Text) }
                         : said;
-                    messages.Add(new AiMessage(role, ProjectSaidContent(projectedSaid)) { Sender = sender });
+                    messages.Add(new AiMessage(role, ProjectSaidContent(projectedSaid, resolveAttachment)) { Sender = sender });
                     sources.Add(said.Id);
                     break;
 
@@ -231,6 +307,20 @@ internal static class ModelContext
 
         FlushPendingCalls();
         return new ModelWindow([.. messages], [.. sources], summary);
+    }
+
+    public static ModelWindow FromEntries(
+        ConversationEntry[] entries,
+        Func<AttachmentRef, AiContent?>? resolveAttachment = null,
+        bool forceSpeakerAttribution = false)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var logged = new LoggedEntry[entries.Length];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            logged[i] = new LoggedEntry(i + 1, entries[i]);
+        }
+        return From(logged, resolveAttachment, forceSpeakerAttribution);
     }
 
     private static SenderIdentity ResolveSender(Said said)

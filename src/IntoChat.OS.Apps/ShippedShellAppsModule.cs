@@ -1,6 +1,8 @@
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
+using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -25,8 +27,15 @@ public sealed class ShippedShellAppsModule : Module
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.SoftwareEngineering.Contracts.SweSignalsJsonContext.Default);
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.CreativeStudio.CreativeStudioExperience.ToExperienceBundle()));
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.SoftwareEngineering.SoftwareEngineeringExperience.ToExperienceBundle()));
+        services.AddSingleton<IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
         services.AddEgressClient(
             IntoChat.CreativeStudio.ArtCraftWasmBundleManager.EgressClientName,
             EgressPolicy.Public);
+    }
+
+    private sealed class ShippedInoBehaviorSeeder : IDefaultBehaviorSeeder
+    {
+        public Task EnsureMountedAsync(IBehaviorHost host, CancellationToken ct = default)
+            => InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, ct);
     }
 }
