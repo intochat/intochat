@@ -9,6 +9,8 @@ import 'package:livekit_client/livekit_client.dart';
 import 'call_api.dart';
 import 'call_session_controller.dart';
 import 'domain/call_turn_model.dart';
+import 'media_device_controller.dart';
+import 'media_device_preferences.dart';
 import 'web_audio_unlock.dart';
 
 export 'call_session_controller.dart';
@@ -47,7 +49,10 @@ class LiveKitCallController extends ChangeNotifier
     this.initialVideoEnabled = true,
     this.displayName,
     this.dataPublisher,
-  }) : _cameraEnabled = initialVideoEnabled;
+    MediaDevicePreferencesStore? preferencesStore,
+  }) : _cameraEnabled = initialVideoEnabled,
+       _preferencesStore =
+           preferencesStore ?? createDefaultMediaDevicePreferencesStore();
 
   final CallApi api;
   @override
@@ -57,6 +62,7 @@ class LiveKitCallController extends ChangeNotifier
   final bool initialVideoEnabled;
   final String? displayName;
   final CallDataPublisher? dataPublisher;
+  final MediaDevicePreferencesStore _preferencesStore;
 
   Room? _room;
   EventsListener<RoomEvent>? _listener;
@@ -277,12 +283,22 @@ class LiveKitCallController extends ChangeNotifier
         error: ticket.agentDispatchError,
       );
 
+      final initialDevices = await _resolveInitialMediaDevices();
+      if (_disposed) return;
+
       final room = Room(
-        roomOptions: const RoomOptions(
+        roomOptions: RoomOptions(
           adaptiveStream: true,
           dynacast: true,
-          defaultAudioPublishOptions: AudioPublishOptions(dtx: false),
+          defaultAudioCaptureOptions: AudioCaptureOptions(
+            deviceId: initialDevices.audioInput?.deviceId,
+          ),
+          defaultAudioOutputOptions: AudioOutputOptions(
+            deviceId: initialDevices.audioOutput?.deviceId,
+          ),
+          defaultAudioPublishOptions: const AudioPublishOptions(dtx: false),
           defaultCameraCaptureOptions: CameraCaptureOptions(
+            deviceId: initialDevices.videoInput?.deviceId,
             cameraPosition: CameraPosition.front,
             params: VideoParametersPresets.h720_169,
           ),
@@ -315,10 +331,40 @@ class LiveKitCallController extends ChangeNotifier
         _canPlaybackAudio = false;
       }
 
-      await room.localParticipant?.setMicrophoneEnabled(_micEnabled);
+      if (initialDevices.audioOutput != null) {
+        try {
+          await room.setAudioOutputDevice(initialDevices.audioOutput!);
+        } catch (_) {
+          // Best-effort applying preferred/default speaker.
+        }
+      }
+
+      if (initialDevices.audioInput != null) {
+        try {
+          await room.setAudioInputDevice(initialDevices.audioInput!);
+        } catch (_) {
+          // Best-effort applying preferred/default microphone before publishing.
+        }
+      }
+
+      await room.localParticipant?.setMicrophoneEnabled(
+        _micEnabled,
+        audioCaptureOptions: initialDevices.audioInput != null
+            ? AudioCaptureOptions(deviceId: initialDevices.audioInput!.deviceId)
+            : null,
+      );
       if (_cameraEnabled) {
         try {
-          await room.localParticipant?.setCameraEnabled(true);
+          await room.localParticipant?.setCameraEnabled(
+            true,
+            cameraCaptureOptions: initialDevices.videoInput != null
+                ? CameraCaptureOptions(
+                    deviceId: initialDevices.videoInput!.deviceId,
+                    cameraPosition: CameraPosition.front,
+                    params: VideoParametersPresets.h720_169,
+                  )
+                : null,
+          );
         } catch (cameraError) {
           // Allow joining audio-only if camera permission/device is unavailable.
           _cameraEnabled = false;
@@ -332,6 +378,53 @@ class LiveKitCallController extends ChangeNotifier
       _connecting = false;
       _safeNotify();
     }
+  }
+
+  Future<
+    ({
+      MediaDevice? audioInput,
+      MediaDevice? audioOutput,
+      MediaDevice? videoInput,
+    })
+  >
+  _resolveInitialMediaDevices() async {
+    MediaDevicePreferences prefs = const MediaDevicePreferences();
+    try {
+      prefs = await _preferencesStore.load();
+    } catch (_) {
+      // Fall back to system default devices when preferences cannot be read.
+    }
+
+    List<MediaDevice> audioInputs = const [];
+    List<MediaDevice> audioOutputs = const [];
+    List<MediaDevice> videoInputs = const [];
+    try {
+      audioInputs = await Hardware.instance.audioInputs();
+    } catch (_) {}
+    try {
+      audioOutputs = await Hardware.instance.audioOutputs();
+    } catch (_) {}
+    try {
+      videoInputs = await Hardware.instance.videoInputs();
+    } catch (_) {}
+
+    return (
+      audioInput: MediaDeviceController.resolvePreferredOrDefaultDevice(
+        audioInputs,
+        preferredId: prefs.audioInputId,
+        current: Hardware.instance.selectedAudioInput,
+      ),
+      audioOutput: MediaDeviceController.resolvePreferredOrDefaultDevice(
+        audioOutputs,
+        preferredId: prefs.audioOutputId,
+        current: Hardware.instance.selectedAudioOutput,
+      ),
+      videoInput: MediaDeviceController.resolvePreferredOrDefaultDevice(
+        videoInputs,
+        preferredId: prefs.videoInputId,
+        current: Hardware.instance.selectedVideoInput,
+      ),
+    );
   }
 
   void _attachRoomListeners(EventsListener<RoomEvent> listener) {
