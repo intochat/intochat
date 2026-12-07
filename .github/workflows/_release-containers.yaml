@@ -23,6 +23,9 @@ on:
       devslot_image:
         description: Pinned digest reference for the DevSlot image
         value: ${{ jobs.manifest.outputs.devslot_image }}
+      devbox_image:
+        description: Pinned digest reference for the DevBox Agent image
+        value: ${{ jobs.manifest.outputs.devbox_image }}
 
 permissions:
   contents: write
@@ -49,6 +52,10 @@ jobs:
           - name: devslot
             context: .devcontainer
             file: .devcontainer/Dockerfile
+            needs_swap: false
+          - name: devbox
+            context: .
+            file: src/IntoChat.DevBox.Agent/Dockerfile
             needs_swap: false
     steps:
       - uses: actions/checkout@v7
@@ -146,6 +153,7 @@ jobs:
       os_image: ${{ steps.manifest.outputs.os_image }}
       sandbox_image: ${{ steps.manifest.outputs.sandbox_image }}
       devslot_image: ${{ steps.manifest.outputs.devslot_image }}
+      devbox_image: ${{ steps.manifest.outputs.devbox_image }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -158,12 +166,14 @@ jobs:
           OS_DIGEST="$(tr -d '[:space:]' < digest-os.txt)"
           SANDBOX_DIGEST="$(tr -d '[:space:]' < digest-sandbox.txt)"
           DEVSLOT_DIGEST="$(tr -d '[:space:]' < digest-devslot.txt)"
+          DEVBOX_DIGEST="$(tr -d '[:space:]' < digest-devbox.txt)"
           cat <<EOF > release-manifest.json
           {
             "version": "${{ inputs.version }}",
             "commit": "${{ inputs.commit }}",
             "osImage": "${OS_DIGEST}",
             "sandboxImage": "${SANDBOX_DIGEST}",
+            "devBoxImage": "${DEVBOX_DIGEST}",
             "devSlotImage": "${DEVSLOT_DIGEST}"
           }
           EOF
@@ -171,6 +181,7 @@ jobs:
           {
             echo "os_image=${OS_DIGEST}"
             echo "sandbox_image=${SANDBOX_DIGEST}"
+            echo "devbox_image=${DEVBOX_DIGEST}"
             echo "devslot_image=${DEVSLOT_DIGEST}"
           } >> "$GITHUB_OUTPUT"
 

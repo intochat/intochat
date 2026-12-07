@@ -16,13 +16,19 @@ internal interface IBrainLeaseClient
     Task ReleaseAsync(string brainId, string leaseId, CancellationToken ct);
 }
 
-// The lease container must already exist (provisioned with the environment); one empty blob per brain carries the lease.
+// Creates the lease container on first ContainerNotFound if the deployment did not pre-provision it; one empty blob per brain carries the lease.
 internal sealed class AzureBrainLeaseClient(BlobContainerClient container, ILogger<AzureBrainLeaseClient> logger) : IBrainLeaseClient
 {
     public async Task<string?> TryAcquireAsync(string brainId, TimeSpan duration, CancellationToken ct)
     {
         var blob = container.GetBlobClient(brainId);
         try { await blob.UploadAsync(BinaryData.Empty, overwrite: false, ct); }
+        catch (RequestFailedException error) when (error.Status == 404 && string.Equals(error.ErrorCode, "ContainerNotFound", StringComparison.OrdinalIgnoreCase))
+        {
+            await container.CreateIfNotExistsAsync(cancellationToken: ct);
+            try { await blob.UploadAsync(BinaryData.Empty, overwrite: false, ct); }
+            catch (RequestFailedException retryError) when (retryError.Status is 409 or 412) { logger.LeaseBlobExists(retryError, brainId); }
+        }
         catch (RequestFailedException error) when (error.Status is 409 or 412) { logger.LeaseBlobExists(error, brainId); }
         try { return (await blob.GetBlobLeaseClient(Guid.NewGuid().ToString()).AcquireAsync(duration, cancellationToken: ct)).Value.LeaseId; }
         catch (RequestFailedException error) when (error.Status == 409) { return null; }
