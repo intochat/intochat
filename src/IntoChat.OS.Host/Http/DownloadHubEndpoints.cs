@@ -93,18 +93,12 @@ footer a:hover{text-decoration:underline}
 <span class="badge">Detected</span>
 </div>
 <div class="links">
-<a class="dl primary" href="https://github.com/intochat/intochat/releases/latest/download/IntoChat-Setup-win-x64.exe"><span>IntoChat-Setup-win-x64.exe</span><span>Installer</span></a>
+<a class="dl primary" href="https://github.com/intochat/intochat/releases/latest/download/IntoChat-Setup-win-x64.exe"><span>IntoChat-Setup-win-x64.exe</span><span>Velopack Installer · Delta Auto-Update</span></a>
 <a class="dl" href="https://github.com/intochat/intochat/releases/latest/download/intochat-win-x64.zip"><span>intochat-win-x64.zip</span><span>Portable ZIP</span></a>
-<a class="dl" href="https://github.com/intochat/intochat/releases/latest/download/IntoChat-win-x64.msix"><span>IntoChat-win-x64.msix</span><span>MSIX (Dev-Signed)</span></a>
-<a class="dl" href="https://github.com/intochat/intochat/releases/latest/download/IntoChat.OS.appinstaller"><span>IntoChat.OS.appinstaller</span><span>MSIX Auto-Update</span></a>
 </div>
 <div class="cmd">
 <div class="cmdtop"><span>1-line PowerShell (0-admin)</span><button class="copy" type="button" data-copy="irm https://github.com/intochat/intochat/releases/latest/download/install.ps1 | iex">Copy</button></div>
 <code>irm https://github.com/intochat/intochat/releases/latest/download/install.ps1 | iex</code>
-</div>
-<div class="cmd">
-<div class="cmdtop"><span>MSIX 1-time dev cert (<a href="https://github.com/intochat/intochat/releases/latest/download/IntoChat-DevCert.cer">IntoChat-DevCert.cer</a>)</span><button class="copy" type="button" data-copy="irm https://github.com/intochat/intochat/releases/latest/download/trust-dev-cert.ps1 | iex">Copy</button></div>
-<code>irm https://github.com/intochat/intochat/releases/latest/download/trust-dev-cert.ps1 | iex</code>
 </div>
 </article>
 
@@ -118,6 +112,7 @@ footer a:hover{text-decoration:underline}
 </div>
 <div class="links">
 <a class="dl primary" href="https://github.com/intochat/intochat/releases/latest/download/IntoChat-macos-arm64.dmg"><span>IntoChat-macos-arm64.dmg</span><span>Apple Silicon DMG</span></a>
+<a class="dl" href="https://github.com/intochat/intochat/releases/latest/download/IntoChat-macos-arm64.pkg"><span>IntoChat-macos-arm64.pkg</span><span>Velopack Installer · Delta Auto-Update</span></a>
 <a class="dl" href="https://github.com/intochat/intochat/releases/latest/download/intochat-osx-arm64.tar.gz"><span>intochat-osx-arm64.tar.gz</span><span>Archive</span></a>
 </div>
 <div class="cmd">
@@ -135,8 +130,7 @@ footer a:hover{text-decoration:underline}
 <span class="badge">Detected</span>
 </div>
 <div class="links">
-<a class="dl primary" href="https://github.com/intochat/intochat/releases/latest/download/IntoChat-linux-x86_64.AppImage"><span>IntoChat-linux-x86_64.AppImage</span><span>AppImage</span></a>
-<a class="dl" href="https://github.com/intochat/intochat/releases/latest/download/intochat-linux-amd64.deb"><span>intochat-linux-amd64.deb</span><span>Debian / Ubuntu</span></a>
+<a class="dl primary" href="https://github.com/intochat/intochat/releases/latest/download/IntoChat-linux-x86_64.AppImage"><span>IntoChat-linux-x86_64.AppImage</span><span>Velopack AppImage · Delta Auto-Update</span></a>
 <a class="dl" href="https://github.com/intochat/intochat/releases/latest/download/intochat-linux-x64.tar.gz"><span>intochat-linux-x64.tar.gz</span><span>Tarball</span></a>
 </div>
 </article>

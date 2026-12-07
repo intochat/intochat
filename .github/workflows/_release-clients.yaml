@@ -31,18 +31,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: win-x64,   os: windows-latest, flutter_flag: '',                       java: false }
-          - { platform: linux-x64, os: ubuntu-latest, flutter_flag: '--enable-linux-desktop', java: false }
-          - { platform: osx-arm64, os: macos-latest,     flutter_flag: '--enable-macos-desktop', java: false }
-          - { platform: android,   os: ubuntu-latest, flutter_flag: '',                       java: true  }
-          - { platform: ios,       os: macos-latest,     flutter_flag: '',                       java: false }
+          - { platform: win-x64,   os: windows-latest, step: package-desktop, flutter_flag: '',                       java: false }
+          - { platform: linux-x64, os: ubuntu-latest,  step: package-desktop, flutter_flag: '--enable-linux-desktop', java: false }
+          - { platform: osx-arm64, os: macos-latest,   step: package-desktop, flutter_flag: '--enable-macos-desktop', java: false }
+          - { platform: android,   os: ubuntu-latest,  step: package-mobile,  flutter_flag: '',                       java: true  }
+          - { platform: ios,       os: macos-latest,   step: package-mobile,  flutter_flag: '',                       java: false }
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.commit }}
 
       - if: matrix.platform == 'linux-x64'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev fuse libfuse2
 
       - uses: ./.github/actions/setup-toolchain
         with:
@@ -50,11 +50,19 @@ jobs:
           flutter-flag: ${{ matrix.flutter_flag }}
           java: ${{ matrix.java }}
 
-      - if: matrix.platform == 'win-x64'
-        uses: microsoft/setup-WinAppCli@v0.3
+      - run: dotnet tool restore
 
-      - name: Package ${{ matrix.platform }}
-        run: dotnet run eng/package.cs --platform ${{ matrix.platform }} --version ${{ inputs.version }} --output artifacts/release
+      - name: Package ${{ matrix.platform }} via Aspire pipeline
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >
+          dotnet tool run aspire --
+          do ${{ matrix.step }}
+          --apphost src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
+          --non-interactive --nologo --
+          --Release:Platform=${{ matrix.platform }}
+          --Release:Version=${{ inputs.version }}
+          --Release:OutputDir=${{ github.workspace }}/artifacts/release
 
       - uses: actions/upload-artifact@v7
         with:
@@ -90,19 +98,20 @@ jobs:
           assets=(
             bundles/*.zip
             bundles/*.exe
-            bundles/*.msix
-            bundles/*.appinstaller
-            bundles/*.cer
+            bundles/*.nupkg
             bundles/*.tar.gz
-            bundles/*.deb
+            bundles/*.AppImage
+            bundles/*.pkg
             bundles/*.dmg
             bundles/*.apk
             bundles/*.ipa
+            bundles/releases.*.json
+            bundles/assets.*.json
             bundles/latest.json
+            bundles/VERSION
             bundles/winget/IntoChat.OS.yaml
             bundles/homebrew/intochat.rb
             eng/install/install.ps1
-            eng/install/trust-dev-cert.ps1
             eng/install/install.sh
           )
           [ -s SHA256SUMS ] && assets+=(SHA256SUMS)

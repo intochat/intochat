@@ -171,4 +171,13 @@ public sealed class DesktopBootstrapFacts
             tempDir.Delete(recursive: true);
         }
     }
+
+    [Theory]
+    [InlineData("--update")]
+    [InlineData("update")]
+    public void UpdateCommandIsRecognizedAndRunsHeadless(string arg)
+    {
+        Assert.True(DesktopBootstrap.IsUpdateCommand([arg]));
+        Assert.True(DesktopBootstrap.IsHeadless([arg], _ => null));
+    }
 }

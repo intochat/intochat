@@ -148,6 +148,19 @@ internal static partial class DesktopBootstrap
         return false;
     }
 
+    public static bool IsUpdateCommand(ReadOnlySpan<string> args)
+    {
+        foreach (var arg in args)
+        {
+            if (arg is "--update" or "update")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static bool IsBackgroundDaemon(ReadOnlySpan<string> args)
     {
         foreach (var arg in args)
@@ -221,6 +234,7 @@ internal static partial class DesktopBootstrap
         {
             if (arg is "--headless" or "--no-tray" or "--verify-boot" or "--kernel-only"
                 or "--status" or "status" or "--quit" or "--stop" or "stop"
+                or "--update" or "update"
                 or "--background" or "--daemon")
             {
                 return true;

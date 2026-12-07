@@ -15,8 +15,6 @@ public abstract class E2ETestBase
 
     public static string RepoRoot => _repoRoot.Value;
     public static string SrcDir => Path.Combine(RepoRoot, SourceSegment);
-    public static string PackagesPropsPath => Path.Combine(RepoRoot, "Directory.Packages.props");
-    public static string BuildPropsPath => Path.Combine(RepoRoot, "Directory.Build.props");
 
     private static string FindRepoRoot()
     {
@@ -37,15 +35,4 @@ public abstract class E2ETestBase
 
     public static Caller CreateKernelCaller(EdgeAuthority edge, BrainId? brain = null)
         => edge.Kernel(brain ?? NewBrain());
-
-    public static IEnumerable<string> FindCsprojFiles()
-        => Directory.EnumerateFiles(SrcDir, "*.csproj", SearchOption.AllDirectories)
-            .Where(f => !f.Contains(@"\bin\", StringComparison.OrdinalIgnoreCase) &&
-                        !f.Contains(@"\obj\", StringComparison.OrdinalIgnoreCase));
-
-    public static IEnumerable<string> FindCsFiles()
-        => Directory.EnumerateFiles(SrcDir, "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains(@"\bin\", StringComparison.OrdinalIgnoreCase) &&
-                        !f.Contains(@"\obj\", StringComparison.OrdinalIgnoreCase) &&
-                        !f.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase));
 }

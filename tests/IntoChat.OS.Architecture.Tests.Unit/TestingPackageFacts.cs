@@ -7,6 +7,39 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 public sealed class TestingPackageFacts
 {
     [Fact]
+    public void ProductionProjectsReferenceZeroTestFrameworksOrTestingHarnessesAndWorkspaceOwnsSimulation()
+    {
+        var production = Repository.Projects.Values
+            .Where(static p => !p.Name.Contains(".Tests", StringComparison.Ordinal) && !p.Name.Contains(".Testing", StringComparison.Ordinal))
+            .ToArray();
+        Assert.NotEmpty(production);
+
+        var offenders = new List<string>();
+        foreach (var project in production)
+        {
+            var pkgs = Repository.PackageReferences(project.Path);
+            var refs = Repository.References(project.Path);
+            offenders.AddRange(pkgs
+                .Where(static pkg => pkg.Contains("xunit", StringComparison.OrdinalIgnoreCase)
+                    || pkg.Contains("ArchUnitNET", StringComparison.OrdinalIgnoreCase)
+                    || pkg is "DigitalBrain.Testing" or "DigitalBrain.Testing.Silo" or "Microsoft.Orleans.TestingHost")
+                .Select(pkg => $"{project.Name} -> PackageReference {pkg}"));
+            offenders.AddRange(refs
+                .Where(static r => r is "DigitalBrain.Testing" or "DigitalBrain.Testing.Silo" or "Microsoft.Orleans.TestingHost")
+                .Select(r => $"{project.Name} -> ProjectReference {r}"));
+        }
+        Assert.True(offenders.Count == 0, "Production projects must not reference test frameworks or testing harnesses:\n" + string.Join('\n', offenders));
+
+        var workspaceRefs = Repository.References(Repository.ProjectNamed("IntoChat.OS.Modules.Workspace").Path).ToArray();
+        Assert.Contains("DigitalBrain.Simulation", workspaceRefs);
+
+        var simAssembly = typeof(DigitalBrain.Testing.TestOS).Assembly;
+        var simRefs = simAssembly.GetReferencedAssemblies();
+        Assert.DoesNotContain(simRefs, static a => a.Name?.Contains("xunit", StringComparison.OrdinalIgnoreCase) == true);
+        Assert.DoesNotContain(simRefs, static a => a.Name?.Contains("Orleans", StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    [Fact]
     public void NoTestProjectReferencesTheOrleansTestingHost()
     {
         var offenders = Repository.TestProjects()

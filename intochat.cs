@@ -2,26 +2,24 @@
 #:project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
-// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|<config>.json] [-- <AppHost arguments>]` from the repository root.
-// Profiles: default runs the Flutter shell; headless leaves it out; local runs preflight, pulls the model if it is missing and
-// starts the local topology: the Device side of `AppHost.cs`; preflight only checks the machine; reset forwards to the AppHost; a .json file is an extra
-// configuration file the AppHost loads. Argument parsing, preflight and the AppHost switches live in IntoChat.OS.LocalSetup.
+// Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|stage-os|package-desktop|package-mobile|package-release|package-dry-run|<config>.json] [-- <AppHost arguments>]` from the repository root.
 using System.Diagnostics;
+using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.LocalSetup;
+
+var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
+var appHost = Path.Combine(root, "src", "IntoChat.OS.AppHost", "IntoChat.OS.AppHost.csproj");
 
 switch (args)
 {
-    case ["package-release", .. var pkgArgs]: return await RunUnifiedPackageAsync(pkgArgs, defaultPlatform: null);
-    case ["package-dry-run", .. var dryArgs]: return await RunUnifiedPackageAsync(["--dry-run", .. dryArgs], defaultPlatform: null);
-    case ["package-msix", .. var msixArgs]: return await RunUnifiedPackageAsync(msixArgs, defaultPlatform: "win-x64");
+    case [ReleasePipelineExtensions.StageOsStepName or ReleasePipelineExtensions.PackageDesktopStepName or ReleasePipelineExtensions.PackageMobileStepName or ReleasePipelineExtensions.PackageReleaseStepName or ReleasePipelineExtensions.PackageDryRunStepName, .. var stepArgs]:
+        return await RunAspirePipelineStepAsync(root, appHost, args[0], TranslatePackageFlags(stepArgs));
 }
 
 var command = LauncherCommand.Parse(args);
 if (command.ImmediateExitCode is { } immediate) { Console.Error.WriteLine(command.Error); return immediate; }
 if (command.Kind == LauncherKind.Preflight) { return await Preflight.RunAsync(args, Console.Out, CancellationToken.None); }
 
-var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
-var appHost = Path.Combine(root, "src", "IntoChat.OS.AppHost", "IntoChat.OS.AppHost.csproj");
 IReadOnlyList<string> appHostArguments;
 switch (command.Kind)
 {
@@ -41,48 +39,71 @@ switch (command.Kind)
         break;
 }
 
-var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(appHost)!, UseShellExecute = false };
-StopStaleLocalKernelProcesses();
-start.Environment["CodeGraphRefresh"] = "false";
-start.ArgumentList.Add("run");
-start.ArgumentList.Add("--project");
-start.ArgumentList.Add(appHost);
-start.ArgumentList.Add("--");
-foreach (var argument in appHostArguments) { start.ArgumentList.Add(argument); }
+return await RunAppHostAsync(appHost, appHostArguments, stopStaleKernel: true);
 
-using var appHostProcess = Process.Start(start) ?? throw new InvalidOperationException($"Could not start {appHost}.");
-Console.CancelKeyPress += (_, press) => press.Cancel = true;
-await appHostProcess.WaitForExitAsync();
-return appHostProcess.ExitCode;
-
-static async Task<int> RunUnifiedPackageAsync(string[] forwardedArgs, string? defaultPlatform)
+static async Task<int> RunAspirePipelineStepAsync(string repoRoot, string appHostProject, string stepName, IReadOnlyList<string> extraArgs)
 {
-    var repoRoot = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
-    var packageScript = Path.Combine(repoRoot, "eng", "package.cs");
-    var psi = new ProcessStartInfo("dotnet")
-    {
-        WorkingDirectory = repoRoot,
-        UseShellExecute = false,
-    };
-    psi.ArgumentList.Add("run");
-    psi.ArgumentList.Add(packageScript);
-    if (defaultPlatform is not null
-        && !forwardedArgs.Any(arg => arg.Equals("--platform", StringComparison.OrdinalIgnoreCase)
-            || arg.Equals("--rid", StringComparison.OrdinalIgnoreCase)))
-    {
-        psi.ArgumentList.Add("--platform");
-        psi.ArgumentList.Add(defaultPlatform);
-    }
-
-    foreach (var arg in forwardedArgs)
+    var psi = new ProcessStartInfo("dotnet") { WorkingDirectory = repoRoot, UseShellExecute = false };
+    psi.Environment["CodeGraphRefresh"] = "false";
+    foreach (var arg in (string[])["tool", "run", "aspire", "--", "do", stepName, "--apphost", appHostProject, "--non-interactive", "--nologo", "--"])
     {
         psi.ArgumentList.Add(arg);
     }
+    foreach (var arg in extraArgs) { psi.ArgumentList.Add(arg); }
 
-    using var process = Process.Start(psi)
-        ?? throw new InvalidOperationException($"Could not start dotnet run '{packageScript}'.");
-    await process.WaitForExitAsync();
-    return process.ExitCode;
+    using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Could not start 'dotnet tool run aspire'. Run 'dotnet tool restore' first.");
+    await proc.WaitForExitAsync();
+    return proc.ExitCode;
+}
+
+static async Task<int> RunAppHostAsync(string appHostProject, IReadOnlyList<string> appHostArguments, bool stopStaleKernel)
+{
+    var start = new ProcessStartInfo("dotnet") { WorkingDirectory = Path.GetDirectoryName(appHostProject)!, UseShellExecute = false };
+    if (stopStaleKernel) { StopStaleLocalKernelProcesses(); }
+    start.Environment["CodeGraphRefresh"] = "false";
+    start.ArgumentList.Add("run");
+    start.ArgumentList.Add("--project");
+    start.ArgumentList.Add(appHostProject);
+    start.ArgumentList.Add("--");
+    foreach (var argument in appHostArguments) { start.ArgumentList.Add(argument); }
+
+    using var appHostProcess = Process.Start(start) ?? throw new InvalidOperationException($"Could not start {appHostProject}.");
+    Console.CancelKeyPress += (_, press) => press.Cancel = true;
+    await appHostProcess.WaitForExitAsync();
+    return appHostProcess.ExitCode;
+}
+
+static List<string> TranslatePackageFlags(string[] rawArgs)
+{
+    var translated = new List<string>();
+    for (var i = 0; i < rawArgs.Length; i++)
+    {
+        switch (rawArgs[i].ToLowerInvariant())
+        {
+            case "--platform" or "--rid" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:Platform={rawArgs[++i]}");
+                break;
+            case "--version" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:Version={rawArgs[++i]}");
+                break;
+            case "--output" or "--output-dir" or "-o" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:OutputDir={Path.GetFullPath(rawArgs[++i])}");
+                break;
+            case "--bundle-dir" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:BundleDir={Path.GetFullPath(rawArgs[++i])}");
+                break;
+            case "--channel" when i + 1 < rawArgs.Length:
+                translated.Add($"--Release:Channel={rawArgs[++i]}");
+                break;
+            case "--skip-flutter" or "--skip-shell":
+                translated.Add("--Release:SkipFlutter=true");
+                break;
+            default:
+                translated.Add(rawArgs[i]);
+                break;
+        }
+    }
+    return translated;
 }
 
 static void StopStaleLocalKernelProcesses()
@@ -99,9 +120,9 @@ static void StopStaleLocalKernelProcesses()
                     proc.WaitForExit(3000);
                 }
             }
-            catch
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                // Best-effort cleanup of stale local dev processes holding writer.lock.
+                Trace.TraceWarning("Could not stop stale local process '{0}': {1}", name, ex.Message);
             }
             finally
             {

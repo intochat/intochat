@@ -1,5 +1,5 @@
 name: Release Gate
-description: Derive release version from tag (or VERSION fallback) and verify CI check-run
+description: Derive release version from git tag (or 0.0.0 fallback)
 
 inputs:
   release_tag:
@@ -9,7 +9,7 @@ inputs:
 
 outputs:
   version:
-    description: Version string derived from release tag (or VERSION fallback)
+    description: Version string derived from release git tag (or 0.0.0 fallback)
     value: ${{ steps.gate.outputs.version }}
   tag:
     description: Release tag (empty on plain workflow_dispatch)

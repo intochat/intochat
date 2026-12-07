@@ -181,17 +181,15 @@ jobs:
   package-dry-run:
     name: package-dry-run
     if: inputs.packaging
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-toolchain
-      - uses: microsoft/setup-WinAppCli@v0.3
-      - name: Dry-run release packaging script
-        shell: pwsh
+      - run: dotnet tool restore
+      - name: Dry-run Aspire client distribution pipeline
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          winapp --version
-          foreach ($p in 'win-x64','linux-x64','osx-arm64','android','ios') {
-            dotnet run eng/package.cs --platform $p --version 0.24.0 --dry-run
-          }
+          dotnet build src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj -p:CodeGraphRefresh=false
+          for p in win-x64 linux-x64 osx-arm64 android ios; do
+            dotnet tool run aspire -- do package-dry-run --apphost src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj --no-build --non-interactive --nologo -- --Release:Platform="$p"
+          done

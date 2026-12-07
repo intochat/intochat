@@ -365,7 +365,10 @@ public sealed partial class FrameworkBoundaryFacts
     [Fact]
     public void WorkflowsRestoreFromTheCommittedConfigOnly()
     {
-        var offenders = Directory.EnumerateFiles(Path.Combine(Repository.Root, ".github", "workflows"), "*.yml")
+        var workflowsDir = Path.Combine(Repository.Root, ".github", "workflows");
+        var workflowFiles = Directory.EnumerateFiles(workflowsDir, "*.y*ml").ToArray();
+        Assert.NotEmpty(workflowFiles);
+        var offenders = workflowFiles
             .Where(path => LocalFeed().IsMatch(File.ReadAllText(path)))
             .Select(Repository.Relative).ToArray();
         Assert.True(offenders.Length == 0, "Workflows restore through the committed nuget.config: " + string.Join(", ", offenders));

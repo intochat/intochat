@@ -139,16 +139,20 @@ public sealed class PackageIdAllowlistFacts
     }
 }
 
-// D-14: VERSION is bare.
+// Builds are version-agnostic by default (0.0.0 in Directory.Build.props) with no committed VERSION file; releases stamp IntoChatOSVersion from git tags.
 public sealed class VersionFacts
 {
     [Fact]
-    public void Version_is_bare_semver()
+    public void Version_default_is_bare_semver_with_no_version_file()
     {
         var directory = new DirectoryInfo(Repository.Root);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "VERSION"))) { directory = directory.Parent; }
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Directory.Build.props"))) { directory = directory.Parent; }
         Assert.NotNull(directory);
-        Assert.Matches("^\\d+\\.\\d+\\.\\d+$", File.ReadAllText(Path.Combine(directory.FullName, "VERSION")).Trim());
+        Assert.False(File.Exists(Path.Combine(directory.FullName, "VERSION")));
+        var props = XDocument.Load(Path.Combine(directory.FullName, "Directory.Build.props"));
+        var defaultVersion = props.Descendants("IntoChatOSVersion").FirstOrDefault()?.Value.Trim();
+        Assert.NotNull(defaultVersion);
+        Assert.Matches("^\\d+\\.\\d+\\.\\d+$", defaultVersion);
     }
 }
 
