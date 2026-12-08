@@ -48,9 +48,8 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
     }
 
     [McpServerTool(Name = ListName), Description("List all available screens (built-in apps, open workspace surfaces, confirmations, and deployed runtime units) with pending approval counts.")]
-    public async Task<CallToolResult> List(CancellationToken cancellationToken = default)
-    {
-        try
+    public Task<CallToolResult> List(CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<ScreenTools>(async () =>
         {
             var stamp = caller.Stamp(ListName);
             var guest = GuestSurface.Is(stamp);
@@ -59,55 +58,35 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
             {
                 screens = [.. screens.Where(screen => GuestSurface.MayOpen(screen.AppId))];
             }
-            return McpToolResults.Text(JsonSerializer.Serialize(screens, Json));
-        }
-        catch (Exception error) when (McpToolResults.Mapped(error))
-        {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
-            return McpToolResults.Failure(error);
-        }
-    }
+            return McpToolResults.Json(screens, Json);
+        });
 
     [McpServerTool(Name = ReadName), Description("Read the current rendered UI view, flat interactive controls list, generation token, and pending approvals for an app or runtime unit screen. A pending approval is the person's to answer in the shell; no tool answers it.")]
-    public async Task<CallToolResult> Read(
+    public Task<CallToolResult> Read(
         [Description("App id or runtime unit alias (for example 'creator', 'settings', 'datastudio', 'tasks', 'ino', 'confirmations', or a deployed unit alias).")] string appId,
         [Description("Optional workspace instance id (defaults to 'main').")] string instanceId = "main",
         CancellationToken cancellationToken = default)
-    {
-        try
+        => McpToolResults.ExecuteAsync<ScreenTools>(async () =>
         {
             await AdmitAsync(ReadName, appId, cancellationToken).ConfigureAwait(false);
             var snapshot = await Directory(ReadName).Read(appId, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false)
                 ?? throw new KeyNotFoundException($"Screen '{appId}' was not found.");
 
-            return McpToolResults.Text(JsonSerializer.Serialize(snapshot, Json));
-        }
-        catch (Exception error) when (McpToolResults.Mapped(error))
-        {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
-            return McpToolResults.Failure(error);
-        }
-    }
+            return McpToolResults.Json(snapshot, Json);
+        });
 
     [McpServerTool(Name = ActName), Description("Send the command of an interactive control (button click, field submit, navigation item) named by its key in screen_read's controls, with an optional value, through the app's screen (a child's control through its parent), returning the updated screen snapshot.")]
-    public async Task<CallToolResult> Act(
+    public Task<CallToolResult> Act(
         [Description("App id or runtime unit alias.")] string appId,
         [Description("Control key from screen_read's controls array.")] string key,
         [Description("Optional field input value or action argument.")] string? value = null,
         [Description("Optional view generation from screen_read; the action is refused as stale when the screen has moved on. Omitted acts on the current view.")] long? generation = null,
         [Description("Optional workspace instance id (defaults to 'main').")] string instanceId = "main",
         CancellationToken cancellationToken = default)
-    {
-        try
+        => McpToolResults.ExecuteAsync<ScreenTools>(async () =>
         {
             await AdmitAsync(ActName, appId, cancellationToken).ConfigureAwait(false);
             var result = await Directory(ActName).Act(appId, key, value, generation, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Text(JsonSerializer.Serialize(result, Json));
-        }
-        catch (Exception error) when (McpToolResults.Mapped(error))
-        {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
-            return McpToolResults.Failure(error);
-        }
-    }
+            return McpToolResults.Json(result, Json);
+        });
 }
