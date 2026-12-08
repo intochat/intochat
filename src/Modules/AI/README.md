@@ -32,7 +32,7 @@ Secrets (names only; values are sealed per brain, never configuration):
 | `ApiKey` | yes |
 | `ApiKey` | yes |
 | `ApiKey` | yes |
-| `ApiKey` | yes |
+| `ApiKey` | no |
 | `ApiKey` | yes |
 
 Contracts: assembly `IntoChat.OS.Modules.AI.Contracts` (`IAgentAsk`, `IAgentContext`, `IAgentTurnEngine`, `ICallRoom`, `IClientCodeSandboxConsent`, `IClientResourceConsent`, `ICloudBrainRelayClient`, `IConnectedComputeRouter`, `IConnectedComputeTransport`, `IConsentedFolderRootProvider`, `IDeviceChatRoute`, `IDeviceEnrollmentRedeemer`, `IDeviceEnrollment`, `IDeviceInstallReports`, `IDeviceLinkCredentialsProvider`, `IDeviceLink`, `IDevice`, `IEmbeddingModel`, `IImageGeneration`, `IImageGenerator`, `IImportArtifactStore`, `ILLM`, `ILocalPcResourceExecutor`, `ILocalRuntime`, `ILocalSandboxExecutor`, `IMemoryIngestor`, `IMemory`, `IModelCatalog`, `IModelInference`, `IModelRoleClient`, `IModelRoleClients`, `INonceCache`, `IOfferedWorkflows`, `IPendingDeviceEnrollmentStore`, `IPersonalMemory`, `IRemotePcResource`, `IRemoteSynapseTunnel`, `ISessionJournal`, `IStreamingLocalSandboxExecutor`, `ISystemOne`, `IUiIntrospector`, `IVennSystemOne`, `IVoiceActivityDetector`, `IVoiceActivity`, `IWorkingMemory`).

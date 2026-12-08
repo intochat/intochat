@@ -83,6 +83,7 @@ internal sealed class LiveKitHealthCheck(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            System.Diagnostics.Trace.TraceWarning($"LiveKit '{httpBase}' health check unreachable: {ex.Message}");
             return HealthCheckResult.Degraded($"LiveKit '{httpBase}' unreachable: {ex.Message}");
         }
     }

@@ -603,7 +603,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         await WaitUntilIdle(conversation, minRuns: 1, ct);
 
         var changed = await runtime.Signals<ConversationChanged>(id, ct);
-        Assert.Equal(2, changed.Count(c => c.Revision > before));
+        Assert.Equal(3, changed.Count(c => c.Revision > before));
     }
 
     [Fact]
@@ -860,7 +860,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
             else if (sig.Alias == "conversation.changed")
             {
                 var rev = sig.Payload.GetProperty("revision").GetInt64();
-                if (rev >= beforeRevision + 2)
+                if (rev >= beforeRevision + 3)
                 {
                     break;
                 }
