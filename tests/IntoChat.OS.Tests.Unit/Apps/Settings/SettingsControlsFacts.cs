@@ -294,6 +294,7 @@ public sealed class SettingsControlsFacts
 
         string[] expected =
         [
+            SettingsControls.AiStackPreset,
             .. Enum.GetValues<ModelRole>().Select(SettingsControls.RoleKey),
             SettingsControls.ReasoningEffort,
             SettingsControls.VoicePersona,

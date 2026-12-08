@@ -51,7 +51,7 @@ public sealed class MultiRoomAndRoomInoFacts
             .ToArray();
         Assert.Equal(2, bobRooms.Length);
         Assert.All(bobRooms, r => Assert.False(r.IsHost));
-        Assert.Contains(bobRooms, r => r.Thread == dmId && r.Kind == ThreadKind.DirectPerson && r.Title == "Bob");
+        Assert.Contains(bobRooms, r => r.Thread == dmId && r.Kind == ThreadKind.DirectPerson && r.Title == "alice");
         Assert.Contains(bobRooms, r => r.Thread == groupId && r.Kind == ThreadKind.SharedRoom && r.Title == "Weekend Trip");
 
         await bob.Get<IConversation>(groupId).Leave();
