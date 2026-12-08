@@ -51,6 +51,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
       - name: Restore, build solution & verify OpenAPI contract
         run: |
+          dotnet sln Intochat.OS.slnx remove tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj
           dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
           dotnet build Intochat.OS.slnx -c Release --no-restore -p:CodeGraphRefresh=false -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true
           dotnet run eng/openapi.cs -- --skip-build --configuration Release
@@ -63,11 +64,11 @@ jobs:
               dotnet pack "framework/src/$pkg/$pkg.csproj" -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
             done
           fi
-      - name: Prune non-Linux native runtimes and browser tests
+      - name: Prune non-Linux native runtimes
         run: |
           find artifacts/bin -mindepth 4 -maxdepth 4 -path '*/runtimes/*' -type d \
             ! -name 'linux-x64' ! -name 'linux' ! -name 'unix' -exec rm -rf {} +
-          rm -rf artifacts/bin/*/*/.playwright/node/win* artifacts/bin/*/*/.playwright/node/darwin* artifacts/bin/*.Tests.Browser
+          rm -rf artifacts/bin/*/*/.playwright/node/win* artifacts/bin/*/*/.playwright/node/darwin*
       - uses: actions/upload-artifact@v7
         with: { name: packages, path: artifacts/packages, compression-level: 1, retention-days: 1 }
       - uses: actions/upload-artifact@v7
@@ -78,9 +79,17 @@ jobs:
             artifacts/obj/*/project.assets.json
           compression-level: 1
           retention-days: 1
-      - run: rm -rf artifacts/bin/*.Tests.Unit
       - uses: actions/upload-artifact@v7
-        with: { name: compiled-artifacts, path: artifacts/bin, compression-level: 1, retention-days: 1 }
+        with:
+          name: compiled-artifacts
+          path: |
+            artifacts/bin/IntoChat.OS.Tests.Integration
+            artifacts/bin/IntoChat.OS.Tests.E2E
+            artifacts/bin/IntoChat.OS.Kernel
+            artifacts/bin/DigitalBrain*.Tests.Integration
+            artifacts/bin/DigitalBrain.Framework.Tests.E2E
+          compression-level: 1
+          retention-days: 1
 
   test-unit:
     name: test-unit
