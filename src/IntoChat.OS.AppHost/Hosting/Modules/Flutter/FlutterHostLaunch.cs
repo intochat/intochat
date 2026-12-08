@@ -219,7 +219,11 @@ internal static class FlutterHostLaunch
                     File.Delete(lastBuildId);
                 }
             }
-            catch (IOException) { }
+            catch (IOException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Skipping concurrently removed or locked Flutter build marker '{lastBuildId}': {ex.Message}");
+            }
 
             var flutterBuildCache = Path.Combine(workingDirectory, ".dart_tool", "flutter_build");
             try
@@ -229,8 +233,11 @@ internal static class FlutterHostLaunch
                     Directory.Delete(flutterBuildCache, recursive: true);
                 }
             }
-            catch (DirectoryNotFoundException) { }
-            catch (IOException) { }
+            catch (IOException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Skipping concurrently removed or locked Flutter build cache '{flutterBuildCache}': {ex.Message}");
+            }
         }
     }
 
