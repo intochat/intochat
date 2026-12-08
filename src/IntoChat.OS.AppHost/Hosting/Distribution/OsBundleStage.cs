@@ -97,94 +97,28 @@ public static class OsBundleStage
 
         if (isWindows)
         {
-            await RunCheckedAsync("dotnet", [
-                "publish", desktopProj,
-                "-c", options.Configuration,
-                "-r", rid,
-                "-o", layout.RootDir,
-                "-p:CodeGraphRefresh=false",
-                "-p:DebugType=none",
-                "--nologo",
-            ], options.RepoRoot, cancellationToken);
-
-            await File.WriteAllTextAsync(
-                Path.Combine(layout.RootDir, "intochat.cmd"),
-                "@echo off\r\n\"%~dp0IntoChat.OS.Desktop.exe\" %*\r\n",
-                Encoding.ASCII,
-                cancellationToken);
+            await PublishDotnetAsync(desktopProj, options.Configuration, rid, layout.RootDir, options.RepoRoot, cancellationToken);
+            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat.cmd"), "@echo off\r\n\"%~dp0IntoChat.OS.Desktop.exe\" %*\r\n", Encoding.ASCII, isWindows: true, cancellationToken);
         }
         else
         {
-            await RunCheckedAsync("dotnet", [
-                "publish", desktopProj,
-                "-c", options.Configuration,
-                "-r", rid,
-                "--self-contained",
-                "-p:PublishAot=false",
-                "-p:PublishSingleFile=true",
-                "-p:CodeGraphRefresh=false",
-                "-p:DebugType=none",
-                "-o", layout.RootDir,
-                "--nologo",
-            ], options.RepoRoot, cancellationToken);
-
-            var shimPath = Path.Combine(layout.RootDir, "intochat");
-            await File.WriteAllTextAsync(
-                shimPath,
-                "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/IntoChat.OS.Desktop\" \"$@\"\n",
-                Utf8NoBom,
-                cancellationToken);
+            await PublishDotnetAsync(desktopProj, options.Configuration, rid, layout.RootDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishAot=false", "-p:PublishSingleFile=true");
             SetExecutableIfPosix(Path.Combine(layout.RootDir, "IntoChat.OS.Desktop"));
-            SetExecutableIfPosix(shimPath);
+            await WriteShimAsync(Path.Combine(layout.RootDir, "intochat"), "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/IntoChat.OS.Desktop\" \"$@\"\n", Utf8NoBom, isWindows: false, cancellationToken);
         }
 
-        await RunCheckedAsync("dotnet", [
-            "publish", kernelProj,
-            "-c", options.Configuration,
-            "-r", rid,
-            "--self-contained",
-            "-o", layout.KernelDir,
-            "-p:PublishReadyToRun=true",
-            "-p:CodeGraphRefresh=false",
-            "-p:DebugType=none",
-            "--nologo",
-        ], options.RepoRoot, cancellationToken);
+        await PublishDotnetAsync(kernelProj, options.Configuration, rid, layout.KernelDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishReadyToRun=true");
+        SetExecutableIfPosix(Path.Combine(layout.KernelDir, "IntoChat.OS.Kernel"));
 
-        if (!isWindows)
-        {
-            SetExecutableIfPosix(Path.Combine(layout.KernelDir, "IntoChat.OS.Kernel"));
-        }
-
-        await RunCheckedAsync("dotnet", [
-            "publish", sandboxProj,
-            "-c", options.Configuration,
-            "-r", rid,
-            "--self-contained",
-            "-o", layout.UnitHostDir,
-            "-p:PublishReadyToRun=true",
-            "-p:CodeGraphRefresh=false",
-            "-p:DebugType=none",
-            "--nologo",
-        ], options.RepoRoot, cancellationToken);
-
+        await PublishDotnetAsync(sandboxProj, options.Configuration, rid, layout.UnitHostDir, options.RepoRoot, cancellationToken, "--self-contained", "-p:PublishReadyToRun=true");
         if (isWindows)
         {
-            await File.WriteAllTextAsync(
-                Path.Combine(layout.UnitHostDir, "IntoChat.OS.UnitHost.cmd"),
-                "@echo off\r\n\"%~dp0IntoChat.OS.Sandbox.exe\" --unit-host %*\r\n",
-                Encoding.ASCII,
-                cancellationToken);
+            await WriteShimAsync(Path.Combine(layout.UnitHostDir, "IntoChat.OS.UnitHost.cmd"), "@echo off\r\n\"%~dp0IntoChat.OS.Sandbox.exe\" --unit-host %*\r\n", Encoding.ASCII, isWindows: true, cancellationToken);
         }
         else
         {
-            var unitShim = Path.Combine(layout.UnitHostDir, "IntoChat.OS.UnitHost");
-            await File.WriteAllTextAsync(
-                unitShim,
-                "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/IntoChat.OS.Sandbox\" --unit-host \"$@\"\n",
-                Utf8NoBom,
-                cancellationToken);
             SetExecutableIfPosix(Path.Combine(layout.UnitHostDir, "IntoChat.OS.Sandbox"));
-            SetExecutableIfPosix(unitShim);
+            await WriteShimAsync(Path.Combine(layout.UnitHostDir, "IntoChat.OS.UnitHost"), "#!/bin/sh\nSCRIPT_DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\nexec \"$SCRIPT_DIR/IntoChat.OS.Sandbox\" --unit-host \"$@\"\n", Utf8NoBom, isWindows: false, cancellationToken);
         }
 
         if (!options.SkipFlutter)
@@ -195,33 +129,36 @@ public static class OsBundleStage
         return layout;
     }
 
+    private static Task PublishDotnetAsync(string project, string configuration, string rid, string outputDir, string repoRoot, CancellationToken ct, params ReadOnlySpan<string> extraArgs)
+        => RunCheckedAsync("dotnet", ["publish", project, "-c", configuration, "-r", rid, "-o", outputDir, "-p:CodeGraphRefresh=false", "-p:DebugType=none", "--nologo", .. extraArgs], repoRoot, ct);
+
+    private static async Task WriteShimAsync(string path, string content, Encoding encoding, bool isWindows, CancellationToken ct)
+    {
+        await File.WriteAllTextAsync(path, content, encoding, ct);
+        if (!isWindows) { SetExecutableIfPosix(path); }
+    }
+
     private static async Task BuildFlutterDesktopShellAsync(string uiDir, string shellDir, ClientPlatform platform, CancellationToken cancellationToken)
     {
-        var flutter = OperatingSystem.IsWindows() ? "flutter.bat" : "flutter";
+        var toolchain = new FlutterToolchain(uiDir);
         switch (platform)
         {
             case ClientPlatform.WinX64:
                 {
-                    await RunCheckedAsync(flutter, ["build", "windows", "--release"], uiDir, cancellationToken);
-                    var outDir = Path.Combine(uiDir, "build", "windows", "x64", "runner", "Release");
-                    RequireDirectory(outDir, "Flutter Windows desktop build");
+                    var outDir = await toolchain.BuildWindowsDesktopAsync(release: true, cancellationToken);
                     CopyDirectoryPreservingLinks(outDir, shellDir);
                     break;
                 }
             case ClientPlatform.LinuxX64:
                 {
-                    await RunCheckedAsync(flutter, ["build", "linux", "--release"], uiDir, cancellationToken);
-                    var outDir = Path.Combine(uiDir, "build", "linux", "x64", "release", "bundle");
-                    RequireDirectory(outDir, "Flutter Linux desktop build");
+                    var outDir = await toolchain.BuildLinuxDesktopAsync(release: true, cancellationToken);
                     CopyDirectoryPreservingLinks(outDir, shellDir);
                     SetExecutableIfPosix(Path.Combine(shellDir, "intochat_os_flutter"));
                     break;
                 }
             case ClientPlatform.OsxArm64:
                 {
-                    await RunCheckedAsync(flutter, ["build", "macos", "--release"], uiDir, cancellationToken);
-                    var appBundle = Path.Combine(uiDir, "build", "macos", "Build", "Products", "Release", "intochat_os_flutter.app");
-                    RequireDirectory(appBundle, "Flutter macOS desktop build");
+                    var appBundle = await toolchain.BuildMacOsDesktopAsync(release: true, cancellationToken);
                     var destApp = Path.Combine(shellDir, "intochat_os_flutter.app");
                     CopyDirectoryPreservingLinks(appBundle, destApp);
                     SetExecutableIfPosix(Path.Combine(destApp, "Contents", "MacOS", "intochat_os_flutter"));
@@ -288,32 +225,17 @@ public static class OsBundleStage
         }
     }
 
-    internal static async Task RunCheckedAsync(
+    internal static Task RunCheckedAsync(
         string fileName,
         IReadOnlyList<string> args,
         string workingDirectory,
         CancellationToken cancellationToken,
         IReadOnlyList<string>? forwardEnv = null)
-    {
-        var result = await HostProcess.RunAsync(new HostProcessRequest(fileName, args)
+        => HostProcess.RunCheckedAsync(new HostProcessRequest(fileName, args)
         {
             WorkingDirectory = workingDirectory,
             InheritConsole = true,
             CreateNoWindow = false,
             Forward = forwardEnv ?? [],
         }, cancellationToken);
-
-        if (result.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Command '{fileName} {string.Join(' ', args)}' failed with exit code {result.ExitCode}.");
-        }
-    }
-
-    private static void RequireDirectory(string path, string description)
-    {
-        if (!Directory.Exists(path))
-        {
-            throw new InvalidOperationException($"{description} output directory not found at '{path}'.");
-        }
-    }
 }

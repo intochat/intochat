@@ -108,19 +108,15 @@ public static class ClientDistributionPackager
         var uiDir = Path.Combine(options.RepoRoot, "ui");
         var outputDir = options.ResolveOutputDir();
         Directory.CreateDirectory(outputDir);
-        var flutter = OperatingSystem.IsWindows() ? "flutter.bat" : "flutter";
+        var toolchain = new FlutterToolchain(uiDir);
         var version = options.Stamp.Version;
         var checksums = new List<(string FileName, string Sha256)>();
 
         if (options.Platform == ClientPlatform.Android)
         {
-            if (!options.SkipFlutter)
-            {
-                await OsBundleStage.RunCheckedAsync(flutter, ["build", "apk", "--release"], uiDir, cancellationToken);
-            }
-
-            var builtApk = Path.Combine(uiDir, "build", "app", "outputs", "flutter-apk", "app-release.apk");
-            RequireFile(builtApk, "Android release APK");
+            var builtApk = options.SkipFlutter
+                ? RequireFile(Path.Combine(uiDir, "build", "app", "outputs", "flutter-apk", "app-release.apk"), "Android release APK")
+                : await toolchain.BuildAndroidApkAsync(release: true, uiBase: null, cancellationToken);
 
             var stable = CopyToOutput(builtApk, outputDir, "intochat-android.apk");
             var versioned = CopyToOutput(builtApk, outputDir, $"intochat-{version}-android.apk");
@@ -129,12 +125,9 @@ public static class ClientDistributionPackager
         }
         else if (options.Platform == ClientPlatform.Ios)
         {
-            if (!options.SkipFlutter)
-            {
-                await OsBundleStage.RunCheckedAsync(flutter, ["build", "ios", "--release", "--no-codesign"], uiDir, cancellationToken);
-            }
-
-            var runnerApp = Path.Combine(uiDir, "build", "ios", "iphoneos", "Runner.app");
+            var runnerApp = options.SkipFlutter
+                ? Path.Combine(uiDir, "build", "ios", "iphoneos", "Runner.app")
+                : await toolchain.BuildIosAsync(release: true, codesign: false, uiBase: null, cancellationToken);
             if (!Directory.Exists(runnerApp))
             {
                 throw new InvalidOperationException($"iOS Runner.app not found at '{runnerApp}'.");
@@ -462,11 +455,6 @@ public static class ClientDistributionPackager
     private static string? FirstExisting(string dir, params string[] names)
         => names.Select(n => Path.Combine(dir, n)).FirstOrDefault(File.Exists);
 
-    private static void RequireFile(string path, string description)
-    {
-        if (!File.Exists(path))
-        {
-            throw new InvalidOperationException($"{description} not found at '{path}'.");
-        }
-    }
+    private static string RequireFile(string path, string description)
+        => File.Exists(path) ? path : throw new InvalidOperationException($"{description} not found at '{path}'.");
 }

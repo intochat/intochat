@@ -1,3 +1,4 @@
+using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
@@ -263,12 +264,11 @@ internal static class FlutterHostLaunch
             return fromEnv;
         }
 
-        if (TryResolveCommandOnPath(DefaultFlutterCommand, out var fromPath))
-        {
-            return fromPath;
-        }
-
-        return DefaultFlutterCommand;
+        var flutterRoot = Environment.GetEnvironmentVariable("FLUTTER_ROOT");
+        var flutterBin = string.IsNullOrWhiteSpace(flutterRoot) ? null : Path.Combine(flutterRoot.Trim().Trim('"'), "bin");
+        return ExecutableLocator.TryResolve(DefaultFlutterCommand, out var fromPath, flutterBin)
+            ? fromPath
+            : DefaultFlutterCommand;
     }
 
     private static bool TryConfiguredCommand(string? value, out string command)
@@ -281,105 +281,5 @@ internal static class FlutterHostLaunch
 
         command = value.Trim().Trim('"');
         return true;
-    }
-
-    internal static bool TryResolveCommandOnPath(string commandName, out string absolutePath)
-    {
-        absolutePath = string.Empty;
-        if (string.IsNullOrWhiteSpace(commandName) || Path.IsPathRooted(commandName))
-        {
-            if (!string.IsNullOrWhiteSpace(commandName)
-                && Path.IsPathRooted(commandName)
-                && File.Exists(commandName))
-            {
-                absolutePath = Path.GetFullPath(commandName);
-                return true;
-            }
-
-            return false;
-        }
-
-        var names = CommandFileNames(commandName);
-        foreach (var directory in PathSearchDirectories())
-        {
-            if (!Directory.Exists(directory))
-            {
-                continue;
-            }
-
-            foreach (var name in names)
-            {
-                var candidate = Path.Combine(directory, name);
-                if (File.Exists(candidate))
-                {
-                    absolutePath = Path.GetFullPath(candidate);
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static string[] CommandFileNames(string commandName)
-    {
-        if (!OperatingSystem.IsWindows()
-            || commandName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            || commandName.EndsWith(".bat", StringComparison.OrdinalIgnoreCase)
-            || commandName.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
-            || commandName.EndsWith(".com", StringComparison.OrdinalIgnoreCase))
-        {
-            return [commandName];
-        }
-
-        return
-        [
-            commandName + ".exe",
-            commandName + ".cmd",
-            commandName + ".bat",
-            commandName + ".com",
-            commandName,
-        ];
-    }
-
-    private static IEnumerable<string> PathSearchDirectories()
-    {
-        foreach (var directory in SplitPath(Environment.GetEnvironmentVariable("PATH")))
-        {
-            yield return directory;
-        }
-
-        foreach (var directory in SplitPath(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User)))
-        {
-            yield return directory;
-        }
-
-        foreach (var directory in SplitPath(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine)))
-        {
-            yield return directory;
-        }
-
-        var flutterRoot = Environment.GetEnvironmentVariable("FLUTTER_ROOT");
-        if (!string.IsNullOrWhiteSpace(flutterRoot))
-        {
-            yield return Path.Combine(flutterRoot.Trim().Trim('"'), "bin");
-        }
-    }
-
-    private static IEnumerable<string> SplitPath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            yield break;
-        }
-
-        foreach (var segment in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var directory = segment.Trim().Trim('"');
-            if (directory.Length > 0)
-            {
-                yield return directory;
-            }
-        }
     }
 }

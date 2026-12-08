@@ -8,35 +8,17 @@ internal sealed class AndroidDeviceProvisioner(ILogger<AndroidDeviceProvisioner>
 {
     public static string? ResolveAdbPath()
     {
-        var adbFile = OperatingSystem.IsWindows() ? "adb.exe" : "adb";
-
-        if (FlutterHostLaunch.TryResolveCommandOnPath("adb", out var onPath))
+        var platformTools = new[]
         {
-            return onPath;
-        }
-
-        string?[] sdkRoots =
-        [
             Environment.GetEnvironmentVariable("ANDROID_HOME"),
             Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Android", "Sdk"),
-        ];
-
-        foreach (var root in sdkRoots)
-        {
-            if (string.IsNullOrWhiteSpace(root))
-            {
-                continue;
-            }
-
-            var candidate = Path.Combine(root.Trim().Trim('"'), "platform-tools", adbFile);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
         }
+        .Where(static r => !string.IsNullOrWhiteSpace(r))
+        .Select(static r => Path.Combine(r!.Trim().Trim('"'), "platform-tools"))
+        .ToArray();
 
-        return null;
+        return ExecutableLocator.TryResolve("adb", out var adbPath, platformTools) ? adbPath : null;
     }
 
     public async Task<string?> PrepareAsync(

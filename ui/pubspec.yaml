@@ -2,7 +2,7 @@ name: intochat_os_flutter_shell
 description: >
   IntoChat.OS Flutter host shell. Pixels only — never Orleans/MCP.
 publish_to: none
-version: 0.1.0
+version: 0.6.0
 
 environment:
   sdk: ^3.13.0
