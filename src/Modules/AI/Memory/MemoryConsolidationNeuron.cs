@@ -38,6 +38,8 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
             {
                 await CaptureAsync(settled.SquadScopeKey!, settled.AgentId, episode);
             }
+
+            await CapturePersonalEpisodeAsync(settled);
         }
 
         if (!string.IsNullOrWhiteSpace(settled.SingleTool) && !string.IsNullOrWhiteSpace(settled.UserText))
@@ -51,6 +53,43 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
             {
                 Logger.LogWarning(error, "System-1 precedent for turn {RunId} could not be learned.", settled.RunId);
             }
+        }
+    }
+
+    private async Task CapturePersonalEpisodeAsync(TurnSettled settled)
+    {
+        if (Context.ClassOf("ai.personal-memory") is null) { return; }
+        try
+        {
+            var now = Context.Time.GetUtcNow();
+            var ownerName = Id.Brain.Value;
+            var agentName = string.IsNullOrWhiteSpace(settled.AgentId) ? "assistant" : settled.AgentId.Trim();
+            var chunks = new List<MemoryTurnChunkInput>(2);
+            if (!string.IsNullOrWhiteSpace(settled.UserText))
+            {
+                chunks.Add(new MemoryTurnChunkInput($"turn-u-{settled.RunId}", ownerName, ownerName, IsOwner: true, settled.UserText.Trim(), now));
+            }
+            if (!string.IsNullOrWhiteSpace(settled.Reply))
+            {
+                chunks.Add(new MemoryTurnChunkInput($"turn-a-{settled.RunId}", agentName, agentName, IsOwner: false, settled.Reply.Trim(), now));
+            }
+            if (chunks.Count == 0) { return; }
+
+            await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+                .RecordEpisode(new MemoryEpisodeInput(
+                    EpisodeId: $"turn-{settled.ConversationId}-{settled.RunId}",
+                    ConversationId: settled.ConversationId,
+                    Kind: MemorySourceKind.AssistantChat,
+                    Trust: MemoryTrustLevel.OwnerDirect,
+                    Title: $"Chat with {agentName}",
+                    StartedAt: now,
+                    EndedAt: now,
+                    Participants: [ownerName, agentName],
+                    Chunks: [.. chunks]));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Logger.LogDebug(error, "Unified Qdrant/RelateDB consolidation skipped for turn {RunId}.", settled.RunId);
         }
     }
 

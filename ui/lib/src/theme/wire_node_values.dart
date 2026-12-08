@@ -83,6 +83,7 @@ String mediaTypeForFileName(String name) {
     'ogg' || 'oga' || 'opus' => 'audio/ogg',
     'm4a' || 'mp4' => 'audio/mp4',
     'webm' => 'audio/webm',
+    'sqlite' || 'sqlite3' || 'db' => 'application/vnd.sqlite3',
     _ => 'application/octet-stream',
   };
 }

@@ -212,16 +212,25 @@ internal static class FlutterHostLaunch
         if (!File.Exists(engineDll) || !File.Exists(wrapperSource))
         {
             var lastBuildId = Path.Combine(workingDirectory, "build", ".last_build_id");
-            if (File.Exists(lastBuildId))
+            try
             {
-                File.Delete(lastBuildId);
+                if (File.Exists(lastBuildId))
+                {
+                    File.Delete(lastBuildId);
+                }
             }
+            catch (IOException) { }
 
             var flutterBuildCache = Path.Combine(workingDirectory, ".dart_tool", "flutter_build");
-            if (Directory.Exists(flutterBuildCache))
+            try
             {
-                Directory.Delete(flutterBuildCache, recursive: true);
+                if (Directory.Exists(flutterBuildCache))
+                {
+                    Directory.Delete(flutterBuildCache, recursive: true);
+                }
             }
+            catch (DirectoryNotFoundException) { }
+            catch (IOException) { }
         }
     }
 

@@ -265,4 +265,38 @@ final class CallApi {
       jsonDecode(resp.body) as Map<String, dynamic>,
     );
   }
+
+  Future<RoomJoinTicket> joinByInvite({
+    required String inviteCode,
+    String? displayName,
+  }) async {
+    if (_uiClient != null) {
+      final json = await _uiClient.joinByInvite(
+        inviteCode: inviteCode,
+        displayName: displayName,
+      );
+      return RoomJoinTicket.fromJson(json);
+    }
+
+    final uri = baseUri.resolve('/ai/calls/join-by-invite');
+    final resp = await _client.post(
+      uri,
+      headers: {'Content-Type': 'application/json', ..._headers},
+      body: jsonEncode({
+        'inviteCode': inviteCode.trim(),
+        if (displayName != null && displayName.trim().isNotEmpty)
+          'displayName': displayName.trim(),
+      }),
+    );
+
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError(
+        'POST /ai/calls/join-by-invite failed: ${resp.statusCode} ${resp.body}',
+      );
+    }
+
+    return RoomJoinTicket.fromJson(
+      jsonDecode(resp.body) as Map<String, dynamic>,
+    );
+  }
 }

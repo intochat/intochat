@@ -7,20 +7,62 @@ final class AuthCapabilities {
     this.selfRegister = false,
     this.googleSignIn = false,
     this.basicBootstrap = false,
+    this.cloudAuth = false,
   });
 
-  factory AuthCapabilities.fromJson(Map<String, dynamic> json) =>
-      AuthCapabilities(
-        passwordLogin: json['passwordLogin'] != false,
-        selfRegister: json['selfRegister'] == true,
-        googleSignIn: json['googleSignIn'] == true,
-        basicBootstrap: json['basicBootstrap'] == true,
-      );
+  factory AuthCapabilities.fromJson(
+    Map<String, dynamic> json, {
+    bool cloudAuth = false,
+  }) => AuthCapabilities(
+    passwordLogin: json['passwordLogin'] != false,
+    selfRegister: json['selfRegister'] == true,
+    googleSignIn: json['googleSignIn'] == true,
+    basicBootstrap: json['basicBootstrap'] == true,
+    cloudAuth:
+        cloudAuth ||
+        json['cloudAuth'] == true ||
+        (json['selfRegister'] == true &&
+            json['googleSignIn'] == true &&
+            json['basicBootstrap'] != true),
+  );
 
   final bool passwordLogin;
   final bool selfRegister;
   final bool googleSignIn;
   final bool basicBootstrap;
+  final bool cloudAuth;
+}
+
+/// Outcome of a Cloud `/auth/signup` or `/auth/login` step: either an
+/// immediate sign-in (with an optional OS `/identity/external?t=...` redirect)
+/// or an email/TOTP verification challenge (`202 Accepted`).
+final class CloudAuthStepResult {
+  const CloudAuthStepResult._({
+    this.signedIn = false,
+    this.redirectUrl,
+    this.challengeId,
+    this.isSignUpCode = false,
+    this.methods = const ['email'],
+  });
+
+  const CloudAuthStepResult.signedIn({String? redirectUrl})
+    : this._(signedIn: true, redirectUrl: redirectUrl);
+
+  const CloudAuthStepResult.challenge({
+    required String challengeId,
+    required bool isSignUpCode,
+    List<String> methods = const ['email'],
+  }) : this._(
+         challengeId: challengeId,
+         isSignUpCode: isSignUpCode,
+         methods: methods,
+       );
+
+  final bool signedIn;
+  final String? redirectUrl;
+  final String? challengeId;
+  final bool isSignUpCode;
+  final List<String> methods;
 }
 
 extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
@@ -144,6 +186,93 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
       timeout: const Duration(seconds: 60),
     );
     _useSession(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  /// Begins Cloud sign-up (`POST /auth/signup`) or sign-in (`POST /auth/login`),
+  /// returning either a completed sign-in (with OS external-ticket redirect URL
+  /// when fronted by IntoChat Cloud) or a pending verification code challenge.
+  Future<CloudAuthStepResult> beginCloudAuth(
+    String email,
+    String password, {
+    bool register = false,
+    String returnUrl = '/',
+  }) async {
+    final encodedReturn = Uri.encodeQueryComponent(returnUrl);
+    final path = register
+        ? '/auth/signup?returnUrl=$encodedReturn'
+        : '/auth/login?returnUrl=$encodedReturn';
+    final body = register
+        ? <String, Object?>{
+            'email': email,
+            'password': password,
+            'consent': true,
+          }
+        : <String, Object?>{'email': email, 'password': password};
+    final response = await _request(
+      'POST',
+      path,
+      body: body,
+      timeout: const Duration(seconds: 60),
+    );
+    return _parseCloudAuthResponse(response, isSignUpCode: register);
+  }
+
+  /// Verifies a 6-digit email or TOTP code for an active Cloud sign-up or login challenge.
+  Future<CloudAuthStepResult> verifyCloudAuthCode({
+    required String challengeId,
+    required String code,
+    required bool isSignUpCode,
+    String method = 'email',
+    String returnUrl = '/',
+  }) async {
+    final encodedReturn = Uri.encodeQueryComponent(returnUrl);
+    final encodedId = Uri.encodeComponent(challengeId);
+    final path = isSignUpCode
+        ? '/auth/codes/$encodedId/verify?returnUrl=$encodedReturn'
+        : '/auth/login/challenges/$encodedId/verify?returnUrl=$encodedReturn';
+    final body = isSignUpCode
+        ? <String, Object?>{'code': code}
+        : <String, Object?>{'method': method, 'code': code};
+    final response = await _request(
+      'POST',
+      path,
+      body: body,
+      timeout: const Duration(seconds: 60),
+    );
+    return _parseCloudAuthResponse(response, isSignUpCode: false);
+  }
+
+  CloudAuthStepResult _parseCloudAuthResponse(
+    http.Response response, {
+    required bool isSignUpCode,
+  }) {
+    final decoded = response.body.isNotEmpty
+        ? Map<String, dynamic>.from(jsonDecode(response.body) as Map)
+        : const <String, dynamic>{};
+    if (response.statusCode == 202) {
+      final challengeId =
+          (decoded['challengeId'] ?? decoded['codeId']) as String?;
+      if (challengeId == null || challengeId.isEmpty) {
+        throw StateError('Verification challenge missing identifier.');
+      }
+      final rawMethods = decoded['methods'];
+      final methods = rawMethods is List
+          ? [for (final item in rawMethods) item.toString()]
+          : const ['email'];
+      return CloudAuthStepResult.challenge(
+        challengeId: challengeId,
+        isSignUpCode: isSignUpCode && decoded['challengeId'] == null,
+        methods: methods,
+      );
+    }
+    final redirect = decoded['redirect'] as String?;
+    if (decoded['principalId'] is String &&
+        decoded['accountId'] is String &&
+        decoded['brainId'] is String &&
+        redirect == null) {
+      _useSession(decoded);
+    }
+    return CloudAuthStepResult.signedIn(redirectUrl: redirect);
   }
 
   /// Creates an owned workspace; clients never choose or claim an existing id.

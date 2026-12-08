@@ -87,6 +87,61 @@ internal sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorI
     }
 
     /// <summary>
+    /// Auto-detects whether each attached SQLite file is a Calendar export (<c>events</c> table),
+    /// a Plaud recording archive (<c>recordings</c> table), or both, and imports them together so
+    /// recordings and calendar meetings within ±10 minutes are cross-matched in one pass into
+    /// the owning brain's Qdrant (<c>brainId</c>-isolated) and RelateDB (<c>relate.rl</c>) stores.
+    /// </summary>
+    public async Task<PersonalExportsImportReport> ImportDetectedSqliteFilesAsync(
+        string brainId,
+        IEnumerable<string> sqliteFilePaths,
+        IRelateGraph? graph = null,
+        IAgentContext? standingContext = null,
+        ITasks? tasks = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
+        ArgumentNullException.ThrowIfNull(sqliteFilePaths);
+
+        var calendarEvents = new List<CalendarEventExport>();
+        var recordings = new List<PlaudRecordingExport>();
+
+        foreach (var path in sqliteFilePaths)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                continue;
+            }
+
+            var (hasEvents, hasRecordings) = await ProbeSqliteArchiveTablesAsync(path, ct).ConfigureAwait(false);
+            if (hasEvents)
+            {
+                calendarEvents.AddRange(await ReadCalendarSqliteAsync(path, ct).ConfigureAwait(false));
+            }
+            if (hasRecordings)
+            {
+                recordings.AddRange(await ReadPlaudSqliteAsync(path, ct).ConfigureAwait(false));
+            }
+        }
+
+        if (calendarEvents.Count == 0 && recordings.Count == 0)
+        {
+            return new PersonalExportsImportReport(0, 0, 0, 0, 0, []);
+        }
+
+        return await ImportAsync(brainId, calendarEvents, recordings, graph, standingContext, tasks, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<(bool HasEvents, bool HasRecordings)> ProbeSqliteArchiveTablesAsync(string sqlitePath, CancellationToken ct)
+    {
+        await using var conn = new SqliteConnection($"Data Source={sqlitePath};Mode=ReadOnly;Pooling=False");
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        var hasEvents = (await GetTableColumnsAsync(conn, "events", ct).ConfigureAwait(false)).Count > 0;
+        var hasRecordings = (await GetTableColumnsAsync(conn, "recordings", ct).ConfigureAwait(false)).Count > 0;
+        return (hasEvents, hasRecordings);
+    }
+
+    /// <summary>
     /// Reads Calendar and Plaud archives exclusively through the public <see cref="ISqlite"/> neuron contract
     /// (<see cref="ISqlite.ReadSchema"/> + <see cref="ISqlite.Query"/>) and populates all four live targets.
     /// </summary>
@@ -473,7 +528,7 @@ internal sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorI
         var events = new List<CalendarEventExport>();
         var attendeesByEvent = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
-        await using var conn = new SqliteConnection($"Data Source={sqlitePath};Mode=ReadOnly");
+        await using var conn = new SqliteConnection($"Data Source={sqlitePath};Mode=ReadOnly;Pooling=False");
         await conn.OpenAsync(ct).ConfigureAwait(false);
 
         var attCols = await GetTableColumnsAsync(conn, "event_attendees", ct).ConfigureAwait(false);
@@ -536,7 +591,7 @@ internal sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorI
         var segmentsByFile = new Dictionary<string, List<PlaudSegmentExport>>(StringComparer.Ordinal);
         var recordings = new List<PlaudRecordingExport>();
 
-        await using var conn = new SqliteConnection($"Data Source={sqlitePath};Mode=ReadOnly");
+        await using var conn = new SqliteConnection($"Data Source={sqlitePath};Mode=ReadOnly;Pooling=False");
         await conn.OpenAsync(ct).ConfigureAwait(false);
 
         var coCols = await GetTableColumnsAsync(conn, "content_objects", ct).ConfigureAwait(false);

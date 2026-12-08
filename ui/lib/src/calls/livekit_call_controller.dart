@@ -231,9 +231,10 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
-  /// Starts or joins a LiveKit peer/group call room.
+  /// Starts or joins a LiveKit peer/group call room, or redeems a shareable [inviteCode].
   Future<void> connect({
     String? roomId,
+    String? inviteCode,
     bool includeIno = false,
     String? mode,
   }) async {
@@ -249,34 +250,44 @@ class LiveKitCallController extends ChangeNotifier
     _safeNotify();
 
     try {
-      String resolvedRoomId;
-      if (roomId != null && roomId.trim().isNotEmpty) {
-        resolvedRoomId = roomId.trim();
-      } else {
-        final plan = await api.startCall(
-          conversationId: conversationId,
-          mode: mode,
-          includeIno: includeIno,
-          videoEnabled: initialVideoEnabled,
+      RoomJoinTicket ticket;
+      if (inviteCode != null && inviteCode.trim().isNotEmpty) {
+        ticket = await api.joinByInvite(
+          inviteCode: inviteCode.trim(),
+          displayName: displayName,
         );
         if (_disposed) return;
-        if (plan.roomId == null || plan.roomId!.isEmpty) {
-          throw StateError(
-            plan.unavailableReason ?? 'Server did not return a peer room ID.',
+        _roomId = ticket.roomName;
+      } else {
+        String resolvedRoomId;
+        if (roomId != null && roomId.trim().isNotEmpty) {
+          resolvedRoomId = roomId.trim();
+        } else {
+          final plan = await api.startCall(
+            conversationId: conversationId,
+            mode: mode,
+            includeIno: includeIno,
+            videoEnabled: initialVideoEnabled,
           );
+          if (_disposed) return;
+          if (plan.roomId == null || plan.roomId!.isEmpty) {
+            throw StateError(
+              plan.unavailableReason ?? 'Server did not return a peer room ID.',
+            );
+          }
+          resolvedRoomId = plan.roomId!;
         }
-        resolvedRoomId = plan.roomId!;
-      }
 
-      if (_disposed) return;
-      _roomId = resolvedRoomId;
-      final ticket = await api.joinCall(
-        roomId: resolvedRoomId,
-        conversationId: conversationId,
-        displayName: displayName,
-        includeIno: includeIno,
-      );
-      if (_disposed) return;
+        if (_disposed) return;
+        _roomId = resolvedRoomId;
+        ticket = await api.joinCall(
+          roomId: resolvedRoomId,
+          conversationId: conversationId,
+          displayName: displayName,
+          includeIno: includeIno,
+        );
+        if (_disposed) return;
+      }
 
       handleAgentDispatchResult(
         dispatched: ticket.agentDispatched,

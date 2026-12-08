@@ -15,7 +15,7 @@ namespace IntoChat.OS.Modules.AI.Attachments;
 
 internal static class AttachmentEndpoints
 {
-    internal const long MaxUploadRequestBytes = AttachmentValidator.MaxFileAttachmentBytes + 64 * 1024;
+    internal const long MaxUploadRequestBytes = AttachmentValidator.MaxSqliteAttachmentBytes + 64 * 1024;
 
     public static async Task<IResult> UploadAsync(
         HttpContext http,
@@ -261,9 +261,9 @@ internal static class AttachmentEndpoints
                 throw new AttachmentValidationException("Attachment file payload is required.", statusCode: 400);
             }
 
-            if (file.Length > AttachmentValidator.MaxFileAttachmentBytes)
+            if (file.Length > AttachmentValidator.MaxAttachmentBytes)
             {
-                throw new AttachmentValidationException($"Attachment exceeds the {AttachmentValidator.MaxFileAttachmentBytes / (1024 * 1024)} MiB size limit.", statusCode: 413);
+                throw new AttachmentValidationException($"Attachment exceeds the {AttachmentValidator.MaxAttachmentBytes / (1024 * 1024)} MiB size limit.", statusCode: 413);
             }
 
             fileName = file.FileName;
@@ -274,13 +274,13 @@ internal static class AttachmentEndpoints
             if (string.IsNullOrWhiteSpace(rawConversation) && form.TryGetValue("conversation", out var formConv)) { rawConversation = formConv.ToString(); }
 
             await using var stream = file.OpenReadStream();
-            bytes = await ReadBoundedAsync(stream, AttachmentValidator.MaxFileAttachmentBytes, ct).ConfigureAwait(false);
+            bytes = await ReadBoundedAsync(stream, AttachmentValidator.MaxAttachmentBytes, ct).ConfigureAwait(false);
         }
         else
         {
             fileName = request.Query["fileName"].ToString();
             mediaType = request.ContentType;
-            bytes = await ReadBoundedAsync(request.Body, AttachmentValidator.MaxFileAttachmentBytes, ct).ConfigureAwait(false);
+            bytes = await ReadBoundedAsync(request.Body, AttachmentValidator.MaxAttachmentBytes, ct).ConfigureAwait(false);
         }
 
         var isVoiceNote = string.Equals(rawKind, AttachmentValidator.KindVoiceNote, StringComparison.OrdinalIgnoreCase);

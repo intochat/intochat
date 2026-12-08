@@ -186,7 +186,7 @@ public sealed class BoundedContextContractsFacts
         var forwarded = shared.GetForwardedTypes().Where(type => type.DeclaringType is null)
             .Select(type => type.FullName!).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(480, listed.Length);
+        Assert.Equal(472, listed.Length);
         Assert.Equal(listed, forwarded);
         Assert.All(listed, name => Assert.Equal(name, Type.GetType($"{name}, {Shared}", throwOnError: true)!.FullName));
     }

@@ -1,0 +1,563 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using IntoChat.OS.Modules.RelateDb;
+
+namespace IntoChat.OS.Modules.AI.Memory;
+
+/// <summary>
+/// Unified Day-0 personal memory ingestion &amp; time-aware recall pipeline writing every conversation
+/// (1:1 assistant chat, friend DMs/rooms, 1:1 &amp; multi-party LiveKit calls) into the owning user's
+/// tenant-isolated Qdrant (<c>brain_episodic_summaries</c> + <c>brain_transcript_chunks</c>) and
+/// RelateDB Cypher 25 graph (<c>:Person</c>, <c>:Episode</c>, <c>:Decision</c>, <c>:ActionItem</c>, <c>:Preference</c>).
+/// Enforces strict trust boundaries so non-owner participant speech is recorded as attributed episodic
+/// facts and NEVER mutates <see cref="MemoryTrustLevel.OwnerDirect"/> preferences.
+/// </summary>
+internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorIndex)
+{
+    private const int MaxChunkChars = 1_800;
+
+    private static readonly HashSet<string> TemporalStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "what", "did", "talk", "about", "today", "yesterday", "week", "this", "last", "with", "the", "and", "from",
+        "что", "о", "чем", "мы", "говорили", "обсуждали", "сегодня", "вчера", "неделе", "этой", "прошлой",
+    };
+
+    public async Task RecordInstantTurnChunkAsync(
+        string brainId,
+        string conversationId,
+        MemorySourceKind kind,
+        MemoryTrustLevel trust,
+        string title,
+        MemoryTurnChunkInput chunk,
+        string[]? participants = null,
+        IRelateGraph? graph = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
+        ArgumentNullException.ThrowIfNull(chunk);
+        if (string.IsNullOrWhiteSpace(chunk.Text)) { return; }
+
+        var kindTag = ToKindTag(kind);
+        var trustTag = ToTrustTag(trust);
+        var speaker = string.IsNullOrWhiteSpace(chunk.SpeakerName) ? chunk.SpeakerId : chunk.SpeakerName.Trim();
+        var formatted = $"[{chunk.OccurredAt:HH:mm} {speaker}]: {chunk.Text.Trim()}";
+        var effectiveParticipants = NormalizeParticipants(participants, speaker);
+
+        var chunkDoc = new VectorMemoryDocument(
+            Id: DeterministicId("chunk", brainId, conversationId, chunk.ChunkId),
+            Kind: kindTag,
+            Title: string.IsNullOrWhiteSpace(title) ? $"{kindTag} ({chunk.OccurredAt:yyyy-MM-dd})" : title.Trim(),
+            Text: formatted,
+            OccurredAt: chunk.OccurredAt,
+            Participants: effectiveParticipants,
+            ConversationId: conversationId,
+            Speaker: speaker,
+            Trust: trustTag);
+
+        await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.TranscriptChunksCollection, chunkDoc, ct).ConfigureAwait(false);
+
+        if (graph is not null)
+        {
+            await UpsertGraphTurnMetadataAsync(brainId, conversationId, kindTag, chunkDoc.Title, chunk, effectiveParticipants, graph, ct).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<EpisodeIngestResult> RecordEpisodeAsync(
+        string brainId,
+        MemoryEpisodeInput episode,
+        IRelateGraph? graph = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
+        ArgumentNullException.ThrowIfNull(episode);
+        if (episode.Chunks is not { Length: > 0 })
+        {
+            return new EpisodeIngestResult(episode.EpisodeId, 0, 0, [], [], []);
+        }
+
+        var kindTag = ToKindTag(episode.Kind);
+        var trustTag = ToTrustTag(episode.Trust);
+        var participants = NormalizeParticipants(
+            episode.Participants,
+            [.. episode.Chunks.Select(static c => string.IsNullOrWhiteSpace(c.SpeakerName) ? c.SpeakerId : c.SpeakerName)]);
+
+        var windows = BuildChunkWindows(episode.Chunks);
+        for (var i = 0; i < windows.Count; i++)
+        {
+            var win = windows[i];
+            var chunkDoc = new VectorMemoryDocument(
+                Id: DeterministicId("ep-chunk", brainId, episode.EpisodeId, i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Kind: kindTag,
+                Title: episode.Title,
+                Text: win.Text,
+                OccurredAt: win.At,
+                Participants: participants,
+                ConversationId: episode.ConversationId,
+                Speaker: win.PrimarySpeaker,
+                Trust: trustTag);
+            await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.TranscriptChunksCollection, chunkDoc, ct).ConfigureAwait(false);
+        }
+
+        var decisions = ExtractDecisions(episode.Chunks);
+        var actions = ExtractActions(episode.Chunks);
+        // Trust invariant: ONLY owner-authored utterances may extract personal preferences!
+        var ownerPreferences = ExtractOwnerPreferences(episode.Chunks);
+
+        var summaryText = BuildStructuredSummary(episode, participants, decisions, actions);
+        var summaryDoc = new VectorMemoryDocument(
+            Id: DeterministicId("ep-sum", brainId, episode.EpisodeId),
+            Kind: kindTag,
+            Title: episode.Title,
+            Text: summaryText,
+            OccurredAt: episode.EndedAt != default ? episode.EndedAt : episode.StartedAt,
+            Participants: participants,
+            ConversationId: episode.ConversationId,
+            Trust: trustTag);
+        await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.EpisodicSummariesCollection, summaryDoc, ct).ConfigureAwait(false);
+
+        if (graph is not null)
+        {
+            await UpsertEpisodeGraphAsync(brainId, episode, kindTag, summaryText, participants, decisions, actions, ownerPreferences, graph, ct).ConfigureAwait(false);
+        }
+
+        return new EpisodeIngestResult(
+            EpisodeId: episode.EpisodeId,
+            SummaryVectorsUpserted: 1,
+            TranscriptChunksUpserted: windows.Count,
+            Decisions: decisions,
+            ActionItems: actions,
+            LearnedOwnerPreferences: ownerPreferences);
+    }
+
+    /// <summary>
+    /// Time-aware pre-turn recall combining Qdrant hybrid episodic/chunk search (honoring temporal cues like
+    /// "today", "yesterday", "this week", "сегодня", "вчера") with RelateDB Cypher 25 graph context.
+    /// </summary>
+    public async Task<PersonalTurnContext> BuildTurnContextAsync(
+        string brainId,
+        string userQuery,
+        DateTimeOffset nowUtc,
+        IRelateGraph? graph = null,
+        int limit = 8,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
+        var (from, to, isTemporalQuery) = InferTemporalWindow(userQuery, nowUtc);
+        var effectiveQuery = NormalizeRecallQuery(userQuery, isTemporalQuery);
+
+        var hits = await vectorIndex.SearchAsync(
+            brainId,
+            new PersonalMemorySearchRequest(
+                Query: effectiveQuery,
+                FromIso: from?.ToString("O"),
+                ToIso: to?.ToString("O"),
+                Limit: Math.Clamp(limit, 1, 20)),
+            ct).ConfigureAwait(false);
+
+        // If a temporal window yielded zero hits on a broad question, fall back once without the strict date bound.
+        if (hits.Length == 0 && from is not null && !string.IsNullOrWhiteSpace(effectiveQuery))
+        {
+            hits = await vectorIndex.SearchAsync(
+                brainId,
+                new PersonalMemorySearchRequest(Query: effectiveQuery, Limit: Math.Clamp(limit, 1, 20)),
+                ct).ConfigureAwait(false);
+        }
+
+        string[] preferences = [];
+        string[] graphFacts = [];
+        if (graph is not null)
+        {
+            (preferences, graphFacts) = await QueryGraphContextAsync(userQuery, graph, ct).ConfigureAwait(false);
+        }
+
+        return new PersonalTurnContext(
+            LearnedPreferences: preferences,
+            GraphContextLines: graphFacts,
+            EpisodicHits: hits);
+    }
+
+    internal static (DateTimeOffset? From, DateTimeOffset? To, bool IsTemporal) InferTemporalWindow(string? query, DateTimeOffset nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(query)) { return (null, null, false); }
+        var lower = query.ToLowerInvariant();
+        var startOfToday = new DateTimeOffset(nowUtc.Year, nowUtc.Month, nowUtc.Day, 0, 0, 0, TimeSpan.Zero);
+
+        if (lower.Contains("today", StringComparison.Ordinal) || lower.Contains("сегодня", StringComparison.Ordinal))
+        {
+            return (startOfToday.AddHours(-6), nowUtc.AddHours(6), true);
+        }
+
+        if (lower.Contains("yesterday", StringComparison.Ordinal) || lower.Contains("вчера", StringComparison.Ordinal))
+        {
+            return (startOfToday.AddDays(-1).AddHours(-6), startOfToday.AddHours(6), true);
+        }
+
+        if (lower.Contains("this week", StringComparison.Ordinal)
+            || lower.Contains("last week", StringComparison.Ordinal)
+            || lower.Contains("на этой неделе", StringComparison.Ordinal)
+            || lower.Contains("на прошлой неделе", StringComparison.Ordinal))
+        {
+            return (startOfToday.AddDays(-10), nowUtc.AddHours(6), true);
+        }
+
+        return (null, null, false);
+    }
+
+    private static string NormalizeRecallQuery(string? query, bool isTemporal)
+    {
+        if (string.IsNullOrWhiteSpace(query)) { return string.Empty; }
+        if (!isTemporal) { return query.Trim(); }
+        // When the user asks a pure temporal meta-question ("what did we talk about today?"), ensure broad episodic terms match.
+        return query.Trim() + " call conversation summary discussed";
+    }
+
+    private static async Task<(string[] Preferences, string[] GraphFacts)> QueryGraphContextAsync(
+        string? query,
+        IRelateGraph graph,
+        CancellationToken ct)
+    {
+        var prefs = new List<string>();
+        var facts = new List<string>();
+        try
+        {
+            var prefRes = await graph.QueryRead(
+                "MATCH (p:Preference) RETURN p.text AS text ORDER BY p.updatedAt DESC LIMIT 8",
+                maxRows: 8,
+                ct: ct).ConfigureAwait(false);
+            if (prefRes.Succeeded)
+            {
+                foreach (var row in prefRes.Rows)
+                {
+                    if (row.TryGetValue("text", out var t) && t?.ToString() is { Length: > 0 } text)
+                    {
+                        prefs.Add(text);
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                var tokens = LocalHybridVectorMemoryIndex.TokenizeBilingual(query)
+                    .Where(static t => t.Length >= 3 && !TemporalStopWords.Contains(t))
+                    .Take(4)
+                    .ToArray();
+                foreach (var token in tokens)
+                {
+                    var epRes = await graph.QueryRead(
+                        """
+                        MATCH (p:Person)-[:PARTICIPATED_IN]->(e:Episode)
+                        WHERE toLower(p.name) CONTAINS $q OR toLower(e.title) CONTAINS $q
+                        OPTIONAL MATCH (e)-[:PRODUCED_DECISION]->(d:Decision)
+                        OPTIONAL MATCH (e)-[:PRODUCED_ACTION]->(a:ActionItem)
+                        RETURN p.name AS person, e.title AS title, e.occurredAt AS at, e.summary AS summary,
+                               collect(DISTINCT d.text) AS decisions, collect(DISTINCT a.text) AS actions
+                        ORDER BY e.occurredAt DESC
+                        LIMIT 4
+                        """,
+                        new Dictionary<string, object?> { ["q"] = token },
+                        maxRows: 4,
+                        ct: ct).ConfigureAwait(false);
+                    if (!epRes.Succeeded) { continue; }
+                    foreach (var row in epRes.Rows)
+                    {
+                        var title = row.GetValueOrDefault("title")?.ToString();
+                        var summary = row.GetValueOrDefault("summary")?.ToString();
+                        if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(summary))
+                        {
+                            var line = $"{title}: {summary}".Trim(' ', ':');
+                            if (!facts.Contains(line, StringComparer.Ordinal))
+                            {
+                                facts.Add(line);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"EpisodeMemoryPipeline RelateDB context query skipped: {ex.Message}");
+        }
+
+        return ([.. prefs], [.. facts.Take(6)]);
+    }
+
+    private static async Task UpsertGraphTurnMetadataAsync(
+        string brainId,
+        string conversationId,
+        string kindTag,
+        string title,
+        MemoryTurnChunkInput chunk,
+        string[] participants,
+        IRelateGraph graph,
+        CancellationToken ct)
+    {
+        try
+        {
+            var epKey = $"{brainId}:{conversationId}";
+            await graph.UpsertNodeAsync("Episode", "id", epKey, new Dictionary<string, object?>
+            {
+                ["title"] = title,
+                ["kind"] = kindTag,
+                ["conversationId"] = conversationId,
+                ["occurredAt"] = chunk.OccurredAt.ToString("O"),
+            }, ct).ConfigureAwait(false);
+
+            foreach (var person in participants)
+            {
+                await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+            }
+
+            if (chunk.IsOwner)
+            {
+                foreach (var pref in ExtractOwnerPreferences([chunk]))
+                {
+                    var prefId = DeterministicId("pref", brainId, pref.ToLowerInvariant());
+                    await graph.UpsertNodeAsync("Preference", "id", prefId, new Dictionary<string, object?>
+                    {
+                        ["text"] = pref,
+                        ["updatedAt"] = chunk.OccurredAt.ToString("O"),
+                    }, ct).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"EpisodeMemoryPipeline turn graph upsert skipped: {ex.Message}");
+        }
+    }
+
+    private static async Task UpsertEpisodeGraphAsync(
+        string brainId,
+        MemoryEpisodeInput episode,
+        string kindTag,
+        string summaryText,
+        string[] participants,
+        string[] decisions,
+        string[] actions,
+        string[] ownerPreferences,
+        IRelateGraph graph,
+        CancellationToken ct)
+    {
+        try
+        {
+            var epKey = $"{brainId}:{episode.EpisodeId}";
+            var occurredIso = (episode.EndedAt != default ? episode.EndedAt : episode.StartedAt).ToString("O");
+            await graph.UpsertNodeAsync("Episode", "id", epKey, new Dictionary<string, object?>
+            {
+                ["title"] = episode.Title,
+                ["kind"] = kindTag,
+                ["conversationId"] = episode.ConversationId,
+                ["summary"] = summaryText,
+                ["occurredAt"] = occurredIso,
+            }, ct).ConfigureAwait(false);
+
+            foreach (var person in participants)
+            {
+                await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+            }
+
+            foreach (var dec in decisions)
+            {
+                var decId = DeterministicId("dec", epKey, dec);
+                await graph.UpsertNodeAsync("Decision", "id", decId, new Dictionary<string, object?> { ["text"] = dec }, ct).ConfigureAwait(false);
+                await graph.UpsertRelationshipAsync("Episode", "id", epKey, "PRODUCED_DECISION", "Decision", "id", decId, ct: ct).ConfigureAwait(false);
+            }
+
+            foreach (var act in actions)
+            {
+                var actId = DeterministicId("act", epKey, act);
+                await graph.UpsertNodeAsync("ActionItem", "id", actId, new Dictionary<string, object?>
+                {
+                    ["text"] = act,
+                    ["status"] = "open",
+                }, ct).ConfigureAwait(false);
+                await graph.UpsertRelationshipAsync("Episode", "id", epKey, "PRODUCED_ACTION", "ActionItem", "id", actId, ct: ct).ConfigureAwait(false);
+            }
+
+            foreach (var pref in ownerPreferences)
+            {
+                var prefId = DeterministicId("pref", brainId, pref.ToLowerInvariant());
+                await graph.UpsertNodeAsync("Preference", "id", prefId, new Dictionary<string, object?>
+                {
+                    ["text"] = pref,
+                    ["updatedAt"] = occurredIso,
+                }, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"EpisodeMemoryPipeline episode graph upsert skipped: {ex.Message}");
+        }
+    }
+
+    private static List<(string Text, DateTimeOffset At, string PrimarySpeaker)> BuildChunkWindows(IReadOnlyList<MemoryTurnChunkInput> chunks)
+    {
+        var result = new List<(string, DateTimeOffset, string)>();
+        var sb = new StringBuilder();
+        DateTimeOffset windowAt = chunks[0].OccurredAt;
+        var primarySpeaker = string.IsNullOrWhiteSpace(chunks[0].SpeakerName) ? chunks[0].SpeakerId : chunks[0].SpeakerName;
+
+        foreach (var chunk in chunks)
+        {
+            if (string.IsNullOrWhiteSpace(chunk.Text)) { continue; }
+            var speaker = string.IsNullOrWhiteSpace(chunk.SpeakerName) ? chunk.SpeakerId : chunk.SpeakerName.Trim();
+            var line = $"[{chunk.OccurredAt:HH:mm} {speaker}]: {chunk.Text.Trim()}";
+            if (sb.Length > 0 && sb.Length + line.Length + 1 > MaxChunkChars)
+            {
+                result.Add((sb.ToString().TrimEnd(), windowAt, primarySpeaker));
+                sb.Clear();
+                windowAt = chunk.OccurredAt;
+                primarySpeaker = speaker;
+            }
+            sb.AppendLine(line);
+        }
+
+        if (sb.Length > 0)
+        {
+            result.Add((sb.ToString().TrimEnd(), windowAt, primarySpeaker));
+        }
+
+        return result;
+    }
+
+    private static string BuildStructuredSummary(
+        MemoryEpisodeInput episode,
+        string[] participants,
+        string[] decisions,
+        string[] actions)
+    {
+        var sb = new StringBuilder();
+        sb.Append(episode.Title).Append(" (").Append(episode.StartedAt.ToString("yyyy-MM-dd HH:mm")).Append(')');
+        if (participants.Length > 0)
+        {
+            sb.Append(" · Participants: ").Append(string.Join(", ", participants));
+        }
+        sb.AppendLine();
+
+        foreach (var chunk in episode.Chunks.Take(12))
+        {
+            if (string.IsNullOrWhiteSpace(chunk.Text)) { continue; }
+            var speaker = string.IsNullOrWhiteSpace(chunk.SpeakerName) ? chunk.SpeakerId : chunk.SpeakerName.Trim();
+            var text = chunk.Text.Trim();
+            if (text.Length > 220) { text = text[..220] + "…"; }
+            sb.Append("- ").Append(speaker).Append(": ").AppendLine(text);
+        }
+
+        if (decisions.Length > 0)
+        {
+            sb.Append("Decisions: ").AppendLine(string.Join("; ", decisions));
+        }
+        if (actions.Length > 0)
+        {
+            sb.Append("Action items: ").AppendLine(string.Join("; ", actions));
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    internal static string[] ExtractOwnerPreferences(IEnumerable<MemoryTurnChunkInput> chunks)
+    {
+        var list = new List<string>();
+        foreach (var chunk in chunks)
+        {
+            if (!chunk.IsOwner || string.IsNullOrWhiteSpace(chunk.Text)) { continue; }
+            foreach (var sentence in SplitSentences(chunk.Text))
+            {
+                if (PreferenceCueRegex().IsMatch(sentence) && sentence.Length is >= 10 and <= 240)
+                {
+                    if (!list.Contains(sentence, StringComparer.OrdinalIgnoreCase))
+                    {
+                        list.Add(sentence);
+                    }
+                }
+            }
+        }
+        return [.. list];
+    }
+
+    internal static string[] ExtractDecisions(IEnumerable<MemoryTurnChunkInput> chunks)
+    {
+        var list = new List<string>();
+        foreach (var chunk in chunks)
+        {
+            if (string.IsNullOrWhiteSpace(chunk.Text)) { continue; }
+            foreach (var sentence in SplitSentences(chunk.Text))
+            {
+                if (DecisionCueRegex().IsMatch(sentence) && sentence.Length is >= 10 and <= 240)
+                {
+                    var attributed = $"{(string.IsNullOrWhiteSpace(chunk.SpeakerName) ? chunk.SpeakerId : chunk.SpeakerName)}: {sentence}";
+                    if (!list.Contains(attributed, StringComparer.OrdinalIgnoreCase))
+                    {
+                        list.Add(attributed);
+                    }
+                }
+            }
+        }
+        return [.. list.Take(10)];
+    }
+
+    internal static string[] ExtractActions(IEnumerable<MemoryTurnChunkInput> chunks)
+    {
+        var list = new List<string>();
+        foreach (var chunk in chunks)
+        {
+            if (string.IsNullOrWhiteSpace(chunk.Text)) { continue; }
+            foreach (var sentence in SplitSentences(chunk.Text))
+            {
+                if (ActionCueRegex().IsMatch(sentence) && sentence.Length is >= 10 and <= 240)
+                {
+                    var attributed = $"{(string.IsNullOrWhiteSpace(chunk.SpeakerName) ? chunk.SpeakerId : chunk.SpeakerName)}: {sentence}";
+                    if (!list.Contains(attributed, StringComparer.OrdinalIgnoreCase))
+                    {
+                        list.Add(attributed);
+                    }
+                }
+            }
+        }
+        return [.. list.Take(10)];
+    }
+
+    private static IEnumerable<string> SplitSentences(string text)
+        => text.Split(['\n', '\r', '.', '!', '?'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static string[] NormalizeParticipants(string[]? explicitList, params string[] extra)
+        => [.. (explicitList ?? [])
+            .Concat(extra)
+            .Where(static p => !string.IsNullOrWhiteSpace(p))
+            .Select(static p => p.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    private static string ToKindTag(MemorySourceKind kind) => kind switch
+    {
+        MemorySourceKind.AssistantChat => "assistant_chat",
+        MemorySourceKind.FriendChat => "friend_chat",
+        MemorySourceKind.VoiceVideoCall => "call",
+        MemorySourceKind.PlaudRecording => "recording",
+        MemorySourceKind.CalendarMeeting => "meeting",
+        _ => "episode",
+    };
+
+    private static string ToTrustTag(MemoryTrustLevel trust) => trust switch
+    {
+        MemoryTrustLevel.OwnerDirect => "owner_direct",
+        MemoryTrustLevel.SharedParticipant => "shared_participant",
+        _ => "imported_history",
+    };
+
+    private static string DeterministicId(params string[] parts)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('|', parts)));
+        return Convert.ToHexStringLower(bytes[..16]);
+    }
+
+    [GeneratedRegex(@"\b(?:i prefer|my preference|i always|please always|never use|i work on|my role is|remember that i|я предпочитаю|мне нравится|запомни что я|я работаю над)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PreferenceCueRegex();
+
+    [GeneratedRegex(@"\b(?:we decided|let's go with|agreed to|decision:|решили|договорились)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DecisionCueRegex();
+
+    [GeneratedRegex(@"\b(?:i will|i'll|todo:|action item:|need to send|follow up|я отправлю|я сделаю|нужно сделать)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ActionCueRegex();
+}

@@ -62,9 +62,16 @@ public sealed class MemoryGrantReachesOwnStoreFacts
     }
 
     [Fact]
-    public async Task AnAppRequiresAGrantForMemoryAndCannotReachDirectKnowledgeStoreWithoutOne()
+    public async Task AnAppRequiresAGrantForMemoryAndCannotReachPersonalMemoryWithoutOne()
     {
-        await using var os = Os(AppGrant("reader", $"ai.memory/owner/{Alpha}"));
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton<IVectorMemoryIndex>(new LocalHybridVectorMemoryIndex());
+        TestOS? os = null;
+        services.AddSingleton(_ => os!.Callers);
+        new FakeSet().Grants(AppGrant("reader", $"ai.memory/owner/{Alpha}")).Apply(services);
+        await using var host = TestOS.Local(options => options.Services = services.BuildServiceProvider()).Register(typeof(AIModule).Assembly);
+        os = host;
         await SeedAsOwner(os);
 
         using (os.Edge.Enter(os.Edge.App("reader", Owner, Brain)))
@@ -72,8 +79,8 @@ public sealed class MemoryGrantReachesOwnStoreFacts
             var snapshot = await Memory(os, Alpha).Read();
             Assert.NotNull(snapshot);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Memory(os, Beta).Read());
-            var directStore = os.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", Alpha));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => directStore.GetGraphViewAsync(null, 0, TestContext.Current.CancellationToken));
+            var personalMemory = os.Get<IPersonalMemory>(new NeuronId(Brain, "ai.personal-memory", IPersonalMemory.DefaultKey));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => personalMemory.Search(new PersonalMemorySearchRequest("narwhal"), TestContext.Current.CancellationToken));
         }
 
         using (os.Edge.Enter(os.Edge.App("stranger", Owner, Brain)))
@@ -85,7 +92,7 @@ public sealed class MemoryGrantReachesOwnStoreFacts
     [Theory]
     [InlineData($"ai.memory/owner/{Alpha}", true)]
     [InlineData($"ai.memory/owner/{Beta}", false)]
-    [InlineData($"ai.knowledge-store/owner/{Alpha}", false)]
+    [InlineData("ai.personal-memory/owner/main", false)]
     [InlineData($"ai.memory/other/{Alpha}", false)]
     public void CapabilityPolicyEvaluatesAppGrantsForMemoryAndStoreTargets(string target, bool expectedAllowed)
     {

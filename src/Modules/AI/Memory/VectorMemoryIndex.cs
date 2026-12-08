@@ -32,7 +32,10 @@ internal sealed record VectorMemoryDocument(
     string? MeetingEventRef = null,
     string[]? Participants = null,
     string? Project = null,
-    string? Language = null);
+    string? Language = null,
+    string? ConversationId = null,
+    string? Speaker = null,
+    string? Trust = null);
 
 internal sealed record PersistedVectorRecord(
     string BrainId,
@@ -462,12 +465,19 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             ["title"] = doc.Title,
             ["text"] = doc.Text,
         };
-        if (doc.OccurredAt is { } occurredAt) { payload["occurredAt"] = occurredAt.ToString("O"); }
+        if (doc.OccurredAt is { } occurredAt)
+        {
+            payload["occurredAt"] = occurredAt.ToString("O");
+            payload["occurredAtMs"] = occurredAt.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         if (!string.IsNullOrWhiteSpace(doc.RecordingFileId)) { payload["recordingFileId"] = doc.RecordingFileId; }
         if (!string.IsNullOrWhiteSpace(doc.MeetingEventRef)) { payload["meetingEventRef"] = doc.MeetingEventRef; }
         if (doc.Participants is { Length: > 0 }) { payload["participants"] = JsonSerializer.Serialize(doc.Participants); }
         if (!string.IsNullOrWhiteSpace(doc.Project)) { payload["project"] = doc.Project; }
         if (!string.IsNullOrWhiteSpace(doc.Language)) { payload["language"] = doc.Language; }
+        if (!string.IsNullOrWhiteSpace(doc.ConversationId)) { payload["conversationId"] = doc.ConversationId; }
+        if (!string.IsNullOrWhiteSpace(doc.Speaker)) { payload["speaker"] = doc.Speaker; }
+        if (!string.IsNullOrWhiteSpace(doc.Trust)) { payload["trust"] = doc.Trust; }
         return payload;
     }
 

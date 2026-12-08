@@ -164,4 +164,75 @@ void main() {
       expect(googleClicks, 2);
     },
   );
+
+  testWidgets(
+    'emailMode validates email addresses and supports verification code challenge step',
+    (tester) async {
+      String? submittedEmail;
+      String? verifiedCode;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(
+            emailMode: true,
+            claimingGuestBrain: true,
+            initialRegister: true,
+            onSubmit: (_, _) async => null,
+            onRegister: (email, _) async {
+              submittedEmail = email;
+              return null;
+            },
+          ),
+        ),
+      );
+      expect(find.text('Save your Brain to an account'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('login-username')),
+        'not-an-email',
+      );
+      await tester.enterText(
+        find.byKey(const Key('login-password')),
+        'long-password-123',
+      );
+      await tester.enterText(
+        find.byKey(const Key('login-confirm-password')),
+        'long-password-123',
+      );
+      await tester.ensureVisible(find.byKey(const Key('login-submit')));
+      await tester.tap(find.byKey(const Key('login-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid email address.'), findsOneWidget);
+      expect(submittedEmail, isNull);
+
+      await tester.enterText(
+        find.byKey(const Key('login-username')),
+        'user@intochat.io',
+      );
+      await tester.tap(find.byKey(const Key('login-submit')));
+      await tester.pumpAndSettle();
+      expect(submittedEmail, 'user@intochat.io');
+
+      // Render OTP verification step.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(
+            emailMode: true,
+            onSubmit: (_, _) async => null,
+            onVerifyCode: (code) async {
+              verifiedCode = code;
+              return null;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Enter verification code'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('login-verification-code')),
+        '123456',
+      );
+      await tester.tap(find.byKey(const Key('login-submit')));
+      await tester.pumpAndSettle();
+      expect(verifiedCode, '123456');
+    },
+  );
 }

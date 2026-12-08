@@ -27,11 +27,38 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
     internal const int DefaultQueueSizeMs = 200;
     private static readonly TimeSpan VideoSampleInterval = TimeSpan.FromSeconds(1);
 
+    private const int SpeechEnergyThreshold = 320;
     private readonly AudioSource _audioSource;
     private readonly LocalAudioTrack _localAudioTrack;
     private readonly int _outputSampleRate;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
+    private readonly Lock _speakerGate = new();
+    private string? _lastActiveSpeakerIdentity;
+    private string? _lastActiveSpeakerName;
+
+    public (string? Identity, string? Name) CurrentSpeaker
+    {
+        get
+        {
+            lock (_speakerGate)
+            {
+                return (_lastActiveSpeakerIdentity, _lastActiveSpeakerName);
+            }
+        }
+    }
+
+    public void NoteActiveSpeaker(string? identity, string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(identity) && string.IsNullOrWhiteSpace(displayName)) { return; }
+        lock (_speakerGate)
+        {
+            _lastActiveSpeakerIdentity = string.IsNullOrWhiteSpace(identity) ? null : identity.Trim();
+            _lastActiveSpeakerName = string.IsNullOrWhiteSpace(displayName)
+                ? _lastActiveSpeakerIdentity
+                : displayName.Trim();
+        }
+    }
 
     private LiveKitAudioBridge(
         AudioSource audioSource,
@@ -93,7 +120,9 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
         RemoteAudioTrack track,
         int targetSampleRate,
         IRealtimeClientSession session,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? participantIdentity = null,
+        string? participantName = null)
     {
         try
         {
@@ -102,6 +131,10 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
             {
                 var bytes = frameEvent.Frame.DataBytes;
                 if (bytes.Length == 0) { continue; }
+                if (HasSpeechEnergy(bytes))
+                {
+                    NoteActiveSpeaker(participantIdentity, participantName);
+                }
 
                 await session.SendAsync(
                     new InputAudioBufferAppendRealtimeClientMessage(new DataContent(bytes, "audio/pcm")),
@@ -116,6 +149,20 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
         {
             _logger.LogDebug(ex, "LiveKit audio stream pump ended.");
         }
+    }
+
+    internal static bool HasSpeechEnergy(ReadOnlySpan<byte> pcm16Le)
+    {
+        if (pcm16Le.Length < 4) { return false; }
+        long sumAbs = 0;
+        var sampleCount = 0;
+        for (var i = 0; i + 1 < pcm16Le.Length; i += 4)
+        {
+            short sample = (short)(pcm16Le[i] | (pcm16Le[i + 1] << 8));
+            sumAbs += sample == short.MinValue ? short.MaxValue : Math.Abs(sample);
+            sampleCount++;
+        }
+        return sampleCount > 0 && (sumAbs / sampleCount) >= SpeechEnergyThreshold;
     }
 
     public async Task PumpRemoteVideoAsync(

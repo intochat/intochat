@@ -435,8 +435,9 @@ public sealed class QdrantP1Facts
             return Task.FromResult(Array.Empty<QdrantHit>());
         }
 
-        public Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default)
+        public Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default, QdrantFilter? filter = null)
         {
+            _ = filter;
             CallOrder.Add($"scroll:{collection}");
             return Task.FromResult(Array.Empty<QdrantPoint>());
         }

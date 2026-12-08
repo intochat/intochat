@@ -67,9 +67,12 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
-        var vectorRoot = Path.Combine(
-            configuration[IntoChatOSNames.HomeKey] ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
-            "vectors");
+        var homeRoot = configuration[IntoChatOSNames.HomeKey];
+        var vectorRoot = string.Equals(homeRoot, ":memory:", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : Path.Combine(
+                homeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
+                "vectors");
         services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
             new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));

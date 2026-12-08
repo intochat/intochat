@@ -213,7 +213,7 @@ public sealed class WaveDBoundedContextFacts
             ("IntoChat.OS.Modules.AI", "ConversationNeuron", "conversation"),
             ("IntoChat.OS.Modules.AI", "AgentContextNeuron", "agent-context"),
             ("IntoChat.OS.Modules.AI", "MemoryNeuron", "ai.memory"),
-            ("IntoChat.OS.Modules.AI", "KnowledgeStoreNeuron", "ai.knowledge-store"),
+            ("IntoChat.OS.Modules.AI", "PersonalMemoryNeuron", "ai.personal-memory"),
             ("IntoChat.OS.Modules.AI", "LlmNeuron", "ai.llm"),
             ("IntoChat.OS.Modules.AI", "ModelCatalogNeuron", "ai.models"),
             ("IntoChat.OS.Modules.AI", "DeviceNeuron", "devices.device"),

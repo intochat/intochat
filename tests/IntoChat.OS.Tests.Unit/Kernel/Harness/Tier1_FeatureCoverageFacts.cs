@@ -18,6 +18,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Signals;
 using AppRequirements = IntoChat.OS.Modules.Apps.AppRequirements;
 using IntoChat.OS.Host.ServiceDefaults;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Tests.Unit.Harness;
 
@@ -589,94 +590,117 @@ public sealed class Tier1_FeatureCoverageFacts
 
     #endregion
 
-    #region F16: Canonical Memory with Graph UI
+    #region F16: Canonical Memory with Graph & Episodic Recall
 
-    [Fact]
-    [Trait("Category", "Tier1_FeatureCoverage")]
-    [Trait("Feature", "F16")]
-    public async Task F16_01_RecordNodeAsync_StoresKnowledgeNode()
+    private static DigitalBrain.Testing.TestOS CreateMemoryTestOs()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        var node = new KnowledgeNode("node_1", "Kernel Architecture", "Concept", new Dictionary<string, string> { ["author"] = "IntoChat" });
-
-        await store.RecordNodeAsync(node);
-        var graph = await store.QueryGraphAsync("node_1", depth: 1);
-
-        Assert.Single(graph.Nodes);
-        Assert.Equal("Kernel Architecture", graph.Nodes[0].Label);
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .BuildServiceProvider();
+        return DigitalBrain.Testing.TestOS.Local(o => o.Services = services).Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
     }
 
     [Fact]
     [Trait("Category", "Tier1_FeatureCoverage")]
     [Trait("Feature", "F16")]
-    public async Task F16_02_RecordEdgeAsync_ConnectsNodesInGraph()
+    public async Task F16_01_RememberFact_StoresCanonicalFact()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        var n1 = new KnowledgeNode("app_1", "FilmCraft", "Application", new Dictionary<string, string>());
-        var n2 = new KnowledgeNode("cap_1", "VideoExport", "Capability", new Dictionary<string, string>());
-        await store.RecordNodeAsync(n1);
-        await store.RecordNodeAsync(n2);
+        await using var os = CreateMemoryTestOs();
+        var brain = new BrainId("f16-01");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var memory = os.Get<IMemory>(new NeuronId(brain, "ai.memory", "memory"));
 
-        var edge = new KnowledgeEdge("app_1", "cap_1", "Requires", 1.0);
-        await store.RecordEdgeAsync(edge);
+        var fact = await memory.RememberFact("node_1", "Kernel Architecture");
+        var snap = await memory.Read();
 
-        var graph = await store.QueryGraphAsync("app_1", depth: 2);
-        Assert.Equal(2, graph.Nodes.Count);
-        Assert.Single(graph.Edges);
-        Assert.Equal("Requires", graph.Edges[0].Relation);
+        Assert.Single(snap.Facts);
+        Assert.Equal("Kernel Architecture", fact.Text);
     }
 
     [Fact]
     [Trait("Category", "Tier1_FeatureCoverage")]
     [Trait("Feature", "F16")]
-    public async Task F16_03_QueryGraphAsync_BFSStopsAtSpecifiedDepth()
+    public async Task F16_02_LinkEntities_ConnectsEntitiesInMemoryGraph()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
+        await using var os = CreateMemoryTestOs();
+        var brain = new BrainId("f16-02");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var memory = os.Get<IMemory>(new NeuronId(brain, "ai.memory", "memory"));
+
+        await memory.LinkEntities("app_1", "Requires", "cap_1", 1.0);
+
+        var snap = await memory.Read();
+        Assert.Single(snap.Edges);
+        Assert.Equal("Requires", snap.Edges[0].Relation);
+    }
+
+    [Fact]
+    [Trait("Category", "Tier1_FeatureCoverage")]
+    [Trait("Feature", "F16")]
+    public async Task F16_03_SpreadingActivation_StopsAtTwoHops()
+    {
+        await using var os = CreateMemoryTestOs();
+        var brain = new BrainId("f16-03");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var memory = os.Get<IMemory>(new NeuronId(brain, "ai.memory", "memory"));
         for (int i = 1; i <= 5; i++)
         {
-            await store.RecordNodeAsync(new KnowledgeNode($"n{i}", $"Level {i}", "Tier", new Dictionary<string, string>()));
+            await memory.RememberFact($"n{i}", $"Level {i}");
             if (i > 1)
             {
-                await store.RecordEdgeAsync(new KnowledgeEdge($"n{i - 1}", $"n{i}", "Next", 1.0));
+                await memory.LinkEntities($"n{i - 1}", "Next", $"n{i}", 1.0);
             }
         }
 
-        var graphDepth1 = await store.QueryGraphAsync("n1", depth: 1);
-        Assert.Equal(2, graphDepth1.Nodes.Count);
-
-        var graphDepth2 = await store.QueryGraphAsync("n1", depth: 2);
-        Assert.Equal(3, graphDepth2.Nodes.Count);
+        var hits = await memory.Recall("n1", limit: 10);
+        Assert.Contains(hits, static h => h.Text.Contains("Level 1", StringComparison.Ordinal));
+        Assert.Contains(hits, static h => h.Text.Contains("Level 3", StringComparison.Ordinal));
+        Assert.DoesNotContain(hits, static h => h.Text.Contains("Level 5", StringComparison.Ordinal));
     }
 
     [Fact]
     [Trait("Category", "Tier1_FeatureCoverage")]
     [Trait("Feature", "F16")]
-    public async Task F16_04_SemanticSearchAsync_RanksMatchingNodes()
+    public async Task F16_04_Recall_RanksMatchingFacts()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        await store.RecordNodeAsync(new KnowledgeNode("k1", "Security Provenance Gate", "Security", new Dictionary<string, string>()));
-        await store.RecordNodeAsync(new KnowledgeNode("k2", "High Throughput Audio Streaming", "Media", new Dictionary<string, string>()));
+        await using var os = CreateMemoryTestOs();
+        var brain = new BrainId("f16-04");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var memory = os.Get<IMemory>(new NeuronId(brain, "ai.memory", "memory"));
+        await memory.RememberFact("k1", "Security Provenance Gate");
+        await memory.RememberFact("k2", "High Throughput Audio Streaming");
 
-        var hits = await store.SemanticSearchAsync("Security Gate", limit: 5);
+        var hits = await memory.Recall("Security Gate", limit: 5);
         Assert.NotEmpty(hits);
-        Assert.Equal("k1", hits[0].Node.Id);
-        Assert.True(hits[0].RelevanceScore > 0.5);
+        Assert.Contains("Security Provenance Gate", hits[0].Text, StringComparison.Ordinal);
+        Assert.True(hits[0].Score > 0.3);
     }
 
     [Fact]
     [Trait("Category", "Tier1_FeatureCoverage")]
     [Trait("Feature", "F16")]
-    public async Task F16_05_QueryGraphAsync_ReturnsEmptyForUnknownRoot()
+    public async Task F16_05_EpisodeMemoryPipeline_IndexesAndRecallsBrainScopedEpisodes()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        var graph = await store.QueryGraphAsync("non_existent_id", depth: 2);
-        Assert.Empty(graph.Nodes);
-        Assert.Empty(graph.Edges);
+        var index = new LocalHybridVectorMemoryIndex();
+        var pipeline = new EpisodeMemoryPipeline(index);
+        var now = DateTimeOffset.UtcNow;
+
+        await pipeline.RecordEpisodeAsync(
+            "brain-f16",
+            new MemoryEpisodeInput(
+                "ep-1",
+                "conv-1",
+                MemorySourceKind.VoiceVideoCall,
+                MemoryTrustLevel.OwnerDirect,
+                "Call with Alex",
+                now.AddMinutes(-15),
+                now,
+                ["Owner", "Alex"],
+                [new MemoryTurnChunkInput("c1", "owner", "Owner", true, "We decided to deploy v0.32 today.", now)]));
+
+        var ctx = await pipeline.BuildTurnContextAsync("brain-f16", "What did we talk about today?", now);
+        Assert.NotEmpty(ctx.EpisodicHits);
+        Assert.Empty((await pipeline.BuildTurnContextAsync("brain-other", "What did we talk about today?", now)).EpisodicHits);
     }
 
     #endregion

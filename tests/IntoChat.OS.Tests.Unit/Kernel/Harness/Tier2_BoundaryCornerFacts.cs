@@ -18,6 +18,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Signals;
 using AppRequirements = IntoChat.OS.Modules.Apps.AppRequirements;
 using IntoChat.OS.Host.ServiceDefaults;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Tests.Unit.Harness;
 
@@ -611,84 +612,95 @@ public sealed class Tier2_BoundaryCornerFacts
 
     #endregion
 
-    #region F16: Canonical Memory with Graph UI Boundaries
+    #region F16: Canonical Memory with Graph & Episodic Boundaries
 
-    [Fact]
-    [Trait("Category", "Tier2_BoundaryCorner")]
-    [Trait("Feature", "F16")]
-    public async Task F16_B01_QueryGraphAsync_CircularLoop_TerminatesWithoutInfiniteLoop()
+    private static DigitalBrain.Testing.TestOS CreateBoundaryMemoryTestOs()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        await store.RecordNodeAsync(new KnowledgeNode("cA", "Cycle A", "Loop", new Dictionary<string, string>()));
-        await store.RecordNodeAsync(new KnowledgeNode("cB", "Cycle B", "Loop", new Dictionary<string, string>()));
-
-        await store.RecordEdgeAsync(new KnowledgeEdge("cA", "cB", "PointsTo", 1.0));
-        await store.RecordEdgeAsync(new KnowledgeEdge("cB", "cA", "LoopsBack", 1.0));
-
-        var graph = await store.QueryGraphAsync("cA", depth: 10);
-        Assert.Equal(2, graph.Nodes.Count);
-        Assert.Equal(2, graph.Edges.Count);
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .BuildServiceProvider();
+        return DigitalBrain.Testing.TestOS.Local(o => o.Services = services).Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
     }
 
     [Fact]
     [Trait("Category", "Tier2_BoundaryCorner")]
     [Trait("Feature", "F16")]
-    public async Task F16_B02_QueryGraphAsync_SelfLoopEdge_HandledGracefully()
+    public async Task F16_B01_SpreadingActivation_CircularLoop_TerminatesWithoutInfiniteLoop()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        await store.RecordNodeAsync(new KnowledgeNode("sA", "Self Node", "Type", new Dictionary<string, string>()));
-        await store.RecordEdgeAsync(new KnowledgeEdge("sA", "sA", "Self", 1.0));
+        await using var os = CreateBoundaryMemoryTestOs();
+        var brain = new BrainId("f16-b01");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var memory = os.Get<IMemory>(new NeuronId(brain, "ai.memory", "memory"));
+        await memory.RememberFact("cA", "Cycle A");
+        await memory.RememberFact("cB", "Cycle B");
+        await memory.LinkEntities("cA", "PointsTo", "cB", 1.0);
+        await memory.LinkEntities("cB", "LoopsBack", "cA", 1.0);
 
-        var graph = await store.QueryGraphAsync("sA", depth: 3);
-        Assert.Single(graph.Nodes);
-        Assert.Single(graph.Edges);
+        var hits = await memory.Recall("cA", limit: 10);
+        Assert.Equal(2, hits.Length);
     }
 
     [Fact]
     [Trait("Category", "Tier2_BoundaryCorner")]
     [Trait("Feature", "F16")]
-    public async Task F16_B03_QueryGraphAsync_DepthZero_ReturnsOnlyRootNode()
+    public async Task F16_B02_SpreadingActivation_SelfLoopEdge_HandledGracefully()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        await store.RecordNodeAsync(new KnowledgeNode("root", "Root", "Type", new Dictionary<string, string>()));
-        await store.RecordNodeAsync(new KnowledgeNode("child", "Child", "Type", new Dictionary<string, string>()));
-        await store.RecordEdgeAsync(new KnowledgeEdge("root", "child", "Edge", 1.0));
+        await using var os = CreateBoundaryMemoryTestOs();
+        var brain = new BrainId("f16-b02");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var memory = os.Get<IMemory>(new NeuronId(brain, "ai.memory", "memory"));
+        await memory.RememberFact("sA", "Self Node");
+        await memory.LinkEntities("sA", "Self", "sA", 1.0);
 
-        var graph = await store.QueryGraphAsync("root", depth: 0);
-        Assert.Single(graph.Nodes);
-        Assert.Empty(graph.Edges);
+        var hits = await memory.Recall("sA", limit: 10);
+        Assert.Single(hits);
     }
 
     [Fact]
     [Trait("Category", "Tier2_BoundaryCorner")]
     [Trait("Feature", "F16")]
-    public async Task F16_B04_SemanticSearchAsync_NoMatchQuery_ReturnsEmpty()
+    public async Task F16_B03_Expand_ZeroNeighbors_ReturnsOnlyTargetFact()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        await store.RecordNodeAsync(new KnowledgeNode("node1", "Kubernetes Ingress", "Infra", new Dictionary<string, string>()));
+        await using var os = CreateBoundaryMemoryTestOs();
+        var brain = new BrainId("f16-b03");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var memory = os.Get<IMemory>(new NeuronId(brain, "ai.memory", "memory"));
+        var root = await memory.RememberFact("root", "Root Architecture");
+        await memory.RememberFact("child", "Child Component");
+        await memory.LinkEntities("root", "Edge", "child", 1.0);
 
-        var hits = await store.SemanticSearchAsync("Quantum Teleportation", limit: 5);
+        var expanded = await memory.Expand($"memory#{root.Id}", neighbors: 0);
+        Assert.Empty(expanded.Neighbors);
+    }
+
+    [Fact]
+    [Trait("Category", "Tier2_BoundaryCorner")]
+    [Trait("Feature", "F16")]
+    public async Task F16_B04_Recall_NoMatchQuery_ReturnsEmpty()
+    {
+        await using var os = CreateBoundaryMemoryTestOs();
+        var brain = new BrainId("f16-b04");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var memory = os.Get<IMemory>(new NeuronId(brain, "ai.memory", "memory"));
+        await memory.RememberFact("node1", "Kubernetes Ingress");
+
+        var hits = await memory.Recall("Quantum Teleportation", limit: 5);
         Assert.Empty(hits);
     }
 
     [Fact]
     [Trait("Category", "Tier2_BoundaryCorner")]
     [Trait("Feature", "F16")]
-    public async Task F16_B05_KnowledgeNode_ManyProperties_PreservesAll()
+    public void F16_B05_ExtractOwnerPreferences_IgnoresNonOwnerParticipantSpeech()
     {
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        var props = Enumerable.Range(1, 100).ToDictionary(i => $"prop_{i}", i => $"value_{i}");
-        var node = new KnowledgeNode("prop_node", "Multi Prop", "Type", props);
+        var now = DateTimeOffset.UtcNow;
+        var prefs = EpisodeMemoryPipeline.ExtractOwnerPreferences([
+            new MemoryTurnChunkInput("1", "friend-alex", "Alex", IsOwner: false, "I prefer Java and never use TypeScript.", now),
+            new MemoryTurnChunkInput("2", "owner-vadym", "Vadym", IsOwner: true, "I prefer concise TypeScript examples.", now),
+        ]);
 
-        await store.RecordNodeAsync(node);
-        var graph = await store.QueryGraphAsync("prop_node", depth: 1);
-
-        Assert.Equal(100, graph.Nodes[0].Properties.Count);
+        var single = Assert.Single(prefs);
+        Assert.Contains("concise TypeScript", single, StringComparison.Ordinal);
     }
 
     #endregion

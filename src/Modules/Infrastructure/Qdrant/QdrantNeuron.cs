@@ -18,7 +18,18 @@ internal sealed class QdrantNeuron(QdrantStore store) : Neuron, IQdrant
     public Task UpsertAsync(string collection, QdrantPoint[] points, CancellationToken ct = default)
     {
         RequireSameBrain();
-        return store.UpsertAsync(collection, points, ct);
+        var brainId = Id.Brain.Value;
+        var stamped = points is { Length: > 0 }
+            ? points.Select(p =>
+            {
+                var copy = new Dictionary<string, string>(p.Payload, StringComparer.Ordinal)
+                {
+                    ["brainId"] = brainId,
+                };
+                return p with { Payload = copy };
+            }).ToArray()
+            : [];
+        return store.UpsertAsync(collection, stamped, ct);
     }
 
     public Task<QdrantHit[]> SearchAsync(
@@ -33,9 +44,10 @@ internal sealed class QdrantNeuron(QdrantStore store) : Neuron, IQdrant
         return store.SearchAsync(collection, vector, pinned, limit, ct);
     }
 
-    public Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default)
+    public Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default, QdrantFilter? filter = null)
     {
         RequireSameBrain();
-        return store.ScrollAsync(collection, limit, ct);
+        var pinned = (filter ?? new QdrantFilter()) with { BrainId = Id.Brain.Value };
+        return store.ScrollAsync(collection, limit, ct, pinned);
     }
 }

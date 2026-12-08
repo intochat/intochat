@@ -1186,8 +1186,6 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Linear.Screens.LinearAppState",
             "IntoChat.Treg.SkillImport",
             "IntoChat.Treg.TregPreset",
-            // Script-callable SQLite importer helper (depends on Microsoft.Data.Sqlite, so it cannot live in Contracts).
-            "IntoChat.OS.Modules.AI.Memory.SqliteImportOrchestrator",
             // Webhooks infrastructure folded from IntoChat.OS.Host into IntoChat.OS.Modules.Plugins.
             "IntoChat.OS.Host.Webhooks.CloudflaredBinary",
             "IntoChat.OS.Host.Webhooks.CloudflaredPidFile",

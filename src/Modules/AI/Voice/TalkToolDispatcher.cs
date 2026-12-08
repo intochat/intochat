@@ -23,7 +23,8 @@ internal sealed class TalkToolDispatcher(
     Func<string, CancellationToken, Func<TalkTool, CancellationToken, Task>, Task<string>> executeBrainTurn,
     ILogger logger,
     int maxBrainTurnCalls = TalkToolDispatcher.MaxBrainTurnCallsPerSession,
-    IReadOnlyDictionary<string, AIFunction>? curatedTools = null)
+    IReadOnlyDictionary<string, AIFunction>? curatedTools = null,
+    Func<bool>? allowPrivateOwnerTools = null)
 {
     internal const string BrainTurnToolName = "run_brain_turn";
     internal const int MaxBrainTurnCallsPerSession = 24;
@@ -356,6 +357,11 @@ internal sealed class TalkToolDispatcher(
         CancellationToken ct,
         CancellationToken sessionCt)
     {
+        if (allowPrivateOwnerTools is not null && !allowPrivateOwnerTools())
+        {
+            return "Private owner memory and brain tools are disabled while multiple people or guests are in the call.";
+        }
+
         if (!string.Equals(call.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
         {
             if (curatedTools is not null && curatedTools.TryGetValue(call.Name, out var curatedFn))

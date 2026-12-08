@@ -68,16 +68,9 @@ IntoChat.OS.Modules.AI.Media.SpeechRecognized
 IntoChat.OS.Modules.AI.Media.SpeechSynthesized
 IntoChat.OS.Modules.AI.Memory.ContextBrief
 IntoChat.OS.Modules.AI.Memory.ContextBriefSummary
-IntoChat.OS.Modules.AI.Memory.EdgeDirection
-IntoChat.OS.Modules.AI.Memory.IKnowledgeStore
 IntoChat.OS.Modules.AI.Memory.IMemory
 IntoChat.OS.Modules.AI.Memory.ISessionJournal
 IntoChat.OS.Modules.AI.Memory.IWorkingMemory
-IntoChat.OS.Modules.AI.Memory.KnowledgeEdge
-IntoChat.OS.Modules.AI.Memory.KnowledgeGraphChanged
-IntoChat.OS.Modules.AI.Memory.KnowledgeGraphView
-IntoChat.OS.Modules.AI.Memory.KnowledgeNode
-IntoChat.OS.Modules.AI.Memory.KnowledgeRecallHit
 IntoChat.OS.Modules.AI.Memory.MemoryChanged
 IntoChat.OS.Modules.AI.Memory.MemoryEpisode
 IntoChat.OS.Modules.AI.Memory.MemoryExpansion
@@ -93,7 +86,6 @@ IntoChat.OS.Modules.AI.Memory.MemorySnapshot
 IntoChat.OS.Modules.AI.Memory.MemoryTranscript
 IntoChat.OS.Modules.AI.Memory.MemoryTranscriptEntry
 IntoChat.OS.Modules.AI.Memory.MemoryTrust
-IntoChat.OS.Modules.AI.Memory.Provenance
 IntoChat.OS.Modules.AI.Memory.SessionBlockStatus
 IntoChat.OS.Modules.AI.Memory.SessionJournalBlock
 IntoChat.OS.Modules.AI.Memory.SessionJournalDay

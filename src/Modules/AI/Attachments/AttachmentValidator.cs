@@ -21,17 +21,26 @@ internal static class AttachmentValidator
 {
     public const int MaxAudioAttachmentBytes = 10 * 1024 * 1024;      // 10 MiB max for audio/voice-note clips
     public const int MaxFileAttachmentBytes = 25 * 1024 * 1024;       // 25 MiB max for general file/image attachments
-    public const int MaxAttachmentBytes = MaxFileAttachmentBytes;
+    public const int MaxSqliteAttachmentBytes = 512 * 1024 * 1024;    // 512 MiB max for personal SQLite archives (e.g. plaud.sqlite / calendar.sqlite)
+    public const int MaxAttachmentBytes = MaxSqliteAttachmentBytes;
     public const int MaxAttachmentsPerTurn = 6;                       // max attachments in one Say() turn
-    public const long MaxTotalTurnAttachmentBytes = 50L * 1024 * 1024; // 50 MiB total per turn
+    public const long MaxTotalNonSqliteTurnBytes = 50L * 1024 * 1024;  // 50 MiB total per turn for standard images/files/audio
+    public const long MaxTotalTurnAttachmentBytes = 600L * 1024 * 1024; // 600 MiB total per turn when personal SQLite archives are attached
     public const int MaxVoiceNoteDurationMs = 5 * 60 * 1000;          // 5 minutes max voice note
     public const int MaxFileNameLength = 160;
     public const int MaxTranscriptChars = 32_000;
 
-    public static int MaxBytesForKind(string kind)
+    public const string SqliteMediaType = "application/vnd.sqlite3";
+
+    public static int MaxBytesForKind(string kind, string? mediaType = null)
         => string.Equals(kind, KindVoiceNote, StringComparison.Ordinal)
             ? MaxAudioAttachmentBytes
-            : MaxFileAttachmentBytes;
+            : IsSqliteMediaType(mediaType)
+                ? MaxSqliteAttachmentBytes
+                : MaxFileAttachmentBytes;
+
+    public static bool IsSqliteMediaType(string? rawMediaType)
+        => NormalizeMediaType(rawMediaType) == SqliteMediaType;
 
     public const string KindImage = "image";
     public const string KindFile = "file";
@@ -82,6 +91,7 @@ internal static class AttachmentValidator
             case "text/csv": kind = KindFile; extensions = [".csv", ".tsv"]; return true;
             case "application/json": kind = KindFile; extensions = [".json", ".jsonl", ".arb"]; return true;
             case "application/x-yaml" or "text/yaml": kind = KindFile; extensions = [".yaml", ".yml"]; return true;
+            case SqliteMediaType: kind = KindFile; extensions = [".sqlite", ".sqlite3", ".db"]; return true;
             default: kind = string.Empty; extensions = []; return false;
         }
     }
@@ -146,6 +156,7 @@ internal static class AttachmentValidator
             "audio/x-wav" or "audio/wave" => "audio/wav",
             "audio/mp3" => "audio/mpeg",
             "audio/x-m4a" => "audio/mp4",
+            "application/x-sqlite3" => SqliteMediaType,
             _ => core,
         };
     }
@@ -162,11 +173,6 @@ internal static class AttachmentValidator
             throw new AttachmentValidationException("Attachment payload must not be empty.", statusCode: 400);
         }
 
-        if (bytes.Length > MaxFileAttachmentBytes)
-        {
-            throw new AttachmentValidationException($"Attachment exceeds the {MaxFileAttachmentBytes / (1024 * 1024)} MiB size limit.", statusCode: 413);
-        }
-
         var fileName = SanitizeFileName(rawFileName);
         var ext = Path.GetExtension(fileName);
         if (string.IsNullOrWhiteSpace(ext) || BlockedExtensions.Contains(ext))
@@ -175,6 +181,13 @@ internal static class AttachmentValidator
         }
 
         var mediaType = NormalizeMediaType(rawDeclaredMediaType);
+        if (mediaType is "application/octet-stream" or ""
+            && ext is ".sqlite" or ".sqlite3" or ".db"
+            && MatchesMagicBytes(SqliteMediaType, bytes))
+        {
+            mediaType = SqliteMediaType;
+        }
+
         if (string.IsNullOrEmpty(mediaType) || BlockedMediaTypes.Contains(mediaType))
         {
             throw new AttachmentValidationException($"Attachment media type '{rawDeclaredMediaType ?? "unknown"}' is not allowed.", statusCode: 415);
@@ -185,7 +198,7 @@ internal static class AttachmentValidator
             throw new AttachmentValidationException($"Unsupported attachment media type '{mediaType}'.", statusCode: 415);
         }
 
-        var kindMaxBytes = MaxBytesForKind(kind);
+        var kindMaxBytes = MaxBytesForKind(kind, mediaType);
         if (bytes.Length > kindMaxBytes)
         {
             throw new AttachmentValidationException($"Attachment exceeds the {kindMaxBytes / (1024 * 1024)} MiB size limit for {kind}.", statusCode: 413);
@@ -236,6 +249,7 @@ internal static class AttachmentValidator
         }
 
         long totalBytes = 0;
+        long totalNonSqliteBytes = 0;
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in attachments)
         {
@@ -268,13 +282,21 @@ internal static class AttachmentValidator
                 throw new ArgumentException($"Attachment kind '{item.Kind}' does not match media type '{item.MediaType}'.", nameof(attachments));
             }
 
-            var maxForKind = MaxBytesForKind(expectedKind);
+            var maxForKind = MaxBytesForKind(expectedKind, normalizedMime);
             if (item.SizeBytes <= 0 || item.SizeBytes > maxForKind)
             {
                 throw new ArgumentException($"Attachment size must be between 1 byte and {maxForKind} bytes.", nameof(attachments));
             }
 
             totalBytes += item.SizeBytes;
+            if (!IsSqliteMediaType(normalizedMime))
+            {
+                totalNonSqliteBytes += item.SizeBytes;
+                if (totalNonSqliteBytes > MaxTotalNonSqliteTurnBytes)
+                {
+                    throw new ArgumentException($"Combined attachments exceed the {MaxTotalNonSqliteTurnBytes / (1024 * 1024)} MiB per-turn limit.", nameof(attachments));
+                }
+            }
             if (totalBytes > MaxTotalTurnAttachmentBytes)
             {
                 throw new ArgumentException($"Combined attachments exceed the {MaxTotalTurnAttachmentBytes / (1024 * 1024)} MiB per-turn limit.", nameof(attachments));
@@ -363,6 +385,7 @@ internal static class AttachmentValidator
 
         "text/plain" or "text/markdown" or "text/csv" or "application/x-yaml" or "text/yaml" => IsSafeUtf8Text(bytes, requireJson: false),
         "application/json" => IsSafeUtf8Text(bytes, requireJson: true),
+        SqliteMediaType => bytes.Length >= 16 && bytes[..16].SequenceEqual("SQLite format 3\0"u8),
         _ => false,
     };
 

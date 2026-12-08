@@ -34,7 +34,8 @@ internal static class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.Flutter.Conversations.ThreadKind>(services);
         AddEnum<IntoChat.OS.Modules.AI.Inference.CapabilitySupport>(services);
         AddEnum<IntoChat.OS.Modules.AI.Media.MediaOperation>(services);
-        AddEnum<IntoChat.OS.Modules.AI.Memory.EdgeDirection>(services);
+        AddEnum<IntoChat.OS.Modules.AI.Memory.MemorySourceKind>(services);
+        AddEnum<IntoChat.OS.Modules.AI.Memory.MemoryTrustLevel>(services);
         AddEnum<IntoChat.OS.Modules.AI.Memory.MemoryTrust>(services);
         AddEnum<IntoChat.OS.Modules.AI.Models.AiProvider>(services);
         AddEnum<IntoChat.OS.Modules.AI.Models.Where>(services);

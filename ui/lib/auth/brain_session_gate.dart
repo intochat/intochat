@@ -34,19 +34,29 @@ final class BrainSessionGate extends StatefulWidget {
   const BrainSessionGate({
     super.key,
     required this.builder,
+    this.shellWithClaimBuilder,
     this.createClient = _fromEnvironment,
     this.readLocalAccount = local.readLocalAccount,
     this.initialWebPresenceToken,
     this.consumeWebPresenceToken = IntoChatOSHostEnv.consumeWebPresenceToken,
     this.isWebBrowser = kIsWeb,
+    this.openRedirectUrl,
   });
 
   final ShellBuilder builder;
+  final Widget Function(
+    IntoChatOSUiClient? client,
+    String? statusMessage,
+    Future<void> Function() switchAccount,
+    Future<void> Function() claimGuestBrain,
+  )?
+  shellWithClaimBuilder;
   final ClientFactory createClient;
   final Future<LocalAccount?> Function(Uri) readLocalAccount;
   final String? initialWebPresenceToken;
   final String? Function() consumeWebPresenceToken;
   final bool isWebBrowser;
+  final Future<void> Function(Uri url)? openRedirectUrl;
 
   @override
   State<BrainSessionGate> createState() => _BrainSessionGateState();
@@ -64,11 +74,14 @@ enum _Phase {
 final class _BrainSessionGateState extends State<BrainSessionGate> {
   _Phase _phase = _Phase.probing;
   IntoChatOSUiClient? _client;
+  IntoChatOSUiClient? _preservedGuestClient;
   String? _statusMessage;
   String? _loginError;
   String _lastUsername = '';
   String? _pendingWebPresenceToken;
   AuthCapabilities _caps = const AuthCapabilities();
+  bool _claimingGuestBrain = false;
+  CloudAuthStepResult? _pendingCloudChallenge;
 
   @override
   void initState() {
@@ -195,18 +208,100 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       client?.close();
       return;
     }
+    if (!identical(_preservedGuestClient, client)) {
+      _preservedGuestClient?.close();
+    }
+    _preservedGuestClient = null;
     setState(() {
+      _claimingGuestBrain = false;
+      _pendingCloudChallenge = null;
       _phase = _Phase.ready;
       _client = client;
       _statusMessage = statusMessage;
     });
   }
 
+  String _currentReturnUrl() {
+    if (!widget.isWebBrowser) return '/';
+    final path = Uri.base.path.isEmpty ? '/' : Uri.base.path;
+    final query = Uri.base.hasQuery ? '?${Uri.base.query}' : '';
+    final candidate = '$path$query';
+    return candidate.startsWith('/auth/') ? '/' : candidate;
+  }
+
+  Future<void> _followRedirect(Uri target) async {
+    if (widget.openRedirectUrl != null) {
+      await widget.openRedirectUrl!(target);
+      return;
+    }
+    await launchUrl(target, webOnlyWindowName: '_self');
+  }
+
   void _signInWithGoogle() {
     final client = widget.createClient(null);
-    final target = client.baseUri.resolve('/auth/google/start');
+    final returnUrl = Uri.encodeQueryComponent(_currentReturnUrl());
+    final target = client.baseUri.resolve(
+      '/auth/google/start?returnUrl=$returnUrl',
+    );
     client.close();
-    unawaited(launchUrl(target, webOnlyWindowName: '_self'));
+    unawaited(_followRedirect(target));
+  }
+
+  Future<String?> _completeCloudStep(
+    IntoChatOSUiClient client,
+    CloudAuthStepResult step,
+  ) async {
+    if (!step.signedIn) {
+      client.close();
+      if (mounted) {
+        setState(() {
+          _pendingCloudChallenge = step;
+          _loginError = null;
+        });
+      }
+      return null;
+    }
+    final redirect = step.redirectUrl;
+    if (redirect != null && redirect.isNotEmpty) {
+      final resolved = client.baseUri.resolve(redirect);
+      client.close();
+      await _followRedirect(resolved);
+      return null;
+    }
+    await client.readSession();
+    store.clearStoredCredentials();
+    _enterShell(client, null);
+    return null;
+  }
+
+  Future<String?> _verifyCloudCode(String code) async {
+    final challenge = _pendingCloudChallenge;
+    if (challenge == null || challenge.challengeId == null) {
+      return 'Verification session expired. Please sign in again.';
+    }
+    final client = widget.createClient(null);
+    try {
+      final method = challenge.methods.contains('email')
+          ? 'email'
+          : challenge.methods.first;
+      final step = await client.verifyCloudAuthCode(
+        challengeId: challenge.challengeId!,
+        code: code,
+        isSignUpCode: challenge.isSignUpCode,
+        method: method,
+        returnUrl: _currentReturnUrl(),
+      );
+      return await _completeCloudStep(client, step);
+    } on UiRequestException catch (error) {
+      client.close();
+      if (error.statusCode == 429) {
+        return 'Too many attempts. Wait a moment and try again.';
+      }
+      return 'Invalid or expired verification code.';
+    } on Object {
+      client.close();
+      return 'Unable to verify code. Please try again.';
+    }
   }
 
   Future<String?> _signIn(
@@ -216,6 +311,34 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
   }) async {
     _lastUsername = username;
     final client = widget.createClient(null);
+    if (_caps.cloudAuth) {
+      try {
+        final step = await client.beginCloudAuth(
+          username,
+          password,
+          register: register,
+          returnUrl: _currentReturnUrl(),
+        );
+        return await _completeCloudStep(client, step);
+      } on UiRequestException catch (error) {
+        client.close();
+        if (error.statusCode == 409) {
+          return 'An account with this email already exists. Sign in instead.';
+        }
+        if (error.statusCode == 423) {
+          return 'Too many failed attempts. Please wait 15 minutes and try again.';
+        }
+        if (error.statusCode == 429) {
+          return 'Too many requests. Please wait a moment and try again.';
+        }
+        return register
+            ? 'Account creation failed. Use a valid email and a password of at least 12 characters.'
+            : 'Sign in failed. Check your email and password.';
+      } on Object {
+        client.close();
+        return 'Unable to connect. Please try again.';
+      }
+    }
     try {
       await client.signIn(username, password, register: register);
       store.clearStoredCredentials();
@@ -249,9 +372,47 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
     }
   }
 
-  Future<void> _switchAccount() async {
-    final previous = _client;
+  /// Opens the account creation / Google sign-in screen WITHOUT calling
+  /// `POST /identity/logout`, keeping the active `try-*` guest session cookie
+  /// intact so `/identity/external`, `/identity/login`, or `/identity/register`
+  /// claims and promotes the Day-0 ephemeral brain in-place via `BrainClaimService`.
+  Future<void> _claimGuestBrain() async {
+    final activeGuest = _client;
+    AuthCapabilities caps = _caps;
+    if (activeGuest != null) {
+      caps = await activeGuest.readAuthCapabilities();
+    }
+    if (!mounted) return;
     setState(() {
+      _preservedGuestClient = activeGuest;
+      _client = null;
+      _caps = caps;
+      _claimingGuestBrain = true;
+      _pendingCloudChallenge = null;
+      _phase = _Phase.login;
+      _loginError = null;
+    });
+  }
+
+  void _cancelClaimGuestBrain() {
+    final guest = _preservedGuestClient;
+    if (guest == null || !mounted) return;
+    setState(() {
+      _client = guest;
+      _preservedGuestClient = null;
+      _claimingGuestBrain = false;
+      _pendingCloudChallenge = null;
+      _phase = _Phase.ready;
+      _loginError = null;
+    });
+  }
+
+  Future<void> _switchAccount() async {
+    final previous = _client ?? _preservedGuestClient;
+    _preservedGuestClient = null;
+    setState(() {
+      _claimingGuestBrain = false;
+      _pendingCloudChallenge = null;
       _phase = _Phase.probing;
       _client = null;
     });
@@ -284,12 +445,21 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
   @override
   void dispose() {
     _client?.close();
+    _preservedGuestClient?.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     if (_phase == _Phase.ready) {
+      if (widget.shellWithClaimBuilder != null) {
+        return widget.shellWithClaimBuilder!(
+          _client,
+          _statusMessage,
+          _switchAccount,
+          _claimGuestBrain,
+        );
+      }
       return widget.builder(_client, _statusMessage, _switchAccount);
     }
 
@@ -352,6 +522,24 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
                   : null,
               onGoogleSignIn: widget.isWebBrowser && _caps.googleSignIn
                   ? _signInWithGoogle
+                  : null,
+              onCancel: _claimingGuestBrain && _preservedGuestClient != null
+                  ? _cancelClaimGuestBrain
+                  : null,
+              emailMode: _caps.cloudAuth,
+              initialRegister: _claimingGuestBrain && _caps.selfRegister,
+              claimingGuestBrain: _claimingGuestBrain,
+              pendingChallengeLabel: _pendingCloudChallenge == null
+                  ? null
+                  : 'Enter the 6-digit verification code sent to $_lastUsername.',
+              onVerifyCode: _pendingCloudChallenge != null
+                  ? _verifyCloudCode
+                  : null,
+              onDismissChallenge: _pendingCloudChallenge != null
+                  ? () => setState(() {
+                      _pendingCloudChallenge = null;
+                      _loginError = null;
+                    })
                   : null,
               initialUsername: _lastUsername,
               errorMessage: _loginError,

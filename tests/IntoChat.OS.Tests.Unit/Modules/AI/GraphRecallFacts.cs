@@ -1,5 +1,4 @@
 using DigitalBrain;
-using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Memory;
 
 namespace IntoChat.OS.Modules.AI.Tests.Unit;
@@ -9,43 +8,34 @@ public sealed class GraphRecallFacts(AiFixture fixture) : IClassFixture<AiFixtur
     private static readonly BrainId FactsBrain = new("facts");
 
     [Fact]
-    public async Task AFactTwoRelationsAwayIsRecalledWithItsPath()
+    public async Task AFactTwoRelationsAwayIsRecalledViaEntitySpreadingActivation()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", new BrainId("facts")));
-        var ct = TestContext.Current.CancellationToken;
-        var runtime = fixture.Runtime;
-        var store = runtime.Get<IKnowledgeStore>(new NeuronId(FactsBrain, "ai.knowledge-store", "recall-testos"));
-        await store.RecordNodeAsync(new KnowledgeNode("pr-42", "PR 42 failed CI", "fact", new Dictionary<string, string>(), Importance: 5), ct);
-        await store.RecordNodeAsync(new KnowledgeNode("repo-main", "GitHub main repository", "entity", new Dictionary<string, string>()), ct);
-        await store.RecordNodeAsync(new KnowledgeNode("owner-ada", "Ada owns the repository", "fact", new Dictionary<string, string>()), ct);
-        await store.RecordNodeAsync(new KnowledgeNode("lunch", "Lunch is at noon", "fact", new Dictionary<string, string>()), ct);
-        await store.RecordEdgeAsync(new KnowledgeEdge("pr-42", "repo-main", "in"), ct);
-        await store.RecordEdgeAsync(new KnowledgeEdge("repo-main", "owner-ada", "owned_by"), ct);
+        var memory = fixture.Runtime.Get<IMemory>(new NeuronId(FactsBrain, "ai.memory", "memory"));
 
-        var hits = await store.SemanticSearchAsync("failed CI", 5, ct);
+        await memory.RememberFact("pr-42", "PR 42 failed CI", 5);
+        await memory.RememberFact("owner-ada", "Ada owns the repository", 5);
+        await memory.RememberFact("lunch", "Lunch is at noon", 5);
+        await memory.LinkEntities("pr-42", "in", "repo-main");
+        await memory.LinkEntities("repo-main", "owned_by", "owner-ada");
 
-        Assert.Equal("pr-42", hits[0].Node.Id);
-        Assert.NotNull(hits[0].Node.Source);
-        var reached = Assert.Single(hits, hit => hit.Node.Id == "owner-ada");
-        Assert.Equal(["pr-42", "repo-main", "owner-ada"], reached.AssociativePath);
-        Assert.DoesNotContain(hits, hit => hit.Node.Id == "lunch");
+        var hits = await memory.Recall("pr-42", 5);
+
+        Assert.Contains(hits, static hit => hit.Text.Contains("PR 42 failed CI", StringComparison.Ordinal));
+        Assert.Contains(hits, static hit => hit.Text.Contains("Ada owns the repository", StringComparison.Ordinal));
+        Assert.DoesNotContain(hits, static hit => hit.Text.Contains("Lunch is at noon", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task AMemoryFactLivesInTheStoreAndIsRecalledOnce()
+    public async Task AMemoryFactLivesInScopedMemoryAndIsRecalledOnce()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", new BrainId("facts")));
-        var ct = TestContext.Current.CancellationToken;
-        var runtime = fixture.Runtime;
-        var memory = runtime.Get<IMemory>(new NeuronId(FactsBrain, "ai.memory", "sync-testos"));
-        var store = runtime.Get<IKnowledgeStore>(new NeuronId(FactsBrain, "ai.knowledge-store", MemoryNeuron.BaselineStoreKey));
+        var memory = fixture.Runtime.Get<IMemory>(new NeuronId(FactsBrain, "ai.memory", "memory/bots/sync-testos"));
 
         var fact = await memory.RememberFact("deploy", "Rollout needs a confirmation", 7);
-        var copied = await store.GetAsync(fact.Id, ct);
+        var snapshot = await memory.Read();
 
-        Assert.NotNull(copied);
-        Assert.Equal("fact", copied.Type);
-        Assert.Single((await memory.Read()).Facts);
+        Assert.Single(snapshot.Facts);
         var hits = await memory.Recall("confirmation rollout", 5);
         Assert.Single(hits, hit => hit.Id == fact.Id);
     }

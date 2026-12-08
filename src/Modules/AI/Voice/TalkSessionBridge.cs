@@ -370,17 +370,34 @@ internal sealed class TalkSessionBridge(
 // What one call said and did. The summary is null for a call where nothing was said.
 internal sealed class CallRecord
 {
-    public const int MaxLines = 40;
+    public const int MaxLines = 2_000;
 
-    private readonly List<(string Speaker, string Text)> _lines = [];
+    private readonly List<(string Speaker, string Text, DateTimeOffset? At)> _lines = [];
     private readonly List<string> _tools = [];
     private readonly Lock _gate = new();
+    private readonly HashSet<string> _humanParticipantIds = new(StringComparer.OrdinalIgnoreCase);
 
     public long Started { get; set; }
 
-    public void Heard(string text) => Add("You", text);
+    public void Heard(string text) => HeardFrom("You", text);
 
-    public void Replied(string? text) => Add(Assistant, text);
+    public void HeardFrom(string? speaker, string text, string? participantId = null, DateTimeOffset? at = null)
+    {
+        var resolvedSpeaker = string.IsNullOrWhiteSpace(speaker) ? "You" : speaker.Trim();
+        if (!string.IsNullOrWhiteSpace(participantId))
+        {
+            lock (_gate) { _humanParticipantIds.Add(participantId.Trim()); }
+        }
+        Add(resolvedSpeaker, text, at);
+    }
+
+    public void RecordParticipant(string? participantId)
+    {
+        if (string.IsNullOrWhiteSpace(participantId)) { return; }
+        lock (_gate) { _humanParticipantIds.Add(participantId.Trim()); }
+    }
+
+    public void Replied(string? text, DateTimeOffset? at = null) => Add(Assistant, text, at);
 
     public void UsedTools(IEnumerable<string> names)
     {
@@ -411,10 +428,12 @@ internal sealed class CallRecord
             var transcript = _lines
                 .Select(entry => new IntoChat.OS.Modules.Apps.CallTranscriptLineDto(
                     entry.Speaker == Assistant ? assistantName : entry.Speaker,
-                    entry.Text))
+                    entry.Text,
+                    entry.At))
                 .ToArray();
             var participants = transcript
                 .Select(static l => l.Speaker)
+                .Concat(_humanParticipantIds)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             return new IntoChat.OS.Modules.Apps.CallSummaryDto(
@@ -440,7 +459,7 @@ internal sealed class CallRecord
             text.Append("Voice call · ").Append(length).AppendLine();
             if (_tools.Count > 0) { text.Append("Used ").Append(string.Join(", ", _tools)).AppendLine(); }
             text.AppendLine().Append("Transcript (").Append(_lines.Count).Append(_lines.Count == 1 ? " line)" : " lines)").AppendLine();
-            foreach (var (speaker, line) in _lines)
+            foreach (var (speaker, line, _) in _lines)
             {
                 text.Append("- **").Append(speaker == Assistant ? assistantName : speaker).Append("**: ").Append(line).AppendLine();
             }
@@ -448,12 +467,12 @@ internal sealed class CallRecord
         }
     }
 
-    private void Add(string speaker, string? text)
+    private void Add(string speaker, string? text, DateTimeOffset? at = null)
     {
         if (string.IsNullOrWhiteSpace(text)) { return; }
         lock (_gate)
         {
-            if (_lines.Count < MaxLines) { _lines.Add((speaker, text.Trim())); }
+            if (_lines.Count < MaxLines) { _lines.Add((speaker, text.Trim(), at)); }
         }
     }
 }
