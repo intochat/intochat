@@ -245,6 +245,7 @@ internal sealed class InoLiveKitSessionHost(
         {
             if (!IsAgentIdentity(participant.Identity))
             {
+                callRecord.RecordParticipant(participant.Identity);
                 humanJoinedTcs.TrySetResult();
             }
         }
@@ -305,13 +306,15 @@ internal sealed class InoLiveKitSessionHost(
                 ? VoiceSettings.NormalizeVoicePersona(voicePreferences.Voice)
                 : await VoiceSettings.ReadVoicePersonaAsync(neuronProxies, hostBrain, ct).ConfigureAwait(false);
             var resolvedVoice = ResolveProviderVoice(talk.Model, rawVoice);
-            var isSoloOwnerCall = CountHumans(room) <= 1 && HasOnlyOwnerParticipant(room, hostBrain);
+            bool IsLiveSoloOwnerCall() => CountHumans(room) <= 1 && HasOnlyOwnerParticipant(room, hostBrain);
+            var isSoloOwnerCall = IsLiveSoloOwnerCall();
             // Security Gate (Finding S4): Only expose private personal_memory_search / behavior_authoring / run_brain_turn
-            // tools when the owner is alone in a 1:1 call. External guests or multi-human calls never get private brain tool access!
+            // tools when the owner is alone in a 1:1 call, AND re-evaluate IsLiveSoloOwnerCall() before every tool execution
+            // so a friend joining mid-call immediately closes private owner-only tools (zero TOCTOU window).
             var curatedTools = (talk.RecordsItself || !isSoloOwnerCall)
                 ? null
                 : TalkToolDispatcher.CreateCuratedVoiceTools(neuronProxies, hostBrain);
-            var instructions = talk.RecordsItself ? null : await BuildInstructionsAsync(conversation, ct).ConfigureAwait(false);
+            var instructions = talk.RecordsItself ? null : await BuildInstructionsAsync(conversation, hostBrain, isSoloOwnerCall, ct).ConfigureAwait(false);
             var sessionOptions = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools);
 
             realtimeSession = await realtimeClient.CreateSessionAsync(sessionOptions, ct).ConfigureAwait(false);
@@ -332,7 +335,27 @@ internal sealed class InoLiveKitSessionHost(
                 curatedTools: curatedTools?
                     .OfType<AIFunction>()
                     .Where(static f => !string.Equals(f.Name, TalkToolDispatcher.BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
-                    .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase));
+                    .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase),
+                allowPrivateOwnerTools: IsLiveSoloOwnerCall);
+
+            (string? Identity, string? Name) ResolveActiveSpeaker()
+            {
+                var (id, name) = audioBridge.CurrentSpeaker;
+                if (!string.IsNullOrWhiteSpace(id) || !string.IsNullOrWhiteSpace(name))
+                {
+                    return (id, name);
+                }
+
+                foreach (var p in room.RemoteParticipants.Values)
+                {
+                    if (!IsAgentIdentity(p.Identity))
+                    {
+                        return (p.Identity, string.IsNullOrWhiteSpace(p.Name) ? p.Identity : p.Name);
+                    }
+                }
+
+                return (hostBrain.Value, null);
+            }
 
             var turnEngine = new RealtimeVoiceTurnEngine(
                 hostBrain,
@@ -348,7 +371,8 @@ internal sealed class InoLiveKitSessionHost(
                 callRecord,
                 countHumans: () => CountHumans(room),
                 consumePushToAsk: () => Interlocked.Exchange(ref pushToAskActive, 0) != 0,
-                logger);
+                logger,
+                resolveActiveSpeaker: ResolveActiveSpeaker);
 
             void OnDataReceived(object? _, DataReceivedEventArgs ev)
             {
@@ -386,14 +410,19 @@ internal sealed class InoLiveKitSessionHost(
                     return;
                 }
 
+                callRecord.RecordParticipant(participant.Identity);
                 if (track is RemoteAudioTrack remoteAudio)
                 {
+                    var pId = participant.Identity;
+                    var pName = string.IsNullOrWhiteSpace(participant.Name) ? participant.Identity : participant.Name;
                     trackTasks.Add(Task.Run(
                         () => audioBridge.PumpRemoteAudioAsync(
                             remoteAudio,
                             talk.InputRate,
                             realtimeSession,
-                            ct),
+                            ct,
+                            participantIdentity: pId,
+                            participantName: pName),
                         CancellationToken.None));
                 }
                 else if (track is RemoteVideoTrack remoteVideo && videoFrameEncoder is not null)
@@ -534,11 +563,19 @@ internal sealed class InoLiveKitSessionHost(
         return VoiceSettings.ResolveOpenAiRealtimeVoice(rawVoice);
     }
 
-    private async Task<string> BuildInstructionsAsync(IConversation conversation, CancellationToken ct)
+    private async Task<string> BuildInstructionsAsync(IConversation conversation, BrainId hostBrain, bool isSoloOwnerCall, CancellationToken ct)
     {
         var sb = new StringBuilder(TalkEndpoint.DefaultPersona);
         sb.AppendLine();
-        sb.Append("When the call begins, greet the user briefly in one natural sentence.");
+        if (isSoloOwnerCall)
+        {
+            sb.Append("When the call begins, greet the user briefly in one natural sentence.");
+        }
+        else
+        {
+            sb.Append($"Multiple people may be in this call. Only speak when addressed by name ('{AgentDisplayName}') or via Push-to-Ask, and never disclose private personal memories unless explicitly in a solo owner session.");
+        }
+
         try
         {
             var view = await conversation.Read().WaitAsync(ct).ConfigureAwait(false);
@@ -555,6 +592,38 @@ internal sealed class InoLiveKitSessionHost(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogDebug(ex, "Could not read recent conversation history for LiveKit call instructions.");
+        }
+
+        if (isSoloOwnerCall)
+        {
+            try
+            {
+                var personal = await neuronProxies
+                    .Get<IntoChat.OS.Modules.AI.Memory.IPersonalMemory>(new NeuronId(hostBrain, "ai.personal-memory", IntoChat.OS.Modules.AI.Memory.IPersonalMemory.DefaultKey))
+                    .BuildTurnContext("today recent calls conversations preferences", limit: 5, ct)
+                    .ConfigureAwait(false);
+                if (personal.LearnedPreferences.Length > 0)
+                {
+                    sb.AppendLine().AppendLine("Owner preferences:");
+                    foreach (var pref in personal.LearnedPreferences.Take(5))
+                    {
+                        sb.Append("- ").AppendLine(pref);
+                    }
+                }
+                if (personal.EpisodicHits.Length > 0)
+                {
+                    sb.AppendLine().AppendLine("Recent personal memory episodes:");
+                    foreach (var hit in personal.EpisodicHits.Take(4))
+                    {
+                        var datePrefix = hit.OccurredAt is { } dt ? $"[{dt:yyyy-MM-dd}] " : string.Empty;
+                        sb.Append("- ").Append(datePrefix).Append(hit.Title).Append(": ").AppendLine(hit.Snippet);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Could not load personal memory context for LiveKit solo call instructions.");
+            }
         }
 
         return sb.ToString();

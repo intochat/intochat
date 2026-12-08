@@ -40,7 +40,8 @@ internal sealed class RealtimeVoiceTurnEngine(
     CallRecord callRecord,
     Func<int> countHumans,
     Func<bool> consumePushToAsk,
-    ILogger logger)
+    ILogger logger,
+    Func<(string? Identity, string? Name)>? resolveActiveSpeaker = null)
 {
     private readonly SessionTurnState _turnState = new();
 
@@ -89,11 +90,15 @@ internal sealed class RealtimeVoiceTurnEngine(
             {
                 var heard = transcription.Transcription.Trim();
                 var turnId = Guid.NewGuid().ToString("N")[..12];
-                _turnState.SetHeard(heard);
-                callRecord.Heard(heard);
-                await eventSink.PublishTranscriptAsync("You", heard, isFinal: true, turnId, ct).ConfigureAwait(false);
-
                 var humans = countHumans();
+                var (speakerId, speakerName) = resolveActiveSpeaker?.Invoke() ?? (null, null);
+                var effectiveSpeaker = humans <= 1
+                    ? (string.IsNullOrWhiteSpace(speakerName) ? "You" : speakerName)
+                    : (!string.IsNullOrWhiteSpace(speakerName) ? speakerName : (speakerId ?? "Participant"));
+                _turnState.SetHeard(heard);
+                callRecord.HeardFrom(effectiveSpeaker, heard, speakerId);
+                await eventSink.PublishTranscriptAsync(effectiveSpeaker, heard, isFinal: true, turnId, ct).ConfigureAwait(false);
+
                 var pta = consumePushToAsk();
                 if (humans > 1)
                 {

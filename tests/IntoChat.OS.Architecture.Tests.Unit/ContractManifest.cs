@@ -56,6 +56,11 @@ internal sealed record ContractManifest(
         ("IntoChat.OS.Apps.Ino.InoOpen", "ino.open; "),
         ("IntoChat.OS.Apps.Ino.InoQueryDb", "ino.query-db; "),
         ("IntoChat.OS.Apps.Ino.InoSend", "ino.send; "),
+        // Retired duplicate ai.knowledge-store silo replaced by unified RelateDB + Qdrant PersonalMemoryNeuron & scoped IMemory.
+        ("IntoChat.OS.Modules.AI.Memory.KnowledgeEdgeRecord", "ai.knowledge-edge-record; SourceId=0, TargetId=1, Relation=2, Weight=3, Metadata=4, CreatedAt=5"),
+        ("IntoChat.OS.Modules.AI.Memory.KnowledgeNodeRecord", "ai.knowledge-node-record; Id=0, Label=1, Type=2, Properties=3, Vector=4, Importance=5, CreatedAt=6, UpdatedAt=7"),
+        ("IntoChat.OS.Modules.AI.Memory.KnowledgePropertyRecord", "ai.knowledge-property-record; Key=0, Value=1"),
+        ("IntoChat.OS.Modules.AI.Memory.KnowledgeStoreState", "ai.knowledge-store-state; Revision=0, Nodes=1, Edges=2"),
     ];
 
     // OS types whose CLR name changed while their persisted identity did not (identity break-up, 2026-11-20: identity's

@@ -40,6 +40,12 @@ internal sealed class ConversationSupport(
     public bool IsVirtualClock => !ReferenceEquals(context.Time, TimeProvider.System);
     public string Scope => BrainKey.ScopeOf(id.FullKey()) ?? id.Brain.Value;
     public IConversationMigrationService? MigrationService => services?.GetService<IConversationMigrationService>();
+    public INeuronProxies? Proxies => services?.GetService<INeuronProxies>();
+
+    public Memory.IPersonalMemory? PersonalMemory(BrainId targetBrain)
+        => targetBrain == id.Brain
+            ? brain.Get<Memory.IPersonalMemory>(Memory.IPersonalMemory.DefaultKey)
+            : Proxies?.Get<Memory.IPersonalMemory>(new NeuronId(targetBrain, "ai.personal-memory", Memory.IPersonalMemory.DefaultKey));
 
     public SharedThreadAttachments Attachments(ConversationId convId)
         => _attachments ??= new(services!, context, id, convId, Mask, OwnModuleIfForeign, logger);

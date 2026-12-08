@@ -46,6 +46,20 @@ WorkspaceAppActivation? workspaceLinkActivation(Uri? location) {
   );
 }
 
+/// Extracts a shareable call invite code from `/join/{inviteCode}` (or `#/join/{inviteCode}`).
+String? callInviteCodeFromUri(Uri? location) {
+  if (location == null) return null;
+  final route = location.fragment.startsWith('/')
+      ? Uri.tryParse(location.fragment)
+      : location;
+  if (route == null) return null;
+  final path = route.path;
+  if (!path.startsWith('/join/')) return null;
+  final code = path.substring('/join/'.length).replaceAll('/', '').trim();
+  if (code.length < 3 || code.length > 200) return null;
+  return code;
+}
+
 /// Wire-map projection of [workspaceLinkActivation] for callers and tests
 /// asserting the canonical wire shape.
 Map<String, dynamic>? workspaceLink(Uri? location) =>

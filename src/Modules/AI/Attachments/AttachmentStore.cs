@@ -143,6 +143,18 @@ internal sealed class FileAttachmentStore
         return metadata;
     }
 
+    public async Task<string?> TryResolveBlobPathAsync(BrainId callerBrain, string id, CancellationToken ct)
+    {
+        if (await TryReadMetadataAsync(callerBrain, id, ct).ConfigureAwait(false) is null)
+        {
+            return null;
+        }
+
+        var brainDir = ResolveBrainDirectory(callerBrain);
+        var (blobPath, _) = ResolveItemPaths(brainDir, id);
+        return File.Exists(blobPath) ? blobPath : null;
+    }
+
     private string ResolveBrainDirectory(BrainId brain)
     {
         if (!BrainScope.IsValidId(brain.Value))

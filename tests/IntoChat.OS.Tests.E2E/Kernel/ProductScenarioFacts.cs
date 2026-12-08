@@ -185,37 +185,22 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
         var caller = fixture.Edge.Person("knowledge_agent", "acc_infra", new BrainId(brain));
         using var stamp = fixture.Edge.Enter(caller);
 
-        // Step 1: Populate MemoryNeuron on the real silo and KnowledgeStore topology
         var memory = SiloNeurons.Get<IMemory>(fixture.Services, $"{brain}/memory");
-        await memory.RememberFact("architecture", "MediaProcessingService persists assets to BlobStorageS3 via cuda worker.", importance: 9);
+        await memory.RememberFact("gateway", "ApiGateway authenticates incoming HTTPS requests.", importance: 8);
+        await memory.RememberFact("auth-service", "AuthenticationService handles OAuth external tickets.", importance: 8);
+        await memory.RememberFact("media-service", "MediaProcessingService persists assets to BlobStorageS3 via cuda worker.", importance: 9);
+        await memory.RememberFact("storage-s3", "BlobStorageS3 stores durable assets in s3 buckets.", importance: 8);
 
-        var store = SiloNeurons.Get<IKnowledgeStore>(fixture.Services, $"{brain}/scenario-topology");
-        var nodes = new[]
-        {
-            new KnowledgeNode("gateway", "ApiGateway", "Entrypoint", new Dictionary<string, string> { ["protocol"] = "https" }),
-            new KnowledgeNode("auth-service", "AuthenticationService", "Security", new Dictionary<string, string> { ["oauth"] = "enabled" }),
-            new KnowledgeNode("media-service", "MediaProcessingService", "Worker", new Dictionary<string, string> { ["gpu"] = "cuda" }),
-            new KnowledgeNode("storage-s3", "BlobStorageS3", "Infrastructure", new Dictionary<string, string> { ["bucket"] = "assets" })
-        };
+        await memory.LinkEntities("gateway", "authenticates_via", "auth-service");
+        await memory.LinkEntities("gateway", "routes_to", "media-service");
+        await memory.LinkEntities("media-service", "persists_to", "storage-s3", 0.9);
 
-        foreach (var node in nodes)
-        {
-            await store.RecordNodeAsync(node);
-        }
+        var snapshot = await memory.Read();
+        Assert.Equal(4, snapshot.Facts.Length);
+        Assert.Equal(3, snapshot.Edges.Length);
 
-        await store.RecordEdgeAsync(new KnowledgeEdge("gateway", "auth-service", "authenticates_via", 1.0));
-        await store.RecordEdgeAsync(new KnowledgeEdge("gateway", "media-service", "routes_to", 1.0));
-        await store.RecordEdgeAsync(new KnowledgeEdge("media-service", "storage-s3", "persists_to", 0.9));
-
-        // Step 2: Query graph view from gateway with depth 2 and recall from MemoryNeuron on the silo
-        var topology = await store.QueryGraphAsync("gateway", depth: 2);
-        Assert.Equal(4, topology.Nodes.Count);
-        Assert.Equal(3, topology.Edges.Count);
-
-        var recalledFacts = await memory.Recall("MediaProcessingService BlobStorageS3", 5);
-        Assert.NotEmpty(recalledFacts);
-
-        var searchHits = await store.SemanticSearchAsync("Media Storage", limit: 3);
-        Assert.NotEmpty(searchHits);
+        var recalledFacts = await memory.Recall("gateway", 5);
+        Assert.Contains(recalledFacts, static f => f.Text.Contains("ApiGateway", StringComparison.Ordinal));
+        Assert.Contains(recalledFacts, static f => f.Text.Contains("BlobStorageS3", StringComparison.Ordinal));
     }
 }

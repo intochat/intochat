@@ -41,7 +41,7 @@ public interface IQdrant
         int limit = 10,
         CancellationToken ct = default);
 
-    /// <summary>Streams all points in a collection for backup or migration to another vector database.</summary>
+    /// <summary>Streams points in a collection (optionally filtered by tenant <c>BrainId</c> / source / date window) for backup or migration.</summary>
     [ReadOnlyCall, Interleaves]
-    Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default);
+    Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default, QdrantFilter? filter = null);
 }

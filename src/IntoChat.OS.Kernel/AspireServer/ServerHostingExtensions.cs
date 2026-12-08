@@ -255,6 +255,18 @@ public static class ServerHostingExtensions
         // asset (with its MIME type, cache policy and sidecars), and a missing asset there is a 404, not the page.
         app.UseWhen(static context => !context.Request.Path.StartsWithSegments(ArtCraftPath), shell =>
         {
+            shell.Use(static (ctx, next) =>
+            {
+                if ((HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method))
+                    && ctx.Request.Path.Value is { } p
+                    && p.StartsWith("/join/", StringComparison.OrdinalIgnoreCase)
+                    && p["/join/".Length..].Trim('/') is { Length: >= 3 and <= 200 } code
+                    && !code.Contains('/', StringComparison.Ordinal))
+                {
+                    ctx.Request.Path = "/index.html";
+                }
+                return next(ctx);
+            });
             shell.UseDefaultFiles(new DefaultFilesOptions
             {
                 FileProvider = fileProvider,

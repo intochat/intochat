@@ -10,6 +10,8 @@ import '../connections/connect_window.dart';
 import '../desktop/command_palette.dart';
 import '../desktop/desktop_overlays.dart';
 import '../desktop/live_desktop_shell.dart';
+import '../src/calls/call_api.dart';
+import '../src/calls/call_overlay_shell.dart';
 import 'apps/app_activations.dart';
 import 'secret_vault_sheet.dart';
 import 'shell_activation_router.dart';
@@ -393,6 +395,14 @@ class WorkspaceAppState extends State<WorkspaceApp>
   Future<bool> didPushRouteInformation(
     RouteInformation routeInformation,
   ) async {
+    if (callInviteCodeFromUri(routeInformation.uri) case final inviteCode?) {
+      if (!_ready) {
+        _pendingLocation = routeInformation.uri;
+      } else {
+        _handleCallInviteDeepLink(inviteCode);
+      }
+      return true;
+    }
     final activation = workspaceLinkActivation(routeInformation.uri);
     if (activation == null) return false;
     if (!_ready) {
@@ -401,6 +411,35 @@ class WorkspaceAppState extends State<WorkspaceApp>
       await _openLink(routeInformation.uri, activation);
     }
     return true;
+  }
+
+  void _handleCallInviteDeepLink(String inviteCode) {
+    final client = widget.programmingClient;
+    if (client == null || !mounted) return;
+    // If the visitor landed on /join/{code} with an unauthenticated Day-0 guest brain,
+    // prompt them to sign in or create an account first (keeping /join/{code} as returnUrl).
+    if (_isGuestSession) {
+      _triggerSaveGuestBrain();
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final navContext = _navigator.currentContext;
+      if (!mounted || navContext == null) return;
+      showLiveKitCallOverlay(
+        context: navContext,
+        api: CallApi.fromUiClient(client),
+        conversationId: 'main',
+        callTitle: 'Shared Call',
+        inviteCode: inviteCode,
+        displayName: client.principalId,
+      );
+      unawaited(
+        SystemNavigator.routeInformationUpdated(
+          uri: Uri.parse('/'),
+          replace: true,
+        ),
+      );
+    });
   }
 
   Future<void> _openLink(Uri location, ShellActivation activation) async {
@@ -435,7 +474,9 @@ class WorkspaceAppState extends State<WorkspaceApp>
       _ready = true;
       final location = _pendingLocation;
       _pendingLocation = null;
-      if (workspaceLinkActivation(location) case final activation?) {
+      if (callInviteCodeFromUri(location) case final inviteCode?) {
+        _handleCallInviteDeepLink(inviteCode);
+      } else if (workspaceLinkActivation(location) case final activation?) {
         await _openLink(location!, activation);
       }
       if (!_hasExplicitRoot &&

@@ -80,7 +80,7 @@ public sealed class VisualCatalogFacts
     [InlineData("ISalesforce", "Salesforce", "brand:salesforce", "#00A1E0", "Connector")]
     [InlineData("salesforce", "Salesforce", "brand:salesforce", "#00A1E0", "Connector")]
     [InlineData("IMemory", "Memory", "capability:memory", "#8B5CF6", "Intelligence")]
-    [InlineData("IKnowledgeStore", "Memory", "capability:memory", "#8B5CF6", "Intelligence")]
+    [InlineData("IPersonalMemory", "Memory", "capability:memory", "#8B5CF6", "Intelligence")]
     [InlineData("ai.memory", "Memory", "capability:memory", "#8B5CF6", "Intelligence")]
     [InlineData("ICodeGraph", "CodeGraph", "capability:codegraph", "#10B981", "Developer")]
     [InlineData("roslyn.codegraph", "CodeGraph", "capability:codegraph", "#10B981", "Developer")]

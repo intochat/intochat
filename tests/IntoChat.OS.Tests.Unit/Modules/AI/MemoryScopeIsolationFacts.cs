@@ -129,16 +129,16 @@ public sealed class MemoryScopeIsolationFacts
     }
 
     [Fact]
-    public async Task EachScopeKeepsItsOwnKnowledgeGraph()
+    public async Task EachScopeKeepsItsOwnEntityGraph()
     {
         await using var os = Os();
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
         await Memory(os, "memory/bots/alpha").LinkEntities("service:checkout", "reads_from", "db:orders");
 
-        var alphaGraph = await os.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", "memory/bots/alpha")).GetGraphViewAsync(null, 10, TestContext.Current.CancellationToken);
-        var hostGraph = await os.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", "memory")).GetGraphViewAsync(null, 10, TestContext.Current.CancellationToken);
-        Assert.Contains(alphaGraph.Nodes, static n => n.Id == "service:checkout");
-        Assert.DoesNotContain(hostGraph.Nodes, static n => n.Id == "service:checkout");
+        var alphaSnapshot = await Memory(os, "memory/bots/alpha").Read();
+        var hostSnapshot = await Memory(os, "memory").Read();
+        Assert.Contains(alphaSnapshot.Edges, static e => e.SourceEntity == "service:checkout" && e.TargetEntity == "db:orders");
+        Assert.DoesNotContain(hostSnapshot.Edges, static e => e.SourceEntity == "service:checkout");
     }
 
     [Fact]

@@ -181,6 +181,40 @@ internal sealed class AgentTurnEngineNeuron(
         }
 
         var ownerRulesBlock = string.Empty;
+        string? sqliteImportSummary = null;
+        if (!isSharedRoom && currentSaid?.Attachments is { Length: > 0 } turnAttachments)
+        {
+            var sqliteAttachmentIds = turnAttachments
+                .Where(static a => AttachmentValidator.IsSqliteMediaType(a.MediaType)
+                    || Path.GetExtension(a.FileName) is ".sqlite" or ".sqlite3" or ".db")
+                .Select(static a => a.Id)
+                .ToArray();
+            if (sqliteAttachmentIds.Length > 0 && Context.ClassOf("ai.personal-memory") is not null)
+            {
+                try
+                {
+                    var importReport = await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+                        .ImportSqliteAttachments(sqliteAttachmentIds, ct)
+                        .WaitAsync(ct)
+                        .ConfigureAwait(true);
+                    if (importReport.FilesImported > 0)
+                    {
+                        sqliteImportSummary =
+                            $"[Personal Memory Import Completed for brain '{Id.Brain.Value}': " +
+                            $"imported {importReport.FilesImported} SQLite archive(s) — " +
+                            $"{importReport.MeetingsProcessed} calendar meetings, " +
+                            $"{importReport.RecordingsProcessed} recordings ({importReport.MatchedRecordings} cross-matched), " +
+                            $"{importReport.SummaryVectorsUpserted} episodic summaries + {importReport.TranscriptChunksUpserted} transcript chunks indexed in Qdrant, " +
+                            $"{importReport.GraphBatchesExecuted} RelateDB graph batches, {importReport.ActionItemsExtracted} action items.]";
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logger.LogWarning(ex, "Automatic SQLite attachment memory import failed for brain {BrainId}.", Id.Brain.Value);
+                }
+            }
+        }
+
         var recallQuery = !string.IsNullOrWhiteSpace(request.UserMessage)
             ? request.UserMessage
             : (currentSaid is not null ? ConversationSupport.SummarizePrompt(currentSaid.Text, currentSaid.Attachments) : string.Empty);
@@ -188,6 +222,12 @@ internal sealed class AgentTurnEngineNeuron(
         {
             transcript = await FoldSummaryIfNeededAsync(transcript, seated?.MaxHistoryMessages, contexts, ct).ConfigureAwait(true);
             ownerRulesBlock = await LoadMemoryAndPopulateContextAsync(recallQuery, contexts, ct).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(sqliteImportSummary))
+            {
+                ownerRulesBlock = string.IsNullOrWhiteSpace(ownerRulesBlock)
+                    ? sqliteImportSummary
+                    : ownerRulesBlock + "\n\n" + sqliteImportSummary;
+            }
         }
 
         var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
@@ -390,7 +430,7 @@ internal sealed class AgentTurnEngineNeuron(
 
     private async Task<string> LoadMemoryAndPopulateContextAsync(string userMessage, string[] contexts, CancellationToken ct)
     {
-        MemoryRecallPack pack;
+        MemoryRecallPack? pack = null;
         try
         {
             pack = await Brain.Get<IMemory>(IMemory.DefaultKey)
@@ -401,42 +441,139 @@ internal sealed class AgentTurnEngineNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogDebug(ex, "Memory recall skipped during turn setup.");
-            return string.Empty;
         }
 
-        if (contexts.Contains("context/memory.recall", StringComparer.Ordinal) && Context.ClassOf("agent-context") is not null)
+        PersonalTurnContext? personalCtx = null;
+        if (Context.ClassOf("ai.personal-memory") is not null)
         {
-            var lines = pack.RecalledItems
-                .Where(static hit => !string.IsNullOrWhiteSpace(hit.Text))
-                .Select(static hit => "- " + hit.Text.Trim())
-                .ToArray();
-            if (lines.Length > 0)
+            try
             {
-                try
+                personalCtx = await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+                    .BuildTurnContext(userMessage, limit: 8, ct: ct)
+                    .WaitAsync(ct)
+                    .ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Logger.LogDebug(ex, "Unified Qdrant/RelateDB pre-turn recall skipped during turn setup.");
+            }
+        }
+
+        string? userSliceText = null;
+        if (Context.ClassOf(IWorkingMemory.NeuronType) is not null)
+        {
+            try
+            {
+                var slice = await Brain.Get<IWorkingMemory>(IWorkingMemory.DefaultKey)
+                    .GetSlice(WorkingMemorySliceKind.User)
+                    .WaitAsync(ct)
+                    .ConfigureAwait(true);
+                userSliceText = slice?.Content;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Logger.LogDebug(ex, "WorkingMemory User slice read skipped during turn setup.");
+            }
+        }
+
+        var recallLines = new List<string>();
+        if (pack?.RecalledItems is { Length: > 0 } legacyItems)
+        {
+            foreach (var hit in legacyItems)
+            {
+                if (!string.IsNullOrWhiteSpace(hit.Text))
                 {
-                    var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, "context/memory.recall"));
-                    await ctx.Set(new ContextEntry("recall", string.Join('\n', lines), [], [])).WaitAsync(ct).ConfigureAwait(true);
+                    recallLines.Add("- " + hit.Text.Trim());
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+            }
+        }
+        if (personalCtx?.GraphContextLines is { Length: > 0 } graphLines)
+        {
+            foreach (var line in graphLines)
+            {
+                if (!string.IsNullOrWhiteSpace(line))
                 {
-                    Logger.LogDebug(ex, "Writing memory recall context failed.");
+                    recallLines.Add("- [Graph] " + line.Trim());
+                }
+            }
+        }
+        if (personalCtx?.EpisodicHits is { Length: > 0 } epHits)
+        {
+            foreach (var hit in epHits)
+            {
+                var datePrefix = hit.OccurredAt is { } ts ? $"[{ts:yyyy-MM-dd HH:mm}] " : string.Empty;
+                var line = $"- {datePrefix}{hit.Title}: {hit.Snippet}".Trim();
+                if (!recallLines.Contains(line, StringComparer.Ordinal))
+                {
+                    recallLines.Add(line);
                 }
             }
         }
 
-        if (pack.OwnerRules is not { Length: > 0 })
+        if (recallLines.Count > 0
+            && contexts.Contains("context/memory.recall", StringComparer.Ordinal)
+            && Context.ClassOf("agent-context") is not null)
         {
-            return string.Empty;
-        }
-
-        var sb = new StringBuilder("Standing owner rules (always follow):\n");
-        foreach (var rule in pack.OwnerRules)
-        {
-            if (!string.IsNullOrWhiteSpace(rule.Body))
+            try
             {
-                sb.Append("- ").AppendLine(rule.Body.Trim());
+                var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, "context/memory.recall"));
+                await ctx.Set(new ContextEntry("recall", string.Join('\n', recallLines), [], [])).WaitAsync(ct).ConfigureAwait(true);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Logger.LogDebug(ex, "Writing memory recall context failed.");
             }
         }
+
+        var sb = new StringBuilder();
+        if (pack?.OwnerRules is { Length: > 0 } ownerRules)
+        {
+            sb.AppendLine("Standing owner rules (always follow):");
+            foreach (var rule in ownerRules)
+            {
+                if (!string.IsNullOrWhiteSpace(rule.Body))
+                {
+                    sb.Append("- ").AppendLine(rule.Body.Trim());
+                }
+            }
+        }
+
+        var combinedPrefs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(userSliceText))
+        {
+            combinedPrefs.AddRange(userSliceText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+        if (personalCtx?.LearnedPreferences is { Length: > 0 } graphPrefs)
+        {
+            foreach (var p in graphPrefs)
+            {
+                if (!combinedPrefs.Any(existing => existing.Contains(p, StringComparison.OrdinalIgnoreCase)))
+                {
+                    combinedPrefs.Add("- " + p);
+                }
+            }
+        }
+        if (combinedPrefs.Count > 0)
+        {
+            if (sb.Length > 0) { sb.AppendLine(); }
+            sb.AppendLine("Learned owner profile & preferences:");
+            foreach (var pref in combinedPrefs.Take(12))
+            {
+                sb.AppendLine(pref.StartsWith('-') ? pref : "- " + pref);
+            }
+        }
+
+        if (personalCtx?.EpisodicHits is { Length: > 0 } directHits)
+        {
+            if (sb.Length > 0) { sb.AppendLine(); }
+            sb.AppendLine("Relevant personal memory (conversations, calls, meetings):");
+            foreach (var hit in directHits.Take(6))
+            {
+                var ts = hit.OccurredAt is { } dt ? $"{dt:yyyy-MM-dd HH:mm} · " : string.Empty;
+                sb.Append("- [").Append(ts).Append(hit.Kind).Append("] ").Append(hit.Title).Append(": ").AppendLine(hit.Snippet);
+            }
+        }
+
         return sb.ToString().Trim();
     }
 

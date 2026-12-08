@@ -520,7 +520,9 @@ public static partial class CreatorBehaviorVerifier
 
     private static ServiceProvider BuildScenarioServices()
     {
-        var config = EmptyConfiguration.Instance;
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection([new KeyValuePair<string, string?>(IntoChat.OS.Host.Configuration.IntoChatOSNames.HomeKey, ":memory:")])
+            .Build();
         var services = new ServiceCollection();
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);

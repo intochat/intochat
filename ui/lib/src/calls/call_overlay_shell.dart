@@ -205,6 +205,7 @@ VoidCallback showLiveKitCallOverlay({
   bool includeIno = true,
   bool initialVideoEnabled = false,
   String? roomId,
+  String? inviteCode,
   String? displayName,
   VoidCallback? onClosed,
 }) {
@@ -224,7 +225,13 @@ VoidCallback showLiveKitCallOverlay({
     includeIno: includeIno,
     onClosed: onClosed,
   );
-  unawaited(callController.connect(roomId: roomId, includeIno: includeIno));
+  unawaited(
+    callController.connect(
+      roomId: roomId,
+      inviteCode: inviteCode,
+      includeIno: includeIno,
+    ),
+  );
   return close;
 }
 

@@ -8,11 +8,10 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.RelateDb;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-// Facts and Edges are what a scope kept before its knowledge store became the one home of facts and entity links. They are read
-// once into the store (GraphImported) and kept, never written again; Synced marked the earlier copy and is no longer read.
 [ExportableState]
 internal sealed record MemoryState(
     long Revision,
@@ -30,9 +29,9 @@ internal sealed record MemoryState(
 [Neuron("ai.memory", State = "memory")]
 internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 {
-    // The key of the knowledge store a brain-system or unscoped memory uses.
-    internal const string BaselineStoreKey = "memory";
     internal const int MaxEpisodes = 1024;
+    internal const int MaxFacts = 4096;
+    internal const int MaxEdges = 4096;
     internal const int MaxNotes = 2048;
     private const double MinSemanticThreshold = 0.22;
     private const double HopDecay = 0.65;
@@ -41,12 +40,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     private const int MaxSearchLimit = 32;
     private const int MaxTranscriptEntries = 48;
     private const int MaxTranscriptEntryCharacters = 2_000;
-
     private const string FactType = "fact";
-    private const string EntityType = "entity";
-    private const string SubjectProperty = "subject";
-    // Only the copies of notes an earlier version put in the store carry a trust property.
-    private const string NoteTrustProperty = "trust";
 
     private readonly IMemoryEmbedder _embedder;
     private readonly IBrainActivityTap? _activityTap;
@@ -58,19 +52,15 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         _activityTap = activityTap;
     }
 
-    // An activation holds the neuron alone, so the one-time import of facts and edges kept before the store owned them is made here, not in a read.
-    protected override Task OnActivate(CancellationToken cancellationToken) => ImportLegacyGraphAsync();
-
-    public async Task<MemorySnapshot> Read()
+    public Task<MemorySnapshot> Read()
     {
         var start = Stopwatch.GetTimestamp();
-        var (facts, edges) = await GraphAsync().ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryRead, nameof(Read), start);
-        return new MemorySnapshot(State.Revision, State.Episodes, facts)
+        return Task.FromResult(new MemorySnapshot(State.Revision, State.Episodes, State.Facts)
         {
             Notes = State.Notes,
-            Edges = [.. edges.Select(static e => new MemoryGraphEdge(e.SourceId, e.TargetId, e.Relation, e.Weight))],
-        };
+            Edges = State.Edges,
+        });
     }
 
     public async Task<MemorySnapshot> Export(CancellationToken ct = default)
@@ -96,13 +86,12 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         return Task.FromResult(rules);
     }
 
-    public async Task<MemoryFact[]> ListFacts(CancellationToken ct = default)
+    public Task<MemoryFact[]> ListFacts(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         var start = Stopwatch.GetTimestamp();
-        var (facts, _) = await GraphAsync().ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryRead, nameof(ListFacts), start);
-        return facts;
+        return Task.FromResult(State.Facts);
     }
 
     public Task<MemoryEpisode> RecordEpisode(string agent, string summary, int importance = 5)
@@ -143,15 +132,19 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var start = Stopwatch.GetTimestamp();
 
         var clamped = Math.Clamp(importance, 1, 10);
-        // Content-addressed in any case, so the same fact written twice replaces its one node in the store.
         var fact = new MemoryFact(
             ContentId("fact", subject.Trim().ToLowerInvariant(), text.Trim().ToLowerInvariant()),
             subject.Trim(),
             text.Trim(),
             clamped,
             Context.Time.GetUtcNow());
-        await RequireStore().RecordNodeAsync(ToNode(fact)).ConfigureAwait(true);
-        await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
+        var updatedFacts = State.Facts
+            .Where(f => !string.Equals(f.Id, fact.Id, StringComparison.Ordinal))
+            .Append(fact)
+            .TakeLast(MaxFacts)
+            .ToArray();
+        await PersistStateAsync(State with { Revision = State.Revision + 1, Facts = updatedFacts }).ConfigureAwait(true);
+        await MirrorFactToRelateAsync(fact).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, nameof(RememberFact), start);
         return fact;
     }
@@ -253,10 +246,10 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             return true;
         }
 
-        if (TryGetStore() is { } store && await store.GetAsync(trimmed, ct).ConfigureAwait(true) is not null)
+        if (State.Facts.Any(f => string.Equals(f.Id, trimmed, StringComparison.Ordinal)))
         {
-            await store.DeleteNodeAsync(trimmed, ct).ConfigureAwait(true);
-            await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
+            var remainingFacts = State.Facts.Where(f => !string.Equals(f.Id, trimmed, StringComparison.Ordinal)).ToArray();
+            await PersistStateAsync(State with { Revision = State.Revision + 1, Facts = remainingFacts }).ConfigureAwait(true);
             RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
             return true;
         }
@@ -278,12 +271,15 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             relation.Trim(),
             Math.Clamp(weight, 0.1, 2.0));
 
-        var store = RequireStore();
-        var now = Context.Time.GetUtcNow();
-        // An entity the store already holds keeps its label and importance; the relation is recorded either way.
-        await store.AddMissingAsync([EntityNode(edge.SourceEntity, now), EntityNode(edge.TargetEntity, now)], []).ConfigureAwait(true);
-        await store.RecordEdgeAsync(ToEdge(edge, now)).ConfigureAwait(true);
-        await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
+        var updatedEdges = State.Edges
+            .Where(e => !(string.Equals(e.SourceEntity, edge.SourceEntity, StringComparison.Ordinal)
+                && string.Equals(e.TargetEntity, edge.TargetEntity, StringComparison.Ordinal)
+                && string.Equals(e.Relation, edge.Relation, StringComparison.OrdinalIgnoreCase)))
+            .Append(edge)
+            .TakeLast(MaxEdges)
+            .ToArray();
+        await PersistStateAsync(State with { Revision = State.Revision + 1, Edges = updatedEdges }).ConfigureAwait(true);
+        await MirrorEdgeToRelateAsync(edge).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, nameof(LinkEntities), start);
         return edge;
     }
@@ -344,17 +340,15 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         return new MemoryRecallPack(ownerRules, ordered);
     }
 
-    // Every item that matches the query. The scope's knowledge store is the one graph recall: its facts, and the entities its
-    // personalized PageRank reaches, come from it as it ranks them. Notes and episodes stay in this neuron and are scored by word
-    // overlap and embedding similarity, plus the store's activation of an entity they name.
     private async Task<List<Candidate>> Candidates(string query, string? inferredScope, int limit)
     {
+        _ = limit;
         var terms = HybridMemoryScorer.Tokenize(query);
         var queryEmbedding = await _embedder.EmbedAsync(query).ConfigureAwait(true);
         var queryLocalEmbedding = queryEmbedding.Length == HybridMemoryEmbedder.LocalDimension
             ? queryEmbedding
             : HybridMemoryEmbedder.LocalDeterministicEmbed(query);
-        var graph = await GraphRecallAsync(query, Math.Max(16, limit * 2)).ConfigureAwait(true);
+        var activatedEntities = ComputeEntityActivation(terms, queryLocalEmbedding);
 
         var hits = new List<Candidate>();
 
@@ -368,14 +362,14 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             var cosine = note.Embedding is not null && note.Embedding.Length == queryEmbedding.Length
                 ? HybridMemoryScorer.Cosine(queryEmbedding, note.Embedding)
                 : HybridMemoryScorer.Cosine(queryLocalEmbedding, noteLocal);
-            var reached = Reached(doc, note.Entities, graph);
+            var reached = Reached(doc, note.Entities, activatedEntities);
 
             if (lexical <= 0 && cosine < MinSemanticThreshold && reached <= 0)
             {
                 continue;
             }
 
-            var raw = (0.45 * lexical) + (0.40 * cosine) + (0.15 * reached);
+            var raw = (0.45 * lexical) + (0.40 * (cosine >= MinSemanticThreshold ? cosine : 0)) + (0.20 * reached);
             var scopeBoost = HybridMemoryScorer.ScopeMatches(note.Scope, inferredScope) ? 1.25 : 0.9;
             var score = raw * (1.0 + (note.Importance / 20.0)) * scopeBoost;
             if (score > 0.08)
@@ -390,7 +384,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             var lexical = HybridMemoryScorer.LexicalScore(doc, terms);
             var epVec = HybridMemoryEmbedder.LocalDeterministicEmbed(episode.Summary);
             var cosine = HybridMemoryScorer.Cosine(queryLocalEmbedding, epVec);
-            var reached = Reached(doc, null, graph);
+            var reached = Reached(doc, null, activatedEntities);
 
             if (lexical <= 0 && cosine < MinSemanticThreshold && reached <= 0)
             {
@@ -398,8 +392,8 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             }
 
             var raw = lexical > 0
-                ? Math.Max(lexical, (0.55 * lexical) + (0.30 * cosine) + (0.15 * reached))
-                : (0.70 * cosine) + (0.30 * reached);
+                ? Math.Max(lexical, (0.55 * lexical) + (0.30 * Math.Max(0, cosine)) + (0.15 * reached))
+                : (0.70 * Math.Max(0, cosine)) + (0.30 * reached);
             var score = raw * (1.0 + (episode.Importance / 20.0));
             if (score > 0.08)
             {
@@ -407,37 +401,92 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             }
         }
 
-        // A note is this neuron's own, with its trust, so the copy of it an earlier version put in the store is never a second hit.
-        foreach (var hit in graph)
+        foreach (var fact in State.Facts)
         {
-            if (IsNoteCopy(hit.Node) || hits.Exists(h => h.Id == hit.Node.Id))
+            var doc = $"{fact.Subject}: {fact.Text}";
+            var lexical = HybridMemoryScorer.LexicalScore(doc, terms);
+            var factVec = HybridMemoryEmbedder.LocalDeterministicEmbed(doc);
+            var cosine = HybridMemoryScorer.Cosine(queryLocalEmbedding, factVec);
+            var reached = Reached(doc, [fact.Subject], activatedEntities);
+
+            if (lexical <= 0 && cosine < MinSemanticThreshold && reached <= 0)
             {
                 continue;
             }
 
-            var text = hit.AssociativePath is { Count: > 1 } path ? $"{hit.Node.Label} (via {string.Join(" → ", path)})" : hit.Node.Label;
-            hits.Add(new Candidate(hit.Node.Id, FactType, text, hit.RelevanceScore, hit.Node.CreatedAt, Owner: false));
+            var raw = lexical > 0
+                ? Math.Max(lexical, (0.55 * lexical) + (0.30 * Math.Max(0, cosine)) + (0.15 * reached))
+                : (0.60 * Math.Max(0, cosine)) + (0.40 * reached);
+            var score = raw * (1.0 + (fact.Importance / 20.0));
+            if (score > 0.08)
+            {
+                hits.Add(new Candidate(fact.Id, FactType, doc, score, fact.RecordedAt, Owner: false));
+            }
         }
 
         return hits;
     }
 
-    // How strongly the store's graph recall reached an entity this item names (one of its entities, or the entity's id in its text):
-    // 1 for an entity the query itself matched, times 0.65 for each relation on the store's path from such an entity.
-    private static double Reached(string document, string[]? entities, IReadOnlyList<KnowledgeRecallHit> graph)
+    private Dictionary<string, double> ComputeEntityActivation(string[] terms, float[] queryLocalEmbedding)
+    {
+        var scores = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        if (State.Edges.Length == 0) { return scores; }
+
+        var entities = State.Edges
+            .SelectMany(static e => new[] { e.SourceEntity, e.TargetEntity })
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        foreach (var entity in entities)
+        {
+            var namedInQuery = terms.Any(t => t.Contains(entity, StringComparison.OrdinalIgnoreCase)) ? 1.0 : 0.0;
+            var lex = Math.Max(namedInQuery, HybridMemoryScorer.LexicalScore(entity, terms));
+            var cos = HybridMemoryScorer.Cosine(queryLocalEmbedding, HybridMemoryEmbedder.LocalDeterministicEmbed(entity));
+            var seed = Math.Max(lex, cos >= MinSemanticThreshold ? 0.7 * cos : 0);
+            if (seed > 0)
+            {
+                scores[entity] = seed;
+            }
+        }
+
+        // 2-hop spreading activation across linked entities.
+        for (var hop = 0; hop < 2 && scores.Count > 0; hop++)
+        {
+            var snapshot = scores.ToArray();
+            foreach (var (seedEntity, seedVal) in snapshot)
+            {
+                foreach (var edge in State.Edges)
+                {
+                    if (string.Equals(edge.SourceEntity, seedEntity, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var next = seedVal * HopDecay * Math.Clamp(edge.Weight, 0.1, 2.0);
+                        if (!scores.TryGetValue(edge.TargetEntity, out var cur) || next > cur)
+                        {
+                            scores[edge.TargetEntity] = next;
+                        }
+                    }
+                    else if (string.Equals(edge.TargetEntity, seedEntity, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var next = seedVal * HopDecay * Math.Clamp(edge.Weight, 0.1, 2.0);
+                        if (!scores.TryGetValue(edge.SourceEntity, out var cur) || next > cur)
+                        {
+                            scores[edge.SourceEntity] = next;
+                        }
+                    }
+                }
+            }
+        }
+
+        return scores;
+    }
+
+    private static double Reached(string document, string[]? entities, Dictionary<string, double> activatedEntities)
     {
         double best = 0;
-        foreach (var hit in graph)
+        foreach (var (entity, activation) in activatedEntities)
         {
-            if (!string.Equals(hit.Node.Type, EntityType, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var id = hit.Node.Id;
-            var named = (entities?.Any(e => string.Equals(e, id, StringComparison.OrdinalIgnoreCase)) ?? false)
-                || document.Contains(id, StringComparison.OrdinalIgnoreCase);
-            var activation = hit.AssociativePath is { Count: > 1 } path ? Math.Pow(HopDecay, path.Count - 1) : 1.0;
+            var named = (entities?.Any(e => string.Equals(e, entity, StringComparison.OrdinalIgnoreCase)) ?? false)
+                || document.Contains(entity, StringComparison.OrdinalIgnoreCase);
             if (named && activation > best)
             {
                 best = activation;
@@ -528,38 +577,31 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             return new MemoryExpansion(hitRef, Id.Key, "episode", episode.Summary, around);
         }
 
-        var (facts, edges) = await GraphAsync().ConfigureAwait(true);
         if (State.Notes.FirstOrDefault(n => n.Id == itemId) is { } note)
         {
             var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { note.Subject };
             foreach (var entity in note.Entities ?? []) { keys.Add(entity); }
             RecordActivity(BrainActivityKind.MemoryRead, nameof(Expand), start);
-            return new MemoryExpansion(hitRef, Id.Key, note.Kind, $"[{note.Scope}] {note.Subject}: {note.Body}", Linked(itemId, keys, count, facts, edges));
+            return new MemoryExpansion(hitRef, Id.Key, note.Kind, $"[{note.Scope}] {note.Subject}: {note.Body}", Linked(itemId, keys, count, State.Facts, State.Edges));
         }
 
-        if (facts.FirstOrDefault(f => f.Id == itemId) is { } fact)
+        if (State.Facts.FirstOrDefault(f => f.Id == itemId) is { } fact)
         {
             RecordActivity(BrainActivityKind.MemoryRead, nameof(Expand), start);
             return new MemoryExpansion(hitRef, Id.Key, FactType, $"{fact.Subject}: {fact.Text}",
-                Linked(itemId, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { fact.Subject }, count, facts, edges));
-        }
-
-        if (await StoreNodeAsync(itemId).ConfigureAwait(true) is { } node)
-        {
-            RecordActivity(BrainActivityKind.MemoryRead, nameof(Expand), start);
-            return new MemoryExpansion(hitRef, Id.Key, node.Type, node.Label, []);
+                Linked(itemId, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { fact.Subject }, count, State.Facts, State.Edges));
         }
 
         throw new KeyNotFoundException($"Memory item '{hitRef}' was not found.");
     }
 
     // Items that share a subject or entity with the opened one, or sit one graph edge away from it.
-    private MemorySearchHit[] Linked(string selfId, HashSet<string> keys, int count, MemoryFact[] facts, KnowledgeEdge[] edges)
+    private MemorySearchHit[] Linked(string selfId, HashSet<string> keys, int count, MemoryFact[] facts, MemoryGraphEdge[] edges)
     {
         foreach (var edge in edges)
         {
-            if (keys.Contains(edge.SourceId)) { keys.Add(edge.TargetId); }
-            else if (keys.Contains(edge.TargetId)) { keys.Add(edge.SourceId); }
+            if (keys.Contains(edge.SourceEntity)) { keys.Add(edge.TargetEntity); }
+            else if (keys.Contains(edge.TargetEntity)) { keys.Add(edge.SourceEntity); }
         }
 
         var linked = new List<MemorySearchHit>();
@@ -700,134 +742,48 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         NoteCount = next.Notes.Length,
     });
 
-    // Each scope has its own knowledge store keyed like the scope, so a specialist, squad or app graph is never the host graph;
-    // the brain-system scope and an unscoped memory share the baseline store. A malformed scoped key gets no store at all.
-    private IKnowledgeStore? TryGetStore()
-    {
-        string storeKey;
-        if (MemoryScopes.TryParse(Id.Key, out var kind, out _))
-        {
-            storeKey = kind == MemoryScopeKind.BrainSystem ? BaselineStoreKey : Id.Key;
-        }
-        else if (Id.Key.StartsWith("memory/", StringComparison.Ordinal))
-        {
-            return null;
-        }
-        else
-        {
-            storeKey = BaselineStoreKey;
-        }
-
-        try
-        {
-            return Get<IKnowledgeStore>(new NeuronId(Id.Brain, "ai.knowledge-store", storeKey));
-        }
-        catch (InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
-    private IKnowledgeStore RequireStore()
-        => TryGetStore() ?? throw new InvalidOperationException($"Memory scope '{Id.Key}' has no knowledge store, so it keeps no facts or entity links.");
-
-    // The store checks the stamped caller again. A grant on this memory admits only the store calls this memory makes on the caller's
-    // behalf (GrantRules: the hop's Via is this scope), never the caller's own direct calls to the store. Only a caller let in here some
-    // other way (none today) would be refused the store; it reads memory without the graph rather than not at all.
-
-    // This scope's facts and relations as its store holds them; with no store, the facts it kept before the store owned them.
-    private async Task<(MemoryFact[] Facts, KnowledgeEdge[] Edges)> GraphAsync()
-    {
-        if (TryGetStore() is not { } store)
-        {
-            return (State.Facts, []);
-        }
-
-        KnowledgeGraphView view;
-        try
-        {
-            view = await store.GetGraphViewAsync(null, 0).ConfigureAwait(true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return ([], []);
-        }
-
-        MemoryFact[] facts = [.. view.Nodes.Where(IsFact).OrderBy(static n => n.CreatedAt).Select(ToFact)];
-        return (facts, [.. view.Edges]);
-    }
-
-    private async Task<IReadOnlyList<KnowledgeRecallHit>> GraphRecallAsync(string query, int limit)
+    private async Task MirrorFactToRelateAsync(MemoryFact fact)
     {
         try
         {
-            return TryGetStore() is { } store ? await store.SemanticSearchAsync(query, limit).ConfigureAwait(true) : [];
+            if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
+            var graph = Brain.Get<IRelateGraph>();
+            await graph.UpsertNodeAsync("Fact", "id", $"{Id.Key}:{fact.Id}", new Dictionary<string, object?>
+            {
+                ["scope"] = Id.Key,
+                ["subject"] = fact.Subject,
+                ["text"] = fact.Text,
+                ["importance"] = fact.Importance,
+                ["recordedAt"] = fact.RecordedAt.ToString("O"),
+            }).ConfigureAwait(true);
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return [];
+            System.Diagnostics.Trace.TraceInformation($"ai.memory RelateDB fact mirror skipped: {ex.Message}");
         }
     }
 
-    private async Task<KnowledgeNode?> StoreNodeAsync(string id)
+    private async Task MirrorEdgeToRelateAsync(MemoryGraphEdge edge)
     {
         try
         {
-            return TryGetStore() is { } store ? await store.GetAsync(id).ConfigureAwait(true) : null;
+            if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
+            var graph = Brain.Get<IRelateGraph>();
+            var srcKey = $"{Id.Key}:{edge.SourceEntity}";
+            var dstKey = $"{Id.Key}:{edge.TargetEntity}";
+            await graph.UpsertNodeAsync("Entity", "id", srcKey, new Dictionary<string, object?> { ["name"] = edge.SourceEntity, ["scope"] = Id.Key }).ConfigureAwait(true);
+            await graph.UpsertNodeAsync("Entity", "id", dstKey, new Dictionary<string, object?> { ["name"] = edge.TargetEntity, ["scope"] = Id.Key }).ConfigureAwait(true);
+            await graph.UpsertRelationshipAsync("Entity", "id", srcKey, "LINKED_TO", "Entity", "id", dstKey, new Dictionary<string, object?>
+            {
+                ["relation"] = edge.Relation,
+                ["weight"] = edge.Weight,
+            }).ConfigureAwait(true);
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return null;
+            System.Diagnostics.Trace.TraceInformation($"ai.memory RelateDB edge mirror skipped: {ex.Message}");
         }
     }
-
-    // Before the store was the one home of facts and entity links, a scope kept them in its own state as well. They are copied into
-    // the store once, adding only what it does not hold (nothing it has is overwritten and nothing deleted since comes back), and are
-    // left in place, so nothing is dropped. Notes are this neuron's own, with their trust, and are not copied.
-    private async Task ImportLegacyGraphAsync()
-    {
-        // Nothing to import: the flag stays unset rather than costing a write on every fresh activation.
-        if (State.GraphImported || (State.Facts.Length == 0 && State.Edges.Length == 0) || TryGetStore() is not { } store) { return; }
-        var now = Context.Time.GetUtcNow();
-        KnowledgeNode[] nodes = [.. State.Facts.Select(ToNode), .. State.Edges.SelectMany(e => new[] { EntityNode(e.SourceEntity, now), EntityNode(e.TargetEntity, now) })];
-        KnowledgeEdge[] edges = [.. State.Edges.Select(e => ToEdge(e, now))];
-        try
-        {
-            await store.AddMissingAsync(nodes, edges).ConfigureAwait(true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Activated by a caller its store refuses: the flag stays unset, so an activation by one it admits imports them.
-            return;
-        }
-        var next = State with { Revision = State.Revision + 1, GraphImported = true };
-        await PersistStateAsync(next).ConfigureAwait(true);
-    }
-
-    private static KnowledgeNode ToNode(MemoryFact fact)
-        => new(fact.Id, $"{fact.Subject}: {fact.Text}", FactType,
-            new Dictionary<string, string>(StringComparer.Ordinal) { [SubjectProperty] = fact.Subject }, null, fact.Importance, fact.RecordedAt);
-
-    private static bool IsFact(KnowledgeNode node)
-        => string.Equals(node.Type, FactType, StringComparison.Ordinal)
-            && node.Properties.ContainsKey(SubjectProperty)
-            && !IsNoteCopy(node);
-
-    private static bool IsNoteCopy(KnowledgeNode node) => node.Properties.ContainsKey(NoteTrustProperty);
-
-    private static MemoryFact ToFact(KnowledgeNode node)
-    {
-        var subject = node.Properties[SubjectProperty];
-        var prefix = subject + ": ";
-        var text = node.Label.StartsWith(prefix, StringComparison.Ordinal) ? node.Label[prefix.Length..] : node.Label;
-        return new MemoryFact(node.Id, subject, text, (int)Math.Clamp(Math.Round(node.Importance), 1, 10), node.CreatedAt);
-    }
-
-    private static KnowledgeNode EntityNode(string entity, DateTimeOffset now)
-        => new(entity, entity, EntityType, new Dictionary<string, string>(StringComparer.Ordinal), null, 5, now);
-
-    private static KnowledgeEdge ToEdge(MemoryGraphEdge edge, DateTimeOffset now)
-        => new(edge.SourceEntity, edge.TargetEntity, edge.Relation, edge.Weight, null, now);
 
     private bool IsAgentCaller() => Context.Caller?.Actor is DigitalBrain.Access.Actor.Agent;
 

@@ -1,4 +1,5 @@
-﻿import 'dart:convert';
+﻿import 'dart:async';
+import 'dart:convert';
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
@@ -35,9 +36,9 @@ Future<void> main([List<String> args = const []]) async {
 
   final chat = IntoChatOSHostEnv.resolveChat();
   // Capture the deep link before the authentication gate builds its Navigator.
-  var initialLocation = Uri.parse(
-    WidgetsBinding.instance.platformDispatcher.defaultRouteName,
-  );
+  var initialLocation = kIsWeb
+      ? Uri.base
+      : Uri.parse(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
 
   // The gate owns client construction now: it must hold the credentials the
   // kernel accepted before any stream opens.
@@ -46,17 +47,31 @@ Future<void> main([List<String> args = const []]) async {
       initialWebPresenceToken: webPresenceToken,
       builder: (client, status, switchAccount) => buildShell(
         chat: chat,
-        onSwitchAccount: () async {
-          // Preserve a link opened after startup when the gate replaces the shell.
-          if (kIsWeb && Uri.base.fragment.startsWith('/open?')) {
-            initialLocation = Uri.parse(Uri.base.fragment);
-          }
-          await switchAccount();
-        },
+        onSwitchAccount: switchAccount,
         edge: client,
         statusMessage: status,
         initialLocation: initialLocation,
       ),
+      shellWithClaimBuilder: (client, status, switchAccount, claimGuestBrain) =>
+          buildShell(
+            chat: chat,
+            onSwitchAccount: () async {
+              // Preserve a link opened after startup when the gate replaces the shell.
+              if (kIsWeb && Uri.base.fragment.startsWith('/open?')) {
+                initialLocation = Uri.parse(Uri.base.fragment);
+              }
+              await switchAccount();
+            },
+            onSaveGuestBrain: () {
+              if (kIsWeb && Uri.base.fragment.startsWith('/open?')) {
+                initialLocation = Uri.parse(Uri.base.fragment);
+              }
+              unawaited(claimGuestBrain());
+            },
+            edge: client,
+            statusMessage: status,
+            initialLocation: initialLocation,
+          ),
     ),
   );
 }
@@ -69,6 +84,7 @@ Widget buildShell({
   WorkspaceStore? workspaceStore,
   Uri? initialLocation,
   Future<void> Function()? onSwitchAccount,
+  VoidCallback? onSaveGuestBrain,
 }) {
   final scope = base64Url.encode(
     utf8.encode(
@@ -80,6 +96,7 @@ Widget buildShell({
   return WorkspaceApp(
     key: ValueKey(scope),
     onSwitchAccount: onSwitchAccount,
+    onSaveGuestBrain: onSaveGuestBrain,
     persistenceKey: 'intochatos.preferences.v1.$scope',
     store: workspaceStore,
     initialLocation: initialLocation,

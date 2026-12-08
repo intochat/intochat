@@ -701,11 +701,14 @@ class _CallStageViewState extends State<CallStageView> {
           if (_session.capabilities.canInvite && widget.api != null) ...[
             const SizedBox(width: 6),
             _TopActionPill(
-              icon: _copiedInvite ? LucideIcons.check : LucideIcons.userPlus,
+              key: const ValueKey('call-copy-invite-link'),
+              icon: _copiedInvite ? LucideIcons.check : LucideIcons.link,
               label: compactWidth
                   ? null
-                  : (_copiedInvite ? 'Copied' : 'Invite'),
-              tooltip: _copiedInvite ? 'Invite copied' : 'Copy invite link',
+                  : (_copiedInvite ? 'Copied' : 'Copy Call Link'),
+              tooltip: _copiedInvite
+                  ? 'Call link copied'
+                  : 'Copy shareable call link',
               accent: _copiedInvite ? c.done : null,
               onTap: _session.roomId != null ? _copyInviteLink : null,
             ),

@@ -62,7 +62,8 @@ public static class Day0EphemeralBootstrap
 
         var path = request.Path.Value;
         if (string.Equals(path, "/", StringComparison.Ordinal)
-            || string.Equals(path, "/index.html", StringComparison.OrdinalIgnoreCase))
+            || string.Equals(path, "/index.html", StringComparison.OrdinalIgnoreCase)
+            || IsShareableJoinPath(path))
         {
             return IsBrowserNavigation(request);
         }
@@ -70,6 +71,17 @@ public static class Day0EphemeralBootstrap
         return string.Equals(path, AccountSession.CheckPath, StringComparison.OrdinalIgnoreCase)
             || string.Equals(path, "/identity/session", StringComparison.OrdinalIgnoreCase)
             || string.Equals(path, "/identity/residency", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool IsShareableJoinPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !path.StartsWith("/join/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var code = path["/join/".Length..].Trim('/');
+        return code.Length is >= 3 and <= 200 && !code.Contains('/', StringComparison.Ordinal);
     }
 
     private static bool IsBrowserNavigation(HttpRequest request)
