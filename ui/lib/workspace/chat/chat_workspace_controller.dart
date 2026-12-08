@@ -56,6 +56,10 @@ class ChatWorkspaceController extends ChangeNotifier {
 
   String _streamingBuffer = '';
   String? _streamingEntryId;
+  bool _awaitingAssistantTurn = false;
+  int _assistantBaselineEntries = 0;
+  Timer? _assistantTurnSafetyTimer;
+  Timer? _assistantTurnPollTimer;
   List<String> _liveTypingNames = const [];
   final Map<String, Timer> _typingAccountTimers = {};
   final Map<String, String> _typingAccountLabels = {};
@@ -111,9 +115,66 @@ class ChatWorkspaceController extends ChangeNotifier {
   }
 
   bool get isRunBusy =>
+      _awaitingAssistantTurn ||
       (_activeThread?.hasActiveRun ?? false) ||
       (_activeThread?.runStatus.isBusy ?? false) ||
       streamingBuffer.isNotEmpty;
+
+  static int _countAssistantEntries(List<ChatEntryDto> entries) {
+    var count = 0;
+    for (final e in entries) {
+      if (e.isIno) count++;
+    }
+    return count;
+  }
+
+  bool _expectsAssistantReplyForText(String text) {
+    final thread = _activeThread?.thread;
+    if (thread == null || thread.kind == ChatThreadKind.ino) return true;
+    if (thread.kind == ChatThreadKind.room && thread.includeIno) {
+      final lower = text.toLowerCase();
+      return lower.contains('@ino');
+    }
+    return false;
+  }
+
+  void _armAwaitingAssistantTurn(int baselineAssistantCount) {
+    _awaitingAssistantTurn = true;
+    _assistantBaselineEntries = baselineAssistantCount;
+    _assistantTurnSafetyTimer?.cancel();
+    _assistantTurnPollTimer?.cancel();
+    // Lightweight fallback poll every 1.2s while awaiting/running so replies
+    // always appear promptly even if a proxy buffers HTTP/1.1 gRPC-Web chunks.
+    _assistantTurnPollTimer = Timer.periodic(
+      const Duration(milliseconds: 1200),
+      (_) {
+        if (_disposed) return;
+        if (!isRunBusy) {
+          _assistantTurnPollTimer?.cancel();
+          _assistantTurnPollTimer = null;
+          return;
+        }
+        unawaited(refreshActiveThread(silent: true));
+      },
+    );
+    _assistantTurnSafetyTimer = Timer(const Duration(seconds: 45), () {
+      if (_disposed || !_awaitingAssistantTurn) return;
+      _clearAwaitingAssistantTurn();
+      unawaited(refreshActiveThread(silent: true));
+    });
+  }
+
+  void _clearAwaitingAssistantTurn() {
+    _awaitingAssistantTurn = false;
+    _assistantTurnSafetyTimer?.cancel();
+    _assistantTurnSafetyTimer = null;
+    if (!(_activeThread?.hasActiveRun ?? false) &&
+        !(_activeThread?.runStatus.isBusy ?? false) &&
+        _streamingBuffer.isEmpty) {
+      _assistantTurnPollTimer?.cancel();
+      _assistantTurnPollTimer = null;
+    }
+  }
 
   /// Available models for the active thread (falls back to shelf models).
   List<ModelChoice> get availableModels {
@@ -213,15 +274,23 @@ class ChatWorkspaceController extends ChangeNotifier {
   /// Loads shelf, friends directory, and initial thread, and attaches signal watches.
   Future<void> initialize() async {
     if (_disposed) return;
-    _shelfSub ??= client.watchShelfChanges().listen(
-      (_) => unawaited(
+    _shelfSub ??= client.watchShelfChanges().listen((payload) {
+      unawaited(
         refreshShelf(
           includeArchived: _mode == ChatWorkspaceMode.history,
           silent: true,
         ),
-      ),
-      onError: (Object _) {},
-    );
+      );
+      final activeId = _activeThreadId;
+      if (activeId != null && activeId.isNotEmpty) {
+        final changedThreadId = (payload['threadId'] ?? payload['ThreadId'])
+            ?.toString();
+        final isCrossBrainGuest = !(_activeThread?.thread.isHost ?? true);
+        if (changedThreadId == activeId || isCrossBrainGuest) {
+          unawaited(refreshActiveThread(silent: true));
+        }
+      }
+    }, onError: (Object _) {});
     unawaited(friends.initialize());
     await refreshShelf(includeArchived: _mode == ChatWorkspaceMode.history);
     if (_disposed) return;
@@ -272,6 +341,9 @@ class ChatWorkspaceController extends ChangeNotifier {
     if (switching) {
       _streamingBuffer = '';
       _streamingEntryId = null;
+      _clearAwaitingAssistantTurn();
+      _assistantTurnPollTimer?.cancel();
+      _assistantTurnPollTimer = null;
       _liveTypingNames = const [];
       _clearTypingAccounts();
       _optimisticEntries.clear();
@@ -320,9 +392,23 @@ class ChatWorkspaceController extends ChangeNotifier {
       final page = await client.getThread(id);
       if (_disposed || _activeThreadId != id) return;
       _activeThread = page;
-      if (!page.hasActiveRun && !page.runStatus.isBusy) {
+      if (_awaitingAssistantTurn) {
+        if (page.hasActiveRun ||
+            page.runStatus.isBusy ||
+            page.runStatus == ChatRunStatus.failed ||
+            _countAssistantEntries(page.entries) > _assistantBaselineEntries) {
+          _awaitingAssistantTurn = false;
+          _assistantTurnSafetyTimer?.cancel();
+          _assistantTurnSafetyTimer = null;
+        }
+      }
+      if (!page.hasActiveRun &&
+          !page.runStatus.isBusy &&
+          !_awaitingAssistantTurn) {
         _streamingBuffer = '';
         _streamingEntryId = null;
+        _assistantTurnPollTimer?.cancel();
+        _assistantTurnPollTimer = null;
       } else if (_streamingEntryId != null &&
           page.entries.any((e) => e.id == _streamingEntryId)) {
         _streamingBuffer = '';
@@ -373,6 +459,13 @@ class ChatWorkspaceController extends ChangeNotifier {
 
     _error = null;
     _sending = true;
+    final expectsIno = _expectsAssistantReplyForText(text);
+    final baselineAssistant = _countAssistantEntries(
+      _activeThread?.entries ?? const [],
+    );
+    if (expectsIno) {
+      _armAwaitingAssistantTurn(baselineAssistant);
+    }
     final clientMsgId =
         'client-${DateTime.now().microsecondsSinceEpoch}-${++_optimisticSeq}';
     final optimistic = ChatEntryDto(
@@ -407,9 +500,10 @@ class ChatWorkspaceController extends ChangeNotifier {
       );
       if (_disposed) return;
       await refreshActiveThread(silent: true);
-      _optimisticEntries.removeWhere((o) => o.clientMessageId == clientMsgId);
+      await refreshShelf(silent: true);
     } catch (e) {
       if (_disposed) return;
+      _clearAwaitingAssistantTurn();
       _optimisticEntries.removeWhere((o) => o.clientMessageId == clientMsgId);
       _error = FriendlyErrorFormatter.format(e, action: 'send your message');
     } finally {
@@ -424,6 +518,9 @@ class ChatWorkspaceController extends ChangeNotifier {
     final id = _activeThreadId;
     if (id == null || id.isEmpty) return;
     try {
+      _clearAwaitingAssistantTurn();
+      _assistantTurnPollTimer?.cancel();
+      _assistantTurnPollTimer = null;
       await client.stopRun(id);
       _streamingBuffer = '';
       _streamingEntryId = null;
@@ -448,9 +545,14 @@ class ChatWorkspaceController extends ChangeNotifier {
     }
     if (targetEntryId.isEmpty) return;
     try {
+      _armAwaitingAssistantTurn(
+        _countAssistantEntries(_activeThread?.entries ?? const []),
+      );
+      _notify();
       await client.regenerateReply(id, targetEntryId);
       await refreshActiveThread(silent: true);
     } catch (e) {
+      _clearAwaitingAssistantTurn();
       setError(e, action: 'retry the reply');
     }
   }
@@ -678,6 +780,9 @@ class ChatWorkspaceController extends ChangeNotifier {
       if (_disposed || _activeThreadId != threadId) return;
       final done = payload['done'] == true || payload['final'] == true;
       if (done) {
+        _awaitingAssistantTurn = false;
+        _assistantTurnSafetyTimer?.cancel();
+        _assistantTurnSafetyTimer = null;
         _streamingBuffer = '';
         _streamingEntryId = null;
         unawaited(refreshActiveThread(silent: true));
@@ -691,6 +796,10 @@ class ChatWorkspaceController extends ChangeNotifier {
                     '')
                 .toString();
         if (delta.isEmpty) return;
+
+        _awaitingAssistantTurn = false;
+        _assistantTurnSafetyTimer?.cancel();
+        _assistantTurnSafetyTimer = null;
 
         if (entryId != null &&
             entryId.isNotEmpty &&
@@ -794,6 +903,8 @@ class ChatWorkspaceController extends ChangeNotifier {
     _disposed = true;
     _typingDebounce?.cancel();
     _presenceHeartbeat?.cancel();
+    _assistantTurnSafetyTimer?.cancel();
+    _assistantTurnPollTimer?.cancel();
     _clearTypingAccounts();
     unawaited(_shelfSub?.cancel());
     unawaited(_threadChangedSub?.cancel());

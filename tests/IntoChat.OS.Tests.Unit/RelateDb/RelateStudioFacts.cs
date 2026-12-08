@@ -141,6 +141,7 @@ public sealed class RelateStudioFacts
     public void Only_a_stood_owner_in_person_passes_the_predicate(string kind)
     {
         Assert.True(RelateDashboard.IsOwnerInPerson(TestCallers.Stand(Owner, Standing.Owner)));
+        Assert.True(RelateDashboard.IsOwnerInPerson(TestCallers.Stand(Edge.Person("ext-ann", "acct-ann", new BrainId("try-claimed")), Standing.Owner)));
         Assert.False(RelateDashboard.IsOwnerInPerson(Owner));
         Assert.False(RelateDashboard.IsOwnerInPerson(PreStood(kind)));
     }

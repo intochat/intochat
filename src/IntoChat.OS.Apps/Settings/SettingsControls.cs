@@ -36,6 +36,7 @@ internal static class SettingsControls
     public const string ThemeMode = "theme-mode";
     public const string BarLayout = "bar-layout";
     public const string Search = "search";
+    public const string PersonalProfile = "personal-profile";
     public const string Regional = "regional";
     public const string InstallModel = "install-model";
     public const string WebSearchProvider = "web-search-provider";
@@ -138,6 +139,22 @@ internal static class SettingsControls
             "Redeem code",
             AutomationName: "Redeem a friend code",
             OnSubmit: Sends(new SettingsSubmitForm(FriendRedeem))));
+
+    public static Node PersonalProfileForm(SettingsChildren children, GeneralAppearanceState state)
+    {
+        var managed = SettingsRules.IsManaged(state.Variables, PersonalProfile);
+        return children.Form(PersonalProfile, new FormProps(
+            [
+                new FormInput("displayName", "Display name", Value: state.DisplayName, Placeholder: "Your name", MaxLength: 64),
+                new FormInput("handle", "Public @handle", Value: state.Handle, Placeholder: "handle", MaxLength: 32),
+                new FormInput("avatarUrl", "Avatar picture URL (optional)", Value: state.AvatarUrl, Placeholder: "https://… or upload via Personal Profile", MaxLength: 500),
+                new FormInput("bio", "Bio", FormFieldKind.Multiline, Value: state.Bio, Placeholder: "A short bio visible to friends and on /@handle", MaxLength: 280),
+            ],
+            "Save profile",
+            IsEnabled: !managed,
+            AutomationName: "Account and personal profile",
+            OnSubmit: Sends(new SettingsSubmitForm(PersonalProfile))));
+    }
 
     public static Node RegionalForm(SettingsChildren children, GeneralAppearanceState state)
     {

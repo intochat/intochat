@@ -73,6 +73,11 @@ public sealed class CloudCatalogIsolationFacts
 
         Assert.True(policy.Visible("photocraft", "Studio", Edge.Guest(Guest, Guest, new BrainId(Guest)), Guest));
         Assert.True(policy.Visible("customer-researcher", "Workspace", null, "alice"));
+
+        // Claimed in-place Day-0 brain (`brainId = "try-..."`, `principalId = "ext-alice"`) is an owner, NOT a guest:
+        var localDevPolicy = Policy(new() { ["IntoChatOS:DeveloperMode"] = "true" });
+        var claimedOwner = Edge.Person("ext-alice", "acct-alice", new BrainId(Guest));
+        Assert.True(localDevPolicy.Visible("gallery", "Developer", claimedOwner, Guest));
     }
 
     private static AppVisibilityPolicy Policy(Dictionary<string, string?> settings)

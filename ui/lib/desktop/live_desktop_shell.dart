@@ -33,8 +33,8 @@ class LiveDesktopShell extends StatefulWidget {
     required this.onCycleBarLayout,
     this.onOpenCompute,
     this.profileMenu,
-    this.isGuest = false,
-    this.isEphemeral = false,
+    this.isGuest,
+    this.isEphemeral,
     this.guestRemaining,
     this.onSaveBrain,
     this.activationRouter,
@@ -50,11 +50,11 @@ class LiveDesktopShell extends StatefulWidget {
   final VoidCallback? onOpenCompute;
   final Widget? profileMenu;
 
-  /// True when the active session runs on a Day-0 guest brain.
-  final bool isGuest;
+  /// True when the active session runs on a Day-0 guest brain (`null` falls back to `brainId` `try-` prefix).
+  final bool? isGuest;
 
   /// True when the active brain is ephemeral (in-RAM temporary session).
-  final bool isEphemeral;
+  final bool? isEphemeral;
 
   /// Optional remaining lifetime shown in the guest status pill (defaults to `24h`).
   final Duration? guestRemaining;
@@ -129,8 +129,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   DesktopGuestChromeConfig _guestChromeFor(String brainId) =>
       DesktopGuestChromeConfig(
         showPill: resolveIsGuestSession(
-          isGuest: widget.isGuest ? true : null,
-          isEphemeral: widget.isEphemeral ? true : null,
+          isGuest: widget.isGuest,
+          isEphemeral: widget.isEphemeral,
           brainId: brainId,
         ),
         remaining: widget.guestRemaining,

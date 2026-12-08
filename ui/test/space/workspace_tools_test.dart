@@ -59,7 +59,7 @@ void main() {
     expect(find.byType(ComputeUsagePanel), findsOneWidget);
     await fixture.dispose();
   });
-  testWidgets('switch account invokes the authenticated shell callback', (
+  testWidgets('sign out invokes the authenticated shell callback', (
     tester,
   ) async {
     var switches = 0;
@@ -69,7 +69,7 @@ void main() {
         switches++;
       },
     );
-    await fixture.menu('Switch account');
+    await fixture.menu('Sign out');
     expect(switches, 1);
     await fixture.dispose();
   });

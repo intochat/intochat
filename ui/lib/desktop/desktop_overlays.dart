@@ -14,17 +14,23 @@ part 'desktop_bar_popovers.dart';
 /// Canonical Day-0 guest/ephemeral session check shared by `WorkspaceApp`
 /// and `LiveDesktopShell`.
 ///
-/// Explicit [isGuest] or [isEphemeral] overrides take precedence when non-null;
-/// otherwise falls back to [clientIsGuest] or a `try-` brain prefix.
+/// Explicit [isGuest], [isEphemeral], or [clientIsGuest] overrides take
+/// precedence when non-null; otherwise falls back to [principalId] `try-`
+/// prefix, or [brainId] `try-` prefix when no principal or session flag exists.
 bool resolveIsGuestSession({
   bool? isGuest,
   bool? isEphemeral,
-  bool clientIsGuest = false,
+  bool? clientIsGuest,
+  String? principalId,
   String? brainId,
 }) {
   if (isGuest != null) return isGuest;
   if (isEphemeral != null) return isEphemeral;
-  return clientIsGuest || (brainId?.startsWith('try-') ?? false);
+  if (clientIsGuest != null) return clientIsGuest;
+  if (principalId != null && principalId.isNotEmpty) {
+    return principalId.startsWith('try-');
+  }
+  return brainId?.startsWith('try-') ?? false;
 }
 
 enum DesktopPopoverKind { none, clock, tokens, notifications, dockMenu }

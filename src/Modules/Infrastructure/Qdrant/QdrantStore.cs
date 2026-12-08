@@ -64,12 +64,73 @@ internal sealed class QdrantStore : IQdrant
             using var create = await _http.PutAsJsonAsync($"/collections/{escaped}", payload, JsonOptions, ct).ConfigureAwait(false);
             create.EnsureSuccessStatusCode();
         }
+        else if (vectorSize > 0)
+        {
+            var existingSize = await TryReadCollectionVectorSizeAsync(check, ct).ConfigureAwait(false);
+            if (existingSize is { } actualSize && actualSize != vectorSize)
+            {
+                throw new InvalidOperationException(
+                    $"Qdrant collection '{collection}' has vector dimension {actualSize}, which does not match expected dimension {vectorSize}.");
+            }
+        }
 
         // Ensure multi-tenant keyword index on brainId (is_tenant = true) and integer range index on occurredAtMs.
         await TryEnsurePayloadIndexAsync(escaped, "brainId", new { type = "keyword", is_tenant = true }, ct).ConfigureAwait(false);
         await TryEnsurePayloadIndexAsync(escaped, "occurredAtMs", "integer", ct).ConfigureAwait(false);
         await TryEnsurePayloadIndexAsync(escaped, "conversationId", "keyword", ct).ConfigureAwait(false);
         await TryEnsurePayloadIndexAsync(escaped, "kind", "keyword", ct).ConfigureAwait(false);
+    }
+
+    internal async Task<(bool Reachable, string Detail)> ProbeHealthAsync(CancellationToken ct = default)
+    {
+        if (_http is null)
+        {
+            return (true, "Qdrant remote endpoint is not configured (using in-process memory index).");
+        }
+
+        try
+        {
+            using var resp = await _http.GetAsync("/collections", ct).ConfigureAwait(false);
+            if (resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                return (false, $"Qdrant '{_endpoint}' rejected API key ({(int)resp.StatusCode}).");
+            }
+
+            return resp.IsSuccessStatusCode
+                ? (true, $"Qdrant '{_endpoint}' reachable.")
+                : (false, $"Qdrant '{_endpoint}' returned HTTP {(int)resp.StatusCode}.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (false, $"Qdrant '{_endpoint}' unreachable: {ex.Message}");
+        }
+    }
+
+    private static async Task<int?> TryReadCollectionVectorSizeAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(json)) { return null; }
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("result", out var result)
+                && result.TryGetProperty("config", out var config)
+                && config.TryGetProperty("params", out var @params)
+                && @params.TryGetProperty("vectors", out var vectors)
+                && vectors.ValueKind == JsonValueKind.Object
+                && vectors.TryGetProperty("size", out var sizeProp)
+                && sizeProp.TryGetInt32(out var parsedSize)
+                && parsedSize > 0)
+            {
+                return parsedSize;
+            }
+        }
+        catch (JsonException)
+        {
+            // Ignore non-JSON or mock responses without collection schema payload.
+        }
+
+        return null;
     }
 
     private async Task TryEnsurePayloadIndexAsync(string escapedCollection, string fieldName, object fieldSchema, CancellationToken ct)

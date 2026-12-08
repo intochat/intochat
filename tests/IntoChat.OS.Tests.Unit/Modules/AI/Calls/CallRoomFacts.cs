@@ -333,6 +333,75 @@ public sealed class CallRoomFacts
             IntoChat.OS.Modules.Flutter.Conversations.EntryIds.Reply(run2!));
     }
 
+    [Fact]
+    public async Task LiveKit_IssueJoinTokenAsync_trims_trailing_newlines_and_applies_negative_nbf_clock_skew_leeway()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["LiveKit:ServerUrl"] = "wss://intocchat-zdi6rzb9.livekit.cloud\n",
+                ["LiveKit:ApiKey"] = "  APIRealCloudKey123\r\n",
+                ["LiveKit:ApiSecret"] = "  SuperSecretLiveKitKeyMaterial99999\n",
+            })
+            .Build();
+        var egress = new RecordingEgress();
+        var adapter = new LiveKitMediaRoomAdapter(
+            config,
+            egress,
+            TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<LiveKitMediaRoomAdapter>.Instance);
+
+        var nowBefore = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
+        var ticket = await adapter.IssueJoinTokenAsync(
+            CallId.From("call-main"),
+            new Participant(ParticipantId.From("ext-alice"), "Alice", ParticipantKind.Human),
+            Ct);
+
+        Assert.Equal("wss://intocchat-zdi6rzb9.livekit.cloud", ticket.ServerUrl);
+        var parts = ticket.Token.Split('.');
+        Assert.Equal(3, parts.Length);
+        var payloadJson = Encoding.UTF8.GetString(Base64UrlDecode(parts[1]));
+        using var doc = JsonDocument.Parse(payloadJson);
+        Assert.Equal("APIRealCloudKey123", doc.RootElement.GetProperty("iss").GetString());
+        Assert.True(doc.RootElement.GetProperty("nbf").GetInt64() <= nowBefore - 25);
+    }
+
+    [Fact]
+    public async Task LiveKitHealthCheck_reports_unhealthy_on_401_invalid_token_and_healthy_on_200()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["LiveKit:ServerUrl"] = "wss://intocchat-zdi6rzb9.livekit.cloud",
+                ["LiveKit:ApiKey"] = "APIWrongProjectKey",
+                ["LiveKit:ApiSecret"] = "WrongProjectSecretMaterial123456",
+            })
+            .Build();
+
+        var unauthorizedCheck = new LiveKitHealthCheck(config, new StatusEgress(HttpStatusCode.Unauthorized), TimeProvider.System);
+        var unauthorizedResult = await unauthorizedCheck.CheckHealthAsync(new Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext(), Ct);
+        Assert.Equal(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy, unauthorizedResult.Status);
+        Assert.Contains("rejected token (401)", unauthorizedResult.Description, StringComparison.Ordinal);
+
+        var healthyCheck = new LiveKitHealthCheck(config, new StatusEgress(HttpStatusCode.OK), TimeProvider.System);
+        var healthyResult = await healthyCheck.CheckHealthAsync(new Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext(), Ct);
+        Assert.Equal(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy, healthyResult.Status);
+    }
+
+    private sealed class StatusEgress(HttpStatusCode statusCode) : IEgress
+    {
+        public HttpClient Client(string name) => new(new StatusHandler(statusCode));
+
+        private sealed class StatusHandler(HttpStatusCode code) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+                => Task.FromResult(new HttpResponseMessage(code)
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                });
+        }
+    }
+
     private static async Task<WebApplication> StartCallsAppAsync(
         TestOS os,
         ICallRoomRepository rooms,
@@ -396,7 +465,14 @@ public sealed class CallRoomFacts
     private sealed class MaterializingOpenAiCredentials(string apiKey) : IAiCredentials
     {
         public Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
+            => Task.FromResult(new IntegrationSnapshot
+            {
+                IntegrationId = integrationId,
+                Status = string.Equals(integrationId, "openai", StringComparison.Ordinal)
+                    ? IntegrationStatus.Ready
+                    : IntegrationStatus.Unconfigured,
+                Revision = 1,
+            });
 
         public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default)
             => Task.FromResult(1L);

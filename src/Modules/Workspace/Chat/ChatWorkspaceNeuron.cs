@@ -70,6 +70,7 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
         await base.OnActivate(cancellationToken);
         await Context.Wires.EnsureBrainWide(
             typeof(ThreadDirectoryChanged),
+            typeof(ThreadRevisionChanged),
             typeof(FriendAdded),
             typeof(FriendRemoved),
             typeof(FriendRequestReceived),
@@ -99,6 +100,10 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     }
 
     [On] public Task On(ThreadDirectoryChanged c) => Publish(new ChatShelfChanged(c?.Action ?? "directory-changed", c?.Thread?.Key));
+    [On] public Task On(ThreadRevisionChanged c) =>
+        Publish(new ChatShelfChanged(
+            "thread-revision-changed",
+            c is null ? null : Threads.EntryIdFor(Id.Brain, c.Thread)));
     [On] public Task On(FriendAdded a) => Publish(new ChatShelfChanged("friend-added", (a ?? throw new ArgumentNullException(nameof(a))).Account.Value));
     [On] public Task On(FriendRemoved r) => Publish(new ChatShelfChanged("friend-removed", (r ?? throw new ArgumentNullException(nameof(r))).Account.Value));
     [On] public Task On(FriendRequestReceived r) => Publish(new ChatShelfChanged("friend-request-received", (r ?? throw new ArgumentNullException(nameof(r))).RequestId));

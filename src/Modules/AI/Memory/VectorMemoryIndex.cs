@@ -167,6 +167,21 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             .ToArray();
     }
 
+    internal IReadOnlyList<(string Collection, VectorMemoryDocument Document)> ReadBrainDocuments(string brainId)
+    {
+        EnsureLoaded(brainId);
+        var list = new List<(string, VectorMemoryDocument)>();
+        foreach (var ((b, col, _), doc) in _docs)
+        {
+            if (string.Equals(b, brainId, StringComparison.Ordinal))
+            {
+                list.Add((col, doc));
+            }
+        }
+
+        return list;
+    }
+
     private void EnsureLoaded(string brainId)
     {
         if (string.IsNullOrWhiteSpace(_rootDirectory) || !_loadedBrains.TryAdd(brainId, true))
@@ -283,6 +298,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
     private readonly ILogger<QdrantHybridVectorMemoryIndex>? _logger;
     private readonly bool? _remoteOverride;
     private readonly ConcurrentDictionary<string, byte> _ensuredCollections = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<(string BrainId, int VectorSize), byte> _backfilledBrains = new();
 
     public QdrantHybridVectorMemoryIndex(
         LocalHybridVectorMemoryIndex fallback,
@@ -311,6 +327,18 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         return new Guid(hash.AsSpan(0, 16));
     }
 
+    /// <summary>
+    /// Maps a logical memory collection name and dense vector dimension to its physical Qdrant collection name.
+    /// Legacy 384-dim feature-hashed vectors (<see cref="HybridMemoryEmbedder.LocalDimension"/>) retain the base collection
+    /// names (<c>brain_episodic_summaries</c> / <c>brain_transcript_chunks</c>), whereas semantic neural embeddings
+    /// (e.g., 768-dim <c>embeddinggemma</c> or 1536-dim <c>text-embedding-3-small</c>) route to dimension-versioned
+    /// collections (<c>{collection}_v2_{vectorSize}</c>) so incompatible vector spaces and dimensions never collide.
+    /// </summary>
+    internal static string ResolveRemoteCollectionName(string logicalCollection, int vectorSize)
+        => vectorSize > 0 && vectorSize != HybridMemoryEmbedder.LocalDimension
+            ? $"{logicalCollection}_v2_{vectorSize}"
+            : logicalCollection;
+
     public async Task UpsertAsync(string brainId, string collection, VectorMemoryDocument document, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
@@ -333,10 +361,11 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
 
         try
         {
-            await EnsureCollectionOnceAsync(collection, vector.Length, ct).ConfigureAwait(false);
+            var remoteCollection = ResolveRemoteCollectionName(collection, vector.Length);
+            await EnsureCollectionOnceAsync(remoteCollection, vector.Length, ct).ConfigureAwait(false);
             var pointId = DeterministicPointId(brainId, collection, enriched.Id);
             var payload = BuildPayload(brainId, collection, enriched);
-            await _qdrant.UpsertAsync(collection, [new QdrantPoint(pointId, vector, payload)], ct).ConfigureAwait(false);
+            await _qdrant.UpsertAsync(remoteCollection, [new QdrantPoint(pointId, vector, payload)], ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -367,12 +396,13 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             var scored = new List<PersonalMemoryHit>();
             foreach (var collection in Collections)
             {
+                var remoteCollection = ResolveRemoteCollectionName(collection, queryVector.Length);
                 if (queryVector.Length > 0)
                 {
-                    await EnsureCollectionOnceAsync(collection, queryVector.Length, ct).ConfigureAwait(false);
+                    await EnsureCollectionOnceAsync(remoteCollection, queryVector.Length, ct).ConfigureAwait(false);
                 }
 
-                var hits = await _qdrant.SearchAsync(collection, queryVector, filter, perCollectionLimit, ct).ConfigureAwait(false);
+                var hits = await _qdrant.SearchAsync(remoteCollection, queryVector, filter, perCollectionLimit, ct).ConfigureAwait(false);
                 foreach (var hit in hits)
                 {
                     var payload = hit.Payload;
@@ -427,6 +457,11 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
 
             if (scored.Count == 0)
             {
+                if (queryVector.Length > 0 && queryVector.Length != HybridMemoryEmbedder.LocalDimension)
+                {
+                    _ = TryScheduleSemanticBackfillAsync(brainId, queryVector.Length);
+                }
+
                 return await _fallback.SearchAsync(brainId, request, ct).ConfigureAwait(false);
             }
 
@@ -440,6 +475,42 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         {
             _logger?.LogWarning(ex, "Qdrant search failed for brain '{BrainId}'; falling back to local hybrid vector index.", brainId);
             return await _fallback.SearchAsync(brainId, request, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task TryScheduleSemanticBackfillAsync(string brainId, int targetVectorSize)
+    {
+        if (_qdrant is null || !_backfilledBrains.TryAdd((brainId, targetVectorSize), 0))
+        {
+            return;
+        }
+
+        try
+        {
+            var docs = _fallback.ReadBrainDocuments(brainId);
+            foreach (var (logicalCollection, doc) in docs)
+            {
+                if (doc.DenseVector?.Length == targetVectorSize)
+                {
+                    continue;
+                }
+
+                var reembedded = await _embedder.EmbedAsync($"{doc.Title} {doc.Text}".Trim(), CancellationToken.None).ConfigureAwait(false);
+                if (reembedded.Length != targetVectorSize)
+                {
+                    return;
+                }
+
+                var remoteCollection = ResolveRemoteCollectionName(logicalCollection, reembedded.Length);
+                await EnsureCollectionOnceAsync(remoteCollection, reembedded.Length, CancellationToken.None).ConfigureAwait(false);
+                var pointId = DeterministicPointId(brainId, logicalCollection, doc.Id);
+                var payload = BuildPayload(brainId, logicalCollection, doc);
+                await _qdrant.UpsertAsync(remoteCollection, [new QdrantPoint(pointId, reembedded, payload)], CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogDebug(ex, "Background semantic vector backfill skipped for brain '{BrainId}'.", brainId);
         }
     }
 

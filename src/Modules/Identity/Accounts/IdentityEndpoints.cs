@@ -243,11 +243,44 @@ internal static class IdentityEndpoints
             IdentityJsonContext.Default.AuthCapabilitiesPayload);
     }
 
-    private static IResult Session(HttpContext http, IOptions<AuthOptions> auth)
+    private static async Task<IResult> Session(HttpContext http, IOptions<AuthOptions> auth, CancellationToken ct)
     {
         var caller = AccountSession.ResolveCaller(http, auth.Value);
         if (caller?.For is not { } person) { return Results.NoContent(); }
         var snapshot = SnapshotFor(http, caller.Brain.Value, person.Principal);
+        var isGuest = GuestSurface.Is(caller) || snapshot.IsEphemeral;
+
+        Member? member = null;
+        if (!isGuest && http.RequestServices?.GetService<IIdentityClient>() is { } identity)
+        {
+            try
+            {
+                member = await identity.Membership(caller.Brain.Value, person.Principal).WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                http.RequestServices?.GetService<ILoggerFactory>()
+                    ?.CreateLogger(typeof(IdentityEndpoints))
+                    .LogDebug(ex, "Membership lookup skipped for session read on brain '{BrainId}'.", caller.Brain.Value);
+            }
+        }
+
+        var email = http.User.FindFirstValue(IntoChat.OS.Modules.Identity.External.ExternalSignIn.EmailClaim);
+        var claimName = http.User.FindFirstValue(IntoChat.OS.Modules.Identity.External.ExternalSignIn.DisplayNameClaim);
+        var displayName = !string.IsNullOrWhiteSpace(member?.DisplayName)
+            ? member.DisplayName
+            : !string.IsNullOrWhiteSpace(claimName)
+                ? claimName
+                : isGuest
+                    ? "Guest"
+                    : person.Principal;
+        var avatarUrl = http.User.FindFirstValue(IntoChat.OS.Modules.Identity.External.ExternalSignIn.PictureClaim);
+        var amr = http.User.FindFirstValue(IntoChat.OS.Modules.Identity.External.ExternalSignIn.AmrClaim);
+        var idp = http.User.FindFirstValue(IntoChat.OS.Modules.Identity.External.ExternalSignIn.IssuerClaim);
+        var config = http.RequestServices?.GetService<global::Microsoft.Extensions.Configuration.IConfiguration>();
+        var topology = IntoChat.OS.Host.Configuration.IntoChatOSNames.CanonicalTopology(
+            config?[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]);
+
         return Results.Ok(new
         {
             principalId = person.Principal,
@@ -255,6 +288,12 @@ internal static class IdentityEndpoints
             brainId = caller.Brain.Value,
             appId = caller.Actor is Actor.App app ? app.Key : null,
             conversationId = caller.Conversation,
+            displayName,
+            email,
+            avatarUrl,
+            amr,
+            idp,
+            topology,
             residency = FormatResidency(snapshot),
         });
     }

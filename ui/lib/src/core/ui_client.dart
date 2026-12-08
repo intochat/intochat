@@ -105,6 +105,13 @@ final class IntoChatOSUiClient {
   String? accountId;
   String? defaultBrainId;
   String? sessionAppId;
+  String? displayName;
+  String? email;
+  String? avatarUrl;
+  String? authMethod;
+  String? identityProvider;
+  String? topology;
+  bool? explicitEphemeralResidency;
   bool isEphemeralSession = false;
   DateTime? guestExpiresAt;
 

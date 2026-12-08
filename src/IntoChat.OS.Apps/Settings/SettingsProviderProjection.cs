@@ -23,6 +23,16 @@ internal static class SettingsProviderProjection
         AiProvider.OpenRouter,
     ];
 
+    public static readonly AiProvider[] CloudDisplayedProviders =
+    [
+        AiProvider.AzureFoundry,
+        AiProvider.OpenAI,
+        AiProvider.Anthropic,
+        AiProvider.Google,
+        AiProvider.XAI,
+        AiProvider.OpenRouter,
+    ];
+
     public static SettingsRoleRow[] BuildRoleRows(
         IReadOnlyList<ModelCard> cards,
         IReadOnlyDictionary<string, ModelAvailability> availability,
@@ -75,12 +85,12 @@ internal static class SettingsProviderProjection
     {
         var needed = RoleNeeds.Of(role);
         var choices = KnownModels.All
-            .Where(card => (card.Can & needed) == needed)
+            .Where(card => (card.Can & needed) == needed && (!state.IsCloudTopology || card.Where != Where.Device))
             .Select(static card => new SettingsModelChoice(card.Id.Value, card.Name))
             .ToArray();
         var selected = role == ModelRole.Chat && !string.IsNullOrWhiteSpace(state.DefaultModel)
             ? state.DefaultModel
-            : KnownModels.Defaults.Device.TryGetValue(role, out var deviceId)
+            : !state.IsCloudTopology && KnownModels.Defaults.Device.TryGetValue(role, out var deviceId)
                 ? deviceId.Value
                 : KnownModels.Defaults.Cloud.TryGetValue(role, out var cloudId)
                     ? cloudId.Value
@@ -92,12 +102,14 @@ internal static class SettingsProviderProjection
         IReadOnlyList<ModelCard> cards,
         IReadOnlyDictionary<string, ModelAvailability> availability,
         DeviceView? deviceView,
-        string localEndpoint)
+        string localEndpoint,
+        bool isCloudTopology = false)
         => BuildProviderRowsCore(
             deviceView,
             localEndpoint,
             readyLocalOllamaCount: cards.Count(c => c.Provider == AiProvider.Ollama && availability.TryGetValue(c.Id.Value, out var a) && a.Ready),
-            isCloudProviderReady: provider => cards.Any(c => c.Provider == provider && availability.TryGetValue(c.Id.Value, out var a) && a.Ready));
+            isCloudProviderReady: provider => cards.Any(c => c.Provider == provider && availability.TryGetValue(c.Id.Value, out var a) && a.Ready),
+            isCloudTopology: isCloudTopology);
 
     public static SettingsProviderRow[] DefaultProviders(ModelsBillingSettingsState state)
         => BuildProviderRowsCore(
@@ -112,16 +124,19 @@ internal static class SettingsProviderProjection
                 AiProvider.OpenRouter => HasVaultEntry(state, "OPENROUTER_API_KEY"),
                 AiProvider.XAI => HasVaultEntry(state, "XAI_API_KEY"),
                 _ => false,
-            });
+            },
+            isCloudTopology: state.IsCloudTopology);
 
     private static SettingsProviderRow[] BuildProviderRowsCore(
         DeviceView? deviceView,
         string localEndpoint,
         int readyLocalOllamaCount,
-        Func<AiProvider, bool> isCloudProviderReady)
+        Func<AiProvider, bool> isCloudProviderReady,
+        bool isCloudTopology = false)
     {
-        var rows = new List<SettingsProviderRow>(DisplayedProviders.Length + (deviceView?.Runtimes.Length ?? 0));
-        foreach (var provider in DisplayedProviders)
+        var providerList = isCloudTopology ? CloudDisplayedProviders : DisplayedProviders;
+        var rows = new List<SettingsProviderRow>(providerList.Length + (deviceView?.Runtimes.Length ?? 0));
+        foreach (var provider in providerList)
         {
             var visual = VisualCatalog.ForProvider(provider.ToString());
             var label = provider switch
@@ -129,11 +144,16 @@ internal static class SettingsProviderProjection
                 AiProvider.Ollama => "Ollama",
                 AiProvider.LlamaCpp => "llama.cpp (GGUF)",
                 AiProvider.FoundryLocal => "Foundry Local",
+                AiProvider.AzureFoundry => "Azure AI Foundry (Cloud Platform)",
                 _ => visual.Label,
             };
 
             string status;
-            if (provider == AiProvider.FoundryLocal)
+            if (provider == AiProvider.AzureFoundry)
+            {
+                status = isCloudProviderReady(provider) ? "Ready · Managed Entra ID" : "Not configured";
+            }
+            else if (provider == AiProvider.FoundryLocal)
             {
                 var foundry = deviceView?.Runtimes.FirstOrDefault(static r => r.Id == RuntimeId.FoundryLocal);
                 var installedCount = deviceView?.Models.Count(static m => m.Runtime == RuntimeId.FoundryLocal && m.State is InstallState.Ready or InstallState.Loaded) ?? 0;

@@ -25,6 +25,12 @@ public static class AzureRoleDefinitionIds
 
     /// <summary>AcrPull (<c>7f951dda-4ed3-4680-a7ca-43fe172d538d</c>).</summary>
     public const string AcrPull = "7f951dda-4ed3-4680-a7ca-43fe172d538d";
+
+    /// <summary>Cognitive Services OpenAI User (<c>5e0bd9bd-7b93-4f28-af87-19fc36ad61bd</c>).</summary>
+    public const string CognitiveServicesOpenAiUser = "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd";
+
+    /// <summary>Cognitive Services User (<c>a97b65f3-24c7-4388-baec-2e87135dc908</c>).</summary>
+    public const string CognitiveServicesUser = "a97b65f3-24c7-4388-baec-2e87135dc908";
 }
 
 /// <summary>
@@ -192,6 +198,63 @@ public static class RoleAssignmentFactory
             AzureRoleDefinitionIds.AcrPull,
             PrincipalType.ServicePrincipal,
             options);
+
+    /// <summary>Assigns <c>Cognitive Services OpenAI User</c> at the specified Azure AI Foundry / Cognitive Services scope.</summary>
+    public static RoleAssignment AssignCognitiveServicesOpenAiUser(
+        string logicalName,
+        string assignmentSeed,
+        Input<string> aiFoundryScope,
+        Input<string> principalId,
+        string subscriptionId,
+        CustomResourceOptions? options = null)
+        => Assign(
+            logicalName,
+            assignmentSeed,
+            aiFoundryScope,
+            principalId,
+            subscriptionId,
+            AzureRoleDefinitionIds.CognitiveServicesOpenAiUser,
+            PrincipalType.ServicePrincipal,
+            options);
+
+    /// <summary>Assigns <c>Cognitive Services User</c> at the specified Azure AI Foundry / Cognitive Services scope.</summary>
+    public static RoleAssignment AssignCognitiveServicesUser(
+        string logicalName,
+        string assignmentSeed,
+        Input<string> aiFoundryScope,
+        Input<string> principalId,
+        string subscriptionId,
+        CustomResourceOptions? options = null)
+        => Assign(
+            logicalName,
+            assignmentSeed,
+            aiFoundryScope,
+            principalId,
+            subscriptionId,
+            AzureRoleDefinitionIds.CognitiveServicesUser,
+            PrincipalType.ServicePrincipal,
+            options);
+
+    /// <summary>
+    /// Assigns <c>Cognitive Services OpenAI User</c> and <c>Cognitive Services User</c> roles so a workload
+    /// Managed Identity can authenticate via Entra ID (<c>DefaultAzureCredential</c>) for OpenAI, AIServices,
+    /// Realtime, Audio, and Foundry MaaS model deployments with zero static API keys.
+    /// </summary>
+    public static IReadOnlyList<RoleAssignment> AssignAiFoundryInferenceRoles(
+        string logicalNamePrefix,
+        string assignmentSeed,
+        Input<string> aiFoundryScope,
+        Input<string> principalId,
+        string subscriptionId,
+        CustomResourceOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(logicalNamePrefix);
+        return
+        [
+            AssignCognitiveServicesOpenAiUser($"{logicalNamePrefix}-openai-user", $"{assignmentSeed}|openai-user", aiFoundryScope, principalId, subscriptionId, options),
+            AssignCognitiveServicesUser($"{logicalNamePrefix}-cog-user", $"{assignmentSeed}|cog-user", aiFoundryScope, principalId, subscriptionId, options),
+        ];
+    }
 
     /// <summary>
     /// Assigns Blob, Queue, and Table Data Contributor roles for a principal on a Storage Account.

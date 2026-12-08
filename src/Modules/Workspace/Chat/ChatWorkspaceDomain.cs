@@ -250,9 +250,17 @@ internal static class ChatWorkspaceDomain
         ModelCard[] cards,
         ModelAvailability[] availability)
     {
-        var readyByModel = availability
+        var availByModel = availability
             .GroupBy(static a => a.Model.Value, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(static g => g.Key, static g => g.Any(static a => a.Ready), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(
+                static g => g.Key,
+                static g =>
+                {
+                    var ready = g.Any(static a => a.Ready);
+                    var reason = ready ? null : g.Select(static a => a.Reason).FirstOrDefault(static r => !string.IsNullOrWhiteSpace(r));
+                    return (Ready: ready, Reason: reason);
+                },
+                StringComparer.OrdinalIgnoreCase);
 
         var roleChat = settings?.Roles?.FirstOrDefault(static r => r.Role == ModelRole.Chat)?.Model;
         var defaultId = roleChat is { Value.Length: > 0 } rc && !string.IsNullOrWhiteSpace(rc.Value)
@@ -263,7 +271,9 @@ internal static class ChatWorkspaceDomain
             .Where(static c => c.Can.HasFlag(Abilities.Text))
             .Select(c =>
             {
-                var ready = readyByModel.TryGetValue(c.Id.Value, out var isReady) && isReady;
+                var hasEntry = availByModel.TryGetValue(c.Id.Value, out var entry);
+                var ready = hasEntry && entry.Ready;
+                var reason = ready ? null : entry.Reason;
                 var isDefault = defaultId is not null && string.Equals(c.Id.Value, defaultId, StringComparison.OrdinalIgnoreCase);
                 return new ChatModelOptionDto(
                     Id: c.Id.Value,
@@ -274,7 +284,8 @@ internal static class ChatWorkspaceDomain
                     IsDefault: isDefault,
                     SupportsVision: c.Can.HasFlag(Abilities.Vision),
                     SupportsTools: c.Can.HasFlag(Abilities.Tools),
-                    SupportsReasoning: c.Can.HasFlag(Abilities.Reasoning));
+                    SupportsReasoning: c.Can.HasFlag(Abilities.Reasoning),
+                    Reason: reason);
             })
             .OrderByDescending(static o => o.IsDefault)
             .ThenByDescending(static o => o.Ready)

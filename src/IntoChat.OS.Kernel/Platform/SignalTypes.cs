@@ -16,7 +16,9 @@ internal static class SignalTypes
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(types);
         var matches = types.Where(entry => entry.Kind == TypeKind.Signal
-                && (entry.Name == name || entry.Name.EndsWith("." + name, StringComparison.Ordinal)))
+                && (string.Equals(entry.Alias, name, StringComparison.Ordinal)
+                    || entry.Name == name
+                    || entry.Name.EndsWith("." + name, StringComparison.Ordinal)))
             .Select(entry => entry.Name).Distinct(StringComparer.Ordinal).ToArray();
         // An ambiguous short name resolves to nothing, so the caller is told to pass the full name.
         if (matches.Length != 1) { throw new ArgumentException($"{name} is not a signal type of this brain."); }

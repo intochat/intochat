@@ -87,6 +87,31 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
         {
             await ClearStaleInferenceModelAsync();
         }
+        if (!string.IsNullOrWhiteSpace(displayName) && Context.ClassOf("os.profile") is not null)
+        {
+            try
+            {
+                var profile = Brain.Get<IProfile>(new DigitalBrain.NeuronId(Id.Brain, "os.profile", "profile"));
+                var currentProfile = await profile.Read();
+                if (!string.Equals(currentProfile.DisplayName, next.DisplayName, StringComparison.Ordinal))
+                {
+                    await profile.UpdateProfile(
+                        currentProfile.Handle,
+                        next.DisplayName,
+                        currentProfile.Bio,
+                        currentProfile.PinnedApps ?? [],
+                        currentProfile.AvatarUrl);
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                global::Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(
+                    GetLogger(),
+                    error,
+                    "Skipping optional os.profile DisplayName sync for '{DisplayName}'.",
+                    next.DisplayName);
+            }
+        }
         return next;
     }
 

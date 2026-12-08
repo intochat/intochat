@@ -184,7 +184,8 @@ public sealed record SettingsAppState(
 
         return token.ToLowerInvariant() switch
         {
-            "appearance" or "profile" or "account" or "devices" => "general",
+            "appearance" or "devices" => "general",
+            "account" or "profile" => "profile",
             "compute" => "billing",
             "circles" or "friends" => "team",
             "modules" or "memory" => "apps",
@@ -228,7 +229,7 @@ public sealed record SettingsAppState(
         }
 
         var requestedToken = rawSection?.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(rawSubPage) && requestedToken is "devices" or "account")
+        if (string.IsNullOrWhiteSpace(rawSubPage) && requestedToken == "devices")
         {
             rawSubPage = "devices";
         }

@@ -27,5 +27,6 @@ public sealed class QdrantModule : DigitalBrain.Modules.Module
 
         services.TryAddSingleton<QdrantStore>(sp => new QdrantStore(sp.GetService<IConfiguration>() ?? configuration));
         services.TryAddSingleton<IQdrant>(static sp => sp.GetRequiredService<QdrantStore>());
+        services.AddHealthChecks().AddCheck<QdrantHealthCheck>("qdrant", tags: ["ready"]);
     }
 }

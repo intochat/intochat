@@ -162,9 +162,30 @@ public sealed class LocalVaultPort(
         }
 
         var owner = remainder[..slash];
+        var secretName = remainder[(slash + 1)..];
         var callerOwner = VaultPolicy.VaultOwner(caller);
         if (!string.Equals(owner, callerOwner, StringComparison.Ordinal))
         {
+            // When an ephemeral Day-0 try-* brain was promoted in-place via BrainClaimService, its pre-claim secrets
+            // were copied into the claiming owner's durable vault (`Vault(callerOwner)`), while existing forms or
+            // connections inside that promoted `try-*` brain may still hold the original `secret://try-<id>/<name>` ref.
+            if (callerOwner is not null
+                && owner.StartsWith("try-", StringComparison.Ordinal)
+                && string.Equals(caller.Brain.Value, owner, StringComparison.Ordinal)
+                && await IsDurableSecretsAllowedAsync(caller, reference, cancellationToken).ConfigureAwait(false))
+            {
+                var promotedSecret = secret with { Reference = $"{SecretScheme}{callerOwner}/{secretName}" };
+                try
+                {
+                    var promoted = await AsPlatform(() => Vault(callerOwner).Resolve(promotedSecret)).ConfigureAwait(false);
+                    return SecretVaultResult.Resolved(promoted);
+                }
+                catch (InvalidOperationException)
+                {
+                    return SecretVaultResult.NotFound;
+                }
+            }
+
             return SecretVaultResult.Denied;
         }
 

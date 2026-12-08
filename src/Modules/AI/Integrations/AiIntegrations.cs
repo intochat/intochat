@@ -11,7 +11,11 @@ internal static class AiIntegrations
 
     internal static IntegrationSchema OpenAI { get; } = Provider("openai", "OpenAI");
     internal static IntegrationSchema OpenRouter { get; } = Provider("openrouter", "OpenRouter");
-    internal static IntegrationSchema AzureFoundry { get; } = Provider("azure-foundry", "Azure AI Foundry");
+    // Azure AI Foundry authenticates primarily via Managed Identity / Entra ID (`DefaultAzureCredential`) against
+    // `AIOptions.AzureFoundry.Endpoint`, so `ApiKey` is an optional secret override rather than a required field.
+    internal static IntegrationSchema AzureFoundry { get; } = IntegrationSchema.For("azure-foundry", "Azure AI Foundry")
+        .OffersSecret(ApiKeyField)
+        .OffersSetting(EndpointField);
 
     internal static IntegrationSchema[] Definitions { get; } =
     [

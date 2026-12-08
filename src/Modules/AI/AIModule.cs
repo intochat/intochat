@@ -73,7 +73,10 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
             : Path.Combine(
                 homeRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat"),
                 "vectors");
-        services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
+        services.TryAddSingleton<IMemoryEmbedder>(sp => new HybridMemoryEmbedder(
+            sp.GetServices<IntoChat.OS.Modules.Devices.ILocalRuntime>(),
+            sp,
+            sp.GetService<ILoggerFactory>()?.CreateLogger<HybridMemoryEmbedder>()));
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
             new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));
         services.TryAddSingleton<IImportArtifactStore>(_ => new LocalImportArtifactStore());
@@ -123,6 +126,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IInoCallAgentHost>(static sp => sp.GetRequiredService<InoLiveKitSessionHost>());
         services.TryAddSingleton<JoinCallHandler>();
         services.TryAddSingleton<StartCallHandler>();
+        services.AddHealthChecks().AddCheck<LiveKitHealthCheck>("livekit", tags: ["ready"]);
         services.TryAddSingleton<Conversations.IConversationMigrationService, Conversations.ConversationMigrationService>();
     }
 

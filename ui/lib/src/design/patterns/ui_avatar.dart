@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 
 import '../../theme/ui_colors.dart';
@@ -10,6 +13,7 @@ class UiAvatar extends StatelessWidget {
   const UiAvatar({
     super.key,
     required this.name,
+    this.imageUrl,
     this.size = 36,
     this.statusIcon,
     this.statusColor,
@@ -17,6 +21,7 @@ class UiAvatar extends StatelessWidget {
   });
 
   final String name;
+  final String? imageUrl;
   final double size;
   final IconData? statusIcon;
   final Color? statusColor;
@@ -39,27 +44,61 @@ class UiAvatar extends StatelessWidget {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
+  static Uint8List? _tryDecodeDataImage(String? raw) {
+    if (raw == null || !raw.startsWith('data:image/')) return null;
+    final comma = raw.indexOf(',');
+    if (comma <= 0 || comma >= raw.length - 1) return null;
+    final meta = raw.substring(0, comma);
+    if (!meta.contains(';base64')) return null;
+    try {
+      return base64Decode(raw.substring(comma + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final double fontSize = size >= 36 ? 13 : (size >= 28 ? 12 : 11.5);
+    final initialsText = Text(
+      initialsOf(name),
+      style: UiType.textStyle(
+        fontSize,
+        weight: FontWeight.w600,
+        color: c.onInk,
+      ),
+    );
+    final trimmedUrl = imageUrl?.trim();
+    final dataBytes = _tryDecodeDataImage(trimmedUrl);
+    final hasPhoto = trimmedUrl != null && trimmedUrl.isNotEmpty;
     final circle = Container(
       width: size,
       height: size,
       alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: c.surfaceInk,
         shape: BoxShape.circle,
         border: c.isDark ? Border.all(color: c.borderHairline) : null,
       ),
-      child: Text(
-        initialsOf(name),
-        style: UiType.textStyle(
-          fontSize,
-          weight: FontWeight.w600,
-          color: c.onInk,
-        ),
-      ),
+      child: dataBytes != null
+          ? Image.memory(
+              dataBytes,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => initialsText,
+            )
+          : (hasPhoto
+                ? Image.network(
+                    trimmedUrl,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => initialsText,
+                  )
+                : initialsText),
     );
 
     if (statusIcon == null) {

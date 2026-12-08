@@ -41,13 +41,36 @@ internal sealed class StartCallHandler(
 
         var cloudReady = !string.IsNullOrWhiteSpace(configuration["OpenAI:ApiKey"])
             || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENAI_API_KEY"));
-        if (!cloudReady && credentials is not null)
+        if (!cloudReady)
         {
-            cloudReady = await HasProviderKeyAsync(credentials, brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
-                || await HasProviderKeyAsync(credentials, brainId, AiProvider.Google, ct).ConfigureAwait(false);
+            var aiOptions = AIOptionsRuntime.Read(configuration);
+            if (credentials is not null)
+            {
+                cloudReady = await AIClients.Factory(AiProvider.AzureFoundry).IsConfigured(aiOptions, credentials, ct).ConfigureAwait(false)
+                    || await HasProviderKeyAsync(credentials, brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
+                    || await HasProviderKeyAsync(credentials, brainId, AiProvider.Google, ct).ConfigureAwait(false);
+            }
+            else if (!string.IsNullOrWhiteSpace(aiOptions.AzureFoundry.Endpoint) && aiOptions.AzureFoundry.UseEntraId)
+            {
+                cloudReady = true;
+            }
         }
 
-        var cloudReason = cloudReady ? null : "OpenAI or Gemini Realtime API key is not configured.";
+        string? cloudReason = cloudReady ? null : "Azure AI Foundry, OpenAI, or Gemini Realtime voice is not configured.";
+        if (cloudReady && !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]))
+        {
+            var lk = new LiveKitOptions();
+            configuration.GetSection(LiveKitOptions.SectionName).Bind(lk);
+            try
+            {
+                lk.EnsureSecureCredentials();
+            }
+            catch (InvalidOperationException ex)
+            {
+                cloudReady = false;
+                cloudReason = ex.Message;
+            }
+        }
 
         return new VoiceReadiness(
             CloudWebRtcReady: cloudReady,

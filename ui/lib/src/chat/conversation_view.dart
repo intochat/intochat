@@ -16,6 +16,7 @@ import '../core/mention_parser.dart';
 import '../primitives/display_primitives.dart';
 import '../design/keys.dart';
 import '../primitives/button.dart';
+import '../composition/shell_activation.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
@@ -737,6 +738,24 @@ class _ConversationViewState extends State<ConversationView> {
                     onPin: widget.pinModel == null
                         ? null
                         : (id) => unawaited(_selectModel(widget.pinModel!, id)),
+                    onSaveProviderKey: widget.ctx.callNeuron != null
+                        ? (providerId, apiKey) async {
+                            await widget.ctx.callNeuron!(
+                              'ai.models',
+                              'main',
+                              'SaveProviderCredential',
+                              [providerId, apiKey],
+                            );
+                          }
+                        : null,
+                    onOpenApiKeys: widget.ctx.onActivate != null
+                        ? () => widget.ctx.onActivate!(
+                            WorkspaceAppActivation.settings(
+                              tab: 'keys',
+                              section: 'keys',
+                            ),
+                          )
+                        : null,
                   ),
                   const SizedBox(width: 6),
                 ],

@@ -50,13 +50,21 @@ ModelChoice _parseModelChoice(Map<String, dynamic> m) {
       jsonStrOrNull(m, 'name') ??
       id;
   final provider = jsonStrOrNull(m, 'provider');
-  final icon = jsonStrOrNull(m, 'icon') ?? provider?.toLowerCase();
+  final rawIcon = jsonStrOrNull(m, 'icon');
+  final icon =
+      rawIcon ??
+      (provider != null && provider.isNotEmpty
+          ? 'provider:${provider.toLowerCase()}'
+          : null);
   final available = pickJson(m, 'ready') != null
       ? jsonBool(m, 'ready', fallback: true)
       : jsonBool(m, 'available', fallback: true);
   final local = pickJson(m, 'isLocal') != null
       ? jsonBool(m, 'isLocal')
       : (pickJson(m, 'local') != null ? jsonBool(m, 'local') : null);
+  final section =
+      jsonStrOrNull(m, 'section') ?? (local == true ? 'local' : 'cloud');
+  final note = jsonStrOrNull(m, 'note') ?? jsonStrOrNull(m, 'reason');
 
   List<Object?>? abilities;
   final rawAbilities = pickJson(m, 'abilities');
@@ -67,6 +75,7 @@ ModelChoice _parseModelChoice(Map<String, dynamic> m) {
       if (jsonBool(m, 'supportsTools')) 'tools',
       if (jsonBool(m, 'supportsVision')) 'vision',
       if (jsonBool(m, 'supportsVoice')) 'voice',
+      if (jsonBool(m, 'supportsReasoning')) 'reasoning',
     ];
     if (inferred.isNotEmpty) abilities = inferred;
   }
@@ -75,9 +84,10 @@ ModelChoice _parseModelChoice(Map<String, dynamic> m) {
     'id': id,
     'label': label,
     'available': available,
+    'section': section,
     'provider': ?provider,
     'icon': ?icon,
-    'note': ?jsonStrOrNull(m, 'note'),
+    'note': ?note,
     'local': ?local,
     if (pickJson(m, 'installable') != null)
       'installable': jsonBool(m, 'installable'),
@@ -1136,10 +1146,14 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
   static const String conversationTextDeltaSignal = 'conversation.text-delta';
   static const String conversationTypingSignal = 'conversation.typing';
 
-  /// Formats the conversation grain key (`conversations/$threadId`) which
-  /// [BrainSessionController.watchSignal] prefixes with `{brainId}/`.
+  /// Formats the conversation grain key (`conversations/$threadId`, or preserves
+  /// a cross-brain `{hostBrain}/conversation/conversations/{room}` NeuronId)
+  /// for [BrainSessionController.watchSignal].
   static String conversationKey(String threadId) {
     final clean = threadId.trim();
+    if (clean.contains('/conversation/conversations/')) {
+      return clean;
+    }
     return clean.startsWith('conversations/') ? clean : 'conversations/$clean';
   }
 

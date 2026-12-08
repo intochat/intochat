@@ -131,14 +131,22 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
 
   /// True when the active session is an ephemeral / guest brain, either explicitly flagged
   /// by the session payload, stamped as the `guest` app, or carrying the reserved `try-`
-  /// guest principal/brain prefix.
-  bool get isGuestSession =>
-      isEphemeralSession ||
-      sessionAppId == 'guest' ||
-      (principalId?.startsWith('try-') ?? false) ||
-      (defaultBrainId?.startsWith('try-') ?? false);
+  /// guest principal prefix. Note: a promoted in-place brain keeps its `try-` brain ID while
+  /// its `principalId` becomes durable (`ext-...`) and `residency.isEphemeral` becomes `false`.
+  bool get isGuestSession {
+    if (sessionAppId == 'guest' || (principalId?.startsWith('try-') ?? false)) {
+      return true;
+    }
+    if (explicitEphemeralResidency != null) {
+      return explicitEphemeralResidency!;
+    }
+    if (principalId != null && principalId!.isNotEmpty) {
+      return isEphemeralSession;
+    }
+    return isEphemeralSession || (defaultBrainId?.startsWith('try-') ?? false);
+  }
 
-  /// Remaining lifetime of the guest session when the server reported an expiration time.
+  ///Remaining lifetime of the guest session when the server reported an expiration time.
   Duration? get guestRemaining {
     final expires = guestExpiresAt;
     if (expires == null) return null;
@@ -151,15 +159,25 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
     accountId = session['accountId'] as String;
     defaultBrainId = session['brainId'] as String;
     sessionAppId = session['appId'] as String?;
+    displayName = (session['displayName'] as String?)?.trim();
+    email = (session['email'] as String?)?.trim();
+    avatarUrl = (session['avatarUrl'] as String?)?.trim();
+    authMethod = (session['amr'] as String?)?.trim();
+    identityProvider = (session['idp'] as String?)?.trim();
+    topology = (session['topology'] as String?)?.trim();
     final residency = session['residency'];
     final residencyMap = residency is Map
         ? Map<String, dynamic>.from(residency)
         : null;
-    isEphemeralSession =
-        residencyMap?['isEphemeral'] == true ||
-        session['isGuest'] == true ||
-        session['isEphemeral'] == true;
-    guestExpiresAt = _parseGuestExpiry(session, residencyMap);
+    final rawEphemeral =
+        residencyMap?['isEphemeral'] ??
+        session['isEphemeral'] ??
+        session['isGuest'];
+    explicitEphemeralResidency = rawEphemeral is bool ? rawEphemeral : null;
+    isEphemeralSession = explicitEphemeralResidency ?? false;
+    guestExpiresAt = isEphemeralSession
+        ? _parseGuestExpiry(session, residencyMap)
+        : null;
     workspaceIdentity = '$principalId|$accountId';
   }
 
@@ -297,12 +315,40 @@ extension IntoChatOSUiClientAuth on IntoChatOSUiClient {
         .toList();
   }
 
+  /// Switches the active OS session cookie to [brainId] under [targetAccountId]
+  /// (`POST /identity/session/brain`) and refreshes session metadata.
+  Future<void> selectSessionBrain(
+    String brainId, {
+    String? targetAccountId,
+  }) async {
+    final effectiveAccount = targetAccountId ?? accountId;
+    if (effectiveAccount == null || effectiveAccount.isEmpty) {
+      throw StateError('Sign in before switching workspaces.');
+    }
+    await _request(
+      'POST',
+      '/identity/session/brain',
+      body: {'accountId': effectiveAccount, 'brainId': brainId},
+      timeout: const Duration(seconds: 15),
+    );
+    await readSession();
+  }
+
   Future<void> signOut() async {
     await _request(
       'POST',
       '/identity/logout',
       timeout: const Duration(seconds: 10),
     );
+    // When fronted by IntoChat Cloud, also revoke & clear the control-plane
+    // `intochat_cloud` cookie on the same origin (best-effort; 404 on local installs).
+    try {
+      await _http
+          .post(baseUri.resolve('/auth/logout'))
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Standalone OS installs do not map `/auth/logout`.
+    }
   }
 
   Future<void> signInLocalAccount(String username, String password) async {

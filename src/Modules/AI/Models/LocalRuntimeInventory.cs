@@ -97,12 +97,24 @@ internal sealed class LocalRuntimeInventory
     internal ILocalRuntime[] ActiveRuntimes()
         => LocalRuntimeSurvey.Order(_localRuntimes ?? _services?.GetServices<ILocalRuntime>());
 
+    private bool IsCloudOnlyTopology => string.Equals(
+        IntoChat.OS.Host.Configuration.IntoChatOSNames.CanonicalTopology(
+            _services?.GetService<global::Microsoft.Extensions.Configuration.IConfiguration>()?[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]),
+        IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyCloud,
+        StringComparison.Ordinal);
+
     internal async Task<LocalRuntimeSnapshot> ProbeAsync(CancellationToken ct)
     {
+        var runtimes = ActiveRuntimes();
+        var omitUnbackedDeviceCatalog = IsCloudOnlyTopology && runtimes.Length == 0;
         var cards = new List<ModelCard>(KnownModels.All.Count + 8);
         var indexById = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var card in KnownModels.All)
         {
+            if (omitUnbackedDeviceCatalog && card.Where == Where.Device)
+            {
+                continue;
+            }
             indexById[card.Id.Value] = cards.Count;
             cards.Add(card);
         }

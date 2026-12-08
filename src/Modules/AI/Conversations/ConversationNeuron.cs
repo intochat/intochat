@@ -441,7 +441,7 @@ internal sealed class ConversationNeuron(
             {
                 TraceId = TraceContext.Current?.TraceId,
             };
-            await CommitAsync(State with { PostureLocked = true, ActiveRun = activeRun }, announce: false);
+            await CommitAsync(State with { PostureLocked = true, ActiveRun = activeRun }, announce: true);
             return new ReplyHandle(replyId, entryId, cleanHandle, State.Revision);
         }
         finally { _writeGate.Release(); }

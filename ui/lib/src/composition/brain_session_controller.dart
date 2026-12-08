@@ -103,6 +103,7 @@ class BrainSessionController extends ChangeNotifier {
   }
 
   static const _settingsContract = 'IntoChat.OS.Modules.Apps.IUserSettings';
+  static const _profileContract = 'os.profile';
   static const _presenceContract = 'IntoChat.OS.Modules.Apps.IPresence';
   static const _approvalsContract =
       'IntoChat.OS.Modules.Apps.Approvals.IApprovals';
@@ -172,6 +173,14 @@ class BrainSessionController extends ChangeNotifier {
   StreamSubscription<void>? _presenceSub;
   Timer? _presenceReopen;
   StreamSubscription<Map<String, dynamic>>? _notificationsSub;
+  StreamSubscription<Map<String, dynamic>>? _profileSub;
+  String? _profileDisplayName;
+  String? _profileAvatarUrl;
+  String? _profileHandle;
+
+  String? get profileDisplayName => _profileDisplayName;
+  String? get profileAvatarUrl => _profileAvatarUrl;
+  String? get profileHandle => _profileHandle;
 
   String get brainId => _brainId;
   IntoChatOSUiClient? get client => _client;
@@ -403,6 +412,32 @@ class BrainSessionController extends ChangeNotifier {
     return client.watchNode(_brainId, kind, name).map((_) {});
   }
 
+  static (String targetBrain, String scopedKey) _resolveBrainScopedTarget(
+    String defaultBrainId,
+    String rawKey,
+  ) {
+    final clean = rawKey.trim();
+    if (clean.startsWith('$defaultBrainId/')) {
+      return (defaultBrainId, clean);
+    }
+    final firstSlash = clean.indexOf('/');
+    if (firstSlash > 0) {
+      final rest = clean.substring(firstSlash + 1);
+      // Full NeuronId: `{hostBrain}/conversation/conversations/{room}` or `{hostBrain}/social.posts/default`.
+      if (rest.startsWith('conversation/conversations/')) {
+        final hostBrain = clean.substring(0, firstSlash);
+        final innerKey = rest.substring('conversation/'.length);
+        return (hostBrain, '$hostBrain/$innerKey');
+      }
+      if (rest.startsWith('social.posts/')) {
+        final hostBrain = clean.substring(0, firstSlash);
+        final innerKey = rest.substring('social.posts/'.length);
+        return (hostBrain, '$hostBrain/$innerKey');
+      }
+    }
+    return (defaultBrainId, '$defaultBrainId/$clean');
+  }
+
   Stream<Map<String, dynamic>> watchSignal(
     String contract,
     String key,
@@ -413,9 +448,14 @@ class BrainSessionController extends ChangeNotifier {
     }
     final client = _client;
     if (client == null || !client.grpcLive) return const Stream.empty();
-    final scopedKey = key.startsWith('$_brainId/') ? key : '$_brainId/$key';
+    final (targetBrain, scopedKey) = _resolveBrainScopedTarget(_brainId, key);
+    if (targetBrain != _brainId) {
+      // Foreign brains reject gRPC Watch with PermissionDenied; cross-brain DM/Room
+      // updates arrive via own-brain ThreadRevisionChanged -> ChatShelfChanged.
+      return const Stream.empty();
+    }
     return client
-        .watches(_brainId)
+        .watches(targetBrain)
         .watch(WatchSourceSpec(contract, scopedKey, [signal]))
         .map((s) => s.payload);
   }
@@ -431,8 +471,8 @@ class BrainSessionController extends ChangeNotifier {
     }
     final client = _client;
     if (client == null) return Future.value(null);
-    final scopedKey = key.startsWith('$_brainId/') ? key : '$_brainId/$key';
-    return client.channel.call(_brainId, contract, scopedKey, method, args);
+    final (targetBrain, scopedKey) = _resolveBrainScopedTarget(_brainId, key);
+    return client.channel.call(targetBrain, contract, scopedKey, method, args);
   }
 
   Future<Map<String, dynamic>?> readContract(
@@ -688,6 +728,7 @@ class BrainSessionController extends ChangeNotifier {
     unawaited(reloadDesktop());
     _subscribeDesktop(epoch);
     _subscribeSettings(epoch);
+    _subscribeProfile(epoch);
     _subscribeNotifications(epoch);
     unawaited(loadNotifications(notifyStart: false));
     unawaited(loadCompute(notifyStart: false));
@@ -700,6 +741,8 @@ class BrainSessionController extends ChangeNotifier {
     _desktopReopen = null;
     _settingsSub?.cancel();
     _settingsSub = null;
+    _profileSub?.cancel();
+    _profileSub = null;
     _presenceSub?.cancel();
     _presenceSub = null;
     _presenceReopen?.cancel();
@@ -726,6 +769,9 @@ class BrainSessionController extends ChangeNotifier {
     _computeLoading = false;
     _brainTelemetry = null;
     _brainTelemetryBrainId = null;
+    _profileDisplayName = null;
+    _profileAvatarUrl = null;
+    _profileHandle = null;
   }
 
   void _subscribeDesktop(int epoch) {
@@ -841,6 +887,17 @@ class BrainSessionController extends ChangeNotifier {
       if (presetRaw != null && presetRaw.trim().isNotEmpty) {
         remotePreset = presetRaw.trim().toLowerCase();
       }
+      final settingsName = (settings?['displayName'] as String?)?.trim();
+      if (settingsName != null &&
+          settingsName.isNotEmpty &&
+          settingsName != 'User' &&
+          (_profileDisplayName == null || _profileDisplayName!.isEmpty)) {
+        _profileDisplayName = settingsName;
+        if (_client != null) {
+          _client.displayName = settingsName;
+        }
+        _notify();
+      }
     } catch (_) {
       on = false;
     }
@@ -932,6 +989,70 @@ class BrainSessionController extends ChangeNotifier {
       _unreadNotifications = count;
       _notify();
     }
+  }
+
+  void _subscribeProfile(int epoch) {
+    unawaited(refreshPersonalProfile());
+    _profileSub?.cancel();
+    _profileSub = null;
+    if (_watchSignalOverride == null &&
+        (_client == null || !_client.grpcLive)) {
+      return;
+    }
+    try {
+      _profileSub =
+          watchSignal(_profileContract, 'profile', 'os.profile.changed').listen(
+            (_) {
+              if (!_disposed && epoch == _epoch) {
+                unawaited(refreshPersonalProfile());
+              }
+            },
+            onError: (Object _) {},
+          );
+    } catch (_) {}
+  }
+
+  Future<void> refreshPersonalProfile() async {
+    if (_readContractOverride == null &&
+        _callNeuronOverride == null &&
+        _client == null) {
+      return;
+    }
+    final epoch = _epoch;
+    try {
+      final raw = await callNeuron(
+        _profileContract,
+        'profile',
+        'Read',
+        const [],
+      );
+      if (_disposed || epoch != _epoch || raw == null) return;
+      final inner = (raw['value'] is Map)
+          ? Map<String, dynamic>.from(raw['value'] as Map)
+          : raw;
+      final name = (inner['displayName'] as String?)?.trim();
+      final avatar = (inner['avatarUrl'] as String?)?.trim();
+      final handle = (inner['handle'] as String?)?.trim();
+      var changed = false;
+      if (name != null &&
+          name.isNotEmpty &&
+          name != 'User' &&
+          name != _profileDisplayName) {
+        _profileDisplayName = name;
+        if (_client != null) _client.displayName = name;
+        changed = true;
+      }
+      if (avatar != null && avatar.isNotEmpty && avatar != _profileAvatarUrl) {
+        _profileAvatarUrl = avatar;
+        if (_client != null) _client.avatarUrl = avatar;
+        changed = true;
+      }
+      if (handle != null && handle.isNotEmpty && handle != _profileHandle) {
+        _profileHandle = handle;
+        changed = true;
+      }
+      if (changed) _notify();
+    } catch (_) {}
   }
 
   void _subscribeNotifications(int epoch) {

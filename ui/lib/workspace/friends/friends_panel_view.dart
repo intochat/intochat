@@ -15,6 +15,7 @@ import '../../src/theme/ui_colors.dart';
 import '../../src/theme/ui_shadows.dart';
 import '../../src/theme/ui_theme.dart';
 import '../../src/theme/ui_tokens.dart';
+import '../profile/personal_profile_sheet.dart';
 import 'friends_client.dart';
 import 'friends_controller.dart';
 import 'friends_sheets.dart';
@@ -79,6 +80,21 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
       _controller.dispose();
     }
     super.dispose();
+  }
+
+  void _openMyProfile(BuildContext context) {
+    final session = widget.session ?? BrainSessionScope.readOf(context);
+    unawaited(
+      showPersonalProfileDialog(
+        context,
+        session: session,
+        friendsClient: widget.client,
+        onProfileUpdated: (_) {
+          unawaited(_controller.refresh());
+          unawaited(session?.refreshPersonalProfile());
+        },
+      ),
+    );
   }
 
   Future<void> _copyCode(String code) async {
@@ -210,22 +226,30 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
                   ),
                   if (ownHandle.isNotEmpty) ...[
                     const SizedBox(width: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.surfaceSunk,
+                    Tooltip(
+                      message: 'View & edit your profile & posts',
+                      child: InkWell(
+                        key: const ValueKey('friends-own-handle-pill'),
+                        onTap: () => _openMyProfile(context),
                         borderRadius: BorderRadius.circular(UiRadius.xs),
-                        border: Border.all(color: c.borderHairline),
-                      ),
-                      child: Text(
-                        '@$ownHandle',
-                        style: UiType.tabularStyle(
-                          12,
-                          weight: FontWeight.w600,
-                          color: c.textMuted,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surfaceSunk,
+                            borderRadius: BorderRadius.circular(UiRadius.xs),
+                            border: Border.all(color: c.borderHairline),
+                          ),
+                          child: Text(
+                            '@$ownHandle',
+                            style: UiType.tabularStyle(
+                              12,
+                              weight: FontWeight.w600,
+                              color: c.accent,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -252,6 +276,14 @@ class _FriendsPanelViewState extends State<FriendsPanelView> {
               onPressed: _controller.loading
                   ? null
                   : () => unawaited(_controller.refresh()),
+            ),
+            UiMixButton.preset(
+              key: const ValueKey('friends-my-profile-btn'),
+              label: 'My Profile & Posts',
+              iconData: LucideIcons.userRound,
+              style: UiMixButtonStyle.secondary,
+              compact: compact,
+              onPressed: () => _openMyProfile(context),
             ),
             UiMixButton.preset(
               key: const ValueKey('friends-code-btn'),

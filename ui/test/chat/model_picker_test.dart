@@ -367,4 +367,68 @@ void main() {
       expect(sent, isEmpty);
     },
   );
+
+  testWidgets(
+    'tapping a locked BYOK row opens 1-click inline API key entry and saves + selects the model',
+    (tester) async {
+      String? savedProvider;
+      String? savedKey;
+      String? selectedModel;
+      var openedVault = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: UiTheme.intochat(Brightness.light),
+          home: Scaffold(
+            body: Center(
+              child: ModelPickerButton(
+                key: const ValueKey('test-inline-byok-pill'),
+                models: [
+                  ModelChoice.fromJson({
+                    'id': 'claude-opus-5',
+                    'label': 'Claude Opus 5',
+                    'section': 'cloud',
+                    'icon': 'provider:anthropic',
+                    'available': false,
+                    'note': 'Add a key in API keys',
+                  }),
+                ],
+                onSelect: (id) => selectedModel = id,
+                onSaveProviderKey: (provider, key) async {
+                  savedProvider = provider;
+                  savedKey = key;
+                },
+                onOpenApiKeys: () => openedVault = true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('test-inline-byok-pill')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Add a key in API keys · Click to add →'),
+        findsOneWidget,
+      );
+      expect(find.text('Manage Vault & API keys'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('model-row:claude-opus-5')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unlock Claude Opus 5'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('model-picker-inline-key-input')),
+        'sk-ant-test-12345',
+      );
+      await tester.tap(find.byKey(const ValueKey('model-picker-save-key-btn')));
+      await tester.pumpAndSettle();
+
+      expect(savedProvider, 'anthropic');
+      expect(savedKey, 'sk-ant-test-12345');
+      expect(selectedModel, 'claude-opus-5');
+      expect(openedVault, isFalse);
+    },
+  );
 }

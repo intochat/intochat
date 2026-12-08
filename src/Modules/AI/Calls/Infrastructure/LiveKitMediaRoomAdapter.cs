@@ -26,19 +26,26 @@ public sealed class LiveKitOptions
     public TimeSpan TokenTtl { get; set; } = TimeSpan.FromHours(1);
 
     /// <summary>
-    /// Fail-closed check: non-loopback LiveKit servers MUST NOT use the hardcoded <c>devkey</c>/<c>secret</c> pair.
+    /// Normalizes whitespace/newlines (e.g., from <c>gh secret set</c> or Key Vault imports) and enforces
+    /// fail-closed validation: non-loopback LiveKit servers MUST NOT use empty or hardcoded <c>devkey</c>/<c>secret</c> pairs.
     /// </summary>
     public void EnsureSecureCredentials()
     {
+        ServerUrl = ServerUrl?.Trim() ?? string.Empty;
+        InternalUrl = string.IsNullOrWhiteSpace(InternalUrl) ? null : InternalUrl.Trim();
+        ApiKey = ApiKey?.Trim() ?? string.Empty;
+        ApiSecret = ApiSecret?.Trim() ?? string.Empty;
+
         if (Uri.TryCreate(ServerUrl, UriKind.Absolute, out var uri)
             && !uri.IsLoopback
             && !string.Equals(uri.Host, "livekit", StringComparison.OrdinalIgnoreCase)
-            && (string.Equals(ApiKey, DefaultDevKey, StringComparison.Ordinal)
-                || string.Equals(ApiSecret, DefaultDevSecret, StringComparison.Ordinal)
-                || string.IsNullOrWhiteSpace(ApiSecret)))
+            && (string.IsNullOrWhiteSpace(ApiKey)
+                || string.IsNullOrWhiteSpace(ApiSecret)
+                || string.Equals(ApiKey, DefaultDevKey, StringComparison.Ordinal)
+                || string.Equals(ApiSecret, DefaultDevSecret, StringComparison.Ordinal)))
         {
             throw new InvalidOperationException(
-                "Remote LiveKit servers cannot use the default 'devkey'/'secret' credentials. Configure LiveKit:ApiKey and a strong LiveKit:ApiSecret.");
+                "Remote LiveKit servers cannot use empty or default 'devkey'/'secret' credentials. Configure LiveKit:ApiKey and a strong LiveKit:ApiSecret.");
         }
     }
 }
@@ -108,12 +115,12 @@ internal sealed class LiveKitMediaRoomAdapter(
         var exp = now.Add(options.TokenTtl);
 
         var jwt = CreateLiveKitJwt(
-            options.ApiKey,
-            options.ApiSecret,
+            options.ApiKey.Trim(),
+            options.ApiSecret.Trim(),
             roomName: roomId.Value,
             identity: participant.Id.Value,
             displayName: participant.DisplayName,
-            nbf: now.ToUnixTimeSeconds(),
+            nbf: now.AddSeconds(-30).ToUnixTimeSeconds(),
             exp: exp.ToUnixTimeSeconds());
 
         return Task.FromResult(new RoomJoinToken(
@@ -206,18 +213,28 @@ internal sealed class LiveKitMediaRoomAdapter(
         }
     }
 
-    internal static string CreateLiveKitAdminJwt(string apiKey, string apiSecret, string roomName, long nbf, long exp)
+    internal static string CreateLiveKitAdminJwt(string apiKey, string apiSecret, string roomName, long nbf, long exp, bool roomList = false)
     {
+        var trimmedKey = apiKey.Trim();
+        var trimmedSecret = apiSecret.Trim();
         var headerJson = """{"alg":"HS256","typ":"JWT"}""";
-        var payloadJson = JsonSerializer.Serialize(new
-        {
-            iss = apiKey,
-            nbf,
-            exp,
-            video = new { roomAdmin = true, roomCreate = true, room = roomName },
-        });
+        var payloadJson = roomList
+            ? JsonSerializer.Serialize(new
+            {
+                iss = trimmedKey,
+                nbf,
+                exp,
+                video = new { roomAdmin = true, roomCreate = true, roomList = true, room = roomName },
+            })
+            : JsonSerializer.Serialize(new
+            {
+                iss = trimmedKey,
+                nbf,
+                exp,
+                video = new { roomAdmin = true, roomCreate = true, room = roomName },
+            });
         var signingInput = $"{Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson))}.{Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson))}";
-        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(apiSecret));
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(trimmedSecret));
         return $"{signingInput}.{Base64UrlEncode(hmac.ComputeHash(Encoding.UTF8.GetBytes(signingInput)))}";
     }
 
@@ -230,10 +247,12 @@ internal sealed class LiveKitMediaRoomAdapter(
         long nbf,
         long exp)
     {
+        var trimmedKey = apiKey.Trim();
+        var trimmedSecret = apiSecret.Trim();
         var headerJson = """{"alg":"HS256","typ":"JWT"}""";
         var payloadJson = JsonSerializer.Serialize(new
         {
-            iss = apiKey,
+            iss = trimmedKey,
             sub = identity,
             name = displayName,
             nbf,
@@ -252,7 +271,7 @@ internal sealed class LiveKitMediaRoomAdapter(
         var payloadB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));
         var signingInput = $"{headerB64}.{payloadB64}";
 
-        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(apiSecret));
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(trimmedSecret));
         var signature = hmac.ComputeHash(Encoding.UTF8.GetBytes(signingInput));
         return $"{signingInput}.{Base64UrlEncode(signature)}";
     }

@@ -34,7 +34,14 @@ public sealed record GeneralAppearanceState(
     IReadOnlyList<UserVariableEntry>? Variables = null,
     InoStopStatus? InoStopped = null,
     bool CancelInoFlows = false,
-    bool ConfirmingInoStop = false)
+    bool ConfirmingInoStop = false,
+    string Handle = "user",
+    string Bio = "",
+    string AvatarUrl = "",
+    string AccountId = "",
+    string BrainId = "",
+    int FriendCount = 0,
+    int PostCount = 0)
 {
     public GeneralAppearanceState() : this(DefaultModel: "") { }
 
@@ -144,7 +151,127 @@ public sealed class GeneralSettingsDomain(BrainPreferenceStore? preferenceStore 
     public async Task<GeneralAppearanceState> HydrateAsync(SettingsTurn turn, GeneralAppearanceState current, string section, UserSettingsState? user)
     {
         var next = user is not null ? current.HydrateFrom(user, section: section) : current with { Section = section };
+        if (string.Equals(section, "profile", StringComparison.OrdinalIgnoreCase))
+        {
+            next = await HydrateProfileDetailsAsync(turn, next);
+        }
         return next with { InoStopped = InoStopStatus.Of(await TryReadPostureAsync(turn)), ConfirmingInoStop = false };
+    }
+
+    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> SavePersonalProfileAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        string? displayName,
+        string? handle,
+        string? bio,
+        string? avatarUrl)
+    {
+        var cleanDisplayName = string.IsNullOrWhiteSpace(displayName) ? state.General.DisplayName : displayName.Trim();
+        if (Decision.Check("save-personal-profile", SettingsRules.ValidDisplayNameRule(cleanDisplayName)) is { } rejected)
+        {
+            return (state, SettingsActionResult.Refused(rejected.Rejection!));
+        }
+
+        var rawHandle = (handle ?? state.General.Handle ?? string.Empty).Trim().TrimStart('@');
+        var cleanHandle = string.IsNullOrWhiteSpace(rawHandle) ? "user" : rawHandle;
+        var cleanBio = (bio ?? string.Empty).Trim();
+        var cleanAvatar = (avatarUrl ?? string.Empty).Trim();
+
+        string[] existingPinned = [];
+        if (turn.OptionalNeuron<IProfile>("profile") is { } profile)
+        {
+            try
+            {
+                var currentProfile = await profile.Read();
+                existingPinned = currentProfile.PinnedApps ?? [];
+                await profile.UpdateProfile(cleanHandle, cleanDisplayName, cleanBio, existingPinned, cleanAvatar);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogDebug(ex, "IProfile update skipped during SavePersonalProfileAsync.");
+            }
+        }
+
+        var store = preferenceStore ?? new BrainPreferenceStore(turn.UserSettings);
+        var updatedSettings = await store.SaveAsync(new SettingsSavePreferences(DisplayName: cleanDisplayName), state.General);
+        var hydrated = await HydrateAsync(turn, state.General.HydrateFrom(updatedSettings, section: "profile"), "profile", updatedSettings);
+        hydrated = hydrated with
+        {
+            DisplayName = cleanDisplayName,
+            Handle = cleanHandle,
+            Bio = cleanBio,
+            AvatarUrl = cleanAvatar,
+        };
+        return (
+            state with { General = hydrated },
+            new SettingsActionResult($"Saved profile: {cleanDisplayName} (@{cleanHandle})"));
+    }
+
+    private static async Task<GeneralAppearanceState> HydrateProfileDetailsAsync(SettingsTurn turn, GeneralAppearanceState basis)
+    {
+        var accountId = turn.Caller?.For?.Account ?? turn.BrainId?.Value ?? string.Empty;
+        var brainId = turn.BrainId?.Value ?? string.Empty;
+        var handle = basis.Handle;
+        var displayName = basis.DisplayName;
+        var bio = basis.Bio;
+        var avatarUrl = basis.AvatarUrl;
+        var friendCount = 0;
+        var postCount = 0;
+
+        if (turn.OptionalNeuron<IProfile>("profile") is { } profile)
+        {
+            try
+            {
+                var p = await profile.Read();
+                if (!string.IsNullOrWhiteSpace(p.Handle)) { handle = p.Handle.Trim().TrimStart('@'); }
+                if (!string.IsNullOrWhiteSpace(p.DisplayName) && !string.Equals(p.DisplayName, "User", StringComparison.Ordinal))
+                {
+                    displayName = p.DisplayName.Trim();
+                }
+                bio = p.Bio ?? string.Empty;
+                avatarUrl = p.AvatarUrl ?? string.Empty;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogDebug(ex, "Optional IProfile read skipped during profile section hydration.");
+            }
+        }
+
+        if (turn.OptionalNeuron<IFriends>("friends") is { } friends)
+        {
+            try
+            {
+                friendCount = (await friends.List()).Length;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogDebug(ex, "Optional IFriends count skipped during profile section hydration.");
+            }
+        }
+
+        if (turn.OptionalSingleton<IPosts>() is { } posts)
+        {
+            try
+            {
+                postCount = (await posts.Since(0)).Posts.Length;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogDebug(ex, "Optional IPosts count skipped during profile section hydration.");
+            }
+        }
+
+        return basis with
+        {
+            DisplayName = displayName,
+            Handle = handle,
+            Bio = bio,
+            AvatarUrl = avatarUrl,
+            AccountId = accountId,
+            BrainId = brainId,
+            FriendCount = friendCount,
+            PostCount = postCount,
+        };
     }
 
     public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ReloadPreferencesAsync(SettingsTurn turn, SettingsAppState state)

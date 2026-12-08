@@ -232,6 +232,7 @@ public sealed class SettingsDecompositionFacts
 
         // Each bounded state slice renders its own sections cleanly inline inside SettingsApp.
         static Node PreviewSlice(SettingsAppState s) => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(s);
+        AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "profile", General = new GeneralAppearanceState(Section: "profile", DisplayName: "Ada Lovelace", Handle: "ada") }), "Account \\u0026 Profile");
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "general", General = new GeneralAppearanceState(Section: "general") }), "Appearance \\u0026 Regional Preferences");
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "desktop", General = new GeneralAppearanceState(Section: "desktop") }), "Desktop canvas tone");
         AssertContainsMarker(PreviewSlice(new SettingsAppState { Section = "general", SubPage = "devices", Devices = new DevicesSettingsState() }), "Connect this PC to IntoChat Cloud");

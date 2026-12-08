@@ -27,6 +27,9 @@ internal static class ExternalSignIn
     public const string AmrClaim = "amr";
     public const string AuthTimeClaim = "auth_time";
     public const string IssuerClaim = "idp";
+    public const string EmailClaim = "email";
+    public const string DisplayNameClaim = "name";
+    public const string PictureClaim = "picture";
 
     public static void Map(IEndpointRouteBuilder routes)
     {
@@ -103,12 +106,18 @@ internal static class ExternalSignIn
             newBrain = provision.NewBrain;
             member = await births.Born(provision).WaitAsync(http.RequestAborted);
         }
-        Claim[] session =
+        List<Claim> session =
         [
             new(AmrClaim, claims.Amr),
             new(AuthTimeClaim, clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)),
             new(IssuerClaim, claims.Issuer),
+            new(EmailClaim, email),
+            new(DisplayNameClaim, displayName),
         ];
+        if (!string.IsNullOrWhiteSpace(claims.Picture))
+        {
+            session.Add(new(PictureClaim, claims.Picture));
+        }
         await http.RequestServices.GetRequiredService<DigitalBrain.Runtime.Http.ISessionIssuer>()
             .IssueAsync(http, new SessionRequest
             {

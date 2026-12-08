@@ -63,12 +63,13 @@ public static class RelateDashboard
 
     // The brain's owner, a signed-in person in person in their own brain: not a member, a guest or Day0 visitor, an agent, an app,
     // a delegate, a relayed or remote person, and never inside a model conversation.
+    // Note: `GuestSurface.Is(caller)` checks both `Actor.App("guest")` and `caller.For.Principal.StartsWith("try-")`, so unpromoted
+    // Day-0 visitors are rejected while a promoted owner (`ext-*` / `alice`) whose brain ID kept its `try-*` prefix passes.
     internal static bool IsOwnerInPerson(Caller? caller)
         => caller is not null
             && caller.IsPersonInPerson(caller.Brain)
             && caller.IsOwnerPresent
-            && !GuestSurface.Is(caller)
-            && !caller.Brain.Value.StartsWith(GuestSurface.BrainPrefix, StringComparison.Ordinal);
+            && !GuestSurface.Is(caller);
 
     // The brain the kernel's own owner signs in to (OwnerBootstrap): the synthetic Open owner, presence-proved, and the Basic operator.
     internal static readonly string KernelOwnerBrain = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;

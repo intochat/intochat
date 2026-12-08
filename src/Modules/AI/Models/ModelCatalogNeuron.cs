@@ -61,7 +61,8 @@ internal sealed class ModelCatalogNeuron(
         }
 
         var normalized = provider.Trim().ToLowerInvariant();
-        if (!BrainEntries.KeyedProviderIds.Contains(normalized, StringComparer.Ordinal))
+        if (!BrainEntries.KeyedProviderIds.Contains(normalized, StringComparer.Ordinal)
+            && !BrainEntries.WebSearchKeyIds.Contains(normalized, StringComparer.Ordinal))
         {
             throw new ArgumentException($"Unsupported key-based provider '{provider}'.", nameof(provider));
         }

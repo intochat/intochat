@@ -104,7 +104,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       final brain1Subs = List<String>.from(openedKeys);
-      expect(brain1Subs, hasLength(4));
+      expect(brain1Subs, hasLength(5));
       expect(
         brain1Subs.any(
           (k) => k.endsWith(':screen:brain-1/app.desktop/default'),
@@ -113,6 +113,12 @@ void main() {
       );
       expect(
         brain1Subs.any((k) => k.endsWith(':os.settings:settings')),
+        isTrue,
+      );
+      expect(
+        brain1Subs.any(
+          (k) => k.endsWith(':os.profile:profile:os.profile.changed'),
+        ),
         isTrue,
       );
       expect(
@@ -136,14 +142,14 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
 
-      // ALL 4 brain-1 subscriptions MUST have been cancelled!
+      // ALL 5 brain-1 subscriptions MUST have been cancelled!
       expect(cancelledKeys, containsAll(brain1Subs));
 
       // Brain-2 subscriptions are now active and brain-2 projection is loaded.
       expect(controller.brainId, 'brain-2');
       expect(controller.projection?.openWidgets, ['brain-2']);
       final brain2Subs = openedKeys.skip(brain1Subs.length).toList();
-      expect(brain2Subs, hasLength(4));
+      expect(brain2Subs, hasLength(5));
       expect(
         brain2Subs.any(
           (k) => k.endsWith(':screen:brain-2/app.desktop/default'),
@@ -152,6 +158,12 @@ void main() {
       );
       expect(
         brain2Subs.any((k) => k.endsWith(':os.settings:settings')),
+        isTrue,
+      );
+      expect(
+        brain2Subs.any(
+          (k) => k.endsWith(':os.profile:profile:os.profile.changed'),
+        ),
         isTrue,
       );
       expect(

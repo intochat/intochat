@@ -48,7 +48,8 @@ public sealed record ChatModelOptionDto(
     [property: Id(5)] bool IsDefault,
     [property: Id(6)] bool SupportsVision,
     [property: Id(7)] bool SupportsTools,
-    [property: Id(8)] bool SupportsReasoning);
+    [property: Id(8)] bool SupportsReasoning,
+    [property: Id(9)] string? Reason = null);
 
 [GenerateSerializer, Alias("chat.model-catalog")]
 public sealed record ChatModelCatalogDto(

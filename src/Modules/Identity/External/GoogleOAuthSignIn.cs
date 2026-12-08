@@ -55,8 +55,11 @@ internal static class GoogleOAuthSignIn
                 options.CallbackPath = CallbackPath;
                 options.SaveTokens = false;
                 options.Scope.Add("openid");
+                options.Scope.Add("profile");
+                options.Scope.Add("email");
                 options.ClaimActions.MapJsonKey("email_verified", "email_verified");
                 options.ClaimActions.MapJsonKey("email_verified", "verified_email");
+                options.ClaimActions.MapJsonKey("picture", "picture");
                 options.Events.OnRemoteFailure = context =>
                 {
                     context.Response.Redirect("/?auth_error=google");
@@ -150,16 +153,24 @@ internal static class GoogleOAuthSignIn
             member = await births.Born(provision).WaitAsync(http.RequestAborted).ConfigureAwait(false);
         }
 
+        var sessionClaims = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [ExternalSignIn.AmrClaim] = "google",
+            [ExternalSignIn.AuthTimeClaim] = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
+            [ExternalSignIn.IssuerClaim] = IssuerName,
+            [ExternalSignIn.EmailClaim] = email,
+            [ExternalSignIn.DisplayNameClaim] = displayName,
+        };
+        if (ExternalSignInTicket.NormalizePictureUrl(principal.FindFirstValue("picture")) is { } pictureUrl)
+        {
+            sessionClaims[ExternalSignIn.PictureClaim] = pictureUrl;
+        }
+
         await http.RequestServices.GetRequiredService<ISessionIssuer>()
             .IssueAsync(http, new SessionRequest
             {
                 Member = member,
-                Claims = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [ExternalSignIn.AmrClaim] = "google",
-                    [ExternalSignIn.AuthTimeClaim] = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-                    [ExternalSignIn.IssuerClaim] = IssuerName,
-                },
+                Claims = sessionClaims,
             }, http.RequestAborted).ConfigureAwait(false);
 
         logs.CreateLogger(typeof(GoogleOAuthSignIn)).LogInformation(

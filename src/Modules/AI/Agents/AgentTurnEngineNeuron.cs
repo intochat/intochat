@@ -284,14 +284,21 @@ internal sealed class AgentTurnEngineNeuron(
 
                 var edge = scopedServices!.GetService<EdgeAuthority>();
                 var capturedCaller = Context.Caller;
-                if (!isSharedRoom && capturedCaller?.For is null && edge is not null)
+                if (!isSharedRoom && edge is not null)
                 {
-                    var personAccount = !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
-                        ? request.OriginPersonAccount.Trim()
-                        : view?.Entries.OfType<Said>().LastOrDefault(static s => !s.Deleted && s.By is Participant.Human)?.By is Participant.Human human
-                            ? human.Account.Value
-                            : Id.Brain.Value;
-                    capturedCaller = edge.Person(personAccount, personAccount, Id.Brain);
+                    if (capturedCaller?.Actor is Actor.App { For: { } forPerson } && capturedCaller.Brain == Id.Brain)
+                    {
+                        capturedCaller = edge.Agent(forPerson, Id.Brain, replyHandle.ReplyId);
+                    }
+                    else if (capturedCaller?.For is null)
+                    {
+                        var personAccount = !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
+                            ? request.OriginPersonAccount.Trim()
+                            : view?.Entries.OfType<Said>().LastOrDefault(static s => !s.Deleted && s.By is Participant.Human)?.By is Participant.Human human
+                                ? human.Account.Value
+                                : Id.Brain.Value;
+                        capturedCaller = edge.Person(personAccount, personAccount, Id.Brain);
+                    }
                 }
 
                 var loop = new AgentTurnLoop(scopedServices!);

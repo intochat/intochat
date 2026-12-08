@@ -9,6 +9,8 @@ import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import '../theme/brand_visuals.dart';
 import '../theme/wire_node_values.dart';
+export '../theme/wire_node_values.dart'
+    show isApiKeyModelNote, resolveKeyedProviderId;
 
 enum _AbilityFilter {
   all('All', null),
@@ -21,6 +23,11 @@ enum _AbilityFilter {
   final String label;
   final WireModelAbility? ability;
 }
+
+typedef ProviderKeySaver = Future<void> Function(
+  String providerId,
+  String apiKey,
+);
 
 /// Always-visible active model pill that opens a [ModelPickerPopover] anchored
 /// via [MenuAnchor] when model choices are available.
@@ -36,6 +43,8 @@ class ModelPickerButton extends StatefulWidget {
     this.maxTriggerWidth = 200,
     this.onSelect,
     this.onPin,
+    this.onSaveProviderKey,
+    this.onOpenApiKeys,
     this.trigger,
   });
 
@@ -59,6 +68,13 @@ class ModelPickerButton extends StatefulWidget {
 
   final ValueChanged<String>? onSelect;
   final ValueChanged<String>? onPin;
+
+  /// Optional callback enabling 1-click inline BYOK API key entry directly
+  /// inside the model picker when tapping a locked cloud model.
+  final ProviderKeySaver? onSaveProviderKey;
+
+  /// Optional callback jumping directly to `Settings -> Vault & API keys`.
+  final VoidCallback? onOpenApiKeys;
 
   @override
   State<ModelPickerButton> createState() => _ModelPickerButtonState();
@@ -159,6 +175,20 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
               : (id) {
                   _menu.close();
                   widget.onPin!(id);
+                },
+          onSaveProviderKey: widget.onSaveProviderKey == null
+              ? null
+              : (providerId, apiKey) async {
+                  await widget.onSaveProviderKey!(providerId, apiKey);
+                  if (mounted && widget.onSelect == null) {
+                    _menu.close();
+                  }
+                },
+          onOpenApiKeys: widget.onOpenApiKeys == null
+              ? null
+              : () {
+                  _menu.close();
+                  widget.onOpenApiKeys!();
                 },
         ),
       ],
@@ -309,6 +339,8 @@ class ModelPickerPopover extends StatefulWidget {
     this.activeModelId,
     this.onSelect,
     this.onPin,
+    this.onSaveProviderKey,
+    this.onOpenApiKeys,
     this.trigger,
   });
 
@@ -319,6 +351,8 @@ class ModelPickerPopover extends StatefulWidget {
   final String? activeModelId;
   final ValueChanged<String>? onSelect;
   final ValueChanged<String>? onPin;
+  final ProviderKeySaver? onSaveProviderKey;
+  final VoidCallback? onOpenApiKeys;
 
   @override
   State<ModelPickerPopover> createState() => _ModelPickerPopoverState();
@@ -326,6 +360,46 @@ class ModelPickerPopover extends StatefulWidget {
 
 class _ModelPickerPopoverState extends State<ModelPickerPopover> {
   _AbilityFilter _filter = _AbilityFilter.all;
+  ModelChoice? _unlockingChoice;
+  final TextEditingController _apiKeyCtrl = TextEditingController();
+  bool _savingKey = false;
+  String? _keyError;
+
+  @override
+  void dispose() {
+    _apiKeyCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitInlineKey() async {
+    final target = _unlockingChoice;
+    final saver = widget.onSaveProviderKey;
+    if (target == null || saver == null || _savingKey) return;
+    final providerId = resolveKeyedProviderId(target);
+    final key = _apiKeyCtrl.text.trim();
+    if (providerId == null || key.isEmpty) {
+      setState(() => _keyError = 'Paste a valid API key.');
+      return;
+    }
+    setState(() {
+      _savingKey = true;
+      _keyError = null;
+    });
+    try {
+      await saver(providerId, key);
+      if (mounted && widget.onSelect != null) {
+        widget.onSelect!(target.id);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _savingKey = false;
+          _keyError =
+              'Could not save key. Save your brain first or check Vault.';
+        });
+      }
+    }
+  }
 
   bool _matchesFilter(ModelChoice choice) {
     final requiredAbility = _filter.ability;
@@ -359,6 +433,144 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
       for (final choice in filtered)
         if (parseModelSection(choice.section) == WireModelSection.cloud) choice,
     ];
+
+    if (_unlockingChoice case final ModelChoice target) {
+      final providerId = resolveKeyedProviderId(target) ?? 'provider';
+      return SizedBox(
+        width: width,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  GestureDetector(
+                    key: const ValueKey('model-picker-inline-key-back'),
+                    onTap: _savingKey
+                        ? null
+                        : () => setState(() {
+                            _unlockingChoice = null;
+                            _apiKeyCtrl.clear();
+                            _keyError = null;
+                          }),
+                    child: Icon(
+                      LucideIcons.arrowLeft,
+                      size: 15,
+                      color: c.textMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Unlock ${target.label}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: UiType.textStyle(
+                        13,
+                        weight: FontWeight.w600,
+                        color: c.textStrong,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Paste your ${providerId.toUpperCase()} API key to seal in your personal Brain Vault.',
+                style: UiType.textStyle(11.5, color: c.textMuted),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const ValueKey('model-picker-inline-key-input'),
+                controller: _apiKeyCtrl,
+                obscureText: true,
+                autofocus: true,
+                enabled: !_savingKey,
+                onSubmitted: (_) => _submitInlineKey(),
+                style: UiType.textStyle(12.5, color: c.textStrong),
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'API key…',
+                  hintStyle: UiType.textStyle(12.5, color: c.textSubtle),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 9,
+                  ),
+                  filled: true,
+                  fillColor: c.surfaceSunk,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(
+                      UiTokens.of(context).sm,
+                    ),
+                    borderSide: BorderSide(color: c.borderInput),
+                  ),
+                ),
+              ),
+              if (_keyError != null) ...[
+                const SizedBox(height: 6),
+                Text(_keyError!, style: UiType.textStyle(11.5, color: c.error)),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (widget.onOpenApiKeys != null)
+                    Flexible(
+                      child: TextButton(
+                        key: const ValueKey('model-picker-open-vault-btn'),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 6,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: _savingKey ? null : widget.onOpenApiKeys,
+                        child: Text(
+                          'Vault & API keys →',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: UiType.textStyle(
+                            11.5,
+                            weight: FontWeight.w600,
+                            color: c.accent,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    key: const ValueKey('model-picker-save-key-btn'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: _savingKey ? null : _submitInlineKey,
+                    child: Text(
+                      _savingKey ? 'Saving…' : 'Save & Use',
+                      style: UiType.textStyle(
+                        12,
+                        weight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return SizedBox(
       width: width,
@@ -412,6 +624,15 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                         active: choice.id == widget.activeModelId,
                         onSelect: widget.onSelect,
                         onPin: widget.onPin,
+                        onUnlockKey:
+                            (widget.onSaveProviderKey != null &&
+                                resolveKeyedProviderId(choice) != null)
+                            ? () => setState(() {
+                                _unlockingChoice = choice;
+                                _apiKeyCtrl.clear();
+                                _keyError = null;
+                              })
+                            : widget.onOpenApiKeys,
                       ),
                   ],
                   if (cloud.isNotEmpty) ...[
@@ -423,12 +644,59 @@ class _ModelPickerPopoverState extends State<ModelPickerPopover> {
                         active: choice.id == widget.activeModelId,
                         onSelect: widget.onSelect,
                         onPin: widget.onPin,
+                        onUnlockKey:
+                            (widget.onSaveProviderKey != null &&
+                                resolveKeyedProviderId(choice) != null)
+                            ? () => setState(() {
+                                _unlockingChoice = choice;
+                                _apiKeyCtrl.clear();
+                                _keyError = null;
+                              })
+                            : widget.onOpenApiKeys,
                       ),
                   ],
                 ],
               ),
             ),
           ),
+          if (widget.onOpenApiKeys != null) ...[
+            Container(height: 1, color: c.borderHairline),
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: const ValueKey('model-picker-footer-api-keys'),
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onOpenApiKeys,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(LucideIcons.keyRound, size: 13, color: c.accent),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          'Manage Vault & API keys',
+                          style: UiType.textStyle(
+                            12,
+                            weight: FontWeight.w600,
+                            color: c.accent,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 13,
+                        color: c.textMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -528,12 +796,14 @@ class _ModelChoiceRow extends StatefulWidget {
     required this.active,
     this.onSelect,
     this.onPin,
+    this.onUnlockKey,
   });
 
   final ModelChoice choice;
   final bool active;
   final ValueChanged<String>? onSelect;
   final ValueChanged<String>? onPin;
+  final VoidCallback? onUnlockKey;
 
   @override
   State<_ModelChoiceRow> createState() => _ModelChoiceRowState();
@@ -558,8 +828,14 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
     final note = choice.note?.trim();
     final hasNote = note != null && note.isNotEmpty;
     final isInstallable = !choice.available && isInstallableModelNote(note);
+    final canUnlockKey =
+        !choice.available &&
+        !isInstallable &&
+        widget.onUnlockKey != null &&
+        (isApiKeyModelNote(note) || resolveKeyedProviderId(choice) != null);
     final canChoose =
         (choice.available || isInstallable) && widget.onSelect != null;
+    final canInteract = canChoose || canUnlockKey;
     final canPin = (choice.available || isInstallable) && widget.onPin != null;
     final spec = BrandVisuals.fromNode(
       label: choice.label,
@@ -574,14 +850,16 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       child: MouseRegion(
-        onEnter: canChoose ? (_) => setState(() => _hovered = true) : null,
-        onExit: canChoose ? (_) => setState(() => _hovered = false) : null,
+        onEnter: canInteract ? (_) => setState(() => _hovered = true) : null,
+        onExit: canInteract ? (_) => setState(() => _hovered = false) : null,
         child: Container(
           key: ValueKey('model-row:${choice.id}'),
           decoration: BoxDecoration(
             color: widget.active
                 ? c.accentTint
-                : (_hovered && canChoose ? c.surfaceSunk : Colors.transparent),
+                : (_hovered && canInteract
+                      ? c.surfaceSunk
+                      : Colors.transparent),
             borderRadius: BorderRadius.circular(UiTokens.of(context).sm),
           ),
           child: Column(
@@ -593,14 +871,14 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
                 children: [
                   Expanded(
                     child: MouseRegion(
-                      cursor: canChoose
+                      cursor: canInteract
                           ? SystemMouseCursors.click
                           : SystemMouseCursors.basic,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: canChoose
                             ? () => widget.onSelect!(choice.id)
-                            : null,
+                            : (canUnlockKey ? widget.onUnlockKey : null),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(8, 7, 6, 7),
                           child: Opacity(
@@ -654,12 +932,19 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
                                       if (hasNote) ...[
                                         const SizedBox(height: 1),
                                         Text(
-                                          note,
+                                          canUnlockKey
+                                              ? '$note · Click to add →'
+                                              : note,
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
                                           style: UiType.textStyle(
                                             11.5,
-                                            color: c.textMuted,
+                                            weight: canUnlockKey
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            color: canUnlockKey
+                                                ? c.accent
+                                                : c.textMuted,
                                           ),
                                         ),
                                       ],

@@ -8,6 +8,7 @@ import 'package:naked_ui/naked_ui.dart';
 
 import '../../src/chat/model_picker.dart';
 import '../../src/composition/brain_session_controller.dart';
+import '../../src/composition/shell_activation.dart';
 import '../../src/core/friendly_error_banner.dart';
 import '../../src/design/patterns/controls.dart';
 import '../../src/design/patterns/conversation_patterns.dart';
@@ -73,6 +74,10 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   bool _composerFocused = false;
   bool _uploadingAttachment = false;
   String? _copiedEntryId;
+  String? _lastThreadId;
+  int _lastEntryCount = 0;
+  int _lastStreamingLength = 0;
+  bool _lastRunBusy = false;
 
   AttachmentUploader? get _uploader =>
       widget.uploadAttachment ?? widget.session?.uploadAttachment;
@@ -88,10 +93,81 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   @override
   void initState() {
     super.initState();
+    _syncScrollTracking(initial: true);
+    widget.controller.addListener(_onControllerChanged);
     _composerCtrl.addListener(_onDraftChanged);
     _composerFocus.addListener(() {
       if (mounted && _composerFocused != _composerFocus.hasFocus) {
         setState(() => _composerFocused = _composerFocus.hasFocus);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatThreadView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      _syncScrollTracking(initial: true);
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  void _syncScrollTracking({bool initial = false}) {
+    final ctrl = widget.controller;
+    _lastThreadId = ctrl.activeThreadId;
+    _lastEntryCount = ctrl.visibleEntries.length;
+    _lastStreamingLength = ctrl.streamingBuffer.length;
+    _lastRunBusy = ctrl.isRunBusy;
+    if (initial && _lastEntryCount > 0) {
+      _scrollToBottom(animated: false, force: true);
+    }
+  }
+
+  void _onControllerChanged() {
+    if (!mounted) return;
+    final ctrl = widget.controller;
+    final nextThreadId = ctrl.activeThreadId;
+    final nextEntries = ctrl.visibleEntries.length;
+    final nextStreaming = ctrl.streamingBuffer.length;
+    final nextBusy = ctrl.isRunBusy;
+
+    final threadSwitched = nextThreadId != _lastThreadId;
+    final entriesGrew = nextEntries > _lastEntryCount;
+    final busyStarted = nextBusy && !_lastRunBusy;
+    final streamingGrew = nextStreaming > _lastStreamingLength;
+
+    _lastThreadId = nextThreadId;
+    _lastEntryCount = nextEntries;
+    _lastStreamingLength = nextStreaming;
+    _lastRunBusy = nextBusy;
+
+    if (threadSwitched && nextEntries > 0) {
+      _scrollToBottom(animated: false, force: true);
+    } else if (entriesGrew || busyStarted) {
+      _scrollToBottom(animated: true);
+    } else if (streamingGrew) {
+      _scrollToBottom(animated: false);
+    }
+  }
+
+  void _scrollToBottom({bool animated = true, bool force = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollCtrl.hasClients) return;
+      final pos = _scrollCtrl.position;
+      final nearBottom = (pos.maxScrollExtent - pos.pixels) <= 160;
+      if (!force && !nearBottom) return;
+      final target = pos.maxScrollExtent;
+      if (animated) {
+        unawaited(
+          _scrollCtrl.animateTo(
+            target,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      } else {
+        _scrollCtrl.jumpTo(target);
       }
     });
   }
@@ -102,6 +178,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
     _composerCtrl.removeListener(_onDraftChanged);
     _composerCtrl.dispose();
     _composerFocus.dispose();
@@ -116,6 +193,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     _composerCtrl.clear();
     setState(() => _stagedAttachments.clear());
     unawaited(widget.controller.sendMessage(text, attachments: staged));
+    _scrollToBottom(animated: true, force: true);
   }
 
   Future<void> _pickAndUploadAttachment() async {
@@ -941,6 +1019,26 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                           onPin: (modelId) => unawaited(
                             ctrl.selectModel(modelId, makeDefault: true),
                           ),
+                          onSaveProviderKey: widget.session != null
+                              ? (providerId, apiKey) async {
+                                  await widget.session!.callNeuron(
+                                    'ai.models',
+                                    'main',
+                                    'SaveProviderCredential',
+                                    [providerId, apiKey],
+                                  );
+                                  await ctrl.refreshShelf(silent: true);
+                                }
+                              : null,
+                          onOpenApiKeys: widget.session != null
+                              ? () => widget.session!.activate(
+                                  WorkspaceAppActivation.settings(
+                                    brainId: widget.session!.brainId,
+                                    tab: 'keys',
+                                    section: 'keys',
+                                  ),
+                                )
+                              : null,
                         ),
                       ),
                     ],

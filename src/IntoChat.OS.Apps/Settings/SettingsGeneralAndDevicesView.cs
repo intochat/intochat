@@ -12,6 +12,50 @@ namespace IntoChat.OS.Apps.Settings;
 /// </summary>
 internal static class SettingsGeneralAndDevicesView
 {
+    public static Node RenderProfileSection(GeneralAppearanceState state, SettingsChildren children)
+    {
+        var handleDisplay = string.IsNullOrWhiteSpace(state.Handle) ? "@user" : $"@{state.Handle.TrimStart('@')}";
+        var accountDisplay = string.IsNullOrWhiteSpace(state.AccountId) ? "owner" : state.AccountId;
+        var brainDisplay = string.IsNullOrWhiteSpace(state.BrainId) ? accountDisplay : state.BrainId;
+        var bioDisplay = string.IsNullOrWhiteSpace(state.Bio) ? "No bio set yet." : state.Bio;
+        var avatarDisplay = string.IsNullOrWhiteSpace(state.AvatarUrl) ? "Initials avatar (no custom photo URL set)" : state.AvatarUrl;
+
+        return SettingsPage(
+            "profile",
+            "Account & Profile",
+            [
+                SettingsSection("identity", "Verified Brain Identity",
+                [
+                    SettingRow("profile:display-name", state.DisplayName, $"{handleDisplay}  ·  {bioDisplay}",
+                        control: StatusPill(StatusKind.Done, "Personal Brain · Saved")),
+                    SettingRow("profile:account-id", "Account & Brain ID", $"Account: {accountDisplay}  ·  Brain: {brainDisplay}",
+                        control: Text(handleDisplay).Muted()),
+                    SettingRow("profile:social-counts", "Friends & Posts", $"{state.FriendCount} connected friend(s)  ·  {state.PostCount} published post(s)",
+                        control: Button("Manage Friends & Team →", "users")
+                            .Key("settings:profile:open-team")
+                            .Small()
+                            .Sends(new SettingsNavigate("team"))),
+                ], description: "Your active brain identity, public handle, and social summary"),
+                SettingsSection("edit-profile", "Edit Personal Profile",
+                [
+                    SettingRow("profile:form", "Profile details", "Your display name, @handle, avatar photo URL, and bio sync across the OS bar, Chat, Friends, and /@handle.",
+                        below: SettingsControls.PersonalProfileForm(children, state)),
+                    Table(
+                        "Active profile summary",
+                        ["Field", "Value"],
+                        [
+                            ["Display name", state.DisplayName],
+                            ["Public handle", handleDisplay],
+                            ["Avatar picture", avatarDisplay],
+                            ["Bio", bioDisplay],
+                            ["Account ID", accountDisplay],
+                            ["Brain ID", brainDisplay],
+                        ]),
+                ], description: "Update how you appear to Ino, friends, and shared rooms"),
+            ],
+            line: "Verify your account identity, update your picture, handle, and bio, and inspect friends & posts.");
+    }
+
     public static Node RenderGeneralSection(GeneralAppearanceState state, SettingsChildren children) =>
         SettingsPage(
             "general",

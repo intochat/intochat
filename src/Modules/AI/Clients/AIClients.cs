@@ -200,6 +200,22 @@ internal static class AIClients
             return provider.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(configured.Id);
         }
 
+        // In pure Cloud topology (no local Ollama runtime), fall back to Azure AI Foundry's semantic embedding
+        // (`foundry/text-embedding-3-small`) when AzureFoundry is configured, or stock `KnownModels.Defaults.Cloud[Embed]`.
+        if (string.Equals(IntoChatOSNames.CanonicalTopology(topology), IntoChatOSNames.TopologyCloud, StringComparison.Ordinal))
+        {
+            if (!string.IsNullOrWhiteSpace(configuration.AzureFoundry.Endpoint))
+            {
+                return provider.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(KnownModels.FoundryTextEmbedding3Small.Id);
+            }
+
+            if (KnownModels.Defaults.Cloud.TryGetValue(ModelRole.Embed, out var cloudDefaultId)
+                && KnownModels.Find(cloudDefaultId.Value) is { } cloudDefault)
+            {
+                return provider.GetRequiredKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(cloudDefault.Id);
+            }
+        }
+
         // The default embedding stays pinned to the local model unless explicitly
         // configured: silently switching it changes vector dimensions and orphans
         // every existing vector collection.

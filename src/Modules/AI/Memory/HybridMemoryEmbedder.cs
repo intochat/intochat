@@ -11,10 +11,14 @@ internal interface IMemoryEmbedder
     Task<float[]> EmbedAsync(string text, CancellationToken ct = default);
 }
 
-internal sealed class HybridMemoryEmbedder(IEnumerable<ILocalRuntime>? runtimes = null) : IMemoryEmbedder
+internal sealed class HybridMemoryEmbedder(
+    IEnumerable<ILocalRuntime>? runtimes = null,
+    IServiceProvider? services = null,
+    global::Microsoft.Extensions.Logging.ILogger<HybridMemoryEmbedder>? logger = null) : IMemoryEmbedder
 {
     public const int LocalDimension = 384;
-    private static readonly TimeSpan EmbedTimeout = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan LocalEmbedTimeout = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan CloudEmbedTimeout = TimeSpan.FromSeconds(3);
 
     public async Task<float[]> EmbedAsync(string text, CancellationToken ct = default)
     {
@@ -23,8 +27,49 @@ internal sealed class HybridMemoryEmbedder(IEnumerable<ILocalRuntime>? runtimes 
             return new float[LocalDimension];
         }
 
-        var remote = await TryEmbedWithRuntimeAsync(text, ct).ConfigureAwait(false);
-        return remote ?? LocalDeterministicEmbed(text);
+        var semantic = await TryEmbedWithModelRoleAsync(text, ct).ConfigureAwait(false)
+            ?? await TryEmbedWithRuntimeAsync(text, ct).ConfigureAwait(false);
+        return semantic ?? LocalDeterministicEmbed(text);
+    }
+
+    private async Task<float[]?> TryEmbedWithModelRoleAsync(string text, CancellationToken ct)
+    {
+        if (services?.GetService(typeof(ModelCatalog)) is not ModelCatalog catalog)
+        {
+            return null;
+        }
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(CloudEmbedTimeout);
+
+        try
+        {
+            var generator = await catalog.TryCreateEmbeddingGeneratorAsync(brainId: null, cts.Token).ConfigureAwait(false);
+            if (generator is null)
+            {
+                return null;
+            }
+
+            var generated = await generator.GenerateAsync([text], cancellationToken: cts.Token).ConfigureAwait(false);
+            if (generated.Count == 0 || generated[0].Vector.Length == 0)
+            {
+                return null;
+            }
+
+            var vector = generated[0].Vector.ToArray();
+            NormalizeInPlace(vector);
+            return vector;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance)
+                .LogSwallowed(error, "embedding memory text through configured ModelRole.Embed provider");
+            return null;
+        }
     }
 
     private async Task<float[]?> TryEmbedWithRuntimeAsync(string text, CancellationToken ct)
@@ -36,7 +81,7 @@ internal sealed class HybridMemoryEmbedder(IEnumerable<ILocalRuntime>? runtimes 
         }
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(EmbedTimeout);
+        cts.CancelAfter(LocalEmbedTimeout);
 
         try
         {

@@ -285,6 +285,39 @@ public sealed class QdrantP1Facts
     }
 
     [Fact]
+    public async Task QdrantHybridVectorMemoryIndex_Routes1536DimSemanticVectorsToV2CollectionsWithoutBreaking384DimCollections()
+    {
+        var semanticEmbedder = new FixedDimensionEmbedder(1536);
+        var fallback = new LocalHybridVectorMemoryIndex(rootDirectory: null, semanticEmbedder);
+        var recordingQdrant = new RecordingQdrant();
+        var hybrid = new QdrantHybridVectorMemoryIndex(
+            fallback,
+            semanticEmbedder,
+            recordingQdrant,
+            configuration: null,
+            logger: null,
+            isRemoteConfigured: true);
+
+        var doc = new VectorMemoryDocument("ep-1536", "episode", "Foundry Embeddings", "Semantic 1536d embedding test", DateTimeOffset.UtcNow);
+        await hybrid.UpsertAsync("try-claimed-brain", IVectorMemoryIndex.EpisodicSummariesCollection, doc, Ct);
+        await hybrid.SearchAsync("try-claimed-brain", new PersonalMemorySearchRequest("Foundry Embeddings", Limit: 5), Ct);
+
+        Assert.Contains(recordingQdrant.EnsureCalls, static c => c.Collection == "brain_episodic_summaries_v2_1536" && c.VectorSize == 1536);
+        Assert.Contains(recordingQdrant.EnsureCalls, static c => c.Collection == "brain_transcript_chunks_v2_1536" && c.VectorSize == 1536);
+        Assert.DoesNotContain(recordingQdrant.EnsureCalls, static c => c.Collection == "brain_episodic_summaries" && c.VectorSize == 1536);
+    }
+
+    private sealed class FixedDimensionEmbedder(int dimension) : IMemoryEmbedder
+    {
+        public Task<float[]> EmbedAsync(string text, CancellationToken ct = default)
+        {
+            var vec = new float[dimension];
+            vec[0] = 1f;
+            return Task.FromResult(vec);
+        }
+    }
+
+    [Fact]
     public async Task QdrantHybridVectorMemoryIndex_EmptyQdrantSearch_FallsBackToLocalHits()
     {
         var embedder = new HybridMemoryEmbedder();

@@ -42,8 +42,10 @@ internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
     private bool DeveloperMode
         => (configuration is null ? null : Flag(DeveloperModeKey)) ?? !Cloud;
 
+    // A promoted Day-0 brain keeps its `try-*` brain ID while transferring ownership to a durable person principal
+    // (`ext-*` / local account), so check the stamped caller's principal/actor first and only fall back to `brain` when no caller exists.
     private static bool IsGuest(Caller? caller, string brain)
-        => GuestSurface.IsGuestPrincipal(brain) || (caller is not null && GuestSurface.Is(caller));
+        => caller is not null ? GuestSurface.Is(caller) : GuestSurface.IsGuestPrincipal(brain);
 
     // A dashboard-backed tool is listed in the cloud only when its dashboard is served there.
     private bool Backed(string id) => id.ToLowerInvariant() switch

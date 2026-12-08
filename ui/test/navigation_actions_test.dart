@@ -13,7 +13,7 @@ void main() {
         switches++;
       },
     );
-    await f.menu('Switch account');
+    await f.menu('Sign out');
     expect(switches, 1);
     await f.dispose();
   });

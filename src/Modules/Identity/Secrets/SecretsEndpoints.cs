@@ -48,6 +48,16 @@ internal static class SecretsEndpoints
                 }
             }
 
+            // If an expired or evicted try-* guest cookie arrives after its RAM entry vanished, prompt to claim
+            // rather than leaking an opaque 403 Forbidden.
+            if (GuestSurface.Is(caller))
+            {
+                var expiredDecision = CapabilityDecision.RequireClaim(
+                    BrainCapability.DurableSecrets,
+                    "Save your brain to store durable secrets.");
+                return ClaimPromptResult.FromDecision(expiredDecision);
+            }
+
             // The owner, or an agent for the owner; an app never stores into a durable vault here.
             if (caller.Actor is not (Actor.Person or Actor.Agent) || caller.For?.Principal != owner)
             {

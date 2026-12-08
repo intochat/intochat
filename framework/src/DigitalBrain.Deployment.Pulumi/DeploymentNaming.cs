@@ -17,6 +17,7 @@ public sealed partial class DeploymentNaming
     private const int KeyVaultMaxLength = 24;
     private const int StorageAccountMaxLength = 24;
     private const int ContainerRegistryMaxLength = 50;
+    private const int AiFoundryMaxLength = 32;
     private const int ContainerAppMaxLength = 32;
     private const int PolicyNameMaxLength = 64;
 
@@ -45,6 +46,7 @@ public sealed partial class DeploymentNaming
         KeyVaultName = BuildKeyVaultName(Stem, SubscriptionScopeHash);
         StorageAccountName = BuildStorageAccountName(Stem, SubscriptionScopeHash);
         ContainerRegistryName = BuildContainerRegistryName(Stem, SubscriptionScopeHash);
+        AiFoundryAccountName = BuildAiFoundryAccountName(Stem, SubscriptionScopeHash);
     }
 
     /// <summary>Normalized deployment prefix (<c>[a-z0-9-]</c>).</summary>
@@ -82,6 +84,9 @@ public sealed partial class DeploymentNaming
 
     /// <summary>Globally unique Azure Container Registry name (5..50 alphanumeric chars).</summary>
     public string ContainerRegistryName { get; }
+
+    /// <summary>Globally unique Azure AI Foundry / Cognitive Services account &amp; custom subdomain name (3..32 lowercase alphanumeric/hyphen chars).</summary>
+    public string AiFoundryAccountName { get; }
 
     /// <summary>Azure resource scope string for the deployment resource group.</summary>
     public string ResourceGroupScope => $"/subscriptions/{SubscriptionId}/resourceGroups/{ResourceGroupName}";
@@ -216,6 +221,29 @@ public sealed partial class DeploymentNaming
         }
 
         return $"{prefix}{compact}{hash}";
+    }
+
+    private static string BuildAiFoundryAccountName(string stem, string hash)
+    {
+        const string middle = "-ai-";
+        var maxStemLength = AiFoundryMaxLength - middle.Length - hash.Length; // 32 - 4 - 6 = 22
+        var candidateStem = stem.Length <= maxStemLength ? stem : stem[..maxStemLength];
+        candidateStem = candidateStem.Trim('-');
+        if (string.IsNullOrEmpty(candidateStem))
+        {
+            candidateStem = "ai";
+        }
+        else if (!char.IsAsciiLetter(candidateStem[0]))
+        {
+            candidateStem = $"a{candidateStem}";
+            if (candidateStem.Length > maxStemLength)
+            {
+                candidateStem = candidateStem[..maxStemLength].TrimEnd('-');
+            }
+        }
+
+        var name = $"{candidateStem}{middle}{hash}";
+        return name.Length <= AiFoundryMaxLength ? name : name[..AiFoundryMaxLength];
     }
 
     private static string CompactAlphanumeric(string value)

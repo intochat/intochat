@@ -38,14 +38,25 @@ internal static class SettingsModelsAndWebView
         }
 
         var providers = state.Providers is { Length: > 0 } ? state.Providers : SettingsProviderProjection.DefaultProviders(state);
-        var hardwareLine = state.Device is { Hardware: { } hw } ? SettingsProviderProjection.FormatHardwareLine(hw) : null;
+        var hardwareLine = !state.IsCloudTopology && state.Device is { Hardware: { } hw }
+            ? SettingsProviderProjection.FormatHardwareLine(hw)
+            : null;
         var providerRows = new List<Node>(providers.Length);
         foreach (var provider in providers)
         {
+            var isReady = provider.Status.StartsWith("Ready", StringComparison.Ordinal);
+            var needsKey = !isReady && provider.Status.Contains("API keys", StringComparison.OrdinalIgnoreCase);
+            Node control = needsKey
+                ? Button("Add API key →", Icons.KeyRound)
+                    .Key($"models:provider-add-key:{provider.Provider}")
+                    .Small()
+                    .Sends(new SettingsNavigate("keys"))
+                : StatusPill(isReady ? StatusKind.Done : StatusKind.Idle, provider.Status);
             providerRows.Add(SettingRow(
                 $"models:provider:{provider.Label}",
                 provider.Label,
-                control: StatusPill(provider.Status.StartsWith("Ready", StringComparison.Ordinal) ? StatusKind.Done : StatusKind.Idle, provider.Status),
+                needsKey ? provider.Status : null,
+                control: control,
                 icon: provider.Icon));
         }
 
@@ -102,83 +113,132 @@ internal static class SettingsModelsAndWebView
             })
             .ToArray();
 
+        ComboBoxOption[] voiceOptions = state.IsCloudTopology
+            ?
+            [
+                new ComboBoxOption("default", "Default"),
+                new ComboBoxOption("marin", "Marin (OpenAI / Foundry)"),
+                new ComboBoxOption("cedar", "Cedar (OpenAI / Foundry)"),
+                new ComboBoxOption("coral", "Coral (OpenAI / Foundry)"),
+                new ComboBoxOption("sage", "Sage (OpenAI / Foundry)"),
+                new ComboBoxOption("alloy", "Alloy (OpenAI / Foundry)"),
+                new ComboBoxOption("verse", "Verse (OpenAI / Foundry)"),
+                new ComboBoxOption("Kore", "Kore (Gemini)"),
+                new ComboBoxOption("Puck", "Puck (Gemini)"),
+                new ComboBoxOption("Aoede", "Aoede (Gemini)"),
+                new ComboBoxOption("Charon", "Charon (Gemini)"),
+                new ComboBoxOption("Fenrir", "Fenrir (Gemini)"),
+            ]
+            :
+            [
+                new ComboBoxOption("default", "Default"),
+                new ComboBoxOption("Heart", "Heart (Local Kokoro · Warm EN)"),
+                new ComboBoxOption("Bella", "Bella (Local Kokoro · EN)"),
+                new ComboBoxOption("Emma", "Emma (Local Kokoro · British EN)"),
+                new ComboBoxOption("George", "George (Local Kokoro · British EN)"),
+                new ComboBoxOption("F1", "F1 (Local Supertonic 3 · EN/UK/RU)"),
+                new ComboBoxOption("F2", "F2 (Local Supertonic 3 · EN/UK/RU)"),
+                new ComboBoxOption("M1", "M1 (Local Supertonic 3 · EN/UK/RU)"),
+                new ComboBoxOption("M2", "M2 (Local Supertonic 3 · EN/UK/RU)"),
+                new ComboBoxOption("marin", "Marin (OpenAI)"),
+                new ComboBoxOption("cedar", "Cedar (OpenAI)"),
+                new ComboBoxOption("coral", "Coral (OpenAI)"),
+                new ComboBoxOption("sage", "Sage (OpenAI)"),
+                new ComboBoxOption("alloy", "Alloy (OpenAI)"),
+                new ComboBoxOption("verse", "Verse (OpenAI)"),
+                new ComboBoxOption("Kore", "Kore (Gemini)"),
+                new ComboBoxOption("Puck", "Puck (Gemini)"),
+                new ComboBoxOption("Aoede", "Aoede (Gemini)"),
+                new ComboBoxOption("Charon", "Charon (Gemini)"),
+                new ComboBoxOption("Fenrir", "Fenrir (Gemini)"),
+            ];
+
+        Node[] linkButtons = state.IsCloudTopology
+            ?
+            [
+                PrimaryButton("API keys & vault", Icons.KeyRound)
+                    .Key("models:open-keys")
+                    .Small()
+                    .Sends(new SettingsNavigate("keys")),
+                Button("Web & tools", "globe")
+                    .Key("models:web-tools")
+                    .Small()
+                    .Sends(new SettingsNavigate("models", "web-tools")),
+                Button("Link local PC (Devices)", "monitor")
+                    .Key("models:open-devices")
+                    .Small()
+                    .Sends(new SettingsNavigate("devices")),
+            ]
+            :
+            [
+                PrimaryButton("Local server (Ollama)", "cpu")
+                    .Key("models:local-server")
+                    .Small()
+                    .Sends(new SettingsNavigate("models", "local-server")),
+                Button("Web & tools", "globe")
+                    .Key("models:web-tools")
+                    .Small()
+                    .Sends(new SettingsNavigate("models", "web-tools")),
+                Button("Configure endpoint sheet", Icons.Sliders)
+                    .Key("models:endpoint-sheet")
+                    .Small()
+                    .Sends(new SettingsNavigate("models", "", "ollama-config")),
+                Button("API keys & vault", Icons.KeyRound)
+                    .Key("models:open-keys")
+                    .Small()
+                    .Sends(new SettingsNavigate("keys")),
+            ];
+
+        var sections = new List<Node>(6);
+        if (!state.IsCloudTopology)
+        {
+            sections.Add(SettingsSection("client-compute", "Connected Client Compute",
+            [
+                SettingRow("models:client-sandbox", "Run code on this PC", IWorkspaceSandbox.CapabilityId,
+                    control: StatusPill(
+                        state.AllowClientCodeSandbox ? StatusKind.Done : StatusKind.Idle,
+                        state.AllowClientCodeSandbox ? "Enabled · ICodeSandbox advertised" : "Disabled · Local/cloud fallback"),
+                    below: SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox)),
+            ], description: "Allow this paired device to advertise ICodeSandbox over its P-256 link for sovereign code execution. Defaults ON on Desktop and OFF on Mobile."));
+        }
+
+        sections.Add(SettingsSection("providers", "Providers", [.. providerRows],
+            description: state.IsCloudTopology
+                ? "Platform-managed IntoChat Cloud AI and personal BYOK provider keys"
+                : (hardwareLine ?? "Local runtimes and cloud providers available to this brain")));
+
+        if (!state.IsCloudTopology)
+        {
+            sections.Add(SettingsSection("installs", "Local installs", [.. installRows],
+                description: "Download progress and queue on this device"));
+        }
+
+        sections.Add(SettingsSection("roles", "Roles", roleRows,
+            description: "Choose the model each capability uses across Ino and background neurons"));
+        sections.Add(SettingsSection("inference-voice", "Inference & Voice",
+        [
+            SettingRow("models:reasoning", "Reasoning effort", "Tune reasoning effort for reasoning-capable models.",
+                below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
+                [
+                    new ComboBoxOption("default", "Default"),
+                    new ComboBoxOption("none", "None"),
+                    new ComboBoxOption("low", "Low"),
+                    new ComboBoxOption("medium", "Medium"),
+                    new ComboBoxOption("high", "High"),
+                ])),
+            SettingRow("models:voice", "Voice persona", "Choose your spoken voice persona.",
+                below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state), voiceOptions)),
+        ]));
+        sections.Add(SettingsSection("links", "More AI settings",
+        [
+            SettingRow("models:links-row", state.IsCloudTopology ? "API keys, web search & paired devices" : "Local server, web search & keys",
+                below: HStack(Space.Sm)[linkButtons]),
+        ]));
+
         return SettingsPage(
             "models",
             "AI",
-            [
-                SettingsSection("client-compute", "Connected Client Compute",
-                [
-                    SettingRow("models:client-sandbox", "Run code on this PC", IWorkspaceSandbox.CapabilityId,
-                        control: StatusPill(
-                            state.AllowClientCodeSandbox ? StatusKind.Done : StatusKind.Idle,
-                            state.AllowClientCodeSandbox ? "Enabled · ICodeSandbox advertised" : "Disabled · Local/cloud fallback"),
-                        below: SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox)),
-                ], description: "Allow this paired device to advertise ICodeSandbox over its P-256 link for sovereign code execution. Defaults ON on Desktop and OFF on Mobile."),
-                SettingsSection("providers", "Providers", [.. providerRows],
-                    description: hardwareLine ?? "Local runtimes and cloud providers available to this brain"),
-                SettingsSection("installs", "Local installs", [.. installRows],
-                    description: "Download progress and queue on this device"),
-                SettingsSection("roles", "Roles", roleRows,
-                    description: "Choose the model each capability uses across Ino and background neurons"),
-                SettingsSection("inference-voice", "Inference & Voice",
-                [
-                    SettingRow("models:reasoning", "Reasoning effort", "Tune reasoning effort for reasoning-capable models.",
-                        below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
-                        [
-                            new ComboBoxOption("default", "Default"),
-                            new ComboBoxOption("none", "None"),
-                            new ComboBoxOption("low", "Low"),
-                            new ComboBoxOption("medium", "Medium"),
-                            new ComboBoxOption("high", "High"),
-                        ])),
-                    SettingRow("models:voice", "Voice persona", "Choose your spoken voice persona.",
-                        below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state),
-                        [
-                            new ComboBoxOption("default", "Default"),
-                            new ComboBoxOption("Heart", "Heart (Local Kokoro · Warm EN)"),
-                            new ComboBoxOption("Bella", "Bella (Local Kokoro · EN)"),
-                            new ComboBoxOption("Emma", "Emma (Local Kokoro · British EN)"),
-                            new ComboBoxOption("George", "George (Local Kokoro · British EN)"),
-                            new ComboBoxOption("F1", "F1 (Local Supertonic 3 · EN/UK/RU)"),
-                            new ComboBoxOption("F2", "F2 (Local Supertonic 3 · EN/UK/RU)"),
-                            new ComboBoxOption("M1", "M1 (Local Supertonic 3 · EN/UK/RU)"),
-                            new ComboBoxOption("M2", "M2 (Local Supertonic 3 · EN/UK/RU)"),
-                            new ComboBoxOption("marin", "Marin (OpenAI)"),
-                            new ComboBoxOption("cedar", "Cedar (OpenAI)"),
-                            new ComboBoxOption("coral", "Coral (OpenAI)"),
-                            new ComboBoxOption("sage", "Sage (OpenAI)"),
-                            new ComboBoxOption("alloy", "Alloy (OpenAI)"),
-                            new ComboBoxOption("verse", "Verse (OpenAI)"),
-                            new ComboBoxOption("Kore", "Kore (Gemini)"),
-                            new ComboBoxOption("Puck", "Puck (Gemini)"),
-                            new ComboBoxOption("Aoede", "Aoede (Gemini)"),
-                            new ComboBoxOption("Charon", "Charon (Gemini)"),
-                            new ComboBoxOption("Fenrir", "Fenrir (Gemini)"),
-                        ])),
-                ]),
-                SettingsSection("links", "More AI settings",
-                [
-                    SettingRow("models:links-row", "Local server, web search & keys",
-                        below: HStack(Space.Sm)[
-                            PrimaryButton("Local server (Ollama)", "cpu")
-                                .Key("models:local-server")
-                                .Small()
-                                .Sends(new SettingsNavigate("models", "local-server")),
-                            Button("Web & tools", "globe")
-                                .Key("models:web-tools")
-                                .Small()
-                                .Sends(new SettingsNavigate("models", "web-tools")),
-                            Button("Configure endpoint sheet", Icons.Sliders)
-                                .Key("models:endpoint-sheet")
-                                .Small()
-                                .Sends(new SettingsNavigate("models", "", "ollama-config")),
-                            Button("API keys & vault", Icons.KeyRound)
-                                .Key("models:open-keys")
-                                .Small()
-                                .Sends(new SettingsNavigate("keys"))
-                        ]),
-                ]),
-            ],
+            [.. sections],
             line: "Providers and default models for each AI role.");
     }
 

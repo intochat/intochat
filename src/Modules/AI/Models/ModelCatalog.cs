@@ -189,6 +189,40 @@ public sealed partial class ModelCatalog
     public Task<IChatClient> CreateClient(string? brainId, ResolvedModel resolved, CancellationToken ct, bool invokesTools = false)
         => _clientBuilder.CreateChatClientAsync(brainId, resolved, ct, invokesTools);
 
+    /// <summary>
+    /// Resolves the active <see cref="ModelRole.Embed"/> generator when a cloud or local embedding provider is ready;
+    /// returns <see langword="null"/> when no embedding provider is configured so callers can fall back deterministically.
+    /// </summary>
+    internal async Task<IEmbeddingGenerator<string, Embedding<float>>?> TryCreateEmbeddingGeneratorAsync(
+        string? brainId,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            var resolved = await Decide(brainId, ModelRole.Embed, ct: ct).ConfigureAwait(false);
+            if (resolved.Provider is AiProvider.Host or AiProvider.Device)
+            {
+                return null;
+            }
+
+            var card = KnownModels.Find(resolved.Model);
+            if (card is not null && card.Can.HasFlag(Abilities.Embed))
+            {
+                var keyed = _services.GetKeyedService<IEmbeddingGenerator<string, Embedding<float>>>(card.Id);
+                if (keyed is not null)
+                {
+                    return keyed;
+                }
+            }
+
+            return null;
+        }
+        catch (NoProviderConfiguredException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Converts a <see cref="ResolvedModel"/> to its canonical <see cref="ModelSelection"/>.</summary>
     public static ModelSelection? ToSelection(ResolvedModel resolved)
     {

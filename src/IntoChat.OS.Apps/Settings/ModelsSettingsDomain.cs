@@ -42,7 +42,8 @@ public sealed record ModelsBillingSettingsState(
     IReadOnlyDictionary<string, bool>? SecretStatuses = null,
     IReadOnlyList<UserVariableEntry>? Variables = null,
     bool ExternalVaultConnected = false,
-    IReadOnlyList<VaultItemSummary>? ExternalVaultItems = null)
+    IReadOnlyList<VaultItemSummary>? ExternalVaultItems = null,
+    bool IsCloudTopology = false)
 {
     public ModelsBillingSettingsState()
         : this(AllowClientCodeSandbox: ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform())
@@ -115,16 +116,30 @@ public sealed class ModelsSettingsDomain(
     IBrainProviderKeyStatus? providerKeyStatus = null,
     ISecretVaultPort? secretVaultPort = null,
     IEnumerable<ICredentialVault>? credentialVaults = null,
-    IOptions<WebModuleOptions>? webOptions = null)
+    IOptions<WebModuleOptions>? webOptions = null,
+    global::Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
 {
     private readonly ICredentialVault[] _externalVaults = credentialVaults?.ToArray() ?? [];
 
     public MachineId? MachineId => machineId;
 
+    private bool ResolveIsCloudTopology(ModelsBillingSettingsState current)
+    {
+        var raw = configuration?[IntoChatOSNames.TopologyKey];
+        return string.IsNullOrWhiteSpace(raw)
+            ? current.IsCloudTopology
+            : string.Equals(IntoChatOSNames.CanonicalTopology(raw), IntoChatOSNames.TopologyCloud, StringComparison.Ordinal);
+    }
+
     public async Task<ModelsBillingSettingsState> HydrateAsync(
         SettingsTurn turn, ModelsBillingSettingsState current, string section, string? subPage, UserSettingsState? user, bool resolveAutomaticModel = false)
     {
-        var next = current.WithUserVariables(section, subPage, user);
+        var isCloud = ResolveIsCloudTopology(current);
+        var next = current.WithUserVariables(section, subPage, user) with { IsCloudTopology = isCloud };
+        if (isCloud && user?.Variables?.Any(static v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey) != true)
+        {
+            next = next with { AllowClientCodeSandbox = false };
+        }
         resolveAutomaticModel &= string.IsNullOrWhiteSpace(user?.DefaultModel);
 
         if (section == "billing") { return await ReadComputeSummaryAsync(turn, next); }
@@ -224,23 +239,53 @@ public sealed class ModelsSettingsDomain(
         SettingsTurn turn, SettingsAppState state, IReadOnlyDictionary<string, string>? secretRefs)
     {
         var catalog = turn.BrainId is { Value.Length: > 0 } ? turn.OptionalNeuron<IModelCatalog>("main") : null;
+        string? status = null;
         if (secretRefs is { Count: > 0 } && catalog is not null)
         {
+            var savedCount = 0;
             foreach (var (field, secretRef) in secretRefs)
             {
                 if (string.IsNullOrWhiteSpace(field) || string.IsNullOrWhiteSpace(secretRef)) { continue; }
                 var provider = ProviderCredentialCatalog.All.FirstOrDefault(k => string.Equals(k.SecretName, field.Trim(), StringComparison.OrdinalIgnoreCase))?.Id;
-                if (!BrainEntries.KeyedProviderIds.Contains(provider ?? "", StringComparer.Ordinal) || provider is null) { continue; }
+                if (provider is null
+                    || (!BrainEntries.KeyedProviderIds.Contains(provider, StringComparer.Ordinal)
+                        && !BrainEntries.WebSearchKeyIds.Contains(provider, StringComparer.Ordinal)))
+                {
+                    continue;
+                }
+
                 var unsealed = await TryOpenSecretRefAsync(turn, secretRef, field);
                 if (string.IsNullOrWhiteSpace(unsealed)) { continue; }
-                try { await catalog.SaveProviderCredential(provider, unsealed); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "SaveProviderCredential failed."); }
+                try
+                {
+                    await catalog.SaveProviderCredential(provider, unsealed);
+                    savedCount++;
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    turn.Log.LogWarning(ex, "SaveProviderCredential denied for {Provider} (guest or non-owner session).", provider);
+                    status = "Save your brain to store durable API keys.";
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    turn.Log.LogWarning(ex, "SaveProviderCredential failed for {Provider}.", provider);
+                    status = $"Could not save {provider} API key.";
+                }
+            }
+
+            if (savedCount > 0 && status is null)
+            {
+                status = $"Saved {savedCount} API key(s) to Vault.";
             }
         }
 
         var secrets = await InspectSecretStatusesAsync(turn);
         var info = await TryReadModelCatalogAsync(turn, state.Models, state.Models.DefaultModel);
-        return state with { Models = state.Models.WithCatalog(info) with { SecretStatuses = secrets } };
+        return state with
+        {
+            Status = status ?? state.Status,
+            Models = state.Models.WithCatalog(info) with { SecretStatuses = secrets },
+        };
     }
 
     private async Task<(SettingsAppState? Next, Rejected? Rejection)> SetRoleAsync(
@@ -347,13 +392,13 @@ public sealed class ModelsSettingsDomain(
             catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IModelCatalog.Pick optional."); }
 
             return (SettingsProviderProjection.BuildRoleRows(cards, avail, roleMap, personModel),
-                SettingsProviderProjection.BuildProviderRows(cards, avail, deviceView, endpoint), autoModel, endpoint, deviceView);
+                SettingsProviderProjection.BuildProviderRows(cards, avail, deviceView, endpoint, current.IsCloudTopology), autoModel, endpoint, deviceView);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             turn.Log.LogDebug(ex, "IModelCatalog optional.");
             var fb = deviceView is not null
-                ? SettingsProviderProjection.BuildProviderRows([], new Dictionary<string, ModelAvailability>(StringComparer.OrdinalIgnoreCase), deviceView, endpoint)
+                ? SettingsProviderProjection.BuildProviderRows([], new Dictionary<string, ModelAvailability>(StringComparer.OrdinalIgnoreCase), deviceView, endpoint, current.IsCloudTopology)
                 : current.Providers ?? [];
             return (current.Roles ?? [], fb, null, endpoint, deviceView);
         }

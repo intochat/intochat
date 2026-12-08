@@ -7,8 +7,10 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../connections/connect_window.dart';
+import '../desktop/account_profile_button.dart';
 import '../desktop/command_palette.dart';
 import '../desktop/desktop_overlays.dart';
+import '../desktop/guest_status_pill.dart';
 import '../desktop/live_desktop_shell.dart';
 import '../src/calls/call_api.dart';
 import '../src/calls/call_overlay_shell.dart';
@@ -20,6 +22,7 @@ import 'known_apps.dart';
 import 'workspace_store.dart';
 import 'workspace_link.dart';
 import 'compute_usage_panel.dart';
+import 'profile/personal_profile_sheet.dart';
 import 'workspace_preferences_io.dart'
     if (dart.library.js_interop) 'workspace_preferences_web.dart'
     as preferences;
@@ -83,7 +86,8 @@ class WorkspaceAppState extends State<WorkspaceApp>
   bool get _isGuestSession => resolveIsGuestSession(
     isGuest: widget.isGuest,
     isEphemeral: widget.isEphemeral,
-    clientIsGuest: widget.programmingClient?.isGuestSession ?? false,
+    clientIsGuest: widget.programmingClient?.isGuestSession,
+    principalId: widget.programmingClient?.principalId,
     brainId: _brain,
   );
 
@@ -431,7 +435,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
         conversationId: 'main',
         callTitle: 'Shared Call',
         inviteCode: inviteCode,
-        displayName: client.principalId,
+        displayName: client.displayName ?? client.principalId,
       );
       unawaited(
         SystemNavigator.routeInformationUpdated(
@@ -620,8 +624,57 @@ class WorkspaceAppState extends State<WorkspaceApp>
     final navigator = _navigator.currentState!;
     try {
       switch (name) {
+        case 'profile':
+          final navContext = _navigator.currentContext;
+          if (navContext != null) {
+            await showPersonalProfileDialog(
+              navContext,
+              session: _session,
+              uiClient: client,
+              onOpenFullSettings: () => unawaited(
+                _activate(
+                  WorkspaceAppActivation.settings(
+                    brainId: _brain,
+                    tab: 'profile',
+                    section: 'profile',
+                  ),
+                ),
+              ),
+              onOpenFriendsWorkspace: () => unawaited(
+                _activate(
+                  WorkspaceAppActivation(
+                    brainId: _brain,
+                    application: 'friends',
+                    operation: 'open',
+                  ),
+                ),
+              ),
+              onSaveGuestBrain: _isGuestSession ? _triggerSaveGuestBrain : null,
+              onProfileUpdated: (_) {
+                if (mounted) setState(() {});
+                unawaited(_session?.refreshPersonalProfile());
+              },
+            );
+          }
         case 'preferences':
           await _activate(WorkspaceAppActivation.settings());
+        case 'api-keys':
+          await _activate(
+            WorkspaceAppActivation.settings(
+              brainId: _brain,
+              tab: 'keys',
+              section: 'keys',
+            ),
+          );
+        case 'downloads':
+          final navContext = _navigator.currentContext;
+          if (navContext != null) {
+            await showDownloadAppsDialog(
+              navContext,
+              onOpenUrl: widget.onOpenUrl,
+              downloadHubUri: client.baseUri.resolve('/download'),
+            );
+          }
         case 'compute':
           navigator.push(
             MaterialPageRoute<void>(
@@ -684,20 +737,50 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   String get _effectiveTheme => store.settings.theme;
 
-  Widget _menu() => PopupMenuButton<String>(
-    tooltip: 'Account',
-    icon: const Icon(Icons.person_outline),
-    onSelected: (value) => unawaited(_tool(value)),
-    itemBuilder: (_) => [
-      const PopupMenuItem(value: 'preferences', child: Text('Settings')),
-      const PopupMenuItem(
-        value: 'palette',
-        child: Text('Command Palette (⌘K)'),
-      ),
-      if (widget.onSwitchAccount != null)
-        const PopupMenuItem(value: 'switch', child: Text('Switch account')),
-    ],
-  );
+  Widget _menu() {
+    final client = widget.programmingClient;
+    final session = _session;
+    Widget buildButton() => AccountProfileButton(
+      displayName: session?.profileDisplayName ?? client?.displayName,
+      email: client?.email,
+      avatarUrl: session?.profileAvatarUrl ?? client?.avatarUrl,
+      principalId: client?.principalId,
+      activeBrainId: _brain ?? client?.defaultBrainId,
+      isGuest: _isGuestSession,
+      loadBrains: client?.listBrains,
+      onSelectBrain: client != null
+          ? (targetBrain) async {
+              try {
+                await client.selectSessionBrain(targetBrain);
+                if (mounted) {
+                  await _selectBrain(targetBrain, reconnect: true);
+                }
+              } catch (_) {
+                if (mounted) {
+                  _toast('Could not switch workspace.', tone: UiTone.error);
+                }
+              }
+            }
+          : null,
+      onOpenProfile: client != null ? () => unawaited(_tool('profile')) : null,
+      onOpenSettings: () => unawaited(_tool('preferences')),
+      onOpenApiKeys: () => unawaited(_tool('api-keys')),
+      onOpenPalette: () => unawaited(_tool('palette')),
+      onDownloadApps: client != null
+          ? () => unawaited(_tool('downloads'))
+          : null,
+      onSaveBrain: _isGuestSession ? _triggerSaveGuestBrain : null,
+      onSignOut: !_isGuestSession && widget.onSwitchAccount != null
+          ? () => unawaited(_tool('switch'))
+          : null,
+    );
+    if (session == null) return buildButton();
+    return ListenableBuilder(
+      listenable: session,
+      builder: (_, _) => buildButton(),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);

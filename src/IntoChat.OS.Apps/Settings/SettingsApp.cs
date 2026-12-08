@@ -87,7 +87,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         General = new GeneralSettingsDomain(preferenceStore);
         Devices = new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser);
         Connections = new ConnectionsSettingsDomain(tunnel, brainOwners, deviceFlow, secretBinder, brainObserver, mcpOptions, connectorDefinitions);
-        Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions);
+        Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration);
         Workspace = new WorkspaceSettingsDomain();
         Apps = new AppsSettingsDomain();
         InjectedLogger = logger;
@@ -95,7 +95,8 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
 
     public static IReadOnlyList<SettingsSearchEntry> SearchIndex { get; } =
     [
-        new("general", "General", "appearance theme dark light auto glass acrylic spatial cyber synaptic warm paper midnight nordic language timezone date format", "os://window/profile", "sliders-horizontal", "Preferences"),
+        new("profile", "Account & Profile", "account profile avatar photo picture handle username display name bio identity email friends posts social", "os://window/settings?section=profile", "user-round", "Preferences"),
+        new("general", "General", "appearance theme dark light auto glass acrylic spatial cyber synaptic warm paper midnight nordic language timezone date format", "os://window/settings?section=general", "sliders-horizontal", "Preferences"),
         new("desktop", "Desktop & Dock", "dock pinned apps bar widgets notifications tokens clock background tone cream sand peat ink", "os://window/settings?section=desktop", "monitor", "Preferences"),
         new("apps", "Apps", "installed apps store link install permissions capabilities memory ino", "os://sheet/install", "layout-grid", "Capabilities & Data"),
         new("connections", "Connections", "postgres salesforce google drive github slack integrations webhook oauth reconnect", "os://window/settings?section=connections", "plug", "Capabilities & Data"),
@@ -301,6 +302,9 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
 
         switch (request.Form)
         {
+            case SettingsControls.PersonalProfile:
+                await RunAsync(General.SavePersonalProfileAsync(Turn, State, ValOrNull("displayName"), ValOrNull("handle"), Val("bio"), Val("avatarUrl")));
+                return;
             case SettingsControls.Regional:
                 await SavePreferences(new SettingsSavePreferences(DisplayName: ValOrNull("displayName"), Language: ValOrNull("language"), TimeZone: ValOrNull("timeZone"), DateFormat: ValOrNull("dateFormat")));
                 return;
@@ -443,6 +447,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
             "devices" => SettingsGeneralAndDevicesView.RenderDevicesSection(state.Devices, ChildBuilders),
             "general" => normalized switch
             {
+                "profile" => SettingsGeneralAndDevicesView.RenderProfileSection(state.General with { Section = normalized }, ChildBuilders),
                 "desktop" => SettingsGeneralAndDevicesView.RenderDesktopSection(state.General with { Section = normalized }, ChildBuilders),
                 "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(state.General with { Section = normalized }, Child<ICheckBoxControl, CheckBoxProps>),
                 _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state.General with { Section = normalized }, ChildBuilders),
@@ -472,7 +477,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     internal static string SubScreenOf(string section, string? subPage) => SettingsAppState.NormalizeSection(section) switch
     {
         "general" when string.Equals(subPage, "devices", StringComparison.OrdinalIgnoreCase) => "devices",
-        "general" or "desktop" or "danger" => "general",
+        "profile" or "general" or "desktop" or "danger" => "general",
         "connections" or "files" => "connections",
         "models" or "billing" or "keys" => "models",
         "apps" => "apps",

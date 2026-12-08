@@ -50,10 +50,24 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(configuration);
 
         var section = configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(ManifestName));
+        var isCloudOnly = string.Equals(
+            IntoChatOSNames.CanonicalTopology(configuration[IntoChatOSNames.TopologyKey]),
+            IntoChatOSNames.TopologyCloud,
+            StringComparison.Ordinal);
+
         services.AddOptions<DevicesOptions>()
             .Bind(section)
             .PostConfigure(options =>
             {
+                if (isCloudOnly)
+                {
+                    if (string.IsNullOrWhiteSpace(section["Ollama:Enabled"])) { options.Ollama.Enabled = false; }
+                    if (string.IsNullOrWhiteSpace(section["FoundryLocal:Enabled"])) { options.FoundryLocal.Enabled = false; }
+                    if (string.IsNullOrWhiteSpace(section["SherpaOnnx:Enabled"])) { options.SherpaOnnx.Enabled = false; }
+                    if (string.IsNullOrWhiteSpace(section["LlamaCpp:Enabled"])) { options.LlamaCpp.Enabled = false; }
+                    if (string.IsNullOrWhiteSpace(section["Compute:AllowClientCodeSandbox"])) { options.Compute.AllowClientCodeSandbox = false; }
+                }
+
                 if (string.IsNullOrWhiteSpace(section["Ollama:Endpoint"]))
                 {
                     var legacy = configuration[LegacyAiOllamaEndpointKey];
@@ -182,6 +196,13 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(5));
 
         var initial = section.Get<DevicesOptions>() ?? new DevicesOptions();
+        if (isCloudOnly)
+        {
+            if (string.IsNullOrWhiteSpace(section["Ollama:Enabled"])) { initial.Ollama.Enabled = false; }
+            if (string.IsNullOrWhiteSpace(section["FoundryLocal:Enabled"])) { initial.FoundryLocal.Enabled = false; }
+            if (string.IsNullOrWhiteSpace(section["SherpaOnnx:Enabled"])) { initial.SherpaOnnx.Enabled = false; }
+            if (string.IsNullOrWhiteSpace(section["LlamaCpp:Enabled"])) { initial.LlamaCpp.Enabled = false; }
+        }
         if (initial.Ollama.Enabled)
         {
             services.AddSingleton<ILocalRuntime>(static sp => new OllamaRuntime(

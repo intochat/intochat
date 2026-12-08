@@ -233,6 +233,48 @@ WireModelAbility? parseModelAbility(String ability) =>
 bool isInstallableModelNote(String? note) =>
     note != null && note.trimLeft().startsWith('Install');
 
+/// Maps a model card's provider name or icon key (`OpenAI`, `provider:anthropic`,
+/// `claude-sonnet-4-6`, etc.) to the canonical keyed provider ID accepted by
+/// `PUT /brains/{brainId}/entries/provider:{id}` and `IModelCatalog.SaveProviderCredential`.
+String? resolveKeyedProviderId(ModelChoice choice) {
+  final raw = (choice.icon ?? '').trim().toLowerCase();
+  final stripped = raw.startsWith('provider:')
+      ? raw.substring('provider:'.length)
+      : raw;
+  switch (stripped) {
+    case 'openai':
+      return 'openai';
+    case 'anthropic':
+      return 'anthropic';
+    case 'google' || 'gemini':
+      return 'google';
+    case 'openrouter':
+      return 'openrouter';
+    case 'xai' || 'grok':
+      return 'xai';
+    case 'azurefoundry' || 'azure-foundry':
+      return 'azure-foundry';
+  }
+  final id = choice.id.toLowerCase();
+  if (id.contains('/')) return 'openrouter';
+  if (id.startsWith('claude')) return 'anthropic';
+  if (id.startsWith('gemini')) return 'google';
+  if (id.startsWith('grok')) return 'xai';
+  if (id.startsWith('gpt-') ||
+      id.startsWith('o1') ||
+      id.startsWith('o3') ||
+      id.startsWith('o4')) {
+    return 'openai';
+  }
+  return null;
+}
+
+bool isApiKeyModelNote(String? note) {
+  if (note == null) return false;
+  final lower = note.toLowerCase();
+  return lower.contains('api key') || lower.contains('add a key');
+}
+
 bool isRegenerateRetryKey(String key) => key.startsWith('regenerate:');
 
 final class WireTextDelta {

@@ -107,6 +107,36 @@ void main() {
       expect(client.guestRemaining, isNotNull);
       expect(client.guestRemaining!.inHours, greaterThanOrEqualTo(5));
     });
+
+    test('claimed in-place try- brain with durable ext- principal and residency.isEphemeral=false is NOT a guest session', () async {
+      final client = await clientWithSession({
+        'principalId': 'ext-89abcdef0123456789abcdef01234567',
+        'accountId': '4f3c1e20-1234-4abc-8def-112233445566',
+        'brainId': 'try-0123456789abcdef0123456789abcdef',
+        'appId': null,
+        'displayName': 'Alice Smith',
+        'email': 'alice@example.com',
+        'avatarUrl': 'https://lh3.googleusercontent.com/a/alice',
+        'amr': 'google',
+        'idp': 'intochat-cloud',
+        'topology': 'cloud',
+        'residency': {
+          'isEphemeral': false,
+          'ttlSeconds': null,
+          'remainingTurns': null,
+          'memoryUsedBytes': 4096,
+          'ownerPrincipalId': 'ext-89abcdef0123456789abcdef01234567',
+        },
+      });
+      expect(client.isGuestSession, isFalse);
+      expect(client.isEphemeralSession, isFalse);
+      expect(client.guestRemaining, isNull);
+      expect(client.displayName, 'Alice Smith');
+      expect(client.email, 'alice@example.com');
+      expect(client.avatarUrl, 'https://lh3.googleusercontent.com/a/alice');
+      expect(client.authMethod, 'google');
+      expect(client.topology, 'cloud');
+    });
   });
 
   group('GuestStatusPill widget', () {
@@ -326,6 +356,7 @@ void main() {
         await tester.pumpWidget(
           buildShell(
             session: session,
+            isGuest: true,
             guestRemaining: const Duration(hours: 23, minutes: 59),
             onSaveBrain: () => saveClicked = true,
           ),
@@ -365,6 +396,23 @@ void main() {
       expect(find.byType(GuestStatusPill), findsNothing);
       expect(find.byType(DownloadAppModal), findsNothing);
     });
+
+    testWidgets(
+      'hides GuestStatusPill for an in-place claimed try- brain when isGuest is false',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(1440, 900));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final session = makeSession('try-0123456789abcdef0123456789abcdef');
+        addTearDown(session.dispose);
+
+        await tester.pumpWidget(buildShell(session: session, isGuest: false));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(find.byType(GuestStatusPill), findsNothing);
+      },
+    );
   });
 
   group('iOS & Mobile Web-Clip PWA assets', () {
