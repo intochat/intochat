@@ -111,7 +111,7 @@
     <PackageVersion Include="NLayer" Version="3.0.1" />
     <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
-    <PackageVersion Include="Pulumi" Version="3.121.0" />
+    <PackageVersion Include="Pulumi" Version="3.121.1" />
     <PackageVersion Include="Pulumi.Automation" Version="3.121.0" />
     <PackageVersion Include="Pulumi.AzureNative" Version="3.32.0" />
     <PackageVersion Include="QuikGraph" Version="2.5.0" />
