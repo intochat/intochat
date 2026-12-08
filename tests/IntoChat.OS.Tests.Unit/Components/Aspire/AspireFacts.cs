@@ -8,28 +8,35 @@ namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 public sealed class AspireFacts
 {
     [Fact]
-    public async Task AspireOptionsValidationNeuronTelemetryAndKernelNames()
-    {
-        new AspireOptions().Validate();
-        Assert.Equal(DigitalBrain.Confirmation.ConfirmationRules.DefaultExpiry, new AspireOptions().CommandConfirmationExpiry);
+    public void TheDefaultOptionsValidate()
+        => new AspireOptions().Validate();
 
-        foreach (var bad in new[] { "00:00:00", "-00:00:01", "7.00:00:01" })
-        {
-            Assert.Throws<ArgumentOutOfRangeException>(() => new AspireOptions { CommandConfirmationExpiry = TimeSpan.Parse(bad, System.Globalization.CultureInfo.InvariantCulture) }.Validate());
-        }
-        foreach (var good in new[] { "00:00:30", "7.00:00:00" })
-        {
-            new AspireOptions { CommandConfirmationExpiry = TimeSpan.Parse(good, System.Globalization.CultureInfo.InvariantCulture) }.Validate();
-        }
+    [Fact]
+    public void TheCommandConfirmationExpiryDefaultsToTheFrameworksDefaultExpiry()
+        => Assert.Equal(DigitalBrain.Confirmation.ConfirmationRules.DefaultExpiry, new AspireOptions().CommandConfirmationExpiry);
+
+    [Theory]
+    [InlineData("00:00:00")]
+    [InlineData("-00:00:01")]
+    [InlineData("7.00:00:01")]
+    public void ACommandConfirmationExpiryOfZeroNegativeOrMoreThanSevenDaysIsRefused(string value)
+        => Assert.Throws<ArgumentOutOfRangeException>(() => new AspireOptions { CommandConfirmationExpiry = TimeSpan.Parse(value, System.Globalization.CultureInfo.InvariantCulture) }.Validate());
+
+    [Theory]
+    [InlineData("00:00:30")]
+    [InlineData("7.00:00:00")]
+    public void ACommandConfirmationExpiryFromThirtySecondsToSevenDaysValidates(string value)
+        => new AspireOptions { CommandConfirmationExpiry = TimeSpan.Parse(value, System.Globalization.CultureInfo.InvariantCulture) }.Validate();
+
+    [Fact]
+    public void ACommandTimeoutOfZeroOrLessIsRefused()
+    {
         Assert.Throws<ArgumentOutOfRangeException>(() => new AspireOptions { CommandTimeout = TimeSpan.Zero }.Validate());
         Assert.Throws<ArgumentOutOfRangeException>(() => new AspireOptions { CommandTimeout = TimeSpan.FromSeconds(-1) }.Validate());
-
-        await AspireNeuronRecordsLogsAndTracesAndReportsDisconnectedWithoutABridge();
-        AspireLiveTelemetryConvertsActivityDurationToExactMicroseconds();
-        TheKernelRuleNamesTheSameStringsAsTheAppHost();
     }
 
-    private static async Task AspireNeuronRecordsLogsAndTracesAndReportsDisconnectedWithoutABridge()
+    [Fact]
+    public async Task AspireNeuronRecordsLogsAndTracesAndReportsDisconnectedWithoutABridge()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
         await using var os = TestOS.Local();
@@ -44,7 +51,8 @@ public sealed class AspireFacts
         await aspire.RecordTraceAsync(new AspireTraceSpan("trace-1", "span-1", "os", "calculator.add", "Error", 1250, "DivideByZeroException"));
     }
 
-    private static void AspireLiveTelemetryConvertsActivityDurationToExactMicroseconds()
+    [Fact]
+    public void AspireLiveTelemetryConvertsActivityDurationToExactMicroseconds()
     {
         var start = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         using var subMillisecond = new Activity("sub-ms");
@@ -71,7 +79,8 @@ public sealed class AspireFacts
         Assert.Equal(2500, captured.DurationMicroseconds);
     }
 
-    private static void TheKernelRuleNamesTheSameStringsAsTheAppHost()
+    [Fact]
+    public void TheKernelRuleNamesTheSameStringsAsTheAppHost()
     {
         // Mirrors IntoChat.OS.Aspire.Hosting.ResourceNames (OsInstances): two assemblies, one rule.
         Assert.True(KernelNames.IsInstance("os", "os"));

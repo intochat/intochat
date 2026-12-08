@@ -211,17 +211,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     }
 
     [Fact]
-    public async Task WebSocketStreamAuthAckCloseBackoffFallbackAndFrameCaps()
-    {
-        await WebSocketStreamAuthenticatesViaHeadersOnlyAndAcksOneWayAfterLocalDelivery();
-        await WebSocketStreamDoesNotAckWhenLocalDeliveryFails();
-        await WebSocketStreamHandles1008And1009WithExponentialBackoffWithoutHotSpin();
-        await WebSocketUpgradeRejectionFallsBackGracefullyToHttpPolling();
-        await OversizedWebSocketFrameBreaksImmediatelyAndClosesOutputWithoutUnboundedDrain();
-        await OversizedWebSocketFrameAbortsSocketWhenCloseOutputTimesOut();
-    }
-
-    private static async Task WebSocketStreamAuthenticatesViaHeadersOnlyAndAcksOneWayAfterLocalDelivery()
+    public async Task WebSocketStreamAuthenticatesViaHeadersOnlyAndAcksOneWayAfterLocalDelivery()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -340,7 +330,8 @@ public sealed class BrainRelayStreamAndBlobFacts
         }
     }
 
-    private static async Task WebSocketStreamDoesNotAckWhenLocalDeliveryFails()
+    [Fact]
+    public async Task WebSocketStreamDoesNotAckWhenLocalDeliveryFails()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -400,15 +391,10 @@ public sealed class BrainRelayStreamAndBlobFacts
         Assert.DoesNotContain(socket.SentTextFrames, f => f.Contains("\"ack\"", StringComparison.Ordinal));
     }
 
-    private static async Task WebSocketStreamHandles1008And1009WithExponentialBackoffWithoutHotSpin()
-    {
-        foreach (var closeStatus in new[] { WebSocketCloseStatus.PolicyViolation, WebSocketCloseStatus.MessageTooBig })
-        {
-            await VerifyCloseStatusBackoff(closeStatus);
-        }
-    }
-
-    private static async Task VerifyCloseStatusBackoff(WebSocketCloseStatus closeStatus)
+    [Theory]
+    [InlineData(WebSocketCloseStatus.PolicyViolation)]
+    [InlineData(WebSocketCloseStatus.MessageTooBig)]
+    public async Task WebSocketStreamHandles1008And1009WithExponentialBackoffWithoutHotSpin(WebSocketCloseStatus closeStatus)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -475,7 +461,8 @@ public sealed class BrainRelayStreamAndBlobFacts
         await loopTask;
     }
 
-    private static async Task WebSocketUpgradeRejectionFallsBackGracefullyToHttpPolling()
+    [Fact]
+    public async Task WebSocketUpgradeRejectionFallsBackGracefullyToHttpPolling()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -529,7 +516,8 @@ public sealed class BrainRelayStreamAndBlobFacts
         Assert.True(wsAttempts >= 1);
     }
 
-    private static async Task OversizedWebSocketFrameBreaksImmediatelyAndClosesOutputWithoutUnboundedDrain()
+    [Fact]
+    public async Task OversizedWebSocketFrameBreaksImmediatelyAndClosesOutputWithoutUnboundedDrain()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -578,7 +566,8 @@ public sealed class BrainRelayStreamAndBlobFacts
         Assert.Equal(WebSocketCloseStatus.MessageTooBig, socket.CloseStatus);
     }
 
-    private static async Task OversizedWebSocketFrameAbortsSocketWhenCloseOutputTimesOut()
+    [Fact]
+    public async Task OversizedWebSocketFrameAbortsSocketWhenCloseOutputTimesOut()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -626,18 +615,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     }
 
     [Fact]
-    public async Task WebSocketTransientAuthBackoffAndMultiRecipientSealedBlobs()
-    {
-        IsWebSocketUpgradeRejectedClassifiesOnlyGenuineUpgradeRejections();
-        await WebSocketTransientAndAuthErrorsBackOffWithoutHttpFallback();
-        await HealthyWebSocketSessionResetsConsecutiveFailuresBefore1008ReconnectBackoff();
-        await WebSocket401And403TriggerForcedAuthRefreshAndExponentialBackoffWithoutHttpFallback(HttpStatusCode.Unauthorized);
-        await WebSocket401And403TriggerForcedAuthRefreshAndExponentialBackoffWithoutHttpFallback(HttpStatusCode.Forbidden);
-        await BlobUploadAndDownloadSendExpectedHeadersVerifySha256AndHandleUniform404();
-        await BrainBlobSealerRoundTripsMultiRecipientAndRejectsTamperOrUnauthorizedRecipient();
-    }
-
-    private static void IsWebSocketUpgradeRejectedClassifiesOnlyGenuineUpgradeRejections()
+    public void IsWebSocketUpgradeRejectedClassifiesOnlyGenuineUpgradeRejections()
     {
         // Genuine upgrade rejections -> true.
         Assert.True(HttpBrainRelayClient.IsWebSocketUpgradeRejected(new WebSocketException(WebSocketError.NotAWebSocket)));
@@ -670,15 +648,16 @@ public sealed class BrainRelayStreamAndBlobFacts
         }
     }
 
-    private static async Task WebSocketTransientAndAuthErrorsBackOffWithoutHttpFallback()
-    {
-        foreach (var errorKind in new[] { "dns", "tcp", "tls", "401", "403", "429", "502", "503" })
-        {
-            await VerifyTransientAndAuthBackoff(errorKind);
-        }
-    }
-
-    private static async Task VerifyTransientAndAuthBackoff(string errorKind)
+    [Theory]
+    [InlineData("dns")]
+    [InlineData("tcp")]
+    [InlineData("tls")]
+    [InlineData("401")]
+    [InlineData("403")]
+    [InlineData("429")]
+    [InlineData("502")]
+    [InlineData("503")]
+    public async Task WebSocketTransientAndAuthErrorsBackOffWithoutHttpFallback(string errorKind)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -778,7 +757,8 @@ public sealed class BrainRelayStreamAndBlobFacts
         await loopTask;
     }
 
-    private static async Task HealthyWebSocketSessionResetsConsecutiveFailuresBefore1008ReconnectBackoff()
+    [Fact]
+    public async Task HealthyWebSocketSessionResetsConsecutiveFailuresBefore1008ReconnectBackoff()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -852,7 +832,10 @@ public sealed class BrainRelayStreamAndBlobFacts
         await loopTask;
     }
 
-    private static async Task WebSocket401And403TriggerForcedAuthRefreshAndExponentialBackoffWithoutHttpFallback(HttpStatusCode statusCode)
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task WebSocket401And403TriggerForcedAuthRefreshAndExponentialBackoffWithoutHttpFallback(HttpStatusCode statusCode)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -922,7 +905,8 @@ public sealed class BrainRelayStreamAndBlobFacts
         await loopTask;
     }
 
-    private static async Task BlobUploadAndDownloadSendExpectedHeadersVerifySha256AndHandleUniform404()
+    [Fact]
+    public async Task BlobUploadAndDownloadSendExpectedHeadersVerifySha256AndHandleUniform404()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
@@ -1016,7 +1000,8 @@ public sealed class BrainRelayStreamAndBlobFacts
         await Assert.ThrowsAsync<ArgumentException>(() => client.DownloadBlobAsync("../escape", ct: ct));
     }
 
-    private static async Task BrainBlobSealerRoundTripsMultiRecipientAndRejectsTamperOrUnauthorizedRecipient()
+    [Fact]
+    public async Task BrainBlobSealerRoundTripsMultiRecipientAndRejectsTamperOrUnauthorizedRecipient()
     {
         var ct = TestContext.Current.CancellationToken;
         var aliceBrain = new BrainId("alice");

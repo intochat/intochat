@@ -235,29 +235,38 @@ public sealed class RoomActAttributionFacts
         Assert.Empty(recorder.DispatchedCallers);
     }
 
-    [Fact]
-    public async Task Pin_RejectsHostPrivateAndNonScreenTypes()
+    [Theory]
+    [InlineData("os.settings")]
+    [InlineData("app.settings")]
+    [InlineData("files")]
+    [InlineData("app.files")]
+    [InlineData("ino")]
+    [InlineData("app.ino")]
+    [InlineData("identity.brain-keys")]
+    [InlineData("identity.vault")]
+    [InlineData("social.rooms")]
+    [InlineData("tasks")]
+    [InlineData("app.tasks")]
+    [InlineData("engineer")]
+    [InlineData("app.engineer")]
+    [InlineData("creator")]
+    [InlineData("app.creator")]
+    [InlineData("test.non-screen")]
+    [InlineData("unregistered.screen")]
+    public async Task Pin_RejectsHostPrivateAndNonScreenTypes(string forbiddenScreenType)
     {
         var (os, _, _) = CreateEnvironment();
         await using var lifetime = os;
 
         var aliceBrain = new BrainId("alice");
         var roomId = new NeuronId(aliceBrain, IConversation.Type, "conversations/hangout");
-        string[] forbiddenTypes =
-        [
-            "os.settings", "app.settings", "files", "app.files", "ino", "app.ino",
-            "identity.brain-keys", "identity.vault", "social.rooms", "tasks", "app.tasks",
-            "engineer", "app.engineer", "creator", "app.creator", "test.non-screen", "unregistered.screen",
-        ];
 
         using (os.Edge.Enter(os.Edge.Person("alice", "alice", aliceBrain)))
         {
             var room = os.Get<IConversation>(roomId);
             await room.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Hangout");
-            foreach (var forbiddenScreenType in forbiddenTypes)
-            {
-                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => room.Pin(forbiddenScreenType, "default"));
-            }
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(
+                () => room.Pin(forbiddenScreenType, "default"));
 
             var view = await room.Read();
             Assert.Empty(view.PinnedScreens);

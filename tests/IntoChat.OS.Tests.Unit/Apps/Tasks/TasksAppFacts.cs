@@ -23,19 +23,7 @@ public sealed class TasksAppFacts
     private static readonly BrainId LocalBrain = new("local");
 
     [Fact]
-    public async Task TasksWorkspaceLedgerProjectionAndImportInvariants()
-    {
-        TasksWorkspaceState_AggregateExplorer_UnfoldsHealthyGraphAndRuleGuards();
-        Board_rules_and_intra_column_moves_preserve_status_and_refuse_invalid_actions();
-        await The_board_is_projected_from_ITasks_with_no_cap_and_no_seed_tasks();
-        await Every_board_change_lands_in_ITasks_and_the_app_keeps_no_copy();
-        await A_failed_task_dragged_to_Done_stays_failed_and_Clear_Done_never_brings_it_back();
-        await A_move_the_ledger_refuses_leaves_the_card_where_the_ledger_has_it();
-        await Tasks_the_old_app_kept_are_imported_into_ITasks_once_and_left_in_place();
-        The_legacy_import_skips_what_the_ledger_already_holds_so_running_it_again_adds_nothing();
-    }
-
-    private static void TasksWorkspaceState_AggregateExplorer_UnfoldsHealthyGraphAndRuleGuards()
+    public void TasksWorkspaceState_AggregateExplorer_UnfoldsHealthyGraphAndRuleGuards()
     {
         var graph = AggregateExplorer<TasksWorkspaceState>.ExploreScreen<TasksApp>(maxStates: 32).EnsureHealthy();
 
@@ -45,9 +33,11 @@ public sealed class TasksAppFacts
         Assert.Contains(graph.States, s => s.State.ActiveTab == "details");
     }
 
-    private static void Board_rules_and_intra_column_moves_preserve_status_and_refuse_invalid_actions()
+    [Fact]
+    public void Board_rules_refuse_an_invalid_stage_a_missing_task_and_a_done_advance()
     {
         var board = TaskBoard.Project([Record("task-1", TaskStatus.Completed)]);
+
         Assert.True(TaskBoard.ValidStageColumn("unknown-lane").Broken);
         Assert.True(board.TaskExists("non-existent").Broken);
         Assert.False(board.IsLedgerTask("task-1").Broken);
@@ -55,22 +45,23 @@ public sealed class TasksAppFacts
         Assert.True(board.CanComplete("task-1").Broken);
         Assert.False(board.HasCompletedTasks().Broken);
         Assert.True(TaskBoard.Project([Record("task-2", TaskStatus.Failed)]).HasCompletedTasks().Broken);
-
-        foreach (var (status, column) in new[]
-        {
-            (TaskStatus.Failed, "done"),
-            (TaskStatus.NeedsYou, "review"),
-            (TaskStatus.Waiting, "review"),
-            (TaskStatus.Completed, "done"),
-        })
-        {
-            var card = Assert.Single(TaskBoard.Project([Record("task-1", status)]).Items);
-            Assert.Equal(column, card.Stage);
-            Assert.Null(TaskBoard.StatusForMove(card, column));
-        }
     }
 
-    private static async Task The_board_is_projected_from_ITasks_with_no_cap_and_no_seed_tasks()
+    [Theory]
+    [InlineData(TaskStatus.Failed, "done")]
+    [InlineData(TaskStatus.NeedsYou, "review")]
+    [InlineData(TaskStatus.Waiting, "review")]
+    [InlineData(TaskStatus.Completed, "done")]
+    public void A_card_moved_within_its_own_column_keeps_its_status(TaskStatus status, string column)
+    {
+        var card = Assert.Single(TaskBoard.Project([Record("task-1", status)]).Items);
+
+        Assert.Equal(column, card.Stage);
+        Assert.Null(TaskBoard.StatusForMove(card, column));
+    }
+
+    [Fact]
+    public async Task The_board_is_projected_from_ITasks_with_no_cap_and_no_seed_tasks()
     {
         await using var os = FakeOs();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
@@ -88,7 +79,8 @@ public sealed class TasksAppFacts
         Assert.DoesNotContain("\"tasks\":[{", JsonSerializer.Serialize(tasks.App.State, RuntimeProtocol.OptionsFor(typeof(TasksWorkspaceState))), StringComparison.Ordinal);
     }
 
-    private static async Task Every_board_change_lands_in_ITasks_and_the_app_keeps_no_copy()
+    [Fact]
+    public async Task Every_board_change_lands_in_ITasks_and_the_app_keeps_no_copy()
     {
         await using var os = FakeOs();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
@@ -103,7 +95,8 @@ public sealed class TasksAppFacts
         Assert.Empty(tasks.App.State.LegacyTasks);
     }
 
-    private static async Task A_failed_task_dragged_to_Done_stays_failed_and_Clear_Done_never_brings_it_back()
+    [Fact]
+    public async Task A_failed_task_dragged_to_Done_stays_failed_and_Clear_Done_never_brings_it_back()
     {
         await using var os = FakeOs();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
@@ -127,7 +120,8 @@ public sealed class TasksAppFacts
         Assert.Contains("Cleared 1 completed task(s).", tasks.App.State.Status, StringComparison.Ordinal);
     }
 
-    private static async Task A_move_the_ledger_refuses_leaves_the_card_where_the_ledger_has_it()
+    [Fact]
+    public async Task A_move_the_ledger_refuses_leaves_the_card_where_the_ledger_has_it()
     {
         await using var os = FakeOs();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
@@ -142,7 +136,8 @@ public sealed class TasksAppFacts
         Assert.Contains("Could not move 'Pick a plan'", tasks.App.State.Status, StringComparison.Ordinal);
     }
 
-    private static async Task Tasks_the_old_app_kept_are_imported_into_ITasks_once_and_left_in_place()
+    [Fact]
+    public async Task Tasks_the_old_app_kept_are_imported_into_ITasks_once_and_left_in_place()
     {
         await using var os = FakeOs();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
@@ -177,7 +172,8 @@ public sealed class TasksAppFacts
         Assert.Equal(4, tasks.App.State.LegacyTasks.Length);
     }
 
-    private static void The_legacy_import_skips_what_the_ledger_already_holds_so_running_it_again_adds_nothing()
+    [Fact]
+    public void The_legacy_import_skips_what_the_ledger_already_holds_so_running_it_again_adds_nothing()
     {
         var state = new TasksWorkspaceState
         {
@@ -192,21 +188,7 @@ public sealed class TasksAppFacts
     }
 
     [Fact]
-    public async Task TasksWorkspaceControlsKanbanStepperTabsTableAndNavigationLifecycle()
-    {
-        await The_board_is_a_kanban_child_whose_props_are_the_four_stages_and_the_visible_tasks();
-        await Moving_a_card_through_the_board_child_moves_the_task_and_redraws_board_and_stepper();
-        await A_move_the_board_refuses_leaves_the_task_where_it_was();
-        await Selecting_a_card_selects_the_task();
-        await Choosing_a_step_moves_the_selected_task_to_that_stage();
-        await The_tab_strip_child_switches_between_board_table_and_approvals();
-        await Selecting_a_table_row_selects_its_task_by_id();
-        await The_toolbar_and_inspector_buttons_still_add_advance_complete_and_clear();
-        FormFieldsAreTheAppsTextfieldNeurons();
-        await TasksNavigationLifecycle_SupportsTypedNavigateToDeepLinkTransitionAndDraftGuardedDeparture();
-    }
-
-    private static async Task The_board_is_a_kanban_child_whose_props_are_the_four_stages_and_the_visible_tasks()
+    public async Task The_board_is_a_kanban_child_whose_props_are_the_four_stages_and_the_visible_tasks()
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
@@ -223,7 +205,8 @@ public sealed class TasksAppFacts
         Assert.DoesNotContain(Nodes(tasks.App.Render()).OfType<NeuronRef>(), n => n.Kind.StartsWith("ui.", StringComparison.Ordinal));
     }
 
-    private static async Task Moving_a_card_through_the_board_child_moves_the_task_and_redraws_board_and_stepper()
+    [Fact]
+    public async Task Moving_a_card_through_the_board_child_moves_the_task_and_redraws_board_and_stepper()
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
@@ -242,7 +225,8 @@ public sealed class TasksAppFacts
         Assert.Equal("done", PropsOf<StepperProps>(view, TasksApp.StepperKey).ActiveStepId);
     }
 
-    private static async Task A_move_the_board_refuses_leaves_the_task_where_it_was()
+    [Fact]
+    public async Task A_move_the_board_refuses_leaves_the_task_where_it_was()
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
@@ -255,7 +239,8 @@ public sealed class TasksAppFacts
         Assert.Equal("backlog", tasks.App.Board.Items.Single(t => t.Id == taskId).Stage);
     }
 
-    private static async Task Selecting_a_card_selects_the_task()
+    [Fact]
+    public async Task Selecting_a_card_selects_the_task()
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
@@ -269,7 +254,8 @@ public sealed class TasksAppFacts
         Assert.Equal(firstId, PropsOf<KanbanProps>(tasks.App.Render(), TasksApp.KanbanKey).SelectedCardId);
     }
 
-    private static async Task Choosing_a_step_moves_the_selected_task_to_that_stage()
+    [Fact]
+    public async Task Choosing_a_step_moves_the_selected_task_to_that_stage()
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
@@ -293,7 +279,8 @@ public sealed class TasksAppFacts
         await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(tasks, TasksApp.StepperKey, new Select("shipped")));
     }
 
-    private static async Task The_tab_strip_child_switches_between_board_table_and_approvals()
+    [Fact]
+    public async Task The_tab_strip_child_switches_between_board_table_and_approvals()
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
@@ -316,7 +303,8 @@ public sealed class TasksAppFacts
         await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(tasks, TasksApp.TabsKey, new Select("timeline")));
     }
 
-    private static async Task Selecting_a_table_row_selects_its_task_by_id()
+    [Fact]
+    public async Task Selecting_a_table_row_selects_its_task_by_id()
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
@@ -336,7 +324,8 @@ public sealed class TasksAppFacts
         await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(tasks, TasksApp.TableKey, new SelectRow("no-such-task")));
     }
 
-    private static async Task The_toolbar_and_inspector_buttons_still_add_advance_complete_and_clear()
+    [Fact]
+    public async Task The_toolbar_and_inspector_buttons_still_add_advance_complete_and_clear()
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
@@ -357,14 +346,16 @@ public sealed class TasksAppFacts
         Assert.DoesNotContain(PropsOf<KanbanProps>(published, TasksApp.KanbanKey).Cards, c => c.Id == added);
     }
 
-    private static void FormFieldsAreTheAppsTextfieldNeurons()
+    [Fact]
+    public void FormFieldsAreTheAppsTextfieldNeurons()
     {
         var view = ScreenPreview.With<TasksApp, View>(app => app.Render());
         var names = Nodes(view).OfType<Field>().Select(f => f.Name).ToArray();
         Assert.Equal(["apps/tasks/title", "apps/tasks/description"], names);
     }
 
-    private static async Task TasksNavigationLifecycle_SupportsTypedNavigateToDeepLinkTransitionAndDraftGuardedDeparture()
+    [Fact]
+    public async Task TasksNavigationLifecycle_SupportsTypedNavigateToDeepLinkTransitionAndDraftGuardedDeparture()
     {
         var ct = TestContext.Current.CancellationToken;
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", LocalBrain));

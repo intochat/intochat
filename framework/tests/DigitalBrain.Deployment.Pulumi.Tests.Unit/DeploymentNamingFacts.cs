@@ -7,32 +7,29 @@ public sealed partial class DeploymentNamingFacts
     private const string SubscriptionA = "11111111-2222-3333-4444-555555555555";
     private const string SubscriptionB = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
-    [Fact]
-    public void DifferentSubscriptionsProduceDistinctValidGlobalAzureNames()
+    [Theory]
+    [InlineData("acme", "test")]
+    [InlineData("synapse", "prod")]
+    [InlineData("acme-enterprise-platform-v2", "production-westeurope")]
+    [InlineData("123numeric-start", "staging-long-environment-name")]
+    public void DifferentSubscriptionsProduceDistinctValidGlobalAzureNames(string prefix, string environment)
     {
-        foreach (var (prefix, environment) in new[]
-        {
-            ("acme", "test"),
-            ("synapse", "prod"),
-            ("acme-enterprise-platform-v2", "production-westeurope"),
-            ("123numeric-start", "staging-long-environment-name"),
-        })
-        {
-            var namingA = new DeploymentNaming(prefix, environment, "westeurope", SubscriptionA);
-            var namingB = new DeploymentNaming(prefix, environment, "westeurope", SubscriptionB);
+        var namingA = new DeploymentNaming(prefix, environment, "westeurope", SubscriptionA);
+        var namingB = new DeploymentNaming(prefix, environment, "westeurope", SubscriptionB);
 
-            Assert.NotEqual(namingA.SubscriptionScopeHash, namingB.SubscriptionScopeHash);
-            Assert.NotEqual(namingA.KeyVaultName, namingB.KeyVaultName);
-            Assert.NotEqual(namingA.StorageAccountName, namingB.StorageAccountName);
-            Assert.NotEqual(namingA.ContainerRegistryName, namingB.ContainerRegistryName);
+        Assert.NotEqual(namingA.SubscriptionScopeHash, namingB.SubscriptionScopeHash);
+        Assert.NotEqual(namingA.KeyVaultName, namingB.KeyVaultName);
+        Assert.NotEqual(namingA.StorageAccountName, namingB.StorageAccountName);
+        Assert.NotEqual(namingA.ContainerRegistryName, namingB.ContainerRegistryName);
 
-            AssertValidKeyVaultName(namingA.KeyVaultName);
-            AssertValidKeyVaultName(namingB.KeyVaultName);
-            AssertValidStorageAccountName(namingA.StorageAccountName);
-            AssertValidStorageAccountName(namingB.StorageAccountName);
-            AssertValidContainerRegistryName(namingA.ContainerRegistryName);
-            AssertValidContainerRegistryName(namingB.ContainerRegistryName);
-        }
+        AssertValidKeyVaultName(namingA.KeyVaultName);
+        AssertValidKeyVaultName(namingB.KeyVaultName);
+
+        AssertValidStorageAccountName(namingA.StorageAccountName);
+        AssertValidStorageAccountName(namingB.StorageAccountName);
+
+        AssertValidContainerRegistryName(namingA.ContainerRegistryName);
+        AssertValidContainerRegistryName(namingB.ContainerRegistryName);
     }
 
     [Fact]
@@ -67,21 +64,16 @@ public sealed partial class DeploymentNamingFacts
         Assert.False(policy.EndsWith('-'));
     }
 
-    [Fact]
-    public void InvalidInputsThrowArgumentException()
+    [Theory]
+    [InlineData("", "prod", "westeurope", SubscriptionA)]
+    [InlineData("Acme", "prod", "westeurope", SubscriptionA)]
+    [InlineData("acme_app", "prod", "westeurope", SubscriptionA)]
+    [InlineData("acme", "PROD", "westeurope", SubscriptionA)]
+    [InlineData("acme", "prod", "", SubscriptionA)]
+    [InlineData("acme", "prod", "westeurope", "not-a-guid")]
+    public void InvalidInputsThrowArgumentException(string prefix, string environment, string location, string subscriptionId)
     {
-        foreach (var (prefix, environment, location, subscriptionId) in new[]
-        {
-            ("", "prod", "westeurope", SubscriptionA),
-            ("Acme", "prod", "westeurope", SubscriptionA),
-            ("acme_app", "prod", "westeurope", SubscriptionA),
-            ("acme", "PROD", "westeurope", SubscriptionA),
-            ("acme", "prod", "", SubscriptionA),
-            ("acme", "prod", "westeurope", "not-a-guid"),
-        })
-        {
-            Assert.Throws<ArgumentException>(() => new DeploymentNaming(prefix, environment, location, subscriptionId));
-        }
+        Assert.Throws<ArgumentException>(() => new DeploymentNaming(prefix, environment, location, subscriptionId));
     }
 
     private static void AssertValidKeyVaultName(string name)

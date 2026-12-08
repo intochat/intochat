@@ -54,48 +54,29 @@ public sealed class ModelsFacts
         { "ILocalJev", "llama3.1" },
     };
 
+    [Theory, MemberData(nameof(RetiredMarkers))]
+    public void EveryRetiredMarkerStillResolves(string marker, string id)
+    {
+        Assert.Equal(id, KnownModels.Find(marker)!.Id.Value);
+        Assert.Equal(id, KnownModels.Find("preset:" + marker)!.Id.Value);
+        Assert.Equal(id, KnownModels.Find(id)!.Id.Value);
+    }
+
+    [Theory]
+    [InlineData("gemma4-12b", "gemma4:12b")]
+    [InlineData("sonnet-4.6", "claude-sonnet-4-6")]
+    [InlineData("opus-4.6", "claude-opus-4-6")]
+    [InlineData("gemini-3.1-pro", "gemini-3.1-pro-preview")]
+    [InlineData("qwen2.5-coder", "qwen2.5-coder:14b")]
+    public void LegacyAliasesResolveToCanonicalCard(string alias, string expectedId) =>
+        Assert.Equal(expectedId, KnownModels.Find(alias)!.Id.Value);
+
     [Fact]
-    public void KnownModelsCatalogDefaultsPricingAndProviders()
-    {
-        EveryRetiredMarkerAndLegacyAliasStillResolves();
+    public void IdsAreUnique() =>
         Assert.Equal(KnownModels.All.Count, KnownModels.All.Select(static m => m.Id).Distinct().Count());
-        EveryDefaultIsACardWithTheRolesAbilities();
-        Assert.All(KnownModels.Defaults.Device.Values, id => Assert.Equal(Where.Device, KnownModels.Find(id.Value)!.Where));
-        PricesComeFromTheCards();
-        UnknownIdsAreNotGuessed();
-        Assert.Equal((Where.Device, Abilities.Speak, AiProvider.SherpaOnnx), (KnownModels.Kokoro82M.Where, KnownModels.Kokoro82M.Can, KnownModels.Kokoro82M.Provider));
-        Assert.Equal(KnownModels.GptRealtime.Id, KnownModels.Defaults.Cloud[ModelRole.Talk]);
-        Assert.False(KnownModels.Defaults.Device.ContainsKey(ModelRole.Talk));
-        Assert.Equal(8, (int)AiProvider.Host);
-        OpenRouterChineseFrontierPackModelsAreRegistered();
-        GoogleGeminiSpeechAndLiveModelsAreRegistered();
-    }
 
-    private static void EveryRetiredMarkerAndLegacyAliasStillResolves()
-    {
-        foreach (var row in RetiredMarkers)
-        {
-            var (marker, id) = row.Data;
-            Assert.Equal(id, KnownModels.Find(marker)!.Id.Value);
-            Assert.Equal(id, KnownModels.Find("preset:" + marker)!.Id.Value);
-            Assert.Equal(id, KnownModels.Find(id)!.Id.Value);
-        }
-
-        (string Alias, string ExpectedId)[] aliases =
-        [
-            ("gemma4-12b", "gemma4:12b"),
-            ("sonnet-4.6", "claude-sonnet-4-6"),
-            ("opus-4.6", "claude-opus-4-6"),
-            ("gemini-3.1-pro", "gemini-3.1-pro-preview"),
-            ("qwen2.5-coder", "qwen2.5-coder:14b"),
-        ];
-        foreach (var (alias, expectedId) in aliases)
-        {
-            Assert.Equal(expectedId, KnownModels.Find(alias)!.Id.Value);
-        }
-    }
-
-    private static void EveryDefaultIsACardWithTheRolesAbilities()
+    [Fact]
+    public void EveryDefaultIsACardWithTheRolesAbilities()
     {
         foreach (var (role, id) in KnownModels.Defaults.Device.Concat(KnownModels.Defaults.Cloud))
         {
@@ -105,7 +86,12 @@ public sealed class ModelsFacts
         }
     }
 
-    private static void PricesComeFromTheCards()
+    [Fact]
+    public void DeviceDefaultsAreDeviceCards() =>
+        Assert.All(KnownModels.Defaults.Device.Values, id => Assert.Equal(Where.Device, KnownModels.Find(id.Value)!.Where));
+
+    [Fact]
+    public void PricesComeFromTheCards()
     {
         var prices = new ModelPriceList();
         Assert.Equal(5_000_000L, prices.MicrosPerUnit(CostKind.Model, "gpt-5.6-sol:input"));
@@ -116,7 +102,8 @@ public sealed class ModelsFacts
         Assert.Null(prices.MicrosPerUnit(CostKind.Model, "unknown-model:input"));
     }
 
-    private static void UnknownIdsAreNotGuessed()
+    [Fact]
+    public void UnknownIdsAreNotGuessed()
     {
         Assert.Null(KnownModels.Find("claude-made-up"));
         Assert.Null(KnownModels.Find("gpt-9"));
@@ -124,7 +111,26 @@ public sealed class ModelsFacts
         Assert.Null(KnownModels.Find("   "));
     }
 
-    private static void OpenRouterChineseFrontierPackModelsAreRegistered()
+    [Fact]
+    public void KokoroIsADeviceSpeakCard() =>
+        Assert.Equal(
+            (Where.Device, Abilities.Speak, AiProvider.SherpaOnnx),
+            (KnownModels.Kokoro82M.Where, KnownModels.Kokoro82M.Can, KnownModels.Kokoro82M.Provider));
+
+    [Fact]
+    public void TheCloudTalksThroughGptRealtime() =>
+        Assert.Equal(KnownModels.GptRealtime.Id, KnownModels.Defaults.Cloud[ModelRole.Talk]);
+
+    [Fact]
+    public void TheDeviceHasNoTalkCard() =>
+        Assert.False(KnownModels.Defaults.Device.ContainsKey(ModelRole.Talk));
+
+    [Fact]
+    public void ProviderNumbersNeverMove() =>
+        Assert.Equal(8, (int)AiProvider.Host);
+
+    [Fact]
+    public void OpenRouterChineseFrontierPackModelsAreRegistered()
     {
         (string Id, Abilities Required)[] expected =
         [
@@ -145,7 +151,8 @@ public sealed class ModelsFacts
         }
     }
 
-    private static void GoogleGeminiSpeechAndLiveModelsAreRegistered()
+    [Fact]
+    public void GoogleGeminiSpeechAndLiveModelsAreRegistered()
     {
         Assert.Equal((AiProvider.Google, Where.Cloud, Abilities.Speak),
             (KnownModels.Gemini38FlashTts.Provider, KnownModels.Gemini38FlashTts.Where, KnownModels.Gemini38FlashTts.Can));

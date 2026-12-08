@@ -183,28 +183,47 @@ internal sealed class KernelDriver(InstalledApp<GalleryApp> app) : IScenarioDriv
 
 public sealed class KernelScenarioFacts
 {
-    [Fact]
-    public async Task Representative_showcase_scenario_passes_via_RunNeuron_and_bites_when_page_not_opened()
+    public static TheoryData<string> Names => [.. ShowcaseScenarios.All.Select(scenario => scenario.Name)];
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public async Task Every_showcase_scenario_passes_on_the_kernel(string name)
     {
         var ct = TestContext.Current.CancellationToken;
-        var scenario = ShowcaseScenarios.All.First(item => item.Name != GalleryPages.First);
-        await using (var os = TestOS.Local().RegisterCatalog().Register<RunNeuron>())
+        var scenario = ShowcaseScenarios.All.Single(item => item.Name == name);
+        await using var os = TestOS.Local().RegisterCatalog().Register<RunNeuron>();
+        var driver = await KernelDriver.Start(os);
+        var run = os.Get<IRun>(new NeuronId(new BrainId("local"), "test.run", name));
+
+        RunVerdict verdict;
+        using (os.Edge.Enter(os.Edge.Person("local", "local", new BrainId("local"))))
         {
-            var driver = await KernelDriver.Start(os);
-            using (os.Edge.Enter(os.Edge.Person("local", "local", new BrainId("local"))))
-            {
-                var passed = await ScenarioRunner.Run(scenario, driver, os.Get<IRun>(new NeuronId(new BrainId("local"), "test.run", scenario.Name)), ct);
-                Assert.True(passed.Passed, $"{scenario.Name} failed: {passed.Reason}");
-            }
+            verdict = await ScenarioRunner.Run(scenario, driver, run, ct);
         }
 
-        await using var negOs = TestOS.Local().RegisterCatalog().Register<RunNeuron>();
-        var negDriver = await KernelDriver.Start(negOs);
-        using (negOs.Edge.Enter(negOs.Edge.Person("local", "local", new BrainId("local"))))
+        Assert.True(verdict.Passed, $"{name} failed at step {verdict.FailedStep} ({(verdict.FailedStep is { } i ? JsonSerializer.Serialize(scenario.Steps[i]) : "-")}): {verdict.Reason}");
+    }
+
+    // Every scenario must bite: without its nav select (the Gallery opens on the first page) it fails.
+    public static TheoryData<string> NotFirst => [.. ShowcaseScenarios.All.Select(scenario => scenario.Name).Where(name => name != GalleryPages.First)];
+
+    [Theory]
+    [MemberData(nameof(NotFirst))]
+    public async Task A_scenario_fails_when_its_page_is_not_opened(string name)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var scenario = ShowcaseScenarios.All.Single(item => item.Name == name);
+        await using var os = TestOS.Local().RegisterCatalog().Register<RunNeuron>();
+        var driver = await KernelDriver.Start(os);
+
+        RunVerdict verdict;
+        using (os.Edge.Enter(os.Edge.Person("local", "local", new BrainId("local"))))
         {
-            var withoutOpen = await ScenarioRunner.Run(scenario with { Steps = [.. scenario.Steps.Skip(1)] }, negDriver, negOs.Get<IRun>(new NeuronId(new BrainId("local"), "test.run", scenario.Name + "-neg")), ct);
-            Assert.False(withoutOpen.Passed, $"{scenario.Name} passed without opening its page.");
+            verdict = await ScenarioRunner.Run(scenario with { Steps = [.. scenario.Steps.Skip(1)] }, driver, os.Get<IRun>(new NeuronId(new BrainId("local"), "test.run", name)), ct);
         }
+
+        Assert.IsType<Act>(scenario.Steps[0]);
+        Assert.False(verdict.Passed, $"{name} passed without opening its page.");
     }
 
     [Fact]

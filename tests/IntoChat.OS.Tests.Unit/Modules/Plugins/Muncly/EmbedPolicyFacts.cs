@@ -14,38 +14,55 @@ public sealed class EmbedPolicyFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Fact]
-    public async Task InwardAddressesDNSRebindingAndRedirectsAreRefusedAndOpenedExternally()
+    [Theory]
+    [InlineData("http://169.254.169.254/")]
+    [InlineData("https://169.254.169.254/metadata/instance")]
+    [InlineData("http://127.0.0.1/")]
+    [InlineData("http://10.0.0.5/")]
+    [InlineData("https://10.0.0.5/")]
+    [InlineData("http://[::1]/")]
+    [InlineData("https://[::ffff:169.254.169.254]/")]
+    [InlineData("https://100.64.0.1/")]
+    [InlineData("http://crm.example.test/")]
+    [InlineData("https://user:secret@crm.example.test/")]
+    [InlineData("ftp://crm.example.test/")]
+    [InlineData("/relative")]
+    public async Task AnAddressTheKernelMayNotCallIsRefusedAndOpenedExternally(string url)
     {
-        foreach (var url in new[]
-        {
-            "http://169.254.169.254/", "https://169.254.169.254/metadata/instance", "http://127.0.0.1/",
-            "http://10.0.0.5/", "https://10.0.0.5/", "http://[::1]/", "https://[::ffff:169.254.169.254]/",
-            "https://100.64.0.1/", "http://crm.example.test/", "https://user:secret@crm.example.test/",
-            "ftp://crm.example.test/", "/relative",
-        })
-        {
-            var resolver = new RecordingResolver(IPAddress.Parse("203.0.113.10"));
-            using var client = Egress.Standalone(EmbedPolicy.Reach, EgressHost.Hosted, resolver.Resolve).Client(EmbedPolicy.HttpClientName);
-            Assert.True(await EmbedPolicy.CheckAsync(client, url, new RecordingLogger(), Ct), url);
-            Assert.Equal(0, resolver.Calls);
-        }
+        var resolver = new RecordingResolver(IPAddress.Parse("203.0.113.10"));
+        using var client = Egress.Standalone(EmbedPolicy.Reach, EgressHost.Hosted, resolver.Resolve).Client(EmbedPolicy.HttpClientName);
 
-        foreach (var address in new[] { "10.0.0.5", "169.254.169.254", "127.0.0.1", "::ffff:10.0.0.5", "fd00::1" })
-        {
-            var resolver = new RecordingResolver(IPAddress.Parse(address));
-            using var client = Egress.Standalone(EmbedPolicy.Reach, EgressHost.Hosted, resolver.Resolve).Client(EmbedPolicy.HttpClientName);
-            Assert.True(await EmbedPolicy.CheckAsync(client, "https://crm.example.test/", new RecordingLogger(), Ct), address);
-            Assert.Equal(1, resolver.Calls);
-        }
+        Assert.True(await EmbedPolicy.CheckAsync(client, url, new RecordingLogger(), Ct));
+        Assert.Equal(0, resolver.Calls);
+    }
 
-        foreach (var location in new[] { "http://169.254.169.254/latest/meta-data/", "https://10.0.0.5/admin", "http://crm.example.test/login" })
-        {
-            var stub = new StubHandler(_ => Redirect(location));
-            using var client = new HttpClient(stub);
-            Assert.True(await EmbedPolicy.CheckAsync(client, "https://crm.example.test/", new RecordingLogger(), Ct), location);
-            Assert.Single(stub.Requests);
-        }
+    [Theory]
+    [InlineData("10.0.0.5")]
+    [InlineData("169.254.169.254")]
+    [InlineData("127.0.0.1")]
+    [InlineData("::ffff:10.0.0.5")]
+    [InlineData("fd00::1")]
+    public async Task AHostNameThatResolvesInwardIsRefusedAtConnectTime(string address)
+    {
+        var resolver = new RecordingResolver(IPAddress.Parse(address));
+        using var client = Egress.Standalone(EmbedPolicy.Reach, EgressHost.Hosted, resolver.Resolve).Client(EmbedPolicy.HttpClientName);
+
+        Assert.True(await EmbedPolicy.CheckAsync(client, "https://crm.example.test/", new RecordingLogger(), Ct));
+        Assert.Equal(1, resolver.Calls);
+        Assert.Equal("crm.example.test", resolver.LastHost);
+    }
+
+    [Theory]
+    [InlineData("http://169.254.169.254/latest/meta-data/")]
+    [InlineData("https://10.0.0.5/admin")]
+    [InlineData("http://crm.example.test/login")]
+    public async Task ARedirectToAnAddressTheKernelMayNotCallIsNotFollowed(string location)
+    {
+        var stub = new StubHandler(_ => Redirect(location));
+        using var client = new HttpClient(stub);
+
+        Assert.True(await EmbedPolicy.CheckAsync(client, "https://crm.example.test/", new RecordingLogger(), Ct));
+        Assert.Single(stub.Requests);
     }
 
     [Fact]

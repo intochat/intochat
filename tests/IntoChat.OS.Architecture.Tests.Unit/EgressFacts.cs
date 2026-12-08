@@ -57,38 +57,24 @@ public sealed partial class EgressFacts
             + string.Join('\n', offenders));
     }
 
-    [Fact]
-    public void TheFactoryAndOwnMachineCountersFlagExpectedPatterns()
-    {
-        (string Line, int Expected)[] factoryCases =
-        [
-            ("using var client = clients.CreateClient(Name);", 1),
-            ("sp.GetRequiredService<IHttpClientFactory>().CreateClient(\"x\"),", 1),
-            ("var http = _httpFactory.CreateClient(Name);", 1),
-            ("using var client = egress.Client(Name);", 0),
-            ("client ??= await catalog.CreateClient(plan.ScopeId, resolved, ct);", 0),
-            ("return new BraveSearch(WebSearchNeuron.CreateClient(clients), key);", 0),
-            ("using var client = subcatalog.CreateClient(Name);", 1),
-            ("using var client = myegress.CreateClient(Name);", 1),
-            ("using var client = _catalog.CreateClient(Name);", 0),
-        ];
-        foreach (var (line, expected) in factoryCases)
-        {
-            Assert.Equal(expected, CountFactoryClient(line));
-        }
+    [Theory]
+    [InlineData("using var client = clients.CreateClient(Name);", 1)]
+    [InlineData("sp.GetRequiredService<IHttpClientFactory>().CreateClient(\"x\"),", 1)]
+    [InlineData("var http = _httpFactory.CreateClient(Name);", 1)]
+    [InlineData("using var client = egress.Client(Name);", 0)]
+    [InlineData("client ??= await catalog.CreateClient(plan.ScopeId, resolved, ct);", 0)]
+    [InlineData("return new BraveSearch(WebSearchNeuron.CreateClient(clients), key);", 0)]
+    [InlineData("using var client = subcatalog.CreateClient(Name);", 1)]
+    [InlineData("using var client = myegress.CreateClient(Name);", 1)]
+    [InlineData("using var client = _catalog.CreateClient(Name);", 0)]
+    public void TheFactoryCounterFlagsAFactoryClient(string line, int expected) => Assert.Equal(expected, CountFactoryClient(line));
 
-        (string Line, bool Flagged)[] ownMachineCases =
-        [
-            ("services.AddEgressHost(loopbackReachable: true);", true),
-            ("var host = EgressHost.OwnMachine;", true),
-            ("services.AddOsEgressHost(configuration);", false),
-            ("var host = EgressHost.Hosted;", false),
-        ];
-        foreach (var (line, flagged) in ownMachineCases)
-        {
-            Assert.Equal(flagged, OwnMachine().IsMatch(line));
-        }
-    }
+    [Theory]
+    [InlineData("services.AddEgressHost(loopbackReachable: true);", true)]
+    [InlineData("var host = EgressHost.OwnMachine;", true)]
+    [InlineData("services.AddOsEgressHost(configuration);", false)]
+    [InlineData("var host = EgressHost.Hosted;", false)]
+    public void TheOwnMachineRuleFlagsAPickedHost(string line, bool flagged) => Assert.Equal(flagged, OwnMachine().IsMatch(line));
 
     private static readonly string[] OwnMachineExempt = ["framework/src/DigitalBrain/Capabilities/Http/", "framework/src/DigitalBrain.Testing/"];
 
@@ -141,33 +127,29 @@ public sealed partial class EgressFacts
 
     // Challengers: the counter must flag each raw form and pass a declared or exempt one.
 
+    [Theory]
+    [InlineData("var http = new HttpClient();")]
+    [InlineData("using var http = new HttpClient(handler, disposeHandler: false);")]
+    [InlineData("var handler = new SocketsHttpHandler { AllowAutoRedirect = false };")]
+    [InlineData("var handler = new HttpClientHandler();")]
+    [InlineData("var socket = new ClientWebSocket();")]
+    [InlineData("private static readonly HttpClient Shared = new(handler);")]
+    [InlineData("private readonly ClientWebSocket _socket = new();")]
+    [InlineData("services.AddHttpClient(\"named\");")]
+    [InlineData("services.AddHttpClient<Typed>();")]
+    public void TheCounterFlagsARawSite(string line) => Assert.Equal(1, Count(line));
+
+    [Theory]
+    [InlineData("services.AddEgressClient(\"named\", EgressPolicy.Public);")]
+    [InlineData("using var client = egress.Client(Name);")]
+    [InlineData(".AddHttpClientInstrumentation()")]
+    [InlineData("// new HttpClient() in a comment")]
+    [InlineData("\"ClientWebSocket\",")]
+    public void TheCounterPassesADeclaredSite(string line) => Assert.Equal(0, Count(line));
+
     [Fact]
-    public void TheRawSiteCounterAndRatchetMatchExpectedForms()
+    public void TheRatchetFlagsBothDirections()
     {
-        string[] rawSites =
-        [
-            "var http = new HttpClient();",
-            "using var http = new HttpClient(handler, disposeHandler: false);",
-            "var handler = new SocketsHttpHandler { AllowAutoRedirect = false };",
-            "var handler = new HttpClientHandler();",
-            "var socket = new ClientWebSocket();",
-            "private static readonly HttpClient Shared = new(handler);",
-            "private readonly ClientWebSocket _socket = new();",
-            "services.AddHttpClient(\"named\");",
-            "services.AddHttpClient<Typed>();",
-        ];
-        foreach (var line in rawSites) { Assert.Equal(1, Count(line)); }
-
-        string[] declaredSites =
-        [
-            "services.AddEgressClient(\"named\", EgressPolicy.Public);",
-            "using var client = egress.Client(Name);",
-            ".AddHttpClientInstrumentation()",
-            "// new HttpClient() in a comment",
-            "\"ClientWebSocket\",",
-        ];
-        foreach (var line in declaredSites) { Assert.Equal(0, Count(line)); }
-
         Assert.NotNull(RatchetFinding([("a.cs", 2)], 1));
         Assert.NotNull(RatchetFinding([("a.cs", 1)], 2));
         Assert.Null(RatchetFinding([("a.cs", 2)], 2));
@@ -192,14 +174,12 @@ public sealed partial class EgressFacts
         return raw - Math.Min(sockets, dialled);
     }
 
-    [Fact]
-    public void OnlyAWebsocketDialledThroughEgressIsExcused()
-    {
-        Assert.Equal(0, CountFile("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);"));
-        Assert.Equal(1, CountFile("var ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, ct);"));
-        Assert.Equal(1, CountFile("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nvar other = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);"));
-        Assert.Equal(1, CountFile("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);\nvar http = new HttpClient();"));
-    }
+    [Theory]
+    [InlineData("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);", 0)]
+    [InlineData("var ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, ct);", 1)]
+    [InlineData("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nvar other = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);", 1)]
+    [InlineData("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);\nvar http = new HttpClient();", 1)]
+    public void OnlyAWebsocketDialledThroughEgressIsExcused(string text, int expected) => Assert.Equal(expected, CountFile(text));
 
     internal static int Count(string line)
         => line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? 0 : RawSite().Matches(line).Count;

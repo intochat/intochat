@@ -19,26 +19,25 @@ public sealed class PressBindingFacts
         return data;
     }
 
-    [Fact]
-    public void Every_command_a_screen_draws_for_itself_is_a_signal_it_reacts_to()
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public void Every_command_a_screen_draws_for_itself_is_a_signal_it_reacts_to(string screenTypeName)
     {
-        foreach (var screenType in CompiledScreens())
-        {
-            var stateType = StateTypeOf(screenType);
-            var handled = ScreenSignals.For(screenType);
-            var commands = (IReadOnlyList<(string Key, Command Command)>)typeof(PressBindingFacts)
-                .GetMethod(nameof(CommandsDrawn), BindingFlags.NonPublic | BindingFlags.Static)!
-                .MakeGenericMethod(stateType)
-                .Invoke(null, [screenType])!;
+        var screenType = CompiledScreens().Single(type => type.FullName == screenTypeName);
+        var stateType = StateTypeOf(screenType);
+        var handled = ScreenSignals.For(screenType);
+        var commands = (IReadOnlyList<(string Key, Command Command)>)typeof(PressBindingFacts)
+            .GetMethod(nameof(CommandsDrawn), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(stateType)
+            .Invoke(null, [screenType])!;
 
-            var unhandled = commands
-                .Where(drawn => drawn.Command.Target == "." && !handled.ContainsKey(drawn.Command.Signal))
-                .Select(drawn => $"{drawn.Key} -> {drawn.Command.Signal}")
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
+        var unhandled = commands
+            .Where(drawn => drawn.Command.Target == "." && !handled.ContainsKey(drawn.Command.Signal))
+            .Select(drawn => $"{drawn.Key} -> {drawn.Command.Signal}")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
-            Assert.True(unhandled.Length == 0, $"{screenType.Name} draws commands no [On] reaction handles: {string.Join(", ", unhandled)}");
-        }
+        Assert.True(unhandled.Length == 0, $"{screenType.Name} draws commands no [On] reaction handles: {string.Join(", ", unhandled)}");
     }
 
     // The check bites: a screen that draws a button for a signal it has no reaction to is reported.

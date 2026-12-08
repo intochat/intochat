@@ -46,48 +46,54 @@ public sealed class ModelDecisionPolicyFacts
         return new LocalRuntimeSnapshot([.. allCards], installed.ToImmutable(), probes);
     }
 
-    [Fact]
-    public void PrecedenceTurnThenPersonThenDeploymentAcrossAllRoles()
+    [Theory]
+    [InlineData(ModelRole.Chat, "gpt-5.4", "claude-sonnet-5", "deepseek/deepseek-v4.1-flash", "gpt-5.4", AiProvider.OpenAI)]
+    [InlineData(ModelRole.Chat, null, "claude-sonnet-5", "deepseek/deepseek-v4.1-flash", "claude-sonnet-5", AiProvider.Anthropic)]
+    [InlineData(ModelRole.Chat, null, null, "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash", AiProvider.OpenRouter)]
+    [InlineData(ModelRole.Embed, "text-embedding-3-large", "gemini-embedding-001", "text-embedding-3-small", "text-embedding-3-large", AiProvider.OpenAI)]
+    [InlineData(ModelRole.Embed, null, "gemini-embedding-001", "text-embedding-3-small", "gemini-embedding-001", AiProvider.Google)]
+    [InlineData(ModelRole.Embed, null, null, "text-embedding-3-small", "text-embedding-3-small", AiProvider.OpenAI)]
+    [InlineData(ModelRole.Hear, "gpt-4o-transcribe", "gemini-3.5-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe", AiProvider.OpenAI)]
+    [InlineData(ModelRole.Hear, null, "gemini-3.5-transcribe", "gpt-4o-mini-transcribe", "gemini-3.5-transcribe", AiProvider.Google)]
+    [InlineData(ModelRole.Hear, null, null, "gpt-4o-mini-transcribe", "gpt-4o-mini-transcribe", AiProvider.OpenAI)]
+    [InlineData(ModelRole.Speak, "gemini-3.8-flash-tts", "gpt-4o-mini-tts", "gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", AiProvider.Google)]
+    [InlineData(ModelRole.Speak, null, "gpt-4o-mini-tts", "gemini-3.8-flash-lite-tts", "gpt-4o-mini-tts", AiProvider.OpenAI)]
+    [InlineData(ModelRole.Speak, null, null, "gemini-3.8-flash-lite-tts", "gemini-3.8-flash-lite-tts", AiProvider.Google)]
+    [InlineData(ModelRole.Talk, "gpt-realtime", "gemini-3.8-live", "gpt-realtime", "gpt-realtime", AiProvider.OpenAI)]
+    [InlineData(ModelRole.Talk, null, "gemini-3.8-live", "gpt-realtime", "gemini-3.8-live", AiProvider.Google)]
+    public void PrecedenceTurnThenPersonThenDeploymentAcrossAllRoles(
+        ModelRole role,
+        string? turnModel,
+        string? personModel,
+        string deploymentModel,
+        string expectedModel,
+        AiProvider expectedProvider)
     {
-        (ModelRole Role, string? TurnModel, string? PersonModel, string DeploymentModel, string ExpectedModel, AiProvider ExpectedProvider)[] cases =
-        [
-            (ModelRole.Chat, "gpt-5.4", "claude-sonnet-5", "deepseek/deepseek-v4.1-flash", "gpt-5.4", AiProvider.OpenAI),
-            (ModelRole.Chat, null, "claude-sonnet-5", "deepseek/deepseek-v4.1-flash", "claude-sonnet-5", AiProvider.Anthropic),
-            (ModelRole.Chat, null, null, "deepseek/deepseek-v4.1-flash", "deepseek/deepseek-v4.1-flash", AiProvider.OpenRouter),
-            (ModelRole.Embed, "text-embedding-3-large", "gemini-embedding-001", "text-embedding-3-small", "text-embedding-3-large", AiProvider.OpenAI),
-            (ModelRole.Embed, null, "gemini-embedding-001", "text-embedding-3-small", "gemini-embedding-001", AiProvider.Google),
-            (ModelRole.Embed, null, null, "text-embedding-3-small", "text-embedding-3-small", AiProvider.OpenAI),
-            (ModelRole.Hear, "gpt-4o-transcribe", "gemini-3.5-transcribe", "gpt-4o-mini-transcribe", "gpt-4o-transcribe", AiProvider.OpenAI),
-            (ModelRole.Hear, null, "gemini-3.5-transcribe", "gpt-4o-mini-transcribe", "gemini-3.5-transcribe", AiProvider.Google),
-            (ModelRole.Hear, null, null, "gpt-4o-mini-transcribe", "gpt-4o-mini-transcribe", AiProvider.OpenAI),
-            (ModelRole.Speak, "gemini-3.8-flash-tts", "gpt-4o-mini-tts", "gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", AiProvider.Google),
-            (ModelRole.Speak, null, "gpt-4o-mini-tts", "gemini-3.8-flash-lite-tts", "gpt-4o-mini-tts", AiProvider.OpenAI),
-            (ModelRole.Speak, null, null, "gemini-3.8-flash-lite-tts", "gemini-3.8-flash-lite-tts", AiProvider.Google),
-            (ModelRole.Talk, "gpt-realtime", "gemini-3.8-live", "gpt-realtime", "gpt-realtime", AiProvider.OpenAI),
-            (ModelRole.Talk, null, "gemini-3.8-live", "gpt-realtime", "gemini-3.8-live", AiProvider.Google),
-        ];
+        var ai = new AIOptions();
+        ai.Roles.Cloud[role] = deploymentModel;
+
+        var person = personModel is null
+            ? null
+            : new UserSettingsState
+            {
+                Roles = [new RoleChoice(role, new ModelId(personModel))],
+            };
 
         var readiness = CloudReady(AiProvider.OpenAI, AiProvider.Anthropic, AiProvider.Google, AiProvider.OpenRouter);
-        foreach (var (role, turnModel, personModel, deploymentModel, expectedModel, expectedProvider) in cases)
-        {
-            var ai = new AIOptions();
-            ai.Roles.Cloud[role] = deploymentModel;
-            var person = personModel is null ? null : new UserSettingsState { Roles = [new RoleChoice(role, new ModelId(personModel))] };
 
-            var decision = ModelDecisionPolicy.Decide(
-                role,
-                turnModel is null ? null : new ModelSelection(turnModel),
-                person,
-                ai,
-                IntoChatOSNames.TopologyCloud,
-                LocalRuntimeSnapshot.Empty,
-                readiness);
+        var decision = ModelDecisionPolicy.Decide(
+            role,
+            turnModel is null ? null : new ModelSelection(turnModel),
+            person,
+            ai,
+            IntoChatOSNames.TopologyCloud,
+            LocalRuntimeSnapshot.Empty,
+            readiness);
 
-            Assert.Null(decision.MissingCredentialProvider);
-            Assert.Null(decision.UnavailableDetail);
-            Assert.NotNull(decision.Model);
-            Assert.Equal((expectedProvider, expectedModel), (decision.Model!.Provider, decision.Model.Model));
-        }
+        Assert.Null(decision.MissingCredentialProvider);
+        Assert.Null(decision.UnavailableDetail);
+        Assert.NotNull(decision.Model);
+        Assert.Equal((expectedProvider, expectedModel), (decision.Model!.Provider, decision.Model.Model));
     }
 
     [Fact]

@@ -21,13 +21,10 @@
     <None Include="LocalSetup/fixtures/*.json" CopyToOutputDirectory="PreserveNewest" Link="fixtures/%(Filename)%(Extension)" />
     <Content Include="../../tests/fixtures/wire/*.json" Link="wire/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Modules/Infrastructure/Windows/hostile-paths.json" Link="hostile-paths.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="Modules/Workspace/Apps/AppStateV1.bin" CopyToOutputDirectory="PreserveNewest" Link="AppStateV1.bin" />
     <None Include="AspireHosting/Snapshots/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Components/Aspire/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="AspireGolden/%(Filename)%(Extension)" />
     <None Include="Modules/Workspace/Friends/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="FriendsGolden/%(Filename)%(Extension)" />
     <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
-    <None Include="Contracts/PreSplit/*" CopyToOutputDirectory="PreserveNewest" Link="PreSplit/%(Filename)%(Extension)" />
-    <None Include="Modules/AI/Conversations/Legacy/*.json" CopyToOutputDirectory="PreserveNewest" Link="AI/Conversations/Legacy/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/IntoChat.OS/IntoChat.OS.csproj" />
@@ -37,8 +34,6 @@
     <ProjectReference Include="../../src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
     <ProjectReference Include="../../src/Modules/Identity/IntoChat.OS.Modules.Identity.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />
-    <ProjectReference Include="../../src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
-    <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
     <ProjectReference Include="../../src/Modules/AI/Generators/IntoChat.OS.Modules.AI.Generators.csproj" ReferenceOutputAssembly="true" />

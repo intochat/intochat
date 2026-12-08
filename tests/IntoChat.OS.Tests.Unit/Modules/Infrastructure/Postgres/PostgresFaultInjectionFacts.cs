@@ -8,22 +8,45 @@ namespace IntoChat.OS.Modules.Postgres;
 
 public sealed class PostgresFaultInjectionFacts
 {
-    [Fact]
-    public void ClassifierTranslatesUnavailableAndQuerySqlStates()
+    [Theory]
+    [InlineData("08000")] // connection_exception
+    [InlineData("08003")] // connection_does_not_exist
+    [InlineData("08006")] // connection_failure
+    [InlineData("08001")] // sqlclient_unable_to_establish_sqlconnection
+    [InlineData("08004")] // sqlserver_rejected_establishment_of_sqlconnection
+    [InlineData("08007")] // transaction_resolution_unknown
+    [InlineData("28000")] // invalid_authorization_specification
+    [InlineData("28P01")] // invalid_password
+    [InlineData("3D000")] // invalid_catalog_name (database does not exist)
+    [InlineData("57P01")] // admin_shutdown
+    [InlineData("57P02")] // crash_shutdown
+    [InlineData("57P03")] // cannot_connect_now
+    [InlineData("53300")] // too_many_connections
+    public void ClassifierTranslatesUnavailableSqlStatesToPostgresUnavailableException(string sqlState)
     {
-        string[] unavailable = ["08000", "08003", "08006", "08001", "08004", "08007", "28000", "28P01", "3D000", "57P01", "57P02", "57P03", "53300"];
-        foreach (var sqlState in unavailable)
-        {
-            Assert.IsType<PostgresUnavailableException>(PostgresExceptionClassifier.Classify(new PostgresException("test error", "FATAL", "FATAL", sqlState)));
-        }
+        var pgException = new PostgresException("test error", "FATAL", "FATAL", sqlState);
+        var classified = PostgresExceptionClassifier.Classify(pgException);
+        Assert.IsType<PostgresUnavailableException>(classified);
+    }
 
-        string[] queryErrors = ["23505", "42P01", "42601", "22001"];
-        foreach (var sqlState in queryErrors)
-        {
-            Assert.IsType<PostgresQueryException>(PostgresExceptionClassifier.Classify(new PostgresException("query error", "ERROR", "ERROR", sqlState)));
-        }
+    [Theory]
+    [InlineData("23505")] // unique_violation
+    [InlineData("42P01")] // undefined_table
+    [InlineData("42601")] // syntax_error
+    [InlineData("22001")] // string_data_right_truncation
+    public void ClassifierTranslatesQuerySqlStatesToPostgresQueryException(string sqlState)
+    {
+        var pgException = new PostgresException("query error", "ERROR", "ERROR", sqlState);
+        var classified = PostgresExceptionClassifier.Classify(pgException);
+        Assert.IsType<PostgresQueryException>(classified);
+    }
 
-        Assert.IsType<PostgresUnavailableException>(PostgresExceptionClassifier.Classify(new NpgsqlException("Socket connection reset")));
+    [Fact]
+    public void ClassifierTranslatesGenericNpgsqlExceptionToPostgresUnavailableException()
+    {
+        var npgsqlException = new NpgsqlException("Socket connection reset");
+        var classified = PostgresExceptionClassifier.Classify(npgsqlException);
+        Assert.IsType<PostgresUnavailableException>(classified);
     }
 
     [Fact]

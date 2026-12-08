@@ -42,27 +42,21 @@ public sealed partial class TestPortFacts
         Assert.True(problems.Count == 0, "Bind port 0 (HTTP) or reserve through PortReservation (Orleans):\n" + string.Join('\n', problems));
     }
 
-    [Fact]
-    public void TheBindPatternsFlagLiteralPortsOnly()
+    [Theory]
+    [InlineData("""builder.WebHost.UseUrls("http://127.0.0.1:8080");""", true)]
+    [InlineData("""builder.WebHost.UseUrls($"http://127.0.0.1:5000/");""", true)]
+    [InlineData("""builder.WebHost.UseUrls("http://127.0.0.1:0");""", false)]
+    [InlineData("""builder.WebHost.UseUrls($"http://127.0.0.1:{port}");""", false)]
+    [InlineData("new Tcp" + "Listener(IPAddress.Loopback, 9000)", true)]
+    [InlineData("new Tcp" + "Listener(IPAddress.Loopback, 0)", false)]
+    [InlineData("""options.ListenLocalhost(7000);""", true)]
+    [InlineData("""options.ListenLocalhost(0);""", false)]
+    [InlineData("""SiloPort = 11111""", true)]
+    [InlineData("""Assert.Equal("http://127.0.0.1:8080", url);""", false)]
+    public void TheBindPatternsFlagLiteralPortsOnly(string source, bool flagged)
     {
-        (string Source, bool Flagged)[] cases =
-        [
-            ("""builder.WebHost.UseUrls("http://127.0.0.1:8080");""", true),
-            ("""builder.WebHost.UseUrls($"http://127.0.0.1:5000/");""", true),
-            ("""builder.WebHost.UseUrls("http://127.0.0.1:0");""", false),
-            ("""builder.WebHost.UseUrls($"http://127.0.0.1:{port}");""", false),
-            ("new Tcp" + "Listener(IPAddress.Loopback, 9000)", true),
-            ("new Tcp" + "Listener(IPAddress.Loopback, 0)", false),
-            ("""options.ListenLocalhost(7000);""", true),
-            ("""options.ListenLocalhost(0);""", false),
-            ("""SiloPort = 11111""", true),
-            ("""Assert.Equal("http://127.0.0.1:8080", url);""", false),
-        ];
-        foreach (var (source, flagged) in cases)
-        {
-            var hit = new[] { UseUrlsBind(), ListenerBind(), KestrelBind(), OrleansPort() }
-                .Any(bind => bind.Matches(source).Any(match => match.Groups["port"].Value.Trim('0').Length > 0));
-            Assert.Equal(flagged, hit);
-        }
+        var hit = new[] { UseUrlsBind(), ListenerBind(), KestrelBind(), OrleansPort() }
+            .Any(bind => bind.Matches(source).Any(match => match.Groups["port"].Value.Trim('0').Length > 0));
+        Assert.Equal(flagged, hit);
     }
 }

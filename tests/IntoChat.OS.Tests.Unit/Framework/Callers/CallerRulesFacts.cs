@@ -24,17 +24,18 @@ public sealed class CallerRulesFacts
         _ => null,
     };
 
-    [Fact]
-    public void OnlyTheKernelIsTheKernelAndOnlyAnAppIsAnAppCarryingItsKey()
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void OnlyTheKernelIsTheKernel(string kind) => Assert.Equal(kind == "kernel", CallerRules.IsKernel(Of(kind)));
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void OnlyAnAppIsAnAppAndCarriesItsKey(string kind)
     {
-        foreach (var row in Kinds)
-        {
-            var kind = row.Data;
-            Assert.Equal(kind == "kernel", CallerRules.IsKernel(Of(kind)));
-            var isApp = CallerRules.IsApp(Of(kind), out var key);
-            Assert.Equal(kind == "app", isApp);
-            Assert.Equal(kind == "app" ? "assistant" : null, key);
-        }
+        var isApp = CallerRules.IsApp(Of(kind), out var key);
+
+        Assert.Equal(kind == "app", isApp);
+        Assert.Equal(kind == "app" ? "assistant" : null, key);
     }
 
     [Fact]

@@ -11,14 +11,17 @@ namespace IntoChat.OS.Apps.Tests.Unit.Markdraw;
 
 public sealed class MarkdrawAppFacts
 {
-    [Fact]
-    public async Task MarkdrawBaselineAndBddScenarioPasses()
-    {
-        foreach (var row in ScreenBaseline.Cases(typeof(MarkdrawApp), os => os.RegisterCatalog().Register(typeof(UiModule).Assembly)))
-        {
-            await ScreenBaseline.RunAsync(row.Data);
-        }
+    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> MarkdrawOperations
+        => ScreenBaseline.Cases(
+            typeof(MarkdrawApp),
+            os => os.RegisterCatalog().Register(typeof(UiModule).Assembly));
 
+    [Theory, MemberData(nameof(MarkdrawOperations))]
+    public Task MarkdrawBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
+
+    [Fact]
+    public async Task MarkdrawBddScenarioPasses()
+    {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();

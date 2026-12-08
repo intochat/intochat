@@ -12,21 +12,7 @@ public sealed class GoogleApiFacts
     private static readonly GoogleCallContext Context = new(Funding.OwnConnection, new(Neuron: "brain/connection/gmail/mail"), "invocation");
 
     [Fact]
-    public async Task GmailApiListingRetriesDraftsMimeDecodingAndLimits()
-    {
-        await ListReturnsOnlyBoundedProviderReferencesAndPreservesTheContinuation();
-        await ReadRetriesTransientResponsesButDoesNotRepeatPermanentRejections();
-        await AHistoryPageCannotExceedTheRequestedWindowOrRegressItsCursor();
-        await DraftCreationMakesOneAttemptAndDistinguishesKnownAndUnknownOutcomes();
-        await BodyPartsHaveSeparateMediaTypesAndMissingDataIsExplicit();
-        await PaddedBase64UrlTextIsAccepted();
-        await MalformedContentTypeHeaderFallsBackToUtf8WithoutThrowing();
-        await ATraversalLimitReturnsAnExplicitOmissionRatherThanAnInvalidMessage();
-        await TheDecodedBodyLimitPreservesUtf8AndAppliesAcrossMediaTypes();
-        await EmptyTextBodiesAttachedContentAndWatchStopResponsesBehaveAsExpected();
-    }
-
-    private static async Task ListReturnsOnlyBoundedProviderReferencesAndPreservesTheContinuation()
+    public async Task ListReturnsOnlyBoundedProviderReferencesAndPreservesTheContinuation()
     {
         using var transport = new Transport(_ => Json("""{"messages":[{"id":"m1","threadId":"t1"}],"nextPageToken":"next +/"}"""));
         var result = await Api(transport).ListMessagesAsync("token", Context, 25, "page +/", TestContext.Current.CancellationToken);
@@ -39,7 +25,8 @@ public sealed class GoogleApiFacts
         Assert.Equal("Bearer token", Assert.Single(transport.Authorization));
     }
 
-    private static async Task ReadRetriesTransientResponsesButDoesNotRepeatPermanentRejections()
+    [Fact]
+    public async Task ReadRetriesTransientResponsesButDoesNotRepeatPermanentRejections()
     {
         using var transient = new Transport(n => n < 3 ? Json("{}", HttpStatusCode.ServiceUnavailable) : Json("""{"emailAddress":"owner@example.test","historyId":"123"}"""));
         var result = await Api(transient).ProfileAsync("token", Context, TestContext.Current.CancellationToken);
@@ -53,7 +40,8 @@ public sealed class GoogleApiFacts
         Assert.DoesNotContain("PRIVATE", denied.Failure.ToString(), StringComparison.Ordinal);
     }
 
-    private static async Task AHistoryPageCannotExceedTheRequestedWindowOrRegressItsCursor()
+    [Fact]
+    public async Task AHistoryPageCannotExceedTheRequestedWindowOrRegressItsCursor()
     {
         using var transport = new Transport(_ => Json("""{"historyId":"9","history":[{"id":"9"}]}"""));
         var result = await Api(transport).HistoryAsync("token", Context, "10", null, 100, TestContext.Current.CancellationToken);
@@ -61,28 +49,24 @@ public sealed class GoogleApiFacts
         Assert.Single(transport.Uris);
     }
 
-    private static async Task DraftCreationMakesOneAttemptAndDistinguishesKnownAndUnknownOutcomes()
+    [Theory]
+    [InlineData("{}", 200, (int)GoogleWriteOutcome.Unknown)]
+    [InlineData("not-json", 200, (int)GoogleWriteOutcome.Unknown)]
+    [InlineData("{}", 503, (int)GoogleWriteOutcome.Unknown)]
+    [InlineData("{}", 400, (int)GoogleWriteOutcome.Rejected)]
+    [InlineData("{\"id\":\"draft1\",\"message\":{\"id\":\"m1\"}}", 200, (int)GoogleWriteOutcome.Succeeded)]
+    public async Task DraftCreationMakesOneAttemptAndDistinguishesKnownAndUnknownOutcomes(string body, int status, int expected)
     {
-        (string Body, int Status, GoogleWriteOutcome Expected)[] cases =
-        [
-            ("{}", 200, GoogleWriteOutcome.Unknown),
-            ("not-json", 200, GoogleWriteOutcome.Unknown),
-            ("{}", 503, GoogleWriteOutcome.Unknown),
-            ("{}", 400, GoogleWriteOutcome.Rejected),
-            ("{\"id\":\"draft1\",\"message\":{\"id\":\"m1\"}}", 200, GoogleWriteOutcome.Succeeded),
-        ];
-        foreach (var (body, status, expected) in cases)
-        {
-            using var transport = new Transport(_ => Json(body, (HttpStatusCode)status));
-            var result = await Api(transport).CreateDraftAsync("token", Context, Encoding.UTF8.GetBytes("Subject: sample\r\n\r\nbody"), TestContext.Current.CancellationToken);
-            Assert.Equal(expected, result.Outcome);
-            Assert.Single(transport.Uris);
-            Assert.Equal("/gmail/drafts", transport.Uris[0].AbsolutePath);
-            if (expected == GoogleWriteOutcome.Succeeded) { Assert.Equal("draft1", result.DraftId); }
-        }
+        using var transport = new Transport(_ => Json(body, (HttpStatusCode)status));
+        var result = await Api(transport).CreateDraftAsync("token", Context, Encoding.UTF8.GetBytes("Subject: sample\r\n\r\nbody"), TestContext.Current.CancellationToken);
+        Assert.Equal((GoogleWriteOutcome)expected, result.Outcome);
+        Assert.Single(transport.Uris);
+        Assert.Equal("/gmail/drafts", transport.Uris[0].AbsolutePath);
+        if (expected == (int)GoogleWriteOutcome.Succeeded) { Assert.Equal("draft1", result.DraftId); }
     }
 
-    private static async Task BodyPartsHaveSeparateMediaTypesAndMissingDataIsExplicit()
+    [Fact]
+    public async Task BodyPartsHaveSeparateMediaTypesAndMissingDataIsExplicit()
     {
         using var transport = new Transport(_ => Json("""{"id":"m1","threadId":"t1","labelIds":["UNREAD"],"payload":{"mimeType":"multipart/alternative","parts":[{"partId":"0","mimeType":"text/plain","body":{"data":"aGVsbG8"}},{"partId":"1","mimeType":"text/html","body":{"attachmentId":"external","size":5}}]}}"""));
         var result = await Api(transport).ReadMessageAsync("token", Context, "m1", TestContext.Current.CancellationToken);
@@ -93,7 +77,8 @@ public sealed class GoogleApiFacts
         Assert.Single(transport.Uris);
     }
 
-    private static async Task PaddedBase64UrlTextIsAccepted()
+    [Fact]
+    public async Task PaddedBase64UrlTextIsAccepted()
     {
         using var transport = new Transport(_ => Json("""{"id":"m","threadId":"t","payload":{"mimeType":"text/plain","body":{"data":"aGk="}}}"""));
         var result = await Api(transport).ReadMessageAsync("token", Context, "m", TestContext.Current.CancellationToken);
@@ -101,29 +86,32 @@ public sealed class GoogleApiFacts
         Assert.Equal("hi", Assert.Single(result.Value!.BodyParts).Content);
     }
 
-    private static async Task MalformedContentTypeHeaderFallsBackToUtf8WithoutThrowing()
+    [Theory]
+    [InlineData("text/")]
+    [InlineData("/plain")]
+    [InlineData("tëxt/plain; charset=utf-8")]
+    [InlineData("not a valid content type")]
+    public async Task MalformedContentTypeHeaderFallsBackToUtf8WithoutThrowing(string contentType)
     {
-        foreach (var contentType in new[] { "text/", "/plain", "tëxt/plain; charset=utf-8", "not a valid content type" })
+        var body = JsonSerializer.Serialize(new
         {
-            var body = JsonSerializer.Serialize(new
+            id = "m",
+            threadId = "t",
+            payload = new
             {
-                id = "m",
-                threadId = "t",
-                payload = new
-                {
-                    mimeType = "text/plain",
-                    headers = new[] { new { name = "Content-Type", value = contentType } },
-                    body = new { data = "aGVsbG8" },
-                },
-            });
-            using var transport = new Transport(_ => Json(body));
-            var result = await Api(transport).ReadMessageAsync("token", Context, "m", TestContext.Current.CancellationToken);
-            Assert.Null(result.Failure);
-            Assert.Equal("hello", Assert.Single(result.Value!.BodyParts).Content);
-        }
+                mimeType = "text/plain",
+                headers = new[] { new { name = "Content-Type", value = contentType } },
+                body = new { data = "aGVsbG8" },
+            },
+        });
+        using var transport = new Transport(_ => Json(body));
+        var result = await Api(transport).ReadMessageAsync("token", Context, "m", TestContext.Current.CancellationToken);
+        Assert.Null(result.Failure);
+        Assert.Equal("hello", Assert.Single(result.Value!.BodyParts).Content);
     }
 
-    private static async Task ATraversalLimitReturnsAnExplicitOmissionRatherThanAnInvalidMessage()
+    [Fact]
+    public async Task ATraversalLimitReturnsAnExplicitOmissionRatherThanAnInvalidMessage()
     {
         var body = JsonSerializer.Serialize(new
         {
@@ -143,7 +131,8 @@ public sealed class GoogleApiFacts
         Assert.True(result.Value.BodyParts.Length <= 256);
     }
 
-    private static async Task TheDecodedBodyLimitPreservesUtf8AndAppliesAcrossMediaTypes()
+    [Fact]
+    public async Task TheDecodedBodyLimitPreservesUtf8AndAppliesAcrossMediaTypes()
     {
         var plain = new string('x', 262142);
         var body = JsonSerializer.Serialize(new
@@ -170,18 +159,7 @@ public sealed class GoogleApiFacts
     }
 
     [Fact]
-    public async Task GmailApiRateLimitDeadlinesAndCancellationSemantics()
-    {
-        await ALongRetryAfterDoesNotCauseAPrematureRetry();
-        await CallerCancellationBeforeDraftDispatchMakesNoRequest();
-        await AnInternalProviderDeadlineIsAFailureRatherThanCallerCancellation();
-        await CallerCancellationDuringTransportRemainsCancellation();
-        await CallerCancellationDuringRetryDelayPreventsAnotherAttempt();
-        await DraftIdentitySurvivesCallerCancellationWhileReadingItsResponse();
-        await DraftResponseReadingDoesNotRestartTheProviderDeadline();
-    }
-
-    private static async Task ALongRetryAfterDoesNotCauseAPrematureRetry()
+    public async Task ALongRetryAfterDoesNotCauseAPrematureRetry()
     {
         using var transport = new Transport(_ =>
         {
@@ -195,7 +173,8 @@ public sealed class GoogleApiFacts
         Assert.Single(transport.Uris);
     }
 
-    private static async Task CallerCancellationBeforeDraftDispatchMakesNoRequest()
+    [Fact]
+    public async Task CallerCancellationBeforeDraftDispatchMakesNoRequest()
     {
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
@@ -206,7 +185,8 @@ public sealed class GoogleApiFacts
         Assert.Empty(transport.Uris);
     }
 
-    private static async Task AnInternalProviderDeadlineIsAFailureRatherThanCallerCancellation()
+    [Fact]
+    public async Task AnInternalProviderDeadlineIsAFailureRatherThanCallerCancellation()
     {
         var clock = new FakeTimeProvider();
         using var transport = new BlockingTransport();
@@ -218,7 +198,8 @@ public sealed class GoogleApiFacts
         Assert.Equal(1, transport.Attempts);
     }
 
-    private static async Task CallerCancellationDuringTransportRemainsCancellation()
+    [Fact]
+    public async Task CallerCancellationDuringTransportRemainsCancellation()
     {
         using var source = new CancellationTokenSource();
         using var transport = new BlockingTransport();
@@ -229,7 +210,8 @@ public sealed class GoogleApiFacts
         Assert.Equal(1, transport.Attempts);
     }
 
-    private static async Task CallerCancellationDuringRetryDelayPreventsAnotherAttempt()
+    [Fact]
+    public async Task CallerCancellationDuringRetryDelayPreventsAnotherAttempt()
     {
         using var source = new CancellationTokenSource();
         using var transport = new Transport(_ => Json("{}", HttpStatusCode.ServiceUnavailable));
@@ -240,7 +222,8 @@ public sealed class GoogleApiFacts
         Assert.Single(transport.Uris);
     }
 
-    private static async Task DraftIdentitySurvivesCallerCancellationWhileReadingItsResponse()
+    [Fact]
+    public async Task DraftIdentitySurvivesCallerCancellationWhileReadingItsResponse()
     {
         using var source = new CancellationTokenSource();
         using var transport = new Transport(_ => new(HttpStatusCode.OK) { Content = new CancelOnReadContent(source) });
@@ -251,57 +234,59 @@ public sealed class GoogleApiFacts
         Assert.Single(transport.Uris);
     }
 
-    private static async Task EmptyTextBodiesAttachedContentAndWatchStopResponsesBehaveAsExpected()
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("text/html")]
+    public async Task AnExplicitEmptyTextBodyIsDifferentFromAnUnavailableBody(string mediaType)
     {
-        foreach (var mediaType in new[] { "text/plain", "text/html" })
-        {
-            var body = JsonSerializer.Serialize(new { id = "m", threadId = "t", payload = new { mimeType = mediaType, body = new { data = "", size = 0 } } });
-            using var transport = new Transport(_ => Json(body));
-            var result = await Api(transport).ReadMessageAsync("token", Context, "m", TestContext.Current.CancellationToken);
-            Assert.Equal("", Assert.Single(result.Value!.BodyParts).Content);
-            Assert.Empty(result.Value.Omissions);
-        }
-
-        (string Filename, string MediaType, string? AttachmentId, string Omission)[] attachmentCases =
-        [
-            ("attached.eml", "message/rfc822", null, "unsupported_body_type"),
-            ("", "message/rfc822", null, "unsupported_body_type"),
-            ("", "multipart/mixed", "external", "attachment_data_not_fetched"),
-        ];
-        foreach (var (filename, mediaType, attachmentId, omission) in attachmentCases)
-        {
-            var body = JsonSerializer.Serialize(new
-            {
-                id = "m",
-                threadId = "t",
-                payload = new
-                {
-                    mimeType = "multipart/mixed",
-                    parts = new[]
-                    {
-                        new { partId = "attachment", filename, mimeType = mediaType, body = new { attachmentId },
-                            parts = new[] { new { partId = "child", mimeType = "text/plain", body = new { data = "cHJpdmF0ZQ" } } } },
-                    },
-                },
-            });
-            using var transport = new Transport(_ => Json(body));
-            var result = await Api(transport).ReadMessageAsync("token", Context, "m", TestContext.Current.CancellationToken);
-            Assert.Empty(result.Value!.BodyParts);
-            Assert.True(result.Value.HasAttachments);
-            Assert.Equal(omission, Assert.Single(result.Value.Omissions).Reason);
-        }
-
-        foreach (var status in new[] { 200, 204 })
-        {
-            using var transport = new Transport(_ => Json("", (HttpStatusCode)status));
-            var result = await Api(transport).StopAsync("token", Context, TestContext.Current.CancellationToken);
-            Assert.Null(result.Failure);
-            Assert.NotNull(result.Value);
-            Assert.Single(transport.Uris);
-        }
+        var body = JsonSerializer.Serialize(new { id = "m", threadId = "t", payload = new { mimeType = mediaType, body = new { data = "", size = 0 } } });
+        using var transport = new Transport(_ => Json(body));
+        var result = await Api(transport).ReadMessageAsync("token", Context, "m", TestContext.Current.CancellationToken);
+        Assert.Equal("", Assert.Single(result.Value!.BodyParts).Content);
+        Assert.Empty(result.Value.Omissions);
     }
 
-    private static async Task DraftResponseReadingDoesNotRestartTheProviderDeadline()
+    [Theory]
+    [InlineData("attached.eml", "message/rfc822", null, "unsupported_body_type")]
+    [InlineData("", "message/rfc822", null, "unsupported_body_type")]
+    [InlineData("", "multipart/mixed", "external", "attachment_data_not_fetched")]
+    public async Task AttachedContentDoesNotBecomeThePrimaryMessageBody(string filename, string mediaType, string? attachmentId, string omission)
+    {
+        var body = JsonSerializer.Serialize(new
+        {
+            id = "m",
+            threadId = "t",
+            payload = new
+            {
+                mimeType = "multipart/mixed",
+                parts = new[]
+                {
+                    new { partId = "attachment", filename, mimeType = mediaType, body = new { attachmentId },
+                        parts = new[] { new { partId = "child", mimeType = "text/plain", body = new { data = "cHJpdmF0ZQ" } } } },
+                },
+            },
+        });
+        using var transport = new Transport(_ => Json(body));
+        var result = await Api(transport).ReadMessageAsync("token", Context, "m", TestContext.Current.CancellationToken);
+        Assert.Empty(result.Value!.BodyParts);
+        Assert.True(result.Value.HasAttachments);
+        Assert.Equal(omission, Assert.Single(result.Value.Omissions).Reason);
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(204)]
+    public async Task AWatchStopAcceptsAnEmptySuccessfulResponse(int status)
+    {
+        using var transport = new Transport(_ => Json("", (HttpStatusCode)status));
+        var result = await Api(transport).StopAsync("token", Context, TestContext.Current.CancellationToken);
+        Assert.Null(result.Failure);
+        Assert.NotNull(result.Value);
+        Assert.Single(transport.Uris);
+    }
+
+    [Fact]
+    public async Task DraftResponseReadingDoesNotRestartTheProviderDeadline()
     {
         var clock = new FakeTimeProvider();
         using var blocked = new BlockingBodyStream();

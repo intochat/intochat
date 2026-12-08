@@ -22,28 +22,32 @@ public sealed class ProviderMediaEndpointFacts
         "http://127.0.0.1:1234/v1",
     };
 
-    [Fact]
-    public async Task ImageGenerationHearSpeakAndTalkRefuseInwardEndpoints()
+    [Theory]
+    [MemberData(nameof(Inward))]
+    public async Task ImageGenerationRefusesAnInwardEndpointBeforeAnyRequest(string endpoint)
     {
-        foreach (var row in Inward)
-        {
-            var endpoint = row.Data;
-            var credentials = new FixedAiCredentials().Ready(AiIntegrations.IdOf(AiProvider.OpenAI), "sk-test", endpoint);
-            var images = new OpenAIImageGeneration(KnownModels.GptImage1, credentials, new AIOptions());
-            await Assert.ThrowsAsync<ArgumentException>(() => images.GenerateAsync("a cat", Ct));
+        var credentials = new FixedAiCredentials().Ready(AiIntegrations.IdOf(AiProvider.OpenAI), "sk-test", endpoint);
+        var images = new OpenAIImageGeneration(KnownModels.GptImage1, credentials, new AIOptions());
 
-            var builder = Builder(endpoint);
-            var hear = await builder.CreateSpeechToTextClientAsync("local", KnownModels.Gpt4oTranscribe, Ct);
-            var speak = await builder.CreateTextToSpeechClientAsync("local", KnownModels.Gpt4oMiniTts, Ct);
-            var talk = await builder.CreateRealtimeClientAsync("local", KnownModels.GptRealtime, Ct);
+        await Assert.ThrowsAsync<ArgumentException>(() => images.GenerateAsync("a cat", Ct));
+    }
 
-            Assert.Null(hear.Client);
-            Assert.Contains("not an address", hear.Unavailable, StringComparison.Ordinal);
-            Assert.Null(speak.Client);
-            Assert.Contains("not an address", speak.Unavailable, StringComparison.Ordinal);
-            Assert.Null(talk.Client);
-            Assert.Contains("not an address", talk.Unavailable, StringComparison.Ordinal);
-        }
+    [Theory]
+    [MemberData(nameof(Inward))]
+    public async Task HearSpeakAndTalkRefuseAnInwardEndpoint(string endpoint)
+    {
+        var builder = Builder(endpoint);
+
+        var hear = await builder.CreateSpeechToTextClientAsync("local", KnownModels.Gpt4oTranscribe, Ct);
+        var speak = await builder.CreateTextToSpeechClientAsync("local", KnownModels.Gpt4oMiniTts, Ct);
+        var talk = await builder.CreateRealtimeClientAsync("local", KnownModels.GptRealtime, Ct);
+
+        Assert.Null(hear.Client);
+        Assert.Contains("not an address", hear.Unavailable, StringComparison.Ordinal);
+        Assert.Null(speak.Client);
+        Assert.Contains("not an address", speak.Unavailable, StringComparison.Ordinal);
+        Assert.Null(talk.Client);
+        Assert.Contains("not an address", talk.Unavailable, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -66,15 +70,17 @@ public sealed class ProviderMediaEndpointFacts
     }
 
     // The realtime socket is dialled by the SDK, so the host's addresses are checked before it is handed the endpoint.
-    [Fact]
-    public async Task ARealtimeHostThatResolvesInwardIsRefused()
+    [Theory]
+    [InlineData("10.0.0.5")]
+    [InlineData("169.254.169.254")]
+    [InlineData("127.0.0.1")]
+    [InlineData("::ffff:10.0.0.5")]
+    public async Task ARealtimeHostThatResolvesInwardIsRefused(string address)
     {
-        foreach (var address in new[] { "10.0.0.5", "169.254.169.254", "127.0.0.1", "::ffff:10.0.0.5" })
-        {
-            var addresses = new[] { IPAddress.Parse("93.184.216.34"), IPAddress.Parse(address) };
-            await Assert.ThrowsAsync<ArgumentException>(() =>
-                ProviderEndpointHttp.RequireRealtime(new Uri("https://realtime.example.test/v1"), new AIOptions(), (_, _) => Task.FromResult(addresses), Ct));
-        }
+        var addresses = new[] { IPAddress.Parse("93.184.216.34"), IPAddress.Parse(address) };
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            ProviderEndpointHttp.RequireRealtime(new Uri("https://realtime.example.test/v1"), new AIOptions(), (_, _) => Task.FromResult(addresses), Ct));
     }
 
     [Fact]

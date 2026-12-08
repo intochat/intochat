@@ -40,15 +40,20 @@ public sealed class CallerRuleFacts
 
     public static TheoryData<Site> All => [.. Sites];
 
-    [Fact]
-    public async Task Every_site_refuses_missing_or_cross_brain_callers()
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task A_call_with_no_caller_is_refused(Site site)
     {
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Call(site, caller: null));
+    }
+
+    [Theory]
+    [MemberData(nameof(All))]
+    public async Task A_caller_of_another_brain_is_refused(Site site)
+    {
+        // IsFriend admits the named friend and nobody else of another brain.
         var stranger = TestEdge.Authority.Person("carol", "carol", Stranger);
-        foreach (var site in Sites)
-        {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Call(site, caller: null));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Call(site, stranger));
-        }
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Call(site, stranger));
     }
 
     private static async Task Call(Site site, Caller? caller)

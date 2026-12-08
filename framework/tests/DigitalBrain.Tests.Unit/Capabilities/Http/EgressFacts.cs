@@ -25,79 +25,79 @@ public sealed class EgressFacts
         "::ffff:169.254.169.254",
     };
 
-    [Fact]
-    public async Task HostedAndOwnMachineEgressEnforcesInwardLoopbackAndRedirectPolicies()
+    [Theory]
+    [MemberData(nameof(InwardAddresses))]
+    public async Task AHostNameThatResolvesInwardIsRefusedBeforeAnySocketOnAHostedProcess(string address)
     {
-        foreach (var row in InwardAddresses)
+        foreach (var policy in new[] { EgressPolicy.Public, EgressPolicy.LoopbackAllowed })
         {
-            var address = row.Data;
-            foreach (var policy in new[] { EgressPolicy.Public, EgressPolicy.LoopbackAllowed })
-            {
-                using var client = Egress.Standalone(policy, EgressHost.Hosted, Resolving(address)).Client(Name);
-                var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://api.example.test/"), Ct));
-                Assert.IsType<HostNotAllowedException>(error.InnerException);
-            }
-        }
+            using var client = Egress.Standalone(policy, EgressHost.Hosted, Resolving(address)).Client(Name);
 
-        string[] literalInward = ["http://169.254.169.254/latest/meta-data/", "http://127.0.0.1:9/", "http://10.0.0.5/", "http://[::ffff:127.0.0.1]:9/"];
-        foreach (var url in literalInward)
-        {
-            using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.Hosted).Client(Name);
-            var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri(url), Ct));
+            var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://api.example.test/"), Ct));
+
             Assert.IsType<HostNotAllowedException>(error.InnerException);
-        }
-
-        string[] loopbackUrls = ["http://127.0.0.1:9/", "http://[::ffff:127.0.0.1]:9/"];
-        foreach (var url in loopbackUrls)
-        {
-            using var allowed = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine).Client(Name);
-            var reached = await Assert.ThrowsAnyAsync<HttpRequestException>(() => allowed.GetAsync(new Uri(url), Ct));
-            Assert.IsNotType<HostNotAllowedException>(reached.InnerException);
-
-            using var publicOnly = Egress.Standalone(EgressPolicy.Public, EgressHost.OwnMachine).Client(Name);
-            var refused = await Assert.ThrowsAnyAsync<HttpRequestException>(() => publicOnly.GetAsync(new Uri(url), Ct));
-            Assert.IsType<HostNotAllowedException>(refused.InnerException);
-        }
-
-        string[] privateAddresses = ["10.0.0.5", "169.254.169.254"];
-        foreach (var address in privateAddresses)
-        {
-            using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine, Resolving(address)).Client(Name);
-            var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://models.example.test/"), Ct));
-            Assert.IsType<HostNotAllowedException>(error.InnerException);
-        }
-
-        string[] redirectLocations = ["http://169.254.169.254/latest/meta-data/", "http://10.0.0.5/admin", "http://127.0.0.1/"];
-        foreach (var location in redirectLocations)
-        {
-            await using var server = await RedirectServer.StartAsync(location, Ct);
-            using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine).Client(Name);
-            using var response = await client.GetAsync(server.Url, Ct);
-            Assert.Equal(HttpStatusCode.Found, response.StatusCode);
-            Assert.Equal(new Uri(location), response.Headers.Location);
-            Assert.Equal(1, server.Requests);
         }
     }
 
-    [Fact]
-    public async Task FixedHostsWebsocketsAndServiceRegistrationInvariants()
+    [Theory]
+    [InlineData("http://169.254.169.254/latest/meta-data/")]
+    [InlineData("http://127.0.0.1:9/")]
+    [InlineData("http://10.0.0.5/")]
+    [InlineData("http://[::ffff:127.0.0.1]:9/")]
+    public async Task ALiteralInwardAddressIsRefusedOnAHostedProcess(string url)
     {
-        await AFixedHostsClientReachesOnlyItsHostsAndOnlyAtPublicAddresses();
-        foreach (var host in new[] { "*.example.test", "*.com", "api.*.test", "10.0.0.5", "[::1]", "localhost", "", "a..test" })
-        {
-            Assert.Throws<ArgumentException>(() => EgressPolicy.FixedHosts(host));
-        }
-        foreach (var row in InwardAddresses)
-        {
-            await AWebsocketDialledThroughEgressIsVettedAtTheDial(row.Data);
-        }
-        EveryHandlerFollowsNoRedirectUsesNoProxyAndVetsTheConnect();
-        await ADeclaredClientFollowsItsPolicyAndTheHostAndAnUndeclaredNameIsRefused();
-        WithoutAHostTheProcessCountsAsHosted();
-        OneNameHasOnePolicy();
+        using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.Hosted).Client(Name);
+
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri(url), Ct));
+
+        Assert.IsType<HostNotAllowedException>(error.InnerException);
     }
 
-    private static async Task AFixedHostsClientReachesOnlyItsHostsAndOnlyAtPublicAddresses()
+    [Theory]
+    [InlineData("http://127.0.0.1:9/")]
+    [InlineData("http://[::ffff:127.0.0.1]:9/")]
+    public async Task LoopbackIsReachedOnlyByALoopbackAllowedClientOnThePersonsOwnMachine(string url)
+    {
+        // Port 9 (discard) is closed: an allowed connect gets as far as a refused socket, a refused one never opens a socket.
+        using var allowed = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine).Client(Name);
+        var reached = await Assert.ThrowsAnyAsync<HttpRequestException>(() => allowed.GetAsync(new Uri(url), Ct));
+        Assert.IsNotType<HostNotAllowedException>(reached.InnerException);
+
+        using var publicOnly = Egress.Standalone(EgressPolicy.Public, EgressHost.OwnMachine).Client(Name);
+        var refused = await Assert.ThrowsAnyAsync<HttpRequestException>(() => publicOnly.GetAsync(new Uri(url), Ct));
+        Assert.IsType<HostNotAllowedException>(refused.InnerException);
+    }
+
+    [Theory]
+    [InlineData("10.0.0.5")]
+    [InlineData("169.254.169.254")]
+    public async Task EvenOnThePersonsOwnMachineAPrivateOrMetadataAddressIsRefused(string address)
+    {
+        using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine, Resolving(address)).Client(Name);
+
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://models.example.test/"), Ct));
+
+        Assert.IsType<HostNotAllowedException>(error.InnerException);
+    }
+
+    [Theory]
+    [InlineData("http://169.254.169.254/latest/meta-data/")]
+    [InlineData("http://10.0.0.5/admin")]
+    [InlineData("http://127.0.0.1/")]
+    public async Task ARedirectToAnInternalAddressIsNotFollowed(string location)
+    {
+        await using var server = await RedirectServer.StartAsync(location, Ct);
+        using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine).Client(Name);
+
+        using var response = await client.GetAsync(server.Url, Ct);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Equal(new Uri(location), response.Headers.Location);
+        Assert.Equal(1, server.Requests);
+    }
+
+    [Fact]
+    public async Task AFixedHostsClientReachesOnlyItsHostsAndOnlyAtPublicAddresses()
     {
         var policy = EgressPolicy.FixedHosts("api.example.test", "cdn.example.test");
 
@@ -118,7 +118,21 @@ public sealed class EgressFacts
         Assert.Throws<ArgumentException>(() => EgressPolicy.FixedHosts());
     }
 
-    private static async Task AWebsocketDialledThroughEgressIsVettedAtTheDial(string address)
+    [Theory]
+    [InlineData("*.example.test")]
+    [InlineData("*.com")]
+    [InlineData("api.*.test")]
+    [InlineData("10.0.0.5")]
+    [InlineData("[::1]")]
+    [InlineData("localhost")]
+    [InlineData("")]
+    [InlineData("a..test")]
+    public void AFixedHostIsOneExactNameNeverAWildcardOrAnAddress(string host)
+        => Assert.Throws<ArgumentException>(() => EgressPolicy.FixedHosts(host));
+
+    [Theory]
+    [MemberData(nameof(InwardAddresses))]
+    public async Task AWebsocketDialledThroughEgressIsVettedAtTheDial(string address)
     {
         using var invoker = Egress.Standalone(EgressPolicy.Public, EgressHost.Hosted, Resolving(address)).Client(Name);
         using var socket = new ClientWebSocket();
@@ -128,7 +142,8 @@ public sealed class EgressFacts
         Assert.True(IsRefusal(error), $"Expected a connect-time refusal, got {error}");
     }
 
-    private static void EveryHandlerFollowsNoRedirectUsesNoProxyAndVetsTheConnect()
+    [Fact]
+    public void EveryHandlerFollowsNoRedirectUsesNoProxyAndVetsTheConnect()
     {
         foreach (var policy in new[] { EgressPolicy.Public, EgressPolicy.LoopbackAllowed, EgressPolicy.FixedHosts("api.example.test") })
         {
@@ -139,7 +154,8 @@ public sealed class EgressFacts
         }
     }
 
-    private static async Task ADeclaredClientFollowsItsPolicyAndTheHostAndAnUndeclaredNameIsRefused()
+    [Fact]
+    public async Task ADeclaredClientFollowsItsPolicyAndTheHostAndAnUndeclaredNameIsRefused()
     {
         var services = new ServiceCollection();
         services.AddEgressHost(loopbackReachable: false);
@@ -154,7 +170,8 @@ public sealed class EgressFacts
         Assert.Throws<InvalidOperationException>(() => egress.Client("facts.undeclared"));
     }
 
-    private static void WithoutAHostTheProcessCountsAsHosted()
+    [Fact]
+    public void WithoutAHostTheProcessCountsAsHosted()
     {
         var services = new ServiceCollection();
         services.AddEgressClient(Name, EgressPolicy.LoopbackAllowed);
@@ -165,7 +182,8 @@ public sealed class EgressFacts
         Assert.False(EgressPolicy.Public.ReachesLoopback(EgressHost.OwnMachine));
     }
 
-    private static void OneNameHasOnePolicy()
+    [Fact]
+    public void OneNameHasOnePolicy()
     {
         var services = new ServiceCollection();
         services.AddEgressClient(Name, EgressPolicy.Public);

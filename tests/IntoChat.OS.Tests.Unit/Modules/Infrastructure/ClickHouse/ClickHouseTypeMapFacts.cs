@@ -2,31 +2,37 @@ namespace IntoChat.OS.Modules.ClickHouse.Tests.Unit;
 
 public sealed class ClickHouseTypeMapFacts
 {
-    [Fact]
-    public void ColumnTypesCollapseOntoTheFourTableTypesAndCategoricals()
-    {
-        (string ClickHouseType, string Expected)[] mappings =
-        [
-            ("Int32", "number"), ("UInt64", "number"), ("Float64", "number"), ("Decimal(18, 4)", "number"),
-            ("Int128", "text"), ("Bool", "boolean"), ("Date", "date"), ("Date32", "date"),
-            ("DateTime", "text"), ("Array(Int32)", "text"), ("Nullable(Int64)", "number"),
-            ("LowCardinality(Nullable(String))", "text"),
-        ];
-        foreach (var (ch, expected) in mappings)
-        {
-            Assert.Equal(expected, ClickHouseTypeMap.ToTableType(ch));
-        }
+    [Theory]
+    [InlineData("Int32", "number")]
+    [InlineData("UInt64", "number")]
+    [InlineData("Float64", "number")]
+    [InlineData("Decimal(18, 4)", "number")]
+    [InlineData("Int128", "text")]
+    [InlineData("Bool", "boolean")]
+    [InlineData("Date", "date")]
+    [InlineData("Date32", "date")]
+    [InlineData("DateTime", "text")]
+    [InlineData("Array(Int32)", "text")]
+    [InlineData("Nullable(Int64)", "number")]
+    [InlineData("LowCardinality(Nullable(String))", "text")]
+    public void ColumnTypesCollapseOntoTheFourTableTypes(string clickHouseType, string expected)
+        => Assert.Equal(expected, ClickHouseTypeMap.ToTableType(clickHouseType));
 
-        (string ClickHouseType, bool Expected)[] categoricals =
-        [
-            ("LowCardinality(String)", true), ("Nullable(LowCardinality(String))", true),
-            ("Enum8('a' = 1, 'b' = 2)", true), ("String", false), ("Array(LowCardinality(String))", false),
-        ];
-        foreach (var (ch, expected) in categoricals)
-        {
-            Assert.Equal(expected, ClickHouseTypeMap.IsCategorical(ch));
-        }
+    [Fact]
+    public void OnlyWrappersAreUnwrapped()
+    {
+        Assert.Equal("String", ClickHouseTypeMap.Unwrap(" Nullable(LowCardinality(String)) "));
+        Assert.Equal("Array(Nullable(Int8))", ClickHouseTypeMap.Unwrap("Array(Nullable(Int8))"));
     }
+
+    [Theory]
+    [InlineData("LowCardinality(String)", true)]
+    [InlineData("Nullable(LowCardinality(String))", true)]
+    [InlineData("Enum8('a' = 1, 'b' = 2)", true)]
+    [InlineData("String", false)]
+    [InlineData("Array(LowCardinality(String))", false)]
+    public void CategoricalColumnsAreLowCardinalityStringsAndEnums(string clickHouseType, bool expected)
+        => Assert.Equal(expected, ClickHouseTypeMap.IsCategorical(clickHouseType));
 
     [Fact]
     public void ABlankTypeIsRejected()

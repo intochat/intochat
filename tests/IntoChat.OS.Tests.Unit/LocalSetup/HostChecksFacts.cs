@@ -2,44 +2,39 @@ namespace IntoChat.OS.LocalSetup.Tests.Unit;
 
 public sealed class HostChecksFacts
 {
-    [Fact]
-    public async Task FixturesYieldExpectedStatusesFixLinesAndExitCodes()
+    [Theory]
+    [InlineData("all-green", "docker-engine", CheckStatus.Pass, null)]
+    [InlineData("all-green", "linux-containers", CheckStatus.Pass, null)]
+    [InlineData("all-green", "docker-memory", CheckStatus.Pass, null)]
+    [InlineData("all-green", "wsl", CheckStatus.Pass, null)]
+    [InlineData("all-green", "disk-repo", CheckStatus.Pass, null)]
+    [InlineData("all-green", "disk-models", CheckStatus.Pass, null)]
+    [InlineData("all-green", "ports", CheckStatus.Pass, null)]
+    [InlineData("docker-windows-containers", "linux-containers", CheckStatus.Fail, "Switch Docker Desktop to Linux containers.")]
+    [InlineData("docker-down", "docker-engine", CheckStatus.Fail, "Start Docker Desktop")]
+    [InlineData("low-memory", "docker-memory", CheckStatus.Warn, "at least 6 GiB")]
+    [InlineData("low-disk", "disk-repo", CheckStatus.Fail, "about 20 GiB")]
+    [InlineData("low-disk", "disk-models", CheckStatus.Fail, "about 20 GiB")]
+    [InlineData("port-taken", "port-5080", CheckStatus.Fail, "Stop the process using port 5080")]
+    [InlineData("port-excluded", "port-15100", CheckStatus.Fail, "excludedportrange")]
+    public async Task FixtureYieldsStatusAndFixLine(string fixture, string id, CheckStatus status, string? fixContains)
     {
-        (string Fixture, string Id, CheckStatus Status, string? FixContains)[] checks =
-        [
-            ("all-green", "docker-engine", CheckStatus.Pass, null),
-            ("all-green", "linux-containers", CheckStatus.Pass, null),
-            ("all-green", "docker-memory", CheckStatus.Pass, null),
-            ("all-green", "wsl", CheckStatus.Pass, null),
-            ("all-green", "disk-repo", CheckStatus.Pass, null),
-            ("all-green", "disk-models", CheckStatus.Pass, null),
-            ("all-green", "ports", CheckStatus.Pass, null),
-            ("docker-windows-containers", "linux-containers", CheckStatus.Fail, "Switch Docker Desktop to Linux containers."),
-            ("docker-down", "docker-engine", CheckStatus.Fail, "Start Docker Desktop"),
-            ("low-memory", "docker-memory", CheckStatus.Warn, "at least 6 GiB"),
-            ("low-disk", "disk-repo", CheckStatus.Fail, "about 20 GiB"),
-            ("low-disk", "disk-models", CheckStatus.Fail, "about 20 GiB"),
-            ("port-taken", "port-5080", CheckStatus.Fail, "Stop the process using port 5080"),
-            ("port-excluded", "port-15100", CheckStatus.Fail, "excludedportrange"),
-        ];
-        foreach (var (fixture, id, status, fixContains) in checks)
-        {
-            var result = Fixtures.Result(await Fixtures.CollectAsync(fixture), id);
-            Assert.Equal(status, result.Status);
-            if (fixContains is null) { Assert.Null(result.Fix); }
-            else { Assert.Contains(fixContains, result.Fix, StringComparison.Ordinal); }
-        }
-
-        (string Fixture, int Exit)[] exits =
-        [
-            ("all-green", 0), ("low-memory", 0), ("docker-windows-containers", 1),
-            ("docker-down", 1), ("low-disk", 1), ("port-taken", 1), ("port-excluded", 1),
-        ];
-        foreach (var (fixture, exit) in exits)
-        {
-            Assert.Equal(exit, (await Fixtures.RunAsync(fixture)).Exit);
-        }
+        var result = Fixtures.Result(await Fixtures.CollectAsync(fixture), id);
+        Assert.Equal(status, result.Status);
+        if (fixContains is null) { Assert.Null(result.Fix); }
+        else { Assert.Contains(fixContains, result.Fix, StringComparison.Ordinal); }
     }
+
+    [Theory]
+    [InlineData("all-green", 0)]
+    [InlineData("low-memory", 0)]
+    [InlineData("docker-windows-containers", 1)]
+    [InlineData("docker-down", 1)]
+    [InlineData("low-disk", 1)]
+    [InlineData("port-taken", 1)]
+    [InlineData("port-excluded", 1)]
+    public async Task ExitCodeIsZeroForWarningsAndOneForFailures(string fixture, int exit)
+        => Assert.Equal(exit, (await Fixtures.RunAsync(fixture)).Exit);
 
     [Fact]
     public async Task WindowsContainersPrintTheFixLineAndFailTheRun()

@@ -36,25 +36,40 @@ public sealed class ShippedManifestsFacts
         Assert.Equal(ShippedManifests.DefaultSideWidth, ShippedManifests.SideWidth(Manifest("t")));
     }
 
-    [Fact]
-    public void InoTurnRouteHints_BoundaryAndAdversarialInputs_ResolvesExpectedStudioApp()
+    [Theory]
+    // Valid PhotoCraft routes
+    [InlineData("routed:photocraft.edit", "photocraft")]
+    [InlineData("routed:photocraft.canvas", "photocraft")]
+    [InlineData("routed:photocraft.removeBackground", "photocraft")]
+    [InlineData("routed:photocraft.", "photocraft")]
+    // Valid FilmCraft routes
+    [InlineData("routed:filmcraft.timeline", "filmcraft")]
+    [InlineData("routed:filmcraft.render", "filmcraft")]
+    [InlineData("routed:filmcraft.", "filmcraft")]
+    // Missing trailing dot (MUST NOT match)
+    [InlineData("routed:photocraft", null)]
+    [InlineData("routed:filmcraft", null)]
+    // Prefix collision / spoofing attempts (MUST NOT match)
+    [InlineData("routed:photocrafting.edit", null)]
+    [InlineData("routed:filmcrafty.cut", null)]
+    // Case sensitivity
+    [InlineData("routed:PHOTOCRAFT.edit", null)]
+    [InlineData("ROUTED:photocraft.edit", null)]
+    // Studios that declare no edit operation are never forwarded
+    [InlineData("routed:markdraw.", null)]
+    [InlineData("routed:data.query", null)]
+    [InlineData("routed:creator.edit", null)]
+    // Malformed / injection
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("routed:", null)]
+    [InlineData("routed:photocraft/../../bin", null)]
+    [InlineData("routed:photocraft.'; DROP TABLE apps; --", "photocraft")]
+    public void InoTurnRouteHints_BoundaryAndAdversarialInputs_ResolvesExpectedStudioApp(
+        string routeHint,
+        string? expectedStudioApp)
     {
-        var sample = Sample();
-        (string Hint, string? Expected)[] cases =
-        [
-            ("routed:photocraft.edit", "photocraft"), ("routed:photocraft.canvas", "photocraft"),
-            ("routed:photocraft.removeBackground", "photocraft"), ("routed:photocraft.", "photocraft"),
-            ("routed:filmcraft.timeline", "filmcraft"), ("routed:filmcraft.render", "filmcraft"),
-            ("routed:filmcraft.", "filmcraft"), ("routed:photocraft", null), ("routed:filmcraft", null),
-            ("routed:photocrafting.edit", null), ("routed:filmcrafty.cut", null),
-            ("routed:PHOTOCRAFT.edit", null), ("ROUTED:photocraft.edit", null),
-            ("routed:markdraw.", null), ("routed:data.query", null), ("routed:creator.edit", null),
-            ("", null), ("   ", null), ("routed:", null), ("routed:photocraft/../../bin", null),
-            ("routed:photocraft.'; DROP TABLE apps; --", "photocraft"),
-        ];
-        foreach (var (hint, expected) in cases)
-        {
-            Assert.Equal(expected, sample.StudioFor(hint));
-        }
+        var studioApp = Sample().StudioFor(routeHint);
+        Assert.Equal(expectedStudioApp, studioApp);
     }
 }

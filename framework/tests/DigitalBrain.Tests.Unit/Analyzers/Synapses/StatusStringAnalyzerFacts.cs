@@ -18,41 +18,20 @@ public sealed class StatusStringAnalyzerFacts
 
     private static string Source(string state, string method) => Prelude + "\n" + state + "\npublic static class Reactions\n{\n    " + method + "\n}\n";
 
-    [Fact]
-    public async Task StatusStringAnalyzerReportsStatusMembersAndIgnoresGatesAndViews()
-    {
-        foreach (var (state, member) in new[]
-        {
-            ("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string {|#0:Status|} = \"\");", "Status"),
-            ("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0) { public bool {|#0:Failed|} { get; init; } }", "Failed"),
-            ("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0) { public Phase {|#0:ValidationStatus|} { get; init; } }", "ValidationStatus"),
-            ("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string {|#0:LastError|} = \"\");", "LastError"),
-        })
-        {
-            await A_status_like_member_on_a_returned_state_is_reported(state, member);
-        }
-        await A_reaction_returning_Reaction_of_state_is_reported();
-        await A_state_is_reported_once_however_many_reactions_return_it();
-        foreach (var clean in new[]
-        {
-            "[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string Note = \"\", Phase Stage = default, int Validated = 0);",
-            "[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0) { private bool failed; internal string Error { get; init; } = \"\"; }",
-        })
-        {
-            await Verify<StatusStringAnalyzer>.Diagnostics(Source(clean, React));
-        }
-        await A_gate_is_ignored();
-        await A_view_is_ignored();
-    }
-
-    private static Task A_status_like_member_on_a_returned_state_is_reported(string state, string member)
+    [Theory]
+    [InlineData("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string {|#0:Status|} = \"\");", "Status")]
+    [InlineData("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0) { public bool {|#0:Failed|} { get; init; } }", "Failed")]
+    [InlineData("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0) { public Phase {|#0:ValidationStatus|} { get; init; } }", "ValidationStatus")]
+    [InlineData("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string {|#0:LastError|} = \"\");", "LastError")]
+    public Task A_status_like_member_on_a_returned_state_is_reported(string state, string member)
     {
         var test = Verify<StatusStringAnalyzer>.Create(Source(state, React));
         test.ExpectedDiagnostics.Add(Expected(member));
         return test.RunAsync(TestContext.Current.CancellationToken);
     }
 
-    private static Task A_reaction_returning_Reaction_of_state_is_reported()
+    [Fact]
+    public Task A_reaction_returning_Reaction_of_state_is_reported()
     {
         var test = Verify<StatusStringAnalyzer>.Create(Source(
             "[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, bool {|#0:Rejected|} = false);",
@@ -61,7 +40,8 @@ public sealed class StatusStringAnalyzerFacts
         return test.RunAsync(TestContext.Current.CancellationToken);
     }
 
-    private static Task A_state_is_reported_once_however_many_reactions_return_it()
+    [Fact]
+    public Task A_state_is_reported_once_however_many_reactions_return_it()
     {
         var test = Verify<StatusStringAnalyzer>.Create(Source(
             "[State(\"week\")] public sealed record WeekSpend(string {|#0:Status|} = \"\", bool Failed = false);",
@@ -70,11 +50,19 @@ public sealed class StatusStringAnalyzerFacts
         return test.RunAsync(TestContext.Current.CancellationToken);
     }
 
-    private static Task A_gate_is_ignored() => Verify<StatusStringAnalyzer>.Diagnostics(Source(
+    [Theory]
+    [InlineData("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string Note = \"\", Phase Stage = default, int Validated = 0);")]
+    [InlineData("[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0) { private bool failed; internal string Error { get; init; } = \"\"; }")]
+    public Task Members_that_are_not_public_status_like_strings_bools_or_enums_are_ignored(string state) =>
+        Verify<StatusStringAnalyzer>.Diagnostics(Source(state, React));
+
+    [Fact]
+    public Task A_gate_is_ignored() => Verify<StatusStringAnalyzer>.Diagnostics(Source(
         "[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string Status = \"\");",
         "[Synapse(typeof(Charging), \"week\")] public static Check Gate(Charging s, WeekSpend w) => default!;"));
 
-    private static Task A_view_is_ignored() => Verify<StatusStringAnalyzer>.Diagnostics(Source(
+    [Fact]
+    public Task A_view_is_ignored() => Verify<StatusStringAnalyzer>.Diagnostics(Source(
         "[State(\"week\")] public sealed record WeekSpend(decimal Spent = 0, string Status = \"\");",
         "[Synapse(\"week\")] public static string Show(WeekSpend w) => string.Empty;"));
 

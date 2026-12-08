@@ -70,23 +70,7 @@ public sealed class BrainTransportSecurityFacts
             OneWay: false);
 
     [Fact]
-    public async Task EnvelopeTamperingReplaySkewAndCallerBrainBindingInvariants()
-    {
-        TamperedEnvelopeFieldsThrowCryptographicException();
-        EnvelopeWithSentAtUtcRoundTripsThroughJsonAndOpensCleanly();
-        await ReplayedMessageIdThrowsCryptographicExceptionAndDoesNotReinvokeTarget();
-        await InvalidSignatureDoesNotPoisonReplayCacheForSubsequentValidEnvelope();
-        await ExpiredFutureSkewedAndMissingSentAtUtcThrowCryptographicException();
-        await StaleOrMissingReplyTimestampRejectedByTransport();
-        await CallerBrainOrTargetBrainMismatchReturnsUnauthorizedAccessException();
-        await SpoofedCallerAccountRejectedByVerifyCallerAccountHookNeverInvokesTarget();
-        foreach (var (acct, principal) in new[] { ("", "bob"), ("   ", "bob"), ("bob", ""), ("bob", "   ") })
-        {
-            await EmptyOrWhitespaceCallerAccountOrPrincipalReturnsUnauthorizedAccessException(acct, principal);
-        }
-    }
-
-    private static void TamperedEnvelopeFieldsThrowCryptographicException()
+    public void TamperedEnvelopeFieldsThrowCryptographicException()
     {
         var aliceBrain = new BrainId("alice");
         var bobBrain = new BrainId("bob");
@@ -140,7 +124,8 @@ public sealed class BrainTransportSecurityFacts
             BrainEnvelopeSealer.Open(envelope with { SentAtUtc = null }, aliceKeys, bobKeys.ExportPublicKeys()));
     }
 
-    private static void EnvelopeWithSentAtUtcRoundTripsThroughJsonAndOpensCleanly()
+    [Fact]
+    public void EnvelopeWithSentAtUtcRoundTripsThroughJsonAndOpensCleanly()
     {
         var aliceBrain = new BrainId("alice");
         var bobBrain = new BrainId("bob");
@@ -166,7 +151,8 @@ public sealed class BrainTransportSecurityFacts
         Assert.Equal(plaintext, BrainEnvelopeSealer.Open(deserialized, aliceKeys, bobKeys.ExportPublicKeys()));
     }
 
-    private static async Task ReplayedMessageIdThrowsCryptographicExceptionAndDoesNotReinvokeTarget()
+    [Fact]
+    public async Task ReplayedMessageIdThrowsCryptographicExceptionAndDoesNotReinvokeTarget()
     {
         var ct = TestContext.Current.CancellationToken;
         var aliceBrain = new BrainId("alice");
@@ -203,7 +189,8 @@ public sealed class BrainTransportSecurityFacts
         Assert.Equal(1, invokeCount);
     }
 
-    private static async Task InvalidSignatureDoesNotPoisonReplayCacheForSubsequentValidEnvelope()
+    [Fact]
+    public async Task InvalidSignatureDoesNotPoisonReplayCacheForSubsequentValidEnvelope()
     {
         var ct = TestContext.Current.CancellationToken;
         var aliceBrain = new BrainId("alice");
@@ -243,7 +230,8 @@ public sealed class BrainTransportSecurityFacts
         Assert.Equal(1, invokeCount);
     }
 
-    private static async Task ExpiredFutureSkewedAndMissingSentAtUtcThrowCryptographicException()
+    [Fact]
+    public async Task ExpiredFutureSkewedAndMissingSentAtUtcThrowCryptographicException()
     {
         var ct = TestContext.Current.CancellationToken;
         var aliceBrain = new BrainId("alice");
@@ -318,7 +306,8 @@ public sealed class BrainTransportSecurityFacts
         Assert.Equal(1, invokeCount);
     }
 
-    private static async Task StaleOrMissingReplyTimestampRejectedByTransport()
+    [Fact]
+    public async Task StaleOrMissingReplyTimestampRejectedByTransport()
     {
         var ct = TestContext.Current.CancellationToken;
         var aliceBrain = new BrainId("alice");
@@ -386,7 +375,8 @@ public sealed class BrainTransportSecurityFacts
         }
     }
 
-    private static async Task CallerBrainOrTargetBrainMismatchReturnsUnauthorizedAccessException()
+    [Fact]
+    public async Task CallerBrainOrTargetBrainMismatchReturnsUnauthorizedAccessException()
     {
         var ct = TestContext.Current.CancellationToken;
         var aliceBrain = new BrainId("alice");
@@ -427,7 +417,8 @@ public sealed class BrainTransportSecurityFacts
         Assert.Equal(0, invokeCount);
     }
 
-    private static async Task SpoofedCallerAccountRejectedByVerifyCallerAccountHookNeverInvokesTarget()
+    [Fact]
+    public async Task SpoofedCallerAccountRejectedByVerifyCallerAccountHookNeverInvokesTarget()
     {
         var ct = TestContext.Current.CancellationToken;
         var aliceBrain = new BrainId("alice");
@@ -477,7 +468,12 @@ public sealed class BrainTransportSecurityFacts
         Assert.Equal((bobBrain, "bob-owner"), verifiedPairs[1]);
     }
 
-    private static async Task EmptyOrWhitespaceCallerAccountOrPrincipalReturnsUnauthorizedAccessException(
+    [Theory]
+    [InlineData("", "bob")]
+    [InlineData("   ", "bob")]
+    [InlineData("bob", "")]
+    [InlineData("bob", "   ")]
+    public async Task EmptyOrWhitespaceCallerAccountOrPrincipalReturnsUnauthorizedAccessException(
         string callerAccount,
         string callerPrincipal)
     {

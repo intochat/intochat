@@ -16,23 +16,7 @@ public sealed class HooksListenerFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task HooksListenerLoopbackRoutingAndTunnelSwitchPolicies()
-    {
-        await TheListenerServesOnlyTheHooksRouteOnLoopback();
-        await ARepeatedProofHeaderIsRefusedAndAnOversizedBodyNeverReachesTheReceiver();
-        await EachOutcomeAnswersItsStatus();
-        TunnelModeAndManagedSwitchFollowOptionsAndTopology();
-        AnUnknownTunnelSettingIsReportedAndTheDefaultApplies();
-        AChoiceThatCannotBeWrittenLeavesTheSwitchAsItWas();
-        TheTunnelSwitchIsOnByDefaultAndRemembersAPersonsChoice();
-        ALocalKernelWithATunnelTokenRunsANamedTunnelThatNeverTakesTheTokenOnItsCommandLine();
-        TheQuickTunnelUrlIsReadFromCloudflaredsLog();
-        RestartsPauseLongerAfterEachFailureUpToFiveMinutes();
-        APublicBaseUrlIsAnHttpsOrigin();
-        ThePublicIngressAnnouncesOnlyRealChangesAndRemembersADemand();
-    }
-
-    private static async Task TheListenerServesOnlyTheHooksRouteOnLoopback()
+    public async Task TheListenerServesOnlyTheHooksRouteOnLoopback()
     {
         var receiver = new RecordingReceiver("github", WebhookOutcome.Accepted);
         await using var services = new ServiceCollection().AddSingleton<IWebhookReceiver>(receiver).BuildServiceProvider();
@@ -58,7 +42,8 @@ public sealed class HooksListenerFacts
         Assert.Single(receiver.Deliveries);
     }
 
-    private static async Task ARepeatedProofHeaderIsRefusedAndAnOversizedBodyNeverReachesTheReceiver()
+    [Fact]
+    public async Task ARepeatedProofHeaderIsRefusedAndAnOversizedBodyNeverReachesTheReceiver()
     {
         var receiver = new RecordingReceiver("github", WebhookOutcome.Accepted);
         await using var services = new ServiceCollection().AddSingleton<IWebhookReceiver>(receiver).BuildServiceProvider();
@@ -97,48 +82,50 @@ public sealed class HooksListenerFacts
         Assert.Empty(receiver.Deliveries);
     }
 
-    private static async Task EachOutcomeAnswersItsStatus()
+    [Theory]
+    [InlineData(WebhookOutcome.Duplicate, HttpStatusCode.OK)]
+    [InlineData(WebhookOutcome.Ignored, HttpStatusCode.NoContent)]
+    [InlineData(WebhookOutcome.Refused, HttpStatusCode.Unauthorized)]
+    [InlineData(WebhookOutcome.Unknown, HttpStatusCode.NotFound)]
+    [InlineData(WebhookOutcome.BadRequest, HttpStatusCode.BadRequest)]
+    [InlineData(WebhookOutcome.Unavailable, HttpStatusCode.ServiceUnavailable)]
+    public async Task EachOutcomeAnswersItsStatus(WebhookOutcome outcome, HttpStatusCode status)
     {
-        (WebhookOutcome Outcome, HttpStatusCode Status)[] outcomes =
-        [
-            (WebhookOutcome.Duplicate, HttpStatusCode.OK), (WebhookOutcome.Ignored, HttpStatusCode.NoContent),
-            (WebhookOutcome.Refused, HttpStatusCode.Unauthorized), (WebhookOutcome.Unknown, HttpStatusCode.NotFound),
-            (WebhookOutcome.BadRequest, HttpStatusCode.BadRequest), (WebhookOutcome.Unavailable, HttpStatusCode.ServiceUnavailable),
-        ];
-        foreach (var (outcome, status) in outcomes)
-        {
-            await using var services = new ServiceCollection().AddSingleton<IWebhookReceiver>(new RecordingReceiver("linear", outcome)).BuildServiceProvider();
-            await using var listener = new HooksListener(services, Options.Create(new WebhookOptions()), NullLogger<HooksListener>.Instance);
-            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{await listener.EnsureStartedAsync(Ct)}") };
-            Assert.Equal(status, (await PostAsync(client, "/hooks/linear/abc", "application/json")).StatusCode);
-        }
+        await using var services = new ServiceCollection().AddSingleton<IWebhookReceiver>(new RecordingReceiver("linear", outcome)).BuildServiceProvider();
+        await using var listener = new HooksListener(services, Options.Create(new WebhookOptions()), NullLogger<HooksListener>.Instance);
+        using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{await listener.EnsureStartedAsync(Ct)}") };
+
+        Assert.Equal(status, (await PostAsync(client, "/hooks/linear/abc", "application/json")).StatusCode);
     }
 
-    private static void TunnelModeAndManagedSwitchFollowOptionsAndTopology()
-    {
-        (string? Tunnel, bool Local, TunnelMode Mode)[] modes =
-        [
-            ("off", true, TunnelMode.Off), ("quick", true, TunnelMode.Quick), ("named", true, TunnelMode.Named),
-            (null, true, TunnelMode.Quick), ("on", false, TunnelMode.Off), (null, false, TunnelMode.Off),
-            ("quick", false, TunnelMode.Quick), ("named", false, TunnelMode.Named), ("auto", true, TunnelMode.Quick),
-        ];
-        foreach (var (tunnel, local, mode) in modes)
-        {
-            Assert.Equal(mode, CloudflaredTunnel.ModeOf(new WebhookOptions { Tunnel = tunnel }, local));
-        }
+    [Theory]
+    [InlineData("off", true, TunnelMode.Off)]
+    [InlineData("quick", true, TunnelMode.Quick)]
+    [InlineData("named", true, TunnelMode.Named)]
+    [InlineData(null, true, TunnelMode.Quick)]
+    [InlineData("on", false, TunnelMode.Off)]
+    [InlineData(null, false, TunnelMode.Off)]
+    // An explicit quick or named tunnel is honoured on any kernel: whoever configured it asked for it.
+    [InlineData("quick", false, TunnelMode.Quick)]
+    [InlineData("named", false, TunnelMode.Named)]
+    // The retired "auto" reads as unset.
+    [InlineData("auto", true, TunnelMode.Quick)]
+    public void TheTunnelModeFollowsTheOptionsAndWhereTheKernelRuns(string? tunnel, bool local, TunnelMode mode)
+        => Assert.Equal(mode, CloudflaredTunnel.ModeOf(new WebhookOptions { Tunnel = tunnel }, local));
 
-        (string? Tunnel, bool? Managed)[] switches =
-        [
-            (null, null), ("", null), ("off", false), ("on", true), ("named", true), ("quick", true),
-        ];
-        foreach (var (tunnel, managed) in switches)
-        {
-            Assert.Equal(managed, CloudflaredTunnel.ManagedSwitch(new WebhookOptions { Tunnel = tunnel }));
-        }
-    }
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("off", false)]
+    [InlineData("on", true)]
+    [InlineData("named", true)]
+    [InlineData("quick", true)]
+    public void ConfigurationFixesTheSwitchOnlyWhenItNamesAChoice(string? tunnel, bool? managed)
+        => Assert.Equal(managed, CloudflaredTunnel.ManagedSwitch(new WebhookOptions { Tunnel = tunnel }));
 
     // An unknown value (such as the retired "auto") never stops the kernel: it is reported and the default applies.
-    private static void AnUnknownTunnelSettingIsReportedAndTheDefaultApplies()
+    [Fact]
+    public void AnUnknownTunnelSettingIsReportedAndTheDefaultApplies()
     {
         var legacy = new WebhookOptions { Tunnel = "auto" };
 
@@ -149,7 +136,8 @@ public sealed class HooksListenerFacts
     }
 
     // The choice is written before the switch flips: a failed write leaves it as it was.
-    private static void AChoiceThatCannotBeWrittenLeavesTheSwitchAsItWas()
+    [Fact]
+    public void AChoiceThatCannotBeWrittenLeavesTheSwitchAsItWas()
     {
         var folder = Directory.CreateTempSubdirectory("tunnel-unwritable-");
         try
@@ -172,7 +160,8 @@ public sealed class HooksListenerFacts
 
     // The owner's decision: the tunnel is on by default; a person's choice to switch it off is remembered across restarts, and
     // configuration fixes it when it says so.
-    private static void TheTunnelSwitchIsOnByDefaultAndRemembersAPersonsChoice()
+    [Fact]
+    public void TheTunnelSwitchIsOnByDefaultAndRemembersAPersonsChoice()
     {
         var folder = Directory.CreateTempSubdirectory("tunnel-switch-");
         try
@@ -208,20 +197,7 @@ public sealed class HooksListenerFacts
     // Connecting GitHub or Linear demands hooks. With the switch switched off nothing is downloaded and no tunnel opens; turning it
     // back on is what fetches cloudflared, and only then.
     [Fact]
-    public async Task CloudflaredBinaryPinningDemandRedirectsAndStaleProcessCleanup()
-    {
-        await ADemandWithTheSwitchOffDownloadsNothingAndOpensNoTunnel();
-        EveryPlatformAssetIsPinnedToAPublishedSha256();
-        await ACachedBinaryThatDoesNotMatchItsPinIsNotTrusted();
-        await AStaleTunnelRecordedByAnEarlierKernelIsKilledAndAReusedIdIsNot();
-        if (OperatingSystem.IsWindows())
-        {
-            await AChildStartedToDieWithItsParentJoinsTheKillOnCloseJob();
-        }
-        await TheDownloadFollowsOnlyAFewHttpsRedirectsAmongGitHubsHosts();
-    }
-
-    private static async Task ADemandWithTheSwitchOffDownloadsNothingAndOpensNoTunnel()
+    public async Task ADemandWithTheSwitchOffDownloadsNothingAndOpensNoTunnel()
     {
         var folder = Directory.CreateTempSubdirectory("tunnel-demand-");
         var downloads = new DownloadRecorder();
@@ -257,7 +233,8 @@ public sealed class HooksListenerFacts
         }
     }
 
-    private static void ALocalKernelWithATunnelTokenRunsANamedTunnelThatNeverTakesTheTokenOnItsCommandLine()
+    [Fact]
+    public void ALocalKernelWithATunnelTokenRunsANamedTunnelThatNeverTakesTheTokenOnItsCommandLine()
     {
         var options = new WebhookOptions { TunnelToken = "named-tunnel-token-for-tests" };
 
@@ -266,7 +243,8 @@ public sealed class HooksListenerFacts
         Assert.Equal(["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:9000"], CloudflaredTunnel.ArgumentsFor(TunnelMode.Quick, 9000));
     }
 
-    private static void TheQuickTunnelUrlIsReadFromCloudflaredsLog()
+    [Fact]
+    public void TheQuickTunnelUrlIsReadFromCloudflaredsLog()
     {
         Assert.Equal(new Uri("https://blue-sky-42.trycloudflare.com"),
             CloudflaredTunnel.QuickUrlIn("2026-11-30T10:00:00Z INF |  https://blue-sky-42.trycloudflare.com                    |"));
@@ -274,14 +252,16 @@ public sealed class HooksListenerFacts
         Assert.Null(CloudflaredTunnel.QuickUrlIn("https://evil.example.test/?x=trycloudflare.com"));
     }
 
-    private static void RestartsPauseLongerAfterEachFailureUpToFiveMinutes()
+    [Fact]
+    public void RestartsPauseLongerAfterEachFailureUpToFiveMinutes()
     {
         Assert.Equal(TimeSpan.FromSeconds(2), CloudflaredTunnel.PauseAfter(0));
         Assert.Equal(TimeSpan.FromSeconds(8), CloudflaredTunnel.PauseAfter(2));
         Assert.Equal(TimeSpan.FromMinutes(5), CloudflaredTunnel.PauseAfter(30));
     }
 
-    private static void EveryPlatformAssetIsPinnedToAPublishedSha256()
+    [Fact]
+    public void EveryPlatformAssetIsPinnedToAPublishedSha256()
     {
         foreach (var (platform, architecture) in new[]
         {
@@ -298,7 +278,8 @@ public sealed class HooksListenerFacts
         Assert.Null(CloudflaredBinary.AssetFor(OSPlatform.Linux, Architecture.Arm));
     }
 
-    private static async Task ACachedBinaryThatDoesNotMatchItsPinIsNotTrusted()
+    [Fact]
+    public async Task ACachedBinaryThatDoesNotMatchItsPinIsNotTrusted()
     {
         var folder = Directory.CreateTempSubdirectory("cloudflared-pin-");
         try
@@ -314,21 +295,20 @@ public sealed class HooksListenerFacts
         }
     }
 
-    private static void APublicBaseUrlIsAnHttpsOrigin()
-    {
-        (string Text, bool Valid)[] origins =
-        [
-            ("https://hooks.example.test", true), ("https://hooks.example.test/", true), ("http://127.0.0.1:9000", true),
-            ("http://hooks.example.test", false), ("https://hooks.example.test/base", false),
-            ("https://user@hooks.example.test", false), ("https://hooks.example.test/?a=1", false), ("not a url", false),
-        ];
-        foreach (var (text, valid) in origins)
-        {
-            Assert.Equal(valid, PublicIngress.Parse(text) is not null);
-        }
-    }
+    [Theory]
+    [InlineData("https://hooks.example.test", true)]
+    [InlineData("https://hooks.example.test/", true)]
+    [InlineData("http://127.0.0.1:9000", true)]
+    [InlineData("http://hooks.example.test", false)]
+    [InlineData("https://hooks.example.test/base", false)]
+    [InlineData("https://user@hooks.example.test", false)]
+    [InlineData("https://hooks.example.test/?a=1", false)]
+    [InlineData("not a url", false)]
+    public void APublicBaseUrlIsAnHttpsOrigin(string text, bool valid)
+        => Assert.Equal(valid, PublicIngress.Parse(text) is not null);
 
-    private static void ThePublicIngressAnnouncesOnlyRealChangesAndRemembersADemand()
+    [Fact]
+    public void ThePublicIngressAnnouncesOnlyRealChangesAndRemembersADemand()
     {
         var ingress = new PublicIngress();
         var seen = new List<Uri?>();
@@ -353,7 +333,8 @@ public sealed class HooksListenerFacts
 
     // A cloudflared a hard-killed kernel left behind is killed on the next start: the pid record names it by id and start time,
     // so a process that merely reuses the id is left alone.
-    private static async Task AStaleTunnelRecordedByAnEarlierKernelIsKilledAndAReusedIdIsNot()
+    [Fact]
+    public async Task AStaleTunnelRecordedByAnEarlierKernelIsKilledAndAReusedIdIsNot()
     {
         var folder = Directory.CreateTempSubdirectory("tunnel-stale-");
         using var survivor = System.Diagnostics.Process.Start(LongRunning());
@@ -380,7 +361,8 @@ public sealed class HooksListenerFacts
     }
 
     // On Windows a long-lived child started with KillWithParent joins this process's kill-on-close job, so it cannot outlive it.
-    private static async Task AChildStartedToDieWithItsParentJoinsTheKillOnCloseJob()
+    [Fact]
+    public async Task AChildStartedToDieWithItsParentJoinsTheKillOnCloseJob()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -421,31 +403,28 @@ public sealed class HooksListenerFacts
 
     // GitHub redirects a release asset to its asset storage: the download follows at most three https redirects, and only among
     // GitHub's hosts; whatever arrives is still checked against the pin before it is kept.
-    private static async Task TheDownloadFollowsOnlyAFewHttpsRedirectsAmongGitHubsHosts()
+    [Theory]
+    [InlineData("https://release-assets.githubusercontent.com/asset", 1, "pinned SHA-256")]
+    [InlineData("https://objects.githubusercontent.com/asset", 3, "pinned SHA-256")]
+    [InlineData("https://release-assets.githubusercontent.com/asset", 4, "redirected somewhere")]
+    [InlineData("https://evil.example.test/asset", 1, "redirected somewhere")]
+    [InlineData("http://release-assets.githubusercontent.com/asset", 1, "redirected somewhere")]
+    public async Task TheDownloadFollowsOnlyAFewHttpsRedirectsAmongGitHubsHosts(string target, int hops, string refusal)
     {
-        foreach (var (target, hops, refusal) in new[]
+        var folder = Directory.CreateTempSubdirectory("cloudflared-redirect-");
+        try
         {
-            ("https://release-assets.githubusercontent.com/asset", 1, "pinned SHA-256"),
-            ("https://objects.githubusercontent.com/asset", 3, "pinned SHA-256"),
-            ("https://release-assets.githubusercontent.com/asset", 4, "redirected somewhere"),
-            ("https://evil.example.test/asset", 1, "redirected somewhere"),
-            ("http://release-assets.githubusercontent.com/asset", 1, "redirected somewhere"),
-        })
+            var github = new RedirectingGitHub(new Uri(target), hops);
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => new CloudflaredBinary(github, folder.FullName).AcquireAsync(Ct));
+
+            Assert.Contains(refusal, error.Message, StringComparison.Ordinal);
+            Assert.Equal(new Uri($"https://github.com/cloudflare/cloudflared/releases/download/{CloudflaredBinary.Version}/{CloudflaredBinary.AssetFor()}"), github.Requested[0]);
+            Assert.True(github.Requested.Count <= 4);
+            Assert.Empty(Directory.GetFiles(Path.Combine(folder.FullName, CloudflaredBinary.Version)));
+        }
+        finally
         {
-            var folder = Directory.CreateTempSubdirectory("cloudflared-redirect-");
-            try
-            {
-                var github = new RedirectingGitHub(new Uri(target), hops);
-                var error = await Assert.ThrowsAsync<InvalidDataException>(() => new CloudflaredBinary(github, folder.FullName).AcquireAsync(Ct));
-                Assert.Contains(refusal, error.Message, StringComparison.Ordinal);
-                Assert.Equal(new Uri($"https://github.com/cloudflare/cloudflared/releases/download/{CloudflaredBinary.Version}/{CloudflaredBinary.AssetFor()}"), github.Requested[0]);
-                Assert.True(github.Requested.Count <= 4);
-                Assert.Empty(Directory.GetFiles(Path.Combine(folder.FullName, CloudflaredBinary.Version)));
-            }
-            finally
-            {
-                folder.Delete(recursive: true);
-            }
+            folder.Delete(recursive: true);
         }
     }
 

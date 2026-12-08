@@ -14,7 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Modules/Catalog/FeatureFixture/**" />
-    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Modules/Shell/Contracts/*.golden.json" Link="Contracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Modules/Catalog/FeatureFixture/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
@@ -25,7 +24,6 @@
     <ProjectReference Include="../../src/Modules/Identity/IntoChat.OS.Modules.Identity.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
-    <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Client/IntoChat.OS.Client.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
     <ProjectReference Include="../../src/Modules/AI/IntoChat.OS.Modules.AI.csproj" />

@@ -31,72 +31,137 @@ public sealed class ViewNeuronFacts
     private static TestOS Started() => TestOS.Local().Register(typeof(FlutterModule).Assembly);
 
     [Fact]
-    public async Task ViewNeuron_PublishesAdvancesGenerationsResolvesCommandsEnforcesLimitsAndCallerAdmission()
+    public async Task PublishStoresTheViewVerbatim()
+    {
+        using var person = Edge.AsPerson();
+        await using var os = Started();
+        var view = os.Get<IView>(Tasks);
+
+        await view.Publish(1, Sample);
+        var published = await view.Read();
+
+        Assert.NotNull(published);
+        Assert.Equal(1, published.Generation);
+        Assert.Equal(JsonSerializer.Serialize(Sample, RuntimeProtocol.OptionsFor(typeof(View))), published.View.GetRawText());
+        Assert.Equal(Sample, published.View.Deserialize<View>(RuntimeProtocol.OptionsFor(typeof(View))));
+        Assert.Equal("button", published.View.GetProperty("root").GetProperty("children")[1].GetProperty("kind").GetString());
+        Assert.Equal("Copy", published.View.GetProperty("root").GetProperty("children")[2].GetProperty("intent").GetProperty("intentKind").GetString());
+    }
+
+    [Fact]
+    public async Task AnUnchangedViewKeepsItsGenerationAndAChangedOneAdvancesIt()
+    {
+        using var person = Edge.AsPerson();
+        await using var os = Started();
+        var view = os.Get<IView>(Tasks);
+
+        await view.Publish(1, Sample);
+        await view.Publish(1, Sample);
+        Assert.Equal(1, (await view.Read())!.Generation);
+        await view.Publish(1, Sample with { Title = "Tasks (2)" });
+        Assert.Equal(2, (await view.Read())!.Generation);
+        // A late publication from an older program generation does not replace the view.
+        await view.Publish(2, Sample);
+        await view.Publish(1, Sample with { Title = "Old" });
+        Assert.Equal("Tasks", (await view.Read())!.View.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task TheStoredViewNamesEachKeyedNodesCommand()
+    {
+        using var person = Edge.AsPerson();
+        await using var os = Started();
+        var view = os.Get<IView>(Tasks);
+        await view.Publish(1, Sample);
+        var published = (await view.Read())!;
+
+        // A button's command to "." is for the view's own app; the view neuron's Dispatch routes it there.
+        var cancel = published.CommandAt("cancel");
+        Assert.Equal((".", "cancel"), (cancel.Target, cancel.Signal));
+        Assert.Equal("[\"f/1\",\"x:y\"]", cancel.Args!.Value.GetRawText());
+
+        var rename = published.CommandAt("title", "Ship docs");
+        Assert.Equal(("rename", "Ship docs"), (rename.Signal, rename.Args!.Value.GetProperty("value").GetString()));
+
+        var nav = published.CommandAt("nav-filter");
+        Assert.Equal((".", "filter"), (nav.Target, nav.Signal));
+        Assert.Equal("\"all\"", nav.Args!.Value.GetRawText());
+
+        // An intent is the client's and an approval the confirmation inbox's: neither sends a command; an unknown key names no node.
+        Assert.Equal(ActivationRefusedException.NoEmit, Assert.Throws<ActivationRefusedException>(() => published.CommandAt("copy")).Reason);
+        Assert.Equal(ActivationRefusedException.NoEmit, Assert.Throws<ActivationRefusedException>(() => published.CommandAt("approval")).Reason);
+        Assert.Equal(ActivationRefusedException.UnknownNode, Assert.Throws<ActivationRefusedException>(() => published.CommandAt("missing")).Reason);
+    }
+
+    [Fact]
+    public async Task AViewOverTheNodeLimitIsRefused()
+    {
+        using var person = Edge.AsPerson();
+        await using var os = Started();
+        var many = new View("Big", new Column([.. Enumerable.Range(0, 600).Select(index => (Node)new DigitalBrain.UI.Text("t" + index))]));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => os.Get<IView>(Tasks).Publish(1, many));
+        Node deep = new DigitalBrain.UI.Text("leaf");
+        for (var depth = 0; depth < 40; depth++) { deep = new Column([deep]); }
+        await Assert.ThrowsAsync<ArgumentException>(() => os.Get<IView>(Tasks).Publish(1, new("Deep", deep)));
+    }
+
+    // The store keeps state as JSON through the runtime codec (JournalPayloads.DecodeState; TestOS's journal the same): the
+    // Orleans alias is not part of the stored record, so a record of the old shape (UiView under "view") decodes as no view.
+    // The writer is the brain's person, its platform or the owning app; the platform of another brain and a call nobody stamped are refused.
+    [Theory]
+    [InlineData("person", true)]
+    [InlineData("platform", true)]
+    [InlineData("owning-app", true)]
+    [InlineData("other-app", false)]
+    [InlineData("platform-of-another-brain", false)]
+    [InlineData("other-brain", false)]
+    [InlineData("none", false)]
+    public async Task PublishByCallerKind(string kind, bool allowed)
+    {
+        await using var os = Started();
+        Caller? caller = kind switch
+        {
+            "person" => IntoChat.OS.Tests.TestEdge.Authority.Person("p1", "a1", new BrainId("owner")),
+            "platform" => IntoChat.OS.Tests.TestEdge.Authority.Kernel(new BrainId("owner")),
+            "owning-app" => IntoChat.OS.Tests.TestEdge.Authority.App("owner/apps/tasks", new Actor.Person("p1", "a1"), new BrainId("owner")),
+            "other-app" => IntoChat.OS.Tests.TestEdge.Authority.App("owner/apps/other", new Actor.Person("p1", "a1"), new BrainId("owner")),
+            "platform-of-another-brain" => IntoChat.OS.Tests.TestEdge.Authority.Kernel(new BrainId("elsewhere")),
+            "other-brain" => IntoChat.OS.Tests.TestEdge.Authority.Person("p1", "a1", new BrainId("elsewhere")),
+            _ => null,
+        };
+        Task Publish() => os.Get<IView>(Tasks).Publish(1, Sample);
+        using (caller is null ? null : IntoChat.OS.Tests.TestEdge.Authority.Enter(caller))
+        {
+            if (allowed) { await Publish(); }
+            else { await Assert.ThrowsAsync<UnauthorizedAccessException>(Publish); }
+        }
+
+        using (Edge.AsPerson()) { Assert.Equal(allowed, await os.Get<IView>(Tasks).Read() is not null); }
+    }
+
+    [Fact]
+    public void AStoredViewStateOfTheOldShapeLoadsAsNoView()
+    {
+        const string old = """{"view":{"generation":2,"version":3,"root":{"kind":0,"key":"r","children":[]}},"changes":4}""";
+
+        var state = JsonSerializer.Deserialize<ViewState>(old, RuntimeProtocol.OptionsFor(typeof(ViewState)));
+
+        Assert.NotNull(state);
+        Assert.Null(state.Json);
+        Assert.Equal(0, state.Generation);
+        Assert.Equal(4, state.Changes);
+    }
+
+    [Fact]
+    public void NoUiNodeTypeRemains()
     {
         var contracts = typeof(IView).Assembly.GetTypes().Select(type => type.Name).ToArray();
+
         Assert.DoesNotContain("UiNode", contracts);
         Assert.DoesNotContain("UiView", contracts);
-
-        const string old = """{"view":{"generation":2,"version":3,"root":{"kind":0,"key":"r","children":[]}},"changes":4}""";
-        var oldState = JsonSerializer.Deserialize<ViewState>(old, RuntimeProtocol.OptionsFor(typeof(ViewState)))!;
-        Assert.Equal((null, 0, 4), (oldState.Json, oldState.Generation, oldState.Changes));
-
-        using (Edge.AsPerson())
-        {
-            await using var os = Started();
-            var view = os.Get<IView>(Tasks);
-
-            await view.Publish(1, Sample);
-            var published = (await view.Read())!;
-            Assert.Equal(1, published.Generation);
-            Assert.Equal(Sample, published.View.Deserialize<View>(RuntimeProtocol.OptionsFor(typeof(View))));
-
-            await view.Publish(1, Sample);
-            Assert.Equal(1, (await view.Read())!.Generation);
-            await view.Publish(1, Sample with { Title = "Tasks (2)" });
-            Assert.Equal(2, (await view.Read())!.Generation);
-            await view.Publish(2, Sample);
-            await view.Publish(1, Sample with { Title = "Old" });
-            Assert.Equal("Tasks", (await view.Read())!.View.GetProperty("title").GetString());
-
-            published = (await view.Read())!;
-            Assert.Equal((".", "cancel"), (published.CommandAt("cancel").Target, published.CommandAt("cancel").Signal));
-            Assert.Equal("Ship docs", published.CommandAt("title", "Ship docs").Args!.Value.GetProperty("value").GetString());
-            Assert.Equal("filter", published.CommandAt("nav-filter").Signal);
-            Assert.Equal(ActivationRefusedException.NoEmit, Assert.Throws<ActivationRefusedException>(() => published.CommandAt("copy")).Reason);
-            Assert.Equal(ActivationRefusedException.NoEmit, Assert.Throws<ActivationRefusedException>(() => published.CommandAt("approval")).Reason);
-            Assert.Equal(ActivationRefusedException.UnknownNode, Assert.Throws<ActivationRefusedException>(() => published.CommandAt("missing")).Reason);
-
-            var many = new View("Big", new Column([.. Enumerable.Range(0, 600).Select(index => (Node)new DigitalBrain.UI.Text("t" + index))]));
-            await Assert.ThrowsAsync<ArgumentException>(() => view.Publish(1, many));
-            Node deep = new DigitalBrain.UI.Text("leaf");
-            for (var depth = 0; depth < 40; depth++) { deep = new Column([deep]); }
-            await Assert.ThrowsAsync<ArgumentException>(() => view.Publish(1, new("Deep", deep)));
-        }
-
-        foreach (var (kind, allowed) in new[]
-        {
-            ("person", true), ("platform", true), ("owning-app", true),
-            ("other-app", false), ("platform-of-another-brain", false), ("other-brain", false), ("none", false),
-        })
-        {
-            await using var os = Started();
-            Caller? caller = kind switch
-            {
-                "person" => IntoChat.OS.Tests.TestEdge.Authority.Person("p1", "a1", new BrainId("owner")),
-                "platform" => IntoChat.OS.Tests.TestEdge.Authority.Kernel(new BrainId("owner")),
-                "owning-app" => IntoChat.OS.Tests.TestEdge.Authority.App("owner/apps/tasks", new Actor.Person("p1", "a1"), new BrainId("owner")),
-                "other-app" => IntoChat.OS.Tests.TestEdge.Authority.App("owner/apps/other", new Actor.Person("p1", "a1"), new BrainId("owner")),
-                "platform-of-another-brain" => IntoChat.OS.Tests.TestEdge.Authority.Kernel(new BrainId("elsewhere")),
-                "other-brain" => IntoChat.OS.Tests.TestEdge.Authority.Person("p1", "a1", new BrainId("elsewhere")),
-                _ => null,
-            };
-            using (caller is null ? null : IntoChat.OS.Tests.TestEdge.Authority.Enter(caller))
-            {
-                if (allowed) { await os.Get<IView>(Tasks).Publish(1, Sample); }
-                else { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => os.Get<IView>(Tasks).Publish(1, Sample)); }
-            }
-            using (Edge.AsPerson()) { Assert.Equal(allowed, await os.Get<IView>(Tasks).Read() is not null); }
-        }
+        Assert.DoesNotContain("UiNodeKind", contracts);
+        Assert.DoesNotContain("ViewAction", contracts);
+        Assert.DoesNotContain(typeof(IView).GetMethods(), method => method.GetParameters().Any(p => p.ParameterType.Name.StartsWith("Ui", StringComparison.Ordinal)));
     }
 }

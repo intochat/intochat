@@ -102,23 +102,11 @@ public sealed class PickFacts
         return (os, provider, catalog, settings);
     }
 
-    [Fact]
-    public async Task ModelPickOrderAvailabilityAbilitiesOllamaDiscoveryAndStoredStrings()
-    {
-        await PickOrder("turn", "gpt-5.4", "claude-sonnet-5", "gpt-5.4");
-        await PickOrder("person", null, "claude-sonnet-5", "claude-sonnet-5");
-        await PickOrder("deployment", null, null, "deepseek/deepseek-v4.1-flash");
-        await FallsBackToFirstAvailableCardWithTheAbility();
-        await UnkeyedCardsAreListedWithAReason();
-        await ListFiltersByAbility();
-        await DetectedOllamaTagsGetCards();
-        await AnAgentCannotSetARole();
-        await SetRolePersistsAndReachesDecide();
-        await LocalCardSourceMergesCatalogCardAndPreservesBytes();
-        StoredStringsStillRead();
-    }
-
-    private static async Task PickOrder(string _, string? turn, string? person, string expected)
+    [Theory]
+    [InlineData("turn", "gpt-5.4", "claude-sonnet-5", "gpt-5.4")]
+    [InlineData("person", null, "claude-sonnet-5", "claude-sonnet-5")]
+    [InlineData("deployment", null, null, "deepseek/deepseek-v4.1-flash")]
+    public async Task PickOrder(string _, string? turn, string? person, string expected)
     {
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -145,7 +133,8 @@ public sealed class PickFacts
         Assert.Equal(expected, picked.Value);
     }
 
-    private static async Task FallsBackToFirstAvailableCardWithTheAbility()
+    [Fact]
+    public async Task FallsBackToFirstAvailableCardWithTheAbility()
     {
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -165,7 +154,8 @@ public sealed class PickFacts
         Assert.True(card.Can.HasFlag(Abilities.Embed));
     }
 
-    private static async Task UnkeyedCardsAreListedWithAReason()
+    [Fact]
+    public async Task UnkeyedCardsAreListedWithAReason()
     {
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -179,7 +169,8 @@ public sealed class PickFacts
         Assert.Equal(ModelCatalog.NoKeyReason, availability.Reason);
     }
 
-    private static async Task ListFiltersByAbility()
+    [Fact]
+    public async Task ListFiltersByAbility()
     {
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -193,7 +184,8 @@ public sealed class PickFacts
         Assert.All(hear, c => Assert.True(c.Can.HasFlag(Abilities.Hear)));
     }
 
-    private static async Task DetectedOllamaTagsGetCards()
+    [Fact]
+    public async Task DetectedOllamaTagsGetCards()
     {
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -222,7 +214,8 @@ public sealed class PickFacts
             && c.Name == "llama3.2:3b");
     }
 
-    private static async Task AnAgentCannotSetARole()
+    [Fact]
+    public async Task AnAgentCannotSetARole()
     {
         var (os, sp, catalog, _) = await StartHost();
         await using var _os = os;
@@ -234,7 +227,8 @@ public sealed class PickFacts
         await Assert.ThrowsAsync<RuleViolationException>(() => catalog.SetRole(ModelRole.Chat, KnownModels.Gpt54.Id));
     }
 
-    private static async Task SetRolePersistsAndReachesDecide()
+    [Fact]
+    public async Task SetRolePersistsAndReachesDecide()
     {
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -261,7 +255,8 @@ public sealed class PickFacts
         Assert.Equal((AiProvider.Anthropic, "claude-sonnet-5"), (resolved.Provider, resolved.Model));
     }
 
-    private static async Task LocalCardSourceMergesCatalogCardAndPreservesBytes()
+    [Fact]
+    public async Task LocalCardSourceMergesCatalogCardAndPreservesBytes()
     {
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -283,7 +278,8 @@ public sealed class PickFacts
         Assert.Equal(sizeBytes, qwen.Bytes);
     }
 
-    private static void StoredStringsStillRead()
+    [Fact]
+    public void StoredStringsStillRead()
     {
         var profiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "work-fast" };
 

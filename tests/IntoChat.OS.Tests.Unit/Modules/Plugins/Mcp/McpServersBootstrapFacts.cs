@@ -30,27 +30,48 @@ public sealed class McpServersBootstrapFacts
         options.Validate();
     }
 
-    [Fact]
-    public void ValidateRefusesBadNamesAndUrlsAndAcceptsLoopbackAndHttps()
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("-leading-dash")]
+    [InlineData("UpperCase")]
+    [InlineData("has_underscore")]
+    [InlineData("slash/name")]
+    [InlineData("a23456789012345678901234567890123")] // 33 chars
+    public void ABadNameIsRefusedByValidate(string badName)
     {
-        foreach (var badName in new[] { "", " ", "-leading-dash", "UpperCase", "has_underscore", "slash/name", "a23456789012345678901234567890123" })
+        var options = new McpModuleOptions
         {
-            var badOptions = new McpModuleOptions
+            Servers = new(StringComparer.OrdinalIgnoreCase)
             {
-                Servers = new(StringComparer.OrdinalIgnoreCase) { [badName] = new() { Url = "https://example.org/mcp", Title = "Bad" } },
-            };
-            Assert.Throws<ArgumentException>(badOptions.Validate);
-        }
+                [badName] = new() { Url = "https://example.org/mcp", Title = "Bad" },
+            },
+        };
 
-        foreach (var badUrl in new[] { "not-a-url", "ftp://example.org/mcp", "http://example.org/mcp", "https://user:pass@example.org/mcp" })
+        Assert.Throws<ArgumentException>(options.Validate);
+    }
+
+    [Theory]
+    [InlineData("not-a-url")]
+    [InlineData("ftp://example.org/mcp")]
+    [InlineData("http://example.org/mcp")]
+    [InlineData("https://user:pass@example.org/mcp")]
+    public void ABadUrlIsRefusedByValidate(string badUrl)
+    {
+        var options = new McpModuleOptions
         {
-            var badOptions = new McpModuleOptions
+            Servers = new(StringComparer.OrdinalIgnoreCase)
             {
-                Servers = new(StringComparer.OrdinalIgnoreCase) { ["docs"] = new() { Url = badUrl, Title = "Docs" } },
-            };
-            Assert.Throws<ArgumentException>(badOptions.Validate);
-        }
+                ["docs"] = new() { Url = badUrl, Title = "Docs" },
+            },
+        };
 
+        Assert.Throws<ArgumentException>(options.Validate);
+    }
+
+    [Fact]
+    public void LoopbackHttpAndHttpsUrlsPassValidateAndBlankAllowedToolsThrow()
+    {
         var options = new McpModuleOptions
         {
             Servers = new(StringComparer.OrdinalIgnoreCase)
@@ -60,11 +81,15 @@ public sealed class McpServersBootstrapFacts
                 ["remote"] = new() { Url = "https://learn.microsoft.com/api/mcp", Title = "Learn", AllowedTools = ["docs_search"] },
             },
         };
+
         options.Validate();
 
         var badAllowed = new McpModuleOptions
         {
-            Servers = new(StringComparer.OrdinalIgnoreCase) { ["docs"] = new() { Url = "https://learn.microsoft.com/api/mcp", AllowedTools = ["ok", " "] } },
+            Servers = new(StringComparer.OrdinalIgnoreCase)
+            {
+                ["docs"] = new() { Url = "https://learn.microsoft.com/api/mcp", AllowedTools = ["ok", " "] },
+            },
         };
         Assert.Throws<ArgumentException>(badAllowed.Validate);
     }

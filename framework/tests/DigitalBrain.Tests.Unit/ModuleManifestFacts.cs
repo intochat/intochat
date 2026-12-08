@@ -42,46 +42,74 @@ public sealed class ManifestlessModule : Module;
 public sealed class ModuleManifestFacts
 {
     [Fact]
-    public void ManifestReflectionSettingsSecretsDuplicatesAndRetiredNouns()
+    public void Of_reads_the_static_manifest_and_the_id()
     {
         var manifest = ModuleManifest.Of(typeof(SampleModule));
         Assert.Equal("sample.module", manifest.Id);
         Assert.Equal([new CapabilityId("storage", 1)], manifest.Provides);
         Assert.Equal([Need.State("drive"), Need.Http], manifest.Needs);
         Assert.Equal("google-oauth", Assert.Single(manifest.Secrets).Name);
+    }
 
-        var unmarked = Assert.Throws<InvalidOperationException>(() => ModuleManifest.Of(typeof(UnmarkedModule)));
-        Assert.Contains(nameof(UnmarkedModule), unmarked.Message, StringComparison.Ordinal);
-        Assert.Contains("[Module", unmarked.Message, StringComparison.Ordinal);
+    [Fact]
+    public void Of_without_module_attribute_names_the_type_and_attribute()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => ModuleManifest.Of(typeof(UnmarkedModule)));
+        Assert.Contains(nameof(UnmarkedModule), error.Message, StringComparison.Ordinal);
+        Assert.Contains("[Module", error.Message, StringComparison.Ordinal);
+    }
 
-        var manifestless = Assert.Throws<InvalidOperationException>(() => ModuleManifest.Of(typeof(ManifestlessModule)));
-        Assert.Contains(nameof(ManifestlessModule), manifestless.Message, StringComparison.Ordinal);
-        Assert.Contains("Manifest", manifestless.Message, StringComparison.Ordinal);
+    [Fact]
+    public void Of_without_manifest_property_names_the_type_and_member()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => ModuleManifest.Of(typeof(ManifestlessModule)));
+        Assert.Contains(nameof(ManifestlessModule), error.Message, StringComparison.Ordinal);
+        Assert.Contains("Manifest", error.Message, StringComparison.Ordinal);
+    }
 
+    [Fact]
+    public void Of_rejects_a_type_that_is_not_a_module()
+    {
         Assert.Throws<InvalidOperationException>(() => ModuleManifest.Of(typeof(SampleOptions)));
+    }
 
+    [Fact]
+    public void Setting_records_the_options_type_and_section()
+    {
         var setting = Setting.Of<SampleOptions>();
         Assert.Equal(typeof(SampleOptions), setting.OptionsType);
         Assert.Equal("Sample", setting.Section);
         Assert.Equal("Custom", Setting.Of<SampleOptions>("Custom").Section);
+    }
 
-        foreach (var bad in new[] { "Google", "../x", "" })
-        {
-            Assert.ThrowsAny<ArgumentException>(() => Secret.Named(bad));
-        }
+    [Theory]
+    [InlineData("Google")]
+    [InlineData("../x")]
+    [InlineData("")]
+    public void Secret_rejects_unsafe_names(string name)
+    {
+        Assert.ThrowsAny<ArgumentException>(() => Secret.Named(name));
+    }
+
+    [Fact]
+    public void Secret_keeps_its_name()
+    {
         Assert.Equal("google-oauth", Secret.Named("google-oauth").Name);
+    }
 
-        foreach (var (module, id, capability) in new[]
-        {
-            (typeof(DuplicateProvidesModule), "dup.provides", "storage@1"),
-            (typeof(DuplicateRequiresModule), "dup.requires", "secrets@1"),
-        })
-        {
-            var dupError = Assert.Throws<InvalidDataException>(() => ModuleManifest.Of(module));
-            Assert.Contains(id, dupError.Message, StringComparison.Ordinal);
-            Assert.Contains(capability, dupError.Message, StringComparison.Ordinal);
-        }
+    [Theory]
+    [InlineData(typeof(DuplicateProvidesModule), "dup.provides", "storage@1")]
+    [InlineData(typeof(DuplicateRequiresModule), "dup.requires", "secrets@1")]
+    public void Of_rejects_duplicate_capabilities_naming_module_and_id(Type module, string id, string capability)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => ModuleManifest.Of(module));
+        Assert.Contains(id, error.Message, StringComparison.Ordinal);
+        Assert.Contains(capability, error.Message, StringComparison.Ordinal);
+    }
 
+    [Fact]
+    public void Core_has_no_type_named_after_retired_nouns()
+    {
         var names = typeof(Signal).Assembly.GetTypes()
             .Where(type => !(type.Namespace?.StartsWith("DigitalBrain.Capabilities.Connections", StringComparison.Ordinal) ?? false))
             .Select(type => type.FullName!)

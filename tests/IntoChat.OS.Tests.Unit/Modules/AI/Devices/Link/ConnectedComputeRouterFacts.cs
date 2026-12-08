@@ -33,19 +33,7 @@ public sealed class ConnectedComputeRouterFacts
     // -------------------------------------------------------------------------
 
     [Fact]
-    public async Task SovereignRoutingHeartbeatsAndServiceAssertionDispatch()
-    {
-        await OnlineAutoAllSandboxReadyClientIsSelectedForSovereignCompute();
-        await NonAutoAllOrUnreadyClientsAreSkippedAndFallBack();
-        await MultiBrainIsolationPreventsCrossBrainRoutingAndRejectsMismatchedRelayBrain();
-        await AuthenticatedHeartbeatRequiresValidP256MachineProofAndKeyThumbprintBinding();
-        await RouterSelectsMostRecentOnlineAutoAllNodeAndFailsOverToSecondHealthyNode();
-        await HeartbeatTransitionsNodeToOfflineAfterTtlExpiryAndRestoresOnFreshHeartbeat();
-        await MarkOfflineImmediatelyTransitionsNodeToOffline();
-        await HostedServiceAssertionAuthenticatesRelayComputeDiscoveryAndSandboxDispatchPerBrain();
-    }
-
-    private static async Task OnlineAutoAllSandboxReadyClientIsSelectedForSovereignCompute()
+    public async Task OnlineAutoAllSandboxReadyClientIsSelectedForSovereignCompute()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var transport = new ScriptedTransport(
@@ -73,20 +61,11 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(1, transport.ExecuteCalls);
     }
 
-    private static async Task NonAutoAllOrUnreadyClientsAreSkippedAndFallBack()
-    {
-        foreach (var (consentMode, sandboxReady) in new[]
-        {
-            (ComputeConsentMode.Disabled, true),
-            (ComputeConsentMode.ExplicitToggle, true),
-            (ComputeConsentMode.AutoAll, false),
-        })
-        {
-            await VerifyNonAutoAllSkipped(consentMode, sandboxReady);
-        }
-    }
-
-    private static async Task VerifyNonAutoAllSkipped(ComputeConsentMode consentMode, bool sandboxReady)
+    [Theory]
+    [InlineData(ComputeConsentMode.Disabled, true)]
+    [InlineData(ComputeConsentMode.ExplicitToggle, true)]
+    [InlineData(ComputeConsentMode.AutoAll, false)]
+    public async Task NonAutoAllOrUnreadyClientsAreSkippedAndFallBack(ComputeConsentMode consentMode, bool sandboxReady)
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var transport = new ScriptedTransport(
@@ -110,7 +89,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(0, transport.ExecuteCalls);
     }
 
-    private static async Task MultiBrainIsolationPreventsCrossBrainRoutingAndRejectsMismatchedRelayBrain()
+    [Fact]
+    public async Task MultiBrainIsolationPreventsCrossBrainRoutingAndRejectsMismatchedRelayBrain()
     {
         using var root = new TempDirectory("intochat-compute-isolation-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
@@ -149,7 +129,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Null(decision.Node);
     }
 
-    private static async Task AuthenticatedHeartbeatRequiresValidP256MachineProofAndKeyThumbprintBinding()
+    [Fact]
+    public async Task AuthenticatedHeartbeatRequiresValidP256MachineProofAndKeyThumbprintBinding()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var router = new ConnectedComputeRouter(clock: clock);
@@ -187,7 +168,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Single(await router.ListNodesAsync(OwnerBrain, Ct));
     }
 
-    private static async Task RouterSelectsMostRecentOnlineAutoAllNodeAndFailsOverToSecondHealthyNode()
+    [Fact]
+    public async Task RouterSelectsMostRecentOnlineAutoAllNodeAndFailsOverToSecondHealthyNode()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var probed = new List<string>();
@@ -220,7 +202,8 @@ public sealed class ConnectedComputeRouterFacts
     // Heartbeat facts
     // -------------------------------------------------------------------------
 
-    private static async Task HeartbeatTransitionsNodeToOfflineAfterTtlExpiryAndRestoresOnFreshHeartbeat()
+    [Fact]
+    public async Task HeartbeatTransitionsNodeToOfflineAfterTtlExpiryAndRestoresOnFreshHeartbeat()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var options = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
@@ -247,7 +230,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(ComputeExecutionTarget.ConnectedClient, (await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct)).Target);
     }
 
-    private static async Task MarkOfflineImmediatelyTransitionsNodeToOffline()
+    [Fact]
+    public async Task MarkOfflineImmediatelyTransitionsNodeToOffline()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var router = new ConnectedComputeRouter(clock: clock);
@@ -261,7 +245,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.False(node.IsEligibleForSovereignCompute);
     }
 
-    private static async Task HostedServiceAssertionAuthenticatesRelayComputeDiscoveryAndSandboxDispatchPerBrain()
+    [Fact]
+    public async Task HostedServiceAssertionAuthenticatesRelayComputeDiscoveryAndSandboxDispatchPerBrain()
     {
         using var root = new TempDirectory("intochat-compute-service-assertion-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
@@ -342,18 +327,7 @@ public sealed class ConnectedComputeRouterFacts
     }
 
     [Fact]
-    public async Task DeviceWorkerComputeCapabilitiesAndFallbackSemantics()
-    {
-        await DeviceWorkerAdvertisesAutoAllComputeCapabilityOverP256SignedChannelAndRefreshesHeartbeat();
-        await DeviceWorkerWithDisabledConsentDoesNotAdvertiseSandboxReadyAndRefusesSandboxJobs();
-        await DeviceWorkerPollsAndExecutesScopedSandboxJobOnAttachedLocalSandboxExecutor();
-        await SlowOrHangingConnectedClientProbeTimesOutUnder500MsMarksNodeOfflineAndReturnsNullForFallback();
-        await MidDispatchDisconnectMarksNodeOfflineAndReturnsNullForTransparentFallback();
-        await PolicyOrScopedTokenErrorFromHealthyClientIsReturnedDirectlyWithoutFallbackMasking();
-        await HttpSandboxRuntimeBridgeFallsBackTransparentlyToCloudSandboxWhenRouterReturnsNull();
-    }
-
-    private static async Task DeviceWorkerAdvertisesAutoAllComputeCapabilityOverP256SignedChannelAndRefreshesHeartbeat()
+    public async Task DeviceWorkerAdvertisesAutoAllComputeCapabilityOverP256SignedChannelAndRefreshesHeartbeat()
     {
         using var root = new TempDirectory("intochat-worker-cap-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
@@ -435,7 +409,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(2, relay.CapabilityRequests.Count);
     }
 
-    private static async Task DeviceWorkerWithDisabledConsentDoesNotAdvertiseSandboxReadyAndRefusesSandboxJobs()
+    [Fact]
+    public async Task DeviceWorkerWithDisabledConsentDoesNotAdvertiseSandboxReadyAndRefusesSandboxJobs()
     {
         using var root = new TempDirectory("intochat-worker-disabled-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
@@ -486,7 +461,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal("consent-disabled", reported.Value.Error);
     }
 
-    private static async Task DeviceWorkerPollsAndExecutesScopedSandboxJobOnAttachedLocalSandboxExecutor()
+    [Fact]
+    public async Task DeviceWorkerPollsAndExecutesScopedSandboxJobOnAttachedLocalSandboxExecutor()
     {
         using var root = new TempDirectory("intochat-worker-exec-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
@@ -533,7 +509,8 @@ public sealed class ConnectedComputeRouterFacts
     // Fallback facts
     // -------------------------------------------------------------------------
 
-    private static async Task SlowOrHangingConnectedClientProbeTimesOutUnder500MsMarksNodeOfflineAndReturnsNullForFallback()
+    [Fact]
+    public async Task SlowOrHangingConnectedClientProbeTimesOutUnder500MsMarksNodeOfflineAndReturnsNullForFallback()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var options = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
@@ -566,7 +543,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(ComputeNodeStatus.Offline, node.Status);
     }
 
-    private static async Task MidDispatchDisconnectMarksNodeOfflineAndReturnsNullForTransparentFallback()
+    [Fact]
+    public async Task MidDispatchDisconnectMarksNodeOfflineAndReturnsNullForTransparentFallback()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var transport = new ScriptedTransport(
@@ -583,7 +561,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(ComputeNodeStatus.Offline, node.Status);
     }
 
-    private static async Task PolicyOrScopedTokenErrorFromHealthyClientIsReturnedDirectlyWithoutFallbackMasking()
+    [Fact]
+    public async Task PolicyOrScopedTokenErrorFromHealthyClientIsReturnedDirectlyWithoutFallbackMasking()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var transport = new ScriptedTransport(
@@ -609,7 +588,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(ComputeNodeStatus.Online, Assert.Single(await router.ListNodesAsync(OwnerBrain, Ct)).Status);
     }
 
-    private static async Task HttpSandboxRuntimeBridgeFallsBackTransparentlyToCloudSandboxWhenRouterReturnsNull()
+    [Fact]
+    public async Task HttpSandboxRuntimeBridgeFallsBackTransparentlyToCloudSandboxWhenRouterReturnsNull()
     {
         var cloudHandler = new FakeCloudSandboxWorkerHandler();
         var services = new ServiceCollection();
@@ -666,45 +646,32 @@ public sealed class ConnectedComputeRouterFacts
     // RFC-2 Explicit Device Toggle & ICodeSandbox capability facts
     // -------------------------------------------------------------------------
 
+    [Theory]
+    [InlineData("Microsoft Windows 10.0.26100", ClientDevicePlatform.Windows, true)]
+    [InlineData("Windows 11 Pro", ClientDevicePlatform.Windows, true)]
+    [InlineData("Darwin 24.1.0 Darwin Kernel Version 24.1.0", ClientDevicePlatform.MacOS, true)]
+    [InlineData("macOS 15.1", ClientDevicePlatform.MacOS, true)]
+    [InlineData("Ubuntu 24.04.1 LTS (Linux 6.8.0)", ClientDevicePlatform.Linux, true)]
+    [InlineData("Linux 6.1.75-android14-11-g1234", ClientDevicePlatform.Android, false)]
+    [InlineData("Android 15", ClientDevicePlatform.Android, false)]
+    [InlineData("iOS 18.2", ClientDevicePlatform.IOS, false)]
+    [InlineData("iPhone OS 18.1", ClientDevicePlatform.IOS, false)]
+    [InlineData("iPadOS 18.0", ClientDevicePlatform.IOS, false)]
+    [InlineData("", ClientDevicePlatform.Unknown, false)]
+    [InlineData(null, ClientDevicePlatform.Unknown, false)]
+    public void PlatformConsentPolicyDefaultsTrueOnDesktopAndFalseOnMobileOrUnknown(
+        string? osDescription,
+        ClientDevicePlatform expectedPlatform,
+        bool expectedDefaultConsent)
+    {
+        var classified = ClientComputeConsentPolicy.ClassifyPlatform(osDescription);
+        Assert.Equal(expectedPlatform, classified);
+        Assert.Equal(expectedDefaultConsent, ClientComputeConsentPolicy.DefaultAllowClientCodeSandbox(classified));
+        Assert.Equal(expectedDefaultConsent, ClientComputeConsentPolicy.DefaultAllowClientCodeSandbox(osDescription));
+    }
+
     [Fact]
-    public async Task ExplicitDeviceToggleLaneProbesAndNodeListCaching()
-    {
-        PlatformConsentPolicyDefaultsTrueOnDesktopAndFalseOnMobileOrUnknown();
-        ComputeCapabilityOptionsDefaultsToExplicitToggleWithCurrentPlatformConsent();
-        await ExplicitToggleWithAllowClientCodeSandboxAndICodeSandboxCapabilityIsEligibleAndSelected();
-        await ExplicitToggleRequiresBothConsentFlagAndICodeSandboxCapability();
-        await RelayProbeChecksEachLaneAgainstTheCachedNodeList();
-        await OneDispatchListsRelayNodesAtMostOncePerCacheWindow();
-        await DeviceWorkerAdvertisesICodeSandboxOverP256AndRevokesImmediatelyWhenToggleDisabled();
-    }
-
-    private static void PlatformConsentPolicyDefaultsTrueOnDesktopAndFalseOnMobileOrUnknown()
-    {
-        (string? Os, ClientDevicePlatform ExpectedPlatform, bool ExpectedConsent)[] cases =
-        [
-            ("Microsoft Windows 10.0.26100", ClientDevicePlatform.Windows, true),
-            ("Windows 11 Pro", ClientDevicePlatform.Windows, true),
-            ("Darwin 24.1.0 Darwin Kernel Version 24.1.0", ClientDevicePlatform.MacOS, true),
-            ("macOS 15.1", ClientDevicePlatform.MacOS, true),
-            ("Ubuntu 24.04.1 LTS (Linux 6.8.0)", ClientDevicePlatform.Linux, true),
-            ("Linux 6.1.75-android14-11-g1234", ClientDevicePlatform.Android, false),
-            ("Android 15", ClientDevicePlatform.Android, false),
-            ("iOS 18.2", ClientDevicePlatform.IOS, false),
-            ("iPhone OS 18.1", ClientDevicePlatform.IOS, false),
-            ("iPadOS 18.0", ClientDevicePlatform.IOS, false),
-            ("", ClientDevicePlatform.Unknown, false),
-            (null, ClientDevicePlatform.Unknown, false),
-        ];
-        foreach (var (osDescription, expectedPlatform, expectedDefaultConsent) in cases)
-        {
-            var classified = ClientComputeConsentPolicy.ClassifyPlatform(osDescription);
-            Assert.Equal(expectedPlatform, classified);
-            Assert.Equal(expectedDefaultConsent, ClientComputeConsentPolicy.DefaultAllowClientCodeSandbox(classified));
-            Assert.Equal(expectedDefaultConsent, ClientComputeConsentPolicy.DefaultAllowClientCodeSandbox(osDescription));
-        }
-    }
-
-    private static void ComputeCapabilityOptionsDefaultsToExplicitToggleWithCurrentPlatformConsent()
+    public void ComputeCapabilityOptionsDefaultsToExplicitToggleWithCurrentPlatformConsent()
     {
         var defaults = new ComputeCapabilityOptions();
         Assert.Equal(ComputeConsentMode.ExplicitToggle, defaults.ConsentMode);
@@ -713,7 +680,8 @@ public sealed class ConnectedComputeRouterFacts
             defaults.AllowClientCodeSandbox);
     }
 
-    private static async Task ExplicitToggleWithAllowClientCodeSandboxAndICodeSandboxCapabilityIsEligibleAndSelected()
+    [Fact]
+    public async Task ExplicitToggleWithAllowClientCodeSandboxAndICodeSandboxCapabilityIsEligibleAndSelected()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var transport = new ScriptedTransport(
@@ -750,15 +718,11 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(1, transport.ExecuteCalls);
     }
 
-    private static async Task ExplicitToggleRequiresBothConsentFlagAndICodeSandboxCapability()
-    {
-        foreach (var (allow, advertise) in new[] { (false, true), (true, false), (false, false) })
-        {
-            await VerifyExplicitToggleRequirement(allow, advertise);
-        }
-    }
-
-    private static async Task VerifyExplicitToggleRequirement(
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task ExplicitToggleRequiresBothConsentFlagAndICodeSandboxCapability(
         bool allowClientCodeSandbox,
         bool advertiseCodeSandbox)
     {
@@ -791,7 +755,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(0, transport.ExecuteCalls);
     }
 
-    private static async Task RelayProbeChecksEachLaneAgainstTheCachedNodeList()
+    [Fact]
+    public async Task RelayProbeChecksEachLaneAgainstTheCachedNodeList()
     {
         using var root = new TempDirectory("intochat-relay-lane-probe-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
@@ -868,7 +833,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(2, nodeListCalls);
     }
 
-    private static async Task OneDispatchListsRelayNodesAtMostOncePerCacheWindow()
+    [Fact]
+    public async Task OneDispatchListsRelayNodesAtMostOncePerCacheWindow()
     {
         using var root = new TempDirectory("intochat-relay-node-cache-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
@@ -921,7 +887,8 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(1, nodeListCalls);
     }
 
-    private static async Task DeviceWorkerAdvertisesICodeSandboxOverP256AndRevokesImmediatelyWhenToggleDisabled()
+    [Fact]
+    public async Task DeviceWorkerAdvertisesICodeSandboxOverP256AndRevokesImmediatelyWhenToggleDisabled()
     {
         using var root = new TempDirectory("intochat-worker-toggle-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));

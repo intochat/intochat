@@ -26,35 +26,7 @@ public sealed class OAuthConnectionsFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task OAuthLoginFlowPkceExchangeAndCallbackDelivery()
-    {
-        await LoginPageSetsPrivateHeadersAndHtmlEncodesContent();
-        foreach (var (integration, publicClient, exchanges, sentSecret) in new (string, bool, bool, string?)[]
-        {
-            ("public-partial", true, true, null),
-            ("ready-no-secret", true, true, null),
-            ("confidential", true, true, "s"),
-            ("ready-no-secret", false, false, null),
-            ("public-partial", false, false, null),
-            ("confidential", false, true, "s"),
-        })
-        {
-            await PublicClientNeedsNoSecretButAConfidentialClientIsRefusedWithoutOne(integration, publicClient, exchanges, sentSecret);
-        }
-        LoginFlowUsesParameterizedConfigHintWhenOriginMissingAndFallsBackToHttpRequest();
-        await LoginFlowGeneratesPkceChallengeAndEnforcesRequestCapacityAndExpiry();
-        await TokenExchangeUsesConfiguredHttpClientNameAndMapsProviderResponses();
-        await CallbackRendersParameterizedProductNameRedactsActivityAndDeliversGrantViaNeuronProxies();
-    }
-
-    [Fact]
-    public async Task OAuthHttpProtocolBoundsAndDeviceFlowAuthorizationGate()
-    {
-        await OAuthHttpProtocolEnforcesBodyCapTokenLimitsExpiresBoundsAndFailureMapping();
-        await DeviceFlowViaAddDigitalBrainOAuthConnectionsCompletesRfc8628AndEnforcesAuthorizationGate();
-    }
-
-    private static async Task LoginPageSetsPrivateHeadersAndHtmlEncodesContent()
+    public async Task LoginPageSetsPrivateHeadersAndHtmlEncodesContent()
     {
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
@@ -76,7 +48,14 @@ public sealed class OAuthConnectionsFacts
 
     // A public PKCE client exchanges its code with only its public client id; a configured secret is still sent; and a confidential
     // client without its secret is refused before any request.
-    private static async Task PublicClientNeedsNoSecretButAConfidentialClientIsRefusedWithoutOne(string integration, bool publicClient, bool exchanges, string? sentSecret)
+    [Theory]
+    [InlineData("public-partial", true, true, null)]
+    [InlineData("ready-no-secret", true, true, null)]
+    [InlineData("confidential", true, true, "s")]
+    [InlineData("ready-no-secret", false, false, null)]
+    [InlineData("public-partial", false, false, null)]
+    [InlineData("confidential", false, true, "s")]
+    public async Task PublicClientNeedsNoSecretButAConfidentialClientIsRefusedWithoutOne(string integration, bool publicClient, bool exchanges, string? sentSecret)
     {
         var method = new OAuthMethod("oauth", "https://auth.test/authorize", "https://auth.test/token", [], integration) { PublicClient = publicClient };
         var connector = new ConnectorDefinition("forge", "Forge", ["oauth"], []) { OptionalIntegrations = [integration], OAuthMethods = [method] };
@@ -118,7 +97,8 @@ public sealed class OAuthConnectionsFacts
         else { Assert.Contains($"client_secret={sentSecret}", form, StringComparison.Ordinal); }
     }
 
-    private static void LoginFlowUsesParameterizedConfigHintWhenOriginMissingAndFallsBackToHttpRequest()
+    [Fact]
+    public void LoginFlowUsesParameterizedConfigHintWhenOriginMissingAndFallsBackToHttpRequest()
     {
         var options = Options.Create(new OAuthConnectionsOptions
         {
@@ -145,7 +125,8 @@ public sealed class OAuthConnectionsFacts
         Assert.Equal("https://app.acme.test:8443/integrations/forge/oauth/callback", flow.CallbackUri("forge", http.Request).AbsoluteUri);
     }
 
-    private static async Task LoginFlowGeneratesPkceChallengeAndEnforcesRequestCapacityAndExpiry()
+    [Fact]
+    public async Task LoginFlowGeneratesPkceChallengeAndEnforcesRequestCapacityAndExpiry()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var options = Options.Create(new OAuthConnectionsOptions
@@ -222,7 +203,8 @@ public sealed class OAuthConnectionsFacts
         }
     }
 
-    private static async Task TokenExchangeUsesConfiguredHttpClientNameAndMapsProviderResponses()
+    [Fact]
+    public async Task TokenExchangeUsesConfiguredHttpClientNameAndMapsProviderResponses()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var options = Options.Create(new OAuthConnectionsOptions
@@ -291,7 +273,8 @@ public sealed class OAuthConnectionsFacts
         }
     }
 
-    private static async Task CallbackRendersParameterizedProductNameRedactsActivityAndDeliversGrantViaNeuronProxies()
+    [Fact]
+    public async Task CallbackRendersParameterizedProductNameRedactsActivityAndDeliversGrantViaNeuronProxies()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var method = new OAuthMethod("oauth", "https://provider.test/auth", "https://provider.test/token", ["repo"], "forge-oauth");
@@ -390,7 +373,8 @@ public sealed class OAuthConnectionsFacts
         Assert.Contains("Return to Acme Workspace and connect again.", deniedHtml, StringComparison.Ordinal);
     }
 
-    private static async Task OAuthHttpProtocolEnforcesBodyCapTokenLimitsExpiresBoundsAndFailureMapping()
+    [Fact]
+    public async Task OAuthHttpProtocolEnforcesBodyCapTokenLimitsExpiresBoundsAndFailureMapping()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
 
@@ -462,7 +446,8 @@ public sealed class OAuthConnectionsFacts
         Assert.Equal(OAuthTokenFailure.Unavailable, netEx.Failure);
     }
 
-    private static async Task DeviceFlowViaAddDigitalBrainOAuthConnectionsCompletesRfc8628AndEnforcesAuthorizationGate()
+    [Fact]
+    public async Task DeviceFlowViaAddDigitalBrainOAuthConnectionsCompletesRfc8628AndEnforcesAuthorizationGate()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var connector = new ConnectorDefinition("forge", "Forge", ["device"], [])

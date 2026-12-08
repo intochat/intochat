@@ -12,66 +12,72 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Tests.Integration;
 
-public sealed partial class DownloadHubFacts : IAsyncLifetime
+public sealed partial class DownloadHubFacts(DownloadHubFacts.Fixture fixture) : IClassFixture<DownloadHubFacts.Fixture>
 {
-    private WebApplication? _app;
-    private HttpClient? _client;
-    private string _tempDir = "";
-
-    public async ValueTask InitializeAsync()
+    public sealed class Fixture : IAsyncLifetime
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"intochat-download-hub-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, "index.html"), "<html><body>shell-index</body></html>");
+        private WebApplication? _app;
+        private string _tempDir = "";
 
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        public HttpClient Client { get; private set; } = null!;
+
+        public async ValueTask InitializeAsync()
         {
-            EnvironmentName = "Production",
-            WebRootPath = _tempDir,
-        });
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+            _tempDir = Path.Combine(Path.GetTempPath(), $"intochat-download-hub-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_tempDir);
+            await File.WriteAllTextAsync(Path.Combine(_tempDir, "index.html"), "<html><body>shell-index</body></html>");
 
-        _app = builder.Build();
-        _app.UseStaticWebShell();
-        _app.MapDownloadHub();
-        _app.MapGet("/{handle}/{collection}/{key}", () => Results.StatusCode(StatusCodes.Status401Unauthorized));
-
-        await _app.StartAsync();
-
-        var address = _app.Services.GetRequiredService<IServer>()
-            .Features.Get<IServerAddressesFeature>()!
-            .Addresses.First();
-
-        _client = new HttpClient
-        {
-            BaseAddress = new Uri(address),
-            Timeout = TimeSpan.FromSeconds(10),
-        };
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        try
-        {
-            _client?.Dispose();
-
-            if (_app is not null)
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
-                try
+                EnvironmentName = "Production",
+                WebRootPath = _tempDir,
+            });
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+
+            _app = builder.Build();
+            _app.UseStaticWebShell();
+            _app.MapDownloadHub();
+            _app.MapGet("/{handle}/{collection}/{key}", () => Results.StatusCode(StatusCodes.Status401Unauthorized));
+
+            await _app.StartAsync();
+
+            var address = _app.Services.GetRequiredService<IServer>()
+                .Features.Get<IServerAddressesFeature>()!
+                .Addresses.First();
+
+            Client = new HttpClient
+            {
+                BaseAddress = new Uri(address),
+                Timeout = TimeSpan.FromSeconds(10),
+            };
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                Client?.Dispose();
+
+                if (_app is not null)
                 {
-                    await _app.StopAsync();
-                }
-                finally
-                {
-                    await _app.DisposeAsync();
+                    try
+                    {
+                        await _app.StopAsync();
+                    }
+                    finally
+                    {
+                        await _app.DisposeAsync();
+                    }
                 }
             }
-        }
-        finally
-        {
-            DigitalBrain.Testing.TempDirectory.DeleteIfPresent(_tempDir);
+            finally
+            {
+                DigitalBrain.Testing.TempDirectory.DeleteIfPresent(_tempDir);
+            }
         }
     }
+
+    private readonly HttpClient _client = fixture.Client;
 
     [Fact]
     public async Task GetDownloadReturnsSelfContainedHtmlWithAllPlatformLinks()

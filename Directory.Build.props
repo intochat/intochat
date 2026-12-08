@@ -109,6 +109,11 @@
   <ItemGroup Condition="($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.Contains('.Tests.'))) And !$(MSBuildProjectName.EndsWith('.Tests.Support'))">
     <PackageReference Include="xunit.v3.mtp-v2" />
     <Using Include="Xunit" />
+    <None Include="$(MSBuildThisFileDirectory)eng/testconfig.json"
+          Condition="!Exists('$(MSBuildProjectDirectory)/testconfig.json')"
+          Link="$(AssemblyName).testconfig.json"
+          TargetPath="$(AssemblyName).testconfig.json"
+          CopyToOutputDirectory="PreserveNewest" />
     <AssemblyAttribute Include="Xunit.TraitAttribute" Condition="'$(IntoChatOSTestTier)' != 'Legacy'">
       <_Parameter1>Tier</_Parameter1>
       <_Parameter2>$(IntoChatOSTestTier)</_Parameter2>

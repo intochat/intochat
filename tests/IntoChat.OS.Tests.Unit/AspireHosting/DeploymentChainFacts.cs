@@ -33,55 +33,41 @@ public sealed class DeploymentChainFacts
         return builder.AddIntoChatOS("Modules").Resource.Composition;
     }
 
-    [Fact]
-    public void SwitchedOffAndExplicitLocalContainerModulesRespectConfiguration()
+    [Theory]
+    [InlineData("postgres")]
+    [InlineData("clickhouse")]
+    [InlineData("playwright")]
+    [InlineData("artcraft")]
+    [InlineData("sandbox")]
+    [InlineData("devices")]
+    [InlineData("webtools")]
+    public void ASwitchedOffModuleGetsNothing(string id)
     {
-        string[] cloudToggleable = ["postgres", "clickhouse", "playwright", "artcraft", "sandbox", "devices", "webtools"];
-        foreach (var id in cloudToggleable)
-        {
-            var os = Os("cloud", ($"IntoChatOS:Modules:{id}:Enabled", "false"))
-                .WithAI(Chain)
-                .WithInfrastructure(infra => infra
-                    .Postgres(ResourceBacking.LocalContainer)
-                    .ClickHouse(ResourceBacking.LocalContainer)
-                    .Playwright(ResourceBacking.LocalContainer)
-                    .ArtCraft(ResourceBacking.LocalContainer)
-                    .Sandbox(ResourceBacking.LocalContainer));
-            Assert.DoesNotContain(id, os.Modules);
-            Assert.DoesNotContain(os.ApplicationBuilder.Resources, r => r.Name.Contains(id, StringComparison.OrdinalIgnoreCase) && r is ContainerResource);
-        }
+        var os = Os("cloud", ($"IntoChatOS:Modules:{id}:Enabled", "false"))
+            .WithAI(Chain)
+            .WithInfrastructure(infra => infra
+                .Postgres(ResourceBacking.LocalContainer)
+                .ClickHouse(ResourceBacking.LocalContainer)
+                .Playwright(ResourceBacking.LocalContainer)
+                .ArtCraft(ResourceBacking.LocalContainer)
+                .Sandbox(ResourceBacking.LocalContainer));
+        Assert.DoesNotContain(id, os.Modules);
+        Assert.DoesNotContain(os.ApplicationBuilder.Resources, r => r.Name.Contains(id, StringComparison.OrdinalIgnoreCase) && r is ContainerResource);
+    }
 
-        string[] localAiToggleable = ["devices", "webtools", "mcp"];
-        foreach (var id in localAiToggleable)
+    [Theory]
+    [InlineData("devices")]
+    [InlineData("webtools")]
+    [InlineData("mcp")]
+    public void ASwitchedOffLocalAiModuleGetsNothing(string id)
+    {
+        var os = Os("local", ($"IntoChatOS:Modules:{id}:Enabled", "false"))
+            .WithAI(Chain);
+        Assert.DoesNotContain(id, os.Modules);
+        Assert.DoesNotContain(os.ApplicationBuilder.Resources, r => string.Equals(r.Name, ResourceNames.Shown(id), StringComparison.OrdinalIgnoreCase));
+        if (id == "webtools")
         {
-            var os = Os("local", ($"IntoChatOS:Modules:{id}:Enabled", "false")).WithAI(Chain);
-            Assert.DoesNotContain(id, os.Modules);
-            Assert.DoesNotContain(os.ApplicationBuilder.Resources, r => string.Equals(r.Name, ResourceNames.Shown(id), StringComparison.OrdinalIgnoreCase));
-        }
-
-        string[] localContainers = ["postgres", "clickhouse", "playwright", "artcraft"];
-        foreach (var id in localContainers)
-        {
-            var enabled = Os("local").WithInfrastructure(infra =>
-            {
-                switch (id)
-                {
-                    case "postgres": infra.Postgres(ResourceBacking.LocalContainer); break;
-                    case "clickhouse": infra.ClickHouse(ResourceBacking.LocalContainer); break;
-                    case "playwright": infra.Playwright(ResourceBacking.LocalContainer); break;
-                    case "artcraft": infra.ArtCraft(ResourceBacking.LocalContainer); break;
-                }
-            });
-            Assert.Contains(id, enabled.Modules);
-            Assert.Equal("true", enabled.Settings[$"IntoChatOS:Modules:{id}:Enabled"]);
-
-            var disabled = Os("local", ($"IntoChatOS:Modules:{id}:Enabled", "false"))
-                .WithInfrastructure(infra => infra
-                    .Postgres(ResourceBacking.LocalContainer)
-                    .ClickHouse(ResourceBacking.LocalContainer)
-                    .Playwright(ResourceBacking.LocalContainer)
-                    .ArtCraft(ResourceBacking.LocalContainer));
-            Assert.DoesNotContain(id, disabled.Modules);
+            Assert.DoesNotContain(os.ApplicationBuilder.Resources, static r => r.Name.Contains("searxng", StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -94,6 +80,46 @@ public sealed class DeploymentChainFacts
                 .ArtCraft(ResourceBacking.Off)
                 .Playwright(ResourceBacking.Off))
             .ApplicationBuilder.Resources.OfType<ContainerResource>());
+
+    [Theory]
+    [InlineData("postgres")]
+    [InlineData("clickhouse")]
+    [InlineData("playwright")]
+    [InlineData("artcraft")]
+    public void ExplicitLocalContainerEnablesModuleUnderLocalTopology(string id)
+    {
+        var os = Os("local").WithInfrastructure(infra =>
+        {
+            switch (id)
+            {
+                case "postgres": infra.Postgres(ResourceBacking.LocalContainer); break;
+                case "clickhouse": infra.ClickHouse(ResourceBacking.LocalContainer); break;
+                case "playwright": infra.Playwright(ResourceBacking.LocalContainer); break;
+                case "artcraft": infra.ArtCraft(ResourceBacking.LocalContainer); break;
+            }
+        });
+
+        Assert.Contains(id, os.Modules);
+        Assert.Equal("true", os.Settings[$"IntoChatOS:Modules:{id}:Enabled"]);
+    }
+
+    [Theory]
+    [InlineData("postgres")]
+    [InlineData("clickhouse")]
+    [InlineData("playwright")]
+    [InlineData("artcraft")]
+    public void ExplicitConfigFalseDisablesLocalContainerUnderLocalTopology(string id)
+    {
+        var os = Os("local", ($"IntoChatOS:Modules:{id}:Enabled", "false"))
+            .WithInfrastructure(infra => infra
+                .Postgres(ResourceBacking.LocalContainer)
+                .ClickHouse(ResourceBacking.LocalContainer)
+                .Playwright(ResourceBacking.LocalContainer)
+                .ArtCraft(ResourceBacking.LocalContainer));
+
+        Assert.DoesNotContain(id, os.Modules);
+        Assert.DoesNotContain(os.ApplicationBuilder.Resources, r => r.Name.Contains(id, StringComparison.OrdinalIgnoreCase) && r is ContainerResource);
+    }
 
     [Fact]
     public void PostgresDerivesDeterministicBrainDatabaseNameByDefault()

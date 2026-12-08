@@ -27,32 +27,40 @@ public sealed class CompoundGrainKeyFacts
         Assert.Equal("bob/storage/docs/file.txt", key.ToString());
     }
 
-    [Fact]
-    public void ParseAndTryParseValidateCompoundKeysAndRejectMalformedStrings()
+    [Theory]
+    [InlineData("alice/apps/calculator", "alice", "apps", "calculator")]
+    [InlineData("bob/files/work/project/code.cs", "bob", "files", "work/project/code.cs")]
+    [InlineData("@system/registry/settings", "@system", "registry", "settings")]
+    [InlineData("charlie-123/neuron/sub/key/path", "charlie-123", "neuron", "sub/key/path")]
+    [InlineData("user-99/data/key:with:colons", "user-99", "data", "key:with:colons")]
+    public void ParseValidStringProducesCorrectCompoundKey(string raw, string expectedBrain, string expectedType, string expectedKey)
     {
-        (string Raw, string Brain, string Type, string Key)[] valid =
-        [
-            ("alice/apps/calculator", "alice", "apps", "calculator"),
-            ("bob/files/work/project/code.cs", "bob", "files", "work/project/code.cs"),
-            ("@system/registry/settings", "@system", "registry", "settings"),
-            ("charlie-123/neuron/sub/key/path", "charlie-123", "neuron", "sub/key/path"),
-            ("user-99/data/key:with:colons", "user-99", "data", "key:with:colons"),
-        ];
-        foreach (var (raw, expectedBrain, expectedType, expectedKey) in valid)
-        {
-            var compound = CompoundGrainKey.Parse(raw);
-            Assert.Equal(expectedBrain, compound.Brain.Value);
-            Assert.Equal(expectedType, compound.Type);
-            Assert.Equal(expectedKey, compound.Key);
-            Assert.Equal(raw, compound.ToString());
-        }
+        var compound = CompoundGrainKey.Parse(raw);
 
-        string?[] invalid = [null, "", "   ", "alice", "alice/", "alice/apps", "alice/apps/", "/apps/calc", "INVALID_BRAIN!/apps/calc", "alice//calc", "alice/type with slash//calc"];
-        foreach (var raw in invalid)
-        {
-            Assert.False(CompoundGrainKey.TryParse(raw, out var key));
-            Assert.Equal(default, key);
-        }
+        Assert.Equal(expectedBrain, compound.Brain.Value);
+        Assert.Equal(expectedType, compound.Type);
+        Assert.Equal(expectedKey, compound.Key);
+        Assert.Equal(raw, compound.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("alice")]
+    [InlineData("alice/")]
+    [InlineData("alice/apps")]
+    [InlineData("alice/apps/")]
+    [InlineData("/apps/calc")]
+    [InlineData("INVALID_BRAIN!/apps/calc")]
+    [InlineData("alice//calc")]
+    [InlineData("alice/type with slash//calc")]
+    public void TryParseInvalidReturnsFalse(string? raw)
+    {
+        var success = CompoundGrainKey.TryParse(raw, out var key);
+
+        Assert.False(success);
+        Assert.Equal(default, key);
     }
 
     [Fact]

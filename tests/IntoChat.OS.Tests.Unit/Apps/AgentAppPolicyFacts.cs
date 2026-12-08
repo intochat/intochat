@@ -79,23 +79,38 @@ public sealed class AgentAppPolicyFacts
         Assert.False(AgentAppPolicy.SameSeat(a, a with { MemoryScopeKey = "memory/bots/treg" }));
     }
 
-    [Fact]
-    public void HandleNormalizationAcceptsValidAndRejectsInvalidOrReservedInoHandles()
+    [Theory]
+    [InlineData("reviewer", "@reviewer")]
+    [InlineData("@Reviewer", "@reviewer")]
+    [InlineData("  @sql-analyst  ", "@sql-analyst")]
+    [InlineData("planner2", "@planner2")]
+    public void HandleNormalizationAcceptsValidHandles(string input, string expected)
     {
-        foreach (var (input, expected) in new[] { ("reviewer", "@reviewer"), ("@Reviewer", "@reviewer"), ("  @sql-analyst  ", "@sql-analyst"), ("planner2", "@planner2") })
-        {
-            Assert.Equal(expected, AgentAppPolicy.NormalizeHandle(input));
-            Assert.True(AgentAppPolicy.TryNormalizeHandle(input, out var normalized, out var error));
-            Assert.Equal(expected, normalized);
-            Assert.Null(error);
-        }
+        Assert.Equal(expected, AgentAppPolicy.NormalizeHandle(input));
+        Assert.True(AgentAppPolicy.TryNormalizeHandle(input, out var normalized, out var error));
+        Assert.Equal(expected, normalized);
+        Assert.Null(error);
+    }
 
-        foreach (var input in new string?[] { null, "", "   ", "@", "@a", "@1bot", "@bad handle", "@bot-", "@bad--bot", "@../escape", "@ino", "ino", "@INO" })
-        {
-            Assert.Throws<InvalidDataException>(() => AgentAppPolicy.NormalizeHandle(input));
-            Assert.False(AgentAppPolicy.TryNormalizeHandle(input, out _, out var error));
-            Assert.False(string.IsNullOrWhiteSpace(error));
-        }
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("@")]
+    [InlineData("@a")]
+    [InlineData("@1bot")]
+    [InlineData("@bad handle")]
+    [InlineData("@bot-")]
+    [InlineData("@bad--bot")]
+    [InlineData("@../escape")]
+    [InlineData("@ino")]
+    [InlineData("ino")]
+    [InlineData("@INO")]
+    public void HandleNormalizationRejectsInvalidAndReservedInoHandles(string? input)
+    {
+        Assert.Throws<InvalidDataException>(() => AgentAppPolicy.NormalizeHandle(input));
+        Assert.False(AgentAppPolicy.TryNormalizeHandle(input, out _, out var error));
+        Assert.False(string.IsNullOrWhiteSpace(error));
     }
 
     [Fact]
@@ -111,36 +126,35 @@ public sealed class AgentAppPolicyFacts
         Assert.Equal(["IntoChat.OS.Modules.Web.IWebSearch", "IntoChat.OS.Modules.Apps.IData"], validated);
     }
 
-    [Fact]
-    public void AllowedContractsDeniesIdentitySecretsCustodyAndNonCuratedContractsFailClosed()
+    [Theory]
+    [InlineData("IntoChat.OS.Modules.Identity.Contracts.Keys.IBrainKeys")]
+    [InlineData("IntoChat.OS.Modules.Identity.Contracts.IBrainOwners")]
+    [InlineData("DigitalBrain.Capabilities.Secrets.ISecretVault")]
+    [InlineData("IntoChat.OS.Host.Custody.IMasterKeyCustody")]
+    [InlineData("IntoChat.OS.Modules.Apps.IUserSettings")]
+    [InlineData("DigitalBrain.Confirmation.IConfirmations")]
+    [InlineData("IntoChat.OS.Modules.Devices.IRemotePcResource")]
+    [InlineData("IntoChat.OS.Modules.Apps.IWorkspaceFiles")]
+    [InlineData("System.Object")]
+    public void AllowedContractsDeniesIdentitySecretsCustodyAndNonCuratedContractsFailClosed(string disallowedContract)
     {
-        string[] disallowed =
-        [
-            "IntoChat.OS.Modules.Identity.Contracts.Keys.IBrainKeys",
-            "IntoChat.OS.Modules.Identity.Contracts.IBrainOwners",
-            "DigitalBrain.Capabilities.Secrets.ISecretVault",
-            "IntoChat.OS.Host.Custody.IMasterKeyCustody",
-            "IntoChat.OS.Modules.Apps.IUserSettings",
-            "DigitalBrain.Confirmation.IConfirmations",
-            "IntoChat.OS.Modules.Devices.IRemotePcResource",
-            "IntoChat.OS.Modules.Apps.IWorkspaceFiles",
-            "System.Object",
-        ];
-        foreach (var disallowedContract in disallowed)
-        {
-            Assert.False(AgentAppPolicy.IsAllowedContract(disallowedContract));
-            Assert.Throws<UnauthorizedAccessException>(() => AgentAppPolicy.ValidateAllowedContracts([disallowedContract]));
-            Assert.Throws<UnauthorizedAccessException>(() => AgentAppPolicy.ValidateAllowedContracts(["IntoChat.OS.Modules.Web.IWebSearch", disallowedContract]));
+        Assert.False(AgentAppPolicy.IsAllowedContract(disallowedContract));
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            AgentAppPolicy.ValidateAllowedContracts([disallowedContract]));
 
-            var manifest = new AppManifest(
-                Title: "Escalator",
-                Description: "Attempts escalation",
-                Operations: [],
-                Settings: [],
-                Slots: [],
-                Agent: new AppAgent("Try to escalate.", AllowedContracts: [disallowedContract]));
-            Assert.Throws<UnauthorizedAccessException>(() => AgentAppPolicy.Definition(manifest, null, "escalator"));
-        }
+        // Even when mixed with a curated contract, policy fails closed and never silently widens or strips.
+        Assert.Throws<UnauthorizedAccessException>(() =>
+            AgentAppPolicy.ValidateAllowedContracts(["IntoChat.OS.Modules.Web.IWebSearch", disallowedContract]));
+
+        var manifest = new AppManifest(
+            Title: "Escalator",
+            Description: "Attempts escalation",
+            Operations: [],
+            Settings: [],
+            Slots: [],
+            Agent: new AppAgent("Try to escalate.", AllowedContracts: [disallowedContract]));
+
+        Assert.Throws<UnauthorizedAccessException>(() => AgentAppPolicy.Definition(manifest, null, "escalator"));
     }
 
     [Fact]

@@ -9,6 +9,7 @@ using DigitalBrain.Units;
 
 namespace DigitalBrain.Testing.Tests.Unit.Synapses;
 
+[Collection(DigitalBrain.Testing.Tests.Unit.Host.AlcUnloadCollection.Name)]
 public sealed class AlcCollectibleUnloadFacts
 {
     private const string BudgetSource = """

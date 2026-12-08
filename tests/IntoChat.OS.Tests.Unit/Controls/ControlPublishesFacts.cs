@@ -17,18 +17,8 @@ public sealed class ControlPublishesFacts
             .Where(type => type is { IsClass: true, IsAbstract: false } && type.Namespace == typeof(CheckBoxNeuron).Namespace && IsScreen(type))
             .Select(type => type.FullName!).Order(StringComparer.Ordinal)];
 
-    [Fact]
-    public async Task Every_control_neuron_publishes_lists_exactly_what_its_commands_publish()
-    {
-        var neurons = Neurons();
-        Assert.NotEmpty(neurons);
-        foreach (var row in neurons)
-        {
-            await VerifyNeuronPublishes(row.Data);
-        }
-    }
-
-    private static async Task VerifyNeuronPublishes(string neuronName)
+    [Theory, MemberData(nameof(Neurons))]
+    public async Task Publishes_lists_exactly_what_its_commands_publish(string neuronName)
     {
         var neuron = typeof(CheckBoxNeuron).Assembly.GetType(neuronName)!;
         Assert.True(ControlSamples.All.TryGetValue(neuron, out var sample), $"{neuron.Name} has no row in ControlSamples.");
@@ -59,6 +49,9 @@ public sealed class ControlPublishesFacts
         Assert.True(published.IsSubsetOf(declared), $"{neuron.Name} publishes {string.Join(", ", published.Except(declared).Select(t => t.Name))} without [Publishes].");
         Assert.True(declared.IsSubsetOf(published), $"{neuron.Name} declares [Publishes] {string.Join(", ", declared.Except(published).Select(t => t.Name))} that no command published.");
     }
+
+    [Fact]
+    public void Every_control_neuron_is_covered() => Assert.NotEmpty(Neurons());
 
     private static bool IsScreen(Type type)
     {

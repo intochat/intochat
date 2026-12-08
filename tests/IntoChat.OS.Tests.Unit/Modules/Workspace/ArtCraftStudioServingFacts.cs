@@ -55,33 +55,35 @@ public sealed class ArtCraftStudioServingFacts : IDisposable
         Assert.Equal($"app/photocraft-web.js -> ./{Snippet}", missing);
     }
 
-    [Fact]
-    public async Task AssetsAreServedWithExpectedTypesAndMissingOrEscapingFilesReturn404()
+    [Theory]
+    [InlineData($"{Boot}.js", "text/javascript; charset=utf-8", "public, max-age=31536000, immutable")]
+    [InlineData($"{Boot}_bg.wasm", "application/wasm", "public, max-age=31536000, immutable")]
+    [InlineData("app/photocraft-web.js", "text/javascript; charset=utf-8", "no-cache")]
+    [InlineData("app/" + Snippet, "text/javascript; charset=utf-8", "public, max-age=31536000, immutable")]
+    [InlineData("app/parts.txt", "text/plain", "no-cache")]
+    [InlineData("app/photocraft-web-e937a3454f51996d.part-aa", "application/octet-stream", "public, max-age=31536000, immutable")]
+    public async Task EachAssetIsServedWithItsTypeAndCachePolicy(string asset, string contentType, string cacheControl)
     {
-        (string Asset, string ContentType, string CacheControl)[] assets =
-        [
-            ($"{Boot}.js", "text/javascript; charset=utf-8", "public, max-age=31536000, immutable"),
-            ($"{Boot}_bg.wasm", "application/wasm", "public, max-age=31536000, immutable"),
-            ("app/photocraft-web.js", "text/javascript; charset=utf-8", "no-cache"),
-            ("app/" + Snippet, "text/javascript; charset=utf-8", "public, max-age=31536000, immutable"),
-            ("app/parts.txt", "text/plain", "no-cache"),
-            ("app/photocraft-web-e937a3454f51996d.part-aa", "application/octet-stream", "public, max-age=31536000, immutable"),
-        ];
-        foreach (var (asset, contentType, cacheControl) in assets)
-        {
-            var (status, headers, _) = await Get(asset);
-            Assert.Equal(StatusCodes.Status200OK, status);
-            Assert.Equal(contentType, headers.ContentType.ToString());
-            Assert.Equal(cacheControl, headers.CacheControl.ToString());
-            Assert.Equal("nosniff", headers.XContentTypeOptions.ToString());
-        }
+        var (status, headers, _) = await Get(asset);
 
-        foreach (var missing in new[] { "app/missing-module.js", "missing_bg.wasm", "styles/missing.css", "..%2f..%2fappsettings.json", "..\\..\\web.config" })
-        {
-            var (status, headers, _) = await Get(missing);
-            Assert.Equal(StatusCodes.Status404NotFound, status);
-            Assert.DoesNotContain("text/html", headers.ContentType.ToString(), StringComparison.Ordinal);
-        }
+        Assert.Equal(StatusCodes.Status200OK, status);
+        Assert.Equal(contentType, headers.ContentType.ToString());
+        Assert.Equal(cacheControl, headers.CacheControl.ToString());
+        Assert.Equal("nosniff", headers.XContentTypeOptions.ToString());
+    }
+
+    [Theory]
+    [InlineData("app/missing-module.js")]
+    [InlineData("missing_bg.wasm")]
+    [InlineData("styles/missing.css")]
+    [InlineData("..%2f..%2fappsettings.json")]
+    [InlineData("..\\..\\web.config")]
+    public async Task AMissingFileIsA404NeverThePage(string asset)
+    {
+        var (status, headers, _) = await Get(asset);
+
+        Assert.Equal(StatusCodes.Status404NotFound, status);
+        Assert.DoesNotContain("text/html", headers.ContentType.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

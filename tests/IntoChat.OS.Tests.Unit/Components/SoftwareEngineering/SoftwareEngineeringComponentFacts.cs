@@ -26,24 +26,29 @@ public sealed class SoftwareEngineeringComponentFacts
         os.Register(typeof(SoftwareEngineeringModule).Assembly);
     }
 
-    [Fact]
-    public async Task AllFourSweWorkbenchesPassScreenBaselineOperations()
-    {
-        Type[] screens =
-        [
-            typeof(ArchitectWorkbenchScreen),
-            typeof(ScrumBoardScreen),
-            typeof(DeveloperWorkbenchScreen),
-            typeof(QaWorkbenchScreen),
-        ];
-        foreach (var screen in screens)
-        {
-            foreach (var row in ScreenBaseline.Cases(screen, ConfigureScreenBaseline))
-            {
-                await ScreenBaseline.RunAsync(row.Data);
-            }
-        }
-    }
+    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> ArchitectWorkbenchOperations
+        => ScreenBaseline.Cases(typeof(ArchitectWorkbenchScreen), ConfigureScreenBaseline);
+
+    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> ScrumBoardOperations
+        => ScreenBaseline.Cases(typeof(ScrumBoardScreen), ConfigureScreenBaseline);
+
+    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> DeveloperWorkbenchOperations
+        => ScreenBaseline.Cases(typeof(DeveloperWorkbenchScreen), ConfigureScreenBaseline);
+
+    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> QaWorkbenchOperations
+        => ScreenBaseline.Cases(typeof(QaWorkbenchScreen), ConfigureScreenBaseline);
+
+    [Theory, MemberData(nameof(ArchitectWorkbenchOperations))]
+    public Task ArchitectWorkbenchScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
+
+    [Theory, MemberData(nameof(ScrumBoardOperations))]
+    public Task ScrumBoardScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
+
+    [Theory, MemberData(nameof(DeveloperWorkbenchOperations))]
+    public Task DeveloperWorkbenchScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
+
+    [Theory, MemberData(nameof(QaWorkbenchOperations))]
+    public Task QaWorkbenchScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
 
     [Fact]
     public void SoftwareEngineeringModule_registers_compiled_apps_and_shipped_experience()

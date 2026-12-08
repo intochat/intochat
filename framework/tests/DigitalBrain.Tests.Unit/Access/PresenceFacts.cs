@@ -51,19 +51,48 @@ public sealed class PresenceFacts
         _ => Edge.Kernel(Brain),
     };
 
-    [Fact]
-    public void OnlySignedInDirectPersonOutsideConversationIsInPersonAndGatesReadThePredicate()
-    {
-        foreach (var row in Callers)
-        {
-            var kind = row.Data;
-            var caller = Of(kind);
-            Assert.Equal(kind == "person", caller.IsPersonInPerson(Brain));
+    [Theory]
+    [MemberData(nameof(Callers))]
+    public void OnlyASignedInPersonWithDirectAgencyOutsideAConversationInTheGatesBrainIsInPerson(string kind)
+        => Assert.Equal(kind == "person", Of(kind).IsPersonInPerson(Brain));
 
-            var platform = kind is "module" or "kernel";
-            if (kind != "no-principal") { Assert.Equal(caller.IsPersonInPerson(caller.Brain), Answerer.Of(caller, caller.Brain).IsPerson); }
-            Assert.Equal(caller.IsPersonInPerson(caller.Brain) || platform, StorageWriteGate.CanBypassWorkspaceConfirmation(caller.Brain, caller));
-        }
+    // #690 review N1: a person the cross-cloud relay verified, with no relay neuron, used to be Direct (and so in person). Their
+    // brain names them, so they are never in person: not in the receiving brain, and not even in their own.
+    [Fact]
+    public void ARemotePersonIsNeverInPerson()
+    {
+        var remote = Edge.VerifiedRemotePerson("alice", "alice", Foreign);
+        Assert.True(remote.Direct);
+        Assert.Equal(Agency.Delegated.Undeclared("remote"), remote.Agency);
+        Assert.False(remote.IsPersonInPerson(Brain));
+        Assert.False(remote.IsPersonInPerson(Foreign));
+    }
+
+    [Fact]
+    public void PresenceIsReadFromTheStampNotFromThePosition()
+    {
+        var delegated = Of("stamped-delegated");
+        Assert.True(delegated.Direct);
+        Assert.False(delegated.IsPersonInPerson(Brain));
+
+        // A present owner through a surface or an edge app is present, but not the person in person.
+        Assert.True(Of("surface-hop").HumanPresent);
+        Assert.True(Of("edge-app").HumanPresent);
+        Assert.False(Of("surface-hop").IsPersonInPerson(Brain));
+        Assert.False(Of("edge-app").IsPersonInPerson(Brain));
+    }
+
+    // OS-64: the confirmation answerer and the storage gate read the predicate, so a person in a model conversation, under an
+    // app principal, or stamped delegated is no longer the person (the storage gate used to admit all three).
+    [Theory]
+    [MemberData(nameof(Callers))]
+    public void TheAnswererAndTheStorageGateReadThePredicate(string kind)
+    {
+        var caller = Of(kind);
+        var platform = kind is "module" or "kernel";
+        // A person with no principal has no confirmation principal to answer as.
+        if (kind != "no-principal") { Assert.Equal(caller.IsPersonInPerson(caller.Brain), Answerer.Of(caller, caller.Brain).IsPerson); }
+        Assert.Equal(caller.IsPersonInPerson(caller.Brain) || platform, StorageWriteGate.CanBypassWorkspaceConfirmation(caller.Brain, caller));
     }
 
     // #690 review N4: the vault, the brain directory and brain creation read Caller.Direct (the position) and admitted a person

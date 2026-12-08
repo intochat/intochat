@@ -24,81 +24,123 @@ public sealed class ResourceNameFacts
             .Order(StringComparer.Ordinal)];
 
     [Fact]
-    public void RunModePublishModeFlutterTargetsSwitchesAndMultiBrainResourceNamesHold()
+    public void TheModelHasExactlyTheAgreedNames()
     {
-        string[] expectedLocal =
+        string[] expected =
         [
-            "intochat", "ai", "aspire", "mcp", "mesh", "orleans", "sandbox", "web",
-            "sandbox-worker", "os", "os-gateway", "os-rebuilder", "openai-api-key", "Modules-intochat-os-master-key",
+            "intochat",
+            "ai", "aspire", "mcp", "mesh", "orleans", "sandbox", "web",
+            "sandbox-worker",
+            "os", "os-gateway", "os-rebuilder",
+            "openai-api-key",
+            "Modules-intochat-os-master-key",
         ];
-        Assert.Equal(string.Join(", ", expectedLocal.Order(StringComparer.Ordinal)), string.Join(", ", OwnedNames(ComposeWithAutoOllama("local"))));
 
+        Assert.Equal(
+            string.Join(", ", expected.Order(StringComparer.Ordinal)),
+            string.Join(", ", OwnedNames(ComposeWithAutoOllama("local"))));
+    }
+
+    [Fact]
+    public void TheKernelAndItsFrontAreOsAndOsGateway()
+    {
+        var names = AppHostChainFacts.Compose("local").ApplicationBuilder.Resources.Select(static r => r.Name).ToArray();
+        Assert.Contains("os", names);
+        Assert.Contains("os-gateway", names);
+        Assert.DoesNotContain("OperatingSystem-a", names);
+        Assert.DoesNotContain("OperatingSystem-front", names);
+    }
+
+    [Theory]
+    [InlineData("local")]
+    [InlineData("cloud")]
+    public void ComponentNodesHangUnderTheRoot(string topology)
+    {
+        var os = ComposeWithAutoOllama(topology);
+        var resources = os.ApplicationBuilder.Resources;
+        var nodes = resources.OfType<IntoChatOSModuleResource>().ToArray();
+        Assert.NotEmpty(nodes);
+        foreach (var node in nodes)
+        {
+            Assert.Equal("intochat", ParentOf(node)?.Name);
+        }
+
+        if (topology == "local")
+        {
+            Assert.Equal("sandbox", ParentOf(Named(resources, "sandbox-worker"))?.Name);
+        }
+    }
+
+    [Fact]
+    public void ServiceIdAndFrozenNamesDoNotMove()
+    {
         var local = AppHostChainFacts.Compose("local");
-        var localNames = local.ApplicationBuilder.Resources.Select(static r => r.Name).ToArray();
-        Assert.Contains("os", localNames);
-        Assert.Contains("os-gateway", localNames);
-        Assert.Equal(("Modules", "os"), (local.Name, local.ServiceId));
+        Assert.Equal("Modules", local.Name);
+        Assert.Equal("os", local.ServiceId);
 
         var cloud = AppHostChainFacts.Compose("cloud");
         Assert.Equal("os", cloud.ServiceId);
-        Assert.Contains("Modules-grainstate", cloud.ApplicationBuilder.Resources.Select(static r => r.Name));
+        var names = cloud.ApplicationBuilder.Resources.Select(static r => r.Name).ToArray();
+        Assert.Contains("Modules-grainstate", names);
+        Assert.Contains("Modules-clustering", names);
+        Assert.Contains("Modules-intochat-os-master-key", names);
+    }
 
-        foreach (var topology in new[] { "local", "cloud" })
-        {
-            var resources = ComposeWithAutoOllama(topology).ApplicationBuilder.Resources;
-            foreach (var node in resources.OfType<IntoChatOSModuleResource>())
-            {
-                Assert.Equal("intochat", ParentOf(node)?.Name);
-            }
-            if (topology == "local") { Assert.Equal("sandbox", ParentOf(Named(resources, "sandbox-worker"))?.Name); }
-        }
-
-        // Flutter targets & switches
-        var shellRes = ComposeWithShell().ApplicationBuilder.Resources;
+    [Fact]
+    public void TheFlutterTargetsHangDirectlyUnderFlutter()
+    {
+        var resources = ComposeWithShell().ApplicationBuilder.Resources;
         foreach (var child in new[] { "flutter-windows", "flutter-linux", "flutter-macos", "flutter-android", "flutter-ios", "flutter-web" })
         {
-            Assert.Equal("flutter", ParentOf(Named(shellRes, child))?.Name);
+            Assert.Equal("flutter", ParentOf(Named(resources, child))?.Name);
         }
-        var webRes = ComposeWithShell(("IntoChatOS:Modules:flutter:Options:Hosting:Kind", "Web")).ApplicationBuilder.Resources;
-        Assert.Equal("flutter", ParentOf(Named(webRes, "flutter-web"))?.Name);
+    }
 
-        foreach (var (moduleId, shown, child, switchKey) in new[]
-        {
-            ("flutter", "flutter", (string?)"flutter-windows", "IntoChatOS:Shell:Enabled"),
-            ("webtools", "web", null, "IntoChatOS:Modules:webtools:Enabled"),
-        })
-        {
-            var on = ComposeWithShell((switchKey, "true"));
-            Assert.Contains(moduleId, on.Modules);
-            if (child is not null) { Assert.Contains(child, on.ApplicationBuilder.Resources.Select(static r => r.Name)); }
-            var off = ComposeWithShell((switchKey, "false"));
-            Assert.DoesNotContain(moduleId, off.Modules);
-            Assert.DoesNotContain(off.ApplicationBuilder.Resources, r => r.Name == shown || r.Name.StartsWith(shown + "-", StringComparison.Ordinal));
-        }
-
-        // Publish mode
-        var pubOs = ComposeForPublish();
-        Assert.True(pubOs.ApplicationBuilder.ExecutionContext.IsPublishMode);
-        string[] expectedPub =
+    [Fact]
+    public void FlutterHasAllSixPlatformTargets()
+    {
+        string[] expected =
         [
-            "Modules", "Modules-ai", "Modules-aspire", "Modules-github", "Modules-intochat-os-master-key",
-            "Modules-flutter", "FlutterShell", "Modules-mcp", "Modules-mesh", "Modules-orleans", "Modules-sandbox",
-            "Modules-searxng", "Modules-searxng-secret", "Modules-webtools", "sandbox", "OperatingSystem-a", "OperatingSystem-front",
+            "flutter",
+            "flutter-android",
+            "flutter-ios",
+            "flutter-linux",
+            "flutter-macos",
+            "flutter-web",
+            "flutter-windows",
         ];
-        Assert.Equal(string.Join(", ", expectedPub.Order(StringComparer.Ordinal)), string.Join(", ", OwnedNames(pubOs)));
 
-        // Two-brain run and publish
-        var (twoOs, twoCloud) = ComposeTwoBrains();
-        Assert.Equal(("intochat", "Cloud"), (twoOs.Resource.Resource.Name, twoCloud.Resource.Resource.Name));
-        Assert.Equal(Path.Combine(twoCloud.Profile!.Home, "Cloud"), OperatingSystemHosting.KernelHome(twoCloud, twoCloud.Profile));
+        var names = ComposeWithShell().ApplicationBuilder.Resources.Select(static r => r.Name)
+            .Where(static name => name == "flutter" || name.StartsWith("flutter-", StringComparison.Ordinal) || name.StartsWith("shell", StringComparison.Ordinal));
+        Assert.Equal(string.Join(", ", expected.Order(StringComparer.Ordinal)), string.Join(", ", names.Order(StringComparer.Ordinal)));
+    }
 
-        var (twoPubOs, twoPubCloud) = ComposeTwoBrains("--operation", "publish", "--output-path", Path.Combine(Path.GetTempPath(), "intochat-two-brain-publish"));
-        Assert.Equal(string.Join(", ", TwoBrainPublishNames.Order(StringComparer.Ordinal)), string.Join(", ", OwnedNames(twoPubOs)));
-        Assert.Equal(twoPubCloud.Profile!.Home, OperatingSystemHosting.KernelHome(twoPubCloud, twoPubCloud.Profile));
+    [Fact]
+    public void TheWebTargetIsFlutterWeb()
+    {
+        var resources = ComposeWithShell(("IntoChatOS:Modules:flutter:Options:Hosting:Kind", "Web")).ApplicationBuilder.Resources;
+        Assert.Equal("flutter", ParentOf(Named(resources, "flutter-web"))?.Name);
+        Assert.DoesNotContain(resources, static r => r.Name == "shell-desktop" || r.Name == "FlutterShell");
+    }
 
-        var instBuilder = DistributedApplication.CreateBuilder([]);
-        Assert.Equal(["os"], ResourceNames.OsInstances(instBuilder, ["a"]));
-        Assert.Equal(["os-a", "os-b"], ResourceNames.OsInstances(instBuilder, ["a", "b"]));
+    [Theory]
+    [InlineData("flutter", "flutter", "flutter-windows", "IntoChatOS:Shell:Enabled")]
+    [InlineData("webtools", "web", null, "IntoChatOS:Modules:webtools:Enabled")]
+    public void AFrozenModuleIdStillSwitchesItsComponentOff(string moduleId, string shown, string? child, string switchKey)
+    {
+        // The shell is switched by its own deployment key; configuration under the frozen module id does not remove it.
+        var on = ComposeWithShell((switchKey, "true"));
+        Assert.Contains(moduleId, on.Modules);
+        var onNames = on.ApplicationBuilder.Resources.Select(static r => r.Name).ToArray();
+        Assert.Contains(shown, onNames);
+        if (child is not null)
+        {
+            Assert.Contains(child, onNames);
+        }
+
+        var off = ComposeWithShell((switchKey, "false"));
+        Assert.DoesNotContain(moduleId, off.Modules);
+        Assert.DoesNotContain(off.ApplicationBuilder.Resources, r => r.Name == shown || r.Name.StartsWith(shown + "-", StringComparison.Ordinal));
     }
 
     private static IntoChatOSBuilder ComposeWithShell(params (string Key, string Value)[] settings)
@@ -108,6 +150,35 @@ public sealed class ResourceNameFacts
 
     private static IResource? ParentOf(IResource resource)
         => resource.Annotations.OfType<ResourceRelationshipAnnotation>().SingleOrDefault(static a => a.Type == "Parent")?.Resource;
+
+    // Publish names deployed resources after the resource, so publish mode keeps every name master had.
+    [Fact]
+    public void PublishModeKeepsTheDeployedKernelNames()
+    {
+        var names = ComposeForPublish().ApplicationBuilder.Resources.Select(static r => r.Name).ToArray();
+        Assert.Contains("OperatingSystem-a", names);
+        Assert.Contains("OperatingSystem-front", names);
+        Assert.DoesNotContain("os", names);
+        Assert.DoesNotContain("os-gateway", names);
+    }
+
+    [Fact]
+    public void PublishModeKeepsEveryNameItHadBefore()
+    {
+        var os = ComposeForPublish();
+        Assert.True(os.ApplicationBuilder.ExecutionContext.IsPublishMode);
+
+        var names = OwnedNames(os);
+        // The shell keeps FlutterShell in publish; shell-* and the client targets are run-mode only.
+        string[] expected =
+        [
+            "Modules", "Modules-ai", "Modules-aspire", "Modules-github", "Modules-intochat-os-master-key",
+            "Modules-flutter", "FlutterShell",
+            "Modules-mcp", "Modules-mesh", "Modules-orleans", "Modules-sandbox", "Modules-searxng", "Modules-searxng-secret", "Modules-webtools", "sandbox",
+            "OperatingSystem-a", "OperatingSystem-front",
+        ];
+        Assert.Equal(string.Join(", ", expected.Order(StringComparer.Ordinal)), string.Join(", ", names));
+    }
 
     private static IntoChatOSBuilder ComposeForPublish()
     {
@@ -125,6 +196,45 @@ public sealed class ResourceNameFacts
         return os.Resource.Composition;
     }
 
+    // An AppHost may host a second brain (the cloud's control plane beside the OS). The first brain keeps the short run-mode
+    // names; every later brain keeps its brain-qualified names, so the two never collide.
+    [Fact]
+    public void ASecondBrainKeepsItsBrainQualifiedNamesBesideTheFirst()
+    {
+        var (os, cloud) = ComposeTwoBrains();
+        var resources = os.ApplicationBuilder.Resources;
+        Assert.Equal("intochat", os.Resource.Resource.Name);
+        Assert.Equal("Cloud", cloud.Resource.Resource.Name);
+        Assert.Contains(resources, static r => r.Name == "orleans");
+        Assert.Contains(resources, static r => r.Name == "flutter-windows");
+        Assert.Contains(resources, static r => r.Name == "Cloud-orleans");
+        Assert.DoesNotContain(resources, static r => r.Name.StartsWith("Cloud-flutter", StringComparison.Ordinal));
+        foreach (var node in resources.OfType<IntoChatOSModuleResource>().Where(node => ParentOf(node) == cloud.Resource.Resource))
+        {
+            Assert.StartsWith("Cloud-", node.Name, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(
+            resources.Count,
+            resources.Select(static r => r.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        // Each brain's store is sealed with its own master key, so the later brain gets a home of its own.
+        Assert.Equal(os.Profile!.Home, OperatingSystemHosting.KernelHome(os, os.Profile));
+        Assert.Equal(Path.Combine(cloud.Profile!.Home, "Cloud"), OperatingSystemHosting.KernelHome(cloud, cloud.Profile));
+    }
+
+    // Publish names deployed resources after the resource, so a two-brain publish keeps every name and the home it had
+    // before the run-mode rule: a rename or a moved home would deploy a second kernel or strand its state.
+    [Fact]
+    public void ATwoBrainPublishKeepsItsDeployedNamesAndHome()
+    {
+        var (os, cloud) = ComposeTwoBrains("--operation", "publish", "--output-path", Path.Combine(Path.GetTempPath(), "intochat-two-brain-publish"));
+        Assert.True(os.ApplicationBuilder.ExecutionContext.IsPublishMode);
+
+        Assert.Equal(string.Join(", ", TwoBrainPublishNames.Order(StringComparer.Ordinal)), string.Join(", ", OwnedNames(os)));
+        Assert.Equal(cloud.Profile!.Home, OperatingSystemHosting.KernelHome(cloud, cloud.Profile));
+    }
+
     private static readonly string[] TwoBrainPublishNames =
     [
         "Modules", "Modules-ai", "Modules-aspire", "Modules-flutter", "Modules-intochat-os-master-key", "Modules-mcp", "Modules-mesh",
@@ -134,6 +244,7 @@ public sealed class ResourceNameFacts
         "OperatingSystem-a", "OperatingSystem-front",
     ];
 
+    // The cloud AppHost's shape: the OS brain on its container kernel first, then the cloud control plane on its own kernel.
     private static (IntoChatOSBuilder Os, IntoChatOSBuilder Cloud) ComposeTwoBrains(params string[] args)
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
@@ -150,5 +261,14 @@ public sealed class ResourceNameFacts
         var cloudKernel = builder.AddIntoChatKernel(cloud, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
         builder.AddIntoChatGateway(cloud, cloudKernel);
         return (os.Resource.Composition, cloud.Resource.Composition);
+    }
+
+    // The aspire module's KernelNames accepts exactly these strings (AspireFacts.TheKernelRuleNamesTheSameStringsAsTheAppHost).
+    [Fact]
+    public void OneKernelInstanceIsOsAndSeveralAreOsDashLetter()
+    {
+        var builder = DistributedApplication.CreateBuilder([]);
+        Assert.Equal(["os"], ResourceNames.OsInstances(builder, ["a"]));
+        Assert.Equal(["os-a", "os-b"], ResourceNames.OsInstances(builder, ["a", "b"]));
     }
 }

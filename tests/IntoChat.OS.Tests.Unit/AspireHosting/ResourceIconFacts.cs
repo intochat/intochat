@@ -5,21 +5,23 @@ namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;
 
 public sealed class ResourceIconFacts
 {
-    [Fact]
-    public void EachModuleIdHasItsIcon()
-    {
-        (string ModuleId, string Icon)[] expected =
-        [
-            ("ai", "BrainCircuit"), ("aspire", "Pulse"), ("devices", "Phone"), ("github", "BranchFork"),
-            ("mcp", "PlugConnected"), ("orleans", "Organization"), ("sandbox", "Box"), ("flutter", "Desktop"),
-            ("webtools", "Globe"), ("postgres", "Database"), ("clickhouse", "Database"),
-            ("playwright", "WindowDevTools"), ("artcraft", "Color"), ("something-new", "Apps"),
-        ];
-        foreach (var (moduleId, icon) in expected)
-        {
-            Assert.Equal(icon, ResourceNames.Icon(moduleId));
-        }
-    }
+    [Theory]
+    [InlineData("ai", "BrainCircuit")]
+    [InlineData("aspire", "Pulse")]
+    [InlineData("devices", "Phone")]
+    [InlineData("github", "BranchFork")]
+    [InlineData("mcp", "PlugConnected")]
+    [InlineData("orleans", "Organization")]
+    [InlineData("sandbox", "Box")]
+    [InlineData("flutter", "Desktop")]
+    [InlineData("webtools", "Globe")]
+    [InlineData("postgres", "Database")]
+    [InlineData("clickhouse", "Database")]
+    [InlineData("playwright", "WindowDevTools")]
+    [InlineData("artcraft", "Color")]
+    [InlineData("something-new", "Apps")]
+    public void EachModuleIdHasItsIcon(string moduleId, string icon)
+        => Assert.Equal(icon, ResourceNames.Icon(moduleId));
 
     [Fact]
     public void EveryComponentNodeTheRootAndTheKernelHaveAnIcon()

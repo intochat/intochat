@@ -28,11 +28,17 @@ public static class Registered
 public sealed class Shapes
 {
     public static WeekSpend React(Charging s, WeekSpend w) => w;
+
     public static Reaction<WeekSpend> ReactWithSignals(Charging s, WeekSpend w) => Reaction<WeekSpend>.Of(w);
+
     public static string View(WeekSpend w) => string.Empty;
+
     public static WeekSpend NoSignal(WeekSpend w) => w;
+
     public static WeekSpend TwoSignals(Charging a, Charging b, WeekSpend w) => w;
+
     public static WeekSpend WrongState(Charging s, string w) => new();
+
     public static string ViewWithSignal(Charging s, WeekSpend w) => string.Empty;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "The fixture is deliberately an instance method.")]
@@ -42,18 +48,26 @@ public sealed class Shapes
     public static WeekSpend TokenFirst(CancellationToken ct, Charging s, WeekSpend w) => w;
 
     public static WeekSpend TwoTokens(Charging s, WeekSpend w, CancellationToken a, CancellationToken b) => w;
+
     public static WeekSpend WithServices(Charging s, WeekSpend w, IServiceProvider sp) => w;
+
     public static WeekSpend Daily(Tick t, WeekSpend w) => w;
+
     public static Reaction<WeekSpend> AnswerOnAlias(SignalEnvelope s, Answer one, WeekSpend w) => Reaction<WeekSpend>.Of(w);
+
     public static Reaction<WeekSpend> PerAnswer(Answered all, Answer one, WeekSpend w) => Reaction<WeekSpend>.Of(w);
+
     public static Reaction<WeekSpend> AnswerOnCharging(Charging s, Answer one, WeekSpend w) => Reaction<WeekSpend>.Of(w);
+
     public static Reaction<WeekSpend> TwoAnswers(Answered all, Answer a, Answer b, WeekSpend w) => Reaction<WeekSpend>.Of(w);
+
     public static Task<Reaction<WeekSpend>> AnswerAsync(Answered all, Answer one, WeekSpend w) => Task.FromResult(Reaction<WeekSpend>.Of(w));
 }
 
 public sealed class SynapseShapeFacts
 {
     private const BindingFlags Flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
+
     private static readonly Dictionary<string, Type> States = new() { ["week"] = typeof(WeekSpend) };
 
     private static SynapseDescriptor Read(string name)
@@ -68,60 +82,121 @@ public sealed class SynapseShapeFacts
         return SynapseShape.Of(typeof(Shapes).GetMethod(name, Flags)!, States, attribute);
     }
 
-    [Fact]
-    public void RecognisedShapesAndAttributeResolution_Succeed()
+    [Theory]
+    [InlineData(nameof(Shapes.React), SynapseKind.Reaction, false)]
+    [InlineData(nameof(Shapes.ReactWithSignals), SynapseKind.Reaction, false)]
+    [InlineData(nameof(Shapes.View), SynapseKind.View, false)]
+    public void RecognisedShapes(string name, SynapseKind kind, bool ct)
     {
-        foreach (var (name, kind) in new[]
-        {
-            (nameof(Shapes.React), SynapseKind.Reaction),
-            (nameof(Shapes.ReactWithSignals), SynapseKind.Reaction),
-            (nameof(Shapes.View), SynapseKind.View),
-        })
-        {
-            var d = Read(name);
-            Assert.Equal(kind, d.Kind);
-            Assert.False(d.TakesCancellation);
-            Assert.Equal("week", d.StateAlias);
-            Assert.Equal(typeof(WeekSpend), d.State);
-            Assert.Equal(kind == SynapseKind.View ? null : typeof(Charging), d.Signal);
-        }
+        var d = Read(name);
+        Assert.Equal(kind, d.Kind);
+        Assert.Equal(ct, d.TakesCancellation);
+        Assert.Equal("week", d.StateAlias);
+        Assert.Equal(typeof(WeekSpend), d.State);
+        Assert.Equal(kind == SynapseKind.View ? null : typeof(Charging), d.Signal);
+    }
 
-        Assert.True(Read(nameof(Shapes.PerAnswer)).PerAnswer);
-        Assert.Equal("2026-45", SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, States, new SynapseAttribute(typeof(Charging), "week/2026-45")).Key);
-        Assert.Equal(SynapseKind.Reaction, SynapseShape.Of(typeof(Registered).GetMethod(nameof(Registered.React))!, States).Kind);
-        Assert.Equal(ScheduleKind.Daily, SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.Daily))!, States, new SynapseAttribute(typeof(Tick), "week") { Every = "07:00" }).Every!.Kind);
+    [Theory]
+    [InlineData(nameof(Shapes.NoSignal), "gate needs a signal")]
+    [InlineData(nameof(Shapes.TwoSignals), "at most one signal")]
+    [InlineData(nameof(Shapes.WrongState), "state record 'week'")]
+    [InlineData(nameof(Shapes.ViewWithSignal), "view takes only the state")]
+    [InlineData(nameof(Shapes.Instance), "public static")]
+    [InlineData(nameof(Shapes.TokenFirst), "not a signal, the state or CancellationToken")]
+    [InlineData(nameof(Shapes.TwoTokens), "not a signal, the state or CancellationToken")]
+    [InlineData(nameof(Shapes.WithServices), "not a signal, the state or CancellationToken")]
+    public void RefusedShapes(string name, string fragment)
+    {
+        var e = Assert.Throws<SynapseShapeException>(() => Read(name));
+        Assert.Contains(fragment, e.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void RefusedShapesAndSchedules_ThrowWithExpectedReasons()
+    public void EveryOnATickReactionYieldsTheSchedule()
     {
-        (string Name, string Fragment)[] refused =
-        [
-            (nameof(Shapes.NoSignal), "gate needs a signal"),
-            (nameof(Shapes.TwoSignals), "at most one signal"),
-            (nameof(Shapes.WrongState), "state record 'week'"),
-            (nameof(Shapes.ViewWithSignal), "view takes only the state"),
-            (nameof(Shapes.Instance), "public static"),
-            (nameof(Shapes.TokenFirst), "not a signal, the state or CancellationToken"),
-            (nameof(Shapes.TwoTokens), "not a signal, the state or CancellationToken"),
-            (nameof(Shapes.WithServices), "not a signal, the state or CancellationToken"),
-            (nameof(Shapes.AnswerOnAlias), "Answer parameter needs a synchronous reaction to Answered"),
-            (nameof(Shapes.AnswerOnCharging), "Answer parameter needs a synchronous reaction to Answered"),
-            (nameof(Shapes.TwoAnswers), "Answer parameter needs a synchronous reaction to Answered"),
-            (nameof(Shapes.AnswerAsync), "Answer parameter needs a synchronous reaction to Answered"),
-        ];
-        foreach (var (name, fragment) in refused)
-        {
-            Assert.Contains(fragment, Assert.Throws<SynapseShapeException>(() => Read(name)).Message, StringComparison.Ordinal);
-        }
+        var d = SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.Daily))!, States, new SynapseAttribute(typeof(Tick), "week") { Every = "07:00" });
+        Assert.Equal(ScheduleKind.Daily, d.Every!.Kind);
+    }
 
-        Assert.Contains("schedule: 7pm", Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.Daily))!, States, new SynapseAttribute(typeof(Tick), "week") { Every = "7pm" })).Message, StringComparison.Ordinal);
-        Assert.Contains("every needs a Tick reaction", Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, States, new SynapseAttribute(typeof(Charging), "week") { Every = "07:00" })).Message, StringComparison.Ordinal);
-        Assert.Contains("every needs a Tick reaction", Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.View))!, States, new SynapseAttribute("week") { Every = "07:00" })).Message, StringComparison.Ordinal);
-        Assert.Contains(SynapseReasons.SignalFitsParameter, Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, States, new SynapseAttribute(typeof(Signal), "week"))).Message, StringComparison.Ordinal);
-        Assert.Contains("state record 'week'", Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, new Dictionary<string, Type>(), new SynapseAttribute(typeof(Charging), "week"))).Message, StringComparison.Ordinal);
+    [Fact]
+    public void ABadScheduleIsRefusedWithItsText()
+    {
+        var e = Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.Daily))!, States, new SynapseAttribute(typeof(Tick), "week") { Every = "7pm" }));
+        Assert.Contains("schedule: 7pm", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryOnAReactionFromAnotherSignalIsRefused()
+    {
+        var e = Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, States, new SynapseAttribute(typeof(Charging), "week") { Every = "07:00" }));
+        Assert.Contains("every needs a Tick reaction", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryOnAViewIsRefused()
+    {
+        var view = Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.View))!, States, new SynapseAttribute("week") { Every = "07:00" }));
+        Assert.Contains("every needs a Tick reaction", view.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReasonFragmentsAreTheSpecifiedText()
+    {
+        Assert.Equal("gate needs a signal", SynapseReasons.GateNeedsSignal);
+        Assert.Equal("at most one signal", SynapseReasons.AtMostOneSignal);
+        Assert.Equal("state record", SynapseReasons.StateRecord);
+        Assert.Equal("view takes only the state", SynapseReasons.ViewTakesOnlyState);
+        Assert.Equal("public static", SynapseReasons.PublicStatic);
+        Assert.Equal("not a signal, the state or CancellationToken", SynapseReasons.UnknownParameter);
+        Assert.Equal("declared signal type must be assignable to the signal parameter", SynapseReasons.SignalFitsParameter);
+        Assert.Equal("schedule", SynapseReasons.Schedule);
+        Assert.Equal("every needs a Tick reaction", SynapseReasons.EveryNeedsTick);
+        Assert.Equal("alias reaction takes a SignalEnvelope, not a signal type", SynapseReasons.AliasNeedsEnvelope);
+        Assert.Equal("Answer parameter needs a synchronous reaction to Answered", SynapseReasons.AnswerNeedsAnswered);
+    }
+
+    [Fact]
+    public void AReactionToAnsweredMayTakeOneAnswer() => Assert.True(Read(nameof(Shapes.PerAnswer)).PerAnswer);
+
+    [Theory]
+    [InlineData(nameof(Shapes.AnswerOnAlias), "Answer parameter needs a synchronous reaction to Answered")]
+    [InlineData(nameof(Shapes.AnswerOnCharging), "Answer parameter needs a synchronous reaction to Answered")]
+    [InlineData(nameof(Shapes.TwoAnswers), "Answer parameter needs a synchronous reaction to Answered")]
+    [InlineData(nameof(Shapes.AnswerAsync), "Answer parameter needs a synchronous reaction to Answered")]
+    public void TheAskShapesThatAreRefused(string name, string fragment) =>
+        Assert.Contains(fragment, Assert.Throws<SynapseShapeException>(() => Read(name)).Message, StringComparison.Ordinal);
+
+    [Fact]
+    public void ADeclaredSignalThatDoesNotFitTheParameterIsRefused()
+    {
+        var e = Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, States, new SynapseAttribute(typeof(Signal), "week")));
+        Assert.Contains(SynapseReasons.SignalFitsParameter, e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEmptyKeyIsRefused() =>
         Assert.Equal("into", Assert.Throws<ArgumentException>(() => new SynapseAttribute(typeof(Charging), "week/")).ParamName);
+
+    [Fact]
+    public void AFromTypeThatIsNotASignalIsRefused() =>
         Assert.Equal("from", Assert.Throws<ArgumentException>(() => new SynapseAttribute(typeof(string), "week")).ParamName);
-        Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, States));
+
+    [Fact]
+    public void AnAliasOutsideTheStatesIsRefusedAsStateRecord()
+    {
+        var e = Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, new Dictionary<string, Type>(), new SynapseAttribute(typeof(Charging), "week")));
+        Assert.Contains("state record 'week'", e.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void KeyComesFromTheAttribute() =>
+        Assert.Equal("2026-45", SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, States, new SynapseAttribute(typeof(Charging), "week/2026-45")).Key);
+
+    [Fact]
+    public void PublicOfRequiresTheAttribute() =>
+        Assert.Throws<SynapseShapeException>(() => SynapseShape.Of(typeof(Shapes).GetMethod(nameof(Shapes.React))!, States));
+
+    [Fact]
+    public void PublicOfReadsTheMethodAttribute() =>
+        Assert.Equal(SynapseKind.Reaction, SynapseShape.Of(typeof(Registered).GetMethod(nameof(Registered.React))!, States).Kind);
 }

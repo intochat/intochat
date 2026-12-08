@@ -12,28 +12,20 @@ public sealed class MeshZeroTrustSecurityFacts
 {
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 7, 0, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public async Task MeshShardCidSealingGrantsCertificatesStoreAndProxySecurity()
+    [Theory]
+    [InlineData("")]
+    [InlineData("../etc/passwd")]
+    [InlineData("0123456789abcdef")]
+    [InlineData("0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef")]
+    [InlineData("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg")]
+    public void ShardCidRejectsMalformedOrPathTraversalStrings(string bad)
     {
-        foreach (var bad in new[]
-        {
-            "", "../etc/passwd", "0123456789abcdef",
-            "0123456789ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef",
-            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg",
-        })
-        {
-            Assert.False(ShardCid.TryParse(bad, out _));
-            Assert.Throws<ArgumentException>(() => ShardCid.Parse(bad));
-        }
-        ZeroKnowledgeShardSealerEncryptsBindsContextAndVerifiesManifestSignature();
-        CapabilityGrantVerifierEnforcesMtlsBindingScopesQuotaRateLimitAndRevocationEpoch();
-        PinnedPeerCertificateValidatorAcceptsOnlyPinnedNistP256Certificates();
-        await FileSystemMeshShardStoreConfinesPathsEnforcesQuotaAndMonotonicManifests();
-        EgressMeshPeerHandlerAllowsLoopbackSocks5AndRejectsNonLoopbackProxies();
-        KernelDiscoversMeshModuleInComponentCatalog();
+        Assert.False(ShardCid.TryParse(bad, out _));
+        Assert.Throws<ArgumentException>(() => ShardCid.Parse(bad));
     }
 
-    private static void ZeroKnowledgeShardSealerEncryptsBindsContextAndVerifiesManifestSignature()
+    [Fact]
+    public void ZeroKnowledgeShardSealerEncryptsBindsContextAndVerifiesManifestSignature()
     {
         var masterKey = RandomNumberGenerator.GetBytes(32);
         var brainA = new BrainId("brain-alice");
@@ -69,7 +61,8 @@ public sealed class MeshZeroTrustSecurityFacts
         Assert.False(ZeroKnowledgeShardSealer.VerifyManifest(forgedManifest, ownerKey.ExportSubjectPublicKeyInfo()));
     }
 
-    private static void CapabilityGrantVerifierEnforcesMtlsBindingScopesQuotaRateLimitAndRevocationEpoch()
+    [Fact]
+    public void CapabilityGrantVerifierEnforcesMtlsBindingScopesQuotaRateLimitAndRevocationEpoch()
     {
         using var aliceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var bobKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -131,7 +124,8 @@ public sealed class MeshZeroTrustSecurityFacts
         Assert.Equal(CapabilityGrantFailure.Expired, verifier.Verify(grant, bobSpki, MeshScopes.ShardRead, consumeRateBudget: false).Failure);
     }
 
-    private static void PinnedPeerCertificateValidatorAcceptsOnlyPinnedNistP256Certificates()
+    [Fact]
+    public void PinnedPeerCertificateValidatorAcceptsOnlyPinnedNistP256Certificates()
     {
         using var friendKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var strangerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -150,7 +144,8 @@ public sealed class MeshZeroTrustSecurityFacts
         Assert.False(validator.Validate(friendCert));
     }
 
-    private static async Task FileSystemMeshShardStoreConfinesPathsEnforcesQuotaAndMonotonicManifests()
+    [Fact]
+    public async Task FileSystemMeshShardStoreConfinesPathsEnforcesQuotaAndMonotonicManifests()
     {
         var tempDir = Directory.CreateTempSubdirectory("mesh-shards-test-").FullName;
         try
@@ -186,7 +181,8 @@ public sealed class MeshZeroTrustSecurityFacts
         }
     }
 
-    private static void EgressMeshPeerHandlerAllowsLoopbackSocks5AndRejectsNonLoopbackProxies()
+    [Fact]
+    public void EgressMeshPeerHandlerAllowsLoopbackSocks5AndRejectsNonLoopbackProxies()
     {
         using var peerKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var cert = PinnedPeerCertificateTools.CreateSelfSignedPeerCertificate(peerKey, "alice", DateTimeOffset.UtcNow, TimeSpan.FromHours(1));
@@ -209,7 +205,8 @@ public sealed class MeshZeroTrustSecurityFacts
             new Uri("http://127.0.0.1:1055"))));
     }
 
-    private static void KernelDiscoversMeshModuleInComponentCatalog()
+    [Fact]
+    public void KernelDiscoversMeshModuleInComponentCatalog()
     {
         var mesh = Assert.Single(OperatingSystemModules.Modules, m => m.Id.ToString() == "mesh");
         Assert.Equal(typeof(MeshModule), mesh.Type);

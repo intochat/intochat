@@ -2,23 +2,29 @@ namespace IntoChat.OS.Modules.ClickHouse.Tests.Unit;
 
 public sealed class ClickHouseQueryGuardFacts
 {
-    [Fact]
-    public void ValidatesSingleReadOnlySelectsAndRejectsMutationsOrExternalFunctions()
-    {
-        string[] accepted = ["SELECT 1", "  select a, b from t where a = 'x; y' limit 5", "WITH q AS (SELECT 1 AS n) SELECT n FROM q", "SELECT format('{}', a) FROM t"];
-        Assert.All(accepted, ClickHouseQueryGuard.Validate);
+    [Theory]
+    [InlineData("SELECT 1")]
+    [InlineData("  select a, b from t where a = 'x; y' limit 5")]
+    [InlineData("WITH q AS (SELECT 1 AS n) SELECT n FROM q")]
+    [InlineData("SELECT format('{}', a) FROM t")]
+    public void ASingleReadOnlySelectIsAccepted(string sql)
+        => ClickHouseQueryGuard.Validate(sql);
 
-        string[] rejected =
-        [
-            "", "   ", "INSERT INTO t VALUES (1)", "SELECT 1; SELECT 2", "SELECT 1 -- trailing", "SELECT 1 /* c */",
-            "SELECT 1 FORMAT JSON", "SELECT 1 SETTINGS max_threads = 1", "SELECT 1 INTO OUTFILE 'x'",
-            "SELECT * FROM url('http://example.test', CSV)", "SELECT * FROM s3Cluster('c', 'u')", "SELECT 'unterminated",
-        ];
-        Assert.All(rejected, sql => Assert.Throws<ArgumentException>(() => ClickHouseQueryGuard.Validate(sql)));
-
-        Assert.Equal("String", ClickHouseTypeMap.Unwrap(" Nullable(LowCardinality(String)) "));
-        Assert.Equal("Array(Nullable(Int8))", ClickHouseTypeMap.Unwrap("Array(Nullable(Int8))"));
-    }
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("INSERT INTO t VALUES (1)")]
+    [InlineData("SELECT 1; SELECT 2")]
+    [InlineData("SELECT 1 -- trailing")]
+    [InlineData("SELECT 1 /* c */")]
+    [InlineData("SELECT 1 FORMAT JSON")]
+    [InlineData("SELECT 1 SETTINGS max_threads = 1")]
+    [InlineData("SELECT 1 INTO OUTFILE 'x'")]
+    [InlineData("SELECT * FROM url('http://example.test', CSV)")]
+    [InlineData("SELECT * FROM s3Cluster('c', 'u')")]
+    [InlineData("SELECT 'unterminated")]
+    public void WritesCommentsSecondStatementsAndExternalTableFunctionsAreRejected(string sql)
+        => Assert.Throws<ArgumentException>(() => ClickHouseQueryGuard.Validate(sql));
 
     [Fact]
     public void TextInsideLiteralsNeverTripsTheTokenChecks()

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://xunit.net/schema/current/xunit.testconfig.schema.json",
+  "xUnit": {
+    "preEnumerateTheories": false,
+    "parallelMode": "collections",
+    "parallelAlgorithm": "default"
+  }
+}
