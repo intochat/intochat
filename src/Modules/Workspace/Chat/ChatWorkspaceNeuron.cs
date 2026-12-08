@@ -100,7 +100,8 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     }
 
     [On] public Task On(ThreadDirectoryChanged c) => Publish(new ChatShelfChanged(c?.Action ?? "directory-changed", c?.Thread?.Key));
-    [On] public Task On(ThreadRevisionChanged c) =>
+    [On]
+    public Task On(ThreadRevisionChanged c) =>
         Publish(new ChatShelfChanged(
             "thread-revision-changed",
             c is null ? null : Threads.EntryIdFor(Id.Brain, c.Thread)));

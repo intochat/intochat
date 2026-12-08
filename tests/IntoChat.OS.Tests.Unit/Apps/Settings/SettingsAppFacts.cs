@@ -131,7 +131,7 @@ public sealed class SettingsAppFacts
         var app = installed.App;
         string[] sections =
         [
-            "general", "desktop", "apps", "connections", "files",
+            "profile", "general", "desktop", "apps", "connections", "files",
             "models", "keys", "variables", "billing", "team",
             "notifications", "keyboard", "danger",
         ];
@@ -140,9 +140,9 @@ public sealed class SettingsAppFacts
         {
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
-        Assert.Equal(13, SettingsApp.SearchIndex.Count);
+        Assert.Equal(14, SettingsApp.SearchIndex.Count);
         Assert.Contains(SettingsApp.SearchIndex, s => s.ActionUri == "os://window/secure");
-        Assert.Contains(SettingsApp.SearchIndex, s => s.ActionUri == "os://window/profile");
+        Assert.Contains(SettingsApp.SearchIndex, s => s.ActionUri == "os://window/settings?section=profile");
 
         foreach (var section in sections)
         {

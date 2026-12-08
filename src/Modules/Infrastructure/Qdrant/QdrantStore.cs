@@ -102,6 +102,7 @@ internal sealed class QdrantStore : IQdrant
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            System.Diagnostics.Trace.TraceWarning($"Qdrant '{_endpoint}' health check unreachable: {ex.Message}");
             return (false, $"Qdrant '{_endpoint}' unreachable: {ex.Message}");
         }
     }
@@ -125,9 +126,9 @@ internal sealed class QdrantStore : IQdrant
                 return parsedSize;
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            // Ignore non-JSON or mock responses without collection schema payload.
+            System.Diagnostics.Trace.TraceInformation($"Ignoring non-JSON Qdrant collection schema payload: {ex.Message}");
         }
 
         return null;
