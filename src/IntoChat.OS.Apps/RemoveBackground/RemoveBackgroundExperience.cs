@@ -29,7 +29,7 @@ public static class RemoveBackgroundExperience
         var source = ReadScriptSource();
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
         ExperienceBehaviorScript[] scripts = [new(ScriptId, source, sha256)];
-        string[] requiredContracts = ["ai.llm", "conversation", "artcraft.studio", "workspace.files"];
+        string[] requiredContracts = ["ai.llm", "conversation", "artcraft.studio"];
         ExperienceOwnerRule[] rules =
         [
             new(

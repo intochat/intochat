@@ -151,6 +151,7 @@ public sealed class InfrastructureBackingBuilder
             os = os.WithHosting<ArtCraftModuleHosting, ArtCraftModuleOptions>(artcraft =>
             {
                 artcraft.WithHostedApps();
+                artcraft.ImageRegistry ??= ArtCraftModuleHosting.PrebuiltRegistry;
                 artcraft.ExplicitStartAll = explicitStart;
             });
         }

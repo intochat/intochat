@@ -1,10 +1,9 @@
 using System;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
-// @remove-background: Marketplace skill powered by PhotoCraft MCP (IArtCraftStudio) + IWorkspaceFiles.
+// @remove-background: Marketplace skill powered by PhotoCraft MCP (IArtCraftStudio) over the Brain workspace mount.
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
 {
     var routed = ev.Signal;
@@ -36,29 +35,13 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var slash = normalized.LastIndexOf('/');
     var outputPath = (dot > slash ? normalized[..dot] : normalized) + ".nobg.png";
 
-    var files = Brain.Get<IWorkspaceFiles>(WorkspaceFilesDefaults.Key);
-    var inputBytes = await files.Read(normalized);
-
-    var studio = Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey);
-    var result = await studio.EditDocument(
+    var result = await Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey).EditDocument(
         app: "photocraft",
         documentPath: normalized,
         commandId: "layer.removeBackground",
         paramsJson: "{\"featherPx\":1,\"output\":\"layer-mask\"}",
         outputPath: outputPath,
-        inputBytes: inputBytes,
         ct: ct);
-
-    if (!string.IsNullOrWhiteSpace(result.PreviewDataUrl))
-    {
-        const string marker = ";base64,";
-        var idx = result.PreviewDataUrl.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (idx >= 0)
-        {
-            var pngBytes = Convert.FromBase64String(result.PreviewDataUrl[(idx + marker.Length)..]);
-            await files.Write(result.OutputDocument, pngBytes);
-        }
-    }
 
     await Brain.Get<IConversation>(IConversation.KeyOf(routed.Id)).PostReply(
         "remove-background",

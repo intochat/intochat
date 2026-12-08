@@ -1,12 +1,9 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
-using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.ArtCraft;
@@ -16,17 +13,22 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
 {
     public async Task<ArtCraftSession> Open(string app, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(app);
-        var normalized = ArtCraftCatalog.NormalizeAppId(app);
-        var (title, mcp, web) = options.Value.For(normalized);
-        if (mcp is null) { throw new InvalidOperationException($"{title} has no MCP server in this deployment."); }
-        var localKey = IMcpToolConnection.KeyOf(normalized);
+        var studio = StudioId.Parse(app);
+        var (descriptor, mcpUrl, webPath) = options.Value.For(studio);
+        if (mcpUrl is null)
+        {
+            throw new InvalidOperationException($"{descriptor.Title} has no MCP server in this deployment.");
+        }
+
+        var localKey = IMcpToolConnection.KeyOf(studio.Value);
         var key = new NeuronId(Id.Brain, "mcp.tool", localKey).FullKey();
         var server = Brain.Get<IMcpToolConnection>(localKey);
-        // Opening again is cheap: an already connected server on the same URL keeps its tool list.
-        if (await server.ReadState(ct) is not { Connected: true } state || state.Url != mcp)
-        { await server.ConnectServer(new McpConnectionConfig(mcp, title), ct); }
-        return new ArtCraftSession(normalized, title, key, web);
+        if (await server.ReadState(ct) is not { Connected: true } state || state.Url != mcpUrl)
+        {
+            await server.ConnectServer(new McpConnectionConfig(mcpUrl, descriptor.Title), ct);
+        }
+
+        return new ArtCraftSession(studio.Value, descriptor.Title, key, webPath);
     }
 
     public async Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default)
@@ -53,19 +55,28 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         var session = await Open(app, ct);
         var descriptor = ArtCraftCatalog.Get(session.App);
         var server = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(session.App));
-        var input = documentPath.Trim();
-        var ext = Path.GetExtension(descriptor.DefaultOutputDocument);
-        var output = string.IsNullOrWhiteSpace(outputPath)
-            ? $"/work/{Path.GetFileNameWithoutExtension(input)}.edited{(string.IsNullOrWhiteSpace(ext) ? ".png" : ext)}"
-            : outputPath.Trim();
+        var storedInput = ArtCraftWorkspaceMount.ToStoredPath(documentPath);
+        var defaultExt = "." + descriptor.OutputFormat;
+        var storedOutput = string.IsNullOrWhiteSpace(outputPath)
+            ? $"/work/{Path.GetFileNameWithoutExtension(storedInput)}.edited{defaultExt}"
+            : ArtCraftWorkspaceMount.ToStoredPath(outputPath);
 
-        var openResult = await server.Run("doc_open", JsonSerializer.Serialize(new { path = input }), ct);
+        var mountRoot = options.Value.WorkspaceMountRoot;
+        var containerInput = ArtCraftWorkspaceMount.ToContainerPath(Id.Brain, storedInput, mountRoot);
+        var containerOutput = ArtCraftWorkspaceMount.ToContainerPath(Id.Brain, storedOutput, mountRoot);
+        var isNewGradient = string.Equals(commandId.Trim(), "layer.newFillLayer.gradient", StringComparison.Ordinal);
+
+        var openResult = await server.Run(
+            isNewGradient ? "doc_new" : "doc_open",
+            isNewGradient ? "{\"width\":512,\"height\":512,\"name\":\"Gradient\"}" : JsonSerializer.Serialize(new { path = containerInput }),
+            ct);
         if (openResult.IsError)
         {
-            throw new InvalidOperationException($"{session.Title} could not open '{input}': {openResult.Text}");
+            throw new InvalidOperationException($"{session.Title} could not open '{storedInput}': {openResult.Text}");
         }
 
-        var cmdArgs = $"{{\"id\":{JsonSerializer.Serialize(commandId)},\"params\":{(string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson)}}}";
+        var normalizedParams = string.IsNullOrWhiteSpace(paramsJson) ? "{}" : paramsJson;
+        var cmdArgs = $"{{\"id\":{JsonSerializer.Serialize(commandId)},\"params\":{normalizedParams}}}";
         var cmdResult = await server.Run("command_run", cmdArgs, ct);
         if (cmdResult.IsError)
         {
@@ -77,12 +88,18 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
             ? $"data:{blobs[0].MediaType};base64,{blobs[0].Data}"
             : string.Empty;
 
-        var format = ext.TrimStart('.').ToLowerInvariant();
-        if (!string.IsNullOrWhiteSpace(format))
+        var outputFormat = Path.GetExtension(storedOutput).TrimStart('.').ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(outputFormat))
         {
-            await server.Run("doc_save", JsonSerializer.Serialize(new { path = output, format }), ct);
+            outputFormat = descriptor.OutputFormat;
         }
 
-        return new StudioEditResult(session.App, commandId, input, output, previewUrl);
+        var saveResult = await server.Run("doc_save", JsonSerializer.Serialize(new { path = containerOutput, format = outputFormat }), ct);
+        if (saveResult.IsError)
+        {
+            throw new InvalidOperationException($"{session.Title} could not save '{storedOutput}': {saveResult.Text}");
+        }
+
+        return new StudioEditResult(session.App, commandId, storedInput, storedOutput, previewUrl);
     }
 }

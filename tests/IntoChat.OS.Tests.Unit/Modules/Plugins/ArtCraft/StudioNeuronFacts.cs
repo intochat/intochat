@@ -54,4 +54,17 @@ public sealed class StudioNeuronFacts(ArtCraftFixture fixture) : IClassFixture<A
             Assert.StartsWith("#", descriptor.AccentHex, StringComparison.Ordinal);
         }
     }
+
+    [Fact]
+    public void WorkspaceMountConfinesEveryPathUnderBrainWorkspaceAndRefusesTraversalOrOtherMounts()
+    {
+        var alice = new BrainId("alice");
+        Assert.Equal("/workspaces/brains/alice/workspace/portrait.png", ArtCraftWorkspaceMount.ToContainerPath(alice, "/work/portrait.png"));
+        Assert.Equal("/workspaces/brains/alice/workspace/decks/q4.pptx", ArtCraftWorkspaceMount.ToContainerPath(alice, "decks/q4.pptx"));
+        Assert.Equal("/work/decks/q4.pptx", ArtCraftWorkspaceMount.ToStoredPath("decks/q4.pptx"));
+
+        Assert.Throws<ArgumentException>(() => ArtCraftWorkspaceMount.ToContainerPath(alice, "/work/../bob/workspace/secret.png"));
+        Assert.Throws<ArgumentException>(() => ArtCraftWorkspaceMount.ToContainerPath(alice, "/local/secret.png"));
+        Assert.Throws<ArgumentException>(() => ArtCraftWorkspaceMount.ToContainerPath(alice, "/workspaces/brains/bob/workspace/secret.png"));
+    }
 }

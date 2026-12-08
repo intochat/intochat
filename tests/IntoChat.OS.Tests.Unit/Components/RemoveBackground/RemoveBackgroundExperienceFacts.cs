@@ -1,9 +1,9 @@
+using IntoChat.OS.Apps.RemoveBackground;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Apps.RemoveBackground;
 
 namespace IntoChat.OS.Tests.Unit.Components.RemoveBackground;
 
@@ -23,7 +23,6 @@ public sealed class RemoveBackgroundExperienceFacts
         Assert.Contains("ai.llm", bundle.RequiredContracts);
         Assert.Contains("conversation", bundle.RequiredContracts);
         Assert.Contains("artcraft.studio", bundle.RequiredContracts);
-        Assert.Contains("workspace.files", bundle.RequiredContracts);
         Assert.Equal(bundle.Sha256, bundle.ComputeSha256());
 
         var script = Assert.Single(bundle.Scripts);
@@ -33,7 +32,6 @@ public sealed class RemoveBackgroundExperienceFacts
         Assert.Contains("ai.llm", compiled.Capabilities.ScopedContracts);
         Assert.Contains("conversation", compiled.Capabilities.ScopedContracts);
         Assert.Contains("artcraft.studio", compiled.Capabilities.ScopedContracts);
-        Assert.Contains("workspace.files", compiled.Capabilities.ScopedContracts);
         Assert.Contains("conversation.experience-routed", compiled.Capabilities.SubscribedSignals);
     }
 }
