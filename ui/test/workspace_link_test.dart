@@ -136,6 +136,25 @@ void main() {
     );
   });
 
+  test('call_invite_deep_links_resolve_even_when_hash_fragment_is_present', () {
+    expect(
+      callInviteCodeFromUri(
+        Uri.parse('https://os.test.intochat.io/join/INV98765#/'),
+      ),
+      'INV98765',
+    );
+    expect(
+      callInviteCodeFromUri(
+        Uri.parse('https://os.test.intochat.io/#/join/INV98765'),
+      ),
+      'INV98765',
+    );
+    expect(
+      callInviteCodeFromUri(Uri.parse('https://os.test.intochat.io/join/bad!')),
+      isNull,
+    );
+  });
+
   testWidgets('app-authored account action invokes the session gate', (
     tester,
   ) async {

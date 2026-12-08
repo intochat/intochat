@@ -604,6 +604,17 @@
       "price": { "input": 0, "output": 0, "cached": 0, "reasoning": 0 }
     },
     {
+      "id": "foundry/DeepSeek-V4.1-Flash",
+      "member": "FoundryDeepSeekV41Flash",
+      "provider": "AzureFoundry",
+      "family": "DeepSeek V4",
+      "name": "DeepSeek V4.1 Flash (Azure AI Foundry)",
+      "where": "Cloud",
+      "can": ["Text", "Tools"],
+      "tier": "Balanced",
+      "aliases": ["FoundryDeepSeekV41Flash"]
+    },
+    {
       "id": "DeepSeek-V3.2",
       "member": "FoundryDeepSeekV32",
       "provider": "AzureFoundry",
@@ -624,6 +635,83 @@
       "can": ["Text", "Tools", "Reasoning"],
       "tier": "Deep",
       "aliases": ["FoundryDeepSeekR1", "foundry/DeepSeek-R1", "deepseek-r1"]
+    },
+    {
+      "id": "foundry/DeepSeek-V4-Pro",
+      "member": "FoundryDeepSeekV4Pro",
+      "provider": "AzureFoundry",
+      "family": "DeepSeek V4",
+      "name": "DeepSeek V4 Pro (Azure AI Foundry)",
+      "where": "Cloud",
+      "can": ["Text", "Tools", "Reasoning"],
+      "tier": "Deep",
+      "aliases": ["FoundryDeepSeekV4Pro"]
+    },
+    {
+      "id": "foundry/Kimi-K3.1-Pro",
+      "member": "FoundryKimiK31Pro",
+      "provider": "AzureFoundry",
+      "family": "Kimi K3.1",
+      "name": "Kimi K3.1 Pro (Azure AI Foundry)",
+      "where": "Cloud",
+      "can": ["Text", "Tools", "Vision", "Reasoning"],
+      "tier": "Deep",
+      "aliases": ["FoundryKimiK31Pro"]
+    },
+    {
+      "id": "foundry/Kimi-K2.7-Code",
+      "member": "FoundryKimiK27Code",
+      "provider": "AzureFoundry",
+      "family": "Kimi K2.7",
+      "name": "Kimi K2.7 Code (Azure AI Foundry)",
+      "where": "Cloud",
+      "can": ["Text", "Tools", "Reasoning"],
+      "tier": "Balanced",
+      "aliases": ["FoundryKimiK27Code"]
+    },
+    {
+      "id": "foundry/gpt-5.4-mini",
+      "member": "FoundryGpt54Mini",
+      "provider": "AzureFoundry",
+      "family": "GPT-5.4",
+      "name": "GPT-5.4 Mini (Azure AI Foundry)",
+      "where": "Cloud",
+      "can": ["Text", "Tools", "Vision"],
+      "tier": "Fast",
+      "aliases": ["FoundryGpt54Mini"]
+    },
+    {
+      "id": "foundry/o4-mini",
+      "member": "FoundryO4Mini",
+      "provider": "AzureFoundry",
+      "family": "o4",
+      "name": "o4-mini (Azure AI Foundry)",
+      "where": "Cloud",
+      "can": ["Text", "Tools", "Vision", "Reasoning"],
+      "tier": "Deep",
+      "aliases": ["FoundryO4Mini"]
+    },
+    {
+      "id": "foundry/gpt-4o-mini",
+      "member": "FoundryGpt4oMini",
+      "provider": "AzureFoundry",
+      "family": "GPT-4o",
+      "name": "GPT-4o Mini (Azure AI Foundry)",
+      "where": "Cloud",
+      "can": ["Text", "Tools", "Vision"],
+      "tier": "Fast",
+      "aliases": ["FoundryGpt4oMini"]
+    },
+    {
+      "id": "foundry/gpt-4o-mini-transcribe",
+      "member": "FoundryGpt4oMiniTranscribe",
+      "provider": "AzureFoundry",
+      "family": "GPT-4o Transcribe",
+      "name": "GPT-4o Mini Transcribe (Azure AI Foundry)",
+      "where": "Cloud",
+      "can": ["Hear"],
+      "tier": "Fast",
+      "aliases": ["FoundryGpt4oMiniTranscribe"]
     },
     {
       "id": "foundry/gpt-4o-transcribe",

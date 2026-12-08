@@ -59,7 +59,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         if (!sameBrain)
         {
             await RequireParticipantOrFriendAsync().ConfigureAwait(true);
-            // Non-host peers may never configure an already-active room with Ino enabled or wipe live participants.
+            // Non-host peers may never configure an already-active room with the default assistant enabled or wipe live participants.
             includeIno = false;
             if (State.Initialized && State.Participants.Length > 0)
             {

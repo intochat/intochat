@@ -427,13 +427,16 @@ class WorkspaceAppState extends State<WorkspaceApp>
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final navContext = _navigator.currentContext;
-      if (!mounted || navContext == null) return;
+      final overlayContext =
+          _navigator.currentState?.overlay?.context ??
+          _navigator.currentContext;
+      if (!mounted || overlayContext == null) return;
       showLiveKitCallOverlay(
-        context: navContext,
+        context: overlayContext,
         api: CallApi.fromUiClient(client),
         conversationId: 'main',
         callTitle: 'Shared Call',
+        includeIno: false,
         inviteCode: inviteCode,
         displayName: client.displayName ?? client.principalId,
       );

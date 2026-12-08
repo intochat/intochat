@@ -16,6 +16,7 @@ import '../../src/design/patterns/prompt_dock.dart';
 import '../../src/design/patterns/session_patterns.dart';
 import '../../src/design/patterns/ui_avatar.dart';
 import '../../src/nodes/node_context.dart';
+import '../../src/primitives/button.dart';
 import '../../src/primitives/display_primitives.dart';
 import '../../src/primitives/icon_button.dart';
 import '../../src/theme/ui_colors.dart';

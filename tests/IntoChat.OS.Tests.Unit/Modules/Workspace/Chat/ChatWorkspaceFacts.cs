@@ -521,4 +521,45 @@ public sealed class ChatWorkspaceFacts
         Assert.NotNull(failedMsg.ToolNames);
         Assert.Equal(["files_read"], failedMsg.ToolNames!);
     }
+
+    [Fact]
+    public void Domain_ProjectMessages_DistinguishesViewerSelfFromFriendAndPropagatesAvatars()
+    {
+        var alice = new Participant.Human(new AccountId("alice"));
+        var bob = new Participant.Human(new AccountId("bob"));
+        var view = new ConversationView(
+            Id: ConversationId.Parse("dm-alice-bob"),
+            Revision: 2,
+            Participants: [alice, bob],
+            Entries:
+            [
+                new Said(EntryIds.Said("m1"), alice, T0, "Hey Bob!"),
+                new Said(EntryIds.Said("m2"), bob, T0.AddSeconds(2), "Hey Alice!"),
+            ],
+            Active: null,
+            Runs: [],
+            Blocked: false,
+            Contexts: []);
+
+        var bobFriends = new[]
+        {
+            new Friend(new AccountId("alice"), new BrainId("alice-brain"), "Alice Wonderland", T0, AvatarUrl: "https://lh3.googleusercontent.com/a/alice"),
+        };
+
+        var asBob = ChatWorkspaceDomain.ProjectMessages(
+            view,
+            viewerAccount: "bob",
+            friends: bobFriends,
+            viewerDisplayName: "Bob Builder",
+            viewerAvatarUrl: "https://lh3.googleusercontent.com/a/bob");
+        Assert.Equal(2, asBob.Length);
+
+        Assert.False(asBob[0].IsSelf);
+        Assert.Equal("Alice Wonderland", asBob[0].AuthorName);
+        Assert.Equal("https://lh3.googleusercontent.com/a/alice", asBob[0].AuthorAvatarUrl);
+
+        Assert.True(asBob[1].IsSelf);
+        Assert.Equal("Bob Builder", asBob[1].AuthorName);
+        Assert.Equal("https://lh3.googleusercontent.com/a/bob", asBob[1].AuthorAvatarUrl);
+    }
 }

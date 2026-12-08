@@ -292,12 +292,35 @@ internal sealed class AgentTurnEngineNeuron(
                     }
                     else if (capturedCaller?.For is null)
                     {
-                        var personAccount = !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
-                            ? request.OriginPersonAccount.Trim()
-                            : view?.Entries.OfType<Said>().LastOrDefault(static s => !s.Deleted && s.By is Participant.Human)?.By is Participant.Human human
-                                ? human.Account.Value
-                                : Id.Brain.Value;
-                        capturedCaller = edge.Person(personAccount, personAccount, Id.Brain);
+                        var identityClient = scopedServices!.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
+                        DigitalBrain.Capabilities.Identity.Account? directoryOwner = null;
+                        if (identityClient is not null)
+                        {
+                            try
+                            {
+                                directoryOwner = await identityClient.OwnerOfBrain(Id.Brain.Value).WaitAsync(turnCt).ConfigureAwait(true);
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                Logger.LogDebug(ex, "Could not resolve directory owner for turn engine on brain {BrainId}.", Id.Brain.Value);
+                            }
+                        }
+
+                        if (directoryOwner is not null
+                            && !string.IsNullOrWhiteSpace(directoryOwner.OwnerPrincipalId)
+                            && !string.IsNullOrWhiteSpace(directoryOwner.AccountId))
+                        {
+                            capturedCaller = edge.Person(directoryOwner.OwnerPrincipalId, directoryOwner.AccountId, Id.Brain);
+                        }
+                        else
+                        {
+                            var personAccount = !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
+                                ? request.OriginPersonAccount.Trim()
+                                : view?.Entries.OfType<Said>().LastOrDefault(static s => !s.Deleted && s.By is Participant.Human)?.By is Participant.Human human
+                                    ? human.Account.Value
+                                    : Id.Brain.Value;
+                            capturedCaller = edge.Person(personAccount, personAccount, Id.Brain);
+                        }
                     }
                 }
 

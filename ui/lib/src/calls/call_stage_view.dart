@@ -14,8 +14,8 @@ import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import 'call_api.dart';
-import 'call_session_controller.dart';
 import 'domain/call_turn_model.dart';
+import 'livekit_call_controller.dart';
 import 'media_device_controller.dart';
 
 /// Returns true when [participant] has no active unmuted audio publication.

@@ -839,6 +839,10 @@ internal sealed class ConversationNeuron(
             kind = State.Kind;
         }
         finally { _writeGate.Release(); }
+        if (kind == ThreadKind.DirectPerson && targetBrain != Id.Brain)
+        {
+            title = await Sup.ResolveHostDisplayNameAsync() ?? title;
+        }
         await Sup.DirectoryOf(targetBrain).Invited(Id, title, kind);
     }
 

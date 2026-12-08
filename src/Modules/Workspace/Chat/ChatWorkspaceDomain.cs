@@ -442,18 +442,9 @@ internal static class ChatWorkspaceDomain
         if (said.By is Participant.Human h)
         {
             authorId = said.Sender?.AccountId ?? h.Account.Value;
-            if (!string.IsNullOrWhiteSpace(viewerAccount))
-            {
-                isSelf = string.Equals(authorId, viewerAccount, StringComparison.OrdinalIgnoreCase);
-            }
-            else if (said.Sender is { } sender)
-            {
-                isSelf = sender.Kind == DigitalBrain.UI.SenderKind.Self;
-            }
-            else
-            {
-                isSelf = true;
-            }
+            isSelf = !string.IsNullOrWhiteSpace(viewerAccount)
+                ? string.Equals(authorId, viewerAccount, StringComparison.OrdinalIgnoreCase)
+                : (said.Sender is not { } sender || sender.Kind == DigitalBrain.UI.SenderKind.Self);
 
             if (isSelf)
             {

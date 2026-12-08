@@ -316,23 +316,7 @@ internal sealed class ThreadDirectoryNeuron(
         var entryId = Threads.EntryIdFor(Id.Brain, thread);
         var existing = FindByThreadOrId(thread, entryId);
         var resolvedKind = kind ?? existing?.Kind ?? ThreadKind.SharedRoom;
-        string? inviterName = null;
-        if (resolvedKind == ThreadKind.DirectPerson && thread.Brain != Id.Brain && Context.ClassOf(FriendsDefaults.TypeName) is not null)
-        {
-            try
-            {
-                using var module = OwnModuleIfForeign();
-                var roster = await Brain.Get<IFriends>(FriendsDefaults.Id(Id.Brain.Value)).List();
-                inviterName = roster.FirstOrDefault(f => f.Brain == thread.Brain)?.Name;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                GetLogger().LogDebug(ex, "Could not resolve inviter friend display name for DM '{Thread}'.", thread.FullKey());
-            }
-        }
-        var cleanTitle = !string.IsNullOrWhiteSpace(inviterName)
-            ? inviterName.Trim()
-            : (!string.IsNullOrWhiteSpace(title) ? title.Trim() : existing?.Title ?? entryId);
+        var cleanTitle = !string.IsNullOrWhiteSpace(title) ? title.Trim() : existing?.Title ?? entryId;
         var previousUnread = existing?.UnreadCount ?? 0;
         var inviteUnread = Math.Max(previousUnread, 1);
         var entry = existing is not null

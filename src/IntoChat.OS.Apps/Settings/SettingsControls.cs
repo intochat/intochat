@@ -52,6 +52,7 @@ internal static class SettingsControls
     public const string FriendRedeem = "friend-redeem";
     public const string ReasoningEffort = "reasoning-effort";
     public const string VoicePersona = "voice-persona";
+    public const string AiStackPreset = "ai-stack-preset";
     public const string MemoryScope = "memory-scope";
     public const string MemoryAddRuleForm = "memory-add-rule";
     public const string MemoryAddFactForm = "memory-add-fact";
@@ -60,6 +61,20 @@ internal static class SettingsControls
     public const string WebSearxngUrlVariable = "web.search.searxng-url";
     public const string ReasoningEffortVariable = "ai.reasoning.effort";
     public const string VoicePersonaVariable = "ai.voice.persona";
+    public const string AiStackPresetVariable = "ai.stack.preset";
+
+    public const string PresetCustom = "custom";
+    public const string PresetDevDual = "dev-dual";
+    public const string PresetOpenAiCost = "openai-cost";
+    public const string PresetChineseCost = "chinese-cost";
+
+    public static readonly string[] SupportedAiStackPresets =
+    [
+        PresetCustom,
+        PresetDevDual,
+        PresetOpenAiCost,
+        PresetChineseCost,
+    ];
 
     public static readonly string[] SupportedReasoningEfforts = ["default", "none", "low", "medium", "high"];
 
@@ -96,6 +111,17 @@ internal static class SettingsControls
 
     public static string? TryNormalizeVoicePersona(string? raw)
         => string.IsNullOrWhiteSpace(raw) ? null : SupportedVoicePersonas.FirstOrDefault(p => string.Equals(p, raw.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public static string ResolveAiStackPreset(ModelsBillingSettingsState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return TryNormalizeAiStackPreset(Var(state, AiStackPresetVariable)) ?? PresetCustom;
+    }
+
+    public static string? TryNormalizeAiStackPreset(string? raw)
+        => !string.IsNullOrWhiteSpace(raw) && SupportedAiStackPresets.Contains(raw.Trim().ToLowerInvariant(), StringComparer.Ordinal)
+            ? raw.Trim().ToLowerInvariant()
+            : null;
 
     public static string ResolveWebSearchProvider(ModelsBillingSettingsState state)
     {

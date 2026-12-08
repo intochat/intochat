@@ -129,6 +129,37 @@ internal sealed class ConversationSupport(
             ? brain.Get<IThreadDirectory>(new NeuronId(targetBrain, Threads.Type, IThreadDirectory.DefaultKey))
             : context.Get<IThreadDirectory>(new BindingTarget.Offered(targetBrain, new NeuronId(targetBrain, Threads.Type, IThreadDirectory.DefaultKey)));
 
+    public async Task<string?> ResolveHostDisplayNameAsync()
+    {
+        if (context.ClassOf("os.profile") is not null)
+        {
+            try
+            {
+                using var own = OwnModuleIfForeign();
+                var profile = await brain.Get<IProfile>(new NeuronId(id.Brain, "os.profile", "profile")).Read();
+                if (!string.IsNullOrWhiteSpace(profile.DisplayName) && !string.Equals(profile.DisplayName, "User", StringComparison.Ordinal))
+                {
+                    return profile.DisplayName.Trim();
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogSwallowed(ex, "reading host profile display name for DM invite");
+            }
+        }
+
+        if (services?.GetService<IBrainOwners>() is { } owners)
+        {
+            var hostAccount = await owners.OwnerAccount(id.Brain);
+            if (!string.IsNullOrWhiteSpace(hostAccount))
+            {
+                return hostAccount.Trim();
+            }
+        }
+
+        return null;
+    }
+
     internal static Caller HostCaller(EdgeAuthority edge, string account, NeuronId thread)
         => edge.RelayedPerson(account, account, thread.Brain, via: thread, inside: true);
 

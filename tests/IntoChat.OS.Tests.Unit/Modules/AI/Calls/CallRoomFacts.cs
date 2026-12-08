@@ -157,10 +157,11 @@ public sealed class CallRoomFacts
     }
 
     [Fact]
-    public void TalkEndpoint_sets_TranscriptionOptions_only_when_not_recording_itself()
+    public void TalkEndpoint_sets_TranscriptionOptions_and_strips_foundry_prefix_from_realtime_model()
     {
-        var cloudTalk = new TalkVoice(Client: null, Model: KnownModels.GptRealtime.Id, RecordsItself: false, InputRate: 24_000, Unavailable: null);
-        var cloudOptions = TalkEndpoint.BuildSessionOptions(cloudTalk, "alloy", "Hi", curatedTools: null);
+        var foundryTalk = new TalkVoice(Client: null, Model: KnownModels.FoundryGptRealtime.Id, RecordsItself: false, InputRate: 24_000, Unavailable: null);
+        var cloudOptions = TalkEndpoint.BuildSessionOptions(foundryTalk, "alloy", "Hi", curatedTools: null);
+        Assert.Equal("gpt-realtime", cloudOptions.Model);
         Assert.NotNull(cloudOptions.TranscriptionOptions);
         Assert.Equal(KnownModels.Gpt4oTranscribe.Id.Value, cloudOptions.TranscriptionOptions!.ModelId);
 
@@ -170,7 +171,7 @@ public sealed class CallRoomFacts
     }
 
     [Fact]
-    public async Task CallsEndpoints_join_by_invite_route_has_IAllowAnonymous_metadata_and_no_worker_routes_exist()
+    public async Task CallsEndpoints_join_by_invite_route_requires_authentication_and_no_worker_routes_exist()
     {
         await using var os = TestOS.Local();
         var rooms = new InMemoryCallRoomRepository();
@@ -183,7 +184,7 @@ public sealed class CallRoomFacts
             .ToDictionary(static ep => ep.RoutePattern.RawText ?? string.Empty, StringComparer.OrdinalIgnoreCase);
 
         Assert.True(routeEndpoints.TryGetValue("/ai/calls/join-by-invite", out var endpoint), "Expected route '/ai/calls/join-by-invite' to be mapped.");
-        Assert.NotNull(endpoint!.Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.Null(endpoint!.Metadata.GetMetadata<IAllowAnonymous>());
 
         // Zero Python external worker callback routes exist in the pure-C# architecture.
         Assert.DoesNotContain("/ai/calls/worker/transcript", routeEndpoints.Keys);
@@ -193,7 +194,7 @@ public sealed class CallRoomFacts
     }
 
     [Fact]
-    public async Task CallsEndpoints_join_by_invite_passes_AccountSession_anonymously_and_stamps_EdgeAuthority()
+    public async Task CallsEndpoints_join_by_invite_rejects_anonymous_requests_with_401_to_prevent_resource_waste()
     {
         await using var os = TestOS.Local();
         var innerRooms = new InMemoryCallRoomRepository();
@@ -210,16 +211,25 @@ public sealed class CallRoomFacts
             new JoinByInviteRequest(invite.InviteCode, "Guest User"),
             Ct);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotEmpty(recordingRooms.ObservedCallers);
-        Assert.All(recordingRooms.ObservedCallers, c =>
-        {
-            Assert.NotNull(c);
-            Assert.IsType<Actor.Module>(c!.Actor);
-            Assert.Equal(new BrainId(IntoChatOSNames.DefaultOwnerBrainId), c.Brain);
-            Assert.DoesNotContain(':', c.Brain.Value);
-            Assert.True(BrainScope.IsValidId(c.Brain.Value));
-        });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(recordingRooms.ObservedCallers);
+    }
+
+    [Fact]
+    public void CallsEndpoints_TryResolveSharedCallTarget_canonicalizes_cross_brain_conversation_and_room_ids()
+    {
+        var bobBrain = new BrainId("bob-brain");
+        Assert.True(CallsEndpoints.TryResolveSharedCallTarget(
+            requestedHostBrain: null,
+            rawConversationId: "alice-brain/conversation/conversations/dm-alice-bob",
+            callerBrain: bobBrain,
+            out var hostBrain,
+            out var canonicalConvId));
+
+        Assert.Equal(new BrainId("alice-brain"), hostBrain);
+        Assert.Equal("dm-alice-bob", canonicalConvId);
+        Assert.Equal("call-dm-alice-bob", CallsEndpoints.NormalizeRoomId("call-alice-brain/conversation/conversations/dm-alice-bob", canonicalConvId));
+        Assert.Equal("call-dm-alice-bob", CallsEndpoints.NormalizeRoomId("call-dm-alice-bob", canonicalConvId));
     }
 
     [Fact]

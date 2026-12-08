@@ -132,7 +132,8 @@ class _AccountProfileButtonState extends State<AccountProfileButton> {
     final hasEmail = email != null && email.isNotEmpty;
     final hasCircleBrain =
         _brains != null && _brains!.any((b) => b.kind == BrainKind.circle);
-    final multiBrains = (_brains != null && _brains!.length > 1 && hasCircleBrain)
+    final multiBrains =
+        (_brains != null && _brains!.length > 1 && hasCircleBrain)
         ? _brains!
         : const <BrainEntry>[];
 
