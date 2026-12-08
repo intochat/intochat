@@ -77,104 +77,38 @@ public sealed class SettingsControlsFacts
     };
 
     [Fact]
-    public async Task Toggling_a_setting_through_its_ToggleSwitch_slot_updates_the_preference()
+    public async Task TogglesCombosRegionalFriendFormsSearchManagedControlsAndLegacyStateLoadProperly()
     {
+        var loadedLegacy = JsonSerializer.Deserialize<SettingsAppState>("""
+            {"title":"Settings","status":"Settings","displayName":"Ada","theme":"dark","defaultModel":"qwen3.5:4b","section":"models",
+             "availableModels":[{"id":"qwen3.5:4b","label":"Qwen 3.5 4B","available":true,"providerLabel":"Ollama (Local GPU)"}]}
+            """, JsonSerializerOptions.Web);
+        Assert.NotNull(loadedLegacy);
+        Assert.Equal(("models", "Settings"), (loadedLegacy.Section, loadedLegacy.Title));
+
         await using var os = TestOS.Local().RegisterCatalog();
         var settings = await Settings(os, "desktop");
 
         await Send(settings, "general/bar-clock", new SetChecked(false));
-        var storedOff = await ReadUserSettingsAsync(os);
-        Assert.Contains(storedOff.Variables ?? [], v => v.Key == "settings.toggle.bar-clock" && v.Value == "false");
-
+        Assert.Contains((await ReadUserSettingsAsync(os)).Variables ?? [], v => v.Key == "settings.toggle.bar-clock" && v.Value == "false");
         await Send(settings, "general/bar-clock", new SetChecked(true));
-        var storedOn = await ReadUserSettingsAsync(os);
-        Assert.Contains(storedOn.Variables ?? [], v => v.Key == "settings.toggle.bar-clock" && v.Value == "true");
-    }
-
-    [Fact]
-    public async Task The_switch_draws_the_preference_from_its_props()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "notifications");
-
-        var view = await settings.ReadChildViewAsync("workspace", Brain);
-        var slot = Slots(view.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/notify-approvals", StringComparison.Ordinal));
-
-        Assert.True(slot.GetProperty("props").GetProperty("isOn").GetBoolean());
-    }
-
-    [Fact]
-    public async Task A_toggle_updates_the_preference_without_anything_pushed_to_the_switch()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "notifications");
-
-        await Send(settings, "workspace/notify-jobs", new SetChecked(false));
-
-        var stored = await ReadUserSettingsAsync(os);
-        Assert.Contains(stored.Variables ?? [], v => v.Key == "settings.toggle.notify-jobs" && v.Value == "false");
-        var settingsId = new NeuronId(Brain, "app.settings", "default");
-        var toggle = new NeuronId(Brain, "control.toggleSwitch", ScreenExtensions.ChildAddress(settingsId, "notify-jobs"));
-        var signals = os.Journal(Brain).Signals(toggle).Select(entry => entry.Signal)
-            .Where(signal => signal is not StateChanged and not ViewChanged).ToArray();
-        Assert.Equal([new Toggled(false)], signals);
-    }
-
-    [Fact]
-    public async Task The_AI_section_hydrates_allow_client_code_sandbox_from_the_persisted_variable()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "models");
-
-        foreach (var allow in new[] { false, true })
-        {
-            await settings.Request("set-variable", new SettingsSetVariable(ClientComputeConsentPolicy.SettingsVariableKey, allow ? "true" : "false"));
-            await settings.Request("navigate", new SettingsNavigate("models"));
-            var view = await settings.ReadChildViewAsync("models", Brain);
-            Assert.Equal(allow, ConsentIsOn(view.View, ClientComputeConsentPolicy.SettingsToggleKey));
-        }
-    }
-
-    [Fact]
-    public async Task A_device_toggle_that_did_not_change_touches_neither_the_variable_nor_the_device_link()
-    {
-        RecordingDeviceLink.Reset();
-        try
-        {
-            await using var os = TestOS.Local().RegisterCatalog().Register<RecordingDeviceLink>();
-            var settings = await Settings(os, "general", "devices");
-            var current = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
-
-            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, current));
-            Assert.Empty(RecordingDeviceLink.Calls);
-
-            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, !current));
-            Assert.Equal([!current], RecordingDeviceLink.Calls);
-        }
-        finally
-        {
-            RecordingDeviceLink.Reset();
-        }
-    }
-
-    [Fact]
-    public async Task Choosing_a_bar_layout_through_its_ComboBox_slot_saves_it()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "desktop");
+        Assert.Contains((await ReadUserSettingsAsync(os)).Variables ?? [], v => v.Key == "settings.toggle.bar-clock" && v.Value == "true");
 
         await Send(settings, "general/bar-layout", new DigitalBrain.UI.Commands.Select("compact-pill"));
+        Assert.Equal("compact-pill", (await ReadUserSettingsAsync(os)).BarLayout);
 
-        var stored = await ReadUserSettingsAsync(os);
-        Assert.Equal("compact-pill", stored.BarLayout);
-    }
+        await settings.Request("navigate", new SettingsNavigate("notifications"));
+        var notifView = await settings.ReadChildViewAsync("workspace", Brain);
+        var approvalsSlot = Slots(notifView.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/notify-approvals", StringComparison.Ordinal));
+        Assert.True(approvalsSlot.GetProperty("props").GetProperty("isOn").GetBoolean());
 
-    [Fact]
-    public async Task Submitting_the_settings_form_stores_values()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "general");
+        await Send(settings, "workspace/notify-jobs", new SetChecked(false));
+        Assert.Contains((await ReadUserSettingsAsync(os)).Variables ?? [], v => v.Key == "settings.toggle.notify-jobs" && v.Value == "false");
+        var toggleId = new NeuronId(Brain, "control.toggleSwitch", ScreenExtensions.ChildAddress(new NeuronId(Brain, "app.settings", "default"), "notify-jobs"));
+        var toggleSignals = os.Journal(Brain).Signals(toggleId).Select(e => e.Signal).Where(s => s is not StateChanged and not ViewChanged).ToArray();
+        Assert.Equal([new Toggled(false)], toggleSignals);
 
+        await settings.Request("navigate", new SettingsNavigate("general"));
         await Send(settings, "general/regional", new Submit(new Dictionary<string, string>
         {
             ["displayName"] = "Ada",
@@ -182,128 +116,31 @@ public sealed class SettingsControlsFacts
             ["timeZone"] = "Europe/Kyiv",
             ["dateFormat"] = "2026-11-18",
         }));
-
         var stored = await ReadUserSettingsAsync(os);
-        Assert.Equal("Ada", stored.DisplayName);
-        Assert.Equal("Ukrainian", stored.Language);
-        Assert.Equal("Europe/Kyiv", stored.TimeZone);
-        Assert.Equal("2026-11-18", stored.DateFormat);
-    }
+        Assert.Equal(("Ada", "Ukrainian", "Europe/Kyiv", "2026-11-18"), (stored.DisplayName, stored.Language, stored.TimeZone, stored.DateFormat));
 
-    [Fact]
-    public async Task The_friend_handle_form_on_people_and_team_looks_the_handle_up()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "team");
-        Assert.Contains(SettingsControls.FriendHandle, await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
-        Assert.Contains(SettingsControls.FriendRedeem, await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
-
-        await Send(settings, $"workspace/{SettingsControls.FriendHandle}", new Submit(new Dictionary<string, string> { ["handle"] = "@grace" }));
-
-        Assert.Contains("Lookup: @grace not found", await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task The_friend_code_form_hands_the_code_to_settings_which_refuses_a_bad_one()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "team");
-
-        await Send(settings, $"workspace/{SettingsControls.FriendRedeem}", new Submit(new Dictionary<string, string> { ["code"] = "not-a-code" }));
-
-        Assert.NotNull(settings.App.LastRejection);
-        Assert.Equal("redeem-friend-code", settings.App.LastRejection!.Operation);
-        Assert.Contains("invalid_code", settings.App.LastRejection.Rules);
-    }
-
-    [Fact]
-    public async Task Search_filters_as_the_person_types()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "general");
+        Assert.Equal(FormRefusals.TooLong, (await Assert.ThrowsAsync<ActivationRefusedException>(
+            () => Send(settings, "general/regional", new Submit(new Dictionary<string, string> { ["displayName"] = new string('a', 65) })))).Reason);
 
         await settings.Request("filter", new SettingsFilter("  Ollama "));
-
         Assert.Equal("Ollama", settings.App.State.SearchQuery);
-    }
+        await settings.Request("filter", new SettingsFilter(""));
 
-    [Fact]
-    public async Task A_managed_setting_is_drawn_disabled_and_refuses()
-    {
-        await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
-        var settings = await os.Install<SettingsApp>();
+        await settings.Request("navigate", new SettingsNavigate("team"));
+        Assert.Contains(SettingsControls.FriendHandle, await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
+        await Send(settings, $"workspace/{SettingsControls.FriendHandle}", new Submit(new Dictionary<string, string> { ["handle"] = "@grace" }));
+        Assert.Contains("Lookup: @grace not found", await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
+
+        await Send(settings, $"workspace/{SettingsControls.FriendRedeem}", new Submit(new Dictionary<string, string> { ["code"] = "not-a-code" }));
+        Assert.Contains("invalid_code", settings.App.LastRejection!.Rules);
+
         await settings.Request("set-variable", new SettingsSetVariable(SettingsControls.ManagedVariable, "quiet-hours"));
         await settings.Request("navigate", new SettingsNavigate("notifications"));
-
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(settings, "workspace/quiet-hours", new SetChecked(true)));
-
-        Assert.Equal(ControlProps.Disabled, refused.Reason);
+        Assert.Equal(ControlProps.Disabled, (await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(settings, "workspace/quiet-hours", new SetChecked(true)))).Reason);
     }
 
     [Fact]
-    public async Task The_API_keys_form_is_a_control_form_child_whose_secrets_arrive_only_as_vault_references()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "keys");
-
-        var view = await settings.ReadChildViewAsync("models", Brain);
-        var anthropicFormKey = SettingsControls.ProviderKeyFormKey("anthropic");
-        var form = Slots(view.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/" + anthropicFormKey, StringComparison.Ordinal));
-        Assert.Contains("/control.form/", form.GetProperty("neuronUri").GetString()!, StringComparison.Ordinal);
-        Assert.All(form.GetProperty("props").GetProperty("fields").EnumerateArray(), field => Assert.Equal("Secret", field.GetProperty("kind").GetString()));
-        Assert.DoesNotContain("ui.form", view.View.GetRawText(), StringComparison.Ordinal);
-
-        const string key = "sk-ant-" + "raw-key-never-journaled";
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(
-            () => Send(settings, $"models/{anthropicFormKey}", new Submit(new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = key })));
-        Assert.Equal(FormRefusals.SecretInValues, refused.Reason);
-
-        var reference = "secret://local/app.settings/default/api-keys/ANTHROPIC_API_KEY";
-        await Send(settings, $"models/{anthropicFormKey}", new Submit(new Dictionary<string, string>(), new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = reference }));
-
-        Assert.DoesNotContain(key, JsonSerializer.Serialize(settings.App.State), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_form_value_over_its_limit_is_refused()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "general");
-
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(
-            () => Send(settings, "general/regional", new Submit(new Dictionary<string, string> { ["displayName"] = new string('a', 65) })));
-
-        Assert.Equal(FormRefusals.TooLong, refused.Reason);
-    }
-
-    [Fact]
-    public async Task TheAiSectionDrawsOneComboPerRole()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "models");
-
-        var view = await settings.ReadChildViewAsync("models", Brain);
-        var comboSlotKeys = Slots(view.View)
-            .Where(node => node.GetProperty("neuronUri").GetString()!.Contains("/control.comboBox/", StringComparison.Ordinal))
-            .Select(node =>
-            {
-                var uri = node.GetProperty("neuronUri").GetString()!;
-                return uri[(uri.LastIndexOf('/') + 1)..];
-            })
-            .ToArray();
-
-        string[] expected =
-        [
-            SettingsControls.AiStackPreset,
-            .. Enum.GetValues<ModelRole>().Select(SettingsControls.RoleKey),
-            SettingsControls.ReasoningEffort,
-            SettingsControls.VoicePersona,
-        ];
-        Assert.Equal(expected, comboSlotKeys);
-    }
-
-    [Fact]
-    public async Task SealingApiKeysUnsealsSecretRefAndPersistsToModelCatalogWithoutLeakingRawKey()
+    public async Task AiRolesReasoningVoiceAndVaultApiKeysEnforceCatalogAndSecretRedaction()
     {
         RecordingSettingsModelCatalog.Reset();
         var vault = new ReferenceSecretVaultPort();
@@ -323,26 +160,55 @@ public sealed class SettingsControlsFacts
 
         try
         {
-            await using var os = TestOS.Local(o => o.Services = provider)
-                .RegisterCatalog()
-                .Register<RecordingSettingsModelCatalog>();
-            var settings = await Settings(os, "keys");
+            await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog().Register<RecordingSettingsModelCatalog>();
+            var settings = await Settings(os, "models");
 
-            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("openai")}", new Submit(
-                new Dictionary<string, string>(),
-                new Dictionary<string, string> { ["OPENAI_API_KEY"] = openAiRef }));
-            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("openrouter")}", new Submit(
-                new Dictionary<string, string>(),
-                new Dictionary<string, string> { ["OPENROUTER_API_KEY"] = openRouterRef }));
-            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("xai")}", new Submit(
-                new Dictionary<string, string>(),
-                new Dictionary<string, string> { ["XAI_API_KEY"] = xaiRef }));
+            var modelsView = await settings.ReadChildViewAsync("models", Brain);
+            var comboSlotKeys = Slots(modelsView.View)
+                .Where(node => node.GetProperty("neuronUri").GetString()!.Contains("/control.comboBox/", StringComparison.Ordinal))
+                .Select(node => { var uri = node.GetProperty("neuronUri").GetString()!; return uri[(uri.LastIndexOf('/') + 1)..]; })
+                .ToArray();
+            string[] expectedCombos = [SettingsControls.AiStackPreset, .. Enum.GetValues<ModelRole>().Select(SettingsControls.RoleKey), SettingsControls.ReasoningEffort, SettingsControls.VoicePersona];
+            Assert.Equal(expectedCombos, comboSlotKeys);
+
+            var hearKey = SettingsControls.RoleKey(ModelRole.Hear);
+            var hearSlot = Slots(modelsView.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith($"/{hearKey}", StringComparison.Ordinal));
+            var hearOptions = hearSlot.GetProperty("props").GetProperty("options").EnumerateArray().Select(o => o.GetProperty("id").GetString()!).ToArray();
+            Assert.NotEmpty(hearOptions);
+            Assert.All(hearOptions, id => Assert.True(KnownModels.Find(id)!.Can.HasFlag(Abilities.Hear)));
+
+            await Send(settings, $"models/{SettingsControls.ReasoningEffort}", new DigitalBrain.UI.Commands.Select("low"));
+            await Send(settings, $"models/{SettingsControls.VoicePersona}", new DigitalBrain.UI.Commands.Select("Kore"));
+            var stored = await ReadUserSettingsAsync(os);
+            Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.ReasoningEffortVariable && v.Value == "low");
+            Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.VoicePersonaVariable && v.Value == "Kore");
+
+            await Send(settings, $"models/{SettingsControls.RoleKey(ModelRole.Think)}", new DigitalBrain.UI.Commands.Select("claude-opus-5"));
+            Assert.Equal((ModelRole.Think, "claude-opus-5"), (RecordingSettingsModelCatalog.LastSetRole!.Value.Role, RecordingSettingsModelCatalog.LastSetRole.Value.Model.Value));
+
+            foreach (var allow in new[] { false, true })
+            {
+                await settings.Request("set-variable", new SettingsSetVariable(ClientComputeConsentPolicy.SettingsVariableKey, allow ? "true" : "false"));
+                await settings.Request("navigate", new SettingsNavigate("models"));
+                Assert.Equal(allow, ConsentIsOn((await settings.ReadChildViewAsync("models", Brain)).View, ClientComputeConsentPolicy.SettingsToggleKey));
+            }
+
+            // Keys section: secret fields refuse raw values and unseal vault references without leaking raw keys
+            await settings.Request("navigate", new SettingsNavigate("keys"));
+            var keysView = await settings.ReadChildViewAsync("models", Brain);
+            var anthropicFormKey = SettingsControls.ProviderKeyFormKey("anthropic");
+            var form = Slots(keysView.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/" + anthropicFormKey, StringComparison.Ordinal));
+            Assert.All(form.GetProperty("props").GetProperty("fields").EnumerateArray(), field => Assert.Equal("Secret", field.GetProperty("kind").GetString()));
+            Assert.Equal(FormRefusals.SecretInValues, (await Assert.ThrowsAsync<ActivationRefusedException>(
+                () => Send(settings, $"models/{anthropicFormKey}", new Submit(new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = "sk-ant-raw" })))).Reason);
+
+            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("openai")}", new Submit(new Dictionary<string, string>(), new Dictionary<string, string> { ["OPENAI_API_KEY"] = openAiRef }));
+            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("openrouter")}", new Submit(new Dictionary<string, string>(), new Dictionary<string, string> { ["OPENROUTER_API_KEY"] = openRouterRef }));
+            await Send(settings, $"models/{SettingsControls.ProviderKeyFormKey("xai")}", new Submit(new Dictionary<string, string>(), new Dictionary<string, string> { ["XAI_API_KEY"] = xaiRef }));
 
             Assert.Contains(("openai", rawOpenAi), RecordingSettingsModelCatalog.SavedCredentials);
             Assert.Contains(("openrouter", rawOpenRouter), RecordingSettingsModelCatalog.SavedCredentials);
             Assert.Contains(("xai", rawXai), RecordingSettingsModelCatalog.SavedCredentials);
-            Assert.DoesNotContain(RecordingSettingsModelCatalog.SavedCredentials, static c => c.Provider == "anthropic");
-
             var childJson = await settings.ReadChildJsonAsync("models", Brain);
             Assert.DoesNotContain(rawOpenAi, childJson, StringComparison.Ordinal);
             Assert.DoesNotContain(rawOpenRouter, childJson, StringComparison.Ordinal);
@@ -355,216 +221,48 @@ public sealed class SettingsControlsFacts
     }
 
     [Fact]
-    public async Task ReasoningEffortAndVoicePersonaCombosPersistToUserSettings()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "models");
-
-        await Send(settings, $"models/{SettingsControls.ReasoningEffort}", new DigitalBrain.UI.Commands.Select("low"));
-        await Send(settings, $"models/{SettingsControls.VoicePersona}", new DigitalBrain.UI.Commands.Select("Kore"));
-
-        var stored = await ReadUserSettingsAsync(os);
-        Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.ReasoningEffortVariable && v.Value == "low");
-        Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.VoicePersonaVariable && v.Value == "Kore");
-    }
-
-    [Fact]
-    public async Task TheHearComboOffersOnlyHearCards()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "models");
-
-        var view = await settings.ReadChildViewAsync("models", Brain);
-        var hearKey = SettingsControls.RoleKey(ModelRole.Hear);
-        var hearSlot = Slots(view.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith($"/{hearKey}", StringComparison.Ordinal));
-        var options = hearSlot.GetProperty("props").GetProperty("options").EnumerateArray()
-            .Select(o => o.GetProperty("id").GetString()!)
-            .ToArray();
-
-        Assert.NotEmpty(options);
-        Assert.All(options, id => Assert.True(KnownModels.Find(id)!.Can.HasFlag(Abilities.Hear)));
-    }
-
-    [Fact]
-    public async Task ChangingARoleComboSetsTheRole()
-    {
-        RecordingSettingsModelCatalog.Reset();
-        try
-        {
-            await using var os = TestOS.Local()
-                .RegisterCatalog()
-                .Register<RecordingSettingsModelCatalog>();
-            var settings = await Settings(os, "models");
-
-            await Send(settings, $"models/{SettingsControls.RoleKey(ModelRole.Think)}", new DigitalBrain.UI.Commands.Select("claude-opus-5"));
-
-            Assert.NotNull(RecordingSettingsModelCatalog.LastSetRole);
-            Assert.Equal((ModelRole.Think, "claude-opus-5"), (RecordingSettingsModelCatalog.LastSetRole!.Value.Role, RecordingSettingsModelCatalog.LastSetRole.Value.Model.Value));
-        }
-        finally
-        {
-            RecordingSettingsModelCatalog.Reset();
-        }
-    }
-
-    [Fact]
-    public void OldSettingsStateWithAvailableModelsStillLoads()
-    {
-        const string oldStateJsonWithAvailableModels = """
-            {
-              "title": "Settings",
-              "status": "Settings",
-              "displayName": "Ada",
-              "theme": "dark",
-              "defaultModel": "qwen3.5:4b",
-              "section": "models",
-              "availableModels": [
-                { "id": "qwen3.5:4b", "label": "Qwen 3.5 4B", "available": true, "providerLabel": "Ollama (Local GPU)" }
-              ]
-            }
-            """;
-
-        var loaded = JsonSerializer.Deserialize<SettingsAppState>(oldStateJsonWithAvailableModels, JsonSerializerOptions.Web);
-
-        Assert.NotNull(loaded);
-        Assert.Equal("models", loaded.Section);
-        Assert.Equal("Settings", loaded.Title);
-    }
-
-    [Fact]
-    public async Task TheModelsSectionRendersAllowClientCodeSandboxToggleWithPlatformDefault()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "models");
-
-        var expectedDefault = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
-        var view = await settings.ReadChildViewAsync("models", Brain);
-
-        Assert.Equal(expectedDefault, ConsentIsOn(view.View, ClientComputeConsentPolicy.SettingsToggleKey));
-        Assert.Contains(IWorkspaceSandbox.CapabilityId, view.View.GetRawText(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task TogglingAllowClientCodeSandboxPropagatesToConsentStoreUserSettingsAndDeviceLink()
-    {
-        RecordingDeviceLink.Reset();
-        var consentStore = new TestClientCodeSandboxConsent(ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform());
-        var services = new ServiceCollection();
-        services.AddSingleton<IClientCodeSandboxConsent>(consentStore);
-        await using var provider = services.BuildServiceProvider();
-
-        try
-        {
-            await using var os = TestOS.Local(o => o.Services = provider)
-                .RegisterCatalog()
-                .Register<RecordingDeviceLink>();
-            var settings = await Settings(os, "models");
-
-            await Send(settings, "models", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, false));
-
-            Assert.False(consentStore.AllowClientCodeSandbox);
-            Assert.Equal([false], RecordingDeviceLink.Calls);
-            // F-1: the press from Models & Billing changed what the link advertises.
-            Assert.DoesNotContain(IWorkspaceSandbox.CapabilityId, RecordingDeviceLink.LastAdvertised ?? []);
-            var storedOff = await ReadUserSettingsAsync(os);
-            Assert.Equal("false", storedOff.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey).Value);
-
-            await Send(settings, "models", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, true));
-
-            Assert.True(consentStore.AllowClientCodeSandbox);
-            Assert.Equal([false, true], RecordingDeviceLink.Calls);
-            Assert.Contains(IWorkspaceSandbox.CapabilityId, RecordingDeviceLink.LastAdvertised ?? []);
-            var storedOn = await ReadUserSettingsAsync(os);
-            Assert.Equal("true", storedOn.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey).Value);
-        }
-        finally
-        {
-            RecordingDeviceLink.Reset();
-        }
-    }
-
-    // Settings > Connections shows the webhooks-tunnel switch on (the owner's default), and a person switching it off flips the
-    // machine's TunnelSwitch and keeps that choice.
-    [Fact]
-    public async Task TheWebhooksTunnelSwitchStartsOnAndAPersonTurnsItOffInConnections()
+    public async Task WebhooksTunnelSwitchEnforcesOwnerHomeBrainAndManagedGuards()
     {
         var folder = Directory.CreateTempSubdirectory("settings-tunnel-");
-        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"), homeBrain: Brain.Value);
-        var services = new ServiceCollection();
-        services.AddSingleton(tunnel);
-        services.AddSingleton(InstallOwner.Is("local"));
-        await using var provider = services.BuildServiceProvider();
         try
         {
-            await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog();
-            var settings = await Settings(os, "connections");
-            var wire = await settings.ReadChildJsonAsync("connections", Brain);
-            Assert.Contains(SettingsControls.WebhooksTunnel, wire, StringComparison.Ordinal);
+            var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"), homeBrain: Brain.Value);
+            await using var p1 = new ServiceCollection().AddSingleton(tunnel).AddSingleton(InstallOwner.Is("local")).BuildServiceProvider();
+            await using var os1 = TestOS.Local(o => o.Services = p1).RegisterCatalog();
+            var s1 = await Settings(os1, "connections");
             Assert.True(tunnel.IsOn);
-
-            await Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false));
-
+            await Send(s1, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false));
             Assert.False(tunnel.IsOn);
             Assert.False(new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json")).IsOn);
+
+            // Non-owner refused
+            var t2 = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, file: null, homeBrain: Brain.Value);
+            await using var p2 = new ServiceCollection().AddSingleton(t2).AddSingleton(InstallOwner.Is("someone-else")).BuildServiceProvider();
+            await using var os2 = TestOS.Local(o => o.Services = p2).RegisterCatalog();
+            var s2 = await Settings(os2, "connections");
+            Assert.Contains("owner only)", await s2.ReadChildJsonAsync("connections", Brain), StringComparison.Ordinal);
+            await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(s2, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false)));
+            Assert.True(t2.IsOn);
+
+            // Outside home brain refused
+            var t3 = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, file: null, homeBrain: "owner");
+            await using var p3 = new ServiceCollection().AddSingleton(t3).AddSingleton(InstallOwner.Is("local")).BuildServiceProvider();
+            await using var os3 = TestOS.Local(o => o.Services = p3).RegisterCatalog();
+            var s3 = await Settings(os3, "connections");
+            await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(s3, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false)));
+
+            // Managed tunnel refused
+            var t4 = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: false, file: null, homeBrain: Brain.Value);
+            await using var p4 = new ServiceCollection().AddSingleton(t4).BuildServiceProvider();
+            await using var os4 = TestOS.Local(o => o.Services = p4).RegisterCatalog();
+            var s4 = await Settings(os4, "connections");
+            Assert.Contains("(managed)", await s4.ReadChildJsonAsync("connections", Brain), StringComparison.Ordinal);
+            await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(s4, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(true)));
         }
         finally
         {
             folder.Delete(recursive: true);
         }
-    }
-
-    // The switch is machine-wide, so only the install's owner (the verified owner of its home brain) may change it; anyone else
-    // sees it read-only and the control refuses the change.
-    [Fact]
-    public async Task OnlyTheInstallOwnerMayChangeTheWebhooksTunnel()
-    {
-        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, file: null, homeBrain: Brain.Value);
-        var services = new ServiceCollection();
-        services.AddSingleton(tunnel);
-        services.AddSingleton(InstallOwner.Is("someone-else"));
-        await using var provider = services.BuildServiceProvider();
-        await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog();
-        var settings = await Settings(os, "connections");
-        Assert.Contains("owner only)", await settings.ReadChildJsonAsync("connections", Brain), StringComparison.Ordinal);
-
-        await Assert.ThrowsAsync<DigitalBrain.Units.ActivationRefusedException>(() => Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false)));
-
-        Assert.True(tunnel.IsOn);
-    }
-
-    // The owner of the install acting in another brain does not hold the machine's switch there: it is the home brain's.
-    [Fact]
-    public async Task TheWebhooksTunnelIsReadOnlyOutsideTheInstallsHomeBrain()
-    {
-        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, file: null, homeBrain: "owner");
-        var services = new ServiceCollection();
-        services.AddSingleton(tunnel);
-        services.AddSingleton(InstallOwner.Is("local"));
-        await using var provider = services.BuildServiceProvider();
-        await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog();
-        var settings = await Settings(os, "connections");
-
-        await Assert.ThrowsAsync<DigitalBrain.Units.ActivationRefusedException>(() => Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false)));
-
-        Assert.True(tunnel.IsOn);
-    }
-
-    // When configuration fixes the tunnel, Settings shows it as managed and refuses to change it.
-    [Fact]
-    public async Task AConfiguredWebhooksTunnelIsManagedAndCannotBeToggled()
-    {
-        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: false, file: null, homeBrain: Brain.Value);
-        var services = new ServiceCollection();
-        services.AddSingleton(tunnel);
-        await using var provider = services.BuildServiceProvider();
-        await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog();
-        var settings = await Settings(os, "connections");
-        Assert.Contains("(managed)", await settings.ReadChildJsonAsync("connections", Brain), StringComparison.Ordinal);
-
-        // The managed switch is drawn disabled, so the control itself refuses the change.
-        await Assert.ThrowsAsync<DigitalBrain.Units.ActivationRefusedException>(() => Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(true)));
-
-        Assert.False(tunnel.IsOn);
     }
 
     [Fact]

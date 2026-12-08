@@ -32,15 +32,40 @@ public sealed class CreativeStudioComponentFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> CreativeStudioOperations
-        => ScreenBaseline.Cases(typeof(CreativeStudioApp), os =>
+    [Fact]
+    public async Task CreativeStudioScreenBaselineAndFileExtensionRoutingPass()
+    {
+        foreach (var row in ScreenBaseline.Cases(typeof(CreativeStudioApp), os =>
         {
             os.RegisterCatalog();
             os.Register(typeof(CreativeStudioApp).Assembly);
-        });
+        }))
+        {
+            await ScreenBaseline.RunAsync(row.Data);
+        }
 
-    [Theory, MemberData(nameof(CreativeStudioOperations))]
-    public Task CreativeStudioScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
+        await using var testOs = TestOS.Local();
+        testOs.RegisterCatalog();
+        testOs.Register(typeof(CreativeStudioApp).Assembly);
+        var installed = await testOs.Install<CreativeStudioApp>();
+
+        (string Path, string Studio)[] routes =
+        [
+            ("/work/hero-poster.psd", "photocraft"),
+            ("/work/launch-cut.fcproj", "filmcraft"),
+            ("/work/logo-mark.svg", "vectorcraft"),
+            ("/work/q4-board.pptx", "deckcraft"),
+            ("/work/forecast.xlsx", "gridcraft"),
+            ("/work/spec.pdf", "pdfcraft"),
+            ("/work/scene.glb", "solidcraft"),
+        ];
+        foreach (var (docPath, expectedStudioId) in routes)
+        {
+            await installed.Request("open", new CreativeStudioOpen(Document: docPath));
+            Assert.Equal(expectedStudioId, installed.App.State.ActiveStudioId);
+            Assert.Equal(docPath, installed.App.State.ActiveDocument);
+        }
+    }
 
     [Fact]
     public void CreativeStudioModule_registers_compiled_app_assembly_and_egress()
@@ -118,26 +143,6 @@ public sealed class CreativeStudioComponentFacts
         Assert.Contains("export-mp4", filmJson, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("/work/hero-poster.psd", "photocraft")]
-    [InlineData("/work/launch-cut.fcproj", "filmcraft")]
-    [InlineData("/work/logo-mark.svg", "vectorcraft")]
-    [InlineData("/work/q4-board.pptx", "deckcraft")]
-    [InlineData("/work/forecast.xlsx", "gridcraft")]
-    [InlineData("/work/spec.pdf", "pdfcraft")]
-    [InlineData("/work/scene.glb", "solidcraft")]
-    public async Task CreativeStudioApp_switches_active_studio_by_file_extension(string documentPath, string expectedStudioId)
-    {
-        await using var os = TestOS.Local();
-        os.RegisterCatalog();
-        os.Register(typeof(CreativeStudioApp).Assembly);
-        var installed = await os.Install<CreativeStudioApp>();
-
-        await installed.Request("open", new CreativeStudioOpen(Document: documentPath));
-
-        Assert.Equal(expectedStudioId, installed.App.State.ActiveStudioId);
-        Assert.Equal(documentPath, installed.App.State.ActiveDocument);
-    }
 
     [Fact]
     public async Task ArtCraftWasmBundleManager_reports_bundle_status_and_installs_over_IEgress()

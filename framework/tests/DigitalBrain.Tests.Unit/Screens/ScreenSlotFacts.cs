@@ -216,44 +216,25 @@ public sealed class ScreenSlotFacts
         Assert.Equal(1, (await parent.Read())!.Generation);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData(".")]
-    [InlineData("..")]
-    [InlineData("a/b")]
-    [InlineData("/")]
-    public async Task Bad_slot_keys_are_rejected_at_render(string key)
-    {
-        var (parent, _) = await Attached();
-
-        var error = await Assert.ThrowsAsync<ArgumentException>(() => parent.TestShow(parent.Current with { Keys = [key] }));
-
-        Assert.Contains($"'{key}'", error.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("editor//b")]
-    [InlineData("./editor/../b")]
-    [InlineData("..")]
-    [InlineData("./.")]
-    [InlineData("./")]
-    public async Task Bad_send_targets_are_rejected_without_a_get(string target)
+    [Fact]
+    public async Task Bad_slot_keys_and_send_targets_are_rejected_and_addresses_do_not_collide()
     {
         var (parent, context) = await Attached();
+        foreach (var key in new[] { "", ".", "..", "a/b", "/" })
+        {
+            var error = await Assert.ThrowsAsync<ArgumentException>(() => parent.TestShow(parent.Current with { Keys = [key] }));
+            Assert.Contains($"'{key}'", error.Message, StringComparison.Ordinal);
+        }
 
-        var pending = parent.TestSend(new Command(target, "slot.ping"));
+        foreach (var target in new[] { "editor//b", "./editor/../b", "..", "./.", "./" })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => parent.TestSend(new Command(target, "slot.ping")));
+            Assert.Empty(context.Gets);
+        }
 
-        await Assert.ThrowsAsync<ArgumentException>(() => pending);
-        Assert.Empty(context.Gets);
-    }
-
-    [Fact]
-    public void Child_addresses_cannot_collide_across_parents()
-    {
         var brain = new BrainId("alice");
         var outer = new NeuronId(brain, "app.slot-parent", "main");
         var inner = new NeuronId(brain, "app.slot-parent", "main/a");
-
         Assert.Throws<ArgumentException>(() => ScreenExtensions.ChildAddress(outer, "a/b"));
         Assert.Equal("alice/app.slot-parent/main/a/b", ScreenExtensions.ChildAddress(inner, "b"));
     }

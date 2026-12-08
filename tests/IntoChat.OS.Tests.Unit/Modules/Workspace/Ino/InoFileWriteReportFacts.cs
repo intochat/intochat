@@ -42,54 +42,41 @@ public sealed class InoFileWriteReportFacts
     private static OperationDone Done(string operation, OperationResult result) => new(new OperationId(operation), result);
 
     [Fact]
-    public void ASucceededWriteIsRecordedForTheAskingConversation()
+    public void SettleAgentKeyAndConversationKey_RecordOnceIgnoreOthersAndNormalizeKeys()
     {
+        Assert.Empty(InoFileWriteReports.Unposted(Waiting));
+        Assert.Null(InoFileWriteReports.Settle(Waiting, Done("op-other", new OperationResult.Succeeded())));
+
         var settled = InoFileWriteReports.Settle(Waiting, Done("op-1", new OperationResult.Succeeded()));
+        Assert.Equal("Created hello.txt in Documents.", settled!.Value.Outcome);
+        Assert.Equal(Conversation, Assert.Single(InoFileWriteReports.Unposted(settled.Value.Next)).Conversation);
+        Assert.Null(InoFileWriteReports.Settle(settled.Value.Next, Done("op-1", new OperationResult.Succeeded())));
 
-        Assert.NotNull(settled);
-        Assert.Equal("Created hello.txt in Documents.", settled.Value.Outcome);
-        var unposted = Assert.Single(InoFileWriteReports.Unposted(settled.Value.Next));
-        Assert.Equal(Conversation, unposted.Conversation);
+        var declined = InoFileWriteReports.Settle(Waiting, Done("op-1", new OperationResult.Failed("declined", "Denied.")));
+        Assert.StartsWith("Did not create hello.txt", declined!.Value.Outcome);
+
+        foreach (var (conv, expected) in new[]
+        {
+            ("owner/ino/conversations/main", "ino/conversations/main"),
+            ("ino/conversations/main", "ino/conversations/main"),
+            ("other/ino/conversations/main", "other/ino/conversations/main"),
+        })
+        {
+            Assert.Equal(expected, InoFileWriteReports.AgentKey("owner", conv));
+        }
+
+        foreach (var (raw, expected) in new[]
+        {
+            ("owner/conversation/conversations/main", "conversations/main"),
+            ("owner/conversations/main", "conversations/main"),
+            ("conversations/main", "conversations/main"),
+            ("owner/ino/conversations/main", "conversations/main"),
+            ("ino/conversations/c-abc12345", "conversations/c-abc12345"),
+        })
+        {
+            Assert.Equal(expected, InoFileWriteReports.ConversationKey("owner", raw));
+        }
     }
-
-    [Fact]
-    public void AnOutcomeIsRecordedOnlyOnce()
-    {
-        var once = InoFileWriteReports.Settle(Waiting, Done("op-1", new OperationResult.Succeeded()))!.Value.Next;
-
-        Assert.Null(InoFileWriteReports.Settle(once, Done("op-1", new OperationResult.Succeeded())));
-    }
-
-    [Fact]
-    public void ADeclinedWriteSaysNothingWasCreated()
-    {
-        var settled = InoFileWriteReports.Settle(Waiting, Done("op-1", new OperationResult.Failed("declined", "The confirmation was denied.")));
-
-        Assert.StartsWith("Did not create hello.txt", settled!.Value.Outcome);
-    }
-
-    [Fact]
-    public void AnotherOperationIsIgnored()
-        => Assert.Null(InoFileWriteReports.Settle(Waiting, Done("op-other", new OperationResult.Succeeded())));
-
-    [Fact]
-    public void AWaitingWriteIsNotPostedYet() => Assert.Empty(InoFileWriteReports.Unposted(Waiting));
-
-    [Theory]
-    [InlineData("owner/ino/conversations/main", "ino/conversations/main")]
-    [InlineData("ino/conversations/main", "ino/conversations/main")]
-    [InlineData("other/ino/conversations/main", "other/ino/conversations/main")]
-    public void TheAgentKeyDropsOnlyThisBrain(string conversation, string expected)
-        => Assert.Equal(expected, InoFileWriteReports.AgentKey("owner", conversation));
-
-    [Theory]
-    [InlineData("owner/conversation/conversations/main", "conversations/main")]
-    [InlineData("owner/conversations/main", "conversations/main")]
-    [InlineData("conversations/main", "conversations/main")]
-    [InlineData("owner/ino/conversations/main", "conversations/main")]
-    [InlineData("ino/conversations/c-abc12345", "conversations/c-abc12345")]
-    public void ConversationKeyNormalizesAllShapes(string raw, string expected)
-        => Assert.Equal(expected, InoFileWriteReports.ConversationKey("owner", raw));
 
     [Fact]
     public async Task FileReportsArePostedToTheConversation()

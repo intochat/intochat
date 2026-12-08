@@ -34,23 +34,74 @@ public sealed class NetworkSignInFacts
     // Empty stands for an unset topology, which means local.
     public static TheoryData<string> Topologies => new() { "", "local", "local+cloud", "cloud" };
 
-    [Theory]
-    [MemberData(nameof(Topologies))]
-    public async Task OnANetworkAddress_WithNoSignInModule_NoCredentialAndNoOptIn_TheKernelRefusesToStart(string topology)
+    [Fact]
+    public async Task NetworkAndLoopbackSignInRulesHoldAcrossEveryTopologyAndBinding()
     {
-        await using var kernel = TestKernel.Build(Settings(topology, Network));
-
-        var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => kernel.App.StartAsync(Ct));
-
-        Assert.Contains(Network, refusal.Message, StringComparison.Ordinal);
-        Assert.Contains(UsernameKey, refusal.Message, StringComparison.Ordinal);
-        Assert.Contains(PasswordKey, refusal.Message, StringComparison.Ordinal);
-        Assert.Contains(AllowKey + "=true", refusal.Message, StringComparison.Ordinal);
-        Assert.False(kernel.Server.Started, "The server was started before the refusal.");
+        await NetworkAndLoopbackRulesHoldAcrossEveryTopology();
+        await AContainerIsNotExempt();
+        await WithNoListenerConfigured_NothingChanges();
+        await TheCloudComposition_StartsAndServesAsBefore(Network);
+        await TheCloudComposition_StartsAndServesAsBefore(Loopback);
+        await TheOptionAlone_IsNotASignInModule();
+        await AListenerBoundInCodeBeyondLoopback_StopsTheKernel_WhenTheRuleIsNotMet();
+        await AListenerBoundInCodeBeyondLoopback_StopsTheKernel_WhileRegistrationIsMapped();
+        await AListenerBoundInCodeBeyondLoopback_IsFine_UnderASignInModule();
+        ExposureDetectionSeparatesBeyondLoopbackFromLoopbackOnly();
+        TheDecision_IsOneTable();
     }
 
-    [Fact]
-    public async Task AContainerIsNotExempt()
+    private static async Task NetworkAndLoopbackRulesHoldAcrossEveryTopology()
+    {
+        foreach (var row in Topologies)
+        {
+            var topology = row.Data;
+            await using (var bare = TestKernel.Build(Settings(topology, Network)))
+            {
+                var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => bare.App.StartAsync(Ct));
+                Assert.Contains(Network, refusal.Message, StringComparison.Ordinal);
+                Assert.False(bare.Server.Started);
+            }
+
+            var credSettings = Settings(topology, Network);
+            credSettings[UsernameKey] = "operator";
+            credSettings[PasswordKey] = Secret;
+            await using (var withCred = TestKernel.Build(credSettings))
+            {
+                await withCred.App.StartAsync(Ct);
+                Assert.False(withCred.Exit.Failed);
+                Assert.DoesNotContain("/identity/register", withCred.Routes());
+                Assert.Contains("/identity/login", withCred.Routes());
+                Assert.Equal(StatusCodes.Status401Unauthorized, await withCred.Server.Send("POST", "/identity/register"));
+            }
+
+            var optInSettings = Settings(topology, Network);
+            optInSettings[AllowKey] = "true";
+            await using (var withOptIn = TestKernel.Build(optInSettings))
+            {
+                await withOptIn.App.StartAsync(Ct);
+                Assert.False(withOptIn.Exit.Failed);
+                Assert.DoesNotContain("/identity/register", withOptIn.Routes());
+                Assert.Equal(StatusCodes.Status401Unauthorized, await withOptIn.Server.Send("POST", "/identity/register"));
+            }
+
+            await using (var loopback = TestKernel.Build(Settings(topology, Loopback)))
+            {
+                await loopback.App.StartAsync(Ct);
+                Assert.False(loopback.Exit.Failed);
+                Assert.Contains("/identity/register", loopback.Routes());
+                Assert.Contains("/identity/login", loopback.Routes());
+                Assert.NotEqual(StatusCodes.Status401Unauthorized, await loopback.Server.Send("POST", "/identity/register"));
+            }
+
+            await using var withModule = TestKernel.Build(Settings(topology, Network), SignInModule);
+            await withModule.App.StartAsync(Ct);
+            Assert.False(withModule.Exit.Failed);
+            Assert.DoesNotContain("/identity/register", withModule.Routes());
+            Assert.DoesNotContain("/identity/login", withModule.Routes());
+        }
+    }
+
+    private static async Task AContainerIsNotExempt()
     {
         var settings = Settings("local", Network);
         settings["DOTNET" + "_RUNNING_IN_CONTAINER"] = "true";
@@ -59,56 +110,7 @@ public sealed class NetworkSignInFacts
         await Assert.ThrowsAsync<InvalidOperationException>(() => kernel.App.StartAsync(Ct));
     }
 
-    [Theory]
-    [MemberData(nameof(Topologies))]
-    public async Task TheBootstrapCredential_LetsItStart_AndRegistrationStaysClosed(string topology)
-    {
-        var settings = Settings(topology, Network);
-        settings[UsernameKey] = "operator";
-        settings[PasswordKey] = Secret;
-        await using var kernel = TestKernel.Build(settings);
-
-        await kernel.App.StartAsync(Ct);
-
-        Assert.False(kernel.Exit.Failed);
-        Assert.DoesNotContain("/identity/register", kernel.Routes());
-        // The one owner still signs in: the password route stays, the Basic credential is the edge's.
-        Assert.Contains("/identity/login", kernel.Routes());
-        Assert.Equal(StatusCodes.Status401Unauthorized, await kernel.Server.Send("POST", "/identity/register"));
-    }
-
-    [Theory]
-    [MemberData(nameof(Topologies))]
-    public async Task TheOptIn_LetsItStart_AndRegistrationStaysClosed(string topology)
-    {
-        var settings = Settings(topology, Network);
-        settings[AllowKey] = "true";
-        await using var kernel = TestKernel.Build(settings);
-
-        await kernel.App.StartAsync(Ct);
-
-        Assert.False(kernel.Exit.Failed);
-        Assert.DoesNotContain("/identity/register", kernel.Routes());
-        Assert.Equal(StatusCodes.Status401Unauthorized, await kernel.Server.Send("POST", "/identity/register"));
-    }
-
-    [Theory]
-    [MemberData(nameof(Topologies))]
-    public async Task OnLoopback_NothingChanges(string topology)
-    {
-        await using var kernel = TestKernel.Build(Settings(topology, Loopback));
-
-        await kernel.App.StartAsync(Ct);
-
-        Assert.False(kernel.Exit.Failed);
-        Assert.Contains("/identity/register", kernel.Routes());
-        Assert.Contains("/identity/login", kernel.Routes());
-        // Still anonymous: the edge lets it through to the route, which answers a request with no body itself.
-        Assert.NotEqual(StatusCodes.Status401Unauthorized, await kernel.Server.Send("POST", "/identity/register"));
-    }
-
-    [Fact]
-    public async Task WithNoListenerConfigured_NothingChanges()
+    private static async Task WithNoListenerConfigured_NothingChanges()
     {
         await using var kernel = TestKernel.Build(Settings(null, urls: null));
 
@@ -118,25 +120,8 @@ public sealed class NetworkSignInFacts
         Assert.Contains("/identity/register", kernel.Routes());
     }
 
-    [Theory]
-    [MemberData(nameof(Topologies))]
-    public async Task ASignInModule_KeepsTheKernelAsItWas(string topology)
-    {
-        await using var kernel = TestKernel.Build(Settings(topology, Network), SignInModule);
-
-        await kernel.App.StartAsync(Ct);
-
-        Assert.False(kernel.Exit.Failed);
-        Assert.DoesNotContain("/identity/register", kernel.Routes());
-        Assert.DoesNotContain("/identity/login", kernel.Routes());
-        Assert.Equal(StatusCodes.Status401Unauthorized, await kernel.Server.Send("POST", "/identity/register"));
-    }
-
     // A sign-in module composition under the cloud topology starts and keeps built-in password endpoints closed.
-    [Theory]
-    [InlineData(Network)]
-    [InlineData(Loopback)]
-    public async Task TheCloudComposition_StartsAndServesAsBefore(string urls)
+    private static async Task TheCloudComposition_StartsAndServesAsBefore(string urls)
     {
         await using var kernel = TestKernel.Build(Settings("cloud", urls), SignInModule);
 
@@ -150,8 +135,7 @@ public sealed class NetworkSignInFacts
     }
 
     // Switching the built-in routes off by configuration is not a sign-in module: nothing took sign-in over.
-    [Fact]
-    public async Task TheOptionAlone_IsNotASignInModule()
+    private static async Task TheOptionAlone_IsNotASignInModule()
     {
         var settings = Settings("cloud", Network);
         settings[IdentityHostOptions.Key(nameof(IdentityHostOptions.BuiltInPasswordEndpoints))] = "false";
@@ -161,8 +145,7 @@ public sealed class NetworkSignInFacts
     }
 
     // A listener set in code is invisible to configuration: the addresses the server really bound are checked after the bind.
-    [Fact]
-    public async Task AListenerBoundInCodeBeyondLoopback_StopsTheKernel_WhenTheRuleIsNotMet()
+    private static async Task AListenerBoundInCodeBeyondLoopback_StopsTheKernel_WhenTheRuleIsNotMet()
     {
         await using var kernel = TestKernel.Build(Settings("cloud", Loopback), boundInCode: [Network]);
 
@@ -172,8 +155,7 @@ public sealed class NetworkSignInFacts
         Assert.True(kernel.App.Lifetime.ApplicationStopping.IsCancellationRequested);
     }
 
-    [Fact]
-    public async Task AListenerBoundInCodeBeyondLoopback_StopsTheKernel_WhileRegistrationIsMapped()
+    private static async Task AListenerBoundInCodeBeyondLoopback_StopsTheKernel_WhileRegistrationIsMapped()
     {
         var settings = Settings("cloud", Loopback);
         settings[UsernameKey] = "operator";
@@ -187,8 +169,7 @@ public sealed class NetworkSignInFacts
         Assert.True(kernel.App.Lifetime.ApplicationStopping.IsCancellationRequested);
     }
 
-    [Fact]
-    public async Task AListenerBoundInCodeBeyondLoopback_IsFine_UnderASignInModule()
+    private static async Task AListenerBoundInCodeBeyondLoopback_IsFine_UnderASignInModule()
     {
         await using var kernel = TestKernel.Build(Settings("cloud", Loopback), SignInModule, boundInCode: [Network]);
 
@@ -198,30 +179,33 @@ public sealed class NetworkSignInFacts
         Assert.False(kernel.App.Lifetime.ApplicationStopping.IsCancellationRequested);
     }
 
-    [Theory]
-    [InlineData("urls", "http://0.0.0.0:8080")]
-    [InlineData("urls", "http://127.0.0.1:5080;http://192.168.1.20:5080")]
-    [InlineData("ASPNETCORE" + "_URLS", "http://+:8080")]
-    [InlineData("DOTNET" + "_URLS", "http://[::]:8080")]
-    [InlineData("urls", "http://brain.example.com:8080")]
-    [InlineData("Kestrel:Endpoints:Http:Url", "http://*:8080")]
-    [InlineData("ASPNETCORE" + "_HTTP_PORTS", "8080")]
-    [InlineData("HTTPS_PORTS", "8443")]
-    [InlineData("IntoChatOS:Bind", "0.0.0.0")]
-    public void EveryWayToListenBeyondLoopback_IsSeen(string key, string value)
-        => Assert.NotEmpty(NetworkSignIn.Exposed(Configuration(new() { [key] = value })));
+    private static void ExposureDetectionSeparatesBeyondLoopbackFromLoopbackOnly()
+    {
+        (string Key, string Value)[] exposed =
+        [
+            ("urls", "http://0.0.0.0:8080"), ("urls", "http://127.0.0.1:5080;http://192.168.1.20:5080"),
+            ("ASPNETCORE" + "_URLS", "http://+:8080"), ("DOTNET" + "_URLS", "http://[::]:8080"),
+            ("urls", "http://brain.example.com:8080"), ("Kestrel:Endpoints:Http:Url", "http://*:8080"),
+            ("ASPNETCORE" + "_HTTP_PORTS", "8080"), ("HTTPS_PORTS", "8443"), ("IntoChatOS:Bind", "0.0.0.0"),
+        ];
+        foreach (var (key, value) in exposed)
+        {
+            Assert.NotEmpty(NetworkSignIn.Exposed(Configuration(new() { [key] = value })));
+        }
 
-    [Theory]
-    [InlineData("urls", "http://127.0.0.1:8080")]
-    [InlineData("urls", "http://localhost:5080;https://[::1]:5443")]
-    [InlineData("Kestrel:Endpoints:Http:Url", "http://localhost:8080")]
-    [InlineData("IntoChatOS:Bind", "127.0.0.1")]
-    [InlineData("IntoChatOS:Home", "anything")]
-    public void Loopback_IsNotExposure(string key, string value)
-        => Assert.Empty(NetworkSignIn.Exposed(Configuration(new() { [key] = value })));
+        (string Key, string Value)[] local =
+        [
+            ("urls", "http://127.0.0.1:8080"), ("urls", "http://localhost:5080;https://[::1]:5443"),
+            ("Kestrel:Endpoints:Http:Url", "http://localhost:8080"), ("IntoChatOS:Bind", "127.0.0.1"),
+            ("IntoChatOS:Home", "anything"),
+        ];
+        foreach (var (key, value) in local)
+        {
+            Assert.Empty(NetworkSignIn.Exposed(Configuration(new() { [key] = value })));
+        }
+    }
 
-    [Fact]
-    public void TheDecision_IsOneTable()
+    private static void TheDecision_IsOneTable()
     {
         var bare = Configuration([]);
         var credential = Configuration(new() { [UsernameKey] = "operator", [PasswordKey] = Secret });

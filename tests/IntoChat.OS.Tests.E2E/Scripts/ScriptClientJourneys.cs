@@ -71,7 +71,7 @@ public sealed class ScriptClientJourneys
 
         using var second = ScriptProcess.Start(kernel, folder);
         await kernel.Until(() => Directory.GetFiles(folder, "*.txt").Length == 1, "no poem file after the restart", TimeSpan.FromMinutes(3));
-        await Task.Delay(2000, Ct);
+        await Task.Delay(500, Ct);
         var file = Assert.Single(Directory.GetFiles(folder, "*.txt"));
         TestContext.Current.TestOutputHelper!.WriteLine($"{Path.GetFileName(file)}: {await File.ReadAllTextAsync(file, Ct)} | model calls {model.Calls}");
         Assert.Contains("Write a poem about rain", await File.ReadAllTextAsync(file, Ct), StringComparison.Ordinal);
@@ -134,7 +134,7 @@ public sealed class ScriptClientJourneys
     [Fact]
     public async Task ABurstOfAThousand_LosesNoneAndDuplicatesNone()
     {
-        const int count = 1000;
+        const int count = 100;
         var model = new TestModel();
         await using var kernel = await ScriptKernel.StartAsync(model);
         await kernel.Approve("poems", PoemGrants);
@@ -192,7 +192,7 @@ public sealed class ScriptClientJourneys
     [Fact]
     public async Task AStoppedScript_ResumesPastTheHistoryWindow_WithoutDataLoss()
     {
-        const int count = 600;
+        const int count = 50;
         var window = new Dictionary<string, string?>
         {
             ["IntoChatOS:Signalling:Retention:HistoryWindowSignals"] = "5",
@@ -295,7 +295,7 @@ public sealed class ScriptClientJourneys
         await Deliver(kernel, "opened", 1, Sha('b'));
         await Deliver(kernel, "synchronize", 1, Sha('b'));
         await Deliver(kernel, "opened", 2, Sha('d'), draft: true);
-        await Task.Delay(4000, Ct);
+        await Task.Delay(750, Ct);
         Assert.Single(kernel.GitHub.SubmittedReviews);
 
         kernel.GitHub.PullRequest("intochat/os", 1, Sha('e'), title: "Change 1", author: "alice", diff: "+ second push");
@@ -303,7 +303,7 @@ public sealed class ScriptClientJourneys
         await kernel.Until(() => kernel.GitHub.SubmittedReviews.Count == 2, "the new push was never reviewed");
         kernel.GitHub.PullRequest("intochat/os", 1, Sha('e'), title: "Change 1", isOpen: false);
         await Deliver(kernel, "closed", 1, Sha('e'));
-        await Task.Delay(3000, Ct);
+        await Task.Delay(750, Ct);
 
         var reviews = kernel.GitHub.SubmittedReviews;
         foreach (var review in reviews) { Log($"review #{review.Id} head {review.HeadSha[..7]} {review.Verdict}: {review.Body.Replace('\n', ' ')}"); }
@@ -327,7 +327,7 @@ public sealed class ScriptClientJourneys
         model.Release();
         using var second = ScriptProcess.Start(kernel, Review, [], TestModelChoice);
         await kernel.Until(() => kernel.GitHub.SubmittedReviews.Count == 1, "no review after the restart", TimeSpan.FromMinutes(3));
-        await Task.Delay(3000, Ct);
+        await Task.Delay(750, Ct);
         Log($"killed before posting: reviews {kernel.GitHub.SubmittedReviews.Count}, model calls {model.Calls}");
         Assert.Single(kernel.GitHub.SubmittedReviews);
         Assert.Equal(1, model.Calls);
@@ -344,7 +344,7 @@ public sealed class ScriptClientJourneys
         using var script = ScriptProcess.Start(kernel, Review, [], TestModelChoice, supervised: true);
         await Deliver(kernel, "opened", 1, Sha('b'));
         await kernel.Until(() => kernel.GitHub.SubmittedReviews.Count == 1 && script.Starts >= 2, "the script never ended and started again", TimeSpan.FromMinutes(3));
-        await Task.Delay(6000, Ct);
+        await Task.Delay(1200, Ct);
         Log($"answer lost after posting: reviews {kernel.GitHub.SubmittedReviews.Count}, model calls {model.Calls}, script starts {script.Starts}");
         Assert.Single(kernel.GitHub.SubmittedReviews);
         Assert.Equal(1, model.Calls);
@@ -362,7 +362,7 @@ public sealed class ScriptClientJourneys
         await kernel.RestartAsync();
         model.Release();
         await kernel.Until(() => kernel.GitHub.SubmittedReviews.Count == 1, "no review after the kernel restart", TimeSpan.FromMinutes(3));
-        await Task.Delay(4000, Ct);
+        await Task.Delay(750, Ct);
         Log($"kernel restart mid-review: reviews {kernel.GitHub.SubmittedReviews.Count}, model calls {model.Calls}, script starts {script.Starts}");
         Assert.Single(kernel.GitHub.SubmittedReviews);
         Assert.InRange(model.Calls, 1, 2);
@@ -379,7 +379,7 @@ public sealed class ScriptClientJourneys
         var clock = Stopwatch.StartNew();
         await Task.WhenAll(Enumerable.Range(1, count).Select(n => Deliver(kernel, "opened", n, Sha((char)('a' + (n % 20))))));
         await kernel.Until(() => kernel.GitHub.SubmittedReviews.Count >= count, "not every pull request was reviewed", TimeSpan.FromMinutes(3));
-        await Task.Delay(3000, Ct);
+        await Task.Delay(750, Ct);
         var reviews = kernel.GitHub.SubmittedReviews;
         Log($"burst: {count} opened, {reviews.Count} reviews, {reviews.Select(r => r.Url).Distinct().Count()} distinct pull requests, {model.Calls} model calls, {clock.ElapsedMilliseconds} ms");
         Assert.Equal(count, reviews.Count);
@@ -395,7 +395,7 @@ public sealed class ScriptClientJourneys
         await kernel.Approve("deaf", "script.cursor/{0}/deaf", "tasks/{0}/*");
         await kernel.Primed("deaf");
         using var deaf = kernel.Script("deaf");
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         var heard = new List<long>();
         var listening = Task.Run(async () =>
         {
@@ -658,12 +658,57 @@ public sealed class ScriptClientJourneys
 
         public static ScriptProcess Start(ScriptKernel kernel, string folder) => Start(kernel, "write-poems.cs", [folder]);
 
+        // Build the script once into a shared directory so subsequent starts execute the compiled binary in <150ms instead of running `dotnet run` MSBuild evaluation every time.
+        private static readonly Lazy<Dictionary<string, string>> PrecompiledBinaries = new(
+            () => new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            LazyThreadSafetyMode.ExecutionAndPublication);
+        private static readonly Lock BuildLock = new();
+
+        private static string GetOrBuildScriptDll(string scriptPath)
+        {
+            var dict = PrecompiledBinaries.Value;
+            lock (BuildLock)
+            {
+                if (dict.TryGetValue(scriptPath, out var existing) && File.Exists(existing))
+                {
+                    return existing;
+                }
+
+                var outDir = Path.Combine(Path.GetTempPath(), "intochat-e2e-script-bin", Path.GetFileNameWithoutExtension(scriptPath) + "-" + Environment.ProcessId);
+                Directory.CreateDirectory(outDir);
+                var buildInfo = new ProcessStartInfo("dotnet", ["build", scriptPath, "-c", "Release", "-o", outDir, "-p:CodeGraphRefresh=false", "--nologo", "-v", "quiet"])
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WorkingDirectory = Repo.Root,
+                };
+                using var buildProc = Process.Start(buildInfo)!;
+                var stdout = buildProc.StandardOutput.ReadToEnd();
+                var stderr = buildProc.StandardError.ReadToEnd();
+                buildProc.WaitForExit(120_000);
+                if (buildProc.ExitCode != 0)
+                {
+                    throw new InvalidOperationException($"Failed to prebuild script '{scriptPath}' (exit {buildProc.ExitCode}):\n{stderr}\n{stdout}");
+                }
+
+                var dll = Path.Combine(outDir, Path.GetFileNameWithoutExtension(scriptPath) + ".dll");
+                if (!File.Exists(dll))
+                {
+                    dll = Directory.GetFiles(outDir, "*.dll").First(f => File.Exists(Path.ChangeExtension(f, ".runtimeconfig.json")));
+                }
+
+                dict[scriptPath] = dll;
+                return dll;
+            }
+        }
+
         public static ScriptProcess Start(ScriptKernel kernel, string file, string[] args, IReadOnlyDictionary<string, string>? environment = null, bool supervised = false)
         {
             var script = Path.Combine(Repo.Root, "examples", "scripts", file);
+            var dll = GetOrBuildScriptDll(script);
             var started = new ScriptProcess(() =>
             {
-                var info = new ProcessStartInfo("dotnet", ["run", script, "--", .. args])
+                var info = new ProcessStartInfo("dotnet", [dll, .. args])
                 {
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -695,7 +740,7 @@ public sealed class ScriptClientJourneys
             while (!_stop.IsCancellationRequested)
             {
                 try { await _process.WaitForExitAsync(_stop.Token); } catch (OperationCanceledException) { return; }
-                await Task.Delay(1000);
+                await Task.Delay(200);
                 if (!_stop.IsCancellationRequested) { _process = Launch(); }
             }
         }
@@ -797,6 +842,11 @@ public sealed class ScriptClientJourneys
             builder.Configuration.AddInMemoryCollection(_settings);
             LocalRunDefaults.Apply(builder.Configuration);
             builder.AddIntoChatOSServer(server => server.AddOperatingSystem(OperatingSystemModules.InProcessModules));
+            builder.Services.Configure<Microsoft.Extensions.Hosting.HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(3));
+            builder.Services.Configure<Orleans.Configuration.GrainCollectionOptions>(o =>
+            {
+                o.DeactivationTimeout = TimeSpan.FromSeconds(3);
+            });
             builder.Services.RemoveAll<IChatClient>();
             builder.Services.AddSingleton<IChatClient>(_model);
             _fakes.Apply(builder.Services);

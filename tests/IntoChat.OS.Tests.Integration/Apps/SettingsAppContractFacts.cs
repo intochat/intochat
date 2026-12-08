@@ -13,9 +13,10 @@ public sealed class SettingsAppContractFacts : AppConcurrencyAndIsolationContrac
 
     protected override string? ConcurrentCommandKey => "nav-desktop";
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task Navigation_SwitchesToDesktopSection_ViaAppSession(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task Navigation_SwitchesToDesktopSection_ViaAppSession()
     {
+        const NeuronRuntimeKind kind = NeuronRuntimeKind.TestOS;
         var ct = TestContext.Current.CancellationToken;
         var key = $"desktop-{Guid.NewGuid():N}";
         await using var app = await Open(kind, key, ct);

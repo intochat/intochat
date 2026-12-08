@@ -10,10 +10,25 @@ public sealed class WebhookGateFacts
 {
     private static readonly WebhookGoldenVectors Vectors = WebhookGoldenVectors.Load();
 
-    [Theory]
-    [InlineData("github")]
-    [InlineData("linear")]
-    public void EachSchemeVerifiesItsGoldenSignatureAndNothingElse(string connector)
+    [Fact]
+    public void WebhookSignaturesForwardedAssertionsAndRouteInvariants()
+    {
+        EachSchemeVerifiesItsGoldenSignatureAndNothingElse("github");
+        EachSchemeVerifiesItsGoldenSignatureAndNothingElse("linear");
+        GitHubSignaturesCarryTheirPrefixAndLinearSignaturesAreBareHex();
+        ASignedDeliveryIsAdmittedOnlyWithTheConnectionsSecret();
+        TheGoldenForwardedDeliveryIsAdmittedWithItsAssertionId();
+        TheGoldenForwardedAssertionCarriesExactlyTheAgreedClaims();
+        AForwardedDeliveryIsRefusedForAnotherBrainPathBodyAudienceOrAfterItExpires();
+        AnAssertionForAnotherOperationIsRefused();
+        ARepeatedAuthorizationOrSignatureHeaderIsRefused();
+        TheServiceSchemeIsMatchedWithoutRegardToCase();
+        AServiceAuthorizationNeverFallsBackToTheSignatureHeader();
+        HookRoutesAndUrlsKeepToOneShapeAndTheirAudienceIsTheOrigin();
+        TheVectorsJsonUsesCamelCaseNames();
+    }
+
+    private static void EachSchemeVerifiesItsGoldenSignatureAndNothingElse(string connector)
     {
         var vector = Vectors.Schemes.Single(v => v.Connector == connector);
         var scheme = SchemeOf(connector);
@@ -29,8 +44,7 @@ public sealed class WebhookGateFacts
         Assert.False(WebhookSignature.Holds(scheme, vector.Header, body, []));
     }
 
-    [Fact]
-    public void GitHubSignaturesCarryTheirPrefixAndLinearSignaturesAreBareHex()
+    private static void GitHubSignaturesCarryTheirPrefixAndLinearSignaturesAreBareHex()
     {
         var github = Vectors.Schemes.Single(v => v.Connector == "github");
         var linear = Vectors.Schemes.Single(v => v.Connector == "linear");
@@ -43,8 +57,7 @@ public sealed class WebhookGateFacts
             Encoding.UTF8.GetBytes(linear.Body), WebhookSignature.SecretBytes(linear.Secret)));
     }
 
-    [Fact]
-    public void ASignedDeliveryIsAdmittedOnlyWithTheConnectionsSecret()
+    private static void ASignedDeliveryIsAdmittedOnlyWithTheConnectionsSecret()
     {
         var vector = Vectors.Schemes.Single(v => v.Connector == "github");
         var body = Encoding.UTF8.GetBytes(vector.Body);
@@ -58,8 +71,7 @@ public sealed class WebhookGateFacts
         Assert.False(refused.Admitted);
     }
 
-    [Fact]
-    public void TheGoldenForwardedDeliveryIsAdmittedWithItsAssertionId()
+    private static void TheGoldenForwardedDeliveryIsAdmittedWithItsAssertionId()
     {
         var forwarded = Vectors.Forwarded;
         var url = new Uri(forwarded.HookUrl);
@@ -71,8 +83,7 @@ public sealed class WebhookGateFacts
         Assert.False(forwarded.Headers.ContainsKey("X-Hub-Signature-256"));
     }
 
-    [Fact]
-    public void TheGoldenForwardedAssertionCarriesExactlyTheAgreedClaims()
+    private static void TheGoldenForwardedAssertionCarriesExactlyTheAgreedClaims()
     {
         var forwarded = Vectors.Forwarded;
         var url = new Uri(forwarded.HookUrl);
@@ -91,8 +102,7 @@ public sealed class WebhookGateFacts
             name => Assert.False(string.IsNullOrEmpty(forwarded.Headers[name])));
     }
 
-    [Fact]
-    public void AForwardedDeliveryIsRefusedForAnotherBrainPathBodyAudienceOrAfterItExpires()
+    private static void AForwardedDeliveryIsRefusedForAnotherBrainPathBodyAudienceOrAfterItExpires()
     {
         var forwarded = Vectors.Forwarded;
         var path = new Uri(forwarded.HookUrl).PathAndQuery;
@@ -105,8 +115,7 @@ public sealed class WebhookGateFacts
         Assert.Equal(WebhookAdmission.Refused, AdmitForwarded(forwarded.Headers, body, path, forwarded.Brain, forwarded.Clock.AddSeconds(31)).Admission);
     }
 
-    [Fact]
-    public void AnAssertionForAnotherOperationIsRefused()
+    private static void AnAssertionForAnotherOperationIsRefused()
     {
         var clock = new FixedClock(DateTimeOffset.Parse("2026-12-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -122,8 +131,7 @@ public sealed class WebhookGateFacts
         Assert.Equal(WebhookAdmission.Refused, decision.Admission);
     }
 
-    [Fact]
-    public void ARepeatedAuthorizationOrSignatureHeaderIsRefused()
+    private static void ARepeatedAuthorizationOrSignatureHeaderIsRefused()
     {
         var vector = Vectors.Schemes.Single(v => v.Connector == "github");
         var body = Encoding.UTF8.GetBytes(vector.Body);
@@ -144,8 +152,7 @@ public sealed class WebhookGateFacts
         Assert.Equal(WebhookAdmission.ServiceSigned, WebhookGate.Admit(WebhookScheme.GitHub, one, body, "/hooks/github/abc", secret, "brain", _ => null, TimeProvider.System).Admission);
     }
 
-    [Fact]
-    public void TheServiceSchemeIsMatchedWithoutRegardToCase()
+    private static void TheServiceSchemeIsMatchedWithoutRegardToCase()
     {
         var forwarded = Vectors.Forwarded;
         var headers = new Dictionary<string, string>(forwarded.Headers, StringComparer.OrdinalIgnoreCase)
@@ -158,8 +165,7 @@ public sealed class WebhookGateFacts
         Assert.Equal(WebhookAdmission.Forwarded, decision.Admission);
     }
 
-    [Fact]
-    public void AServiceAuthorizationNeverFallsBackToTheSignatureHeader()
+    private static void AServiceAuthorizationNeverFallsBackToTheSignatureHeader()
     {
         var vector = Vectors.Schemes.Single(v => v.Connector == "github");
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -173,8 +179,7 @@ public sealed class WebhookGateFacts
         Assert.Equal(WebhookAdmission.Refused, decision.Admission);
     }
 
-    [Fact]
-    public void HookRoutesAndUrlsKeepToOneShapeAndTheirAudienceIsTheOrigin()
+    private static void HookRoutesAndUrlsKeepToOneShapeAndTheirAudienceIsTheOrigin()
     {
         var hook = WebhookRoutes.NewHook();
 
@@ -192,8 +197,7 @@ public sealed class WebhookGateFacts
         Assert.Throws<ArgumentException>(() => WebhookRoutes.For("github", "a/b"));
     }
 
-    [Fact]
-    public void TheVectorsJsonUsesCamelCaseNames()
+    private static void TheVectorsJsonUsesCamelCaseNames()
     {
         using var document = JsonDocument.Parse(WebhookGoldenVectors.Json());
 

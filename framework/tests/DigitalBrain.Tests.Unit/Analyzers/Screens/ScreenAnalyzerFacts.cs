@@ -12,17 +12,13 @@ namespace DigitalBrain.Analyzers.Tests.Unit.Screens;
 public sealed class ScreenRulesFacts
 {
     [Fact]
-    public void All_rules_have_correct_ids_category_and_severities()
+    public void All_rules_ids_severities_and_unshipped_tracking()
     {
         Assert.Equal(["DB0022", "DB0025", "DB0027", "DB0028"], ScreenRules.All.Select(d => d.Id));
         Assert.All(ScreenRules.All, d => Assert.Equal("DigitalBrain.Screens", d.Category));
         Assert.Same(ScreenRules.Suppression, ScreenRules.ById("DB0028"));
         Assert.Null(ScreenRules.ById("DB0002"));
-    }
 
-    [Fact]
-    public void All_screen_rules_are_unshipped()
-    {
         var path = Path.Combine(FrameworkRoot(), "src", "DigitalBrain.Analyzers", "AnalyzerReleases.Unshipped.md");
         Assert.True(File.Exists(path), "Missing " + path);
         var text = File.ReadAllText(path);
@@ -52,13 +48,8 @@ public sealed class AnalyzerSetFacts
             ["DB0001", "DB0003", "DB0013", "DB0022", "DB0025", "DB0027", "DB0028", "DB0031", "DB0032", "DB0033", "DB0040"],
             ids.Order(StringComparer.Ordinal));
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
-    }
-
-    [Fact]
-    public void Every_screen_rule_has_an_analyzer_in_the_set()
-    {
-        var ids = AnalyzerSet.All.SelectMany(a => a.SupportedDiagnostics).Select(d => d.Id).ToHashSet(StringComparer.Ordinal);
-        Assert.All(ScreenRules.All, d => Assert.Contains(d.Id, ids));
+        var idSet = ids.ToHashSet(StringComparer.Ordinal);
+        Assert.All(ScreenRules.All, d => Assert.Contains(d.Id, idSet));
         Assert.True(typeof(ScreenRules).IsPublic);
         Assert.True(typeof(AnalyzerSet).IsPublic);
     }
@@ -67,7 +58,13 @@ public sealed class AnalyzerSetFacts
 public sealed class EmptyCatchAnalyzerFacts
 {
     [Fact]
-    public Task Empty_or_discard_catch_in_screen_reports_DB0022() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
+    public async Task Empty_or_discard_catch_reports_DB0022_across_screens_and_helpers()
+    {
+        await Empty_or_discard_catch_in_screen_reports_DB0022();
+        await Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed();
+    }
+
+    private static Task Empty_or_discard_catch_in_screen_reports_DB0022() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
         using System;
         using DigitalBrain;
         using DigitalBrain.UI;
@@ -82,8 +79,7 @@ public sealed class EmptyCatchAnalyzerFacts
         }
         """);
 
-    [Fact]
-    public Task Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
+    private static Task Broad_empty_catch_in_non_screen_reports_DB0022_while_narrow_catch_is_allowed() => Verify<EmptyCatchAnalyzer>.Diagnostics("""
         using System;
         public sealed class Helper
         {
@@ -98,7 +94,13 @@ public sealed class EmptyCatchAnalyzerFacts
 public sealed class UntypedJsonAnalyzerFacts
 {
     [Fact]
-    public Task Hand_written_json_in_screen_reports_DB0025() => Verify<UntypedJsonAnalyzer>.Diagnostics("""
+    public async Task Untyped_json_in_screen_reports_DB0025_while_typed_records_pass()
+    {
+        await Hand_written_json_in_screen_reports_DB0025();
+        await Typed_records_in_screen_report_nothing();
+    }
+
+    private static Task Hand_written_json_in_screen_reports_DB0025() => Verify<UntypedJsonAnalyzer>.Diagnostics("""
         using System.Text.Json;
         using System.Text.Json.Nodes;
         using DigitalBrain;
@@ -117,8 +119,7 @@ public sealed class UntypedJsonAnalyzerFacts
         }
         """);
 
-    [Fact]
-    public Task Typed_records_in_screen_report_nothing() => Verify<UntypedJsonAnalyzer>.Diagnostics("""
+    private static Task Typed_records_in_screen_report_nothing() => Verify<UntypedJsonAnalyzer>.Diagnostics("""
         using System.Text.Json;
         using DigitalBrain;
         using DigitalBrain.UI;
@@ -138,7 +139,13 @@ public sealed class UntypedJsonAnalyzerFacts
 public sealed class SpecCommentAnalyzerFacts
 {
     [Fact]
-    public Task Screen_without_spec_comment_reports_DB0027() => Verify<SpecCommentAnalyzer>.Diagnostics("""
+    public async Task Spec_comment_analyzer_enforces_DB0027()
+    {
+        await Screen_without_spec_comment_reports_DB0027();
+        await Screen_with_leading_spec_comment_reports_nothing();
+    }
+
+    private static Task Screen_without_spec_comment_reports_DB0027() => Verify<SpecCommentAnalyzer>.Diagnostics("""
         using DigitalBrain;
         using DigitalBrain.UI;
         public sealed class SState { }
@@ -148,8 +155,7 @@ public sealed class SpecCommentAnalyzerFacts
         }
         """);
 
-    [Fact]
-    public Task Screen_with_leading_spec_comment_reports_nothing() => Verify<SpecCommentAnalyzer>.Diagnostics("""
+    private static Task Screen_with_leading_spec_comment_reports_nothing() => Verify<SpecCommentAnalyzer>.Diagnostics("""
         /*
         # Calculator
         Role: Example
@@ -176,7 +182,13 @@ public sealed class SuppressionAnalyzerFacts
     }
 
     [Fact]
-    public Task Suppression_in_screen_file_reports_DB0028() => Run("""
+    public async Task Suppression_analyzer_enforces_DB0028_in_screen_files_only()
+    {
+        await Suppression_in_screen_file_reports_DB0028();
+        await Suppression_in_non_screen_file_reports_nothing();
+    }
+
+    private static Task Suppression_in_screen_file_reports_DB0028() => Run("""
         using System.Diagnostics.CodeAnalysis;
         using DigitalBrain;
         using DigitalBrain.UI;
@@ -191,8 +203,7 @@ public sealed class SuppressionAnalyzerFacts
         }
         """);
 
-    [Fact]
-    public Task Suppression_in_non_screen_file_reports_nothing() => Run("""
+    private static Task Suppression_in_non_screen_file_reports_nothing() => Run("""
         using System.Diagnostics.CodeAnalysis;
         public sealed class Helper
         {

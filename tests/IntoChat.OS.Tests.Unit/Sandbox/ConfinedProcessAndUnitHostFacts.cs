@@ -22,7 +22,27 @@ namespace IntoChat.OS.Tests.Unit.Sandbox;
 public sealed class ConfinedProcessAndUnitHostFacts
 {
     [Fact]
-    public void PosixBuildersEnforceCleanEnvironmentGitReadOnlyGuardAndNetworkConfinement()
+    public async Task ProcessConfinementSpecsEnvScrubbingAndJobLimits()
+    {
+        PosixBuildersEnforceCleanEnvironmentGitReadOnlyGuardAndNetworkConfinement();
+        ChildEnvironmentPolicyBlocksServiceAssertionAndCustodySecrets();
+        LocalSandboxConfinementSpecEnforcesLimitsSanitizedEnvAndSeparatedLaunchCommand();
+        await HttpSandboxRuntimeBridgeResolvesPlatformConfinedProcessRunner();
+        await LocalConfinedSandboxHostUsesInjectedConfinedProcessRunnerAndCleansUpTempDirOnDispose();
+        ResolveLocalLaunchCommandPrefersNativeApphostWhenPresentAndFallsBackToDotNetExec();
+
+        if (OperatingSystem.IsWindows())
+        {
+            AnAppContainerChildGetsTheConfinedDotnetSwitches();
+            WindowsAppContainerRunnerComputesUnconditionalJobLimitsEvenWhenSpecPassesZero();
+            await ConfinedProcessRunnerStripsHostSecretsAndExecutesCleanlyWithZeroWindows();
+            await ConfinedProcessRunnerJobObjectKillsInfiniteLoopChildAtTimeoutWithZeroLingeringProcesses();
+            await WindowsAppContainerRunnerFallsBackGracefullyWithDiagnosticsWhileEnforcingUnconditionalJobLimitsAndTempPurge();
+            await WindowsLocalSandboxExecutesConfinedWithScrubbedEnvAndPurgesTempDirsOnDispose();
+        }
+    }
+
+    private static void PosixBuildersEnforceCleanEnvironmentGitReadOnlyGuardAndNetworkConfinement()
     {
         var spec = new ConfinementSpec(
             SandboxId: "sbx-posix-1",
@@ -53,8 +73,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.Contains("(deny file-write* (subpath \"/work/wt1/.git\"))", seatbelt, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AnAppContainerChildGetsTheConfinedDotnetSwitches()
+    private static void AnAppContainerChildGetsTheConfinedDotnetSwitches()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("AppContainer isolation requires Windows."); return; }
         var spec = new ConfinementSpec(
@@ -72,8 +91,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.All(ConfinedDotnetEnvironment.Variables, pair => Assert.Equal(pair.Value, env[pair.Key]));
     }
 
-    [Fact]
-    public async Task ConfinedProcessRunnerStripsHostSecretsAndExecutesCleanlyWithZeroWindows()
+    private static async Task ConfinedProcessRunnerStripsHostSecretsAndExecutesCleanlyWithZeroWindows()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("AppContainer isolation requires Windows."); return; }
 
@@ -115,8 +133,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         }
     }
 
-    [Fact]
-    public async Task ConfinedProcessRunnerJobObjectKillsInfiniteLoopChildAtTimeoutWithZeroLingeringProcesses()
+    private static async Task ConfinedProcessRunnerJobObjectKillsInfiniteLoopChildAtTimeoutWithZeroLingeringProcesses()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Job object timeout enforcement requires Windows."); return; }
 
@@ -173,7 +190,17 @@ public sealed class ConfinedProcessAndUnitHostFacts
     }
 
     [Fact]
-    public async Task HttpSandboxRuntimeBridgeWithoutUrlExecutesOutOfProcessInLocalConfinedSandbox()
+    public async Task OutOfProcessUnitHostAndCallbackSsrfConfinement()
+    {
+        await HttpSandboxRuntimeBridgeWithoutUrlExecutesOutOfProcessInLocalConfinedSandbox();
+        SandboxCallbackUrlPolicyRejectsSsrfPrivateLoopbackUserInfoAndPlaintextByDefault();
+        SandboxCallbackUrlPolicyNormalizesPublicHttpsOriginAndHonorsLoopbackOptIn();
+        await SandboxCallbackUrlPolicyBlocksDnsRebindingToPrivateMetadataAndLoopbackAtConnectTime();
+        await HttpSandboxRuntimeBridgeRefCountsOverlappingRemoteCallbacksAndFailsClosedOnBlockedOrigin();
+        await ResolveKernelCallbackUrlPreservesContainerUrlUnlessExplicitlyConfigured();
+    }
+
+    private static async Task HttpSandboxRuntimeBridgeWithoutUrlExecutesOutOfProcessInLocalConfinedSandbox()
     {
         var ct = TestContext.Current.CancellationToken;
         var publishedSignals = new List<SandboxSignalRequest>();
@@ -273,8 +300,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         }
     }
 
-    [Fact]
-    public void LocalSandboxConfinementSpecEnforcesLimitsSanitizedEnvAndSeparatedLaunchCommand()
+    private static void LocalSandboxConfinementSpecEnforcesLimitsSanitizedEnvAndSeparatedLaunchCommand()
     {
         var tempAssemblyDir = Directory.CreateTempSubdirectory("intochat-local-spec-");
         var tempWorkDir = Directory.CreateTempSubdirectory("intochat-local-work-");
@@ -319,8 +345,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         }
     }
 
-    [Fact]
-    public async Task HttpSandboxRuntimeBridgeResolvesPlatformConfinedProcessRunner()
+    private static async Task HttpSandboxRuntimeBridgeResolvesPlatformConfinedProcessRunner()
     {
         await using var services = new ServiceCollection()
             .AddHttpClient()
@@ -350,8 +375,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         }
     }
 
-    [Fact]
-    public void ChildEnvironmentPolicyBlocksServiceAssertionAndCustodySecrets()
+    private static void ChildEnvironmentPolicyBlocksServiceAssertionAndCustodySecrets()
     {
         Assert.True(ChildEnvironmentPolicy.IsBlockedSecretVariableName("INTOCHATOS_MASTER_KEY"));
         Assert.True(ChildEnvironmentPolicy.IsBlockedSecretVariableName("INTOCHAT_PRESENCE_TOKEN"));
@@ -362,8 +386,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.False(ChildEnvironmentPolicy.IsBlockedSecretVariableName("SAFE_CUSTOM_FLAG"));
     }
 
-    [Fact]
-    public async Task LocalConfinedSandboxHostUsesInjectedConfinedProcessRunnerAndCleansUpTempDirOnDispose()
+    private static async Task LocalConfinedSandboxHostUsesInjectedConfinedProcessRunnerAndCleansUpTempDirOnDispose()
     {
         var ct = TestContext.Current.CancellationToken;
         var capturingRunner = new CapturingConfinedProcessRunner();
@@ -407,8 +430,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.False(Directory.Exists(workDir));
     }
 
-    [Fact]
-    public void WindowsAppContainerRunnerComputesUnconditionalJobLimitsEvenWhenSpecPassesZero()
+    private static void WindowsAppContainerRunnerComputesUnconditionalJobLimitsEvenWhenSpecPassesZero()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Win32 Job Object limits require Windows."); return; }
 
@@ -436,8 +458,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.Equal(0xFFu, limits.UiRestrictionFlags);
     }
 
-    [Fact]
-    public async Task WindowsAppContainerRunnerFallsBackGracefullyWithDiagnosticsWhileEnforcingUnconditionalJobLimitsAndTempPurge()
+    private static async Task WindowsAppContainerRunnerFallsBackGracefullyWithDiagnosticsWhileEnforcingUnconditionalJobLimitsAndTempPurge()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Win32 AppContainer fallback test requires Windows."); return; }
 
@@ -509,8 +530,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         }
     }
 
-    [Fact]
-    public async Task WindowsLocalSandboxExecutesConfinedWithScrubbedEnvAndPurgesTempDirsOnDispose()
+    private static async Task WindowsLocalSandboxExecutesConfinedWithScrubbedEnvAndPurgesTempDirsOnDispose()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("Windows confined local sandbox test requires Windows."); return; }
 
@@ -651,34 +671,38 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.False(Directory.Exists(workDir));
     }
 
-    [Theory]
-    [InlineData("http://127.0.0.1:5080")]
-    [InlineData("http://localhost:5080")]
-    [InlineData("http://169.254.169.254/latest/meta-data")]
-    [InlineData("https://169.254.169.254/latest/meta-data")]
-    [InlineData("https://10.0.0.1")]
-    [InlineData("https://172.16.0.1")]
-    [InlineData("https://192.168.1.5")]
-    [InlineData("https://[::1]")]
-    [InlineData("https://[fe80::1]")]
-    [InlineData("https://[fc00::1]")]
-    [InlineData("https://0.0.0.0")]
-    [InlineData("https://[::]")]
-    [InlineData("https://[::ffff:169.254.169.254]")]
-    [InlineData("https://user:pass@os.intochat.io")]
-    [InlineData("http://os.intochat.io")]
-    [InlineData("file:///C:/Windows/win.ini")]
-    public void SandboxCallbackUrlPolicyRejectsSsrfPrivateLoopbackUserInfoAndPlaintextByDefault(string url)
+    private static void SandboxCallbackUrlPolicyRejectsSsrfPrivateLoopbackUserInfoAndPlaintextByDefault()
     {
-        var ok = SandboxCallbackUrlPolicy.TryValidateAndNormalize(url, allowLoopback: false, out var origin, out var reason);
+        string[] rejectedUrls =
+        [
+            "http://127.0.0.1:5080",
+            "http://localhost:5080",
+            "http://169.254.169.254/latest/meta-data",
+            "https://169.254.169.254/latest/meta-data",
+            "https://10.0.0.1",
+            "https://172.16.0.1",
+            "https://192.168.1.5",
+            "https://[::1]",
+            "https://[fe80::1]",
+            "https://[fc00::1]",
+            "https://0.0.0.0",
+            "https://[::]",
+            "https://[::ffff:169.254.169.254]",
+            "https://user:pass@os.intochat.io",
+            "http://os.intochat.io",
+            "file:///C:/Windows/win.ini",
+        ];
 
-        Assert.False(ok, $"Expected '{url}' to be rejected by default, but got '{origin}'.");
-        Assert.Equal(string.Empty, origin);
-        Assert.False(string.IsNullOrWhiteSpace(reason));
+        foreach (var url in rejectedUrls)
+        {
+            var ok = SandboxCallbackUrlPolicy.TryValidateAndNormalize(url, allowLoopback: false, out var origin, out var reason);
+            Assert.False(ok, $"Expected '{url}' to be rejected by default, but got '{origin}'.");
+            Assert.Equal(string.Empty, origin);
+            Assert.False(string.IsNullOrWhiteSpace(reason));
+        }
     }
 
-    [Fact]
-    public void SandboxCallbackUrlPolicyNormalizesPublicHttpsOriginAndHonorsLoopbackOptIn()
+    private static void SandboxCallbackUrlPolicyNormalizesPublicHttpsOriginAndHonorsLoopbackOptIn()
     {
         Assert.True(SandboxCallbackUrlPolicy.TryValidateAndNormalize(
             "https://os.intochat.io/extra/path?x=1#frag",
@@ -726,8 +750,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.False(SandboxCallbackUrlPolicy.TryValidateAndNormalize("http://os.intochat.io", allowLoopback: true, out _, out _));
     }
 
-    [Fact]
-    public async Task SandboxCallbackUrlPolicyBlocksDnsRebindingToPrivateMetadataAndLoopbackAtConnectTime()
+    private static async Task SandboxCallbackUrlPolicyBlocksDnsRebindingToPrivateMetadataAndLoopbackAtConnectTime()
     {
         var ct = TestContext.Current.CancellationToken;
 
@@ -762,8 +785,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.IsType<HostNotAllowedException>(loopbackEx.InnerException);
     }
 
-    [Fact]
-    public async Task HttpSandboxRuntimeBridgeRefCountsOverlappingRemoteCallbacksAndFailsClosedOnBlockedOrigin()
+    private static async Task HttpSandboxRuntimeBridgeRefCountsOverlappingRemoteCallbacksAndFailsClosedOnBlockedOrigin()
     {
         var ct = TestContext.Current.CancellationToken;
         var logSink = new ListLogger<HttpSandboxRuntimeBridge>();
@@ -826,8 +848,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
                 && e.Message.Contains("Rejected remote KernelCallbackUrl", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task ResolveKernelCallbackUrlPreservesContainerUrlUnlessExplicitlyConfigured()
+    private static async Task ResolveKernelCallbackUrlPreservesContainerUrlUnlessExplicitlyConfigured()
     {
         await using var services = new ServiceCollection()
             .AddHttpClient()
@@ -862,8 +883,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.Equal("http://localhost:17990", localSandbox.ResolveKernelCallbackUrl());
     }
 
-    [Fact]
-    public void ResolveLocalLaunchCommandPrefersNativeApphostWhenPresentAndFallsBackToDotNetExec()
+    private static void ResolveLocalLaunchCommandPrefersNativeApphostWhenPresentAndFallsBackToDotNetExec()
     {
         var tempDir = Directory.CreateTempSubdirectory("intochat-local-launch-");
         try

@@ -66,12 +66,6 @@ public sealed class SiloRefusesByDefaultFacts(SiloRefusesByDefaultFacts.Silo sil
     // What the allow-list names. Everything else in the table is refused inside without a caller, and everything is refused to a client.
     private static readonly string[] CallerlessInside = ["IRemindable.ReceiveReminder", "INeuronHostCatalog.HostType"];
 
-    public static TheoryData<string> EveryCall => [.. Calls.Keys];
-
-    // The three callers an outside process could declare for itself: the owner person, the owner's agent, an app acting for the owner.
-    public static TheoryData<string, string> EveryCallUnderEveryStatedCaller =>
-        [.. Calls.Keys.SelectMany(call => new[] { "person", "agent", "app" }.Select(stamp => (stamp, call)))];
-
     private static Caller Stated(EdgeAuthority edge, string brain, string stamp)
     {
         var owner = new Actor.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin);
@@ -84,63 +78,53 @@ public sealed class SiloRefusesByDefaultFacts(SiloRefusesByDefaultFacts.Silo sil
         };
     }
 
-    [Theory]
-    [MemberData(nameof(EveryCall))]
-    public async Task InsideTheSilo_ACallWithNoCaller_IsRefused_UnlessItIsAListedHostEntry(string name)
-    {
-        var host = silo.Host;
-        var grains = host.Services.GetRequiredService<IGrainFactory>();
-        RequestContext.Clear();
-
-        if (CallerlessInside.Contains(name))
-        {
-            await Calls[name](grains, host.Scope);
-            return;
-        }
-
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Calls[name](grains, host.Scope));
-    }
-
-    [Theory]
-    [MemberData(nameof(EveryCall))]
-    public async Task InsideTheSilo_TheSameCallUnderTheKernelOfTheBrain_IsServed(string name)
+    [Fact]
+    public async Task InsideTheSilo_CallsWithoutCallerAreRefusedUnlessAllowlisted_AndServedUnderBrainKernel()
     {
         var host = silo.Host;
         var grains = host.Services.GetRequiredService<IGrainFactory>();
         var edge = host.Services.GetRequiredService<EdgeAuthority>();
-        RequestContext.Clear();
 
-        using (edge.EnterKernel(new BrainId(host.Scope)))
+        foreach (var (name, invoke) in Calls)
         {
-            // The grain's own checks still apply (a synapse host asks who the subscriber is); the filter no longer refuses.
-            var refused = await Record.ExceptionAsync(() => Calls[name](grains, host.Scope));
-            Assert.False(refused is UnauthorizedAccessException { Message: var message } && IsFilterRefusal(message), refused?.Message);
+            RequestContext.Clear();
+            if (CallerlessInside.Contains(name))
+            {
+                await invoke(grains, host.Scope);
+            }
+            else
+            {
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => invoke(grains, host.Scope));
+            }
+
+            using (edge.EnterKernel(new BrainId(host.Scope)))
+            {
+                var refused = await Record.ExceptionAsync(() => invoke(grains, host.Scope));
+                Assert.False(refused is UnauthorizedAccessException { Message: var message } && IsFilterRefusal(message), $"{name}: {refused?.Message}");
+            }
         }
     }
 
-    [Theory]
-    [MemberData(nameof(EveryCall))]
-    public async Task AClusterClient_WithNoCaller_IsRefusedEverywhere(string name)
+    [Fact]
+    public async Task AClusterClient_IsRefusedEverywhere_WithOrWithoutSelfStatedCaller()
     {
         var (host, client) = (silo.Host, silo.Client);
-        RequestContext.Clear();
-
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Calls[name](client.Services.GetRequiredService<IClusterClient>(), host.Scope));
-    }
-
-    [Theory]
-    [MemberData(nameof(EveryCallUnderEveryStatedCaller))]
-    public async Task AClusterClient_ThatStatesItsOwnCaller_IsRefusedEverywhere(string stamp, string name)
-    {
-        var (host, client) = (silo.Host, silo.Client);
+        var clusterClient = client.Services.GetRequiredService<IClusterClient>();
         var edge = host.Services.GetRequiredService<EdgeAuthority>();
-        RequestContext.Clear();
 
-        // The stamp a client writes for itself. It travels serialized over the gateway, and the silo did not send the call.
-        using (edge.Enter(Stated(edge, host.Scope, stamp)))
+        foreach (var (name, invoke) in Calls)
         {
-            var refused = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Calls[name](client.Services.GetRequiredService<IClusterClient>(), host.Scope));
-            Assert.True(IsFilterRefusal(refused.Message), refused.Message);
+            RequestContext.Clear();
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => invoke(clusterClient, host.Scope));
+
+            foreach (var stamp in new[] { "person", "agent", "app" })
+            {
+                using (edge.Enter(Stated(edge, host.Scope, stamp)))
+                {
+                    var refused = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => invoke(clusterClient, host.Scope));
+                    Assert.True(IsFilterRefusal(refused.Message), $"{name} ({stamp}): {refused.Message}");
+                }
+            }
         }
     }
 

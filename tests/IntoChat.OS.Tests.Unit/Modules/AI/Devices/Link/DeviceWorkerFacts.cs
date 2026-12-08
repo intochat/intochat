@@ -23,7 +23,19 @@ namespace IntoChat.OS.Modules.Devices.Tests.Unit.Link;
 public sealed class DeviceWorkerFacts
 {
     [Fact]
-    public async Task ReadyModelsAreReportedOnConnectAndWhenAnInstallBecomesReady()
+    public async Task DeviceWorkerModelReportingStreamingCapabilitiesAndLogRedaction()
+    {
+        await ReadyModelsAreReportedOnConnectAndWhenAnInstallBecomesReady();
+        await AJobRunsOnTheLocalRuntimeAndStreamsNdjson();
+        await AJobForAModelThatIsNotReadyIsRefusedOnTheStream();
+        await NoPromptTextIsLogged();
+        await IdleWhenNotJoined();
+        await EveryCapabilityRoundTripsAndUnservedCapabilitiesAreRefusedOnTheTunnel();
+        await AMalformedPayloadIsAnsweredAsAFailedCall();
+        await ACallTheRelayNoLongerHoldsIsDroppedWithoutReExecution();
+    }
+
+    private static async Task ReadyModelsAreReportedOnConnectAndWhenAnInstallBecomesReady()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var harness = await Open(ready: ["qwen2.5-coder:14b"]);
@@ -40,8 +52,7 @@ public sealed class DeviceWorkerFacts
         Assert.Contains(harness.Server.LastReport!.Models, m => m.Id == "llama3.2:3b");
     }
 
-    [Fact]
-    public async Task AJobRunsOnTheLocalRuntimeAndStreamsNdjson()
+    private static async Task AJobRunsOnTheLocalRuntimeAndStreamsNdjson()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var harness = await Open(ready: ["qwen2.5-coder:14b"], runtimeAnswers: ["he", "llo"]);
@@ -74,8 +85,7 @@ public sealed class DeviceWorkerFacts
         Assert.All(envelope, static c => Assert.Null(c.Error));
     }
 
-    [Fact]
-    public async Task AJobForAModelThatIsNotReadyIsRefusedOnTheStream()
+    private static async Task AJobForAModelThatIsNotReadyIsRefusedOnTheStream()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var harness = await Open(ready: ["qwen2.5-coder:14b"]);
@@ -95,8 +105,7 @@ public sealed class DeviceWorkerFacts
         Assert.Equal(0, harness.Runtime.ChatCalls);
     }
 
-    [Fact]
-    public async Task NoPromptTextIsLogged()
+    private static async Task NoPromptTextIsLogged()
     {
         var ct = TestContext.Current.CancellationToken;
         const string secretPrompt = "super-private-prompt-hi";
@@ -119,8 +128,7 @@ public sealed class DeviceWorkerFacts
         });
     }
 
-    [Fact]
-    public async Task IdleWhenNotJoined()
+    private static async Task IdleWhenNotJoined()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var harness = await Open(ready: ["qwen2.5-coder:14b"], joined: false);
@@ -130,15 +138,29 @@ public sealed class DeviceWorkerFacts
         Assert.Empty(harness.Server.RequestPaths);
     }
 
-    [Theory]
-    [InlineData(RemoteSynapseCapabilities.Chat, false)]
-    [InlineData(RemoteSynapseCapabilities.Chat, true)]
-    [InlineData(RemoteSynapseCapabilities.Sandbox, false)]
-    [InlineData(RemoteSynapseCapabilities.Sandbox, true)]
-    [InlineData(RemoteSynapseCapabilities.Engineering, false)]
-    [InlineData(RemoteSynapseCapabilities.Engineering, true)]
-    [InlineData(RemoteSynapseCapabilities.PcResource, false)]
-    public async Task EveryCapabilityRoundTripsThroughTheHandlerTable(string capability, bool streaming)
+    private static async Task EveryCapabilityRoundTripsAndUnservedCapabilitiesAreRefusedOnTheTunnel()
+    {
+        foreach (var (capability, streaming) in new[]
+        {
+            (RemoteSynapseCapabilities.Chat, false),
+            (RemoteSynapseCapabilities.Chat, true),
+            (RemoteSynapseCapabilities.Sandbox, false),
+            (RemoteSynapseCapabilities.Sandbox, true),
+            (RemoteSynapseCapabilities.Engineering, false),
+            (RemoteSynapseCapabilities.Engineering, true),
+            (RemoteSynapseCapabilities.PcResource, false),
+        })
+        {
+            await VerifyCapabilityRoundTrip(capability, streaming);
+        }
+
+        foreach (var streaming in new[] { false, true })
+        {
+            await VerifyUnservedCapabilityRefused(streaming);
+        }
+    }
+
+    private static async Task VerifyCapabilityRoundTrip(string capability, bool streaming)
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true, initialAllowConnectedEngineering: true);
@@ -248,10 +270,7 @@ public sealed class DeviceWorkerFacts
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ACapabilityThisPcDoesNotServeIsRefusedOnTheTunnel(bool streaming)
+    private static async Task VerifyUnservedCapabilityRefused(bool streaming)
     {
         var ct = TestContext.Current.CancellationToken;
         await using var harness = await Open(ready: ["qwen2.5-coder:14b"]);
@@ -265,8 +284,7 @@ public sealed class DeviceWorkerFacts
         Assert.Equal("unsupported-capability: 'sandbox' is not served by this PC.", error);
     }
 
-    [Fact]
-    public async Task AMalformedPayloadIsAnsweredAsAFailedCall()
+    private static async Task AMalformedPayloadIsAnsweredAsAFailedCall()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var harness = await Open(ready: ["qwen2.5-coder:14b"]);
@@ -287,7 +305,18 @@ public sealed class DeviceWorkerFacts
     }
 
     [Fact]
-    public async Task ALongRunningCallDoesNotHoldUpTheNextPoll()
+    public async Task DeviceWorkerLongPollingBackoffRevocationAndStreamErrorIsolation()
+    {
+        await ALongRunningCallDoesNotHoldUpTheNextPoll();
+        await ABlockedLongPollDoesNotStarveHeartbeatsAndStoppingCancelsIt();
+        await PollErrorsBackOffWithBoundedJitteredExponentialDelayWhileRunningCallsFinish();
+        await RevocationSeenByARunningCallCancelsTheBlockedPollAndRevokesCredentials();
+        await StreamingSandboxExecutorStreamsChunksAndAMidStreamFailureEndsWithOneTerminalChunk();
+        await RevocationDuringHeartbeatDelayClassifiesAsRevokedAndResetsAndPersistsStatus();
+        await StreamingSandboxTransportWriteErrorIsIsolatedFromSandboxCatchBlock();
+    }
+
+    private static async Task ALongRunningCallDoesNotHoldUpTheNextPoll()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
@@ -343,8 +372,7 @@ public sealed class DeviceWorkerFacts
         }
     }
 
-    [Fact]
-    public async Task ABlockedLongPollDoesNotStarveHeartbeatsAndStoppingCancelsIt()
+    private static async Task ABlockedLongPollDoesNotStarveHeartbeatsAndStoppingCancelsIt()
     {
         var ct = TestContext.Current.CancellationToken;
         var options = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
@@ -400,8 +428,7 @@ public sealed class DeviceWorkerFacts
         await pollCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
     }
 
-    [Fact]
-    public async Task PollErrorsBackOffWithBoundedJitteredExponentialDelayWhileRunningCallsFinish()
+    private static async Task PollErrorsBackOffWithBoundedJitteredExponentialDelayWhileRunningCallsFinish()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
@@ -493,8 +520,7 @@ public sealed class DeviceWorkerFacts
         Assert.True(DeviceWorker.ComputeBackoffDelay(10, static () => 0.0) <= DeviceWorker.MaxBackoffDelay);
     }
 
-    [Fact]
-    public async Task RevocationSeenByARunningCallCancelsTheBlockedPollAndRevokesCredentials()
+    private static async Task RevocationSeenByARunningCallCancelsTheBlockedPollAndRevokesCredentials()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
@@ -550,8 +576,7 @@ public sealed class DeviceWorkerFacts
         }
     }
 
-    [Fact]
-    public async Task StreamingSandboxExecutorStreamsChunksAndAMidStreamFailureEndsWithOneTerminalChunk()
+    private static async Task StreamingSandboxExecutorStreamsChunksAndAMidStreamFailureEndsWithOneTerminalChunk()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
@@ -609,8 +634,7 @@ public sealed class DeviceWorkerFacts
         Assert.Equal(0, streamingExecutor.UnaryExecuteCalls);
     }
 
-    [Fact]
-    public async Task RevocationDuringHeartbeatDelayClassifiesAsRevokedAndResetsAndPersistsStatus()
+    private static async Task RevocationDuringHeartbeatDelayClassifiesAsRevokedAndResetsAndPersistsStatus()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
@@ -699,8 +723,7 @@ public sealed class DeviceWorkerFacts
         }
     }
 
-    [Fact]
-    public async Task StreamingSandboxTransportWriteErrorIsIsolatedFromSandboxCatchBlock()
+    private static async Task StreamingSandboxTransportWriteErrorIsIsolatedFromSandboxCatchBlock()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
@@ -745,10 +768,13 @@ public sealed class DeviceWorkerFacts
         Assert.Null(harness.Server.SandboxResult("sb-write-err"));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ACallTheRelayNoLongerHoldsIsDroppedWithoutReExecution(bool streaming)
+    private static async Task ACallTheRelayNoLongerHoldsIsDroppedWithoutReExecution()
+    {
+        await VerifyExpiredCallDropped(false);
+        await VerifyExpiredCallDropped(true);
+    }
+
+    private static async Task VerifyExpiredCallDropped(bool streaming)
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);

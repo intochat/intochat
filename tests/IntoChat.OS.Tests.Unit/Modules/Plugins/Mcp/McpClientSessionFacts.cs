@@ -11,29 +11,32 @@ public sealed class McpClientSessionFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("not a url")]
-    [InlineData("ftp://example.test/mcp")]
-    [InlineData("file:///etc/passwd")]
-    [InlineData("https://user:secret@example.test/mcp")]
-    [InlineData("http://169.254.169.254/latest/meta-data/")]
-    [InlineData("http://10.0.0.1/mcp")]
-    [InlineData("http://172.16.0.1/mcp")]
-    [InlineData("http://192.168.1.1/mcp")]
-    [InlineData("http://0.0.0.0/mcp")]
-    [InlineData("http://[fe80::1]/mcp")]
-    [InlineData("http://[fd00::1]/mcp")]
-    public void ValidateEndpointRefusesForbiddenAndNonHttpUrls(string url)
-        => Assert.Throws<ArgumentException>(() => McpClientSession.ValidateEndpoint(url));
-
-    [Theory]
-    [InlineData("https://learn.microsoft.com/api/mcp")]
-    [InlineData("http://127.0.0.1:8080/mcp")]
-    [InlineData("http://localhost:5050/mcp")]
-    public void ValidateEndpointAllowsHttpsAndLoopback(string url)
+    [Fact]
+    public void ValidateEndpointRefusesForbiddenUrlsAndAllowsHttpsAndLoopback()
     {
-        var uri = McpClientSession.ValidateEndpoint(url);
-        Assert.True(uri.IsAbsoluteUri);
+        string[] forbidden =
+        [
+            "not a url",
+            "ftp://example.test/mcp",
+            "file:///etc/passwd",
+            "https://user:secret@example.test/mcp",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://10.0.0.1/mcp",
+            "http://172.16.0.1/mcp",
+            "http://192.168.1.1/mcp",
+            "http://0.0.0.0/mcp",
+            "http://[fe80::1]/mcp",
+            "http://[fd00::1]/mcp",
+        ];
+        foreach (var url in forbidden)
+        {
+            Assert.Throws<ArgumentException>(() => McpClientSession.ValidateEndpoint(url));
+        }
+
+        foreach (var url in new[] { "https://learn.microsoft.com/api/mcp", "http://127.0.0.1:8080/mcp", "http://localhost:5050/mcp" })
+        {
+            Assert.True(McpClientSession.ValidateEndpoint(url).IsAbsoluteUri);
+        }
     }
 
     [Fact]

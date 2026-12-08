@@ -10,6 +10,7 @@
 **/.superpowers
 
 artifacts
+!artifacts/prebuilt/**
 compiled-apps
 **/bin
 **/obj
@@ -20,6 +21,7 @@ compiled-apps
 **/out
 
 ui/**/build
+!ui/build/web/**
 ui/**/.dart_tool
 ui/**/.flutter-plugins
 ui/**/.flutter-plugins-dependencies

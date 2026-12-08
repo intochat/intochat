@@ -22,11 +22,25 @@ public sealed class AppsEndpointsRequestForwardingFacts
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("narrow", "true")]
-    [InlineData("open", "photocraft")]
-    [InlineData("focus", "w-1")]
-    public void BuildScreenRequestArgsDoesNotMapRetiredDesktopScalarCases(string operation, string scalar)
+    [Fact]
+    public async Task ScreenRequestArgsJsonWireReadViewForwardingAndActorScopes()
+    {
+        foreach (var (operation, scalar) in new[] { ("narrow", "true"), ("open", "photocraft"), ("focus", "w-1") })
+        {
+            BuildScreenRequestArgsDoesNotMapRetiredDesktopScalarCases(operation, scalar);
+        }
+        BuildScreenRequestArgsMapsSettingsNavigateToSectionField();
+        BuildScreenRequestArgsPreservesJsonObjectPayloads();
+        WorkspaceAppsJsonContextPreservesWireShapes();
+        await ReadViewAsyncUsesScreenViewResolverAndAppliesChildKeysScreen();
+        await ReadViewAsyncSkipsActivationWhenHostedAppTypesReportsNotLoaded();
+        await ForwardScreenRequestDelegatesTargetResolutionToScreenViewResolver();
+        await ForwardScreenRequestReturnsFalseWhenNotLoaded();
+        EnterKernelSetsKernelActorAndDisposeRestoresOuterCaller();
+        EnterAppSetsAppActorAndDisposeRestoresEmptyCaller();
+    }
+
+    private static void BuildScreenRequestArgsDoesNotMapRetiredDesktopScalarCases(string operation, string scalar)
     {
         var args = AppsEndpoints.BuildScreenRequestArgs("desktop", operation, scalar);
         Assert.NotNull(args);
@@ -38,8 +52,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.False(root.TryGetProperty("windowId", out _));
     }
 
-    [Fact]
-    public void BuildScreenRequestArgsMapsSettingsNavigateToSectionField()
+    private static void BuildScreenRequestArgsMapsSettingsNavigateToSectionField()
     {
         var args = AppsEndpoints.BuildScreenRequestArgs("settings", "navigate", "models");
         Assert.NotNull(args);
@@ -49,8 +62,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.Equal("models", signal!.Section);
     }
 
-    [Fact]
-    public void BuildScreenRequestArgsPreservesJsonObjectPayloads()
+    private static void BuildScreenRequestArgsPreservesJsonObjectPayloads()
     {
         var args = AppsEndpoints.BuildScreenRequestArgs("settings", "navigate", """{"section":"models","subPage":"gpt-5"}""");
         Assert.NotNull(args);
@@ -61,8 +73,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.Equal("gpt-5", signal.SubPage);
     }
 
-    [Fact]
-    public void WorkspaceAppsJsonContextPreservesWireShapes()
+    private static void WorkspaceAppsJsonContextPreservesWireShapes()
     {
         var catalogJson = JsonSerializer.Serialize(
             new List<AppCatalogItemResponse>
@@ -124,8 +135,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.Equal("""{"operation":"open","rules":["WindowLimit"],"messages":["Too many windows."]}""", ruleJson);
     }
 
-    [Fact]
-    public async Task ReadViewAsyncUsesScreenViewResolverAndAppliesChildKeysScreen()
+    private static async Task ReadViewAsyncUsesScreenViewResolverAndAppliesChildKeysScreen()
     {
         var brainId = new BrainId("owner");
         var resolvedId = new NeuronId(brainId, "app.ino", "default");
@@ -156,8 +166,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.Equal("panel", view.GetProperty("root").GetProperty("children")[0].GetProperty("neuronUri").GetString());
     }
 
-    [Fact]
-    public async Task ReadViewAsyncSkipsActivationWhenHostedAppTypesReportsNotLoaded()
+    private static async Task ReadViewAsyncSkipsActivationWhenHostedAppTypesReportsNotLoaded()
     {
         var brain = new StubBrain();
         var hosted = new StubHostedAppTypes(loaded: false);
@@ -167,8 +176,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.Equal(0, brain.ScreenLookups);
     }
 
-    [Fact]
-    public async Task ForwardScreenRequestDelegatesTargetResolutionToScreenViewResolver()
+    private static async Task ForwardScreenRequestDelegatesTargetResolutionToScreenViewResolver()
     {
         var brainId = new BrainId("owner");
         var resolvedId = new NeuronId(brainId, "app.ino", "default");
@@ -193,8 +201,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.Equal("inbox", screen.LastArgs!.Value.GetProperty("input").GetString());
     }
 
-    [Fact]
-    public async Task ForwardScreenRequestReturnsFalseWhenNotLoaded()
+    private static async Task ForwardScreenRequestReturnsFalseWhenNotLoaded()
     {
         var brain = new StubBrain();
         var hosted = new StubHostedAppTypes(loaded: false);
@@ -268,8 +275,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         }
     }
 
-    [Fact]
-    public void EnterKernelSetsKernelActorAndDisposeRestoresOuterCaller()
+    private static void EnterKernelSetsKernelActorAndDisposeRestoresOuterCaller()
     {
         var edge = TestEdge.Authority;
         using var outer = edge.Enter(edge.Person("ada", "ada", new BrainId("owner")));
@@ -286,8 +292,7 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.IsType<Actor.Person>(edge.Current?.Actor);
     }
 
-    [Fact]
-    public void EnterAppSetsAppActorAndDisposeRestoresEmptyCaller()
+    private static void EnterAppSetsAppActorAndDisposeRestoresEmptyCaller()
     {
         var edge = TestEdge.Authority;
         using var cleared = edge.ClearCaller();

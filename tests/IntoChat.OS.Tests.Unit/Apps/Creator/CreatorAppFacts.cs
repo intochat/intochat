@@ -20,13 +20,27 @@ public sealed class CreatorAppFacts
     private const string Unit = "local/ctr/default";
     private static readonly DateTimeOffset T0 = new(2026, 11, 8, 9, 0, 0, TimeSpan.Zero);
 
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> CreatorOperations => ScreenBaseline.Cases(typeof(CreatorApp), Register);
-
-    [Theory, MemberData(nameof(CreatorOperations))]
-    public Task CreatorBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
-
     [Fact]
-    public async Task SelectingAUnitDrawsItsStateAsAJsonTreeAndItsSourceAsACodeBlockWithoutCardWall()
+    public async Task CreatorBaselineSelectionNavigationTraceScenariosReplayShareAndOwnerApproval()
+    {
+        foreach (var row in ScreenBaseline.Cases(typeof(CreatorApp), Register))
+        {
+            await ScreenBaseline.RunAsync(row.Data);
+        }
+        await SelectingAUnitDrawsItsStateAsAJsonTreeAndItsSourceAsACodeBlockWithoutCardWall();
+        await CreatorImplementsNavigatedToAndRuleGuardedNavigatedFrom();
+        await SelectingAPulseShowsTheTraceTreeAndTimeTravelBar();
+        await SelectingAnEdgeShowsItsRecentSignals();
+        await ASecondScenarioRunWhileOneIsInFlightIsRefused();
+        await AScenarioRunHasATimeBudget();
+        await AnUnknownGraphKeyReadsNothing();
+        await ReplayAdvancesTheCursorAndHighlightsTheStep();
+        await SharePublishesInspectedUnitAsAppPostToThePostStore();
+        TraceReaderAndTraceFoldCorrelateMultiHopSpansAndRedactSecrets();
+        await OnlyTheOwnerInPersonApprovesOrRejectsInCreator();
+    }
+
+    private static async Task SelectingAUnitDrawsItsStateAsAJsonTreeAndItsSourceAsACodeBlockWithoutCardWall()
     {
         await using var os = FakeOs();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", new BrainId("local")));
@@ -53,8 +67,7 @@ public sealed class CreatorAppFacts
         Assert.Equal(new Selection(Selection.Node, Unit), creator.App.State.Selected);
     }
 
-    [Fact]
-    public async Task CreatorImplementsNavigatedToAndRuleGuardedNavigatedFrom()
+    private static async Task CreatorImplementsNavigatedToAndRuleGuardedNavigatedFrom()
     {
         var ct = TestContext.Current.CancellationToken;
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
@@ -91,8 +104,7 @@ public sealed class CreatorAppFacts
         Assert.True(await creator.App.TryNavigateFromAsync(new NavigationDeparture("app.engineer"), ct));
     }
 
-    [Fact]
-    public async Task SelectingAPulseShowsTheTraceTreeAndTimeTravelBar()
+    private static async Task SelectingAPulseShowsTheTraceTreeAndTimeTravelBar()
     {
         await using var os = FakeOs();
         FakeTraces.Entries =
@@ -124,8 +136,7 @@ public sealed class CreatorAppFacts
         Assert.Equal(scene.Select, Assert.Single(Nodes(creator.App.Render()).OfType<Button>(), b => b.Key == "clear-selection").Command);
     }
 
-    [Fact]
-    public async Task SelectingAnEdgeShowsItsRecentSignals()
+    private static async Task SelectingAnEdgeShowsItsRecentSignals()
     {
         await using var os = FakeOs();
         FakeReads.Recent = [Entry("local/kicker/a", 7, null, "ctr.bump"), Entry("local/kicker/a", 9, null, "ctr.bump")];
@@ -141,8 +152,7 @@ public sealed class CreatorAppFacts
         Assert.Contains(Nodes(creator.App.Render()).OfType<Button>(), b => b.Command is { Signal: "creator.trace" });
     }
 
-    [Fact]
-    public async Task ASecondScenarioRunWhileOneIsInFlightIsRefused()
+    private static async Task ASecondScenarioRunWhileOneIsInFlightIsRefused()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
         await using var os = FakeOs();
@@ -162,8 +172,7 @@ public sealed class CreatorAppFacts
         Assert.Equal("scenarios", creator.App.State.InspectorTab);
     }
 
-    [Fact]
-    public async Task AScenarioRunHasATimeBudget()
+    private static async Task AScenarioRunHasATimeBudget()
     {
         await using var os = FakeOs();
         var creator = await os.Install<CreatorApp>();
@@ -175,8 +184,7 @@ public sealed class CreatorAppFacts
         Assert.StartsWith("✗ budget: the scenarios of ctr did not finish within", creator.App.State.Transcript, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task AnUnknownGraphKeyReadsNothing()
+    private static async Task AnUnknownGraphKeyReadsNothing()
     {
         await using var os = FakeOs();
         var creator = await os.Install<CreatorApp>();
@@ -187,8 +195,7 @@ public sealed class CreatorAppFacts
         Assert.Contains("Not in the brain graph.", Strings(creator.App.Render()));
     }
 
-    [Fact]
-    public async Task ReplayAdvancesTheCursorAndHighlightsTheStep()
+    private static async Task ReplayAdvancesTheCursorAndHighlightsTheStep()
     {
         await using var os = FakeOs();
         FakeTraces.Entries =
@@ -235,8 +242,7 @@ public sealed class CreatorAppFacts
         Assert.Null(creator.App.State.ReplayCursor);
     }
 
-    [Fact]
-    public async Task SharePublishesInspectedUnitAsAppPostToThePostStore()
+    private static async Task SharePublishesInspectedUnitAsAppPostToThePostStore()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
         await using var os = FakeOs();
@@ -261,8 +267,7 @@ public sealed class CreatorAppFacts
         Assert.Empty((await os.Get<IProfile>(NeuronId.Parse("local/os.profile/profile")).Read()).Posts);
     }
 
-    [Fact]
-    public void TraceReaderAndTraceFoldCorrelateMultiHopSpansAndRedactSecrets()
+    private static void TraceReaderAndTraceFoldCorrelateMultiHopSpansAndRedactSecrets()
     {
         var publisher1 = NeuronId.Parse("local/ino/ino");
         var publisher2 = NeuronId.Parse("local/flows/flows/index");
@@ -337,8 +342,7 @@ public sealed class CreatorAppFacts
     // #698: answering a gated promotion is the owner's act in person. The inspector's Approve/Reject buttons are commands to Creator
     // itself (its own call, and Creator is an owner surface), so the owner's press reaches the confirmations inbox present. A member,
     // a delegated caller or a reaction pressing them is refused by the inbox; the question stays open and Creator says so.
-    [Fact]
-    public async Task OnlyTheOwnerInPersonApprovesOrRejectsInCreator()
+    private static async Task OnlyTheOwnerInPersonApprovesOrRejectsInCreator()
     {
         await using var os = FakeOs();
         os.Register<DigitalBrain.Confirmation.ConfirmationsNeuron>();

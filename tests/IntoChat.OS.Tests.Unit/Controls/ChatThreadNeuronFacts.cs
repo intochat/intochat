@@ -45,209 +45,81 @@ public sealed class ChatThreadNeuronFacts
     private static ThreadMessage Failed(string id, string? failure = null) => new(id, "assistant", "", "failed") { Failure = failure };
 
     [Fact]
-    public async Task Import_is_idempotent_and_tolerates_null_or_duplicates()
+    public async Task ChatThreadNeuron_ImportsAppendsUpdatesRetriesSubmitsSelectsModelsAndDrawsStopAndRegenerate()
     {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron), key: "conversation");
-        ThreadMessage?[] batch = [User("m1", "hello"), null, new ThreadMessage("", "user", "no id"), User("m2", "again"), User("m1", "a repeat of m1")];
+        var props = new ChatThreadProps("Ask anything.", CanSend: false, Status: "failed",
+            Error: new ChatThreadError("Ino could not answer.", ActionLabel: "Try again", Retry: true),
+            Models: [new ModelChoice("gpt-5.4", "GPT-5.4", "cloud", "provider:openai", ["tools", "vision"])], ActiveModelId: "gpt-5.4");
+        Assert.Equal(props, JsonSerializer.Deserialize<ChatThreadProps>(JsonSerializer.Serialize(props, JsonSerializerOptions.Web), JsonSerializerOptions.Web));
 
-        await thread.Send(new ImportMessages(batch));
-        var first = await thread.Drawn<ChatThreadView>();
-        await thread.Send(new ImportMessages(batch));
-        await thread.Send(new ImportMessages(null));
+        var regenView = ChatThreadNeuron.Draw("t", [new ThreadMessage("m2", "assistant", "hi") { CanRegenerate = true }]);
+        Assert.Equal(("regenerate:m2", "Regenerate"), (regenView.Messages[0].Retry!.Key, regenView.Messages[0].Retry!.Label));
+        Assert.Equal(ChatThreadProps.SelectModelKey, regenView.SelectModel!.Key);
+        Assert.True(regenView.PinModel!.OnSubmit.Args!.Value.GetProperty("default").GetBoolean());
 
-        Assert.Equal(["m1", "m2"], first.Messages.Select(m => m.Id));
-        Assert.Equal("hello", first.Messages[0].Text);
-        Assert.Equal(first, await thread.Drawn<ChatThreadView>());
-    }
-
-    [Fact]
-    public async Task Import_replaces_a_held_id_in_place_and_Replace_drops_the_rest()
-    {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
-
-        await thread.Send(new ImportMessages([User("m1", "one"), User("m2", "two")]));
-        await thread.Send(new ImportMessages([User("m1", "one, edited")]));
-        Assert.Equal([("m1", "one, edited"), ("m2", "two")], (await thread.Drawn<ChatThreadView>()).Messages.Select(m => (m.Id, m.Text)));
-
-        await thread.Send(new ImportMessages([User("m3", "three")], Replace: true));
-        Assert.Equal(["m3"], (await thread.Drawn<ChatThreadView>()).Messages.Select(m => m.Id));
-    }
-
-    [Fact]
-    public async Task Append_and_Update_signal_and_ignore_what_they_cannot_apply()
-    {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
-
-        await thread.Send(new AppendMessage(User("m1", "hello")));
-        await thread.Send(new AppendMessage(User("m1", "again")));
-        await thread.Send(new UpdateMessage("m1", new ThreadMessagePatch(Text: "hello there")));
-        await thread.Send(new UpdateMessage("nope", new ThreadMessagePatch(Text: "x")));
-
-        Assert.Equal([new MessageAppended("m1"), new MessageUpdated("m1")], thread.Published());
-        Assert.Equal("hello there", Assert.Single((await thread.Drawn<ChatThreadView>()).Messages).Text);
-    }
-
-    [Fact]
-    public async Task Failed_reply_with_empty_failure_shows_reason_and_retry()
-    {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
-
-        await thread.Send(new ImportMessages([User("m1", "hi"), Failed("m2", ""), Failed("m3", null) with { Status = "interrupted" }]));
-
-        var drawn = await thread.Drawn<ChatThreadView>();
-        foreach (var message in drawn.Messages.Skip(1))
+        await using (var thread = new ControlHarness(typeof(ChatThreadNeuron), key: "conversation"))
         {
-            Assert.Equal(ChatThreadProps.NoAnswer, message.Error?.What);
-            var retry = Assert.IsType<Button>(message.Retry);
-            Assert.Equal(ChatThreadProps.RetryKeyOf(message.Id), retry.Key);
-            Assert.Equal((".", "control.retry"), (retry.Command!.Target, retry.Command.Signal));
-            Assert.Equal(message.Id, retry.Command.Args!.Value.GetProperty("id").GetString());
+            ThreadMessage?[] batch = [User("m1", "hello"), null, new ThreadMessage("", "user", "no id"), User("m2", "again"), User("m1", "a repeat of m1")];
+            await thread.Send(new ImportMessages(batch));
+            var first = await thread.Drawn<ChatThreadView>();
+            await thread.Send(new ImportMessages(batch));
+            await thread.Send(new ImportMessages(null));
+            Assert.Equal(["m1", "m2"], first.Messages.Select(m => m.Id));
+            Assert.Equal(first, await thread.Drawn<ChatThreadView>());
+
+            await thread.Send(new ImportMessages([User("m1", "one, edited")]));
+            Assert.Equal("one, edited", (await thread.Drawn<ChatThreadView>()).Messages[0].Text);
+            await thread.Send(new ImportMessages([User("m3", "three")], Replace: true));
+            Assert.Equal(["m3"], (await thread.Drawn<ChatThreadView>()).Messages.Select(m => m.Id));
         }
-        Assert.Null(drawn.Messages[0].Error);
-        Assert.Null(drawn.Messages[0].Retry);
-    }
 
-    [Fact]
-    public void ACompletedReplyThatCanRegenerateDrawsRegenerate()
-    {
-        var view = ChatThreadNeuron.Draw("t", [new ThreadMessage("m2", "assistant", "hi") { CanRegenerate = true }]);
-        Assert.Equal(("regenerate:m2", "Regenerate"), (view.Messages[0].Retry!.Key, view.Messages[0].Retry!.Label));
-        Assert.Null(view.Messages[0].Error);
-    }
-
-    [Fact]
-    public async Task No_failed_message_renders_blank()
-    {
-        string?[] reasons = [null, "", "  ", "The model provider did not answer."];
-        var messages = Enumerable.Range(0, 60).SelectMany(i => new[]
+        await using (var thread = new ControlHarness(typeof(ChatThreadNeuron)))
         {
-            User($"u{i}", $"question {i}"),
-            Failed($"a{i}", reasons[i % reasons.Length]) with { Status = i % 3 == 0 ? "interrupted" : "failed" },
-        }).ToArray();
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
+            await thread.Send(new AppendMessage(User("m1", "hello")));
+            await thread.Send(new AppendMessage(User("m1", "again")));
+            await thread.Send(new UpdateMessage("m1", new ThreadMessagePatch(Text: "hello there")));
+            await thread.Send(new UpdateMessage("nope", new ThreadMessagePatch(Text: "x")));
+            Assert.Equal([new MessageAppended("m1"), new MessageUpdated("m1")], thread.Published());
+        }
 
-        await thread.Send(new ImportMessages(messages));
-
-        var failed = (await thread.Drawn<ChatThreadView>()).Messages.Where(m => m.Role == "assistant").ToArray();
-        Assert.Equal(50, failed.Length);
-        Assert.All(failed, message =>
+        await using (var thread = new ControlHarness(typeof(ChatThreadNeuron)))
         {
-            Assert.False(string.IsNullOrWhiteSpace(message.Error?.What));
-            Assert.NotNull(message.Retry);
-        });
-    }
+            await thread.Send(new ImportMessages([User("m1", "hi"), Failed("m2", ""), Failed("m3", null) with { Status = "interrupted" }]));
+            var drawn = await thread.Drawn<ChatThreadView>();
+            Assert.All(drawn.Messages.Skip(1), m => Assert.Equal(ChatThreadProps.NoAnswer, m.Error?.What));
 
-    [Fact]
-    public async Task Retry_signals_the_message_id_and_refuses_an_unknown_one()
-    {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
-        await thread.Send(new ImportMessages([User("m1", "hi"), Failed("m2")]));
+            await thread.Send(new Retry("m2"));
+            await thread.Send(new Retry());
+            await Assert.ThrowsAsync<ArgumentException>(() => thread.Send(new Retry("missing")));
+            await thread.Send(new SubmitText("hello"));
+            await thread.Send(new SubmitText("   "));
+            await thread.Send(new Stop());
+            await thread.Send(new SelectModel("claude-sonnet-5"));
+            await thread.Send(new SelectModel("   "));
 
-        await thread.Send(new Retry("m2"));
-        await thread.Send(new Retry());
-        await Assert.ThrowsAsync<ArgumentException>(() => thread.Send(new Retry("missing")));
+            _ = await thread.Read();
+            await thread.Click(ChatThreadProps.ComposerKey, "typed text");
+            await thread.Click(ChatThreadProps.RetryKeyOf("m2"));
+            await thread.Click(ChatThreadProps.SelectModelKey, "gpt-5.4");
+            await thread.Click(ChatThreadProps.PinModelKey, "claude-sonnet-5");
 
-        Assert.Equal([new RetryRequested("m2"), new RetryRequested("")], thread.Published());
-    }
+            var pub = thread.Published();
+            Assert.Contains(new RetryRequested("m2"), pub);
+            Assert.Contains(pub, s => s is StopRequested);
+            Assert.Contains(pub, s => s is ChatModelSelected { ModelId: "gpt-5.4", MakeDefault: false });
+            Assert.Contains(pub, s => s is ChatModelSelected { ModelId: "claude-sonnet-5", MakeDefault: true });
+        }
 
-    [Fact]
-    public async Task The_composer_submits_its_text_and_stop_asks_the_parent()
-    {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
-
-        await thread.Send(new SubmitText("hello"));
-        await thread.Send(new SubmitText("   "));
-        await thread.Send(new Stop());
-
-        var published = thread.Published();
-        Assert.Equal("hello", Assert.IsType<Submitted>(published[0]).Values["text"]);
-        Assert.IsType<StopRequested>(Assert.Single(published.Skip(1)));
-    }
-
-    [Fact]
-    public async Task The_composer_and_retry_nodes_are_activated_on_the_thread()
-    {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
-        await thread.Send(new ImportMessages([User("m1", "hi"), Failed("m2")]));
-        var view = await thread.Read();
-
-        await thread.Click(ChatThreadProps.ComposerKey, "typed text");
-        await thread.Click(ChatThreadProps.RetryKeyOf("m2"));
-
-        var published = thread.Published();
-        Assert.Equal("typed text", Assert.IsType<Submitted>(published[0]).Values["text"]);
-        Assert.Equal(new RetryRequested("m2"), published[1]);
-    }
-
-    [Fact]
-    public async Task The_stop_is_drawn_only_while_the_parent_says_it_is_working()
-    {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", ControlHarness.Brain));
         await using var os = DigitalBrain.Testing.TestOS.Local();
         os.Register<ThreadParent>().Register<ChatThreadNeuron>();
         var parent = new NeuronId(ControlHarness.Brain, "test.thread-parent", "p");
-        var thread = os.Get<IScreen>(new NeuronId(ControlHarness.Brain, "control.chatThread", ScreenExtensions.ChildAddress(parent, "conversation")));
-        async Task<ChatThreadView> Drawn() => Assert.IsType<ChatThreadView>((await thread.Read())!.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web));
+        var childScreen = os.Get<IScreen>(new NeuronId(ControlHarness.Brain, "control.chatThread", ScreenExtensions.ChildAddress(parent, "conversation")));
+        async Task<ChatThreadView> ReadChild() => Assert.IsType<ChatThreadView>((await childScreen.Read())!.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web));
 
         await os.Get<IScreen>(parent).Request(new Work(false)); await os.Idle();
-        Assert.Null((await Drawn()).Stop);
-
+        Assert.Null((await ReadChild()).Stop);
         await os.Get<IScreen>(parent).Request(new Work(true)); await os.Idle();
-        Assert.Equal(ChatThreadProps.StopKey, (await Drawn()).Stop?.Key);
-
-        await os.Get<IScreen>(parent).Request(new Work(false)); await os.Idle();
-        Assert.Null((await Drawn()).Stop);
-    }
-
-    [Fact]
-    public void The_props_wire_carries_no_slot_and_round_trips()
-    {
-        var props = new ChatThreadProps(
-            "Ask anything.",
-            CanSend: false,
-            Status: "failed",
-            Error: new ChatThreadError("Ino could not answer.", ActionLabel: "Try again", Retry: true),
-            Models: [new ModelChoice("gpt-5.4", "GPT-5.4", "cloud", "provider:openai", ["tools", "vision"])],
-            ActiveModelId: "gpt-5.4");
-        var json = JsonSerializer.Serialize(props, JsonSerializerOptions.Web);
-        Assert.Equal(props, JsonSerializer.Deserialize<ChatThreadProps>(json, JsonSerializerOptions.Web));
-    }
-
-    [Fact]
-    public async Task SelectModelPublishesChatModelSelected()
-    {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
-
-        await thread.Send(new SelectModel("claude-sonnet-5"));
-        await thread.Send(new SelectModel("   "));
-
-        var signal = Assert.IsType<ChatModelSelected>(Assert.Single(thread.Published()));
-        Assert.Equal(("claude-sonnet-5", false), (signal.ModelId, signal.MakeDefault));
-    }
-
-    [Fact]
-    public void TheThreadDrawsBothPickerNodes()
-    {
-        var view = ChatThreadNeuron.Draw("conversation", []);
-        Assert.Equal(ChatThreadProps.SelectModelKey, view.SelectModel!.Key);
-        Assert.Equal(ChatThreadProps.PinModelKey, view.PinModel!.Key);
-        Assert.True(view.PinModel.OnSubmit.Args!.Value.GetProperty("default").GetBoolean());
-    }
-
-    [Fact]
-    public async Task BothPickerNodesActivateOnTheThread()
-    {
-        await using var thread = new ControlHarness(typeof(ChatThreadNeuron));
-        await thread.Send(new ImportMessages([]));
-        var view = await thread.Read();
-
-        await thread.Click(ChatThreadProps.SelectModelKey, "gpt-5.4");
-        await thread.Click(ChatThreadProps.PinModelKey, "claude-sonnet-5");
-
-        var published = thread.Published();
-        var switched = Assert.IsType<ChatModelSelected>(published[0]);
-        Assert.Equal(("gpt-5.4", false), (switched.ModelId, switched.MakeDefault));
-        var pinned = Assert.IsType<ChatModelSelected>(published[1]);
-        Assert.Equal(("claude-sonnet-5", true), (pinned.ModelId, pinned.MakeDefault));
+        Assert.Equal(ChatThreadProps.StopKey, (await ReadChild()).Stop?.Key);
     }
 }

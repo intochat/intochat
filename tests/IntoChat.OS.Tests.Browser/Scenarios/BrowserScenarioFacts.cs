@@ -18,34 +18,33 @@ public sealed class BrowserScenarioFacts(WebShellHost host)
     private static readonly IReadOnlyList<UiScenario> Scenarios =
         ScenarioJson.Read(File.ReadAllText(Path.Combine(TestHome.RepoRoot(), "ui", "test", "scenarios", "scenarios.json")));
 
-    // INTOCHAT_SCENARIOS=a,b runs only those scenarios (a quick subset while working on the driver).
-    public static TheoryData<string> Names => [.. Scenarios.Select(scenario => scenario.Name)
-        .Where(name => Environment.GetEnvironmentVariable("INTOCHAT_SCENARIOS") is not { Length: > 0 } only || only.Split(',').Contains(name))];
-
-    [Theory]
-    [MemberData(nameof(Names))]
-    public async Task Every_showcase_scenario_passes_in_the_browser(string name)
-    {
-        var (verdict, steps) = await Run(name);
-        var scenario = Scenarios.Single(item => item.Name == name);
-        Assert.True(verdict.Passed, $"{name} failed at step {verdict.FailedStep} ({(verdict.FailedStep is { } i ? JsonSerializer.Serialize(scenario.Steps[i]) : "-")}): {verdict.Reason} [{verdict.EvidenceRef}]");
-        Assert.Equal(scenario.Steps.Count, steps.Count);
-        Assert.True(File.Exists(Recording.Trace(name)), $"No trace at {Recording.Trace(name)}.");
-    }
+    private static IEnumerable<string> SelectedNames => Scenarios.Select(scenario => scenario.Name)
+        .Where(name => Environment.GetEnvironmentVariable("INTOCHAT_SCENARIOS") is not { Length: > 0 } only || only.Split(',').Contains(name));
 
     [Fact]
-    public async Task Every_step_has_a_screenshot()
+    public async Task Every_showcase_scenario_passes_in_the_browser_with_step_screenshots()
     {
-        var name = Scenarios[0].Name;
-        var (verdict, steps) = await Run(name);
+        var names = SelectedNames.ToArray();
+        Assert.NotEmpty(names);
 
-        Assert.True(verdict.Passed, $"{name} failed at step {verdict.FailedStep}: {verdict.Reason}");
-        Assert.Equal(Scenarios[0].Steps.Count, steps.Count);
-        Assert.All(steps, step =>
+        for (var idx = 0; idx < names.Length; idx++)
         {
-            Assert.Equal(Recording.EvidenceRef(name, step.Index), step.EvidenceRef);
-            Assert.True(File.Exists(Path.Combine(Recording.RepoRoot, step.EvidenceRef!)), $"Step {step.Index} has no screenshot.");
-        });
+            var name = names[idx];
+            var (verdict, steps) = await Run(name);
+            var scenario = Scenarios.Single(item => item.Name == name);
+            Assert.True(verdict.Passed, $"{name} failed at step {verdict.FailedStep} ({(verdict.FailedStep is { } i ? JsonSerializer.Serialize(scenario.Steps[i]) : "-")}): {verdict.Reason} [{verdict.EvidenceRef}]");
+            Assert.Equal(scenario.Steps.Count, steps.Count);
+            Assert.True(File.Exists(Recording.Trace(name)), $"No trace at {Recording.Trace(name)}.");
+
+            if (idx == 0)
+            {
+                Assert.All(steps, step =>
+                {
+                    Assert.Equal(Recording.EvidenceRef(name, step.Index), step.EvidenceRef);
+                    Assert.True(File.Exists(Path.Combine(Recording.RepoRoot, step.EvidenceRef!)), $"Step {step.Index} has no screenshot.");
+                });
+            }
+        }
     }
 
     private async Task<(RunVerdict Verdict, IReadOnlyList<StepTaken> Steps)> Run(string name)
@@ -120,29 +119,18 @@ public sealed class BrowserScenarioFacts(WebShellHost host)
 public sealed class BrowserLaunchFacts
 {
     [Fact]
-    public void Headed_flag_is_off_by_default()
+    public void BrowserLaunch_HeadedDefaultsSlowMoAndArtifactRecordingPaths()
     {
-        var options = BrowserLaunch.Options(_ => null);
-
-        Assert.True(options.Headless);
-        Assert.Null(options.SlowMo);
+        var headless = BrowserLaunch.Options(_ => null);
+        Assert.True(headless.Headless);
+        Assert.Null(headless.SlowMo);
         Assert.False(BrowserLaunch.Headed(_ => "0"));
-    }
 
-    [Fact]
-    public void Headed_flag_shows_the_browser_slowed_down()
-    {
-        var options = BrowserLaunch.Options(name => name == BrowserLaunch.HeadedVariable ? "1" : null);
+        var headed = BrowserLaunch.Options(name => name == BrowserLaunch.HeadedVariable ? "1" : null);
+        Assert.False(headed.Headless);
+        Assert.Equal(250, headed.SlowMo);
 
-        Assert.False(options.Headless);
-        Assert.Equal(250, options.SlowMo);
-    }
-
-    [Fact]
-    public void Recordings_go_under_artifacts_scenario_runs_by_run_id()
-    {
         var recording = new ScenarioRecording(Path.Combine("C:", "repo"), "run-1");
-
         Assert.Equal(Path.Combine("C:", "repo", "artifacts", "scenario-runs", "run-1", "nav-x", "trace.zip"), recording.Trace("nav-x"));
         Assert.Equal("artifacts/scenario-runs/run-1/nav-x/step-03.png", recording.EvidenceRef("nav-x", 3));
     }

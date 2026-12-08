@@ -11,36 +11,20 @@ namespace DigitalBrain.Testing.Tests.Unit.Conformance;
 public sealed class BrokenSecretsIdentityFacts
 {
     [Fact]
-    public Task Value_in_the_ref_fails_the_redaction_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenSecretsKit(SecretsFault.ValueInRef).SetReturnsRefWithNameAndNoValue());
-
-    [Fact]
-    public Task Value_in_the_log_fails_the_log_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenSecretsKit(SecretsFault.ValueInLog).LogsNeverContainValue());
-
-    [Fact]
-    public Task Cross_brain_resolve_fails_the_denied_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenSecretsKit(SecretsFault.IgnoreCaller).OtherCallersSecretIsDenied());
-
-    [Fact]
-    public Task Ignored_revoke_fails_the_revoke_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenIdentityKit(IdentityFault.IgnoreRevoke).RevokeThenAuthorizeDenies());
-
-    [Fact]
-    public Task Unpersisted_membership_fails_the_membership_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenIdentityKit(IdentityFault.ForgetMembers).EnsureMemberThenMembershipContainsIt());
-
-    [Fact]
-    public Task Ungated_grant_fails_the_owner_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenIdentityKit(IdentityFault.AnyoneGrants).GrantAsOwnerByNonOwnerThrowsUnauthorized());
-
-    [Fact]
-    public async Task The_unbroken_decorators_pass_the_same_facts()
+    public async Task DeliberatelyBrokenSecretsAndIdentityFailTargetedFactsWhileUnbrokenDecoratorsPass()
     {
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenSecretsKit(SecretsFault.ValueInRef).SetReturnsRefWithNameAndNoValue());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenSecretsKit(SecretsFault.ValueInLog).LogsNeverContainValue());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenSecretsKit(SecretsFault.IgnoreCaller).OtherCallersSecretIsDenied());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenIdentityKit(IdentityFault.IgnoreRevoke).RevokeThenAuthorizeDenies());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenIdentityKit(IdentityFault.ForgetMembers).EnsureMemberThenMembershipContainsIt());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenIdentityKit(IdentityFault.AnyoneGrants).GrantAsOwnerByNonOwnerThrowsUnauthorized());
+
         var secrets = new BrokenSecretsKit(SecretsFault.None);
         await secrets.SetReturnsRefWithNameAndNoValue();
         await secrets.LogsNeverContainValue();
         await secrets.OtherCallersSecretIsDenied();
+
         var identity = new BrokenIdentityKit(IdentityFault.None);
         await identity.RevokeThenAuthorizeDenies();
         await identity.EnsureMemberThenMembershipContainsIt();

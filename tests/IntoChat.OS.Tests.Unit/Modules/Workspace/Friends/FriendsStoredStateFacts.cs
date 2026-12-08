@@ -161,29 +161,26 @@ public sealed class FriendsStoredStateFacts
         ("SharedWithMeRecord.json", SharedWithMe),
     ];
 
-    public static TheoryData<string> Files() => [.. Stored.Select(static entry => entry.File)];
-
-    [Theory, MemberData(nameof(Files))]
-    public void TheRecordIsStoredAsFrozenJsonAndReadsBack(string file)
+    [Fact]
+    public void AllStoredRecordsRoundTripAsFrozenJsonIgnoreUnknownFieldsAndNeverLeakClrNames()
     {
-        var sample = Stored.Single(entry => entry.File == file).Sample();
-        Pin(file, RuntimeProtocol.SerializeToUtf8Bytes(sample, sample.GetType()));
+        foreach (var (file, sampleFactory) in Stored)
+        {
+            var sample = sampleFactory();
+            Pin(file, RuntimeProtocol.SerializeToUtf8Bytes(sample, sample.GetType()));
 
-        var read = RuntimeProtocol.Deserialize(File.ReadAllBytes(Golden(file)), sample.GetType());
-        Assert.Equivalent(sample, read, strict: true);
-    }
+            var storedBytes = File.ReadAllBytes(Golden(file));
+            var stored = Encoding.UTF8.GetString(storedBytes);
+            Assert.DoesNotContain("IntoChat", stored, StringComparison.Ordinal);
 
-    // A later version may add a field. A brain that still runs this version must read such a record, not refuse it.
-    [Theory, MemberData(nameof(Files))]
-    public void ARecordWithAFieldThisVersionDoesNotKnowStillReads(string file)
-    {
-        var sample = Stored.Single(entry => entry.File == file).Sample();
-        var stored = Encoding.UTF8.GetString(File.ReadAllBytes(Golden(file)));
-        Assert.StartsWith("{", stored, StringComparison.Ordinal);
-        var widened = "{\"addedLater\":{\"any\":[1,2]}," + stored[1..];
+            var read = RuntimeProtocol.Deserialize(storedBytes, sample.GetType());
+            Assert.Equivalent(sample, read, strict: true);
 
-        var read = RuntimeProtocol.Deserialize(Encoding.UTF8.GetBytes(widened), sample.GetType());
-        Assert.Equivalent(sample, read, strict: true);
+            Assert.StartsWith("{", stored, StringComparison.Ordinal);
+            var widened = "{\"addedLater\":{\"any\":[1,2]}," + stored[1..];
+            var widenedRead = RuntimeProtocol.Deserialize(Encoding.UTF8.GetBytes(widened), sample.GetType());
+            Assert.Equivalent(sample, widenedRead, strict: true);
+        }
     }
 
     // A post store written by the first version reads back with every later member at its default: no audience rule (the
@@ -213,33 +210,17 @@ public sealed class FriendsStoredStateFacts
 
     private const string FirstVersionPosts = """{"posts":[{"id":"p1","author":"ada","text":"Hello Ben","audienceAccounts":["ben"],"reactions":[{"account":"ben","kind":"like","at":"2026-01-02T03:05:05+00:00"}],"comments":[{"id":"c1","author":"ben","text":"Nice","at":"2026-01-02T03:06:05+00:00"}],"sequence":1,"createdAt":"2026-01-02T03:04:05+00:00","sharedApp":null},{"id":"p2","author":"ada","text":"My app","audienceAccounts":["ben","eve"],"reactions":[],"comments":[],"sequence":2,"createdAt":"2026-01-02T04:04:05+00:00","sharedApp":{"appId":"customer-notes","title":"Customer Notes","files":[{"path":"App.cs","content":"// unit source"}]}}],"nextSequence":2}""";
 
-    // A roster written before friends, groups and keys existed: Friends stays null, which is what starts the one-time import.
     [Fact]
-    public void ARosterFromBeforeFriendsWereStoredReadsAsNotImported()
+    public void NeuronsContractsKeyStoreAndSignalsKeepFrozenIdentifiersAndPrivacyRules()
     {
-        var read = (FriendsRecord)RuntimeProtocol.Deserialize(
+        var rosterBefore = (FriendsRecord)RuntimeProtocol.Deserialize(
             """{"pending":[{"hash":"0A1B","expiresAt":"2026-11-21T00:00:00+00:00"}],"refused":3}"""u8, typeof(FriendsRecord))!;
+        Assert.Equal(("0A1B", 3), (rosterBefore.Pending.Single().Hash, rosterBefore.Refused));
+        Assert.Null(rosterBefore.Friends);
+        Assert.Empty(rosterBefore.Groups);
+        Assert.Null(rosterBefore.SigningKeyPkcs8);
+        Assert.Null(rosterBefore.ExchangeKeyPkcs8);
 
-        Assert.Equal(("0A1B", 3), (read.Pending.Single().Hash, read.Refused));
-        Assert.Null(read.Friends);
-        Assert.Empty(read.Groups);
-        Assert.Null(read.SigningKeyPkcs8);
-        Assert.Null(read.ExchangeKeyPkcs8);
-    }
-
-    [Fact]
-    public void NoStoredFormNamesAClrTypeOrAssembly()
-    {
-        foreach (var (file, _) in Stored)
-        {
-            Assert.DoesNotContain("IntoChat", Encoding.UTF8.GetString(File.ReadAllBytes(Golden(file))), StringComparison.Ordinal);
-        }
-    }
-
-    // What addresses each record in a brain: the neuron type id, the state name and the key. None is derived from a CLR name.
-    [Fact]
-    public void TheNeuronsKeepTheirTypeIdsStateNamesAndKeys()
-    {
         Assert.Equal(
             [
                 "files.shared-with-me|state",
@@ -256,17 +237,11 @@ public sealed class FriendsStoredStateFacts
 
         Assert.Equal("owner/friends.links/friends", FriendsDefaults.Id("owner").ToString());
         Assert.Equal("owner/identity.brain-keys/keys", IBrainKeys.Id(new BrainId("owner")).ToString());
-        // The key store names the roster as its one caller by the roster's type id.
         Assert.Equal(FriendsDefaults.TypeName, IBrainKeys.RosterType);
         Assert.Equal("owner/files.shares/files/shares", FileSharesDefaults.Id("owner").ToString());
         Assert.Equal("owner/files.shared-with-me/files/shared-with-me", SharedWithMeDefaults.Id("owner").ToString());
         Assert.Equal("default", IPosts.DefaultKey);
-    }
 
-    // A contract is stored by its full name (agent definitions, grants, slot specs) and called by its alias.
-    [Fact]
-    public void TheContractsKeepTheirFullNamesAliasesAndDefaultTypes()
-    {
         Assert.Equal(
             [
                 "IntoChat.OS.Modules.Apps.IFileShares|files.shares|files.shares",
@@ -279,26 +254,14 @@ public sealed class FriendsStoredStateFacts
             new[] { typeof(IFriends), typeof(IProfile), typeof(IPosts), typeof(IFileShares), typeof(ISharedWithMe), typeof(IBrainKeys) }
                 .Select(static contract => $"{contract.FullName}|{contract.GetCustomAttribute<NeuronAliasAttribute>(false)!.Alias}|{PlainNeuronContracts.TypeOf(contract)}")
                 .Order(StringComparer.Ordinal));
-    }
 
-    // The key store is for the brain's own roster: no other brain is let through to it, and it is not offered.
-    [Fact]
-    public void TheKeyStoreIsNeitherShareableNorOffered()
-    {
         Assert.NotNull(typeof(IBrainKeys).GetCustomAttribute<DigitalBrain.Access.InternalAttribute>(false));
         Assert.Null(typeof(IBrainKeys).GetCustomAttribute<DigitalBrain.Access.ShareableAttribute>(false));
         Assert.Null(typeof(IBrainKeys).GetCustomAttribute<OfferedAttribute>(false));
         Assert.All(typeof(IBrainKeys).GetMethods().Where(static method => !method.IsStatic), static method => Assert.Empty(method.GetCustomAttributes<DigitalBrain.Access.AccessAttribute>(false)));
-        // No member hands a private key out: what comes back is public keys.
         Assert.All(typeof(IBrainKeys).GetMethods().Where(static method => !method.IsStatic), static method => Assert.Contains(method.ReturnType, new[] { typeof(Task<BrainPublicKeys>), typeof(Task<BrainPublicKeys?>) }));
-        // And the stored record is not exportable state.
         Assert.Null(typeof(BrainKeysState).GetCustomAttribute<DigitalBrain.State.ExportableStateAttribute>(false));
-    }
 
-    // A signal is journaled under its alias.
-    [Fact]
-    public void TheSignalsKeepTheirAliases()
-    {
         Assert.Equal("os.profile.changed", typeof(ProfileChanged).GetCustomAttribute<SignalAttribute>(false)!.Alias);
         Assert.Equal("files.shares.changed", typeof(FileSharesChanged).GetCustomAttribute<SignalAttribute>(false)!.Alias);
         Assert.Equal("files.share.served", typeof(FileShareServed).GetCustomAttribute<SignalAttribute>(false)!.Alias);

@@ -8,113 +8,48 @@ public sealed class WorkTreePrimitivesFacts
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    [Theory]
-    [InlineData(typeof(RepositoryId))]
-    [InlineData(typeof(BranchName))]
-    [InlineData(typeof(CommitSha))]
-    [InlineData(typeof(RepoPath))]
-    [InlineData(typeof(ChangeSet))]
-    public void ValueObjectsAreNonDefaultablePrivateCtorAndHaveNoImplicitStringOperator(Type type)
-    {
-        Assert.False(type.IsValueType, $"{type.Name} must be a non-defaultable reference type.");
-        Assert.Empty(type.GetConstructors(BindingFlags.Public | BindingFlags.Instance));
-
-        var implicitToString = type.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Where(m => m.Name == "op_Implicit" && m.ReturnType == typeof(string));
-        Assert.Empty(implicitToString);
-    }
-
-    [Theory]
-    [InlineData("os")]
-    [InlineData("intochat/os")]
-    [InlineData("my-org/repo_1.git")]
-    public void RepositoryIdParsesAndRoundTripsJson(string raw)
-    {
-        var id = RepositoryId.Parse(raw);
-        Assert.Equal(raw, id.Value);
-
-        var roundTripped = JsonSerializer.Deserialize<RepositoryId>(JsonSerializer.Serialize(id, Json), Json);
-        Assert.Equal(id, roundTripped);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("intochat/os\nRemote: https://evil.example/x.git")]
-    [InlineData("../escape")]
-    [InlineData("foo\\bar")]
-    [InlineData("/leading")]
-    [InlineData("trailing/")]
-    [InlineData("a//b")]
-    public void RepositoryIdRejectsInvalidOrInjectedValues(string bad)
-    {
-        Assert.False(RepositoryId.TryParse(bad, out _));
-        Assert.Throws<ArgumentException>(() => RepositoryId.Parse(bad));
-    }
-
-    [Theory]
-    [InlineData("main")]
-    [InlineData("ino/fix-typo-1234")]
-    [InlineData("refactor/ddd-clean-os")]
-    public void BranchNameParsesAndBuildsRemoteRef(string raw)
-    {
-        var branch = BranchName.Parse(raw);
-        Assert.Equal(raw, branch.Value);
-        Assert.Equal($"refs/heads/{raw}", branch.RemoteRef);
-
-        var roundTripped = JsonSerializer.Deserialize<BranchName>(JsonSerializer.Serialize(branch, Json), Json);
-        Assert.Equal(branch, roundTripped);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("-bad")]
-    [InlineData("a..b")]
-    [InlineData("a@{b}")]
-    [InlineData("bad branch")]
-    [InlineData("bad\nbranch")]
-    [InlineData("branch.lock")]
-    [InlineData("a//b")]
-    public void BranchNameRejectsInvalidGitRefNames(string bad)
-    {
-        Assert.False(BranchName.TryParse(bad, out _));
-        Assert.Throws<ArgumentException>(() => BranchName.Parse(bad));
-    }
-
     [Fact]
-    public void BranchNameFromRequestedBaseStripsOriginPrefix()
+    public void ValueObjectsEnforcePrivateCtorNoImplicitStringAndStrictValidation()
     {
-        Assert.Equal(BranchName.Parse("main"), BranchName.FromRequestedBase("origin/main"));
-        var feature = BranchName.CreateFeatureBranch("Add Multiply helper!", "run99887766");
-        Assert.True(feature.IsFeatureBranch);
-        Assert.StartsWith("ino/add-multiply-helper-run99887", feature.Value, StringComparison.Ordinal);
-    }
+        foreach (var type in new[] { typeof(RepositoryId), typeof(BranchName), typeof(CommitSha), typeof(RepoPath), typeof(ChangeSet) })
+        {
+            Assert.False(type.IsValueType, $"{type.Name} must be a non-defaultable reference type.");
+            Assert.Empty(type.GetConstructors(BindingFlags.Public | BindingFlags.Instance));
+            Assert.DoesNotContain(type.GetMethods(BindingFlags.Public | BindingFlags.Static), m => m.Name == "op_Implicit" && m.ReturnType == typeof(string));
+        }
 
-    [Fact]
-    public void CommitShaValidatesExact40HexAndNormalizesLowercase()
-    {
-        var upper = new string('A', 40);
-        var sha = CommitSha.Parse(upper);
-        Assert.Equal(new string('a', 40), sha.Value);
-        Assert.Equal(new string('a', 8), sha.Short);
+        foreach (var raw in new[] { "os", "intochat/os", "my-org/repo_1.git" })
+        {
+            var id = RepositoryId.Parse(raw);
+            Assert.Equal(raw, id.Value);
+            Assert.Equal(id, JsonSerializer.Deserialize<RepositoryId>(JsonSerializer.Serialize(id, Json), Json));
+        }
 
-        Assert.Throws<ArgumentException>(() => CommitSha.Parse("1234"));
-        Assert.Throws<ArgumentException>(() => CommitSha.Parse(new string('g', 40)));
-    }
+        foreach (var bad in new[] { "", "   ", "intochat/os\nRemote: https://evil.example/x.git", "../escape", "foo\\bar", "/leading", "trailing/", "a//b" })
+        {
+            Assert.False(RepositoryId.TryParse(bad, out _));
+            Assert.Throws<ArgumentException>(() => RepositoryId.Parse(bad));
+        }
 
-    [Theory]
-    [InlineData("../outside.cs")]
-    [InlineData("/etc/passwd")]
-    [InlineData("C:\\temp\\a.cs")]
-    [InlineData("./a.cs")]
-    [InlineData("a//b.cs")]
-    [InlineData("a/./b.cs")]
-    [InlineData("a\0b.cs")]
-    [InlineData("")]
-    public void RepoPathRejectsTraversalRootedAndMalformedPaths(string bad)
-    {
-        Assert.False(RepoPath.TryParse(bad, out _));
-        Assert.Throws<ArgumentException>(() => RepoPath.Parse(bad));
+        foreach (var raw in new[] { "main", "ino/fix-typo-1234", "refactor/ddd-clean-os" })
+        {
+            var branch = BranchName.Parse(raw);
+            Assert.Equal(raw, branch.Value);
+            Assert.Equal($"refs/heads/{raw}", branch.RemoteRef);
+            Assert.Equal(branch, JsonSerializer.Deserialize<BranchName>(JsonSerializer.Serialize(branch, Json), Json));
+        }
+
+        foreach (var bad in new[] { "", "-bad", "a..b", "a@{b}", "bad branch", "bad\nbranch", "branch.lock", "a//b" })
+        {
+            Assert.False(BranchName.TryParse(bad, out _));
+            Assert.Throws<ArgumentException>(() => BranchName.Parse(bad));
+        }
+
+        foreach (var bad in new[] { "../outside.cs", "/etc/passwd", "C:\\temp\\a.cs", "./a.cs", "a//b.cs", "a/./b.cs", "a\0b.cs", "" })
+        {
+            Assert.False(RepoPath.TryParse(bad, out _));
+            Assert.Throws<ArgumentException>(() => RepoPath.Parse(bad));
+        }
     }
 
     [Fact]

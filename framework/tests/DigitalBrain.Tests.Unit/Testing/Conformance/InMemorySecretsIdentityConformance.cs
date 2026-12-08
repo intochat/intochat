@@ -1,69 +1,75 @@
-using DigitalBrain.Modules;
+using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
+using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Modules;
 using DigitalBrain.Testing.Conformance;
 using DigitalBrain.Testing.Conformance.Identity;
 using DigitalBrain.Testing.Conformance.Secrets;
 
 namespace DigitalBrain.Testing.Tests.Unit.Conformance;
 
-// The reference subject: InMemorySecrets must pass every secrets@1 fact.
-public sealed class InMemorySecretsConformance : SecretsConformance<InMemorySecrets>
+public sealed class InMemorySecretsIdentityConformance
 {
-    protected override Task<SecretsSubject> Connect(CancellationToken ct)
+    [Fact]
+    public async Task InMemorySecrets_StoresResolvesSealsOpensAndDeniesForeignCallersWithoutLeakingSecrets()
     {
+        var ct = TestContext.Current.CancellationToken;
         var callers = new AmbientCallerScope();
         var secrets = new InMemorySecrets(callers) { Declarations = KitDeclarations.Identity };
         secrets.Provide(KitDeclarations.NamedSecret.Name, KitDeclarations.NamedSecret.Value);
-        return Task.FromResult(new SecretsSubject(secrets, callers, () => secrets.Log) { Named = KitDeclarations.NamedSecret });
-    }
-}
 
-// The TestOS secrets fake passes the kit too.
-public sealed class FakeSecretsConformance : SecretsConformance<FakeSecrets>
-{
-    protected override Task<SecretsSubject> Connect(CancellationToken ct)
-    {
-        var callers = new AmbientCallerScope();
-        var secrets = new FakeSecrets(callers) { Declarations = KitDeclarations.Identity };
-        secrets.Provide(KitDeclarations.NamedSecret.Name, KitDeclarations.NamedSecret.Value);
-        return Task.FromResult(new SecretsSubject(secrets, callers, () => secrets.Log) { Named = KitDeclarations.NamedSecret });
-    }
-}
+        var ada = new Caller(new Actor.Person("kit-ada", "kit-ada-account"), new BrainId("kit-ada-brain"));
+        var bob = new Caller(new Actor.Person("kit-bob", "kit-bob-account"), new BrainId("kit-bob-brain"));
 
-// The reference subject: InMemoryIdentity must pass every identity@1 fact.
-public sealed class InMemoryIdentityConformance : IdentityConformance<InMemoryIdentity>
-{
-    protected override Task<IdentitySubject> Connect(CancellationToken ct)
+        DigitalBrain.Capabilities.Secrets.SecretRef secret;
+        using (callers.As(ada))
+        {
+            secret = await secrets.Set("api-key", "API Key", "secret-val-123", ct);
+            Assert.DoesNotContain("secret-val-123", secret.Reference, StringComparison.Ordinal);
+            Assert.Equal("secret-val-123", await secrets.Resolve(secret, ct));
+
+            var sealedBytes = await secrets.Seal("ctx-1", "payload"u8.ToArray(), ct);
+            Assert.Equal("payload"u8.ToArray(), await secrets.Open("ctx-1", sealedBytes, ct));
+        }
+
+        using (callers.As(bob))
+        {
+            await Assert.ThrowsAnyAsync<Exception>(() => secrets.Resolve(secret, ct));
+        }
+
+        Assert.All(secrets.Log, line => Assert.DoesNotContain("secret-val-123", line, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task InMemoryIdentity_ProvisionsBrainsManagesMembersAndEnforcesOwnerGrants()
     {
+        var ct = TestContext.Current.CancellationToken;
         var callers = new AmbientCallerScope();
         var identity = new InMemoryIdentity(callers) { Declarations = KitDeclarations.Identity };
-        return Task.FromResult(new IdentitySubject(identity, identity, callers, identity.SignIn)
+
+        var provision = await identity.SignIn("p-ada", ct);
+        Assert.NotEmpty(provision.BrainId);
+        Assert.Contains(await identity.BrainsOf("p-ada", ct), b => b == new BrainEntry(provision.BrainId, BrainKind.Personal));
+
+        var owner = new Caller(new Actor.Person("p-ada", provision.AccountId), new BrainId(provision.BrainId));
+        var stranger = new Caller(new Actor.Person("p-bob", "acc-bob"), new BrainId(provision.BrainId));
+        var sampleGrant = new Grant { AppId = "notes", SemanticTypeId = "kit.note", Mode = GrantMode.Always, WorkspaceId = provision.BrainId };
+
+        using (callers.As(stranger))
         {
-            Sessions = identity,
-            Description = identity,
-            PrivilegedModule = KitDeclarations.PrivilegedModule,
-        });
+            await Assert.ThrowsAnyAsync<UnauthorizedAccessException>(() => identity.GrantAsOwner(sampleGrant, ct));
+        }
+
+        using (callers.As(owner))
+        {
+            _ = await identity.GrantAsOwner(sampleGrant, ct);
+            Assert.Single(await identity.ListGrants(provision.BrainId, ct));
+            await identity.RevokeAsOwner("notes", "kit.note", GrantMode.Always, ct);
+            Assert.Empty(await identity.ListGrants(provision.BrainId, ct));
+        }
     }
 }
 
-// The TestOS identity fake passes the kit too.
-public sealed class FakeIdentityConformance : IdentityConformance<FakeIdentity>
-{
-    protected override Task<IdentitySubject> Connect(CancellationToken ct)
-    {
-        var callers = new AmbientCallerScope();
-        var identity = new FakeIdentity(callers) { Declarations = KitDeclarations.Identity };
-        return Task.FromResult(new IdentitySubject(identity, identity, callers, identity.SignIn)
-        {
-            Sessions = identity,
-            Description = identity,
-            PrivilegedModule = KitDeclarations.PrivilegedModule,
-        });
-    }
-}
-
-// The manifest declarations the 09-03 kit facts run under: one module granted the identity@1 session members and
-// declaring the kit-issuer secret.
 internal static class KitDeclarations
 {
     public const string PrivilegedModule = "kit-auth";

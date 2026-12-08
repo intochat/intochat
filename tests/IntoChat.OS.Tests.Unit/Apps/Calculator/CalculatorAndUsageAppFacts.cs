@@ -38,15 +38,14 @@ public sealed class FakeComputeNeuron : DigitalBrain.Neurons.Neuron, IntoChat.OS
 
 public sealed class CalculatorAndUsageAppFacts
 {
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> UsageOperations
-        => ScreenBaseline.Cases(typeof(UsageApp), os => os.RegisterCatalog());
-
-    [Theory, MemberData(nameof(UsageOperations))]
-    public Task UsageBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
-
     [Fact]
-    public async Task UsageScenariosPass()
+    public async Task UsageBaselineAndBddScenariosPass()
     {
+        foreach (var row in ScreenBaseline.Cases(typeof(UsageApp), os => os.RegisterCatalog()))
+        {
+            await ScreenBaseline.RunAsync(row.Data);
+        }
+
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();

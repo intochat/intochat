@@ -57,15 +57,14 @@ public sealed class SettingsAppFacts
 {
     private static readonly BrainId Brain = new("local");
 
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> Operations
-        => ScreenBaseline.Cases(typeof(SettingsApp), os => os.RegisterCatalog().RegisterSettingsSubScreens().Register(typeof(UiModule).Assembly));
-
-    [Theory, MemberData(nameof(Operations))]
-    public Task Baseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
-
     [Fact]
-    public async Task SettingsBddScenariosPass()
+    public async Task BaselineAndBddAndBundleMetadata()
     {
+        foreach (var row in ScreenBaseline.Cases(typeof(SettingsApp), os => os.RegisterCatalog().RegisterSettingsSubScreens().Register(typeof(UiModule).Assembly)))
+        {
+            await ScreenBaseline.RunAsync(row.Data);
+        }
+
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();
@@ -73,21 +72,23 @@ public sealed class SettingsAppFacts
         os.Register(typeof(UiModule).Assembly);
         var screen = os.Get<IScreen>(new NeuronId(new BrainId("test"), "app.settings", "default"));
         Assert.NotNull(await screen.Read());
-    }
 
-    [Fact]
-    public void SettingsCarriesTheFlutterTreesAndTheAppsLibrary()
-    {
         var bundle = SettingsApp.Bundle;
         Assert.Equal("settings", bundle.Name);
         Assert.Equal("2.1.0", bundle.Version);
         Assert.Equal(typeof(SettingsApp).AssemblyQualifiedName, bundle.CompiledType);
         Assert.Equal("Settings", bundle.Manifest.Title);
         Assert.Contains(bundle.Manifest.Operations, op => op.Name == "open");
+
+        await SettingsNavigationAndBackstackTracksHistory();
+        await SettingsRendersAllThirteenSectionsSubPagesAndModalSheetsViaBoundedSubScreens();
+        ShippedAppsInitialViewsContainZeroFakeDemoData();
+        SettingsInitialStateIncludesDefaultThemeAndAppearance();
+        OldSettingsStateWithoutTheNewMembersLoads();
+        WebToolsPageShowsProviderKeysAndLinksToTheMcpServers();
     }
 
-    [Fact]
-    public async Task SettingsNavigationAndBackstackTracksHistory()
+    private static async Task SettingsNavigationAndBackstackTracksHistory()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
@@ -122,8 +123,7 @@ public sealed class SettingsAppFacts
         Assert.Empty(app.State.History!);
     }
 
-    [Fact]
-    public async Task SettingsRendersAllThirteenSectionsSubPagesAndModalSheetsViaBoundedSubScreens()
+    private static async Task SettingsRendersAllThirteenSectionsSubPagesAndModalSheetsViaBoundedSubScreens()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
@@ -181,7 +181,20 @@ public sealed class SettingsAppFacts
     }
 
     [Fact]
-    public async Task SettingsExportAndImportBrainArchiveRestoresSettingsAndUnits()
+    public async Task SettingsExportAndImportBrainArchiveAndLiveNeuronProjections()
+    {
+        await SettingsExportAndImportBrainArchiveRestoresSettingsAndUnits();
+        await SettingsProjectsVariablesTeamFriendsKeysAndMountsFromLiveNeurons();
+        await SettingsSurfacesPendingApprovalsInNotificationsSection();
+        await SettingsKeyStatusFromIdentityNeverExposesRawSecrets();
+        await BrainPreferenceStorePersistsPreferencesAcrossReload();
+        await EveryIdOfferedToAUserIsInTheCatalogue();
+        await ExportAndImportBrainRoundTripsSeededUnitsVariablesAndFriendsAcrossReset();
+        await ASubScreenFailureReachesTheOperationCallerInsteadOfAFalseSuccess();
+        await KeysPageListsBraveAndTavily();
+    }
+
+    private static async Task SettingsExportAndImportBrainArchiveRestoresSettingsAndUnits()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
         InMemoryPortableBehaviorHost.Store.Clear();
@@ -235,8 +248,7 @@ public sealed class SettingsAppFacts
         }
     }
 
-    [Fact]
-    public async Task SettingsProjectsVariablesTeamFriendsKeysAndMountsFromLiveNeurons()
+    private static async Task SettingsProjectsVariablesTeamFriendsKeysAndMountsFromLiveNeurons()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
@@ -270,8 +282,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("google-drive", updatedFilesJson, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task SettingsSurfacesPendingApprovalsInNotificationsSection()
+    private static async Task SettingsSurfacesPendingApprovalsInNotificationsSection()
     {
         FakeApprovalsNeuron.Items =
         [
@@ -309,8 +320,7 @@ public sealed class SettingsAppFacts
         }
     }
 
-    [Fact]
-    public void ShippedAppsInitialViewsContainZeroFakeDemoData()
+    private static void ShippedAppsInitialViewsContainZeroFakeDemoData()
     {
         var jsonOptions = new JsonSerializerOptions
         {
@@ -341,8 +351,7 @@ public sealed class SettingsAppFacts
         }
     }
 
-    [Fact]
-    public async Task SettingsKeyStatusFromIdentityNeverExposesRawSecrets()
+    private static async Task SettingsKeyStatusFromIdentityNeverExposesRawSecrets()
     {
         var keys = new RecordingProviderKeyStatus();
         await using var sp = new ServiceCollection().AddSingleton<IBrainProviderKeyStatus>(keys).BuildServiceProvider();
@@ -366,8 +375,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("Configured", varJson, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task BrainPreferenceStorePersistsPreferencesAcrossReload()
+    private static async Task BrainPreferenceStorePersistsPreferencesAcrossReload()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
@@ -396,8 +404,7 @@ public sealed class SettingsAppFacts
         Assert.Equal("Europe/Oslo", loaded.TimeZone);
     }
 
-    [Fact]
-    public async Task EveryIdOfferedToAUserIsInTheCatalogue()
+    private static async Task EveryIdOfferedToAUserIsInTheCatalogue()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
@@ -435,7 +442,14 @@ public sealed class SettingsAppFacts
     }
 
     [Fact]
-    public void SettingsAppState_AggregateExplorer_UnfoldsHealthyStateGraphAndRuleGuards()
+    public async Task SettingsStateGraphRulesAndIntrospection()
+    {
+        SettingsAppState_AggregateExplorer_UnfoldsHealthyStateGraphAndRuleGuards();
+        await SettingsDomainRules_RefuseInvalidSectionsThemesBudgetsConnectionsVariablesAndMissingArchives();
+        await SettingsApp_UiIntrospector_UnfoldsCleanAccordantStateGraphAndDot();
+    }
+
+    private static void SettingsAppState_AggregateExplorer_UnfoldsHealthyStateGraphAndRuleGuards()
     {
         var graph = AggregateExplorer<SettingsAppState>.ExploreScreen<SettingsApp>(maxStates: 48).EnsureHealthy();
 
@@ -464,8 +478,7 @@ public sealed class SettingsAppFacts
         Assert.Contains(generalGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_theme", StringComparer.Ordinal));
     }
 
-    [Fact]
-    public async Task SettingsDomainRules_RefuseInvalidSectionsThemesBudgetsConnectionsVariablesAndMissingArchives()
+    private static async Task SettingsDomainRules_RefuseInvalidSectionsThemesBudgetsConnectionsVariablesAndMissingArchives()
     {
         var initial = new SettingsAppState();
         Assert.True(initial.OpenSection("nonexistent-tab").IsRefused);
@@ -500,8 +513,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("Invalid setting value", renderedJson, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task SettingsApp_UiIntrospector_UnfoldsCleanAccordantStateGraphAndDot()
+    private static async Task SettingsApp_UiIntrospector_UnfoldsCleanAccordantStateGraphAndDot()
     {
         var brain = new BrainId("settings-introspect");
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", brain));
@@ -521,7 +533,20 @@ public sealed class SettingsAppFacts
     }
 
     [Fact]
-    public async Task SettingsShowsTheHardwareLineRuntimesAndInstallQueue()
+    public async Task SettingsModelsConnectionsMcpAndStopInoDangerZone()
+    {
+        await SettingsShowsTheHardwareLineRuntimesAndInstallQueue();
+        await ChoosingBraveWritesTheBrainVariable();
+        await ChoosingAiStackPresetAppliesCoordinatedRoleBundle();
+        await SettingsInstallModelFormCallsDeviceInstall();
+        await AddingAServerConnectsIt();
+        await TheOwnerStopsInoFromTheDangerZoneAndResumesIt();
+        await StopInoWithoutCancellingFlowsAndDismissingTheConfirmation();
+        await ANonOwnersStopIsRefusedAndShownAsTheRejectionBanner();
+        await SearxngUrlFormAndMcpAddFormWorkEndToEnd();
+    }
+
+    private static async Task SettingsShowsTheHardwareLineRuntimesAndInstallQueue()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"intochat-settings-device-{Guid.NewGuid():N}");
         var machine = new MachineId(Path.Combine(tempDir, "machine-id"));
@@ -562,8 +587,7 @@ public sealed class SettingsAppFacts
         }
     }
 
-    [Fact]
-    public async Task ChoosingBraveWritesTheBrainVariable()
+    private static async Task ChoosingBraveWritesTheBrainVariable()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
         var settings = await os.Install<SettingsApp>();
@@ -578,8 +602,7 @@ public sealed class SettingsAppFacts
         }
     }
 
-    [Fact]
-    public async Task ChoosingAiStackPresetAppliesCoordinatedRoleBundle()
+    private static async Task ChoosingAiStackPresetAppliesCoordinatedRoleBundle()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
         var settings = await os.Install<SettingsApp>();
@@ -605,8 +628,7 @@ public sealed class SettingsAppFacts
         Assert.Equal("gpt-5.4-nano", dualRoles[ModelRole.Fast]);
     }
 
-    [Fact]
-    public async Task SettingsInstallModelFormCallsDeviceInstall()
+    private static async Task SettingsInstallModelFormCallsDeviceInstall()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"intochat-settings-device-{Guid.NewGuid():N}");
         var machine = new MachineId(Path.Combine(tempDir, "machine-id"));
@@ -636,8 +658,7 @@ public sealed class SettingsAppFacts
         }
     }
 
-    [Fact]
-    public async Task AddingAServerConnectsIt()
+    private static async Task AddingAServerConnectsIt()
     {
         RecordingMcpServerNeuron.Reset();
         try
@@ -666,8 +687,7 @@ public sealed class SettingsAppFacts
         }
     }
 
-    [Fact]
-    public void SettingsInitialStateIncludesDefaultThemeAndAppearance()
+    private static void SettingsInitialStateIncludesDefaultThemeAndAppearance()
     {
         var general = new GeneralAppearanceState();
         Assert.Equal("auto", general.ThemeMode);
@@ -679,8 +699,7 @@ public sealed class SettingsAppFacts
         Assert.Equal("dark", general.Theme);
     }
 
-    [Fact]
-    public async Task ExportAndImportBrainRoundTripsSeededUnitsVariablesAndFriendsAcrossReset()
+    private static async Task ExportAndImportBrainRoundTripsSeededUnitsVariablesAndFriendsAcrossReset()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
         InMemoryPortableBehaviorHost.Store.Clear();
@@ -767,8 +786,7 @@ public sealed class SettingsAppFacts
     }
 
     // Danger zone · Stop Ino: two steps, the cancel-flows choice, the owner's interrupt in the posture, then Resume.
-    [Fact]
-    public async Task TheOwnerStopsInoFromTheDangerZoneAndResumesIt()
+    private static async Task TheOwnerStopsInoFromTheDangerZoneAndResumesIt()
     {
         await using var os = StopInoHost("local", out var services);
         await using var _ = services;
@@ -809,8 +827,7 @@ public sealed class SettingsAppFacts
     }
 
     // A stop without the cancel-flows choice writes a plain interrupt; dismissing the confirmation writes nothing.
-    [Fact]
-    public async Task StopInoWithoutCancellingFlowsAndDismissingTheConfirmation()
+    private static async Task StopInoWithoutCancellingFlowsAndDismissingTheConfirmation()
     {
         await using var os = StopInoHost("local", out var services);
         await using var _ = services;
@@ -829,8 +846,7 @@ public sealed class SettingsAppFacts
     }
 
     // A person who does not own the brain is refused by the posture: the rejection banner shows it, and Ino keeps running.
-    [Fact]
-    public async Task ANonOwnersStopIsRefusedAndShownAsTheRejectionBanner()
+    private static async Task ANonOwnersStopIsRefusedAndShownAsTheRejectionBanner()
     {
         await using var os = StopInoHost("someone-else", out var services);
         await using var _ = services;
@@ -848,8 +864,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("danger:stop-ino", await settings.ReadChildJsonAsync("general", Brain), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ASubScreenFailureReachesTheOperationCallerInsteadOfAFalseSuccess()
+    private static async Task ASubScreenFailureReachesTheOperationCallerInsteadOfAFalseSuccess()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
         // No Profile or Synapse Studio in this host: an export cannot be made, and the caller must hear so.
@@ -863,8 +878,7 @@ public sealed class SettingsAppFacts
         Assert.DoesNotContain("Exported", settings.App.State.Status, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task KeysPageListsBraveAndTavily()
+    private static async Task KeysPageListsBraveAndTavily()
     {
         var keys = new RecordingProviderKeyStatus();
         await using var sp = new ServiceCollection().AddSingleton<IBrainProviderKeyStatus>(keys).BuildServiceProvider();
@@ -885,8 +899,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("Saved in vault", updated, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void WebToolsPageShowsProviderKeysAndLinksToTheMcpServers()
+    private static void WebToolsPageShowsProviderKeysAndLinksToTheMcpServers()
     {
         var state = new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools") with
         {
@@ -924,8 +937,7 @@ public sealed class SettingsAppFacts
         Assert.Contains(filtered, entry => entry.SectionId == "models");
     }
 
-    [Fact]
-    public async Task SearxngUrlFormAndMcpAddFormWorkEndToEnd()
+    private static async Task SearxngUrlFormAndMcpAddFormWorkEndToEnd()
     {
         RecordingMcpServerNeuron.Reset();
         try
@@ -967,8 +979,7 @@ public sealed class SettingsAppFacts
         }
     }
 
-    [Fact]
-    public void OldSettingsStateWithoutTheNewMembersLoads()
+    private static void OldSettingsStateWithoutTheNewMembersLoads()
     {
         const string legacyJson = """
             {

@@ -24,15 +24,30 @@ public sealed class StampedCallerAuthorityFacts
     public enum Former { User, Agent, App, AppNamedPlatform, Scheduler, Platform, Module }
 
     // One row per former caller kind, as its Actor. An app keyed "platform" was the platform kind; it is now just an app.
-    [Theory]
-    [InlineData(Former.User, true, null)]
-    [InlineData(Former.Agent, true, null)]
-    [InlineData(Former.App, false, CallDenial.MissingGrant)]
-    [InlineData(Former.AppNamedPlatform, false, CallDenial.MissingGrant)]
-    [InlineData(Former.Scheduler, true, null)]
-    [InlineData(Former.Platform, true, null)]
-    [InlineData(Former.Module, true, null)]
-    public async Task GrantRulesDecideFromTheStampedActor(Former former, bool allowed, CallDenial? denial)
+    [Fact]
+    public async Task StampedActorGrantRulesVaultDenialsRedactionAndSiloFilter()
+    {
+        foreach (var (former, allowed, denial) in new (Former, bool, CallDenial?)[]
+        {
+            (Former.User, true, null),
+            (Former.Agent, true, null),
+            (Former.App, false, CallDenial.MissingGrant),
+            (Former.AppNamedPlatform, false, CallDenial.MissingGrant),
+            (Former.Scheduler, true, null),
+            (Former.Platform, true, null),
+            (Former.Module, true, null),
+        })
+        {
+            await GrantRulesDecideFromTheStampedActor(former, allowed, denial);
+        }
+        await APersonOutsideTheBrainIsRefusedWhateverItsPrincipalSays();
+        await AppProxyCallerResolvesOnlyItsPersonsSecret();
+        await TheSchedulerResolvesNoPersonsSecret();
+        await RedactorReadsTheVaultTheStampNames();
+        await SiloAccessFilterRefusesAnUnstampedCall();
+    }
+
+    private static async Task GrantRulesDecideFromTheStampedActor(Former former, bool allowed, CallDenial? denial)
     {
         await using var os = TestOS.Local();
         var brain = new BrainId(Brain);
@@ -57,8 +72,7 @@ public sealed class StampedCallerAuthorityFacts
         if (denial is { } expected) { Assert.Equal(expected, decision.Denial); }
     }
 
-    [Fact]
-    public async Task APersonOutsideTheBrainIsRefusedWhateverItsPrincipalSays()
+    private static async Task APersonOutsideTheBrainIsRefusedWhateverItsPrincipalSays()
     {
         await using var os = TestOS.Local();
         var caller = os.Edge.Person("mallory", "mallory", new BrainId(Brain));
@@ -73,8 +87,7 @@ public sealed class StampedCallerAuthorityFacts
         new DigitalBrain.Identity.Local.Custody.ConfiguredMasterKeyCustody(System.Text.Encoding.UTF8.GetBytes("test-master-key-stamped-caller"));
 
     // Zero-token auth: an app caller reaching the vault port is always Denied, even for its own person's secret.
-    [Fact]
-    public async Task AppProxyCallerResolvesOnlyItsPersonsSecret()
+    private static async Task AppProxyCallerResolvesOnlyItsPersonsSecret()
     {
         await using var os = TestOS.Local();
         var app = os.Edge.App("notes", new Actor.Person("alice", "alice"), new BrainId(Brain));
@@ -87,8 +100,7 @@ public sealed class StampedCallerAuthorityFacts
         Assert.Equal(SecretVaultStatus.Denied, other.Status);
     }
 
-    [Fact]
-    public async Task TheSchedulerResolvesNoPersonsSecret()
+    private static async Task TheSchedulerResolvesNoPersonsSecret()
     {
         await using var os = TestOS.Local();
         var port = new DigitalBrain.Identity.Local.Vault.LocalVaultPort((_, _) => throw new InvalidOperationException("Not hosted."), TestCustody, edge: os.Edge, callers: new Ambient(os.Edge.Scheduler(new BrainId(Brain))));
@@ -99,8 +111,7 @@ public sealed class StampedCallerAuthorityFacts
     }
 
     // The redactor masks the values of the vault the stamp names: a module's own id, the kernel's brain, a person's own.
-    [Fact]
-    public async Task RedactorReadsTheVaultTheStampNames()
+    private static async Task RedactorReadsTheVaultTheStampNames()
     {
         await using var os = TestOS.Local();
         var brain = new BrainId(Brain);
@@ -111,8 +122,7 @@ public sealed class StampedCallerAuthorityFacts
         Assert.Null(DigitalBrain.Identity.Local.Vault.VaultPolicy.RedactionOwner(os.Edge.Scheduler(brain)));
     }
 
-    [Fact]
-    public async Task SiloAccessFilterRefusesAnUnstampedCall()
+    private static async Task SiloAccessFilterRefusesAnUnstampedCall()
     {
         var target = new NeuronId(new BrainId(Brain), "test.vault", "default");
         var filter = new SiloAccessCallFilter(new Ambient(null));

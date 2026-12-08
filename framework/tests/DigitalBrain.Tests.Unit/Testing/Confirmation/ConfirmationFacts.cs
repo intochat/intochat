@@ -68,7 +68,22 @@ public sealed class ConfirmationFacts
     }
 
     [Fact]
-    public async Task The_policy_has_exactly_always_destructive_only_never_and_defaults_to_destructive_only()
+    public async Task ConfirmationPoliciesSelfApprovalGuardExpiryAndConfirmView()
+    {
+        await The_policy_has_exactly_always_destructive_only_never_and_defaults_to_destructive_only();
+        await Destructive_only_approves_a_non_destructive_plan_without_asking_and_audits_it_skipped();
+        await Never_approves_even_a_destructive_plan_and_still_writes_the_audit_signal();
+        await Always_asks_even_a_non_destructive_plan_and_waits_for_a_person();
+        await An_app_or_agent_approving_is_denied_self_approval();
+        await No_answer_within_five_minutes_expires_on_the_clock();
+        await The_first_answer_wins_and_a_second_answer_writes_nothing();
+        Confirm_view_is_a_card_with_the_static_expiry_line_and_an_approval_node_resolving_the_plan();
+        Confirm_view_for_an_app_or_agent_viewer_cannot_resolve_and_says_it_waits();
+        await A_person_clicking_the_rendered_approve_button_approves();
+        await An_app_relaying_resolve_itself_is_denied_self_approval();
+    }
+
+    private static async Task The_policy_has_exactly_always_destructive_only_never_and_defaults_to_destructive_only()
     {
         Assert.Equal(["DestructiveOnly", "Always", "Never"], Enum.GetNames<ConfirmationPolicy>());
         Assert.Equal(ConfirmationPolicy.DestructiveOnly, default);
@@ -77,8 +92,7 @@ public sealed class ConfirmationFacts
         Assert.Equal(TimeSpan.FromMinutes(5), Plan("p", true).Expiry);
     }
 
-    [Fact]
-    public async Task Destructive_only_approves_a_non_destructive_plan_without_asking_and_audits_it_skipped()
+    private static async Task Destructive_only_approves_a_non_destructive_plan_without_asking_and_audits_it_skipped()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local();
@@ -94,8 +108,7 @@ public sealed class ConfirmationFacts
         Assert.Equal(PrincipalKind.App, audit.Requester.Kind);
     }
 
-    [Fact]
-    public async Task Never_approves_even_a_destructive_plan_and_still_writes_the_audit_signal()
+    private static async Task Never_approves_even_a_destructive_plan_and_still_writes_the_audit_signal()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local();
@@ -110,8 +123,7 @@ public sealed class ConfirmationFacts
         Assert.Equal((ConfirmationOutcome.Approved, true, ConfirmationPolicy.Never), (audit.Outcome, audit.Skipped, audit.Policy));
     }
 
-    [Fact]
-    public async Task Always_asks_even_a_non_destructive_plan_and_waits_for_a_person()
+    private static async Task Always_asks_even_a_non_destructive_plan_and_waits_for_a_person()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local(options => options.CallTimeout = TimeSpan.FromHours(1));
@@ -133,8 +145,7 @@ public sealed class ConfirmationFacts
         Assert.Equal(("p3", ConfirmationPrincipal.Person("person")), (resolved.PlanId, resolved.Approver));
     }
 
-    [Fact]
-    public async Task An_app_or_agent_approving_is_denied_self_approval()
+    private static async Task An_app_or_agent_approving_is_denied_self_approval()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local(options => options.CallTimeout = TimeSpan.FromHours(1));
@@ -151,8 +162,7 @@ public sealed class ConfirmationFacts
         Assert.Equal(PrincipalKind.Agent, Assert.Single(os.Confirmations.Audit).Approver!.Kind);
     }
 
-    [Fact]
-    public async Task No_answer_within_five_minutes_expires_on_the_clock()
+    private static async Task No_answer_within_five_minutes_expires_on_the_clock()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local(options => options.CallTimeout = TimeSpan.FromHours(1));
@@ -174,8 +184,7 @@ public sealed class ConfirmationFacts
         Assert.Empty(os.Confirmations.Waiting);
     }
 
-    [Fact]
-    public async Task The_first_answer_wins_and_a_second_answer_writes_nothing()
+    private static async Task The_first_answer_wins_and_a_second_answer_writes_nothing()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local(options => options.CallTimeout = TimeSpan.FromHours(1));
@@ -193,8 +202,7 @@ public sealed class ConfirmationFacts
     }
 
     // D-19: the card resolves by plan id through the OS inbox surface; no Emit.
-    [Fact]
-    public void Confirm_view_is_a_card_with_the_static_expiry_line_and_an_approval_node_resolving_the_plan()
+    private static void Confirm_view_is_a_card_with_the_static_expiry_line_and_an_approval_node_resolving_the_plan()
     {
         var card = ConfirmView.For("p7", "Delete a.txt?", "This removes a.txt from Drive. You cannot undo this.", TimeSpan.FromMinutes(5), viewerIsHuman: true);
 
@@ -205,8 +213,7 @@ public sealed class ConfirmationFacts
         Assert.DoesNotContain(card.Children, node => node is Button);
     }
 
-    [Fact]
-    public void Confirm_view_for_an_app_or_agent_viewer_cannot_resolve_and_says_it_waits()
+    private static void Confirm_view_for_an_app_or_agent_viewer_cannot_resolve_and_says_it_waits()
     {
         var card = ConfirmView.For("p8", "t", "b", TimeSpan.FromMinutes(5), viewerIsHuman: false);
 
@@ -214,8 +221,7 @@ public sealed class ConfirmationFacts
         Assert.Null(Assert.IsType<ApprovalCardNode>(card.Children[2]).Resolve);
     }
 
-    [Fact]
-    public async Task A_person_clicking_the_rendered_approve_button_approves()
+    private static async Task A_person_clicking_the_rendered_approve_button_approves()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local();
@@ -237,8 +243,7 @@ public sealed class ConfirmationFacts
         Assert.Contains(journal.Signals, item => item.Signal is ConfirmationResolved);
     }
 
-    [Fact]
-    public async Task An_app_relaying_resolve_itself_is_denied_self_approval()
+    private static async Task An_app_relaying_resolve_itself_is_denied_self_approval()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local(options => options.CallTimeout = TimeSpan.FromHours(1));
@@ -276,9 +281,21 @@ public sealed class ConfirmationFacts
     }
 
     // D-22 policy matrix through the storage operation gate (the same StorageConfirmationGate the runtime's default gate uses).
-    [Theory]
-    [MemberData(nameof(Matrix))]
-    public async Task The_storage_gate_asks_by_policy(ConfirmationPolicy policy, string op, bool asks)
+    [Fact]
+    public async Task StorageConfirmationPolicyMatrixAndPromptDescriptions()
+    {
+        foreach (var row in Matrix())
+        {
+            await VerifyStorageGatePolicy(row.Data.Item1, row.Data.Item2, row.Data.Item3);
+        }
+        await A_direct_provider_write_uses_the_same_confirmation_policy_before_any_effect();
+        Delete_copy_names_item_and_storage_and_offers_delete_and_keep();
+        await Storage_prompts_describe_rename_cross_move_and_same_storage_operations();
+        await Trash_confirmation_never_claims_to_delete_permanently();
+        await A_delete_through_context_operations_waits_for_a_person_and_is_refused_when_denied();
+    }
+
+    private static async Task VerifyStorageGatePolicy(ConfirmationPolicy policy, string op, bool asks)
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         var a = new FakeStorage("Drive");
@@ -350,8 +367,7 @@ public sealed class ConfirmationFacts
         return Check(runner, confirmer, plan, ct);
     }
 
-    [Fact]
-    public async Task A_direct_provider_write_uses_the_same_confirmation_policy_before_any_effect()
+    private static async Task A_direct_provider_write_uses_the_same_confirmation_policy_before_any_effect()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         var storage = new FakeStorage("Drive");
@@ -368,8 +384,7 @@ public sealed class ConfirmationFacts
         Assert.Equal("a.txt", (await storage.Stat(file, Ct)).Name);
     }
 
-    [Fact]
-    public void Delete_copy_names_item_and_storage_and_offers_delete_and_keep()
+    private static void Delete_copy_names_item_and_storage_and_offers_delete_and_keep()
     {
         var plan = StorageConfirmation.For("p", WritePlan.Delete(new ItemId("x"), permanent: true), false, "report.pdf", "Drive", "Drive", "Root");
 
@@ -377,10 +392,20 @@ public sealed class ConfirmationFacts
         Assert.True(plan.Destructive);
     }
 
-    [Theory]
-    [InlineData(ConflictPolicy.Fail)]
-    [InlineData(ConflictPolicy.Overwrite)]
-    public async Task Rename_confirmation_names_the_source_destination_name_and_actual_parent(ConflictPolicy conflict)
+    private static async Task Storage_prompts_describe_rename_cross_move_and_same_storage_operations()
+    {
+        foreach (var conflict in new[] { ConflictPolicy.Fail, ConflictPolicy.Overwrite })
+        {
+            await VerifyRenameConfirmation(conflict);
+            await VerifyCrossStorageMove(conflict);
+        }
+        foreach (var kind in new[] { WriteKind.Copy, WriteKind.Move })
+        {
+            await VerifySameStoragePrompt(kind);
+        }
+    }
+
+    private static async Task VerifyRenameConfirmation(ConflictPolicy conflict)
     {
         var storage = new FakeStorage("Work Drive");
         var folder = storage.AddFolder(storage.Root, "Invoices");
@@ -399,10 +424,7 @@ public sealed class ConfirmationFacts
         Assert.DoesNotContain(file.Value, prompt.Body, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(ConflictPolicy.Fail)]
-    [InlineData(ConflictPolicy.Overwrite)]
-    public async Task A_cross_storage_move_discloses_both_locations_verification_and_source_removal(ConflictPolicy conflict)
+    private static async Task VerifyCrossStorageMove(ConflictPolicy conflict)
     {
         var source = new FakeStorage("Work Drive");
         var target = new FakeStorage("Personal Drive");
@@ -424,8 +446,7 @@ public sealed class ConfirmationFacts
         Assert.DoesNotContain(into.Value, prompt.Body, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Trash_confirmation_never_claims_to_delete_permanently()
+    private static async Task Trash_confirmation_never_claims_to_delete_permanently()
     {
         var storage = new FakeStorage("Work Drive");
         var folder = storage.AddFolder(storage.Root, "Invoices");
@@ -439,10 +460,7 @@ public sealed class ConfirmationFacts
         Assert.DoesNotContain("permanently", prompt.Body, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(WriteKind.Copy)]
-    [InlineData(WriteKind.Move)]
-    public async Task Same_storage_prompts_identify_the_destination_folder(WriteKind kind)
+    private static async Task VerifySameStoragePrompt(WriteKind kind)
     {
         var storage = new FakeStorage("Work Drive");
         var from = storage.AddFolder(storage.Root, "Inbox");
@@ -467,8 +485,7 @@ public sealed class ConfirmationFacts
             throw new NotFound(item);
         }, (_, _, _) => throw new InvalidOperationException("Prompt rendering must not execute storage writes."));
 
-    [Fact]
-    public async Task A_delete_through_context_operations_waits_for_a_person_and_is_refused_when_denied()
+    private static async Task A_delete_through_context_operations_waits_for_a_person_and_is_refused_when_denied()
     {
         using var app = TestStamp.App("ada", "test.confirmer");
         await using var os = OS.Local(options => options.CallTimeout = TimeSpan.FromHours(1));

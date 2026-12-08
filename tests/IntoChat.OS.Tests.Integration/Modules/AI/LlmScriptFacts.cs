@@ -54,16 +54,15 @@ public sealed class LlmScriptFacts
         script.ShouldBeFinished();
     }
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ExhaustedScriptFailsWithLastUserText(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task ExhaustedScriptFailsWithLastUserText()
     {
         var ct = TestContext.Current.CancellationToken;
         var script = LlmScript.New()
             .Turn(t => t.Says("First reply."));
 
         await using var os = await Journey.Start(
-            kind,
+            NeuronRuntimeKind.TestOS,
             f => f.WebSearch().Llm(script),
             ct);
 

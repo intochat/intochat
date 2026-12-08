@@ -2,17 +2,28 @@ namespace IntoChat.OS.Modules.Google.Gmail.Tests.Unit;
 
 public sealed class GmailValidationFacts
 {
-    [Theory]
-    [InlineData(1)]
-    [InlineData(25)]
-    [InlineData(100)]
-    public void InboxAcceptsBoundedPages(int size) => Assert.Null(GmailValidation.Validate(new GmailInboxRequest(size)));
+    [Fact]
+    public void InboxAndRecipientHeadersEnforceBoundsAndSafeViolations()
+    {
+        int[] validSizes = [1, 25, 100];
+        Assert.All(validSizes, size => Assert.Null(GmailValidation.Validate(new GmailInboxRequest(size))));
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(101)]
-    public void InboxRejectsOutOfRangePages(int size)
-        => Assert.Contains(Assert.IsType<GmailFailure>(GmailValidation.Validate(new GmailInboxRequest(size))).Violations, issue => issue.Path == "pageSize");
+        int[] invalidSizes = [0, 101];
+        Assert.All(invalidSizes, size => Assert.Contains(Assert.IsType<GmailFailure>(GmailValidation.Validate(new GmailInboxRequest(size))).Violations, issue => issue.Path == "pageSize"));
+
+        string[] badRecipients =
+        [
+            "not-an-address", "secret-sentinel@example.test\r\nBcc: attacker@example.test",
+            "one@example.test, two@example.test", "<@bad domain:user@example.test>",
+            "<@:user@example.test>", "user@",
+        ];
+        foreach (var recipient in badRecipients)
+        {
+            var failure = Assert.IsType<GmailFailure>(GmailValidation.Validate(new GmailDraftRequest([recipient], [], [], "", "")));
+            Assert.Contains(failure.Violations, issue => issue.Path == "to[0]");
+            Assert.DoesNotContain("secret-sentinel", failure.Message + string.Join(' ', failure.Violations.Select(issue => issue.Message)), StringComparison.Ordinal);
+        }
+    }
 
     [Fact]
     public void NullRequestsBecomeStructuredFailures()
@@ -39,20 +50,6 @@ public sealed class GmailValidationFacts
             issue => issue.Path == "recipients");
         Assert.Contains(Assert.IsType<GmailFailure>(GmailValidation.Validate(new GmailDraftRequest([], [], [], "", ""))).Violations, issue => issue.Path == "recipients");
         Assert.Contains(Assert.IsType<GmailFailure>(GmailValidation.Validate(new GmailDraftRequest(null!, [], [], "", ""))).Violations, issue => issue.Path == "to");
-    }
-
-    [Theory]
-    [InlineData("not-an-address")]
-    [InlineData("secret-sentinel@example.test\r\nBcc: attacker@example.test")]
-    [InlineData("one@example.test, two@example.test")]
-    [InlineData("<@bad domain:user@example.test>")]
-    [InlineData("<@:user@example.test>")]
-    [InlineData("user@")]
-    public void InvalidRecipientHeadersProduceSafePreciseIssues(string recipient)
-    {
-        var failure = Assert.IsType<GmailFailure>(GmailValidation.Validate(new GmailDraftRequest([recipient], [], [], "", "")));
-        Assert.Contains(failure.Violations, issue => issue.Path == "to[0]");
-        Assert.DoesNotContain("secret-sentinel", failure.Message + string.Join(' ', failure.Violations.Select(issue => issue.Message)), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -8,54 +8,31 @@ namespace IntoChat.OS.Modules.Microsoft.Windows.Tests.Unit;
 public sealed class LocalQuotaFacts
 {
     [Fact]
-    public void OneRootOnAKnownVolumeIsKnownUsedAndTotal()
+    public void VolumeQuotaSummingDeduplicationAndUnknownFallbacks()
     {
-        var quota = LocalVolumes.QuotaFor([@"C:\data"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40) }));
-        Assert.Equal((QuotaState.Known, 60L, 100L), (quota.State, quota.Used, quota.Total));
-    }
+        var single = LocalVolumes.QuotaFor([@"C:\data"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40) }));
+        Assert.Equal((QuotaState.Known, 60L, 100L), (single.State, single.Used, single.Total));
 
-    [Fact]
-    public void TwoRootsOnOneVolumeCountItOnce()
-    {
-        var quota = LocalVolumes.QuotaFor([@"C:\a", @"c:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40) }));
-        Assert.Equal((60L, 100L), (quota.Used!.Value, quota.Total!.Value));
-    }
+        var dedup = LocalVolumes.QuotaFor([@"C:\a", @"c:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40) }));
+        Assert.Equal((60L, 100L), (dedup.Used!.Value, dedup.Total!.Value));
 
-    [Fact]
-    public void TwoVolumesSum()
-    {
-        var quota = LocalVolumes.QuotaFor([@"C:\a", @"D:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40), [@"D:\"] = Row(@"D:\", true, 50, 10) }));
-        Assert.Equal((QuotaState.Known, 100L, 150L), (quota.State, quota.Used, quota.Total));
-    }
+        var summed = LocalVolumes.QuotaFor([@"C:\a", @"D:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40), [@"D:\"] = Row(@"D:\", true, 50, 10) }));
+        Assert.Equal((QuotaState.Known, 100L, 150L), (summed.State, summed.Used, summed.Total));
 
-    [Theory]
-    [InlineData("io")]
-    [InlineData("denied")]
-    [InlineData("missing")]
-    public void AProbeFailureIsUnknown(string failure)
-    {
-        Exception error = failure switch
+        foreach (Exception error in new Exception[] { new IOException("device"), new UnauthorizedAccessException("no"), new DriveNotFoundException("gone") })
         {
-            "io" => new IOException("device"),
-            "denied" => new UnauthorizedAccessException("no"),
-            _ => new DriveNotFoundException("gone"),
-        };
-        Assert.Equal(QuotaState.Unknown, LocalVolumes.QuotaFor([@"C:\a"], new FakeVolumeSource([], error)).State);
-    }
+            Assert.Equal(QuotaState.Unknown, LocalVolumes.QuotaFor([@"C:\a"], new FakeVolumeSource([], error)).State);
+        }
 
-    [Theory]
-    [InlineData(false, 100, 40)]
-    [InlineData(true, 0, 0)]
-    [InlineData(true, -1, 0)]
-    public void ANotReadyOrSizelessVolumeIsUnknown(bool ready, long total, long free)
-    {
-        var quota = LocalVolumes.QuotaFor([@"C:\a", @"D:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40), [@"D:\"] = Row(@"D:\", ready, total, free) }));
-        Assert.Equal(QuotaState.Unknown, quota.State);
-        Assert.Null(quota.Total);
-    }
+        foreach (var (ready, total, free) in new[] { (false, 100L, 40L), (true, 0L, 0L), (true, -1L, 0L) })
+        {
+            var quota = LocalVolumes.QuotaFor([@"C:\a", @"D:\b"], new FakeVolumeSource(new() { [@"C:\"] = Row(@"C:\", true, 100, 40), [@"D:\"] = Row(@"D:\", ready, total, free) }));
+            Assert.Equal(QuotaState.Unknown, quota.State);
+            Assert.Null(quota.Total);
+        }
 
-    [Fact]
-    public void NoRootsIsUnknown() => Assert.Equal(QuotaState.Unknown, LocalVolumes.QuotaFor([], new FakeVolumeSource([])).State);
+        Assert.Equal(QuotaState.Unknown, LocalVolumes.QuotaFor([], new FakeVolumeSource([])).State);
+    }
 
     private static VolumeRow Row(string name, bool ready, long total, long free)
         => new(name, "NTFS", ready, DriveType.Fixed, free, total);

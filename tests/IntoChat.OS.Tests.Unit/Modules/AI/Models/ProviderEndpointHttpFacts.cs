@@ -14,42 +14,36 @@ public sealed class ProviderEndpointHttpFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("http://169.254.169.254/v1")]
-    [InlineData("https://10.0.0.5/v1")]
-    [InlineData("https://[fd00::1]/v1")]
-    [InlineData("https://[::ffff:169.254.169.254]/v1")]
-    [InlineData("https://user:key@api.example.test/v1")]
-    [InlineData("ftp://api.example.test/v1")]
-    [InlineData("http://127.0.0.1:1234/v1")]
-    [InlineData("http://localhost:1234/v1")]
-    public void AnEndpointTheKernelMayNotCallIsRefusedBeforeAnyRequest(string endpoint)
-        => Assert.Throws<ArgumentException>(() => ProviderEndpointHttp.Require(new Uri(endpoint), new AIOptions()));
-
-    [Theory]
-    [InlineData("https://api.openai.com/v1", false)]
-    [InlineData("https://my-proxy.example.test/v1", false)]
-    [InlineData("http://127.0.0.1:1234/v1", true)]
-    [InlineData("http://localhost:1234/v1", true)]
-    public void APublicEndpointAndALocalKernelsLoopbackPass(string endpoint, bool loopbackReachable)
+    [Fact]
+    public async Task EndpointVettingRefusesPrivateAndDNSReboundAddressesWhileAllowingLocalLoopbackWhenOwnMachine()
     {
-        var uri = new Uri(endpoint);
-        Assert.Same(uri, ProviderEndpointHttp.Require(uri, new AIOptions { EgressHost = loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted }));
-    }
+        string[] refused =
+        [
+            "http://169.254.169.254/v1", "https://10.0.0.5/v1", "https://[fd00::1]/v1",
+            "https://[::ffff:169.254.169.254]/v1", "https://user:key@api.example.test/v1",
+            "ftp://api.example.test/v1", "http://127.0.0.1:1234/v1", "http://localhost:1234/v1",
+        ];
+        Assert.All(refused, endpoint => Assert.Throws<ArgumentException>(() => ProviderEndpointHttp.Require(new Uri(endpoint), new AIOptions())));
 
-    [Theory]
-    [InlineData("169.254.169.254")]
-    [InlineData("10.0.0.5")]
-    [InlineData("127.0.0.1")]
-    [InlineData("::ffff:10.0.0.5")]
-    public async Task AHostNameThatResolvesInwardIsRefusedAtConnectTime(string address)
-    {
-        var resolved = IPAddress.Parse(address);
-        using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.Hosted, (_, _) => Task.FromResult(new[] { resolved })).Client(ProviderEndpointHttp.HttpClientName);
+        (string Endpoint, bool LoopbackReachable)[] allowed =
+        [
+            ("https://api.openai.com/v1", false), ("https://my-proxy.example.test/v1", false),
+            ("http://127.0.0.1:1234/v1", true), ("http://localhost:1234/v1", true),
+        ];
+        foreach (var (endpoint, loopbackReachable) in allowed)
+        {
+            var uri = new Uri(endpoint);
+            Assert.Same(uri, ProviderEndpointHttp.Require(uri, new AIOptions { EgressHost = loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted }));
+        }
 
-        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://api.example.test/v1/models"), Ct));
-
-        Assert.IsType<HostNotAllowedException>(error.InnerException);
+        string[] inwardIps = ["169.254.169.254", "10.0.0.5", "127.0.0.1", "::ffff:10.0.0.5"];
+        foreach (var address in inwardIps)
+        {
+            var resolved = IPAddress.Parse(address);
+            using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.Hosted, (_, _) => Task.FromResult(new[] { resolved })).Client(ProviderEndpointHttp.HttpClientName);
+            var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://api.example.test/v1/models"), Ct));
+            Assert.IsType<HostNotAllowedException>(error.InnerException);
+        }
     }
 
     [Theory]

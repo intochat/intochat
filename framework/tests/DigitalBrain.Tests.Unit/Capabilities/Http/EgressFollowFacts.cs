@@ -15,7 +15,30 @@ public sealed class EgressFollowFacts
     private static readonly Func<Uri, bool> Anywhere = static _ => true;
 
     [Fact]
-    public async Task TheFirstAnswerThatIsNotARedirectIsReadWithTheAddressThatGaveIt()
+    public async Task RedirectWalkerEnforcesHopLimitsLocationResolutionAndInwardRefusals()
+    {
+        await TheFirstAnswerThatIsNotARedirectIsReadWithTheAddressThatGaveIt();
+        foreach (var limit in new[] { 0, 5, 8 })
+        {
+            await ARedirectPastTheLimitThrowsWithItsStatus(limit);
+        }
+        await ARedirectWithNoLocationThrowsWithItsStatus();
+        foreach (var (location, expected) in new[]
+        {
+            ("/login", "https://api.example.test/login"),
+            ("next", "https://api.example.test/dir/next"),
+            ("//cdn.example.test/x", "https://cdn.example.test/x"),
+            ("https://other.example.test/y", "https://other.example.test/y"),
+        })
+        {
+            await ALocationResolvesAgainstTheAddressAsked(location, expected);
+        }
+        await ARefusedHopIsNeverAsked();
+        await AFirstAddressThatIsRefusedIsNeverAsked();
+        await AHopThatResolvesInwardIsRefusedAtConnect();
+    }
+
+    private static async Task TheFirstAnswerThatIsNotARedirectIsReadWithTheAddressThatGaveIt()
     {
         var handler = new Scripted(url => url.AbsolutePath == "/a" ? Redirect("https://cdn.example.test/b") : Ok("done"));
         using var client = new HandlerEgress(handler).Client(Name);
@@ -28,11 +51,7 @@ public sealed class EgressFollowFacts
         Assert.Equal(2, handler.Asked.Count);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(5)]
-    [InlineData(8)]
-    public async Task ARedirectPastTheLimitThrowsWithItsStatus(int limit)
+    private static async Task ARedirectPastTheLimitThrowsWithItsStatus(int limit)
     {
         var handler = new Scripted(url => Redirect(url.AbsoluteUri));
         using var client = new HandlerEgress(handler).Client(Name);
@@ -43,8 +62,7 @@ public sealed class EgressFollowFacts
         Assert.Equal(limit + 1, handler.Asked.Count);
     }
 
-    [Fact]
-    public async Task ARedirectWithNoLocationThrowsWithItsStatus()
+    private static async Task ARedirectWithNoLocationThrowsWithItsStatus()
     {
         var handler = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.MovedPermanently));
         using var client = new HandlerEgress(handler).Client(Name);
@@ -55,12 +73,7 @@ public sealed class EgressFollowFacts
         Assert.Single(handler.Asked);
     }
 
-    [Theory]
-    [InlineData("/login", "https://api.example.test/login")]
-    [InlineData("next", "https://api.example.test/dir/next")]
-    [InlineData("//cdn.example.test/x", "https://cdn.example.test/x")]
-    [InlineData("https://other.example.test/y", "https://other.example.test/y")]
-    public async Task ALocationResolvesAgainstTheAddressAsked(string location, string expected)
+    private static async Task ALocationResolvesAgainstTheAddressAsked(string location, string expected)
     {
         var handler = new Scripted(url => url.AbsolutePath == "/dir/start" ? RedirectText(location) : Ok("done"));
         using var client = new HandlerEgress(handler).Client(Name);
@@ -71,8 +84,7 @@ public sealed class EgressFollowFacts
         Assert.Equal([new Uri("https://api.example.test/dir/start"), new Uri(expected)], handler.Asked);
     }
 
-    [Fact]
-    public async Task ARefusedHopIsNeverAsked()
+    private static async Task ARefusedHopIsNeverAsked()
     {
         var handler = new Scripted(_ => Redirect("http://169.254.169.254/latest/meta-data/"));
         using var client = new HandlerEgress(handler).Client(Name);
@@ -84,8 +96,7 @@ public sealed class EgressFollowFacts
         Assert.Equal([new Uri("https://api.example.test/a")], handler.Asked);
     }
 
-    [Fact]
-    public async Task AFirstAddressThatIsRefusedIsNeverAsked()
+    private static async Task AFirstAddressThatIsRefusedIsNeverAsked()
     {
         var handler = new Scripted(_ => Ok("never"));
         using var client = new HandlerEgress(handler).Client(Name);
@@ -96,8 +107,7 @@ public sealed class EgressFollowFacts
         Assert.Empty(handler.Asked);
     }
 
-    [Fact]
-    public async Task AHopThatResolvesInwardIsRefusedAtConnect()
+    private static async Task AHopThatResolvesInwardIsRefusedAtConnect()
     {
         using var client = Egress.Standalone(EgressPolicy.Public, EgressHost.Hosted, static (_, _) => Task.FromResult(new[] { IPAddress.Parse("10.0.0.5") })).Client(Name);
 

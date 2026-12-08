@@ -72,82 +72,42 @@ public sealed class KanbanNeuronFacts : IAsyncDisposable
         .Where(signal => signal is not StateChanged && signal is not ViewChanged)];
 
     [Fact]
-    public async Task A_move_signals_CardMoved_and_the_board_stores_no_card()
+    public async Task KanbanNeuron_EnforcesPropsRefusalsBeforeActivationAndSignalsMovesAndSelections()
     {
-        await Move("board", "a", "done", 0);
+        Assert.Equal(KanbanRefusals.MoveCardSignal, typeof(MoveCard).GetCustomAttributes(typeof(SignalAttribute), false).Cast<SignalAttribute>().Single().Alias);
 
-        Assert.Equal([new CardMoved("a", "done", 0)], Published("board"));
-        Assert.Equal(new KanbanView("board", null), await Drawn("board"));
-        Assert.Single(_os.Journal(Brain).Signals(Board("board")), entry => entry.Signal is StateChanged);
-    }
+        foreach (var (card, column, index, reason) in new[]
+        {
+            ("z", "done", 0, KanbanRefusals.UnknownCard),
+            ("a", "later", 0, KanbanRefusals.UnknownColumn),
+            ("a", "done", 1, KanbanRefusals.IndexOutOfRange),
+            ("a", "done", -1, KanbanRefusals.IndexOutOfRange),
+            ("a", "doing", 0, KanbanRefusals.ColumnFull),
+        })
+        {
+            var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => Move("board", card, column, index));
+            Assert.Equal(reason, refused.Reason);
+            Assert.False(_os.IsActive(Board("board")));
+        }
 
-    [Fact]
-    public async Task A_move_within_a_full_column_is_allowed()
-    {
-        await Move("board", "d", "doing", 0);
-
-        Assert.Equal([new CardMoved("d", "doing", 0)], Published("board"));
-    }
-
-    [Theory]
-    [InlineData("z", "done", 0, KanbanRefusals.UnknownCard)]
-    [InlineData("a", "later", 0, KanbanRefusals.UnknownColumn)]
-    [InlineData("a", "done", 1, KanbanRefusals.IndexOutOfRange)]
-    [InlineData("a", "done", -1, KanbanRefusals.IndexOutOfRange)]
-    [InlineData("a", "doing", 0, KanbanRefusals.ColumnFull)]
-    public async Task A_move_the_props_cannot_hold_is_refused_and_the_board_is_not_reached(string card, string column, int index, string reason)
-    {
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => Move("board", card, column, index));
-
-        Assert.Equal(reason, refused.Reason);
+        Assert.Equal(SelectionRefusals.UnknownItem, (await Assert.ThrowsAsync<ActivationRefusedException>(() => Select("board", "z"))).Reason);
         Assert.False(_os.IsActive(Board("board")));
-    }
 
-    [Fact]
-    public async Task A_refused_move_leaves_the_drawn_board_unchanged()
-    {
-        await Select("board", "b");
-        var before = await Drawn("board");
-
+        await Move("board", "a", "done", 0);
+        await Move("board", "d", "doing", 0);
+        await Select("board", "c");
+        await Select("board", "c");
         await Assert.ThrowsAsync<ActivationRefusedException>(() => Move("board", "b", "doing", 0));
 
-        Assert.Equal(before, await Drawn("board"));
-        Assert.Equal([new SelectionChanged("b")], Published("board"));
-    }
-
-    [Fact]
-    public async Task Selecting_a_card_stores_it_and_signals_SelectionChanged_once()
-    {
-        await Select("board", "c");
-        await Select("board", "c");
-
-        Assert.Equal([new SelectionChanged("c")], Published("board"));
+        Assert.Equal([new CardMoved("a", "done", 0), new CardMoved("d", "doing", 0), new SelectionChanged("c")], Published("board"));
         Assert.Equal(new KanbanView("board", "c"), await Drawn("board"));
-    }
 
-    [Fact]
-    public async Task Selecting_a_card_the_props_do_not_hold_is_refused()
-    {
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => Select("board", "z"));
-
-        Assert.Equal(SelectionRefusals.UnknownItem, refused.Reason);
-        Assert.False(_os.IsActive(Board("board")));
-    }
-
-    [Fact]
-    public async Task A_controlled_selection_always_signals_and_stores_nothing()
-    {
         await Select("owned", "b");
         await Select("owned", "a");
         await Select("owned", "a");
-
         Assert.Equal([new SelectionChanged("b"), new SelectionChanged("a"), new SelectionChanged("a")], Published("owned"));
         Assert.Null((await Drawn("owned")).SelectedCardId);
     }
-
-    [Fact]
-    public void The_gate_names_the_move_command_alias()
-        => Assert.Equal(KanbanRefusals.MoveCardSignal, typeof(MoveCard).GetCustomAttributes(typeof(SignalAttribute), false).Cast<SignalAttribute>().Single().Alias);
 
     public async ValueTask DisposeAsync()
     {

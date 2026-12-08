@@ -44,7 +44,28 @@ public sealed class SqliteFacts : IDisposable
     }
 
     [Fact]
-    public async Task ReadSchema_And_ParameterizedQuery_WithPagination_Works()
+    public async Task SqliteSchemaQueriesReadOnlyGuardPathConfinementAndWrites()
+    {
+        await ReadSchema_And_ParameterizedQuery_WithPagination_Works();
+        foreach (var bad in new[]
+        {
+            "ATTACH DATABASE '/tmp/x.db' AS x",
+            "SELECT load_extension('evil.so')",
+            "SELECT 1; DROP TABLE users",
+            "INSERT INTO users (name) VALUES ('Mallory')",
+            "DELETE FROM users",
+            "PRAGMA writable_schema = ON",
+            "SELECT 1 -- comment",
+        })
+        {
+            Assert.Throws<ArgumentException>(() => SqliteQueryGuard.NormalizeReadOnly(bad));
+        }
+        SqliteQueryGuard_AllowsValidSelectAndWith();
+        SqlitePathGuard_RejectsTraversalUncAndOutsideRoots();
+        await Execute_SucceedsWhenWriteAllowed_AndConfigParserRespectsAllowWrite();
+    }
+
+    private async Task ReadSchema_And_ParameterizedQuery_WithPagination_Works()
     {
         var schema = await _provider.ReadSchemaAsync(_dbPath, table: null, CancellationToken.None);
         Assert.Equal("sample.sqlite", schema.Database);
@@ -77,21 +98,7 @@ public sealed class SqliteFacts : IDisposable
         Assert.True(ping.FileSizeBytes > 0);
     }
 
-    [Theory]
-    [InlineData("ATTACH DATABASE '/tmp/x.db' AS x")]
-    [InlineData("SELECT load_extension('evil.so')")]
-    [InlineData("SELECT 1; DROP TABLE users")]
-    [InlineData("INSERT INTO users (name) VALUES ('Mallory')")]
-    [InlineData("DELETE FROM users")]
-    [InlineData("PRAGMA writable_schema = ON")]
-    [InlineData("SELECT 1 -- comment")]
-    public void SqliteQueryGuard_BlocksForbiddenReadOnlySql(string sql)
-    {
-        Assert.Throws<ArgumentException>(() => SqliteQueryGuard.NormalizeReadOnly(sql));
-    }
-
-    [Fact]
-    public void SqliteQueryGuard_AllowsValidSelectAndWith()
+    private static void SqliteQueryGuard_AllowsValidSelectAndWith()
     {
         Assert.Equal("SELECT id, name FROM users WHERE id = @id",
             SqliteQueryGuard.NormalizeReadOnly("  SELECT id, name FROM users WHERE id = @id;  "));
@@ -99,8 +106,7 @@ public sealed class SqliteFacts : IDisposable
             SqliteQueryGuard.NormalizeReadOnly("WITH cte AS (SELECT 1 AS n) SELECT * FROM cte"));
     }
 
-    [Fact]
-    public void SqlitePathGuard_RejectsTraversalUncAndOutsideRoots()
+    private void SqlitePathGuard_RejectsTraversalUncAndOutsideRoots()
     {
         var allowed = new[] { _tempDir };
 
@@ -126,8 +132,7 @@ public sealed class SqliteFacts : IDisposable
             SqlitePathGuard.ValidateAndCanonicalize(Path.Combine(_tempDir, "secret.txt"), allowed));
     }
 
-    [Fact]
-    public async Task Execute_SucceedsWhenWriteAllowed_AndConfigParserRespectsAllowWrite()
+    private async Task Execute_SucceedsWhenWriteAllowed_AndConfigParserRespectsAllowWrite()
     {
         var readOnlyCfg = SqliteConnectionConfigParser.Parse(_dbPath);
         Assert.False(readOnlyCfg.AllowWrite);

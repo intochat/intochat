@@ -33,14 +33,22 @@ public sealed class RouteRemintFacts
         _ => Edge.ActingIn(TestCallers.With(Edge.Person("ada", "ada", Elsewhere), Standing.Owner, Agency.Delegated.Undeclared("flow")), Brain),
     };
 
-    [Theory]
-    [MemberData(nameof(NotInPerson))]
-    public void MovingACallerIntoABrainNeverMakesThemInPerson(string kind)
+    [Fact]
+    public async Task MovingACallerIntoABrainNeverMakesNonPersonCallersInPersonAndRouteRefusesThem()
     {
-        var moved = Edge.ActingIn(Of(kind), Brain);
-        Assert.Equal(Brain, moved.Brain);
-        Assert.False(moved.IsPersonInPerson(Brain));
-        Assert.False(moved.IsOwnerPresent);
+        foreach (var row in NotInPerson)
+        {
+            var kind = row.Data;
+            var moved = Edge.ActingIn(Of(kind), Brain);
+            Assert.Equal(Brain, moved.Brain);
+            Assert.False(moved.IsPersonInPerson(Brain));
+            Assert.False(moved.IsOwnerPresent);
+
+            var (seen, answer) = await ThroughTheRoute(Of(kind));
+            Assert.NotNull(seen);
+            Assert.False(seen.IsPersonInPerson(Brain));
+            Assert.Equal(StatusCodes.Status403Forbidden, answer);
+        }
     }
 
     [Fact]
@@ -52,16 +60,6 @@ public sealed class RouteRemintFacts
         Assert.True(moved.IsPersonInPerson(Elsewhere));
         Assert.Equal(Standing.None, moved.Standing);
         Assert.True(Edge.ActingIn(Edge.VerifiedRemotePerson("ada", "ada", Elsewhere), Brain).RemoteVerified);
-    }
-
-    [Theory]
-    [MemberData(nameof(NotInPerson))]
-    public async Task TheRouteFilterAndTheOverwriteAnswerRefuseThem(string kind)
-    {
-        var (seen, answer) = await ThroughTheRoute(Of(kind));
-        Assert.NotNull(seen);
-        Assert.False(seen.IsPersonInPerson(Brain));
-        Assert.Equal(StatusCodes.Status403Forbidden, answer);
     }
 
     [Fact]

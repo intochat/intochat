@@ -32,33 +32,34 @@ public sealed class ModelCardFacts
         Assert.Equal(13, (int)AiProvider.LlamaCpp);
     }
 
-    [Theory]
-    [InlineData(AiProvider.OpenAI, "provider:openai")]
-    [InlineData(AiProvider.Anthropic, "provider:anthropic")]
-    [InlineData(AiProvider.Google, "provider:google")]
-    [InlineData(AiProvider.XAI, "provider:xai")]
-    [InlineData(AiProvider.Ollama, "provider:ollama")]
-    [InlineData(AiProvider.FoundryLocal, "provider:foundry")]
-    [InlineData(AiProvider.OpenRouter, "provider:openrouter")]
-    [InlineData(AiProvider.TypeSafe, "brand:intochat")]
-    [InlineData(AiProvider.Host, "brand:intochat")]
-    [InlineData(AiProvider.OpenAICompatible, "provider:openaicompatible")]
-    [InlineData(AiProvider.SherpaOnnx, "provider:sherpaonnx")]
-    [InlineData(AiProvider.LlamaCpp, "provider:llamacpp")]
-    public void IconKeyMatchesCanonicalProviderVocabulary(AiProvider provider, string key) =>
-        Assert.Equal(key, new ModelCard(new("x"), provider, "F", "N", Where.Device, Abilities.Text, Tier.Fast).IconKey());
+    [Fact]
+    public void IconKeyAndRoleNeedsMatchCanonicalVocabulary()
+    {
+        (AiProvider Provider, string Key)[] icons =
+        [
+            (AiProvider.OpenAI, "provider:openai"), (AiProvider.Anthropic, "provider:anthropic"),
+            (AiProvider.Google, "provider:google"), (AiProvider.XAI, "provider:xai"),
+            (AiProvider.Ollama, "provider:ollama"), (AiProvider.FoundryLocal, "provider:foundry"),
+            (AiProvider.OpenRouter, "provider:openrouter"), (AiProvider.TypeSafe, "brand:intochat"),
+            (AiProvider.Host, "brand:intochat"), (AiProvider.OpenAICompatible, "provider:openaicompatible"),
+            (AiProvider.SherpaOnnx, "provider:sherpaonnx"), (AiProvider.LlamaCpp, "provider:llamacpp"),
+        ];
+        foreach (var (provider, key) in icons)
+        {
+            Assert.Equal(key, new ModelCard(new("x"), provider, "F", "N", Where.Device, Abilities.Text, Tier.Fast).IconKey());
+        }
 
-    [Theory]
-    [InlineData(ModelRole.Chat, Abilities.Text)]
-    [InlineData(ModelRole.Think, Abilities.Text)]
-    [InlineData(ModelRole.Fast, Abilities.Text)]
-    [InlineData(ModelRole.Hear, Abilities.Hear)]
-    [InlineData(ModelRole.Speak, Abilities.Speak)]
-    [InlineData(ModelRole.Talk, Abilities.Talk)]
-    [InlineData(ModelRole.Embed, Abilities.Embed)]
-    [InlineData(ModelRole.Image, Abilities.Image)]
-    public void RoleNeedsMatchesEachRole(ModelRole role, Abilities expected) =>
-        Assert.Equal(expected, RoleNeeds.Of(role));
+        (ModelRole Role, Abilities Expected)[] roles =
+        [
+            (ModelRole.Chat, Abilities.Text), (ModelRole.Think, Abilities.Text), (ModelRole.Fast, Abilities.Text),
+            (ModelRole.Hear, Abilities.Hear), (ModelRole.Speak, Abilities.Speak), (ModelRole.Talk, Abilities.Talk),
+            (ModelRole.Embed, Abilities.Embed), (ModelRole.Image, Abilities.Image),
+        ];
+        foreach (var (role, expected) in roles)
+        {
+            Assert.Equal(expected, RoleNeeds.Of(role));
+        }
+    }
 
     [Fact]
     public void RoleMapJsonUsesRoleNames()

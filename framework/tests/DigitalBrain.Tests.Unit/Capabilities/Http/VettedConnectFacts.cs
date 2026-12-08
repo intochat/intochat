@@ -10,76 +10,58 @@ public sealed class VettedConnectFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("127.0.0.1")]
-    [InlineData("10.1.2.3")]
-    [InlineData("172.16.0.1")]
-    [InlineData("172.31.255.255")]
-    [InlineData("192.168.1.1")]
-    [InlineData("169.254.169.254")]
-    [InlineData("0.0.0.0")]
-    [InlineData("224.0.0.1")]
-    [InlineData("::1")]
-    [InlineData("::")]
-    [InlineData("fe80::1")]
-    [InlineData("fc00::1")]
-    [InlineData("fd12:3456::1")]
-    [InlineData("ff02::1")]
-    [InlineData("::ffff:127.0.0.1")]
-    [InlineData("::ffff:10.0.0.1")]
-    [InlineData("100.64.0.1")]
-    [InlineData("100.127.255.254")]
-    [InlineData("198.18.0.1")]
-    [InlineData("198.19.255.1")]
-    [InlineData("192.0.2.1")]
-    [InlineData("198.51.100.7")]
-    [InlineData("203.0.113.9")]
-    [InlineData("192.88.99.1")]
-    [InlineData("2001:db8::1")]
-    [InlineData("2002:c000:0201::1")]
-    [InlineData("3fff::1")]
-    public void InwardAddressesAreNotPublic(string address) => Assert.False(HttpHosts.IsPublic(IPAddress.Parse(address)));
-
-    [Theory]
-    [InlineData("93.184.216.34")]
-    [InlineData("172.32.0.1")]
-    [InlineData("100.128.0.1")]
-    [InlineData("198.20.0.1")]
-    [InlineData("2606:4700::1111")]
-    public void PublicAddressesAre(string address) => Assert.True(HttpHosts.IsPublic(IPAddress.Parse(address)));
-
-    [Theory]
-    [InlineData("127.0.0.1", true)]
-    [InlineData("::1", true)]
-    [InlineData("::ffff:127.0.0.1", true)]
-    [InlineData("93.184.216.34", true)]
-    [InlineData("2606:4700::1111", true)]
-    [InlineData("10.0.0.1", false)]
-    [InlineData("169.254.169.254", false)]
-    [InlineData("172.16.0.1", false)]
-    [InlineData("192.168.1.1", false)]
-    [InlineData("0.0.0.0", false)]
-    [InlineData("224.0.0.1", false)]
-    [InlineData("100.64.0.1", false)]
-    [InlineData("::", false)]
-    [InlineData("fe80::1", false)]
-    [InlineData("fc00::1", false)]
-    [InlineData("fd00::1", false)]
-    [InlineData("ff02::1", false)]
-    [InlineData("::ffff:169.254.169.254", false)]
-    public void PublicOrLoopbackPermitsLoopbackAndPublicButBlocksPrivateAndLinkLocal(string address, bool expected)
-        => Assert.Equal(expected, HttpHosts.IsPublicOrLoopback(IPAddress.Parse(address)));
-
     [Fact]
-    public void AHostResolvingOnlyInwardIsRefusedAndAMixedOneKeepsItsPublicAddresses()
+    public async Task VettedPublicAddressClassificationRedirectsAndBodyCaps()
+    {
+        AddressClassificationSeparatesPublicLoopbackAndPrivateRanges();
+        AHostResolvingOnlyInwardIsRefusedAndAMixedOneKeepsItsPublicAddresses();
+        await AnAllowedNameResolvingToLoopbackIsRefusedThroughTheRealHandler();
+        await ALiteralIpPassesOnlyWhenTheListNamesIt();
+        await ErrorsNameOnlyTheAskedHost();
+        await GetPublicFollowsAPublicRedirect();
+        foreach (var privateTarget in new[] { "http://169.254.169.254/latest/meta-data/", "http://127.0.0.1/admin", "http://localhost:8080/" })
+        {
+            await RedirectToPrivateIsRefused(privateTarget);
+        }
+        await GetPublicReportsMediaTypeAndFinalUrl();
+        await BodyOver1MiBIsRefused();
+    }
+
+    private static void AddressClassificationSeparatesPublicLoopbackAndPrivateRanges()
+    {
+        string[] inward =
+        [
+            "127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254",
+            "0.0.0.0", "224.0.0.1", "::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1",
+            "::ffff:127.0.0.1", "::ffff:10.0.0.1", "100.64.0.1", "100.127.255.254", "198.18.0.1",
+            "198.19.255.1", "192.0.2.1", "198.51.100.7", "203.0.113.9", "192.88.99.1", "2001:db8::1",
+            "2002:c000:0201::1", "3fff::1",
+        ];
+        Assert.All(inward, ip => Assert.False(HttpHosts.IsPublic(IPAddress.Parse(ip)), ip));
+
+        string[] pub = ["93.184.216.34", "172.32.0.1", "100.128.0.1", "198.20.0.1", "2606:4700::1111"];
+        Assert.All(pub, ip => Assert.True(HttpHosts.IsPublic(IPAddress.Parse(ip)), ip));
+
+        foreach (var (ip, expected) in new[]
+        {
+            ("127.0.0.1", true), ("::1", true), ("::ffff:127.0.0.1", true), ("93.184.216.34", true), ("2606:4700::1111", true),
+            ("10.0.0.1", false), ("169.254.169.254", false), ("172.16.0.1", false), ("192.168.1.1", false),
+            ("0.0.0.0", false), ("224.0.0.1", false), ("100.64.0.1", false), ("::", false),
+            ("fe80::1", false), ("fc00::1", false), ("fd00::1", false), ("ff02::1", false), ("::ffff:169.254.169.254", false),
+        })
+        {
+            Assert.Equal(expected, HttpHosts.IsPublicOrLoopback(IPAddress.Parse(ip)));
+        }
+    }
+
+    private static void AHostResolvingOnlyInwardIsRefusedAndAMixedOneKeepsItsPublicAddresses()
     {
         Assert.Throws<HostNotAllowedException>(() => VettedConnect.Public("api.x.com", [IPAddress.Loopback, IPAddress.Parse("10.0.0.5")]));
         Assert.Equal([IPAddress.Parse("93.184.216.34")], VettedConnect.Public("api.x.com", [IPAddress.Parse("127.0.0.1"), IPAddress.Parse("93.184.216.34")]));
     }
 
     // An allowed name the fake resolver points at loopback never opens a socket: the read fails before the request is sent.
-    [Fact]
-    public async Task AnAllowedNameResolvingToLoopbackIsRefusedThroughTheRealHandler()
+    private static async Task AnAllowedNameResolvingToLoopbackIsRefusedThroughTheRealHandler()
     {
         var asked = new List<string>();
         Task<IPAddress[]> Resolve(string host, CancellationToken ct) { asked.Add(host); return Task.FromResult(new[] { IPAddress.Loopback }); }
@@ -91,8 +73,7 @@ public sealed class VettedConnectFacts
         Assert.True(error is HostNotAllowedException || error.InnerException is HostNotAllowedException, error.ToString());
     }
 
-    [Fact]
-    public async Task ALiteralIpPassesOnlyWhenTheListNamesIt()
+    private static async Task ALiteralIpPassesOnlyWhenTheListNamesIt()
     {
         var handler = new CountingHandler();
         var http = new HostBoundHttp(new HttpClient(handler));
@@ -104,8 +85,7 @@ public sealed class VettedConnectFacts
     }
 
     // A redirect that loops names the host the unit asked for, not the one it was sent to.
-    [Fact]
-    public async Task ErrorsNameOnlyTheAskedHost()
+    private static async Task ErrorsNameOnlyTheAskedHost()
     {
         var hops = 0;
         var handler = new Answering(url => new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri($"https://cdn{++hops}.x.com/") } });
@@ -115,8 +95,7 @@ public sealed class VettedConnectFacts
         Assert.DoesNotContain("cdn", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task GetPublicFollowsAPublicRedirect()
+    private static async Task GetPublicFollowsAPublicRedirect()
     {
         var asked = new List<Uri>();
         var handler = new Answering(url =>
@@ -136,11 +115,7 @@ public sealed class VettedConnectFacts
         Assert.Equal(2, asked.Count);
     }
 
-    [Theory]
-    [InlineData("http://169.254.169.254/latest/meta-data/")]
-    [InlineData("http://127.0.0.1/admin")]
-    [InlineData("http://localhost:8080/")]
-    public async Task RedirectToPrivateIsRefused(string privateTarget)
+    private static async Task RedirectToPrivateIsRefused(string privateTarget)
     {
         var asked = new List<Uri>();
         var handler = new Answering(url =>
@@ -155,8 +130,7 @@ public sealed class VettedConnectFacts
         Assert.Single(asked);
     }
 
-    [Fact]
-    public async Task GetPublicReportsMediaTypeAndFinalUrl()
+    private static async Task GetPublicReportsMediaTypeAndFinalUrl()
     {
         var handler = new Answering(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -171,8 +145,7 @@ public sealed class VettedConnectFacts
         Assert.Equal("<h1>Hi</h1>", fetched.Text);
     }
 
-    [Fact]
-    public async Task BodyOver1MiBIsRefused()
+    private static async Task BodyOver1MiBIsRefused()
     {
         var handler = new Answering(_ => new HttpResponseMessage(HttpStatusCode.OK)
         {

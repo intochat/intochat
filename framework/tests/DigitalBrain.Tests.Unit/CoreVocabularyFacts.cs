@@ -6,38 +6,29 @@ namespace DigitalBrain.Tests.Unit;
 
 public sealed class CoreVocabularyFacts
 {
-    [Theory]
-    [InlineData("DigitalBrain.Signal")]
-    [InlineData("DigitalBrain.Kernel.Wire")]
-    [InlineData("DigitalBrain.Neurons.Neuron")]
-    [InlineData("DigitalBrain.Neurons.Neuron`1")]
-    [InlineData("DigitalBrain.BrainId")]
-    [InlineData("DigitalBrain.NeuronId")]
-    [InlineData("DigitalBrain.Neurons.DeactivationCause")]
-    [InlineData("DigitalBrain.Neurons.NeuronAttribute")]
-    [InlineData("DigitalBrain.SignalAttribute")]
-    [InlineData("DigitalBrain.Neurons.OnAttribute")]
-    [InlineData("DigitalBrain.IScreen")]
-    [InlineData("DigitalBrain.Screen`1")]
-    [InlineData("DigitalBrain.CapabilityAttribute")]
-    [InlineData("DigitalBrain.Contracts.InterleavesAttribute")]
-    [InlineData("DigitalBrain.Neurons.InterleavesWhenAttribute")]
-    [InlineData("DigitalBrain.Contracts.ReadOnlyCallAttribute")]
-    [InlineData("DigitalBrain.Contracts.OneWayCallAttribute")]
-    [InlineData("DigitalBrain.Contracts.CallTimeoutAttribute")]
-    [InlineData("DigitalBrain.Neurons.ReentrantAttribute")]
-    [InlineData("DigitalBrain.Neurons.INeuronContext")]
-    [InlineData("DigitalBrain.Neurons.ITimers")]
-    [InlineData("DigitalBrain.Neurons.IReminders")]
-    [InlineData("DigitalBrain.Operations.IOperations")]
-    [InlineData("DigitalBrain.Kernel.IWires")]
-    [InlineData("DigitalBrain.Neurons.INeuronProxies")]
-    public void Core_exports_the_vocabulary(string name)
+    [Fact]
+    public void Core_exports_the_vocabulary()
     {
-        var type = typeof(Signal).Assembly.GetType(name);
-
-        Assert.NotNull(type);
-        Assert.True(type.IsPublic, name);
+        string[] names =
+        [
+            "DigitalBrain.Signal", "DigitalBrain.Kernel.Wire", "DigitalBrain.Neurons.Neuron",
+            "DigitalBrain.Neurons.Neuron`1", "DigitalBrain.BrainId", "DigitalBrain.NeuronId",
+            "DigitalBrain.Neurons.DeactivationCause", "DigitalBrain.Neurons.NeuronAttribute",
+            "DigitalBrain.SignalAttribute", "DigitalBrain.Neurons.OnAttribute",
+            "DigitalBrain.IScreen", "DigitalBrain.Screen`1", "DigitalBrain.CapabilityAttribute",
+            "DigitalBrain.Contracts.InterleavesAttribute", "DigitalBrain.Neurons.InterleavesWhenAttribute",
+            "DigitalBrain.Contracts.ReadOnlyCallAttribute", "DigitalBrain.Contracts.OneWayCallAttribute",
+            "DigitalBrain.Contracts.CallTimeoutAttribute", "DigitalBrain.Neurons.ReentrantAttribute",
+            "DigitalBrain.Neurons.INeuronContext", "DigitalBrain.Neurons.ITimers",
+            "DigitalBrain.Neurons.IReminders", "DigitalBrain.Operations.IOperations",
+            "DigitalBrain.Kernel.IWires", "DigitalBrain.Neurons.INeuronProxies",
+        ];
+        foreach (var name in names)
+        {
+            var type = typeof(Signal).Assembly.GetType(name);
+            Assert.NotNull(type);
+            Assert.True(type.IsPublic, name);
+        }
     }
 
     [Fact]

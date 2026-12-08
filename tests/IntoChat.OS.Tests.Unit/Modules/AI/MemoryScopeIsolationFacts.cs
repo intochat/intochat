@@ -55,25 +55,21 @@ public sealed class MemoryScopeIsolationFacts
         Assert.False(MemoryScopes.IsAgentAssignable("memory/squads/squad-one"));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData(" memory")]
-    [InlineData("memory/")]
-    [InlineData("memory/bots/")]
-    [InlineData("memory/bots/../memory")]
-    [InlineData("memory/bots/alpha/notes")]
-    [InlineData("memory/bots/Alpha")]
-    [InlineData("memory/squads/a/b")]
-    [InlineData("memory/squads/..")]
-    [InlineData("memory/apps/")]
-    [InlineData("memory/other/x")]
-    [InlineData("secrets/master-key")]
-    public void MalformedScopeKeysAreNoScopeAtAll(string? key)
+    [Fact]
+    public void MalformedScopeKeysAreNoScopeAtAll()
     {
-        Assert.False(MemoryScopes.IsValid(key));
-        Assert.Empty(MemoryScopes.ReadLattice(key));
-        Assert.False(MemoryScopes.CanRead(key, "memory"));
+        string?[] malformed =
+        [
+            null, "", " memory", "memory/", "memory/bots/", "memory/bots/../memory",
+            "memory/bots/alpha/notes", "memory/bots/Alpha", "memory/squads/a/b",
+            "memory/squads/..", "memory/apps/", "memory/other/x", "secrets/master-key",
+        ];
+        foreach (var key in malformed)
+        {
+            Assert.False(MemoryScopes.IsValid(key));
+            Assert.Empty(MemoryScopes.ReadLattice(key));
+            Assert.False(MemoryScopes.CanRead(key, "memory"));
+        }
     }
 
     [Fact]

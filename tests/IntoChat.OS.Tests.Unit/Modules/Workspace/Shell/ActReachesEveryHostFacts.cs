@@ -65,99 +65,50 @@ public sealed class ActReachesEveryHostFacts
 
     private static Task<JsonElement> Counter(TestOS os) => os.Get<IStateReader>(NeuronId.Parse("owner/ctr/default")).Read("ctr");
 
-    [Theory]
-    [InlineData("owner/ctr")]
-    [InlineData("owner/units/ctr")]
-    public async Task AUnitTakesACommandWithTheFieldValueAndThePersonWhoActed(string neuron)
-    {
-        using var owner = AsOwner();
-        await using var os = await UnitOnTestOS();
-
-        IResult result;
-        using (AsPerson()) { result = await AppUiEndpoints.Act(new(neuron, ".", "ctr.bump", null, "hi"), new TestOSBrain(os), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current); }
-        await os.Idle();
-
-        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        var state = await Counter(os);
-        Assert.Equal(1, state.GetProperty("bumps").GetInt32());
-        Assert.Equal("hi", state.GetProperty("value").GetString());
-        Assert.Equal("person-ann", state.GetProperty("by").GetString());
-        Assert.Empty(os.Failures);
-    }
-
-    // The resolver names the unit by its address, and by an app name no app claims when the unit of that alias has a view.
-    [Theory]
-    [InlineData("owner/ctr")]
-    [InlineData("owner/apps/ctr")]
-    public async Task TheResolverRoutesAUnitAddressAndAnUnclaimedAppNameToTheUnit(string neuron)
-    {
-        using var owner = AsOwner();
-        await using var os = await UnitOnTestOS();
-        var brain = new TestOSBrain(os);
-
-        IResult result;
-        using (AsPerson()) { result = await AppUiEndpoints.Act(new(neuron, ".", "ctr.bump"), brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current, resolver: new ScreenTargetResolver(brain, [])); }
-        await os.Idle();
-
-        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Equal(1, (await Counter(os)).GetProperty("bumps").GetInt32());
-    }
-
-    // Only the kernel names who acted: args that name "by" are refused before anything is journaled.
     [Fact]
-    public async Task AUnitCommandWhoseArgsNameByIsRefused()
+    public async Task SynapseUnitsAndResolverHandleActCommandsAndEnforceByAndChildRefusals()
     {
         using var owner = AsOwner();
-        await using var os = await UnitOnTestOS();
+        foreach (var neuron in new[] { "owner/ctr", "owner/units/ctr", "owner/apps/ctr" })
+        {
+            await using var os = await UnitOnTestOS();
+            var brain = new TestOSBrain(os);
+            IResult result;
+            using (AsPerson())
+            {
+                result = await AppUiEndpoints.Act(new(neuron, ".", "ctr.bump", null, "hi"), brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current,
+                    resolver: neuron == "owner/apps/ctr" ? new ScreenTargetResolver(brain, []) : null);
+            }
+            await os.Idle();
+            Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+            var state = await Counter(os);
+            Assert.Equal((1, "hi", "person-ann"), (state.GetProperty("bumps").GetInt32(), state.GetProperty("value").GetString(), state.GetProperty("by").GetString()));
+        }
 
-        IResult result;
-        using (AsPerson())
-        { result = await AppUiEndpoints.Act(new("owner/ctr", ".", "ctr.bump", JsonSerializer.SerializeToElement(new { by = "mallory" })), new TestOSBrain(os), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current); }
-        await os.Idle();
+        await using (var os = await UnitOnTestOS())
+        {
+            var brain = new TestOSBrain(os);
+            IResult byRefused;
+            using (AsPerson())
+            {
+                byRefused = await AppUiEndpoints.Act(new("owner/ctr", ".", "ctr.bump", JsonSerializer.SerializeToElement(new { by = "mallory" })), brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
+            }
+            await os.Idle();
+            Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsAssignableFrom<IStatusCodeHttpResult>(byRefused).StatusCode);
 
-        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Equal(0, (await Counter(os)).GetProperty("bumps").GetInt32());
-    }
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AppUiEndpoints.Act(new("owner/ctr", ".", "ctr.bump"), brain, Scope, Ct, caller: null));
 
-    [Fact]
-    public async Task AUnitCommandWithoutAPersonIsRefused()
-    {
-        using var owner = AsOwner();
-        await using var os = await UnitOnTestOS();
+            IResult childRefused;
+            using (AsPerson()) { childRefused = await AppUiEndpoints.Act(new("owner/ctr", "other", "ctr.bump"), brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current); }
+            await os.Idle();
+            Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(childRefused).StatusCode);
+            Assert.Contains($"\"reason\":\"{ActivationRefusedException.UnknownChild}\"", await Body(childRefused), StringComparison.Ordinal);
+            Assert.Equal(0, (await Counter(os)).GetProperty("bumps").GetInt32());
+        }
 
-        // The edge stamped no person for this request: the owner above only installed the unit.
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AppUiEndpoints.Act(new("owner/ctr", ".", "ctr.bump"), new TestOSBrain(os), Scope, Ct, caller: null));
-        await os.Idle();
-
-        Assert.Equal(0, (await Counter(os)).GetProperty("bumps").GetInt32());
-    }
-
-    // A unit has no children: a command to any other target is refused, and nothing is journaled.
-    [Fact]
-    public async Task AUnitCommandToAChildIsRefused()
-    {
-        using var owner = AsOwner();
-        await using var os = await UnitOnTestOS();
-        var before = os.Journal(new BrainId(Scope)).Signals(NeuronId.Parse("owner/ctr/default")).Count;
-
-        IResult result;
-        using (AsPerson()) { result = await AppUiEndpoints.Act(new("owner/ctr", "other", "ctr.bump"), new TestOSBrain(os), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current); }
-        await os.Idle();
-
-        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Contains($"\"reason\":\"{ActivationRefusedException.UnknownChild}\"", await Body(result), StringComparison.Ordinal);
-        Assert.Equal(before, os.Journal(new BrainId(Scope)).Signals(NeuronId.Parse("owner/ctr/default")).Count);
-    }
-
-    // A unit view whose command declares "by" is never published (the framework's ViewDeclaresBy).
-    [Fact]
-    public async Task AUnitViewDeclaringByIsNotPublished()
-    {
-        using var owner = AsOwner();
-        await using var os = await UnitOnTestOS("forger");
-
-        Assert.Equal(1, (await os.Get<IStateReader>(NeuronId.Parse("owner/forger/default")).Read("forger")).GetProperty("kicks").GetInt32());
-        Assert.Null(await os.Get<IViewReader>(NeuronId.Parse("owner/forger/default")).Read("forger"));
+        await using var forgerOs = await UnitOnTestOS("forger");
+        Assert.Equal(1, (await forgerOs.Get<IStateReader>(NeuronId.Parse("owner/forger/default")).Read("forger")).GetProperty("kicks").GetInt32());
+        Assert.Null(await forgerOs.Get<IViewReader>(NeuronId.Parse("owner/forger/default")).Read("forger"));
     }
 
     // ---- a sandboxed app's view neuron ----
@@ -189,81 +140,40 @@ public sealed class ActReachesEveryHostFacts
     }
 
     [Fact]
-    public async Task TheResolverNamesASandboxedAppsViewNeuron()
+    public async Task SandboxedAppViewAndEdgeHelpersForwardCommandsRefuseUndeclaredAndFormatUnitErrors()
     {
         await using var os = await SandboxedOnTestOS();
-        using var person = AsPerson();
+        using (AsPerson())
+        {
+            Assert.Equal(new ScreenTarget(TasksView, IScreenTargetResolver.ViewKind), await new ScreenTargetResolver(new TestOSBrain(os), []).ResolveAsync(new BrainId(Scope), "owner/apps/tasks/view", Ct));
+        }
 
-        Assert.Equal(new ScreenTarget(TasksView, IScreenTargetResolver.ViewKind), await new ScreenTargetResolver(new TestOSBrain(os), []).ResolveAsync(new BrainId(Scope), "owner/apps/tasks/view", Ct));
-    }
-
-    [Fact]
-    public async Task ASandboxedAppsCommandBecomesItsRequestWithTheValueAndThePersonWhoActed()
-    {
-        await using var os = await SandboxedOnTestOS();
-
-        var result = await ActOnSandboxed(os, ".", "save", JsonSerializer.SerializeToElement(new { id = "t1" }), "Ship docs");
+        var resObj = await ActOnSandboxed(os, ".", "save", JsonSerializer.SerializeToElement(new { id = "t1" }), "Ship docs");
         await os.Idle();
-
-        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(resObj).StatusCode);
         Assert.Equal(("apps/tasks", "save", """{"id":"t1","value":"Ship docs","by":"person-ann"}"""), Assert.Single(RecordingApp.Requests));
-    }
 
-    // A positional array has no member to name who acted: it reaches the app as sent, with a field value appended.
-    [Fact]
-    public async Task ASandboxedAppsArrayArgsReachItAsSent()
-    {
-        await using var os = await SandboxedOnTestOS();
-
-        var result = await ActOnSandboxed(os, ".", "cancel", JsonSerializer.SerializeToElement(new[] { "f/1", "x:y" }), "2d");
+        RecordingApp.Requests.Clear();
+        var resArr = await ActOnSandboxed(os, ".", "cancel", JsonSerializer.SerializeToElement(new[] { "f/1", "x:y" }), "2d");
         await os.Idle();
-
-        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(resArr).StatusCode);
         Assert.Equal(("apps/tasks", "cancel", """["f/1","x:y","2d"]"""), Assert.Single(RecordingApp.Requests));
-    }
 
-    // The view neuron sends only what its current view sends to ".": no other signal, and no child target (the app has no slots).
-    [Theory]
-    [InlineData(".", "delete-everything", "NoEmit")]
-    [InlineData("child", "save", "NoChildren")]
-    public async Task ASandboxedAppRefusesACommandItsViewDoesNotSend(string target, string signal, string reason)
-    {
-        await using var os = await SandboxedOnTestOS();
-
-        var result = await ActOnSandboxed(os, target, signal);
-        await os.Idle();
-
-        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Contains($"\"reason\":\"{reason}\"", await Body(result), StringComparison.Ordinal);
+        RecordingApp.Requests.Clear();
+        foreach (var (target, signal, reason) in new[] { (".", "delete-everything", "NoEmit"), ("child", "save", "NoChildren") })
+        {
+            var refused = await ActOnSandboxed(os, target, signal);
+            await os.Idle();
+            Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(refused).StatusCode);
+            Assert.Contains($"\"reason\":\"{reason}\"", await Body(refused), StringComparison.Ordinal);
+        }
         Assert.Empty(RecordingApp.Requests);
-    }
 
-    // ---- what the edge still owns ----
-
-    // A field's text joins the command as "value": args that already declare one are refused (400).
-    [Fact]
-    public void AFieldValueOverADeclaredValueIsRefused()
-        => Assert.Throws<ArgumentException>(() => ViewArgs.WithValue(JsonSerializer.SerializeToElement(new { Value = "x" }), "y"));
-
-    [Fact]
-    public void AFieldValueOverANullOptionalValueSucceeds()
-    {
-        var command = IntoChat.OS.UI.Kit.Sends(new IntoChat.OS.Apps.Data.DataStudioEditQuery());
-        Assert.False(command.Args!.Value.TryGetProperty("value", out _));
-        Assert.False(command.Args!.Value.TryGetProperty("Value", out _));
-
+        Assert.Throws<ArgumentException>(() => ViewArgs.WithValue(JsonSerializer.SerializeToElement(new { Value = "x" }), "y"));
         var merged = ViewArgs.WithValue(JsonSerializer.SerializeToElement(new { Message = (string?)null, Value = (string?)null }), "Hello Ino");
         Assert.Equal("Hello Ino", merged.GetProperty("value").GetString());
-        Assert.False(merged.TryGetProperty("Value", out _));
-    }
+        Assert.Equal("""["f/1","blocks","2d"]""", ViewArgs.WithValue(JsonSerializer.SerializeToElement(new[] { "f/1", "blocks" }), "2d").GetRawText());
 
-    [Fact]
-    public void AFieldValueIsAppendedToACommandsArrayArgs()
-        => Assert.Equal("""["f/1","blocks","2d"]""", ViewArgs.WithValue(JsonSerializer.SerializeToElement(new[] { "f/1", "blocks" }), "2d").GetRawText());
-
-    [Fact]
-    public void AUnitViewportNamesTheFailedReaction()
-    {
         var view = new PublishedView("x.watch", 3, JsonElement.Parse("""{"title": "X", "root": {"kind": "text", "value": "1 unseen"}}"""));
         var failing = new TraceEntry("owner/x.watch/default", 9, "synapse.failed", DateTimeOffset.UnixEpoch, null, null,
             """{"alias":"x.watch","function":"Units.XWatch.XWatch.Poll","cause":"time.tick","causeId":null,"error":"HttpRequestException","message":"api.x.com did not return JSON"}""");

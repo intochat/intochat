@@ -8,7 +8,26 @@ public sealed class GmailPayloadFacts
     private static readonly byte[] Key = Enumerable.Range(0, 32).Select(value => (byte)value).ToArray();
 
     [Fact]
-    public void AContinuationIsAuthenticatedAndBoundToItsMailboxGrant()
+    public async Task PageTokenBindingBoundsAndMimeDraftEncoding()
+    {
+        AContinuationIsAuthenticatedAndBoundToItsMailboxGrant();
+        foreach (var length in new[] { 4096, 4097, 5900 })
+        {
+            var provider = new string('x', length);
+            var token = GmailPageTokens.Write(provider, "brain/gmail/primary", "fixture@example.test", 7, Key);
+            Assert.True(GmailPageTokens.TryRead(token, "brain/gmail/primary", "fixture@example.test", 7, Key, out var actual));
+            Assert.Equal(provider, actual);
+        }
+        Assert.Throws<InvalidDataException>(() => GmailPageTokens.Write(new string('x', 8192), "brain/gmail/primary", "fixture@example.test", 7, Key));
+        foreach (var bad in new[] { "", "not-a-provider-token", "a.b.c", "%%.%%" })
+        {
+            Assert.False(GmailPageTokens.TryRead(bad, "brain/gmail/primary", "fixture@example.test", 1, Key, out _));
+        }
+        await MimeEncodingRoundTripsHeadersRecipientsAndUnicodeBody();
+        await AnEmptySubjectAndBodyRemainValidMime();
+    }
+
+    private static void AContinuationIsAuthenticatedAndBoundToItsMailboxGrant()
     {
         var token = GmailPageTokens.Write("opaque+/provider==", "brain/gmail/primary", "fixture@example.test", 7, Key);
         Assert.True(GmailPageTokens.TryRead(token, "brain/gmail/primary", "fixture@example.test", 7, Key, out var provider));
@@ -22,32 +41,7 @@ public sealed class GmailPayloadFacts
         Assert.False(GmailPageTokens.TryRead(string.Join('.', parts), "brain/gmail/primary", "fixture@example.test", 7, Key, out _));
     }
 
-    [Theory]
-    [InlineData(4096)]
-    [InlineData(4097)]
-    [InlineData(5900)]
-    public void EveryEmittedContinuationCanBeRead(int length)
-    {
-        var provider = new string('x', length);
-        var token = GmailPageTokens.Write(provider, "brain/gmail/primary", "fixture@example.test", 7, Key);
-        Assert.True(GmailPageTokens.TryRead(token, "brain/gmail/primary", "fixture@example.test", 7, Key, out var actual));
-        Assert.Equal(provider, actual);
-    }
-
-    [Fact]
-    public void AnOversizedContinuationIsRejectedBeforeItCanBeReturned()
-        => Assert.Throws<InvalidDataException>(() => GmailPageTokens.Write(new string('x', 8192), "brain/gmail/primary", "fixture@example.test", 7, Key));
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("not-a-provider-token")]
-    [InlineData("a.b.c")]
-    [InlineData("%%.%%")]
-    public void MalformedContinuationIsAnExpectedValidationFailure(string token)
-        => Assert.False(GmailPageTokens.TryRead(token, "brain/gmail/primary", "fixture@example.test", 1, Key, out _));
-
-    [Fact]
-    public async Task MimeEncodingRoundTripsHeadersRecipientsAndUnicodeBody()
+    private static async Task MimeEncodingRoundTripsHeadersRecipientsAndUnicodeBody()
     {
         var bytes = await GmailDraftPayload.EncodeAsync(["Example Person <to@example.test>"], ["cc@example.test"], ["hidden@example.test"],
             "Résumé ✓", "Hello, κόσμε!\nSecond line.", TestContext.Current.CancellationToken);
@@ -63,8 +57,7 @@ public sealed class GmailPayloadFacts
         Assert.DoesNotContain("Résumé", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task AnEmptySubjectAndBodyRemainValidMime()
+    private static async Task AnEmptySubjectAndBodyRemainValidMime()
     {
         var bytes = await GmailDraftPayload.EncodeAsync(["to@example.test"], [], [], "", "", TestContext.Current.CancellationToken);
         using var stream = new MemoryStream(bytes);

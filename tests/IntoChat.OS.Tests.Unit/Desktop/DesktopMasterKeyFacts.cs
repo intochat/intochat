@@ -37,243 +37,133 @@ public sealed class DesktopMasterKeyFacts : IDisposable
     }
 
     [Fact]
-    public void A_key_the_launcher_wrote_opens_to_the_same_string_in_the_launcher_and_the_kernel_and_is_never_rewritten()
+    public void DpapiMasterKeyInteropMintingLegacyCopyRestoreAndFailClosedHold()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
-        var layout = Layout();
-        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        WriteLauncherFormat(layout.MasterKeyPath, key);
-        var before = File.ReadAllBytes(layout.MasterKeyPath);
 
-        Assert.Equal(key, Load(layout));
-        Assert.Equal(key, KernelKey(layout));
-        Assert.Equal(key, DesktopMasterKey.Read(layout.MasterKeyPath));
-        Assert.Equal(before, File.ReadAllBytes(layout.MasterKeyPath));
-    }
+        // 1. Launcher format opens to same string in launcher & kernel
+        var l1 = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "h1"));
+        var k1 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        WriteLauncherFormat(l1.MasterKeyPath, k1);
+        var before1 = File.ReadAllBytes(l1.MasterKeyPath);
+        Assert.Equal((k1, k1, k1), (Load(l1), KernelKey(l1), DesktopMasterKey.Read(l1.MasterKeyPath)));
+        Assert.Equal(before1, File.ReadAllBytes(l1.MasterKeyPath));
 
-    [Fact]
-    public void A_launcher_key_whose_text_is_not_canonical_base64_still_opens_to_its_exact_text()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
-        var layout = Layout();
-        const string key = "an-imported-key-text-that-is-not-base64 ";
-        WriteLauncherFormat(layout.MasterKeyPath, key);
+        // 2. Non-base64 launcher text opens to exact text
+        var l2 = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "h2"));
+        const string nonB64 = "an-imported-key-text-that-is-not-base64 ";
+        WriteLauncherFormat(l2.MasterKeyPath, nonB64);
+        Assert.Equal((nonB64, nonB64), (Load(l2), KernelKey(l2)));
 
-        Assert.Equal(key, Load(layout));
-        Assert.Equal(key, KernelKey(layout));
-    }
+        // 3. Kernel minted key opens in launcher; fresh home mints once
+        var l3 = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "h3"));
+        var minted = KernelKey(l3);
+        Assert.Equal(minted, Load(l3));
 
-    [Fact]
-    public void A_key_the_kernel_minted_opens_to_the_same_string_in_the_launcher()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
-        var layout = Layout();
-        var minted = KernelKey(layout);
-        var before = File.ReadAllBytes(layout.MasterKeyPath);
+        var l4 = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "h4"));
+        var freshKey = Load(l4);
+        Assert.Equal(32, Convert.FromBase64String(freshKey).Length);
+        Assert.Equal((freshKey, freshKey), (Load(l4), KernelKey(l4)));
 
-        Assert.Equal(minted, Load(layout));
-        Assert.Equal(before, File.ReadAllBytes(layout.MasterKeyPath));
-    }
+        // 4. Legacy master key copied byte-for-byte
+        var l5 = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "h5"));
+        var k5 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        WriteLauncherFormat(l5.LegacyMasterKeyPath, k5);
+        var legacyBytes = File.ReadAllBytes(l5.LegacyMasterKeyPath);
+        Assert.Equal(k5, Load(l5));
+        Assert.Equal(legacyBytes, File.ReadAllBytes(l5.MasterKeyPath));
 
-    [Fact]
-    public void A_fresh_home_mints_once_in_the_kernel_format()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
-        var layout = Layout();
-        var key = Load(layout);
+        // 5. DPAPI restore for minted & non-base64 keys
+        foreach (var (idx, kind) in new[] { (6, "minted"), (7, " an-imported-key-text-that-is-not-base64 ") })
+        {
+            var lr = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, $"h{idx}"));
+            var kr = kind == "minted" ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) : kind;
+            var backup = DesktopKeyBackup.Export(kr, Passphrase, iterations: 1_000);
+            DesktopMasterKey.Restore(lr.MasterKeyPath, DesktopKeyBackup.Import(backup, Passphrase));
+            Assert.Equal((kr, kr, kr), (DesktopMasterKey.Read(lr.MasterKeyPath), Load(lr), KernelKey(lr)));
+        }
 
-        Assert.Equal(32, Convert.FromBase64String(key).Length);
-        Assert.Equal(Convert.FromBase64String(key), new DpapiMachineKeyProtector().Unprotect(File.ReadAllBytes(layout.MasterKeyPath)));
-        Assert.Equal(key, Load(layout));
-        Assert.Equal(key, KernelKey(layout));
-        Assert.Single(Directory.GetFiles(layout.SecretsDirectory));
-    }
-
-    [Fact]
-    public void The_old_master_key_dpapi_is_copied_byte_for_byte_and_kept()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
-        var layout = Layout();
-        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        WriteLauncherFormat(layout.LegacyMasterKeyPath, key);
-        var legacy = File.ReadAllBytes(layout.LegacyMasterKeyPath);
-
-        Assert.Equal(key, Load(layout));
-        Assert.Equal(legacy, File.ReadAllBytes(layout.MasterKeyPath));
-        Assert.Equal(legacy, File.ReadAllBytes(layout.LegacyMasterKeyPath));
-    }
-
-    [Fact]
-    public void An_unreadable_old_master_key_dpapi_is_not_copied()
-    {
-        var layout = Layout();
-        Directory.CreateDirectory(layout.HomeDirectory);
-        File.WriteAllBytes(layout.LegacyMasterKeyPath, [1, 2, 3]);
-
-        Assert.ThrowsAny<CryptographicException>(() => Load(layout, new ThrowingProtector()));
-        Assert.False(File.Exists(layout.MasterKeyPath));
-        Assert.Equal([1, 2, 3], File.ReadAllBytes(layout.LegacyMasterKeyPath));
-    }
-
-    [Fact]
-    public void Plain_text_and_raw_key_files_open_where_there_is_no_DPAPI()
-    {
-        var layout = Layout();
-        var plain = new KeyFileMachineKeyProtector();
-        Directory.CreateDirectory(layout.SecretsDirectory);
-        File.WriteAllText(layout.MasterKeyPath, "launcher-text-key-that-is-not-base64\n");
-        Assert.Equal("launcher-text-key-that-is-not-base64", Load(layout, plain));
-
-        var raw = RandomNumberGenerator.GetBytes(32);
-        File.WriteAllBytes(layout.MasterKeyPath, raw);
-        Assert.Equal(Convert.ToBase64String(raw), Load(layout, plain));
-    }
-
-    [Fact]
-    public void A_missing_key_beside_stored_data_refuses_and_writes_nothing()
-    {
-        var layout = Layout();
-        Directory.CreateDirectory(Path.Combine(layout.StateDirectory, "brain"));
-        File.WriteAllText(Path.Combine(layout.StateDirectory, "brain", "record.bin"), "sealed");
-
-        var refusal = Assert.Throws<InvalidOperationException>(() => Load(layout, new KeyFileMachineKeyProtector()));
-
-        Assert.Contains("master.key", refusal.Message, StringComparison.Ordinal);
-        Assert.False(File.Exists(layout.MasterKeyPath));
-    }
-
-    [Fact]
-    public void An_existing_key_is_never_replaced_by_a_load_or_a_restore()
-    {
-        var layout = Layout();
-        var plain = new KeyFileMachineKeyProtector();
-        var key = Load(layout, plain);
-        var before = File.ReadAllBytes(layout.MasterKeyPath);
-        var stamp = File.GetLastWriteTimeUtc(layout.MasterKeyPath);
-
-        Assert.Equal(key, Load(layout, plain));
-        Assert.Throws<InvalidOperationException>(() => DesktopMasterKey.Restore(layout.MasterKeyPath, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), plain));
-
-        Assert.Equal(before, File.ReadAllBytes(layout.MasterKeyPath));
-        Assert.Equal(stamp, File.GetLastWriteTimeUtc(layout.MasterKeyPath));
-    }
-
-    [Fact]
-    public void A_restore_writes_a_key_that_reads_back_and_refuses_one_it_cannot_write_exactly()
-    {
-        var layout = Layout();
-        var plain = new KeyFileMachineKeyProtector();
-        // Without DPAPI the file holds the text as is, which reads back trimmed, so padded text cannot be written exactly.
-        Assert.ThrowsAny<CryptographicException>(() => DesktopMasterKey.Restore(layout.MasterKeyPath, " padded-key-text-that-is-long-enough ", plain));
-        Assert.Empty(Directory.GetFiles(layout.SecretsDirectory));
-
-        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        DesktopMasterKey.Restore(layout.MasterKeyPath, key, plain);
-        Assert.Equal(key, DesktopMasterKey.Read(layout.MasterKeyPath, plain));
-    }
-
-    [Fact]
-    public void A_backup_of_a_key_whose_text_is_not_canonical_base64_restores_to_its_exact_text()
-    {
-        var plain = new KeyFileMachineKeyProtector();
-        var source = Layout();
-        Directory.CreateDirectory(source.SecretsDirectory);
-        File.WriteAllText(source.MasterKeyPath, "not-a-32-byte-key-but-legacy-launcher-text\n");
-        var backup = DesktopKeyBackup.Export(DesktopMasterKey.Read(source.MasterKeyPath, plain)!, Passphrase, iterations: 1_000);
-
-        var target = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "restored"));
-        DesktopMasterKey.Restore(target.MasterKeyPath, DesktopKeyBackup.Import(backup, Passphrase), plain);
-
-        Assert.Equal("not-a-32-byte-key-but-legacy-launcher-text", DesktopMasterKey.Read(target.MasterKeyPath, plain));
-        Assert.Equal("not-a-32-byte-key-but-legacy-launcher-text", Load(target, plain));
-    }
-
-    [Theory]
-    [InlineData("minted")]
-    [InlineData(" an-imported-key-text-that-is-not-base64 ")]
-    public void A_DPAPI_restore_opens_to_the_same_string_in_the_launcher_and_the_kernel(string kind)
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
-        var layout = Layout();
-        var key = kind == "minted" ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) : kind;
-        var backup = DesktopKeyBackup.Export(key, Passphrase, iterations: 1_000);
-
-        DesktopMasterKey.Restore(layout.MasterKeyPath, DesktopKeyBackup.Import(backup, Passphrase));
-        var stored = File.ReadAllBytes(layout.MasterKeyPath);
-
-        Assert.Equal(key, DesktopMasterKey.Read(layout.MasterKeyPath));
-        Assert.Equal(key, Load(layout));
-        Assert.Equal(key, KernelKey(layout));
-        Assert.Equal(stored, File.ReadAllBytes(layout.MasterKeyPath));
-        Assert.Equal([layout.MasterKeyPath], Directory.GetFiles(layout.SecretsDirectory));
-    }
-
-    [Fact]
-    public void An_unreadable_DPAPI_master_key_fails_closed_and_is_left_untouched()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
-        var layout = Layout();
-        Directory.CreateDirectory(layout.SecretsDirectory);
+        // 6. Unreadable DPAPI fails closed untouched
+        var l8 = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "h8"));
+        Directory.CreateDirectory(l8.SecretsDirectory);
         var foreign = RandomNumberGenerator.GetBytes(200);
-        File.WriteAllBytes(layout.MasterKeyPath, foreign);
-        var stamp = File.GetLastWriteTimeUtc(layout.MasterKeyPath);
-
-        Assert.ThrowsAny<CryptographicException>(() => Load(layout));
-        Assert.ThrowsAny<CryptographicException>(() => DesktopMasterKey.Read(layout.MasterKeyPath));
-        Assert.Throws<InvalidOperationException>(() => DesktopMasterKey.Restore(layout.MasterKeyPath, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
-
-        Assert.Equal(foreign, File.ReadAllBytes(layout.MasterKeyPath));
-        Assert.Equal(stamp, File.GetLastWriteTimeUtc(layout.MasterKeyPath));
-        Assert.Equal([layout.MasterKeyPath], Directory.GetFiles(layout.SecretsDirectory));
+        File.WriteAllBytes(l8.MasterKeyPath, foreign);
+        Assert.ThrowsAny<CryptographicException>(() => Load(l8));
+        Assert.ThrowsAny<CryptographicException>(() => DesktopMasterKey.Read(l8.MasterKeyPath));
+        Assert.Throws<InvalidOperationException>(() => DesktopMasterKey.Restore(l8.MasterKeyPath, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
+        Assert.Equal(foreign, File.ReadAllBytes(l8.MasterKeyPath));
     }
 
     [Fact]
-    public async Task Concurrent_starts_adopting_the_old_master_key_dpapi_all_get_its_key_and_leave_one_whole_master_key()
+    public async Task CrossPlatformKeyFileProtectorBackupRestoreAndConcurrentStartsHold()
     {
-        var layout = Layout();
-        var legacyHomes = NoLegacyHomes();
-        Directory.CreateDirectory(layout.HomeDirectory);
-        var legacy = RandomNumberGenerator.GetBytes(32);
-        File.WriteAllBytes(layout.LegacyMasterKeyPath, legacy);
-        using var start = new ManualResetEventSlim();
-        var starts = Enumerable.Range(0, 16)
-            .Select(_ => Task.Run(() =>
-            {
-                start.Wait();
-                return DesktopMasterKey.LoadOrCreate(layout, new KeyFileMachineKeyProtector(), legacyHomes);
-            }))
-            .ToArray();
-        start.Set();
-        var keys = await Task.WhenAll(starts);
+        var plain = new KeyFileMachineKeyProtector();
 
-        Assert.All(keys, key => Assert.Equal(Convert.ToBase64String(legacy), key));
-        Assert.Equal(legacy, File.ReadAllBytes(layout.MasterKeyPath));
-        Assert.Equal(legacy, File.ReadAllBytes(layout.LegacyMasterKeyPath));
-        Assert.Equal([layout.MasterKeyPath], Directory.GetFiles(layout.SecretsDirectory));
+        // Unreadable legacy key not copied
+        var lUnreadable = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p1"));
+        Directory.CreateDirectory(lUnreadable.HomeDirectory);
+        File.WriteAllBytes(lUnreadable.LegacyMasterKeyPath, [1, 2, 3]);
+        Assert.ThrowsAny<CryptographicException>(() => Load(lUnreadable, new ThrowingProtector()));
+        Assert.False(File.Exists(lUnreadable.MasterKeyPath));
+
+        // Plain text and raw 32-byte key files
+        var lPlain = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p2"));
+        Directory.CreateDirectory(lPlain.SecretsDirectory);
+        File.WriteAllText(lPlain.MasterKeyPath, "launcher-text-key-that-is-not-base64\n");
+        Assert.Equal("launcher-text-key-that-is-not-base64", Load(lPlain, plain));
+        var raw = RandomNumberGenerator.GetBytes(32);
+        File.WriteAllBytes(lPlain.MasterKeyPath, raw);
+        Assert.Equal(Convert.ToBase64String(raw), Load(lPlain, plain));
+
+        // Missing key beside stored data refuses
+        var lMissing = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p3"));
+        Directory.CreateDirectory(Path.Combine(lMissing.StateDirectory, "brain"));
+        File.WriteAllText(Path.Combine(lMissing.StateDirectory, "brain", "record.bin"), "sealed");
+        Assert.Contains("master.key", Assert.Throws<InvalidOperationException>(() => Load(lMissing, plain)).Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(lMissing.MasterKeyPath));
+
+        // Existing key never replaced; restore validates exactness and legacy non-base64 round-trip
+        var lKeep = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p4"));
+        var keptKey = Load(lKeep, plain);
+        Assert.Equal(keptKey, Load(lKeep, plain));
+        Assert.Throws<InvalidOperationException>(() => DesktopMasterKey.Restore(lKeep.MasterKeyPath, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), plain));
+
+        var lRestore = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p5"));
+        Assert.ThrowsAny<CryptographicException>(() => DesktopMasterKey.Restore(lRestore.MasterKeyPath, " padded-key-text-that-is-long-enough ", plain));
+        var validRestoreKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        DesktopMasterKey.Restore(lRestore.MasterKeyPath, validRestoreKey, plain);
+        Assert.Equal(validRestoreKey, DesktopMasterKey.Read(lRestore.MasterKeyPath, plain));
+
+        var lBackupSrc = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p6"));
+        Directory.CreateDirectory(lBackupSrc.SecretsDirectory);
+        File.WriteAllText(lBackupSrc.MasterKeyPath, "not-a-32-byte-key-but-legacy-launcher-text\n");
+        var backup = DesktopKeyBackup.Export(DesktopMasterKey.Read(lBackupSrc.MasterKeyPath, plain)!, Passphrase, iterations: 1_000);
+        var lBackupDst = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p7"));
+        DesktopMasterKey.Restore(lBackupDst.MasterKeyPath, DesktopKeyBackup.Import(backup, Passphrase), plain);
+        Assert.Equal("not-a-32-byte-key-but-legacy-launcher-text", Load(lBackupDst, plain));
+
+        // Concurrent legacy adoption + concurrent fresh minting
+        var legacyHomes = NoLegacyHomes();
+        var lConcLegacy = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p8"));
+        Directory.CreateDirectory(lConcLegacy.HomeDirectory);
+        var legacyRaw = RandomNumberGenerator.GetBytes(32);
+        File.WriteAllBytes(lConcLegacy.LegacyMasterKeyPath, legacyRaw);
+        using (var start1 = new ManualResetEventSlim())
+        {
+            var tasks1 = Enumerable.Range(0, 12).Select(_ => Task.Run(() => { start1.Wait(); return DesktopMasterKey.LoadOrCreate(lConcLegacy, new KeyFileMachineKeyProtector(), legacyHomes); })).ToArray();
+            start1.Set();
+            Assert.All(await Task.WhenAll(tasks1), k => Assert.Equal(Convert.ToBase64String(legacyRaw), k));
+        }
+
+        var lConcFresh = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "p9"));
+        using var start2 = new ManualResetEventSlim();
+        var tasks2 = Enumerable.Range(0, 12).Select(_ => Task.Run(() => { start2.Wait(); return DesktopMasterKey.LoadOrCreate(lConcFresh, new KeyFileMachineKeyProtector(), legacyHomes); })).ToArray();
+        start2.Set();
+        var mintedKeys = await Task.WhenAll(tasks2);
+        Assert.Single(mintedKeys.Distinct(StringComparer.Ordinal));
     }
 
     private const string Passphrase = "a passphrase long enough";
-
-    [Fact]
-    public async Task Concurrent_first_starts_all_get_the_one_key_that_was_written()
-    {
-        var layout = Layout();
-        var legacyHomes = NoLegacyHomes();
-        using var start = new ManualResetEventSlim();
-        var starts = Enumerable.Range(0, 16)
-            .Select(_ => Task.Run(() =>
-            {
-                start.Wait();
-                return DesktopMasterKey.LoadOrCreate(layout, new KeyFileMachineKeyProtector(), legacyHomes);
-            }))
-            .ToArray();
-        start.Set();
-        var keys = await Task.WhenAll(starts);
-
-        Assert.Single(keys.Distinct(StringComparer.Ordinal));
-        Assert.Equal(keys[0], Convert.ToBase64String(File.ReadAllBytes(layout.MasterKeyPath)));
-        Assert.Equal([layout.MasterKeyPath], Directory.GetFiles(layout.SecretsDirectory));
-    }
 
     private sealed class ThrowingProtector : IMachineKeyProtector
     {

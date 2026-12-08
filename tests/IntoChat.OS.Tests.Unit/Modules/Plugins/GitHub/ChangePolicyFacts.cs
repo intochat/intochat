@@ -4,39 +4,22 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub.Tests.Unit;
 
 public sealed class ChangePolicyFacts
 {
-    [Theory]
-    [InlineData("code/Greeter.cs", true)]
-    [InlineData("README.md", true)]
-    [InlineData("ui/lib/app.dart", true)]
-    [InlineData("notes/todo.txt", true)]
-    [InlineData("views/Main.xaml", true)]
-    [InlineData("assets/logo.svg", true)]
-    [InlineData(".github/workflows/pwn.yml", false)]
-    [InlineData(".gitignore", false)]
-    [InlineData(".claude/settings.json", false)]
-    [InlineData(".git/config", false)]
-    [InlineData("CLAUDE.md", false)]
-    [InlineData("code/AGENTS.md", false)]
-    [InlineData("apps/SKILL.md", false)]
-    [InlineData(".hidden/Foo.cs", false)]
-    [InlineData("docs/copilot-instructions.md", false)]
-    [InlineData("scripts/run.ps1", false)]
-    [InlineData("bin/tool.exe", false)]
-    [InlineData("Makefile", false)]
-    public void CheckEvaluatesAllowedExtensionsBlockedInstructionFilesAndDotfiles(string relativePath, bool allowed)
+    [Fact]
+    public void CheckEvaluatesAllowedExtensionsBlockedInstructionFilesAndDotfiles()
     {
         var policy = ChangePolicy.Default;
-        var path = RepoPath.Parse(relativePath);
-
-        var refusal = policy.Check(path);
-
-        if (allowed)
+        foreach (var (relativePath, allowed) in new[]
         {
-            Assert.Null(refusal);
-        }
-        else
+            ("code/Greeter.cs", true), ("README.md", true), ("ui/lib/app.dart", true),
+            ("notes/todo.txt", true), ("views/Main.xaml", true), ("assets/logo.svg", true),
+            (".github/workflows/pwn.yml", false), (".gitignore", false), (".claude/settings.json", false),
+            (".git/config", false), ("CLAUDE.md", false), ("code/AGENTS.md", false), ("apps/SKILL.md", false),
+            (".hidden/Foo.cs", false), ("docs/copilot-instructions.md", false), ("scripts/run.ps1", false),
+            ("bin/tool.exe", false), ("Makefile", false),
+        })
         {
-            Assert.NotNull(refusal);
+            var refusal = policy.Check(RepoPath.Parse(relativePath));
+            Assert.Equal(allowed, refusal is null);
         }
     }
 

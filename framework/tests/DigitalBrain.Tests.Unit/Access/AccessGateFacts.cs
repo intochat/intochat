@@ -30,10 +30,25 @@ public sealed class AccessGateFacts
         Task Touch();
     }
 
-    [Theory]
-    [InlineData(typeof(IPublicContract))]
-    [InlineData(typeof(IInternalContract))]
-    public async Task AdmitRefusesACallWithNoCaller(Type contract)
+    [Fact]
+    public async Task AccessGateCallerHearingPersonOnlyAndOffersAdmission()
+    {
+        await AdmitRefusesACallWithNoCaller(typeof(IPublicContract));
+        await AdmitRefusesACallWithNoCaller(typeof(IInternalContract));
+        await AdmitReturnsTheStampedCaller();
+        await AdmitHearingRefusesACallerOfAnotherBrain();
+        await AdmitHearingRefusesACallWithNoCaller();
+        await AdmitHearingAsksEveryStageAboutAReadOnlyHearOfThePublisher();
+        await AdmitHearingRefusesWhenAStageRefuses();
+        await PersonOnlyAdmitsDirectPersonOwnerSurfacePersonAndKernel();
+        foreach (var row in RejectedPersonOnlyCallers())
+        {
+            await PersonOnlyRejectsNonPresentAndSyntheticCallers(row.Data.Item1, row.Data.Item2);
+        }
+        await OffersMutatingOperationsRequirePresentPersonOrHostNeuronAndRejectAgentAndApp();
+    }
+
+    private static async Task AdmitRefusesACallWithNoCaller(Type contract)
     {
         var gate = new AccessGate(new FixedAmbient(null));
 
@@ -41,8 +56,7 @@ public sealed class AccessGateFacts
             async () => await gate.Admit(Target, Describe(contract), TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task AdmitReturnsTheStampedCaller()
+    private static async Task AdmitReturnsTheStampedCaller()
     {
         var caller = EdgeAuthority.CreateInternal().Person("alice-user", "acct_1", Alice);
         var gate = new AccessGate(new FixedAmbient(caller));
@@ -50,8 +64,7 @@ public sealed class AccessGateFacts
         Assert.Same(caller, await gate.Admit(Target, Describe(typeof(IPublicContract)), TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task AdmitHearingRefusesACallerOfAnotherBrain()
+    private static async Task AdmitHearingRefusesACallerOfAnotherBrain()
     {
         var bob = EdgeAuthority.CreateInternal().Person("bob-user", "acct_2", new BrainId("bob"));
         var gate = new AccessGate(new FixedAmbient(bob));
@@ -59,16 +72,14 @@ public sealed class AccessGateFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await gate.AdmitHearing(Target, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task AdmitHearingRefusesACallWithNoCaller()
+    private static async Task AdmitHearingRefusesACallWithNoCaller()
     {
         var gate = new AccessGate(new FixedAmbient(null));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await gate.AdmitHearing(Target, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task AdmitHearingAsksEveryStageAboutAReadOnlyHearOfThePublisher()
+    private static async Task AdmitHearingAsksEveryStageAboutAReadOnlyHearOfThePublisher()
     {
         var caller = EdgeAuthority.CreateInternal().Person("alice-user", "acct_1", Alice);
         var stage = new RecordingStage();
@@ -80,8 +91,7 @@ public sealed class AccessGateFacts
         Assert.Equal(new AccessCall(typeof(Signal), "Hear", OperationAccess.Owner, ReadOnly: true), call);
     }
 
-    [Fact]
-    public async Task AdmitHearingRefusesWhenAStageRefuses()
+    private static async Task AdmitHearingRefusesWhenAStageRefuses()
     {
         var caller = EdgeAuthority.CreateInternal().Person("alice-user", "acct_1", Alice);
         var gate = new AccessGate(new FixedAmbient(caller), admissionStages: () => [new RecordingStage { Refuse = true }]);
@@ -89,8 +99,7 @@ public sealed class AccessGateFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await gate.AdmitHearing(Target, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task PersonOnlyAdmitsDirectPersonOwnerSurfacePersonAndKernel()
+    private static async Task PersonOnlyAdmitsDirectPersonOwnerSurfacePersonAndKernel()
     {
         var ct = TestContext.Current.CancellationToken;
         var edge = EdgeAuthority.CreateInternal();
@@ -114,9 +123,7 @@ public sealed class AccessGateFacts
         Assert.Same(directPerson, await new AccessGate(new FixedAmbient(directPerson)).Admit(systemTarget, sharedPersonOnly, ct));
     }
 
-    [Theory]
-    [MemberData(nameof(RejectedPersonOnlyCallers))]
-    public async Task PersonOnlyRejectsNonPresentAndSyntheticCallers(string caseName, Caller caller)
+    private static async Task PersonOnlyRejectsNonPresentAndSyntheticCallers(string caseName, Caller caller)
     {
         _ = caseName;
         var descriptor = Describe(typeof(IPersonOnlyContract), nameof(IPersonOnlyContract.Mutate), personOnly: true);
@@ -126,8 +133,7 @@ public sealed class AccessGateFacts
             async () => await gate.Admit(Target, descriptor, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task OffersMutatingOperationsRequirePresentPersonOrHostNeuronAndRejectAgentAndApp()
+    private static async Task OffersMutatingOperationsRequirePresentPersonOrHostNeuronAndRejectAgentAndApp()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var os = TestOS.Local(options => options.DefaultBrain = Alice);

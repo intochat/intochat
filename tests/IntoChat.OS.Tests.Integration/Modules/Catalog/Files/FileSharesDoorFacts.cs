@@ -44,212 +44,102 @@ public sealed class FileSharesDoorFacts
     internal const string Eve = "eve";
 
     [Fact]
-    public async Task A_viewer_reads_and_lists_through_the_relay()
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Viewer);
-
-        using var ben = As(Ben);
-        var bytes = await world.Mine(Ben).Read(Ada, id, "day1/a.txt");
-        var listed = await world.Mine(Ben).List(Ada, id, "");
-
-        Assert.Equal("hello", Encoding.UTF8.GetString(bytes!));
-        Assert.Contains(listed, entry => entry is { Path: "day1", IsFolder: true });
-    }
-
-    [Fact]
-    public async Task The_door_refuses_a_call_that_did_not_come_through_the_relay()
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Viewer);
-
-        using (As(Ben)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Read(id, "day1/a.txt")); }
-        using (As(Eve)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Read(id, "day1/a.txt")); }
-        // Ben's account acting in a brain it does not own.
-        using (As(Ben, brain: Eve)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Read(id, "day1/a.txt")); }
-    }
-
-    [Theory]
-    [InlineData(Who.App)]
-    [InlineData(Who.Agent)]
-    public async Task An_app_or_an_agent_is_refused_behind_the_relay_and_at_the_door(Who kind)
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Editor);
-
-        using var notAPerson = As(Ben, kind: kind);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Ben).Read(Ada, id, "day1/a.txt"));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Read(id, "day1/a.txt"));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Write(id, "day1/b.txt", [1]));
-    }
-
-    [Fact]
-    public async Task The_door_refuses_another_neuron_of_the_friends_brain()
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Viewer);
-
-        using var ben = As(Ben);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Prober(Ben).ReadDoor(Ada, id, "day1/a.txt"));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Prober(Ben).ReadDoorThroughInner(Ada, id, "day1/a.txt"));
-    }
-
-    [Fact]
-    public async Task A_neuron_that_is_not_a_listed_screen_cannot_drive_the_relay()
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Viewer);
-
-        using var ben = As(Ben);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Prober(Ben).ReadThroughRelay(Ada, id, "day1/a.txt"));
-    }
-
-    [Fact]
-    public async Task A_person_the_share_does_not_name_is_refused_through_their_own_relay()
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Viewer);
-
-        using (As(Eve)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Eve).Read(Ada, id, "day1/a.txt")); }
-        using (As(Ben, brain: Eve)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Eve).Read(Ada, id, "day1/a.txt")); }
-    }
-
-    [Fact]
-    public async Task A_removed_share_is_refused_on_the_next_call_and_its_pointer_goes()
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Viewer);
-        using (As(Ben))
-        {
-            await world.Mine(Ben).Add(Ada, id);
-            Assert.Single(await world.Mine(Ben).Pointers());
-            Assert.NotNull(await world.Mine(Ben).Read(Ada, id, "day1/a.txt"));
-        }
-
-        using (As(Ada)) { await world.Door(Ada).Unshare(id); }
-
-        using (As(Ben))
-        {
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Ben).Read(Ada, id, "day1/a.txt"));
-            Assert.Empty(await world.Mine(Ben).Pointers());
-        }
-    }
-
-    [Theory]
-    [InlineData("../private/secret.txt")]
-    [InlineData("/work/private/secret.txt")]
-    [InlineData("day1/../../private/secret.txt")]
-    [InlineData("/local/secret.txt")]
-    public async Task The_door_refuses_a_path_outside_the_share(string path)
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Editor);
-
-        using (As(Ben))
-        {
-            await Assert.ThrowsAsync<ArgumentException>(() => world.Mine(Ben).Read(Ada, id, path));
-            await Assert.ThrowsAsync<ArgumentException>(() => world.Mine(Ben).Write(Ada, id, path, [1]));
-        }
-
-        Assert.Empty(await world.Served());
-    }
-
-    [Fact]
-    public async Task A_file_of_the_same_name_elsewhere_is_never_served_for_a_missing_one()
-    {
-        await using var world = await World.Start();
-        var id = await world.ShareTrip(ShareRole.Viewer);
-
-        // "/work/private/secret.txt" exists; "/work/trip/secret.txt" does not.
-        using var ben = As(Ben);
-        Assert.Null(await world.Mine(Ben).Read(Ada, id, "secret.txt"));
-    }
-
-    [Fact]
-    public async Task A_viewer_cannot_write_and_an_editor_can()
-    {
-        await using var world = await World.Start();
-        var viewer = await world.ShareTrip(ShareRole.Viewer);
-        var bytes = Encoding.UTF8.GetBytes("from ben");
-
-        using (As(Ben)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Ben).Write(Ada, viewer, "day1/b.txt", bytes)); }
-
-        var editor = await world.ShareTrip(ShareRole.Editor);
-        using (As(Ben))
-        {
-            var written = await world.Mine(Ben).Write(Ada, editor, "day1/b.txt", bytes);
-            Assert.Equal(Ben, written.ModifiedBy);
-            // The earlier share of the same folder was replaced, not kept beside the new one.
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Ben).Read(Ada, viewer, "day1/a.txt"));
-        }
-
-        using (As(Ada)) { Assert.Equal("from ben", await world.ReadAsOwner("/work/trip/day1/b.txt")); }
-    }
-
-    [Fact]
-    public async Task An_editor_cannot_write_more_than_a_share_reads_and_a_written_file_is_on_the_owners_disk()
-    {
-        await using var world = await World.Start();
-        var editor = await world.ShareTrip(ShareRole.Editor);
-
-        using (As(Ben))
-        {
-            await Assert.ThrowsAnyAsync<Exception>(() => world.Mine(Ben).Write(Ada, editor, "day1/big.bin", new byte[16 * 1024 * 1024 + 1]));
-            var written = await world.Mine(Ben).Write(Ada, editor, "day1/kept.txt", Encoding.UTF8.GetBytes("kept"));
-            Assert.Equal("kept.txt", written.Name);
-        }
-
-        // The friend's write is in the owner's workspace folder when the call returns, not in an overlay or a temp folder.
-        Assert.Equal("kept", await File.ReadAllTextAsync(world.OwnerFile("/work/trip/day1/kept.txt"), Ct));
-        Assert.False(File.Exists(world.OwnerFile("/work/trip/day1/big.bin")));
-    }
-
-    [Fact]
-    public async Task Only_the_owner_acting_as_a_person_shares()
+    public async Task ViewerReadsThroughRelayAndDoorEnforcesRelayPersonScreenConfinementAndAuditInvariants()
     {
         await using var world = await World.Start();
 
+        // Owner-only sharing & existing workspace path checks
         using (As(Ada, kind: Who.App)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Share(Ben, "/work/trip", ShareRole.Viewer)); }
         using (As(Ada, kind: Who.Agent)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Share(Ben, "/work/trip", ShareRole.Viewer)); }
         using (As(Ben, brain: Ada)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Share(Ben, "/work/trip", ShareRole.Viewer)); }
         using (As(Ben, brain: Ada)) { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Shares()); }
-        using (As(Ada)) { Assert.Empty(await world.Door(Ada).Shares()); }
-    }
+        using (As(Ada))
+        {
+            Assert.Empty(await world.Door(Ada).Shares());
+            foreach (var badShare in new[] { "/local/trip", "/work", "/work/nothing-here" })
+            {
+                await Assert.ThrowsAsync<ArgumentException>(() => world.Door(Ada).Share(Ben, badShare, ShareRole.Viewer));
+            }
+        }
 
-    [Theory]
-    [InlineData("/local/trip")]
-    [InlineData("/work")]
-    [InlineData("/work/nothing-here")]
-    public async Task Only_an_existing_path_of_the_workspace_can_be_shared(string path)
-    {
-        await using var world = await World.Start();
-
-        using var ada = As(Ada);
-        await Assert.ThrowsAsync<ArgumentException>(() => world.Door(Ada).Share(Ben, path, ShareRole.Viewer));
-    }
-
-    [Fact]
-    public async Task Every_served_call_is_recorded_in_the_owners_brain()
-    {
-        await using var world = await World.Start();
         var id = await world.ShareTrip(ShareRole.Viewer);
 
-        using (As(Ben)) { await world.Mine(Ben).Read(Ada, id, "day1/a.txt"); }
+        // Direct door bypass, non-person callers, unlisted neurons, and uninvited persons are refused
+        using (As(Ben))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Read(id, "day1/a.txt"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Prober(Ben).ReadDoor(Ada, id, "day1/a.txt"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Prober(Ben).ReadDoorThroughInner(Ada, id, "day1/a.txt"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Prober(Ben).ReadThroughRelay(Ada, id, "day1/a.txt"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Ben).Write(Ada, id, "day1/b.txt", "from ben"u8.ToArray()));
+        }
+        using (As(Eve))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Read(id, "day1/a.txt"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Eve).Read(Ada, id, "day1/a.txt"));
+        }
+        using (As(Ben, brain: Eve))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Read(id, "day1/a.txt"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Eve).Read(Ada, id, "day1/a.txt"));
+        }
+        foreach (var kind in new[] { Who.App, Who.Agent })
+        {
+            using var notPerson = As(Ben, kind: kind);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Ben).Read(Ada, id, "day1/a.txt"));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Read(id, "day1/a.txt"));
+        }
 
+        // Valid viewer read + audit + missing file isolation
+        using (As(Ben))
+        {
+            var bytes = await world.Mine(Ben).Read(Ada, id, "day1/a.txt");
+            Assert.Equal("hello", Encoding.UTF8.GetString(bytes!));
+        }
         var served = Assert.Single(await world.Served());
         Assert.Equal(new FileShareServed(id, Ben, "/work/trip/day1/a.txt", Write: false), served);
-    }
 
-    [Fact]
-    public async Task A_share_whose_folder_was_renamed_is_marked_broken_for_the_owner()
-    {
-        await using var world = await World.Start();
+        using (As(Ben))
+        {
+            var listed = await world.Mine(Ben).List(Ada, id, "");
+            Assert.Contains(listed, entry => entry is { Path: "day1", IsFolder: true });
+            Assert.Null(await world.Mine(Ben).Read(Ada, id, "secret.txt"));
+        }
+
+        // Editor write, path confinement, size cap, and unshare pointer cleanup
+        var editor = await world.ShareTrip(ShareRole.Editor);
+        using (As(Ben))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Ben).Read(Ada, id, "day1/a.txt"));
+            foreach (var escape in new[] { "../private/secret.txt", "/work/private/secret.txt", "day1/../../private/secret.txt", "/local/secret.txt" })
+            {
+                await Assert.ThrowsAsync<ArgumentException>(() => world.Mine(Ben).Read(Ada, editor, escape));
+                await Assert.ThrowsAsync<ArgumentException>(() => world.Mine(Ben).Write(Ada, editor, escape, [1]));
+            }
+            await Assert.ThrowsAnyAsync<Exception>(() => world.Mine(Ben).Write(Ada, editor, "day1/big.bin", new byte[16 * 1024 * 1024 + 1]));
+            var written = await world.Mine(Ben).Write(Ada, editor, "day1/b.txt", "from ben"u8.ToArray());
+            Assert.Equal(Ben, written.ModifiedBy);
+
+            await world.Mine(Ben).Add(Ada, editor);
+            Assert.Single(await world.Mine(Ben).Pointers());
+        }
+        Assert.Equal("from ben", await File.ReadAllTextAsync(world.OwnerFile("/work/trip/day1/b.txt"), Ct));
+        Assert.False(File.Exists(world.OwnerFile("/work/trip/day1/big.bin")));
+
+        using (As(Ada)) { await world.Door(Ada).Unshare(editor); }
+        using (As(Ben))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Mine(Ben).Read(Ada, editor, "day1/a.txt"));
+            Assert.Empty(await world.Mine(Ben).Pointers());
+        }
+
+        // Broken share on folder rename
         await world.ShareTrip(ShareRole.Viewer);
-        using var ada = As(Ada);
-        await world.RenameOwnerFolder("trip", "trip-moved");
-
-        var share = Assert.Single(await world.Door(Ada).Shares());
-        Assert.True(share.Broken);
+        using (As(Ada))
+        {
+            await world.RenameOwnerFolder("trip", "trip-moved");
+            Assert.True(Assert.Single(await world.Door(Ada).Shares()).Broken);
+        }
     }
 
     [Fact]

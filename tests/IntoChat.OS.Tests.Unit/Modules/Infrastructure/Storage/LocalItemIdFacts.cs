@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.LocalDisk.Tests.Unit;
 public sealed class LocalItemIdFacts
 {
     [Fact]
-    public void RoundTripKeepsRootAndRelative()
+    public void RoundTripHostileRelativesAndForeignPrefixes()
     {
         var id = LocalItemId.Of("root1", "Notes/a.txt");
         var (root, relative) = LocalItemId.Read(id);
@@ -14,60 +14,47 @@ public sealed class LocalItemIdFacts
         Assert.Equal("Notes/a.txt", relative);
         Assert.StartsWith("ld:", id.Value);
         Assert.DoesNotContain("Notes", id.Value);
-    }
 
-    [Theory]
-    [InlineData("../escape")]
-    [InlineData("a/../../b")]
-    [InlineData("/etc/passwd")]
-    [InlineData("C:/Windows/win.ini")]
-    [InlineData("folder//file")]
-    [InlineData("folder\0file")]
-    [InlineData("..")]
-    [InlineData(".")]
-    [InlineData("sub/../../escape")]
-    public void HostileRelativeIsDenied(string relative)
-    {
-        var id = LocalItemId.Of("root1", relative);
-        var error = Assert.Throws<Denied>(() => LocalItemId.Read(id));
-        Assert.Equal("denied", error.Code);
-    }
+        string[] hostile = ["../escape", "a/../../b", "/etc/passwd", "C:/Windows/win.ini", "folder//file", "folder\0file", "..", ".", "sub/../../escape"];
+        foreach (var bad in hostile)
+        {
+            var badId = LocalItemId.Of("root1", bad);
+            var error = Assert.Throws<Denied>(() => LocalItemId.Read(badId));
+            Assert.Equal("denied", error.Code);
+        }
 
-    [Fact]
-    public void ForeignPrefixIsNotFound()
-    {
-        var error = Assert.Throws<NotFound>(() => LocalItemId.Read(new ItemId("nope")));
-        Assert.Equal("not-found", error.Code);
+        var notFound = Assert.Throws<NotFound>(() => LocalItemId.Read(new ItemId("nope")));
+        Assert.Equal("not-found", notFound.Code);
     }
 }
 
 public sealed class LocalDiskRootFacts
 {
     [Fact]
-    public void SyntaxRejectsBlankAndRelativePaths()
+    public async Task RootSyntaxConfinementQuotaAndDynamicRootSupplier()
     {
         Assert.Equal(LocalDiskRoots.NeedFullPath, LocalDiskRoots.Syntax(null));
         Assert.Equal(LocalDiskRoots.NeedFullPath, LocalDiskRoots.Syntax("  "));
         Assert.Equal(LocalDiskRoots.NeedFullPath, LocalDiskRoots.Syntax("notes"));
         Assert.Equal(LocalDiskRoots.NeedFullPath, LocalDiskRoots.Syntax("folder\0path"));
         Assert.Null(LocalDiskRoots.Syntax(Path.GetTempPath()));
-    }
 
-    [Fact]
-    public void PrepareAcceptsARealFolderAndRefusesWindows()
-    {
-        using var temp = new DigitalBrain.Testing.TempDirectory("localdisk-root-");
-        var folder = PathConfinement.Normalize(temp.Path);
-        Assert.Equal(folder, LocalDiskRoots.Prepare(folder));
-        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        if (windows.Length > 0)
+        using (var temp = new DigitalBrain.Testing.TempDirectory("localdisk-root-"))
         {
-            Assert.Throws<ConfinementDenied>(() => LocalDiskRoots.Prepare(windows));
+            var folder = PathConfinement.Normalize(temp.Path);
+            Assert.Equal(folder, LocalDiskRoots.Prepare(folder));
+            var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (windows.Length > 0)
+            {
+                Assert.Throws<ConfinementDenied>(() => LocalDiskRoots.Prepare(windows));
+            }
         }
+
+        await OpenWriteRefusesWritesExceedingMaxWriteBytes();
+        await DynamicRootSupplierReflectsAddedAndRevokedRootsWithoutRebuildingEngine();
     }
 
-    [Fact]
-    public async Task OpenWriteRefusesWritesExceedingMaxWriteBytes()
+    private static async Task OpenWriteRefusesWritesExceedingMaxWriteBytes()
     {
         using var temp = new DigitalBrain.Testing.TempDirectory("localdisk-quota-");
         var folder = PathConfinement.Normalize(temp.Path);
@@ -88,8 +75,7 @@ public sealed class LocalDiskRootFacts
         await writer.Abort(TestContext.Current.CancellationToken);
     }
 
-    [Fact]
-    public async Task DynamicRootSupplierReflectsAddedAndRevokedRootsWithoutRebuildingEngine()
+    private static async Task DynamicRootSupplierReflectsAddedAndRevokedRootsWithoutRebuildingEngine()
     {
         using var first = new DigitalBrain.Testing.TempDirectory("confined-dyn-a-");
         using var second = new DigitalBrain.Testing.TempDirectory("confined-dyn-b-");

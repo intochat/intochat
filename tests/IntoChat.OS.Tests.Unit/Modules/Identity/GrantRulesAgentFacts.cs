@@ -26,62 +26,40 @@ public sealed class GrantRulesAgentFacts
         => new() { TargetNeuron = target, Operation = "read", SemanticTypeIds = types };
 
     [Fact]
-    public void AnAgentIsAnAgentCaller() => Assert.IsType<Actor.Agent>(Agent().Actor);
-
-    [Fact]
-    public void AnAgentInOwnWorkspaceIsAdmittedWithoutAppGrants()
+    public async Task AgentAndCliGrantRulesEnforceWorkspaceInternalContractsAndImplicitOrStoredCliAllowances()
     {
         var agent = Agent();
-        var decision = CapabilityGrantPolicy.Evaluate(agent, Req("test-brain/apps/files"), MemberOf(agent), []);
-        Assert.True(decision!.Allowed);
-    }
+        Assert.IsType<Actor.Agent>(agent.Actor);
+        Assert.True(CapabilityGrantPolicy.Evaluate(agent, Req("test-brain/apps/files"), MemberOf(agent), [])!.Allowed);
 
-    [Fact]
-    public void AnAgentOutsideTheWorkspaceIsDeniedOutsideWorkspace()
-    {
-        var agent = Agent();
-        var decision = CapabilityGrantPolicy.Evaluate(agent, Req("test-brain/apps/files"), null, []);
-        Assert.False(decision!.Allowed);
-        Assert.Equal(CallDenial.OutsideWorkspace, decision.Denial);
-    }
+        var outside = CapabilityGrantPolicy.Evaluate(agent, Req("test-brain/apps/files"), null, [])!;
+        Assert.Equal((false, CallDenial.OutsideWorkspace), (outside.Allowed, outside.Denial));
 
-    [Fact]
-    public async Task AnAgentCannotReachInternalContractsAtAdmissionStage()
-    {
-        var agent = Agent();
         var stage = new GrantAccessAdmissionStage(new AllowPolicySource(), new FixedCallerAmbient(agent));
         var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            stage.AdmitAsync(
-                new NeuronId(new BrainId("test-brain"), "identity.brain-keys", "keys"),
+            stage.AdmitAsync(new NeuronId(new BrainId("test-brain"), "identity.brain-keys", "keys"),
                 new AccessCall(typeof(IInternalProbe), nameof(IInternalProbe.Release), OperationAccess.Internal, ReadOnly: false),
                 TestContext.Current.CancellationToken).AsTask());
         Assert.Contains("Internal contract", error.Message, StringComparison.Ordinal);
-    }
 
-    // The command-line host acts as the app "cli" for a person: it reads runs, sends app commands and starts workflows, and never reaches confirmations.
-    [Theory]
-    [InlineData("runs/test-brain/runs/index", true)]
-    [InlineData("flows/test-brain/flows/index", true)]
-    [InlineData("app.run/test-brain/commands/ticker/1", true)]
-    [InlineData("workflow.run/test-brain/workflows/cli-1", true)]
-    [InlineData("flow.code-orchestration/test-brain/code-orchestration/1", true)]
-    [InlineData("runtime.confirmations/test-brain/confirmations", false)]
-    [InlineData("files.vfs/test-brain/main", false)]
-    [InlineData("runs/other-brain/runs/index", false)]
-    public void TheCliReachesOnlyItsImplicitTargets(string target, bool allowed)
-    {
         var cli = IntoChat.OS.Tests.TestEdge.Authority.App(CallerApps.Cli, TestUser, new BrainId("test-brain"));
-        var request = Req(target) with { TargetScope = target.Split('/')[1] };
-        var decision = CapabilityGrantPolicy.Evaluate(cli, request, MemberOf(cli), []);
-        Assert.True(allowed == decision!.Allowed, decision.Explanation);
-    }
+        foreach (var (target, allowed) in new[]
+        {
+            ("runs/test-brain/runs/index", true),
+            ("flows/test-brain/flows/index", true),
+            ("app.run/test-brain/commands/ticker/1", true),
+            ("workflow.run/test-brain/workflows/cli-1", true),
+            ("flow.code-orchestration/test-brain/code-orchestration/1", true),
+            ("runtime.confirmations/test-brain/confirmations", false),
+            ("files.vfs/test-brain/main", false),
+            ("runs/other-brain/runs/index", false),
+        })
+        {
+            var req = Req(target) with { TargetScope = target.Split('/')[1] };
+            Assert.Equal(allowed, CapabilityGrantPolicy.Evaluate(cli, req, MemberOf(cli), [])!.Allowed);
+        }
 
-    [Fact]
-    public void StoredCliGrantsReplaceTheImplicitCliAllowances()
-    {
         Grant[] stored = [Grant.Tuple("brain:test-brain", "app:" + CallerApps.Cli, "runs/test-brain/runs/index", GrantRelations.Run)];
-        var cli = IntoChat.OS.Tests.TestEdge.Authority.App(CallerApps.Cli, TestUser, new BrainId("test-brain"));
-
         Assert.True(CapabilityGrantPolicy.Evaluate(cli, Req("runs/test-brain/runs/index") with { TargetScope = "test-brain" }, MemberOf(cli), stored)!.Allowed);
         Assert.False(CapabilityGrantPolicy.Evaluate(cli, Req("flows/test-brain/flows/index") with { TargetScope = "test-brain" }, MemberOf(cli), stored)!.Allowed);
     }

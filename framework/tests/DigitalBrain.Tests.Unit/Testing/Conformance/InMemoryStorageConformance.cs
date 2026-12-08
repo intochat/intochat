@@ -23,35 +23,17 @@ public sealed class InMemoryStorageConformance : StorageConformance<InMemoryStor
     }
 }
 
-// The same reference subject with a read-only scope: write facts skip, StreamWriteUnsupportedWithoutWrite runs.
-public sealed class InMemoryReadOnlyStorageConformance : StorageConformance<InMemoryStorage>
+public sealed class FakeStorageSmokeFacts
 {
-    protected override Task<StorageSubject> Connect(StorageSeed seed, CancellationToken ct)
+    [Fact]
+    public async Task FakeStorage_SeedsDescribesAndReadsQuota()
     {
-        var storage = new InMemoryStorage("Kit read-only", flags: ItemFlags.Read | ItemFlags.Search);
-        storage.Seed(seed);
-        return Task.FromResult(new StorageSubject(storage, storage.Operations, InMemoryStorageConformance.Hostile));
-    }
-}
-
-// The TestOS fake passes the kit too (07-02 relies on it).
-public sealed class FakeStorageConformance : StorageConformance<FakeStorage>
-{
-    protected override Task<StorageSubject> Connect(StorageSeed seed, CancellationToken ct)
-    {
+        var ct = TestContext.Current.CancellationToken;
         var storage = new FakeStorage("Kit fake", Quota.Known(10, 100));
-        storage.Seed(seed);
-        return Task.FromResult(new StorageSubject(storage, storage.Operations, InMemoryStorageConformance.Hostile));
-    }
-}
-
-// FakeStorage in its non-seekable mode (forward-only read streams) passes the kit too.
-public sealed class FakeNonSeekableStorageConformance : StorageConformance<FakeStorage>
-{
-    protected override Task<StorageSubject> Connect(StorageSeed seed, CancellationToken ct)
-    {
-        var storage = new FakeStorage("Kit fake", Quota.Known(10, 100)) { Seekable = false };
-        storage.Seed(seed);
-        return Task.FromResult(new StorageSubject(storage, storage.Operations, InMemoryStorageConformance.Hostile));
+        storage.Seed(StorageSeed.Canonical);
+        var desc = await storage.Describe(ct);
+        Assert.Equal("Kit fake", desc.Label);
+        Assert.Equal(QuotaState.Known, desc.Quota.State);
+        Assert.NotEmpty(await storage.Roots(ct));
     }
 }

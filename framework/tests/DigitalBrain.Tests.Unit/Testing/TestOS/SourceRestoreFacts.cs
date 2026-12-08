@@ -45,7 +45,23 @@ public sealed class SourceRestoreFacts
     }
 
     [Fact]
-    public async Task ADeployIsRecordedWithItsBytes()
+    public async Task SourceDeploymentRestoreWithoutRecompileRetireBoundaryAndInstallPlan()
+    {
+        await ADeployIsRecordedWithItsBytes();
+        await AfterRestartTheFirstHitRestoresTheSource();
+        await TheRestoredSourceIsNotCompiledAgain();
+        await RetireRemovesTheRecord();
+        await ARetiredAliasDoesNotKeepTheGatePathAsynchronous();
+        await TryRestoreOfALiveAliasIsTrue();
+        await ResolvingAfterRestartSucceedsWithoutRecompile();
+        await AStoredBuildOutsideTheBoundaryIsNotRestoredAndIsListedAsRebuildRequired();
+        await ARecordWithoutSlotsStillResolves();
+        await ApprovingAnAskRaisedBeforeARestartRestoresTheAliasAndInstallsIt();
+        await AnInstallPlanCarriesItsKindAndAlias();
+        await ARestoreOfAnUnknownAliasIsFalse();
+    }
+
+    private static async Task ADeployIsRecordedWithItsBytes()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -61,8 +77,7 @@ public sealed class SourceRestoreFacts
         Assert.Equal(HsSource.Key, await Sources(os, "sr1").OwnerOf("hs.week", Ct));
     }
 
-    [Fact]
-    public async Task AfterRestartTheFirstHitRestoresTheSource()
+    private static async Task AfterRestartTheFirstHitRestoresTheSource()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -81,8 +96,7 @@ public sealed class SourceRestoreFacts
         Assert.Empty(os.Failures);
     }
 
-    [Fact]
-    public async Task TheRestoredSourceIsNotCompiledAgain()
+    private static async Task TheRestoredSourceIsNotCompiledAgain()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -96,8 +110,7 @@ public sealed class SourceRestoreFacts
         Assert.NotNull(handle);
     }
 
-    [Fact]
-    public async Task RetireRemovesTheRecord()
+    private static async Task RetireRemovesTheRecord()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -110,8 +123,7 @@ public sealed class SourceRestoreFacts
         Assert.Null(await Sources(os, "sr4").OwnerOf("hs.week", Ct));
     }
 
-    [Fact]
-    public async Task ARetiredAliasDoesNotKeepTheGatePathAsynchronous()
+    private static async Task ARetiredAliasDoesNotKeepTheGatePathAsynchronous()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -127,8 +139,7 @@ public sealed class SourceRestoreFacts
         Assert.Null(await Sources(os, "sr6").OwnerOf("hs.week", Ct));
     }
 
-    [Fact]
-    public async Task TryRestoreOfALiveAliasIsTrue()
+    private static async Task TryRestoreOfALiveAliasIsTrue()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -140,8 +151,7 @@ public sealed class SourceRestoreFacts
         Assert.Equal(emits, ((DigitalBrain.Runtime.Synapses.UnitDeployer)os.Synapses).Compiles);
     }
 
-    [Fact]
-    public async Task ResolvingAfterRestartSucceedsWithoutRecompile()
+    private static async Task ResolvingAfterRestartSucceedsWithoutRecompile()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -153,8 +163,7 @@ public sealed class SourceRestoreFacts
         Assert.Contains("hs.week", handle.Catalog.States.Keys);
     }
 
-    [Fact]
-    public async Task AStoredBuildOutsideTheBoundaryIsNotRestoredAndIsListedAsRebuildRequired()
+    private static async Task AStoredBuildOutsideTheBoundaryIsNotRestoredAndIsListedAsRebuildRequired()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -172,8 +181,7 @@ public sealed class SourceRestoreFacts
         Assert.Contains("System.Runtime.CompilerServices.RuntimeHelpers.Box", listed.Reason, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ARecordWithoutSlotsStillResolves()
+    private static async Task ARecordWithoutSlotsStillResolves()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -184,8 +192,7 @@ public sealed class SourceRestoreFacts
         Assert.NotNull(handle);
     }
 
-    [Fact]
-    public async Task ApprovingAnAskRaisedBeforeARestartRestoresTheAliasAndInstallsIt()
+    private static async Task ApprovingAnAskRaisedBeforeARestartRestoresTheAliasAndInstallsIt()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -204,8 +211,7 @@ public sealed class SourceRestoreFacts
         Assert.NotNull(handle);
     }
 
-    [Fact]
-    public async Task AnInstallPlanCarriesItsKindAndAlias()
+    private static async Task AnInstallPlanCarriesItsKindAndAlias()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();
@@ -219,8 +225,7 @@ public sealed class SourceRestoreFacts
         Assert.StartsWith("install:hs.week:", asked.PlanId, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task ARestoreOfAnUnknownAliasIsFalse()
+    private static async Task ARestoreOfAnUnknownAliasIsFalse()
     {
         using var platform = TestStamp.Kernel();
         await using var os = Start();

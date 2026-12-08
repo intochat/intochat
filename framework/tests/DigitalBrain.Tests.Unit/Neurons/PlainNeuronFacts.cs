@@ -80,7 +80,23 @@ public sealed class PlainNeuronFacts
     }
 
     [Fact]
-    public async Task Save_next_changed_writes_state_with_exactly_one_signal()
+    public async Task NeuronStateSaveSignalsWiresHistoryAndSynapseAdmission()
+    {
+        await Save_next_changed_writes_state_with_exactly_one_signal();
+        await Save_next_signals_is_one_write_with_signals_in_order_and_there_is_no_bare_save();
+        await Publish_on_a_stateless_neuron_writes_no_state();
+        Get_returns_the_context_answer_and_refuses_another_brain_first();
+        Inherited_scheduling_attributes_and_neuron_state_name();
+        await State_is_loaded_before_activation_and_has_no_public_setter();
+        await Ensure_records_one_synapse_and_is_idempotent();
+        await Ensure_refuses_a_self_synapse();
+        await Remove_is_recorded();
+        await History_reads_a_page_by_sequence_and_bounds_the_limit();
+        Gap_is_the_synapse_gap_signal();
+        await Admit_allows_the_same_brain_refuses_another_and_an_override_can_refuse();
+    }
+
+    private static async Task Save_next_changed_writes_state_with_exactly_one_signal()
     {
         var (neuron, context) = Attached<CounterNeuron>();
 
@@ -93,8 +109,7 @@ public sealed class PlainNeuronFacts
         Assert.Empty(context.Published);
     }
 
-    [Fact]
-    public async Task Save_next_signals_is_one_write_with_signals_in_order_and_there_is_no_bare_save()
+    private static async Task Save_next_signals_is_one_write_with_signals_in_order_and_there_is_no_bare_save()
     {
         var (neuron, context) = Attached<CounterNeuron>();
 
@@ -107,8 +122,7 @@ public sealed class PlainNeuronFacts
         Assert.All(saves, save => Assert.True(save.GetParameters().Length >= 2));
     }
 
-    [Fact]
-    public async Task Publish_on_a_stateless_neuron_writes_no_state()
+    private static async Task Publish_on_a_stateless_neuron_writes_no_state()
     {
         var (neuron, context) = Attached<Notifier>();
 
@@ -118,8 +132,7 @@ public sealed class PlainNeuronFacts
         Assert.Empty(context.Writes);
     }
 
-    [Fact]
-    public void Get_returns_the_context_answer_and_refuses_another_brain_first()
+    private static void Get_returns_the_context_answer_and_refuses_another_brain_first()
     {
         var (neuron, context) = Attached<CounterNeuron>();
         var other = new NeuronId(Brain, "other", "k");
@@ -133,8 +146,7 @@ public sealed class PlainNeuronFacts
         Assert.Equal([other], context.Gets);
     }
 
-    [Fact]
-    public void Inherited_scheduling_attributes_and_neuron_state_name()
+    private static void Inherited_scheduling_attributes_and_neuron_state_name()
     {
         Assert.True(typeof(InterleavesWhenAttribute).GetCustomAttribute<AttributeUsageAttribute>()!.Inherited);
         Assert.True(typeof(ReentrantAttribute).GetCustomAttribute<AttributeUsageAttribute>()!.Inherited);
@@ -143,8 +155,7 @@ public sealed class PlainNeuronFacts
         Assert.Equal("brain", new NeuronAttribute("counter") { State = "brain" }.State);
     }
 
-    [Fact]
-    public async Task State_is_loaded_before_activation_and_has_no_public_setter()
+    private static async Task State_is_loaded_before_activation_and_has_no_public_setter()
     {
         var (neuron, context) = Attached<CounterNeuron>();
         context.Store(new CounterState(7));
@@ -158,8 +169,7 @@ public sealed class PlainNeuronFacts
 
     private static readonly NeuronId Source = new(Brain, "source", "s");
 
-    [Fact]
-    public async Task Ensure_records_one_synapse_and_is_idempotent()
+    private static async Task Ensure_records_one_synapse_and_is_idempotent()
     {
         var (neuron, context) = Attached<Notifier>();
 
@@ -169,16 +179,14 @@ public sealed class PlainNeuronFacts
         Assert.Equal([new Wire(Source, typeof(Counted), CounterId)], context.SynapseList);
     }
 
-    [Fact]
-    public async Task Ensure_refuses_a_self_synapse()
+    private static async Task Ensure_refuses_a_self_synapse()
     {
         var (neuron, _) = Attached<Notifier>();
 
         await Assert.ThrowsAsync<ArgumentException>(() => neuron.Follow(CounterId));
     }
 
-    [Fact]
-    public async Task Remove_is_recorded()
+    private static async Task Remove_is_recorded()
     {
         var (neuron, context) = Attached<Notifier>();
         await neuron.Follow(Source);
@@ -189,8 +197,7 @@ public sealed class PlainNeuronFacts
         Assert.Empty(context.SynapseList);
     }
 
-    [Fact]
-    public async Task History_reads_a_page_by_sequence_and_bounds_the_limit()
+    private static async Task History_reads_a_page_by_sequence_and_bounds_the_limit()
     {
         var context = new RecordingContext(CounterId) { Floor = 3 };
         var at = DateTimeOffset.UnixEpoch;
@@ -208,8 +215,7 @@ public sealed class PlainNeuronFacts
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => history.Read(0, 1001, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public void Gap_is_the_synapse_gap_signal()
+    private static void Gap_is_the_synapse_gap_signal()
     {
         var gap = new Gap(Source, 2, 9);
 
@@ -218,8 +224,7 @@ public sealed class PlainNeuronFacts
         Assert.Equal((Source, 2L, 9L), (gap.Source, gap.From, gap.To));
     }
 
-    [Fact]
-    public async Task Admit_allows_the_same_brain_refuses_another_and_an_override_can_refuse()
+    private static async Task Admit_allows_the_same_brain_refuses_another_and_an_override_can_refuse()
     {
         var (source, _) = Attached<Notifier>();
         IReadOnlyList<Type> signals = [typeof(Counted)];

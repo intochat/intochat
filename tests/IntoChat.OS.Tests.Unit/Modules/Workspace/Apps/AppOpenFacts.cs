@@ -8,39 +8,33 @@ namespace IntoChat.OS.Modules.Apps.Tests.Unit.Apps;
 // refusing it as an undeclared operation; any other undeclared operation is still refused.
 public sealed class AppOpenFacts
 {
-    [Theory]
-    [InlineData("")]
-    [InlineData("{}")]
-    [InlineData("null")]
-    [InlineData("\"\"")]
-    public async Task AParameterlessOpenOfAnAppWithoutOpenIsAnswered(string input)
-    {
-        using var owner = Owner();
-        await using var os = Host();
-        var app = await Notes(os);
-
-        Assert.NotEqual(Guid.Empty, await app.Request("open", input));
-    }
-
     [Fact]
-    public async Task AnUndeclaredOperationIsStillRefused()
+    public async Task ParameterlessOpenIdempotencyAndUndeclaredOperationRefusals()
     {
         using var owner = Owner();
         await using var os = Host();
         var app = await Notes(os);
+
+        foreach (var input in new[] { "", "{}", "null", "\"\"" })
+        {
+            Assert.NotEqual(Guid.Empty, await app.Request("open", input));
+        }
 
         Assert.Contains("is not an operation", (await Assert.ThrowsAnyAsync<Exception>(() => app.Request("delete-everything", ""))).Message, StringComparison.Ordinal);
         Assert.Contains("is not an operation", (await Assert.ThrowsAnyAsync<Exception>(() => app.Request("open", "{\"view\":\"secret\"}"))).Message, StringComparison.Ordinal);
-    }
 
-    [Theory]
-    [InlineData("open", "", true)]
-    [InlineData("open", " {} ", true)]
-    [InlineData("open", "greet", false)]
-    [InlineData("Open", "", false)]
-    [InlineData("send", "", false)]
-    public void OnlyAnOpenWithADefaultPayloadIsParameterless(string operation, string input, bool expected)
-        => Assert.Equal(expected, AppNeuron.IsParameterlessOpen(operation, input));
+        foreach (var (operation, input, expected) in new[]
+        {
+            ("open", "", true),
+            ("open", " {} ", true),
+            ("open", "greet", false),
+            ("Open", "", false),
+            ("send", "", false),
+        })
+        {
+            Assert.Equal(expected, AppNeuron.IsParameterlessOpen(operation, input));
+        }
+    }
 
     private static TestOS Host()
     {

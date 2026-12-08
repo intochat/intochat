@@ -28,22 +28,21 @@ public sealed class ScenarioExportFacts
             "scenarios.json differs from ShowcaseScenarios.All; run this fact with INTOCHAT_REGENERATE_SCENARIOS=1.");
     }
 
-    public static TheoryData<string> Names => [.. ShowcaseScenarios.All.Select(scenario => scenario.Name)];
-
     // Code-first verification: runs every showcase scenario directly in-memory against the real C# GalleryApp and
     // UI Control Neurons via KernelDriver without reading or writing static view JSON dumps on disk.
-    [Theory]
-    [MemberData(nameof(Names))]
-    public async Task Every_showcase_scenario_passes_in_memory_on_the_kernel(string name)
+    [Fact]
+    public async Task Every_showcase_scenario_passes_in_memory_on_the_kernel()
     {
         var ct = TestContext.Current.CancellationToken;
-        var scenario = ShowcaseScenarios.All.Single(item => item.Name == name);
-        await using var os = TestOS.Local().RegisterCatalog();
-        var driver = await KernelDriver.Start(os);
-        var verdict = await ScenarioRunner.Run(scenario, driver, new InMemoryRun(), ct);
-        Assert.True(verdict.Passed, $"Scenario '{name}' failed at step {verdict.FailedStep}: {verdict.Reason}");
-        var snapshot = await driver.Snapshot();
-        Assert.Equal(JsonValueKind.Object, snapshot.ValueKind);
+        foreach (var scenario in ShowcaseScenarios.All)
+        {
+            await using var os = TestOS.Local().RegisterCatalog();
+            var driver = await KernelDriver.Start(os);
+            var verdict = await ScenarioRunner.Run(scenario, driver, new InMemoryRun(), ct);
+            Assert.True(verdict.Passed, $"Scenario '{scenario.Name}' failed at step {verdict.FailedStep}: {verdict.Reason}");
+            var snapshot = await driver.Snapshot();
+            Assert.Equal(JsonValueKind.Object, snapshot.ValueKind);
+        }
     }
 
     [Fact]

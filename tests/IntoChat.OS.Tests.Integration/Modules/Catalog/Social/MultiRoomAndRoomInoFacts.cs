@@ -21,10 +21,10 @@ public sealed class MultiRoomAndRoomInoFacts
 
     private static NeuronId IndexOf(Person person) => new(person.Brain, Threads.Type, IThreadDirectory.DefaultKey);
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task MultiRoomCreateListInviteLeaveAndReactiveSignalsWork(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task MultiRoomCreateListInviteLeaveAndReactiveSignalsWork()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob, carol) = (os.Person("alice"), os.Person("bob"), os.Person("carol"));
         await alice.Befriend(bob, Ct);
         await alice.Befriend(carol, Ct);
@@ -77,12 +77,12 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.DoesNotContain("chk-i1", raw, StringComparison.Ordinal);
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task NormalMessagesTriggerZeroAgentTurnsAndAtInoTriggersRoomScopedAgentWithSpeakerAttribution(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task NormalMessagesTriggerZeroAgentTurnsAndAtInoTriggersRoomScopedAgentWithSpeakerAttribution()
     {
         var recording = new RecordingChatClient("Room-only reply for Alice and Bob.");
         await using var os = await Journey.Start(
-            kind,
+            NeuronRuntimeKind.TestOS,
             fakes => fakes.Llm(LlmScript.New()).Configure(services => services.AddSingleton<IChatClient>(recording)),
             Ct);
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));

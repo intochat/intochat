@@ -14,53 +14,50 @@ public sealed class AzureFoundryProviderFactoryFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("https://my-foundry.services.ai.azure.com", "https://my-foundry.services.ai.azure.com/openai/v1")]
-    [InlineData("https://my-foundry.services.ai.azure.com/", "https://my-foundry.services.ai.azure.com/openai/v1")]
-    [InlineData("https://my-foundry.services.ai.azure.com/openai", "https://my-foundry.services.ai.azure.com/openai/v1")]
-    [InlineData("https://my-foundry.services.ai.azure.com/openai/", "https://my-foundry.services.ai.azure.com/openai/v1")]
-    [InlineData("https://my-foundry.services.ai.azure.com/openai/v1", "https://my-foundry.services.ai.azure.com/openai/v1")]
-    [InlineData("https://my-foundry.services.ai.azure.com/openai/v1/", "https://my-foundry.services.ai.azure.com/openai/v1")]
-    [InlineData("http://127.0.0.1:8080", "http://127.0.0.1:8080/openai/v1")]
-    [InlineData("http://localhost:8080/openai/v1", "http://localhost:8080/openai/v1")]
-    public void NormalizesOpenAiV1Endpoint(string raw, string expected)
+    [Fact]
+    public void EndpointAndDeploymentNormalizationEnforcesHttpsOpenAiV1AndRealtimeDerivations()
     {
-        var normalized = AzureFoundryProviderFactory.NormalizeEndpoint(raw);
-        Assert.Equal(expected, normalized.AbsoluteUri);
+        foreach (var (raw, expected) in new[]
+        {
+            ("https://my-foundry.services.ai.azure.com", "https://my-foundry.services.ai.azure.com/openai/v1"),
+            ("https://my-foundry.services.ai.azure.com/", "https://my-foundry.services.ai.azure.com/openai/v1"),
+            ("https://my-foundry.services.ai.azure.com/openai", "https://my-foundry.services.ai.azure.com/openai/v1"),
+            ("https://my-foundry.services.ai.azure.com/openai/", "https://my-foundry.services.ai.azure.com/openai/v1"),
+            ("https://my-foundry.services.ai.azure.com/openai/v1", "https://my-foundry.services.ai.azure.com/openai/v1"),
+            ("https://my-foundry.services.ai.azure.com/openai/v1/", "https://my-foundry.services.ai.azure.com/openai/v1"),
+            ("http://127.0.0.1:8080", "http://127.0.0.1:8080/openai/v1"),
+            ("http://localhost:8080/openai/v1", "http://localhost:8080/openai/v1"),
+        })
+        {
+            Assert.Equal(expected, AzureFoundryProviderFactory.NormalizeEndpoint(raw).AbsoluteUri);
+        }
+
+        foreach (var bad in new[] { "http://my-foundry.services.ai.azure.com", "ftp://my-foundry.services.ai.azure.com", "https://user:pass@my-foundry.services.ai.azure.com", "https://my-foundry.services.ai.azure.com?api-version=1", "https://my-foundry.services.ai.azure.com#frag", "not-a-uri", "" })
+        {
+            Assert.Throws<ArgumentException>(() => AzureFoundryProviderFactory.NormalizeEndpoint(bad));
+        }
+
+        foreach (var (openAiEndpoint, expectedWs) in new[]
+        {
+            ("https://my-foundry.services.ai.azure.com/openai/v1", "wss://my-foundry.services.ai.azure.com/openai/v1/realtime"),
+            ("https://my-foundry.services.ai.azure.com/voice-live/realtime", "wss://my-foundry.services.ai.azure.com/voice-live/realtime"),
+            ("http://127.0.0.1:9000/openai/v1", "ws://127.0.0.1:9000/openai/v1/realtime"),
+        })
+        {
+            Assert.Equal(expectedWs, AzureFoundryProviderFactory.RealtimeEndpointOf(new Uri(openAiEndpoint, UriKind.Absolute)).AbsoluteUri);
+        }
+
+        foreach (var (modelId, expectedDeployment) in new[]
+        {
+            ("DeepSeek-V3.2", "DeepSeek-V3.2"), ("DeepSeek-R1", "DeepSeek-R1"),
+            ("foundry/DeepSeek-V3.2", "DeepSeek-V3.2"), ("foundry/gpt-realtime", "gpt-realtime"),
+            ("foundry/gpt-4o-transcribe", "gpt-4o-transcribe"), ("foundry/gpt-4o-mini-tts", "gpt-4o-mini-tts"),
+            ("foundry/text-embedding-3-small", "text-embedding-3-small"), ("foundry/gpt-image-1", "gpt-image-1"),
+        })
+        {
+            Assert.Equal(expectedDeployment, AzureFoundryProviderFactory.DeploymentNameOf(modelId));
+        }
     }
-
-    [Theory]
-    [InlineData("http://my-foundry.services.ai.azure.com")]
-    [InlineData("ftp://my-foundry.services.ai.azure.com")]
-    [InlineData("https://user:pass@my-foundry.services.ai.azure.com")]
-    [InlineData("https://my-foundry.services.ai.azure.com?api-version=1")]
-    [InlineData("https://my-foundry.services.ai.azure.com#frag")]
-    [InlineData("not-a-uri")]
-    [InlineData("")]
-    public void RejectsInvalidEndpoints(string raw)
-        => Assert.Throws<ArgumentException>(() => AzureFoundryProviderFactory.NormalizeEndpoint(raw));
-
-    [Theory]
-    [InlineData("https://my-foundry.services.ai.azure.com/openai/v1", "wss://my-foundry.services.ai.azure.com/openai/v1/realtime")]
-    [InlineData("https://my-foundry.services.ai.azure.com/voice-live/realtime", "wss://my-foundry.services.ai.azure.com/voice-live/realtime")]
-    [InlineData("http://127.0.0.1:9000/openai/v1", "ws://127.0.0.1:9000/openai/v1/realtime")]
-    public void DerivesRealtimeWebSocketEndpoint(string openAiEndpoint, string expectedWs)
-    {
-        var ws = AzureFoundryProviderFactory.RealtimeEndpointOf(new Uri(openAiEndpoint, UriKind.Absolute));
-        Assert.Equal(expectedWs, ws.AbsoluteUri);
-    }
-
-    [Theory]
-    [InlineData("DeepSeek-V3.2", "DeepSeek-V3.2")]
-    [InlineData("DeepSeek-R1", "DeepSeek-R1")]
-    [InlineData("foundry/DeepSeek-V3.2", "DeepSeek-V3.2")]
-    [InlineData("foundry/gpt-realtime", "gpt-realtime")]
-    [InlineData("foundry/gpt-4o-transcribe", "gpt-4o-transcribe")]
-    [InlineData("foundry/gpt-4o-mini-tts", "gpt-4o-mini-tts")]
-    [InlineData("foundry/text-embedding-3-small", "text-embedding-3-small")]
-    [InlineData("foundry/gpt-image-1", "gpt-image-1")]
-    public void StripsFoundryPrefixForWireDeploymentName(string modelId, string expectedDeployment)
-        => Assert.Equal(expectedDeployment, AzureFoundryProviderFactory.DeploymentNameOf(modelId));
 
     [Fact]
     public async Task KeylessEntraIdIsDefaultWhenEndpointIsConfigured()
@@ -139,53 +136,41 @@ public sealed class AzureFoundryProviderFactoryFacts
             () => factory.ResolveAuthAsync(options, credentials, pinnedEndpoint: null, brainId: null, Ct));
     }
 
-    [Theory]
-    [InlineData("https://my-foundry.services.ai.azure.com")]
-    [InlineData("https://my-openai.openai.azure.com")]
-    [InlineData("https://my-cog.cognitiveservices.azure.com")]
-    [InlineData("http://localhost:8080")]
-    [InlineData("http://127.0.0.1:8080")]
-    [InlineData("http://[::1]:8080")]
-    public async Task EntraIdAllowsTrustedAzureAndLoopbackHosts(string endpointUrl)
+    [Fact]
+    public async Task EntraIdAllowsTrustedAzureAndLoopbackHostsAndRejectsUntrusted()
     {
         var factory = new AzureFoundryProviderFactory(static () => new StubTokenProvider());
-        var options = new AIOptions
-        {
-            AzureFoundry = new AzureFoundryOptions
-            {
-                Endpoint = endpointUrl,
-                UseEntraId = true,
-            },
-        };
         var credentials = new FixedAiCredentials();
 
-        Assert.True(await factory.IsConfigured(options, credentials, Ct));
-        var (_, apiKey, policy) = await factory.ResolveAuthAsync(options, credentials, pinnedEndpoint: null, brainId: null, Ct);
-        Assert.Null(apiKey);
-        Assert.IsType<BearerTokenPolicy>(policy);
-    }
-
-    [Theory]
-    [InlineData("https://evil.example.com")]
-    [InlineData("https://evilservices.ai.azure.com")]
-    [InlineData("https://services.ai.azure.com")]
-    [InlineData("https://my-foundry.services.ai.azure.com.evil.com")]
-    public async Task EntraIdRejectsNonAzureNonLoopbackHosts(string untrustedEndpoint)
-    {
-        var factory = new AzureFoundryProviderFactory(static () => new StubTokenProvider());
-        var options = new AIOptions
+        foreach (var endpointUrl in new[]
         {
-            AzureFoundry = new AzureFoundryOptions
-            {
-                Endpoint = untrustedEndpoint,
-                UseEntraId = true,
-            },
-        };
-        var credentials = new FixedAiCredentials();
+            "https://my-foundry.services.ai.azure.com",
+            "https://my-openai.openai.azure.com",
+            "https://my-cog.cognitiveservices.azure.com",
+            "http://localhost:8080",
+            "http://127.0.0.1:8080",
+            "http://[::1]:8080",
+        })
+        {
+            var options = new AIOptions { AzureFoundry = new AzureFoundryOptions { Endpoint = endpointUrl, UseEntraId = true } };
+            Assert.True(await factory.IsConfigured(options, credentials, Ct));
+            var (_, apiKey, policy) = await factory.ResolveAuthAsync(options, credentials, pinnedEndpoint: null, brainId: null, Ct);
+            Assert.Null(apiKey);
+            Assert.IsType<BearerTokenPolicy>(policy);
+        }
 
-        Assert.False(await factory.IsConfigured(options, credentials, Ct));
-        await Assert.ThrowsAsync<ArgumentException>(
-            () => factory.ResolveAuthAsync(options, credentials, pinnedEndpoint: null, brainId: null, Ct));
+        foreach (var untrusted in new[]
+        {
+            "https://evil.example.com",
+            "https://evilservices.ai.azure.com",
+            "https://services.ai.azure.com",
+            "https://my-foundry.services.ai.azure.com.evil.com",
+        })
+        {
+            var options = new AIOptions { AzureFoundry = new AzureFoundryOptions { Endpoint = untrusted, UseEntraId = true } };
+            Assert.False(await factory.IsConfigured(options, credentials, Ct));
+            await Assert.ThrowsAsync<ArgumentException>(() => factory.ResolveAuthAsync(options, credentials, pinnedEndpoint: null, brainId: null, Ct));
+        }
     }
 
     [Fact]

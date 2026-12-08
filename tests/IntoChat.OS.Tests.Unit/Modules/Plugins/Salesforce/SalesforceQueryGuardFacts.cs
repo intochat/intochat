@@ -2,27 +2,28 @@ namespace IntoChat.OS.Modules.Salesforce.Tests.Unit;
 
 public sealed class SalesforceQueryGuardFacts
 {
-    [Theory]
-    [InlineData("SELECT Id FROM Account WHERE Name = 'x' LIMIT 10")]
-    [InlineData("select Id from Account a where a.Id != null limit 5 offset 10")]
-    [InlineData("SELECT Id, (SELECT Id FROM Contacts) FROM Account WHERE Id != null LIMIT 1")]
-    public void ABoundedSelectWithAnOuterWhereAndLimitIsAccepted(string query)
-        => SalesforceQueryGuard.Validate(query);
+    [Fact]
+    public void ValidatesBoundedSelectsAndRejectsUnboundedLockingOrMalformedQueries()
+    {
+        string[] valid =
+        [
+            "SELECT Id FROM Account WHERE Name = 'x' LIMIT 10",
+            "select Id from Account a where a.Id != null limit 5 offset 10",
+            "SELECT Id, (SELECT Id FROM Contacts) FROM Account WHERE Id != null LIMIT 1",
+        ];
+        Assert.All(valid, SalesforceQueryGuard.Validate);
 
-    [Theory]
-    [InlineData("SELECT Id FROM Account LIMIT 10")]
-    [InlineData("SELECT Id FROM Account WHERE Id != null")]
-    [InlineData("SELECT Id FROM Account WHERE Id != null LIMIT 0")]
-    [InlineData("SELECT Id FROM Account WHERE Id != null LIMIT 5; DELETE")]
-    [InlineData("SELECT Id FROM Account WHERE Id != null LIMIT 5 -- c")]
-    [InlineData("SELECT Id FROM Account WHERE Id != null LIMIT 5 /* c */")]
-    [InlineData("SELECT Id FROM Account WHERE Id != null LIMIT 5 FOR UPDATE")]
-    [InlineData("SELECT Id FROM Account WHERE Id != null LIMIT 5 for view")]
-    [InlineData("SELECT Id FROM Account WHERE Id != null LIMIT 5)")]
-    [InlineData("SELECT Id FROM Account WHERE (Id != null LIMIT 5")]
-    [InlineData("SELECT Id FROM Account WHERE Name = 'open LIMIT 5")]
-    public void UnboundedLockingCommentedOrUnbalancedQueriesAreRejected(string query)
-        => Assert.Throws<ArgumentException>(() => SalesforceQueryGuard.Validate(query));
+        string[] invalid =
+        [
+            "SELECT Id FROM Account LIMIT 10", "SELECT Id FROM Account WHERE Id != null",
+            "SELECT Id FROM Account WHERE Id != null LIMIT 0", "SELECT Id FROM Account WHERE Id != null LIMIT 5; DELETE",
+            "SELECT Id FROM Account WHERE Id != null LIMIT 5 -- c", "SELECT Id FROM Account WHERE Id != null LIMIT 5 /* c */",
+            "SELECT Id FROM Account WHERE Id != null LIMIT 5 FOR UPDATE", "SELECT Id FROM Account WHERE Id != null LIMIT 5 for view",
+            "SELECT Id FROM Account WHERE Id != null LIMIT 5)", "SELECT Id FROM Account WHERE (Id != null LIMIT 5",
+            "SELECT Id FROM Account WHERE Name = 'open LIMIT 5",
+        ];
+        Assert.All(invalid, query => Assert.Throws<ArgumentException>(() => SalesforceQueryGuard.Validate(query)));
+    }
 
     [Fact]
     public void AWhereOrLimitHiddenInsideALiteralOrSubqueryDoesNotCount()

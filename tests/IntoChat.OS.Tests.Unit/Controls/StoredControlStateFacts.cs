@@ -81,25 +81,23 @@ public sealed class StoredControlStateFacts
         };
 
     [Fact]
-    public void Every_control_neuron_has_a_stored_state_row()
-        => Assert.Equal(
+    public async Task Every_control_neuron_has_a_stored_state_row_and_reads_it()
+    {
+        Assert.Equal(
             ControlSamples.All.Keys.Select(type => type.GetCustomAttribute<NeuronAttribute>()!.Type).Order(StringComparer.Ordinal),
             Rows.Keys.Order(StringComparer.Ordinal));
 
-    [Theory]
-    [MemberData(nameof(TypeIds))]
-    public async Task A_control_reads_the_state_a_brain_already_holds(string typeId)
-    {
-        var (neuron, json, check) = Rows[typeId];
-        Assert.Equal(typeId, neuron.GetCustomAttribute<NeuronAttribute>()!.Type);
         await using var os = TestOS.Local();
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", ControlHarness.Brain));
-        typeof(TestOS).GetMethod(nameof(TestOS.Register), Type.EmptyTypes)!.MakeGenericMethod(neuron).Invoke(os, null);
-        var id = new NeuronId(ControlHarness.Brain, typeId, "app.gallery/default/stored");
-        os.SeedStoredState(id, json);
+        foreach (var (typeId, (neuron, json, check)) in Rows)
+        {
+            Assert.Equal(typeId, neuron.GetCustomAttribute<NeuronAttribute>()!.Type);
+            typeof(TestOS).GetMethod(nameof(TestOS.Register), Type.EmptyTypes)!.MakeGenericMethod(neuron).Invoke(os, null);
+            var id = new NeuronId(ControlHarness.Brain, typeId, "app.gallery/default/stored");
+            os.SeedStoredState(id, json);
 
-        var view = await os.Get<IScreen>(id).Read() ?? throw new InvalidOperationException($"{id} has no view.");
-
-        check(view.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web)!);
+            var view = await os.Get<IScreen>(id).Read() ?? throw new InvalidOperationException($"{id} has no view.");
+            check(view.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web)!);
+        }
     }
 }

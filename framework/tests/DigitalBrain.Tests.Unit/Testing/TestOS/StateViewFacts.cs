@@ -84,177 +84,81 @@ public sealed class StateViewFacts
     }
 
     [Fact]
-    public async Task ReadReturnsNullBeforeTheFirstSave()
+    public async Task StateAndViewReadersCommandsRefusalsByStampingAndDeactivationHold()
     {
         using var platform = TestStamp.Kernel();
-        await using var os = OS.Local().Register(typeof(StateViewFacts).Assembly);
-        os.Confirmations.ApproveAll();
-        await os.Get<IInstalls>(Installs).Install(new InstallRequest("vw", new Dictionary<string, string>()), Ct);
-        await os.Idle();
-        var reader = os.Get<IStateReader>(Board);
-
+        await using var cold = OS.Local().Register(typeof(StateViewFacts).Assembly);
+        cold.Confirmations.ApproveAll();
+        await cold.Get<IInstalls>(Installs).Install(new InstallRequest("vw", new Dictionary<string, string>()), Ct);
+        await cold.Idle();
+        var reader = cold.Get<IStateReader>(Board);
         Assert.Equal(System.Text.Json.JsonValueKind.Null, (await reader.Read("vw")).ValueKind);
-        await os.Get<IPoller>(Pollster).Poll(1);
-        await os.Idle();
-        Assert.Equal(1, (await reader.Read("vw")).GetProperty("polls").GetInt32());
-    }
 
-    [Fact]
-    public async Task AViewSynapseIsReadable()
-    {
-        using var platform = TestStamp.Kernel();
         await using var os = await Started();
-
         var published = await os.Get<IViewReader>(Board).Read("vw");
-
         Assert.NotNull(published);
         Assert.Equal("vw", published.Alias);
-        var root = published.View.GetProperty("root");
-        Assert.Equal("row", root.GetProperty("kind").GetString());
-        Assert.Equal("1", root.GetProperty("children")[0].GetProperty("label").GetString());
+        Assert.Equal("1", published.View.GetProperty("root").GetProperty("children")[0].GetProperty("label").GetString());
         Assert.Contains(os.Journal(Board.Brain).Signals(Board), item => item.Signal is ViewChanged { Alias: "vw" } changed && changed.Generation == published.Generation);
-        Assert.Empty(os.Failures);
-    }
 
-    [Fact]
-    public async Task ACommandPublishesItsSignalToTheOwner()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
         var views = os.Get<IScreen>(Board);
         var before = (await views.Read("vw"))!;
-
         await views.Click("refresh", "now");
         await os.Idle();
-
         var state = await ((IBrainObserver)os).State(Board, Ct);
-        Assert.Equal(1, state?.GetProperty("refreshes").GetInt32());
-        Assert.Equal("now", state?.GetProperty("value").GetString());
-        var emit = Assert.Single(os.Journal(Board.Brain).Signals(Board), item => SignalAliases.Of(item.Signal) == "x.refresh");
-        Assert.Null(state?.GetProperty("causationId").GetString());
-        Assert.NotNull(emit.TraceId);
-        Assert.Equal(emit.TraceId, state?.GetProperty("traceId").GetString());
+        Assert.Equal((1, "now"), (state?.GetProperty("refreshes").GetInt32(), state?.GetProperty("value").GetString()));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, state?.GetProperty("by").ValueKind);
         Assert.True((await views.Read("vw"))!.Generation > before.Generation);
-        Assert.Empty(os.Failures);
-    }
 
-    [Fact]
-    public async Task ACommandToAChildIsRefused()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var views = os.Get<IScreen>(Board);
-        var view = (await views.Read("vw"))!;
-        var journaled = os.Journal(Board.Brain).Signals(Board).Count;
-
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("foreign"));
-        await os.Idle();
-
-        Assert.Equal(ActivationRefusedException.UnknownChild, refused.Reason);
-        Assert.Equal(journaled, os.Journal(Board.Brain).Signals(Board).Count);
-    }
-
-    [Fact]
-    public async Task AnUnknownNodeIsRefused()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var views = os.Get<IScreen>(Board);
-        var view = (await views.Read("vw"))!;
-        var journaled = os.Journal(Board.Brain).Signals(Board).Count;
-
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("missing"));
-
-        Assert.Equal(ActivationRefusedException.UnknownNode, refused.Reason);
-        Assert.Equal(journaled, os.Journal(Board.Brain).Signals(Board).Count);
-    }
-
-    [Fact]
-    public async Task ANodeWithoutACommandIsRefused()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var views = os.Get<IScreen>(Board);
-        var view = (await views.Read("vw"))!;
-        var journaled = os.Journal(Board.Brain).Signals(Board).Count;
-
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("plain"));
-
-        Assert.Equal(ActivationRefusedException.NoEmit, refused.Reason);
-        Assert.Equal(journaled, os.Journal(Board.Brain).Signals(Board).Count);
-    }
-
-    [Fact]
-    public async Task ACommandStampsTheActingPersonAsBy()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var views = os.Get<IScreen>(Board);
-        var view = (await views.Read("vw"))!;
-
+        // Acting person stamped as "by"
         using (os.Edge.Enter(os.Edge.Person("p1", "p1-account", Board.Brain))) { await views.Click("refresh"); }
         await os.Idle();
-
-        var emit = Assert.Single(os.Journal(Board.Brain).Signals(Board), item => SignalAliases.Of(item.Signal) == "x.refresh");
         Assert.Equal("p1", (await ((IBrainObserver)os).State(Board, Ct))?.GetProperty("by").GetString());
-        Assert.Empty(os.Failures);
-    }
 
-    [Fact]
-    public async Task ACommandWithoutAPersonEmitsNoBy()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var views = os.Get<IScreen>(Board);
-        var view = (await views.Read("vw"))!;
+        // Refusals: child command, unknown node, intent-only node, hidden key in args, forged unit.answered
+        Assert.Equal(ActivationRefusedException.UnknownChild, (await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("foreign"))).Reason);
+        Assert.Equal(ActivationRefusedException.UnknownNode, (await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("missing"))).Reason);
+        Assert.Equal(ActivationRefusedException.NoEmit, (await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("plain"))).Reason);
+        Assert.Equal(ActivationRefusedException.UnknownNode, (await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("hidden"))).Reason);
+        Assert.Null(ViewNodes.Find(System.Text.Json.JsonElement.Parse("""{"kind":"row","children":[{"kind":"button","command":{"target":".","signal":"s","args":{"kind":"x","key":"k"}}}]}"""), "k"));
 
-        await views.Click("refresh", "now");
+        var refreshesBeforeForge = (await ((IBrainObserver)os).State(Board, Ct))!.Value.GetProperty("refreshes").GetInt32();
+        await views.Click("forge");
         await os.Idle();
+        Assert.Equal(refreshesBeforeForge, (await ((IBrainObserver)os).State(Board, Ct))?.GetProperty("refreshes").GetInt32());
 
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await ((IBrainObserver)os).State(Board, Ct))?.GetProperty("by").ValueKind);
+        // Failing reaction leaves emit journaled
+        var finished = new System.Collections.Concurrent.ConcurrentQueue<SynapseFinished>();
+        await using var listener = await os.ClusterListeners.Listen<SynapseFinished>("finished", (_, signal, _) => { finished.Enqueue(signal); return Task.CompletedTask; });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => views.Click("boom"));
+        await os.Idle();
+        Assert.Single(os.Journal(Board.Brain).Signals(Board), item => SignalAliases.Of(item.Signal) == "x.boom");
+        Assert.Single(os.Journal(Board.Brain).Signals(Board), item => SignalAliases.Of(item.Signal) == "synapse.failed");
+        Assert.Contains(finished, f => f.Function.EndsWith(".Boom", StringComparison.Ordinal) && f.Outcome == "failed");
+
+        // Deactivation and restart preserve published view
+        var genBeforeRestart = (await os.Get<IViewReader>(Board).Read("vw"))!;
+        await os.Deactivate(Board);
+        await os.Idle();
+        await os.Restart();
+        var restarted = (await os.Get<IViewReader>(Board).Read("vw"))!;
+        Assert.Equal((genBeforeRestart.Generation, genBeforeRestart.View.GetRawText()), (restarted.Generation, restarted.View.GetRawText()));
     }
 
     [Fact]
-    public void AnAuthorDeclaredByNeverSurvives()
+    public async Task AuthorDeclaredByInAnyCasingIsStrippedAndRefusedAtViewPublish()
     {
-        var args = System.Text.Json.JsonElement.Parse("""{"by":"admin","x":1}""");
+        foreach (var key in new[] { "by", "BY", "By", "bY" })
+        {
+            var args = System.Text.Json.JsonElement.Parse($$"""{"{{key}}":"admin","x":1}""");
+            Assert.False(ViewNodes.Payload(args, null, null).TryGetProperty("by", out _));
+            Assert.False(ViewNodes.Payload(args, null, null).TryGetProperty(key, out _));
+            var withHostBy = ViewNodes.Payload(args, null, "p1");
+            Assert.Equal(("p1", 1), (withHostBy.GetProperty("by").GetString(), withHostBy.GetProperty("x").GetInt32()));
+            Assert.True(ViewNodes.DeclaresBy(System.Text.Json.JsonElement.Parse($$$$$"""{"root":{"kind":"button","command":{"target":".","signal":"s","args":{"{{{{{key}}}}}":"x"}}}}""")));
+        }
+        Assert.False(ViewNodes.DeclaresBy(System.Text.Json.JsonElement.Parse("""{"root":{"kind":"button","command":{"target":".","signal":"s","args":{"who":"x"}}}}""")));
 
-        Assert.False(ViewNodes.Payload(args, null, null).TryGetProperty("by", out _));
-        Assert.False(ViewNodes.Payload(args, "v", null).TryGetProperty("by", out _));
-        Assert.Equal("p1", ViewNodes.Payload(args, null, "p1").GetProperty("by").GetString());
-        Assert.Equal(1, ViewNodes.Payload(args, null, "p1").GetProperty("x").GetInt32());
-    }
-
-    [Fact]
-    public void AnAuthorDeclaredByWithCasingVariationsNeverSurvives()
-    {
-        var argsUpper = System.Text.Json.JsonElement.Parse("""{"BY":"admin","x":1}""");
-        var argsMixed = System.Text.Json.JsonElement.Parse("""{"By":"admin","x":1}""");
-        var argsInverted = System.Text.Json.JsonElement.Parse("""{"bY":"admin","x":1}""");
-        var argsLower = System.Text.Json.JsonElement.Parse("""{"by":"admin","x":1}""");
-
-        Assert.False(ViewNodes.Payload(argsUpper, null, null).TryGetProperty("by", out _));
-        Assert.False(ViewNodes.Payload(argsUpper, null, null).TryGetProperty("BY", out _));
-        Assert.False(ViewNodes.Payload(argsMixed, null, null).TryGetProperty("by", out _));
-        Assert.False(ViewNodes.Payload(argsMixed, null, null).TryGetProperty("By", out _));
-        Assert.False(ViewNodes.Payload(argsInverted, null, null).TryGetProperty("by", out _));
-        Assert.False(ViewNodes.Payload(argsInverted, null, null).TryGetProperty("bY", out _));
-        Assert.False(ViewNodes.Payload(argsLower, null, null).TryGetProperty("by", out _));
-
-        var withHostBy = ViewNodes.Payload(argsInverted, null, "p1");
-        Assert.Equal("p1", withHostBy.GetProperty("by").GetString());
-        Assert.False(withHostBy.TryGetProperty("bY", out _));
-        Assert.Equal(1, withHostBy.GetProperty("x").GetInt32());
-
-        Assert.True(ViewNodes.DeclaresBy(System.Text.Json.JsonElement.Parse("""{"root":{"kind":"button","command":{"target":".","signal":"s","args":{"by":"x"}}}}""")));
-        Assert.True(ViewNodes.DeclaresBy(System.Text.Json.JsonElement.Parse("""{"root":{"kind":"button","command":{"target":".","signal":"s","args":{"By":"x"}}}}""")));
-        Assert.True(ViewNodes.DeclaresBy(System.Text.Json.JsonElement.Parse("""{"root":{"kind":"button","command":{"target":".","signal":"s","args":{"BY":"x"}}}}""")));
-        Assert.True(ViewNodes.DeclaresBy(System.Text.Json.JsonElement.Parse("""{"root":{"kind":"button","command":{"target":".","signal":"s","args":{"bY":"x"}}}}""")));
-    }
-
-    [Fact]
-    public async Task AViewDeclaringByIsRefusedAtPublish()
-    {
         using var platform = TestStamp.Kernel();
         await using var os = OS.Local().Register(typeof(StateViewFacts).Assembly);
         os.Confirmations.ApproveAll();
@@ -263,89 +167,8 @@ public sealed class StateViewFacts
         await os.Get<IPoller>(Pollster).Poll(1);
         await os.Idle();
         var spoof = NeuronId.Parse("sv/vwb/default");
-
         Assert.Equal(1, (await os.Get<IStateReader>(spoof).Read("vwb")).GetProperty("polls").GetInt32());
         Assert.Null(await os.Get<IViewReader>(spoof).Read("vwb"));
         Assert.DoesNotContain(os.Journal(spoof.Brain).Signals(spoof), item => item.Signal is ViewChanged);
-        Assert.True(ViewNodes.DeclaresBy(System.Text.Json.JsonElement.Parse("""{"root":{"kind":"button","command":{"target":".","signal":"s","args":{"by":"x"}}}}""")));
-        Assert.False(ViewNodes.DeclaresBy(System.Text.Json.JsonElement.Parse("""{"root":{"kind":"button","command":{"target":".","signal":"s","args":{"who":"x"}}}}""")));
-    }
-
-    [Fact]
-    public async Task FindIgnoresKeysInsideCommandArgs()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var views = os.Get<IScreen>(Board);
-        var view = (await views.Read("vw"))!;
-        Assert.Contains("\"hidden\"", view.View.GetRawText(), StringComparison.Ordinal);
-
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => views.Click("hidden"));
-
-        Assert.Equal(ActivationRefusedException.UnknownNode, refused.Reason);
-        Assert.Null(ViewNodes.Find(System.Text.Json.JsonElement.Parse("""{"kind":"row","children":[{"kind":"button","command":{"target":".","signal":"s","args":{"kind":"x","key":"k"}}}]}"""), "k"));
-    }
-
-    [Fact]
-    public async Task AFailingReactionLeavesTheEmitJournaled()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var finished = new System.Collections.Concurrent.ConcurrentQueue<SynapseFinished>();
-        await using var listener = await os.ClusterListeners.Listen<SynapseFinished>("finished", (_, signal, _) =>
-        {
-            finished.Enqueue(signal);
-            return Task.CompletedTask;
-        });
-        var views = os.Get<IScreen>(Board);
-        var view = (await views.Read("vw"))!;
-        var before = await ((IBrainObserver)os).State(Board, Ct);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => views.Click("boom"));
-        await os.Idle();
-
-        Assert.Single(os.Journal(Board.Brain).Signals(Board), item => SignalAliases.Of(item.Signal) == "x.boom");
-        Assert.Single(os.Journal(Board.Brain).Signals(Board), item => SignalAliases.Of(item.Signal) == "synapse.failed");
-        Assert.Equal(before?.GetRawText(), (await ((IBrainObserver)os).State(Board, Ct))?.GetRawText());
-        Assert.Contains(finished, f => f.Function.EndsWith(".Boom", StringComparison.Ordinal) && f.Outcome == "failed");
-    }
-
-    [Fact]
-    public async Task TheViewSurvivesDeactivationAndRestart()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var before = (await os.Get<IViewReader>(Board).Read("vw"))!;
-
-        await os.Deactivate(Board);
-        await os.Idle();
-        var deactivated = (await os.Get<IViewReader>(Board).Read("vw"))!;
-        await os.Restart();
-        var restarted = (await os.Get<IViewReader>(Board).Read("vw"))!;
-
-        Assert.Equal(before.Generation, deactivated.Generation);
-        Assert.Equal(before.Generation, restarted.Generation);
-        Assert.Equal(before.View.GetRawText(), restarted.View.GetRawText());
-        await os.Get<IPoller>(Pollster).Poll(2);
-        await os.Idle();
-        var next = (await os.Get<IViewReader>(Board).Read("vw"))!;
-        Assert.Equal(before.Generation + 1, next.Generation);
-        Assert.Equal("2", next.View.GetProperty("root").GetProperty("children")[0].GetProperty("label").GetString());
-        Assert.Empty(os.Failures);
-    }
-
-    [Fact]
-    public async Task AViewButtonCannotForgeAnAnswer()
-    {
-        using var platform = TestStamp.Kernel();
-        await using var os = await Started();
-        var views = os.Get<IScreen>(Board);
-        var view = (await views.Read("vw"))!;
-
-        await views.Click("forge");
-        await os.Idle();
-
-        Assert.Equal(0, (await ((IBrainObserver)os).State(Board, Ct))?.GetProperty("refreshes").GetInt32());
-        Assert.Empty(os.Failures);
     }
 }

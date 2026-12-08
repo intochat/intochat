@@ -250,8 +250,10 @@ public static class ArtCraftEngineRunner
         {
             edited = await studio.EditDocument(descriptor.Id, inputDoc, cmdId, paramsJson, outputDoc).ConfigureAwait(true);
         }
-        catch (InvalidOperationException error) when (error.Message.Contains("no MCP server", StringComparison.OrdinalIgnoreCase)
-            || error.Message.Contains("not connected", StringComparison.OrdinalIgnoreCase))
+        catch (Exception error) when (error is not OperationCanceledException
+            && (error.Message.Contains("no MCP server", StringComparison.OrdinalIgnoreCase)
+                || error.Message.Contains("not connected", StringComparison.OrdinalIgnoreCase)
+                || error.Message.Contains("No neuron class", StringComparison.OrdinalIgnoreCase)))
         {
             global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"{descriptor.Title} studio session is not available.");
             onRecoverableError?.Invoke(error, $"{descriptor.Title} studio session is not available.");

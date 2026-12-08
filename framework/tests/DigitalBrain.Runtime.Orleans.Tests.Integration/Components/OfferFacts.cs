@@ -45,106 +45,34 @@ public sealed class OfferFacts
 {
     [Theory]
     [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AnOfferCannotBeMadeForAnotherBrainsResource(NeuronRuntimeKind kind)
+    public async Task OffersEnforceHomeBrainOwnershipViewerReadOnlyEditorWriteAndRevocation(NeuronRuntimeKind kind)
     {
-        await using var os = await JourneyOS.Start(
-            kind,
-            [typeof(OffersFactsModule)],
-            ct: TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+        await using var os = await JourneyOS.Start(kind, [typeof(OffersFactsModule)], ct: ct);
 
         var ada = os.Person("ada");
         var bob = os.Person("bob");
         var bobsNote = new NeuronId(bob.Brain, "facts.offered.note", "n1");
+        var adasNote = new NeuronId(ada.Brain, "facts.offered.note", "n1");
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            ada.Offers.Offer(bobsNote, bob.Account, Role.Viewer, TestContext.Current.CancellationToken));
-    }
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ada.Offers.Offer(bobsNote, bob.Account, Role.Viewer, ct));
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task WithAViewerOfferAFriendReadsAndCannotWrite(NeuronRuntimeKind kind)
-    {
-        await using var os = await JourneyOS.Start(
-            kind,
-            [typeof(OffersFactsModule)],
-            ct: TestContext.Current.CancellationToken);
+        await ada.Get<IOfferedNote>(adasNote).Write("hello");
+        var noOffer = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IOfferedNote>(adasNote).Read());
+        Assert.Contains("offer.none", noOffer.Message, StringComparison.Ordinal);
 
-        var ada = os.Person("ada");
-        var bob = os.Person("bob");
-        var noteId = new NeuronId(ada.Brain, "facts.offered.note", "n1");
+        await ada.Offers.Offer(adasNote, bob.Account, Role.Viewer, ct);
+        Assert.Equal("hello", await bob.Get<IOfferedNote>(adasNote).Read());
 
-        await ada.Get<IOfferedNote>(noteId).Write("hello");
-        await ada.Offers.Offer(noteId, bob.Account, Role.Viewer, TestContext.Current.CancellationToken);
+        var readOnlyError = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IOfferedNote>(adasNote).Write("tamper"));
+        Assert.Contains("offer.read-only", readOnlyError.Message, StringComparison.Ordinal);
 
-        var value = await bob.Get<IOfferedNote>(noteId).Read();
-        Assert.Equal("hello", value);
+        await ada.Offers.Offer(adasNote, bob.Account, Role.Editor, ct);
+        await bob.Get<IOfferedNote>(adasNote).Write("v2");
+        Assert.Equal("v2", await ada.Get<IOfferedNote>(adasNote).Read());
 
-        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            bob.Get<IOfferedNote>(noteId).Write("tamper"));
-        Assert.Contains("offer.read-only", error.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task WithNoOfferAFriendIsRefused(NeuronRuntimeKind kind)
-    {
-        await using var os = await JourneyOS.Start(
-            kind,
-            [typeof(OffersFactsModule)],
-            ct: TestContext.Current.CancellationToken);
-
-        var ada = os.Person("ada");
-        var bob = os.Person("bob");
-        var noteId = new NeuronId(ada.Brain, "facts.offered.note", "n1");
-
-        await ada.Get<IOfferedNote>(noteId).Write("secret");
-
-        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            bob.Get<IOfferedNote>(noteId).Read());
-        Assert.Contains("offer.none", error.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ARevokedOfferIsRefusedOnTheNextCall(NeuronRuntimeKind kind)
-    {
-        await using var os = await JourneyOS.Start(
-            kind,
-            [typeof(OffersFactsModule)],
-            ct: TestContext.Current.CancellationToken);
-
-        var ada = os.Person("ada");
-        var bob = os.Person("bob");
-        var noteId = new NeuronId(ada.Brain, "facts.offered.note", "n1");
-
-        await ada.Get<IOfferedNote>(noteId).Write("v1");
-        await ada.Offers.Offer(noteId, bob.Account, Role.Viewer, TestContext.Current.CancellationToken);
-        Assert.Equal("v1", await bob.Get<IOfferedNote>(noteId).Read());
-
-        await ada.Offers.Revoke(noteId, bob.Account, TestContext.Current.CancellationToken);
-
-        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            bob.Get<IOfferedNote>(noteId).Read());
-        Assert.Contains("offer.none", error.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AnEditorOfferMayWrite(NeuronRuntimeKind kind)
-    {
-        await using var os = await JourneyOS.Start(
-            kind,
-            [typeof(OffersFactsModule)],
-            ct: TestContext.Current.CancellationToken);
-
-        var ada = os.Person("ada");
-        var bob = os.Person("bob");
-        var noteId = new NeuronId(ada.Brain, "facts.offered.note", "n1");
-
-        await ada.Get<IOfferedNote>(noteId).Write("v1");
-        await ada.Offers.Offer(noteId, bob.Account, Role.Editor, TestContext.Current.CancellationToken);
-
-        await bob.Get<IOfferedNote>(noteId).Write("v2");
-        Assert.Equal("v2", await ada.Get<IOfferedNote>(noteId).Read());
+        await ada.Offers.Revoke(adasNote, bob.Account, ct);
+        var revoked = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IOfferedNote>(adasNote).Read());
+        Assert.Contains("offer.none", revoked.Message, StringComparison.Ordinal);
     }
 }

@@ -153,14 +153,22 @@ public sealed class MunclySettingsFacts
         static int HideInputCount(string json) => json.Split("Hide input").Length - 1;
     }
 
-    [Theory]
-    [InlineData("list_records", "Read the list", "Read the list")]
-    [InlineData("list_records", null, "List records")]
-    [InlineData("list_records", "list_records", "List records")]
-    [InlineData("delete-record", "  ", "Delete record")]
-    [InlineData("", null, "")]
-    public void AToolReadsAsItsTitleOrItsNameInWords(string name, string? title, string expected)
-        => Assert.Equal(expected, McpAppSettings.ToolLabel(new ToolDescriptor(name, title ?? "", "", """{"type":"object"}""", true)));
+    [Fact]
+    public void AToolReadsAsItsTitleOrItsNameInWords()
+    {
+        (string Name, string? Title, string Expected)[] cases =
+        [
+            ("list_records", "Read the list", "Read the list"),
+            ("list_records", null, "List records"),
+            ("list_records", "list_records", "List records"),
+            ("delete-record", "  ", "Delete record"),
+            ("", null, ""),
+        ];
+        foreach (var (name, title, expected) in cases)
+        {
+            Assert.Equal(expected, McpAppSettings.ToolLabel(new ToolDescriptor(name, title ?? "", "", """{"type":"object"}""", true)));
+        }
+    }
 
     // Settings, with Muncly's page over a connection that offers its three recorded tools.
     private static TestOS MunclyOs() => TestOS.Local()
@@ -177,17 +185,25 @@ public sealed class MunclySettingsFacts
         return settings;
     }
 
-    [Theory]
-    [InlineData("DENY", null, true)]
-    [InlineData("sameorigin", null, true)]
-    [InlineData(null, "default-src 'self'; frame-ancestors 'self'", true)]
-    [InlineData(null, "frame-ancestors 'none'", true)]
-    [InlineData(null, "frame-ancestors https:", false)]
-    [InlineData(null, "frame-ancestors *", false)]
-    [InlineData(null, "default-src 'self'", false)]
-    [InlineData(null, null, false)]
-    public void EmbedPolicyRefusesOnlyWhatTheSiteRefuses(string? frameOptions, string? csp, bool refused)
-        => Assert.Equal(refused, EmbedPolicy.RefusesFraming(frameOptions, csp));
+    [Fact]
+    public void EmbedPolicyRefusesOnlyWhatTheSiteRefuses()
+    {
+        (string? FrameOptions, string? Csp, bool Refused)[] cases =
+        [
+            ("DENY", null, true),
+            ("sameorigin", null, true),
+            (null, "default-src 'self'; frame-ancestors 'self'", true),
+            (null, "frame-ancestors 'none'", true),
+            (null, "frame-ancestors https:", false),
+            (null, "frame-ancestors *", false),
+            (null, "default-src 'self'", false),
+            (null, null, false),
+        ];
+        foreach (var (frameOptions, csp, refused) in cases)
+        {
+            Assert.Equal(refused, EmbedPolicy.RefusesFraming(frameOptions, csp));
+        }
+    }
 
     [Fact]
     public void OpenTakesASectionAndAnAppPage()

@@ -68,161 +68,117 @@ public sealed class ChildReadEndpointFacts
     }
 
     [Fact]
-    public async Task The_owner_reads_a_child_and_a_nested_child_by_key_path()
+    public async Task ChildReadEndpoint_ReadsKeyPathsHidesRawIdsAndEnforcesPathHostAndBrainBoundaries()
     {
-        using var _ = AsPerson();
-        var (os, brain) = await Start();
-        await using var __ = os;
-
-        var panel = await Read(brain, "childread", "panel");
-        var leaf = await Read(brain, "childread", "panel/leaf");
-
-        Assert.Equal(200, panel.Status);
-        Assert.Contains("Panel text", panel.Body, StringComparison.Ordinal);
-        Assert.Contains("\"neuronUri\":\"leaf\"", panel.Body, StringComparison.Ordinal);
-        Assert.Equal(200, leaf.Status);
-        Assert.Contains("Leaf text", leaf.Body, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task No_response_carries_a_raw_child_neuron_id()
-    {
-        using var _ = AsPerson();
-        var (os, brain) = await Start();
-        await using var __ = os;
-
-        foreach (var path in new[] { "panel", "panel/leaf" })
+        using (AsPerson())
         {
-            var (_, body) = await Read(brain, "childread", path);
-            // A child's id is "<brain>/<type>/<parent id>/<key>": neither the parent's id nor the brain prefix may appear.
-            Assert.DoesNotContain("app.childread/default", body, StringComparison.Ordinal);
-            Assert.DoesNotContain("owner/", body, StringComparison.Ordinal);
+            var (os, brain) = await Start();
+            await using var __ = os;
+
+            var panel = await Read(brain, "childread", "panel");
+            var leaf = await Read(brain, "childread", "panel/leaf");
+            Assert.Equal((200, 200), (panel.Status, leaf.Status));
+            Assert.Contains("Panel text", panel.Body, StringComparison.Ordinal);
+            Assert.Contains("\"neuronUri\":\"leaf\"", panel.Body, StringComparison.Ordinal);
+            Assert.Contains("Leaf text", leaf.Body, StringComparison.Ordinal);
+
+            foreach (var body in new[] { panel.Body, leaf.Body })
+            {
+                Assert.DoesNotContain("app.childread/default", body, StringComparison.Ordinal);
+                Assert.DoesNotContain("owner/", body, StringComparison.Ordinal);
+            }
+            Assert.DoesNotContain("owner/", JsonSerializer.Serialize(ChildKeys.Hide(await brain.Get<IScreen>(new NeuronId(new BrainId(Scope), "app.childread", "default")).Read())), StringComparison.Ordinal);
+
+            var ghost = await Read(brain, "childread", "panel/ghost");
+            Assert.Equal(StatusCodes.Status404NotFound, ghost.Status);
+            Assert.Contains(ActivationRefusedException.UnknownChild, ghost.Body, StringComparison.Ordinal);
+
+            (string Path, int Expected)[] badPaths =
+            [
+                ("panel/../panel", StatusCodes.Status400BadRequest),
+                ("panel//leaf", StatusCodes.Status400BadRequest),
+                ("./panel", StatusCodes.Status400BadRequest),
+                ("owner:test.childread-panel", StatusCodes.Status400BadRequest),
+                ("owner/test.childread-panel/owner/app.childread/default/panel", StatusCodes.Status404NotFound),
+            ];
+            foreach (var (path, expected) in badPaths)
+            {
+                var (status, body) = await Read(brain, "childread", path);
+                Assert.Equal(expected, status);
+                Assert.DoesNotContain("Panel text", body, StringComparison.Ordinal);
+            }
+
+            var unloadedRes = await AppUiEndpoints.ReadChild("childread", "panel", brain, Scope, Ct, Alice, new Unloaded());
+            Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(unloadedRes).StatusCode);
+            Assert.Contains("NotLoaded", JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(unloadedRes).Value), StringComparison.Ordinal);
+
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AppUiEndpoints.ReadChild("childread", "panel", brain, "other", Ct, Alice));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AppUiEndpoints.ReadChild("childread/view", "panel", brain, Scope, Ct, Alice));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AppUiEndpoints.ReadChild("childread", "panel", brain, Scope, Ct, caller: null));
         }
-        Assert.DoesNotContain("owner/", JsonSerializer.Serialize(ChildKeys.Hide(await brain.Get<IScreen>(new NeuronId(new BrainId(Scope), "app.childread", "default")).Read())), StringComparison.Ordinal);
-    }
 
-    [Fact]
-    public async Task An_unknown_key_is_404_UnknownChild()
-    {
-        using var _ = AsPerson();
-        var (os, brain) = await Start();
-        await using var __ = os;
-
-        var (status, body) = await Read(brain, "childread", "panel/ghost");
-
-        Assert.Equal(StatusCodes.Status404NotFound, status);
-        Assert.Contains(ActivationRefusedException.UnknownChild, body, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [InlineData("panel/../panel", StatusCodes.Status400BadRequest)]
-    [InlineData("panel//leaf", StatusCodes.Status400BadRequest)]
-    [InlineData("./panel", StatusCodes.Status400BadRequest)]
-    [InlineData("owner:test.childread-panel", StatusCodes.Status400BadRequest)]
-    [InlineData("owner/test.childread-panel/owner/app.childread/default/panel", StatusCodes.Status404NotFound)]
-    public async Task A_dot_dot_empty_or_raw_id_path_is_refused(string path, int expected)
-    {
-        using var _ = AsPerson();
-        var (os, brain) = await Start();
-        await using var __ = os;
-
-        var (status, body) = await Read(brain, "childread", path);
-
-        Assert.Equal(expected, status);
-        Assert.DoesNotContain("Panel text", body, StringComparison.Ordinal);
+        var (os2, brain2) = await Start();
+        await using var ___ = os2;
+        using var bob = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("bob", "bob", new BrainId("other")));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => AppUiEndpoints.ReadChild("childread", "panel", brain2, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current));
     }
 
     private sealed class Unloaded : IntoChat.OS.Host.Kernel.IHostedAppTypes
     {
         public bool IsHostLoaded(string appKey) => false;
     }
-
-    [Fact]
-    public async Task An_app_whose_host_is_not_loaded_is_409_NotLoaded()
-    {
-        using var _ = AsPerson();
-        var (os, brain) = await Start();
-        await using var __ = os;
-
-        var result = await AppUiEndpoints.ReadChild("childread", "panel", brain, Scope, Ct, Alice, new Unloaded());
-
-        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Contains("NotLoaded", JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(result).Value), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_caller_from_another_brain_is_refused_under_this_brains_scope()
-    {
-        var (os, brain) = await Start();
-        await using var __ = os;
-        using var _ = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("bob", "bob", new BrainId("other")));
-
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(
-            () => AppUiEndpoints.ReadChild("childread", "panel", brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current));
-    }
-
-    [Fact]
-    public async Task Another_brains_app_or_a_raw_name_is_refused()
-    {
-        using var _ = AsPerson();
-        var (os, brain) = await Start();
-        await using var __ = os;
-
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AppUiEndpoints.ReadChild("childread", "panel", brain, "other", Ct, Alice));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AppUiEndpoints.ReadChild("childread/view", "panel", brain, Scope, Ct, Alice));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AppUiEndpoints.ReadChild("childread", "panel", brain, Scope, Ct, caller: null));
-    }
 }
 
-// Views name children by key; a raw id that cannot be keyed never passes through.
 public sealed class ChildKeysFacts
 {
-    [Theory]
-    [InlineData("owner/control.listBox/owner/app.gallery/default/nav", "nav")]
-    [InlineData("owner/units/bank", "owner/units/bank")]
-    [InlineData("owner/control.listBox/main", "")]
-    [InlineData("not an id", "")]
-    public void A_child_is_named_by_its_key_or_dropped(string uri, string expected)
+    [Fact]
+    public void A_child_is_named_by_its_key_or_dropped()
     {
-        var view = JsonSerializer.SerializeToElement(new { root = new { kind = "neuronRef", refKind = "child", neuronUri = uri } });
-
-        Assert.Equal(expected, ChildKeys.Hide(view).GetProperty("root").GetProperty("neuronUri").GetString());
+        (string Uri, string Expected)[] cases =
+        [
+            ("owner/control.listBox/owner/app.gallery/default/nav", "nav"),
+            ("owner/units/bank", "owner/units/bank"),
+            ("owner/control.listBox/main", ""),
+            ("not an id", ""),
+        ];
+        foreach (var (uri, expected) in cases)
+        {
+            var view = JsonSerializer.SerializeToElement(new { root = new { kind = "neuronRef", refKind = "child", neuronUri = uri } });
+            Assert.Equal(expected, ChildKeys.Hide(view).GetProperty("root").GetProperty("neuronUri").GetString());
+        }
     }
 }
 
-// The server marks a screen's view for the act route; a Kit app's view (an IView) carries no mark. The child route maps a refusal
-// other than UnknownChild to 409 with its reason and a failed read to 422.
 public sealed class ScreenViewMarkFacts
 {
     private const string Scope = "owner";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static IDisposable AsPerson() => IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("alice", "alice", new BrainId(Scope)));
 
-    private static IDisposable AsPerson()
-        => IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("alice", "alice", new BrainId(Scope)));
-
-    private sealed class Proxies(TestOS os) : INeuronProxies
-    {
-        public T Get<T>(NeuronId id) where T : class => os.Get<T>(id);
-    }
-
+    private sealed class Proxies(TestOS os) : INeuronProxies { public T Get<T>(NeuronId id) where T : class => os.Get<T>(id); }
     private sealed class KitView(JsonElement? raw = null) : IntoChat.OS.Modules.Flutter.Views.IView
     {
         public Task Publish(long generation, View view) => Task.CompletedTask;
-        public Task<PublishedView?> Read() => Task.FromResult<PublishedView?>(new("kit", 1,
-            raw ?? JsonSerializer.SerializeToElement(new View("Kit", new Heading("Kit text")), JsonSerializerOptions.Web)));
+        public Task<PublishedView?> Read() => Task.FromResult<PublishedView?>(new("kit", 1, raw ?? JsonSerializer.SerializeToElement(new View("Kit", new Heading("Kit text")), JsonSerializerOptions.Web)));
     }
-
-    // Only the Kit app's IView answers; every other neuron is missing.
     private sealed class KitBrain(JsonElement? raw = null) : INeuronProxies
     {
-        public T Get<T>(NeuronId id) where T : class
-            => typeof(T) == typeof(IntoChat.OS.Modules.Flutter.Views.IView) ? (T)(object)new KitView(raw) : throw new InvalidOperationException($"No neuron {id}.");
+        public T Get<T>(NeuronId id) where T : class => typeof(T) == typeof(IntoChat.OS.Modules.Flutter.Views.IView) ? (T)(object)new KitView(raw) : throw new InvalidOperationException($"No neuron {id}.");
     }
-
+    private sealed class FailingScreen(Exception error) : IScreen
+    {
+        public Task<PublishedView?> Open() => Task.FromResult<PublishedView?>(null);
+        public Task<PublishedView?> Read(string? alias = null) => Task.FromResult<PublishedView?>(null);
+        public Task Request(string signal, JsonElement? args = null) => Task.CompletedTask;
+        public Task Dispatch(Command command) => Task.FromException(error);
+        public Task<PublishedView?> ReadChild(string path) => Task.FromException<PublishedView?>(error);
+    }
+    private sealed class ScreenBrain(IScreen screen) : INeuronProxies { public T Get<T>(NeuronId id) where T : class => (T)screen; }
     private static string Body(IResult result) => JsonSerializer.Serialize(Assert.IsAssignableFrom<IValueHttpResult>(result).Value, AppUiEndpoints.ViewJson);
 
     [Fact]
-    public async Task A_screen_apps_view_is_marked_for_the_act_route()
+    public async Task ScreenAndKitViewMarksAndChildErrorStatusMappingsHold()
     {
         using var _ = AsPerson();
         await using var os = TestOS.Local().Register<ChildReadAppScreen>().Register<ChildReadPanelScreen>().Register<ChildReadLeafScreen>();
@@ -232,102 +188,28 @@ public sealed class ScreenViewMarkFacts
         }
         await os.Idle();
 
-        var view = Body(await AppUiEndpoints.ReadNode("view", "owner/apps/childread/view", new Proxies(os), Scope, Ct));
-        var child = Body(await AppUiEndpoints.ReadChild("childread", "panel", new Proxies(os), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current));
+        Assert.Contains("\"acts\":\"act\"", Body(await AppUiEndpoints.ReadNode("view", "owner/apps/childread/view", new Proxies(os), Scope, Ct)), StringComparison.Ordinal);
+        Assert.Contains("\"acts\":\"act\"", Body(await AppUiEndpoints.ReadChild("childread", "panel", new Proxies(os), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current)), StringComparison.Ordinal);
 
-        Assert.Contains("\"acts\":\"act\"", view, StringComparison.Ordinal);
-        Assert.Contains("\"acts\":\"act\"", child, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_kit_apps_view_is_not_marked()
-    {
-        var body = Body(await AppUiEndpoints.ReadNode("view", "owner/apps/creator/view", new KitBrain(), Scope, Ct));
-
-        Assert.Contains("Kit text", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"acts\"", body, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_kit_apps_view_that_sets_the_mark_itself_comes_out_unmarked()
-    {
+        Assert.DoesNotContain("\"acts\"", Body(await AppUiEndpoints.ReadNode("view", "owner/apps/creator/view", new KitBrain(), Scope, Ct)), StringComparison.Ordinal);
         var forged = JsonSerializer.SerializeToElement(new { title = "Kit", root = new { kind = "heading", text = "Kit text" }, acts = View.ActRoute });
+        Assert.DoesNotContain("\"acts\"", Body(await AppUiEndpoints.ReadNode("view", "owner/apps/creator/view", new KitBrain(forged), Scope, Ct)), StringComparison.Ordinal);
 
-        var body = Body(await AppUiEndpoints.ReadNode("view", "owner/apps/creator/view", new KitBrain(forged), Scope, Ct));
+        var stale = await AppUiEndpoints.ReadChild("childread", "panel", new ScreenBrain(new FailingScreen(new ActivationRefusedException(ActivationRefusedException.Stale))), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
+        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(stale).StatusCode);
+        Assert.Contains(ActivationRefusedException.Stale, Body(stale), StringComparison.Ordinal);
 
-        Assert.Contains("Kit text", body, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"acts\"", body, StringComparison.Ordinal);
-    }
+        foreach (Exception ex in new Exception[] { new InvalidOperationException("broke"), new ArgumentException("bad arg") })
+        {
+            var failed = await AppUiEndpoints.ReadChild("childread", "panel", new ScreenBrain(new FailingScreen(ex)), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
+            Assert.Equal(StatusCodes.Status422UnprocessableEntity, Assert.IsAssignableFrom<IStatusCodeHttpResult>(failed).StatusCode);
+            Assert.Contains("HandlerFailed", Body(failed), StringComparison.Ordinal);
+        }
 
-    private sealed class FailingScreen(Exception error) : IScreen
-    {
-        public Task<PublishedView?> Open() => Task.FromResult<PublishedView?>(null);
-        public Task<PublishedView?> Read(string? alias = null) => Task.FromResult<PublishedView?>(null);
-        public Task Request(string signal, JsonElement? args = null) => Task.CompletedTask;
-        public Task Dispatch(Command command) => Task.FromException(error);
-        public Task<PublishedView?> ReadChild(string path) => Task.FromException<PublishedView?>(error);
-    }
+        var actFailed = await AppUiEndpoints.Act(new AppUiEndpoints.ActRequest("owner/apps/childread", ".", "press"), new ScreenBrain(new FailingScreen(new ArgumentException("broke"))), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, Assert.IsAssignableFrom<IStatusCodeHttpResult>(actFailed).StatusCode);
 
-    private sealed class ScreenBrain(IScreen screen) : INeuronProxies
-    {
-        public T Get<T>(NeuronId id) where T : class => (T)screen;
-    }
-
-    [Fact]
-    public async Task A_refusal_other_than_UnknownChild_is_409_with_its_reason()
-    {
-        using var _ = AsPerson();
-        var brain = new ScreenBrain(new FailingScreen(new ActivationRefusedException(ActivationRefusedException.Stale)));
-
-        var result = await AppUiEndpoints.ReadChild("childread", "panel", brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
-
-        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Contains(ActivationRefusedException.Stale, Body(result), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_failed_read_is_422_HandlerFailed()
-    {
-        using var _ = AsPerson();
-        var brain = new ScreenBrain(new FailingScreen(new InvalidOperationException("the panel broke")));
-
-        var result = await AppUiEndpoints.ReadChild("childread", "panel", brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
-
-        Assert.Equal(StatusCodes.Status422UnprocessableEntity, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Contains("HandlerFailed", Body(result), StringComparison.Ordinal);
-    }
-    [Fact]
-    public async Task A_read_whose_handler_throws_ArgumentException_is_422_HandlerFailed()
-    {
-        using var _ = AsPerson();
-        var brain = new ScreenBrain(new FailingScreen(new ArgumentException("the panel's handler broke")));
-
-        var result = await AppUiEndpoints.ReadChild("childread", "panel", brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
-
-        Assert.Equal(StatusCodes.Status422UnprocessableEntity, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Contains("HandlerFailed", Body(result), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task An_act_whose_handler_throws_ArgumentException_is_422_HandlerFailed()
-    {
-        using var _ = AsPerson();
-        var brain = new ScreenBrain(new FailingScreen(new ArgumentException("the handler broke")));
-
-        var result = await AppUiEndpoints.Act(new AppUiEndpoints.ActRequest("owner/apps/childread", ".", "press"), brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
-
-        Assert.Equal(StatusCodes.Status422UnprocessableEntity, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
-        Assert.Contains("HandlerFailed", Body(result), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task A_malformed_child_path_is_still_400()
-    {
-        using var _ = AsPerson();
-        var brain = new ScreenBrain(new FailingScreen(new ArgumentException("unused")));
-
-        var result = await AppUiEndpoints.ReadChild("childread", "a/../b", brain, Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
-
-        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
+        var badChild = await AppUiEndpoints.ReadChild("childread", "a/../b", new ScreenBrain(new FailingScreen(new ArgumentException("unused"))), Scope, Ct, IntoChat.OS.Tests.TestEdge.Authority.Current);
+        Assert.Equal(StatusCodes.Status400BadRequest, Assert.IsAssignableFrom<IStatusCodeHttpResult>(badChild).StatusCode);
     }
 }

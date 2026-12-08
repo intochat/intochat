@@ -6,38 +6,30 @@ namespace DigitalBrain.Testing.Tests.Unit.Conformance;
 
 public sealed class IdentityObservationFacts
 {
-    [Theory(Timeout = 30_000)]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Owner_index_observation_waits_for_the_exact_projected_brain(bool concurrent)
+    [Fact(Timeout = 30_000)]
+    public async Task Owner_index_observation_waits_for_projected_brain_rejects_unrelated_or_duplicates_and_preserves_cancellation()
     {
-        using var projection = new Projection();
-        var checking = Check(new Kit(projection), concurrent);
-        await WaitForAnotherRead(checking, projection, TestContext.Current.CancellationToken);
-        Assert.False(checking.IsCompleted);
-        projection.Show();
-        await checking;
-    }
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var concurrent in new[] { false, true })
+        {
+            using var projection = new Projection();
+            var checking = Check(new Kit(projection), concurrent);
+            await WaitForAnotherRead(checking, projection, ct);
+            Assert.False(checking.IsCompleted);
+            projection.Show();
+            await checking;
 
-    [Theory(Timeout = 30_000)]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_unrelated_entry_cannot_satisfy_observation_and_cancellation_is_preserved(bool concurrent)
-    {
-        using var projection = new Projection(unrelated: true);
-        var checking = Check(new Kit(projection), concurrent);
-        await WaitForAnotherRead(checking, projection, TestContext.Current.CancellationToken);
-        Assert.False(checking.IsCompleted);
-        projection.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => checking);
-    }
+            using var unrelated = new Projection(unrelated: true);
+            var unrelatedChecking = Check(new Kit(unrelated), concurrent);
+            await WaitForAnotherRead(unrelatedChecking, unrelated, ct);
+            Assert.False(unrelatedChecking.IsCompleted);
+            unrelated.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => unrelatedChecking);
+        }
 
-    [Fact]
-    public async Task Duplicate_projected_brains_still_fail_the_concurrent_provisioning_fact()
-    {
-        using var projection = new Projection(duplicates: true);
-        projection.Show();
-        await Assert.ThrowsAsync<Xunit.Sdk.SingleException>(() => new Kit(projection).EnsureBrainIsIdempotentUnderConcurrentCalls());
+        using var duplicate = new Projection(duplicates: true);
+        duplicate.Show();
+        await Assert.ThrowsAsync<Xunit.Sdk.SingleException>(() => new Kit(duplicate).EnsureBrainIsIdempotentUnderConcurrentCalls());
     }
 
     private static Task Check(Kit kit, bool concurrent)

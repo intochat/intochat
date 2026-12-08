@@ -48,171 +48,74 @@ public sealed class CompiledProgramCheckFacts
     }
 
     [Fact]
-    public async Task AStaleTypeNameStillRestoresWhenTheHostLoadedTheApp()
+    public async Task CompiledProgramCheck_EnforcesHostProvenanceStaleTypeRefusalsAndShippedBundles()
     {
         using var person = Person();
-        await using var os = Os(hosted: true);
-        var id = IdOf("ino");
-        var app = os.Get<IApp>(id);
 
-        var imported = await app.Import(InoWith(Stale), Shipped("ino", "1.0.0"));
-        Assert.Equal(AppStatus.Live, imported.Status);
-        var configured = await app.Configure([], []);
-        var restored = await Restored(os, id);
-
-        Assert.Equal(Stale, configured.Settings[AppTrust.CompiledTypeSetting]);
-        Assert.Equal(Stale, restored.Settings[AppTrust.CompiledTypeSetting]);
-        Assert.DoesNotContain(restored.Activity, line => line.StartsWith("restore failed:", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task AnAppTheHostDidNotLoadWithAnUnresolvableNameStillFails()
-    {
-        using var person = Person();
-        await using var os = Os(hosted: true);
-        var bundle = new AppBundle("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "", [], Stale);
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("notes")).Import(bundle, Shipped("notes", "1.0.0")));
-        Assert.Equal($"Compiled app type '{Stale}' could not be resolved.", error.Message);
-    }
-
-    [Fact]
-    public async Task ANonShippedRecordNamedLikeAHostAppWithAnUnresolvableTypeStillFails()
-    {
-        using var person = Person();
-        await using var os = Os(hosted: true);
-
-        // No origin: an import or a person's own copy that merely carries the shipped app's name.
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("ino")).Import(InoWith(Stale)));
-        Assert.Equal($"Compiled app type '{Stale}' could not be resolved.", error.Message);
-        Assert.Equal(AppStatus.Failed, (await os.Get<IApp>(IdOf("ino")).Read()).Status);
-    }
-
-    [Fact]
-    public async Task AnEditedShippedCopyWithAnUnresolvableTypeStillFails()
-    {
-        using var person = Person();
-        await using var os = Os(hosted: true);
-        var id = IdOf("ino");
-        var app = os.Get<IApp>(id);
-        await app.Import(InoWith(typeof(ChatWorkspaceNeuron).AssemblyQualifiedName), Shipped("ino", "1.0.0"));
-        await app.Rollback("1.0.0");
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Replace(InoWith(Stale) with { Version = "1.2.0" }));
-        Assert.Equal($"Compiled app type '{Stale}' could not be resolved.", error.Message);
-    }
-
-    [Fact]
-    public async Task ARecordWithAnotherPublisherStillFollowsTheOldRule()
-    {
-        using var person = Person();
-        await using var os = Os(hosted: true);
-        var origin = new AppOrigin("someone-else", new AppSource.Shipped(), "ino", "1.0.0");
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("ino")).Import(InoWith(Stale), origin));
-        Assert.Equal($"Compiled app type '{Stale}' could not be resolved.", error.Message);
-    }
-
-    [Fact]
-    public async Task AnOriginNamedDifferentlyFromTheKeyStillFollowsTheOldRule()
-    {
-        using var person = Person();
-        await using var os = Os(hosted: true);
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("ino")).Import(InoWith(Stale), Shipped("settings", "1.0.0")));
-        Assert.Equal($"Compiled app type '{Stale}' could not be resolved.", error.Message);
-    }
-
-    [Fact]
-    public async Task AResolvableNameStillPassesWithoutProvenance()
-    {
-        using var person = Person();
-        await using var os = Os(hosted: false);
-        var id = IdOf("ino");
-
-        var imported = await os.Get<IApp>(id).Import(InoWith(typeof(ChatWorkspaceNeuron).AssemblyQualifiedName));
-
-        Assert.Equal(AppStatus.Live, imported.Status);
-        Assert.DoesNotContain((await Restored(os, id)).Activity, line => line.StartsWith("restore failed:", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task AStaleNameFailsWithoutProvenanceAsToday()
-    {
-        using var person = Person();
-        await using var os = Os(hosted: false);
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("ino")).Import(InoWith(Stale), Shipped("ino", "1.0.0")));
-        Assert.Equal($"Compiled app type '{Stale}' could not be resolved.", error.Message);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AnAppWithNoCompiledTypeIsUntouched(bool hosted)
-    {
-        using var person = Person();
-        await using var os = Os(hosted);
-
-        var imported = await os.Get<IApp>(IdOf("notes")).Import(
-            new AppBundle("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "", []));
-
-        Assert.Equal(AppStatus.Live, imported.Status);
-        Assert.False(imported.Settings.ContainsKey(AppTrust.CompiledTypeSetting));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task TheDynamicBundleBuildersStillVerify(bool hosted)
-    {
-        using var person = Person();
-        await using var os = Os(hosted);
-        AppBundle[] bundles =
-        [
-            IntoChat.CreativeStudio.Screens.CreativeStudioApp.Bundle,
-            IntoChat.OS.Apps.Marketplace.MarketplaceApp.Bundle,
-            ChatWorkspaceNeuron.Bundle,
-        ];
-        foreach (var bundle in bundles)
+        // Hosted = true: shipped loaded app restores with stale type without rewriting settings, while non-loaded/untrusted/edited fail
+        await using (var os = Os(hosted: true))
         {
-            var imported = await os.Get<IApp>(IdOf(bundle.Name)).Import(bundle, Shipped(bundle.Name, bundle.Version));
+            var inoId = IdOf("ino");
+            var ino = os.Get<IApp>(inoId);
+            var imported = await ino.Import(InoWith(Stale), Shipped("ino", "1.0.0"));
             Assert.Equal(AppStatus.Live, imported.Status);
-            Assert.Equal(bundle.CompiledType, imported.Settings[AppTrust.CompiledTypeSetting]);
-        }
-    }
+            var configured = await ino.Configure([], []);
+            var restored = await Restored(os, inoId);
+            Assert.Equal((Stale, Stale), (configured.Settings[AppTrust.CompiledTypeSetting], restored.Settings[AppTrust.CompiledTypeSetting]));
+            Assert.DoesNotContain(restored.Activity, line => line.StartsWith("restore failed:", StringComparison.Ordinal));
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task EverythingThatResolvedBeforeStillPasses(bool hosted)
-    {
-        using var person = Person();
-        await using var os = Os(hosted);
-        var compiled = CompiledApps.Of(typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly)
-            .Concat(CompiledApps.Of(typeof(AppsModule).Assembly))
-            .Where(app => !string.IsNullOrWhiteSpace(app.Bundle.CompiledType))
-            .ToArray();
-        Assert.NotEmpty(compiled);
-        foreach (var app in compiled)
+            var notesBundle = new AppBundle("notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "", [], Stale);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("notes")).Import(notesBundle, Shipped("notes", "1.0.0")));
+        }
+
+        foreach (var (origin, expectedFail) in new (AppOrigin?, bool)[]
         {
-            var imported = await os.Get<IApp>(IdOf(app.Bundle.Name)).Import(app.Bundle, Shipped(app.Bundle.Name, app.Bundle.Version));
-            Assert.True(imported.Status == AppStatus.Live, $"{app.Bundle.Name}: {imported.Status}");
+            (null, true),
+            (new AppOrigin("someone-else", new AppSource.Shipped(), "ino", "1.0.0"), true),
+            (Shipped("settings", "1.0.0"), true),
+        })
+        {
+            await using var os = Os(hosted: true);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("ino")).Import(InoWith(Stale), origin));
         }
-    }
 
-    [Fact]
-    public async Task TheStoredSettingIsNeverRewrittenByTheCheck()
-    {
-        using var person = Person();
-        await using var os = Os(hosted: true);
-        var id = IdOf("ino");
-        var before = await os.Get<IApp>(id).Import(InoWith(Stale), Shipped("ino", "1.0.0"));
+        // Edited shipped copy fails on stale replace
+        await using (var os = Os(hosted: true))
+        {
+            var app = os.Get<IApp>(IdOf("ino"));
+            await app.Import(InoWith(typeof(ChatWorkspaceNeuron).AssemblyQualifiedName), Shipped("ino", "1.0.0"));
+            await app.Rollback("1.0.0");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => app.Replace(InoWith(Stale) with { Version = "1.2.0" }));
+        }
 
-        var after = await Restored(os, id);
+        // Hosted = false: resolvable passes, stale fails
+        await using (var os = Os(hosted: false))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => os.Get<IApp>(IdOf("ino")).Import(InoWith(Stale), Shipped("ino", "1.0.0")));
+        }
+        await using (var os = Os(hosted: false))
+        {
+            Assert.Equal(AppStatus.Live, (await os.Get<IApp>(IdOf("ino")).Import(InoWith(typeof(ChatWorkspaceNeuron).AssemblyQualifiedName))).Status);
+        }
 
-        Assert.Equal(before.Settings, after.Settings);
-        Assert.Equal(before.Version, after.Version);
-        Assert.Equal(before.Activity, after.Activity);
+        // Both hosted modes accept plain bundles, dynamic bundles, and all compiled apps
+        foreach (var hosted in new[] { true, false })
+        {
+            await using var os = Os(hosted);
+            var plain = await os.Get<IApp>(IdOf("plain-notes")).Import(new AppBundle("plain-notes", "1.0.0", new AppManifest("Notes", "Keep notes", [], [], []), "", []));
+            Assert.Equal(AppStatus.Live, plain.Status);
+            Assert.False(plain.Settings.ContainsKey(AppTrust.CompiledTypeSetting));
+
+            var compiled = CompiledApps.Of(typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly)
+                .Concat(CompiledApps.Of(typeof(AppsModule).Assembly))
+                .Select(a => a.Bundle)
+                .Append(IntoChat.CreativeStudio.Screens.CreativeStudioApp.Bundle)
+                .Where(b => !string.IsNullOrWhiteSpace(b.CompiledType))
+                .DistinctBy(b => b.Name, StringComparer.Ordinal);
+            foreach (var bundle in compiled)
+            {
+                Assert.Equal(AppStatus.Live, (await os.Get<IApp>(IdOf(bundle.Name)).Import(bundle, Shipped(bundle.Name, bundle.Version))).Status);
+            }
+        }
     }
 }

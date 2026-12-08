@@ -32,7 +32,8 @@ public sealed class WindowsStorageKit : StorageConformance<IStorage>, IDisposabl
         }
 
         var operations = new InMemoryOperations();
-        var storage = new ConfinedDiskStorage([LocalRoot.FromPath(root)], operations: operations, coordinator: new ConfinedDiskCoordinator(), shape: ConfinedDiskShape.Windows);
+        LocalRoot[] configuredRoots = [LocalRoot.FromPath(root)];
+        var storage = new ConfinedDiskStorage(configuredRoots, operations: operations, coordinator: new ConfinedDiskCoordinator(), shape: ConfinedDiskShape.Windows);
         var outside = PathConfinement.Normalize(Path.Combine(Directory.GetParent(root)!.FullName, "escape.txt"));
         var windows = PathConfinement.Normalize(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "win.ini"));
         return new StorageSubject(storage, operations, [WindowsPathIdCodec.Of(outside), WindowsPathIdCodec.Of(windows)]);

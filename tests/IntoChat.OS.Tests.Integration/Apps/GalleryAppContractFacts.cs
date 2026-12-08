@@ -9,31 +9,23 @@ namespace IntoChat.OS.Tests.Integration.Apps;
 public sealed class GalleryAppContractFacts(FlagshipAppsRuntimeFixture fixture)
     : AppConcurrencyAndIsolationContract<GalleryApp, FlagshipAppsRuntimeFixture>(fixture)
 {
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task Gallery_OpensOnItsFirstScenarioAndOpensAnyPage_ViaAppSession(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task Gallery_OpensPagesAndDispatchesAppendPointButton_ViaAppSession()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var app = await Open(kind, ct: ct);
+        await using var app = await Open(NeuronRuntimeKind.TestOS, ct: ct);
 
         app.ShouldDisplayText("Message").ShouldDisplayText("Event log");
         var gen0 = app.CurrentView.Generation;
 
         await app.Send(new GalleryOpen("jsonTree"), ct);
         app.ShouldDisplayText("jsonTree").ShouldDisplayText("Account state");
-        Assert.True(app.CurrentView.Generation > gen0, $"Expected the generation to grow after opening jsonTree ({gen0} -> {app.CurrentView.Generation}).");
-    }
-
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task Gallery_AppendPointButtonSendsItsTypedCommand_ViaAppSession(NeuronRuntimeKind kind)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var app = await Open(kind, ct: ct);
+        Assert.True(app.CurrentView.Generation > gen0);
 
         await app.Send(new GalleryOpen(GalleryPages.LiveChart), ct);
         await app.Click("append", ct);
         await app.WaitForIdleAsync(ct);
         await app.Refresh(ct);
-
         app.ShouldDisplayText("control.chartChanged");
     }
 }

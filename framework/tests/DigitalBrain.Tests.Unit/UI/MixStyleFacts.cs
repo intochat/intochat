@@ -7,7 +7,23 @@ namespace DigitalBrain.Tests.Unit.UI;
 public sealed class MixStyleFacts
 {
     [Fact]
-    public void FluentBuilderPopulatesAllPropertiesAndStateOverrides()
+    public void MixStyleFluentBuilderImmutabilityWireSerializationAndNodeRoundTrip()
+    {
+        FluentBuilderPopulatesAllPropertiesAndStateOverrides();
+        UniformPaddingSetsBothPaddingXAndPaddingY();
+        BuilderIsImmutableAcrossBranches();
+        RepeatedStateOverridesMergeInsteadOfOverwriting();
+        SerializesCompactJsonWireBlockMatchingFlutterUiStyleData();
+        LegacyStringVariantSerializesAsPlainStringAndRoundTrips();
+        ButtonRetainsPlainStringStyleBackwardCompatibility();
+        ButtonSerializesAndRoundTripsStructuredMixStyle();
+        DeserializerAcceptsCompactPxPyAliases();
+        BuilderDirectSerializationMatchesBuiltStyle();
+        BlankStringTokensThrowArgumentException();
+        SurfaceCardAndIconButtonOmitStyleWhenUnsetAndRoundTripMixStyle();
+    }
+
+    private static void FluentBuilderPopulatesAllPropertiesAndStateOverrides()
     {
         UiStyle style = Mix.Style()
             .Tone(UiTone.Accent)
@@ -53,8 +69,7 @@ public sealed class MixStyleFacts
         Assert.Equal(10, style.Focus.Gap);
     }
 
-    [Fact]
-    public void UniformPaddingSetsBothPaddingXAndPaddingY()
+    private static void UniformPaddingSetsBothPaddingXAndPaddingY()
     {
         UiStyle style = Mix.Style().Padding(14).OnHover(s => s.Padding(18));
 
@@ -64,8 +79,7 @@ public sealed class MixStyleFacts
         Assert.Equal(18, style.Hover.PaddingY);
     }
 
-    [Fact]
-    public void BuilderIsImmutableAcrossBranches()
+    private static void BuilderIsImmutableAcrossBranches()
     {
         var baseBuilder = Mix.Style().Tone(UiTone.Accent).Padding(12, 8);
         var rounded = baseBuilder.Radius(10).OnHover(s => s.Scale(1.03));
@@ -88,8 +102,7 @@ public sealed class MixStyleFacts
         Assert.Equal(0.96, sharpStyle.Press!.Scale);
     }
 
-    [Fact]
-    public void RepeatedStateOverridesMergeInsteadOfOverwriting()
+    private static void RepeatedStateOverridesMergeInsteadOfOverwriting()
     {
         UiStyle style = Mix.Style()
             .OnHover(s => s.Tone(UiTone.AccentStrong))
@@ -110,8 +123,7 @@ public sealed class MixStyleFacts
         Assert.Equal("subtle", style.Focus.Elevation);
     }
 
-    [Fact]
-    public void SerializesCompactJsonWireBlockMatchingFlutterUiStyleData()
+    private static void SerializesCompactJsonWireBlockMatchingFlutterUiStyleData()
     {
         UiStyle style = Mix.Style()
             .Tone(UiTone.Accent)
@@ -151,8 +163,7 @@ public sealed class MixStyleFacts
         Assert.Equal(style, roundTripped);
     }
 
-    [Fact]
-    public void LegacyStringVariantSerializesAsPlainStringAndRoundTrips()
+    private static void LegacyStringVariantSerializesAsPlainStringAndRoundTrips()
     {
         UiStyle variant = "secondary";
 
@@ -166,8 +177,7 @@ public sealed class MixStyleFacts
         Assert.Equal(variant, roundTripped);
     }
 
-    [Fact]
-    public void ButtonRetainsPlainStringStyleBackwardCompatibility()
+    private static void ButtonRetainsPlainStringStyleBackwardCompatibility()
     {
         var options = RuntimeProtocol.OptionsFor(typeof(View));
         var defaultBtn = new Button("ok", "OK", new Command(".", "ok"));
@@ -185,8 +195,7 @@ public sealed class MixStyleFacts
         Assert.Equal(ghostBtn, JsonSerializer.Deserialize<Node>(ghostWire.GetRawText(), options));
     }
 
-    [Fact]
-    public void ButtonSerializesAndRoundTripsStructuredMixStyle()
+    private static void ButtonSerializesAndRoundTripsStructuredMixStyle()
     {
         var options = RuntimeProtocol.OptionsFor(typeof(View));
         var button = new Button("save", "Save Changes", new Command(".", "settings.save"))
@@ -220,8 +229,7 @@ public sealed class MixStyleFacts
         Assert.Equal(button, restored);
     }
 
-    [Fact]
-    public void DeserializerAcceptsCompactPxPyAliases()
+    private static void DeserializerAcceptsCompactPxPyAliases()
     {
         const string json = """{"tone":"accent","px":16,"py":10,"radius":8,"hover":{"px":20,"py":12}}""";
 
@@ -236,8 +244,7 @@ public sealed class MixStyleFacts
         Assert.Equal(12, style.Hover.PaddingY);
     }
 
-    [Fact]
-    public void BuilderDirectSerializationMatchesBuiltStyle()
+    private static void BuilderDirectSerializationMatchesBuiltStyle()
     {
         var builder = Mix.Style()
             .Tone("accent")
@@ -256,8 +263,7 @@ public sealed class MixStyleFacts
         Assert.Equal(fromStyle, fromBuilder);
     }
 
-    [Fact]
-    public void BlankStringTokensThrowArgumentException()
+    private static void BlankStringTokensThrowArgumentException()
     {
         Assert.Throws<ArgumentException>(() => Mix.Style().Tone(" "));
         Assert.Throws<ArgumentException>(() => Mix.Style().Typography(""));
@@ -267,8 +273,7 @@ public sealed class MixStyleFacts
         Assert.Throws<ArgumentException>(() => Mix.Style().OnHover(s => s.Tone(" ")));
     }
 
-    [Fact]
-    public void SurfaceCardAndIconButtonOmitStyleWhenUnsetAndRoundTripMixStyle()
+    private static void SurfaceCardAndIconButtonOmitStyleWhenUnsetAndRoundTripMixStyle()
     {
         var options = RuntimeProtocol.OptionsFor(typeof(View));
 

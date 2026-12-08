@@ -10,51 +10,28 @@ public sealed class LocalDiskStorageFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("../escape.txt")]
-    [InlineData("a/../../b.txt")]
-    [InlineData("C:/Windows/win.ini")]
-    [InlineData("sub/nested\0bad.txt")]
-    [InlineData("/absolute/path.txt")]
-    public async Task StatAndRead_WithHostileItemId_ThrowsDenied(string hostileRelative)
+    [Fact]
+    public async Task HostileItemIdsAndUnsafeNames_AreRejected()
     {
         var tempFolder = PathConfinement.Normalize(Directory.CreateTempSubdirectory("storage-facts-").FullName);
         try
         {
             var rootId = "root-" + Guid.NewGuid().ToString("N");
             var storage = new ConfinedDiskStorage([new LocalRoot(rootId, tempFolder)]);
-            var hostileId = LocalItemId.Of(rootId, hostileRelative);
 
-            await Assert.ThrowsAsync<Denied>(() => storage.Stat(hostileId, Ct));
-            await Assert.ThrowsAsync<Denied>(() => storage.Read(hostileId, null, Ct));
-        }
-        finally
-        {
-            if (Directory.Exists(tempFolder))
+            foreach (var hostileRelative in new[] { "../escape.txt", "a/../../b.txt", "C:/Windows/win.ini", "sub/nested\0bad.txt", "/absolute/path.txt" })
             {
-                try { Directory.Delete(tempFolder, recursive: true); } catch { }
+                var hostileId = LocalItemId.Of(rootId, hostileRelative);
+                await Assert.ThrowsAsync<Denied>(() => storage.Stat(hostileId, Ct));
+                await Assert.ThrowsAsync<Denied>(() => storage.Read(hostileId, null, Ct));
             }
-        }
-    }
 
-    [Theory]
-    [InlineData("../escape.txt")]
-    [InlineData("a/b.txt")]
-    [InlineData("bad\0name.txt")]
-    [InlineData("..")]
-    [InlineData(".")]
-    [InlineData("")]
-    public async Task OpenWrite_WithUnsafeName_ThrowsArgumentException(string unsafeName)
-    {
-        var tempFolder = PathConfinement.Normalize(Directory.CreateTempSubdirectory("storage-write-facts-").FullName);
-        try
-        {
-            var rootId = "root-" + Guid.NewGuid().ToString("N");
-            var storage = new ConfinedDiskStorage([new LocalRoot(rootId, tempFolder)]);
             var targetFolder = LocalItemId.Of(rootId, "");
-            var plan = new WritePlan(WriteKind.WriteFile, Source: null, TargetFolder: targetFolder, Name: unsafeName, Conflict: ConflictPolicy.Overwrite);
-
-            await Assert.ThrowsAsync<ArgumentException>(() => storage.OpenWrite(plan, Ct));
+            foreach (var unsafeName in new[] { "../escape.txt", "a/b.txt", "bad\0name.txt", "..", ".", "" })
+            {
+                var plan = new WritePlan(WriteKind.WriteFile, Source: null, TargetFolder: targetFolder, Name: unsafeName, Conflict: ConflictPolicy.Overwrite);
+                await Assert.ThrowsAsync<ArgumentException>(() => storage.OpenWrite(plan, Ct));
+            }
         }
         finally
         {

@@ -17,220 +17,65 @@ public sealed class DeploymentStateFacts
     private static DeploymentState Moved(Outcome<DeploymentState> outcome) => Assert.IsType<Transition<DeploymentState>>(outcome.Value).Next;
 
     [Fact]
-    public void Propose_NewBuild_NoNeedsDiff_BecomesReadyToPromote()
+    public void ProposeAskedApproveAndDeny_EnforceNeedsHashPlanIdsAndReadiness()
     {
-        var initial = new DeploymentState();
-        var build = MakeBuild();
+        var ready = new DeploymentState().Propose(MakeBuild(), []);
+        Assert.Empty(ready.Staged!.Waiting);
+        Assert.True(ready.ReadyToPromote);
 
-        var state = initial.Propose(build, []);
+        var waiting = new DeploymentState().Propose(MakeBuild(aliases: ["a1", "a2"]), ["a1", "a2"]);
+        Assert.Equal(2, waiting.Staged!.Waiting.Count);
+        Assert.False(waiting.ReadyToPromote);
 
-        Assert.NotNull(state.Staged);
-        Assert.Same(build, state.Staged.Build);
-        Assert.Empty(state.Staged.Waiting);
-        Assert.True(state.ReadyToPromote);
-    }
+        // Supersede by new propose
+        var supersededByNew = waiting.Propose(MakeBuild(hash: "h2"), []);
+        Assert.Equal("h2", supersededByNew.Staged!.Build.Ref.Hash);
+        Assert.True(supersededByNew.ReadyToPromote);
 
-    [Fact]
-    public void Propose_NewBuild_WithNeedsDiff_StagedWithWaiting()
-    {
-        var initial = new DeploymentState();
-        var build = MakeBuild(aliases: ["alias1", "alias2"]);
+        // Asked ignores unrelated aliases
+        var asked = waiting.Asked(new Dictionary<string, string> { ["a1"] = "p1", ["a2"] = "p2", ["unrelated"] = "p3" });
+        Assert.Equal(("p1", "p2"), (asked.Staged!.Waiting["a1"], asked.Staged.Waiting["a2"]));
+        Assert.False(asked.Staged.Waiting.ContainsKey("unrelated"));
 
-        var state = initial.Propose(build, ["alias1", "alias2"]);
+        // Wrong needs hash refused
+        var wrongHash = Assert.IsType<DeploymentRefusals.NeedsChanged>(asked.Approve("a1", "wrong-hash").Value);
+        Assert.Equal(("a1", "wrong-hash", "deploy.needs-changed"), (wrongHash.Alias, wrongHash.Approved, wrongHash.Code));
 
-        Assert.NotNull(state.Staged);
-        Assert.Equal(2, state.Staged.Waiting.Count);
-        Assert.Contains("alias1", state.Staged.Waiting.Keys);
-        Assert.Contains("alias2", state.Staged.Waiting.Keys);
-        Assert.False(state.ReadyToPromote);
-    }
-
-    [Fact]
-    public void Propose_WhileStaged_SupersedesOldStage()
-    {
-        var build1 = MakeBuild(hash: "h1");
-        var build2 = MakeBuild(hash: "h2");
-
-        var state = new DeploymentState().Propose(build1, ["test.alias"]);
-        Assert.Equal("h1", state.Staged!.Build.Ref.Hash);
-
-        state = state.Propose(build2, []);
-        Assert.Equal("h2", state.Staged!.Build.Ref.Hash);
-        Assert.True(state.ReadyToPromote);
-    }
-
-    [Fact]
-    public void Asked_UpdatesWaitingPlanIds()
-    {
-        var build = MakeBuild(aliases: ["a1", "a2"]);
-        var state = new DeploymentState().Propose(build, ["a1", "a2"]);
-
-        var plans = new Dictionary<string, string> { ["a1"] = "plan-1", ["a2"] = "plan-2" };
-        var asked = state.Asked(plans);
-
-        Assert.Equal("plan-1", asked.Staged!.Waiting["a1"]);
-        Assert.Equal("plan-2", asked.Staged!.Waiting["a2"]);
-        Assert.False(asked.ReadyToPromote);
-    }
-
-    [Fact]
-    public void Asked_ArbitraryAlias_NotAddedToWaiting()
-    {
-        var build = MakeBuild(aliases: ["a1"]);
-        var state = new DeploymentState().Propose(build, ["a1"]);
-
-        var plans = new Dictionary<string, string> { ["a1"] = "plan-1", ["unrelated.alias"] = "plan-2" };
-        var asked = state.Asked(plans);
-
-        Assert.Equal("plan-1", asked.Staged!.Waiting["a1"]);
-        Assert.False(asked.Staged.Waiting.ContainsKey("unrelated.alias"));
-    }
-
-    [Fact]
-    public void Approve_RemovesAliasFromWaiting()
-    {
-        var build = MakeBuild(aliases: ["a1", "a2"]);
-        var state = new DeploymentState().Propose(build, ["a1", "a2"]).Asked(new Dictionary<string, string> { ["a1"] = "p1", ["a2"] = "p2" });
-
-        var afterA1 = Moved(state.Approve("a1", "needs1"));
-
-        Assert.False(afterA1.Staged!.Waiting.ContainsKey("a1"));
-        Assert.True(afterA1.Staged!.Waiting.ContainsKey("a2"));
+        // Partial then final approval
+        var afterA1 = Moved(asked.Approve("a1", "needs1"));
         Assert.False(afterA1.ReadyToPromote);
-    }
+        var afterA2 = Moved(afterA1.Approve("a2", "needs1"));
+        Assert.True(afterA2.ReadyToPromote);
 
-    [Fact]
-    public void Approve_LastWaitingAlias_BecomesReadyToPromote()
-    {
-        var build = MakeBuild(aliases: ["a1"]);
-        var state = new DeploymentState().Propose(build, ["a1"]).Asked(new Dictionary<string, string> { ["a1"] = "p1" });
-
-        var approved = Moved(state.Approve("a1", "needs1"));
-
-        Assert.Empty(approved.Staged!.Waiting);
-        Assert.True(approved.ReadyToPromote);
-    }
-
-    [Fact]
-    public void Approve_WrongNeedsHash_IsRefusedAsNeedsChanged()
-    {
-        var build = MakeBuild(aliases: ["a1"]);
-        var state = new DeploymentState().Propose(build, ["a1"]).Asked(new Dictionary<string, string> { ["a1"] = "p1" });
-
-        var refusal = Assert.IsType<DeploymentRefusals.NeedsChanged>(state.Approve("a1", "wrong-hash").Value);
-
-        Assert.Equal(("a1", "wrong-hash"), (refusal.Alias, refusal.Approved));
-        Assert.Equal("deploy.needs-changed", refusal.Code);
-    }
-
-    [Fact]
-    public void Deny_DropsStagedBuild()
-    {
-        var build = MakeBuild();
-        var state = new DeploymentState().Propose(build, ["test.alias"]).Asked(new Dictionary<string, string> { ["test.alias"] = "plan-1" });
-
-        var denied = Moved(state.Deny("test.alias", "plan-1"));
-
+        // Deny checks plan ID and alias
+        Assert.Equal(new DeploymentRefusals.PlanMismatch("a1", "p1", "bad-plan"), asked.Deny("a1", "bad-plan").Value);
+        Assert.Equal(new DeploymentRefusals.NotWaiting("other"), asked.Deny("other", "p1").Value);
+        var denied = Moved(asked.Deny("a1", "p1"));
         Assert.Null(denied.Staged);
-        Assert.False(denied.ReadyToPromote);
     }
 
     [Fact]
-    public void Deny_WrongPlanId_IsRefusedAsPlanMismatch()
+    public void PromoteSupersedeRefuseRetireAndRef_TransitionLiveAndStagedSlotsCleanly()
     {
-        var build = MakeBuild();
-        var state = new DeploymentState().Propose(build, ["test.alias"]).Asked(new Dictionary<string, string> { ["test.alias"] = "plan-1" });
+        Assert.IsType<DeploymentRefusals.NothingStaged>(new DeploymentState().Promote(DateTimeOffset.UtcNow).Value);
+        Assert.Null(new DeploymentState().Propose(MakeBuild(), ["test.alias"]).Supersede().Staged);
 
-        Assert.Equal(new DeploymentRefusals.PlanMismatch("test.alias", "plan-1", "wrong-plan"), state.Deny("test.alias", "wrong-plan").Value);
-    }
-
-    [Fact]
-    public void Deny_UnrelatedAlias_IsNotWaiting()
-    {
-        var build = MakeBuild();
-        var state = new DeploymentState().Propose(build, ["test.alias"]).Asked(new Dictionary<string, string> { ["test.alias"] = "plan-1" });
-
-        Assert.Equal(new DeploymentRefusals.NotWaiting("other.alias"), state.Deny("other.alias", "plan-1").Value);
-    }
-
-    [Fact]
-    public void Supersede_DropsStagedBuild()
-    {
-        var build = MakeBuild();
-        var state = new DeploymentState().Propose(build, ["test.alias"]);
-
-        var superseded = state.Supersede();
-
-        Assert.Null(superseded.Staged);
-    }
-
-    [Fact]
-    public void Promote_MovesStagedToLive_ClearsStaged_SetsTimestamp()
-    {
-        var build = MakeBuild();
-        var state = new DeploymentState().Propose(build, []);
+        var build1 = MakeBuild(hash: "live");
         var now = DateTimeOffset.UtcNow;
-
-        var promoted = Moved(state.Promote(now));
-
+        var promoted = Moved(new DeploymentState().Propose(build1, []).Promote(now));
         Assert.Null(promoted.Staged);
-        Assert.NotNull(promoted.Live);
-        Assert.Same(build.Image, promoted.Live.Image);
+        Assert.Same(build1.Image, promoted.Live!.Image);
         Assert.Equal(now, promoted.At);
-    }
 
-    [Fact]
-    public void Promote_WhenNoStage_IsRefused()
-    {
-        var state = new DeploymentState();
-        Assert.IsType<DeploymentRefusals.NothingStaged>(state.Promote(DateTimeOffset.UtcNow).Value);
-    }
+        var refusedLive = promoted.Refuse("live", "banned api");
+        Assert.Equal("banned api", refusedLive.Live!.RebuildReason);
 
-    [Fact]
-    public void Refuse_LiveBuild_SetsRebuildReason()
-    {
-        var build = MakeBuild(hash: "h1");
-        var state = Moved(new DeploymentState().Propose(build, []).Promote(DateTimeOffset.UtcNow));
+        var withStaged = promoted.Propose(MakeBuild(hash: "prop"), ["test.alias"]);
+        Assert.Equal(("live", "prop"), (withStaged.Ref(UnitView.Live)!.Value.Hash, withStaged.Ref(UnitView.Proposed)!.Value.Hash));
+        Assert.Null(withStaged.Refuse("prop", "banned api").Staged);
 
-        var refused = state.Refuse("h1", "banned api");
-
-        Assert.NotNull(refused.Live);
-        Assert.Equal("banned api", refused.Live.RebuildReason);
-    }
-
-    [Fact]
-    public void Refuse_StagedBuild_DropsStage()
-    {
-        var build = MakeBuild(hash: "h1");
-        var state = new DeploymentState().Propose(build, ["test.alias"]);
-
-        var refused = state.Refuse("h1", "banned api");
-
-        Assert.Null(refused.Staged);
-    }
-
-    [Fact]
-    public void Retire_ResetsStateToEmpty()
-    {
-        var build1 = MakeBuild(hash: "h1");
-        var build2 = MakeBuild(hash: "h2");
-        var state = Moved(new DeploymentState().Propose(build1, []).Promote(DateTimeOffset.UtcNow)).Propose(build2, ["test.alias"]);
-
-        var retired = state.Retire();
-
+        var retired = withStaged.Retire();
         Assert.Null(retired.Live);
         Assert.Null(retired.Staged);
-    }
-
-    [Fact]
-    public void Ref_ReturnsCorrectView()
-    {
-        var liveBuild = MakeBuild(hash: "live");
-        var proposedBuild = MakeBuild(hash: "prop");
-
-        var state = Moved(new DeploymentState().Propose(liveBuild, []).Promote(DateTimeOffset.UtcNow)).Propose(proposedBuild, ["test.alias"]);
-
-        Assert.Equal("live", state.Ref(UnitView.Live)!.Value.Hash);
-        Assert.Equal("prop", state.Ref(UnitView.Proposed)!.Value.Hash);
     }
 }

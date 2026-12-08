@@ -42,92 +42,40 @@ public sealed class GuestSurfaceFacts
         Assert.True(GuestSurface.Is(McpCaller.AsAgent(IntoChat.OS.Tests.TestEdge.Authority, guest)));
     }
 
-    [Theory]
-    [InlineData("alice")]
-    [InlineData("owner")]
-    [InlineData("Try-0a1b2c3d4e5f")]
-    [InlineData("retry-0a1b2c3d4e5f")]
-    [InlineData("try")]
-    [InlineData("u-try-0a1b2c3d4e5f")]
-    public void AnyOtherPrincipal_IsNotAGuest_EvenInATryBrain(string principalId)
-        => Assert.False(GuestSurface.Is(IntoChat.OS.Tests.TestEdge.Authority.Person(principalId, principalId, new BrainId(Guest))));
-
     [Fact]
-    public void TheGuestApp_IsAnApp_AndNoOtherCallersApp()
+    public void GuestSurfaceValidatesPrincipalsToolsAndAllowedScreenIds()
     {
-        var stamped = IntoChat.OS.Tests.TestEdge.Authority.Guest(Guest, Guest, new BrainId(Guest));
+        foreach (var principalId in new[] { "alice", "owner", "Try-0a1b2c3d4e5f", "retry-0a1b2c3d4e5f", "try", "u-try-0a1b2c3d4e5f" })
+        {
+            Assert.False(GuestSurface.Is(IntoChat.OS.Tests.TestEdge.Authority.Person(principalId, principalId, new BrainId(Guest))));
+        }
 
+        var stamped = IntoChat.OS.Tests.TestEdge.Authority.Guest(Guest, Guest, new BrainId(Guest));
         Assert.Equal(GuestSurface.AppId, Assert.IsType<Actor.App>(stamped.Actor).Key);
         Assert.NotEqual(CallerApps.Assistant, GuestSurface.AppId);
         Assert.DoesNotContain('/', GuestSurface.AppId);
-    }
 
-    [Theory]
-    [InlineData("screen_list")]
-    [InlineData("screen_read")]
-    [InlineData("screen_act")]
-    public void AGuest_MayUseTheThreeScreenTools(string tool) => Assert.True(GuestSurface.MayUseTool(tool));
+        string[] allowedTools = ["screen_list", "screen_read", "screen_act"];
+        Assert.All(allowedTools, tool => Assert.True(GuestSurface.MayUseTool(tool)));
+        string?[] deniedTools = ["screen_answer", NeuronSurfaceTools.CallName, NeuronSurfaceTools.ListName, NeuronSurfaceTools.SearchName, NeuronSurfaceTools.GetName, NeuronSurfaceTools.ContextName, "Screen_List", " screen_list", "screen_list ", "screen_list\0", "", null];
+        Assert.All(deniedTools, tool => Assert.False(GuestSurface.MayUseTool(tool)));
 
-    [Theory]
-    [InlineData("screen_answer")]
-    [InlineData(NeuronSurfaceTools.CallName)]
-    [InlineData(NeuronSurfaceTools.ListName)]
-    [InlineData(NeuronSurfaceTools.SearchName)]
-    [InlineData(NeuronSurfaceTools.GetName)]
-    [InlineData(NeuronSurfaceTools.ContextName)]
-    [InlineData("Screen_List")]
-    [InlineData(" screen_list")]
-    [InlineData("screen_list ")]
-    [InlineData("screen_list\0")]
-    [InlineData("")]
-    [InlineData(null)]
-    public void AGuest_MayUseNoOtherTool(string? tool) => Assert.False(GuestSurface.MayUseTool(tool));
-
-    [Theory]
-    [InlineData("photocraft")]
-    [InlineData("helloworld")]
-    [InlineData("btcalert")]
-    [InlineData("creator")]
-    [InlineData("ino")]
-    [InlineData("gallery")]
-    [InlineData("settings")]
-    public void AGuest_MayOpenBuiltInAndMiniAppScreens(string appId) => Assert.True(GuestSurface.MayOpen(appId));
-
-    [Theory]
-    [InlineData("PhotoCraft")]
-    [InlineData(" photocraft")]
-    [InlineData("photocraft ")]
-    [InlineData("photocraft/../creator")]
-    [InlineData("photocraft/creator")]
-    [InlineData("apps/photocraft")]
-    [InlineData("app.photocraft")]
-    [InlineData("try-0a1b2c3d4e5f/apps/photocraft")]
-    [InlineData("")]
-    [InlineData(null)]
-    public void AGuest_MayNotOpenMalformedOrTraversalScreenIds(string? appId) => Assert.False(GuestSurface.MayOpen(appId));
-
-    [Theory]
-    [InlineData(Guest)]
-    [InlineData("try-alice")]
-    [InlineData("owner")]
-    [InlineData("integrations")]
-    public async Task ReservedAndTryPrincipals_AreNeverAvailableToRegister(string principalId)
-    {
-        var passwords = new PrincipalPasswords(null!, null!, null!);
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => passwords.Register(principalId, "correct-horse-battery-staple", "Alice"));
-        Assert.Equal("That username is unavailable.", refused.Message);
+        string[] allowedApps = ["photocraft", "helloworld", "btcalert", "creator", "ino", "gallery", "settings"];
+        Assert.All(allowedApps, appId => Assert.True(GuestSurface.MayOpen(appId)));
+        string?[] deniedApps = ["PhotoCraft", " photocraft", "photocraft ", "photocraft/../creator", "photocraft/creator", "apps/photocraft", "app.photocraft", "try-0a1b2c3d4e5f/apps/photocraft", "", null];
+        Assert.All(deniedApps, appId => Assert.False(GuestSurface.MayOpen(appId)));
     }
 
     [Fact]
-    public async Task PasswordRegistration_RefusesATryUsername_BeforeItStoresACredential()
+    public async Task ReservedAndTryPrincipals_AreNeverAvailableToRegister()
     {
-        // No collaborator is reached: the username is refused first.
         var passwords = new PrincipalPasswords(null!, null!, null!);
-
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => passwords.Register("try-alice", "correct-horse-battery-staple", "Alice"));
-        Assert.Equal("That username is unavailable.", refused.Message);
+        foreach (var principalId in new[] { Guest, "try-alice", "owner", "integrations" })
+        {
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => passwords.Register(principalId, "correct-horse-battery-staple", "Alice"));
+            Assert.Equal("That username is unavailable.", refused.Message);
+        }
     }
 
     [Fact]
@@ -210,37 +158,37 @@ public sealed class GuestSurfaceFacts
         await app.StopAsync(Ct);
     }
 
-    [Theory]
-    [InlineData("screen_list")]
-    [InlineData("screen_read")]
-    [InlineData("screen_act")]
-    public async Task Mcp_StampsAGuestAsTheAgent_ForAGuestTool(string tool)
+    [Fact]
+    public async Task Mcp_StampsGuestToolsAndRefusesAllOthers()
     {
         await using var os = DigitalBrain.Testing.TestOS.Local();
+        var mcp = GuestMcp(os);
 
-        var stamped = GuestMcp(os).Stamp(tool);
+        foreach (var tool in new[] { "screen_list", "screen_read", "screen_act" })
+        {
+            var stamped = mcp.Stamp(tool);
+            Assert.IsType<Actor.Agent>(stamped.Actor);
+            Assert.Equal("mcp", stamped.Conversation);
+            Assert.Equal(Guest, stamped.For?.Principal);
+            Assert.True(GuestSurface.Is(stamped));
+        }
 
-        Assert.IsType<Actor.Agent>(stamped.Actor);
-        Assert.Equal("mcp", stamped.Conversation);
-        Assert.Equal(Guest, stamped.For?.Principal);
-        Assert.True(GuestSurface.Is(stamped));
-    }
-
-    [Theory]
-    [InlineData("screen_answer")]
-    [InlineData(NeuronSurfaceTools.CallName)]
-    [InlineData(NeuronSurfaceTools.ListName)]
-    [InlineData(NeuronSurfaceTools.SearchName)]
-    [InlineData(NeuronSurfaceTools.GetName)]
-    [InlineData(NeuronSurfaceTools.ContextName)]
-    [InlineData("Screen_List")]
-    [InlineData("")]
-    public async Task Mcp_RefusesAGuest_AnyOtherTool(string tool)
-    {
-        await using var os = DigitalBrain.Testing.TestOS.Local();
-
-        var refused = Assert.Throws<UnauthorizedAccessException>(() => GuestMcp(os).Stamp(tool));
-        Assert.StartsWith("A guest session cannot use", refused.Message, StringComparison.Ordinal);
+        string[] denied =
+        [
+            "screen_answer",
+            NeuronSurfaceTools.CallName,
+            NeuronSurfaceTools.ListName,
+            NeuronSurfaceTools.SearchName,
+            NeuronSurfaceTools.GetName,
+            NeuronSurfaceTools.ContextName,
+            "Screen_List",
+            "",
+        ];
+        foreach (var tool in denied)
+        {
+            var refused = Assert.Throws<UnauthorizedAccessException>(() => mcp.Stamp(tool));
+            Assert.StartsWith("A guest session cannot use", refused.Message, StringComparison.Ordinal);
+        }
     }
 
     private static McpCaller GuestMcp(DigitalBrain.Kernel.IBrainObserver kernel)

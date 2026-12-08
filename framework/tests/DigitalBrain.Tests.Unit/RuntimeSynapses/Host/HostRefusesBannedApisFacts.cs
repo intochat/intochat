@@ -77,9 +77,15 @@ public sealed class HostRefusesBannedApisFacts
     [Fact]
     public Task HostRefusesAnAssemblyThatReferencesSystemNet() => Refuses("System.Net.Http.HttpClient", NetLeak);
 
-    [Theory]
-    [MemberData(nameof(Bypasses))]
-    public Task HostRefusesWhatTheAnalyzerWasNotThereToSee(string named, string leak) => Refuses(named, leak);
+    [Fact]
+    public async Task HostRefusesWhatTheAnalyzerWasNotThereToSee()
+    {
+        foreach (var row in Bypasses)
+        {
+            var (named, leak) = row.Data;
+            await Refuses(named, leak);
+        }
+    }
 
     [Fact]
     public async Task AUnitUsingTheAllowedSurfaceDeploys()

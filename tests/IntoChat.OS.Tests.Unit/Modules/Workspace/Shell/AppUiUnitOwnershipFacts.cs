@@ -16,36 +16,31 @@ public sealed class AppUiUnitOwnershipFacts
     private const string Scope = "owner";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    [Theory]
-    [InlineData("owner/units/counter", true)]
-    [InlineData("owner/units/counter/view", true)]
-    [InlineData("owner/counter", true)]
-    [InlineData("owner/counter/view", true)]
-    [InlineData("owner/apps/calculator", true)]
-    [InlineData("owner/applications/app1", true)]
-    [InlineData("owner/images/img1", true)]
-    [InlineData("foreign/units/counter", false)]
-    [InlineData("foreign/counter", false)]
-    [InlineData("foreign/apps/calculator", false)]
-    public void OwnsUi_ValidatesBrainScopeCorrectly(string path, bool expected)
+    [Fact]
+    public void OwnsUiAndUnitAliasValidateBrainScopeAndExtractAliases()
     {
-        var result = AppUiEndpoints.OwnsUi(Scope, path);
-        Assert.Equal(expected, result);
-    }
+        (string Path, bool Expected)[] owns =
+        [
+            ("owner/units/counter", true), ("owner/units/counter/view", true),
+            ("owner/counter", true), ("owner/counter/view", true),
+            ("owner/apps/calculator", true), ("owner/applications/app1", true), ("owner/images/img1", true),
+            ("foreign/units/counter", false), ("foreign/counter", false), ("foreign/apps/calculator", false),
+        ];
+        foreach (var (path, expected) in owns)
+        {
+            Assert.Equal(expected, AppUiEndpoints.OwnsUi(Scope, path));
+        }
 
-    [Theory]
-    [InlineData("owner/counter", "counter")]
-    [InlineData("owner/units/counter", "counter")]
-    [InlineData("owner/units/counter/view", "counter")]
-    [InlineData("owner/my-unit.v1", "my-unit.v1")]
-    [InlineData("owner/apps", null)]
-    [InlineData("owner/units", null)]
-    [InlineData("owner/images", null)]
-    [InlineData("other/counter", null)]
-    public void UnitAlias_ExtractsAliasCorrectly(string name, string? expected)
-    {
-        var result = AppUiEndpoints.UnitAlias(Scope, name);
-        Assert.Equal(expected, result);
+        (string Name, string? Expected)[] aliases =
+        [
+            ("owner/counter", "counter"), ("owner/units/counter", "counter"),
+            ("owner/units/counter/view", "counter"), ("owner/my-unit.v1", "my-unit.v1"),
+            ("owner/apps", null), ("owner/units", null), ("owner/images", null), ("other/counter", null),
+        ];
+        foreach (var (name, expected) in aliases)
+        {
+            Assert.Equal(expected, AppUiEndpoints.UnitAlias(Scope, name));
+        }
     }
 
     private sealed class MockBrain : INeuronProxies

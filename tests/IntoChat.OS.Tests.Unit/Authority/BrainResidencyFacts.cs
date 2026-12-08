@@ -24,7 +24,19 @@ public sealed class BrainResidencyFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public void EphemeralResidency_HasExpectedDefaults_AndRoundTripsJson()
+    public async Task EphemeralResidencyPoliciesEvictionPinningAndGrpcErrorMapping()
+    {
+        EphemeralResidency_HasExpectedDefaults_AndRoundTripsJson();
+        DefaultBrainCapabilityPolicy_AllowsCoreDesktopInRam_AndReturnsClaimPromptForExternalCapabilities();
+        await EphemeralBrainRegistry_TracksTurns_RefreshesIdleTtl_AndEvictsExpiredAndLruUnderPressure();
+        await EphemeralBrainRegistry_EvictsLruUnderAggregateMemoryPressure();
+        BrainCallTranslate_MapsClaimRequiredAndMemoryLimitToStructuredGrpcErrors();
+        await IBrainBirths_DefaultBornEphemeral_FailsClosedWithNotSupported();
+        await EphemeralBrainRegistry_ClaimPinning_PreventsConcurrentClaimAndSweeperOrLruEviction();
+        Day0EphemeralBootstrap_ShouldBootstrap_FiltersNonBrowserProbesOnRootAndIndex();
+    }
+
+    private static void EphemeralResidency_HasExpectedDefaults_AndRoundTripsJson()
     {
         var ephemeral = BrainResidency.Ephemeral.Default;
 
@@ -45,8 +57,7 @@ public sealed class BrainResidencyFacts
         Assert.Equal(persistent, Assert.IsType<BrainResidency.Persistent>(roundTrippedPersistent));
     }
 
-    [Fact]
-    public void DefaultBrainCapabilityPolicy_AllowsCoreDesktopInRam_AndReturnsClaimPromptForExternalCapabilities()
+    private static void DefaultBrainCapabilityPolicy_AllowsCoreDesktopInRam_AndReturnsClaimPromptForExternalCapabilities()
     {
         var policy = new DefaultBrainCapabilityPolicy();
         var ephemeral = BrainResidency.Ephemeral.Default;
@@ -93,8 +104,7 @@ public sealed class BrainResidencyFacts
         }
     }
 
-    [Fact]
-    public async Task EphemeralBrainRegistry_TracksTurns_RefreshesIdleTtl_AndEvictsExpiredAndLruUnderPressure()
+    private static async Task EphemeralBrainRegistry_TracksTurns_RefreshesIdleTtl_AndEvictsExpiredAndLruUnderPressure()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var storage = new FakeResidencyStorage();
@@ -151,8 +161,7 @@ public sealed class BrainResidencyFacts
         Assert.Contains(third.BrainId, storage.Evicted);
     }
 
-    [Fact]
-    public async Task EphemeralBrainRegistry_EvictsLruUnderAggregateMemoryPressure()
+    private static async Task EphemeralBrainRegistry_EvictsLruUnderAggregateMemoryPressure()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var storage = new FakeResidencyStorage();
@@ -178,8 +187,7 @@ public sealed class BrainResidencyFacts
         Assert.Contains(a.BrainId, storage.Evicted);
     }
 
-    [Fact]
-    public void BrainCallTranslate_MapsClaimRequiredAndMemoryLimitToStructuredGrpcErrors()
+    private static void BrainCallTranslate_MapsClaimRequiredAndMemoryLimitToStructuredGrpcErrors()
     {
         var claimDecision = CapabilityDecision.RequireClaim(BrainCapability.ExternalConnector, "Claim to connect GitHub.", "github");
         var claimRpc = BrainCall.Translate(new ClaimRequiredException(claimDecision));
@@ -196,7 +204,17 @@ public sealed class BrainResidencyFacts
     }
 
     [Fact]
-    public async Task BrainNeuron_CreateEphemeral_AndInPlaceClaim_PromotesAndPreventsHijack()
+    public async Task EphemeralBrainClaimDay0BootstrapCapabilityGateAndDirectoryMutations()
+    {
+        await BrainNeuron_CreateEphemeral_AndInPlaceClaim_PromotesAndPreventsHijack();
+        await Day0EphemeralBootstrap_AutoMintsHttpOnlyCookieOnRoot_AndThrottlesByIpPrefix();
+        await BrainNeuron_Claim_VerifiesPersonPrincipalNotAccountId_AndRefusesAccountIdSpoof();
+        await BrainCall_EnforceCapabilityAsync_BlocksConnectorAutomationDeviceAndSecretCallsForEphemeralBrains();
+        await LocalIdentityClient_MembershipMutations_ShortCircuitOnEphemeralBrains();
+        await DirectoryPort_RequireOwner_StillRejectsNonOwnerMembershipMutations();
+    }
+
+    private static async Task BrainNeuron_CreateEphemeral_AndInPlaceClaim_PromotesAndPreventsHijack()
     {
         var sc = new ServiceCollection();
         sc.AddLogging();
@@ -237,8 +255,7 @@ public sealed class BrainResidencyFacts
         });
     }
 
-    [Fact]
-    public async Task Day0EphemeralBootstrap_AutoMintsHttpOnlyCookieOnRoot_AndThrottlesByIpPrefix()
+    private static async Task Day0EphemeralBootstrap_AutoMintsHttpOnlyCookieOnRoot_AndThrottlesByIpPrefix()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var births = new RecordingBrainBirths();
@@ -355,8 +372,7 @@ public sealed class BrainResidencyFacts
         }
     }
 
-    [Fact]
-    public async Task IBrainBirths_DefaultBornEphemeral_FailsClosedWithNotSupported()
+    private static async Task IBrainBirths_DefaultBornEphemeral_FailsClosedWithNotSupported()
     {
         IBrainBirths minimal = new MinimalBrainBirths();
         var owner = new Member
@@ -372,8 +388,7 @@ public sealed class BrainResidencyFacts
         await Assert.ThrowsAsync<NotSupportedException>(() => minimal.BornEphemeral(owner, BrainResidency.Ephemeral.Default));
     }
 
-    [Fact]
-    public async Task EphemeralBrainRegistry_ClaimPinning_PreventsConcurrentClaimAndSweeperOrLruEviction()
+    private static async Task EphemeralBrainRegistry_ClaimPinning_PreventsConcurrentClaimAndSweeperOrLruEviction()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var storage = new FakeResidencyStorage();
@@ -411,8 +426,7 @@ public sealed class BrainResidencyFacts
         Assert.Contains(pinned.BrainId, storage.Evicted);
     }
 
-    [Fact]
-    public async Task BrainNeuron_Claim_VerifiesPersonPrincipalNotAccountId_AndRefusesAccountIdSpoof()
+    private static async Task BrainNeuron_Claim_VerifiesPersonPrincipalNotAccountId_AndRefusesAccountIdSpoof()
     {
         var sc = new ServiceCollection();
         sc.AddLogging();
@@ -453,8 +467,7 @@ public sealed class BrainResidencyFacts
         });
     }
 
-    [Fact]
-    public async Task BrainCall_EnforceCapabilityAsync_BlocksConnectorAutomationDeviceAndSecretCallsForEphemeralBrains()
+    private static async Task BrainCall_EnforceCapabilityAsync_BlocksConnectorAutomationDeviceAndSecretCallsForEphemeralBrains()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var registry = new EphemeralBrainRegistry(clock, Options.Create(new EphemeralBrainOptions()));
@@ -497,49 +510,46 @@ public sealed class BrainResidencyFacts
         await BrainCall.EnforceCapabilityAsync(sp, ownerCaller, "brain-alice", "IntoChat.OS.Modules.Devices.IDeviceEnrollment", "brain-alice/device-enrollment", surface: null, Ct);
     }
 
-    [Theory]
-    [InlineData("GET", "/", null, null, false)]
-    [InlineData("GET", "/", "*/*", null, false)]
-    [InlineData("GET", "/", "application/json", null, false)]
-    [InlineData("GET", "/", "text/html;q=0, */*;q=0.8", null, false)]
-    [InlineData("GET", "/", "not-a-media-type", null, false)]
-    [InlineData("GET", "/", "text/html", "cors", false)]
-    [InlineData("GET", "/", "text/html", "no-cors", false)]
-    [InlineData("GET", "/", "text/html", "same-origin", false)]
-    [InlineData("GET", "/index.html", null, null, false)]
-    [InlineData("GET", "/index.html", "*/*", null, false)]
-    [InlineData("GET", "/index.html", "text/html", "cors", false)]
-    [InlineData("HEAD", "/", "text/html", "navigate", false)]
-    [InlineData("POST", "/", "text/html", "navigate", false)]
-    [InlineData("GET", "/", "text/html", null, true)]
-    [InlineData("GET", "/", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", null, true)]
-    [InlineData("GET", "/", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "navigate", true)]
-    [InlineData("GET", "/index.html", "text/html,application/xhtml+xml,*/*;q=0.8", "navigate", true)]
-    [InlineData("GET", "/auth/check", null, null, true)]
-    [InlineData("GET", "/auth/check", "*/*", "cors", true)]
-    [InlineData("GET", "/identity/session", null, null, true)]
-    [InlineData("GET", "/identity/session", "application/json", "same-origin", true)]
-    [InlineData("GET", "/identity/residency", "*/*", "same-origin", true)]
-    public void Day0EphemeralBootstrap_ShouldBootstrap_FiltersNonBrowserProbesOnRootAndIndex(
-        string method, string path, string? accept, string? secFetchMode, bool expected)
+    private static void Day0EphemeralBootstrap_ShouldBootstrap_FiltersNonBrowserProbesOnRootAndIndex()
     {
-        var context = new DefaultHttpContext();
-        context.Request.Method = method;
-        context.Request.Path = path;
-        if (accept is not null)
-        {
-            context.Request.Headers.Accept = accept;
-        }
-        if (secFetchMode is not null)
-        {
-            context.Request.Headers["Sec-Fetch-Mode"] = secFetchMode;
-        }
+        (string Method, string Path, string? Accept, string? SecFetchMode, bool Expected)[] cases =
+        [
+            ("GET", "/", null, null, false),
+            ("GET", "/", "*/*", null, false),
+            ("GET", "/", "application/json", null, false),
+            ("GET", "/", "text/html;q=0, */*;q=0.8", null, false),
+            ("GET", "/", "not-a-media-type", null, false),
+            ("GET", "/", "text/html", "cors", false),
+            ("GET", "/", "text/html", "no-cors", false),
+            ("GET", "/", "text/html", "same-origin", false),
+            ("GET", "/index.html", null, null, false),
+            ("GET", "/index.html", "*/*", null, false),
+            ("GET", "/index.html", "text/html", "cors", false),
+            ("HEAD", "/", "text/html", "navigate", false),
+            ("POST", "/", "text/html", "navigate", false),
+            ("GET", "/", "text/html", null, true),
+            ("GET", "/", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", null, true),
+            ("GET", "/", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "navigate", true),
+            ("GET", "/index.html", "text/html,application/xhtml+xml,*/*;q=0.8", "navigate", true),
+            ("GET", "/auth/check", null, null, true),
+            ("GET", "/auth/check", "*/*", "cors", true),
+            ("GET", "/identity/session", null, null, true),
+            ("GET", "/identity/session", "application/json", "same-origin", true),
+            ("GET", "/identity/residency", "*/*", "same-origin", true),
+        ];
 
-        Assert.Equal(expected, Day0EphemeralBootstrap.ShouldBootstrap(context.Request));
+        foreach (var (method, path, accept, secFetchMode, expected) in cases)
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Method = method;
+            context.Request.Path = path;
+            if (accept is not null) { context.Request.Headers.Accept = accept; }
+            if (secFetchMode is not null) { context.Request.Headers["Sec-Fetch-Mode"] = secFetchMode; }
+            Assert.Equal(expected, Day0EphemeralBootstrap.ShouldBootstrap(context.Request));
+        }
     }
 
-    [Fact]
-    public async Task LocalIdentityClient_MembershipMutations_ShortCircuitOnEphemeralBrains()
+    private static async Task LocalIdentityClient_MembershipMutations_ShortCircuitOnEphemeralBrains()
     {
         var clock = new MutableTimeProvider(new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero));
         var ephemeral = new EphemeralBrainRegistry(clock, Options.Create(new EphemeralBrainOptions()));
@@ -580,8 +590,7 @@ public sealed class BrainResidencyFacts
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.RemoveMember("owner", "owner"));
     }
 
-    [Fact]
-    public async Task DirectoryPort_RequireOwner_StillRejectsNonOwnerMembershipMutations()
+    private static async Task DirectoryPort_RequireOwner_StillRejectsNonOwnerMembershipMutations()
     {
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);

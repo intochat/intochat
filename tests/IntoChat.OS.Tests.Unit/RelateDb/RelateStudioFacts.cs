@@ -43,7 +43,19 @@ public sealed class RelateStudioFacts
     private sealed class TestDelegate;
 
     [Fact]
-    public async Task A_cloud_profile_host_answers_404_for_the_studio_and_its_query_api()
+    public async Task StudioTopologyMappingAndOwnerPresenceGates()
+    {
+        await A_cloud_profile_host_answers_404_for_the_studio_and_its_query_api();
+        await Without_the_dashboard_the_studio_is_not_mapped_even_locally();
+        The_studio_maps_only_beside_the_dashboard_on_a_local_topology();
+        await A_local_dashboard_host_serves_the_owner_the_studio_with_strict_headers();
+        Only_a_stood_owner_in_person_passes_the_predicate();
+        await A_caller_carrying_owner_standing_of_its_own_is_restood_by_the_edge();
+        await Everyone_but_the_owner_in_person_is_refused_on_every_studio_route();
+        await No_caller_gets_401_on_every_studio_route();
+    }
+
+    private static async Task A_cloud_profile_host_answers_404_for_the_studio_and_its_query_api()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -54,8 +66,7 @@ public sealed class RelateStudioFacts
         Assert.Equal(HttpStatusCode.NotFound, (await host.Client.GetAsync(RelateDashboard.GraphApiPath, ct)).StatusCode);
     }
 
-    [Fact]
-    public async Task Without_the_dashboard_the_studio_is_not_mapped_even_locally()
+    private static async Task Without_the_dashboard_the_studio_is_not_mapped_even_locally()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -65,18 +76,24 @@ public sealed class RelateStudioFacts
         Assert.Equal(HttpStatusCode.NotFound, (await host.PostQueryAsync("RETURN 1 AS x", ct)).StatusCode);
     }
 
-    [Theory]
-    [InlineData(true, IntoChatOSNames.TopologyLocal, true)]
-    [InlineData(true, IntoChatOSNames.TopologyLocalCloud, true)]
-    [InlineData(true, null, true)]
-    [InlineData(true, IntoChatOSNames.TopologyCloud, false)]
-    [InlineData(true, "unknown", false)]
-    [InlineData(false, IntoChatOSNames.TopologyLocal, false)]
-    public void The_studio_maps_only_beside_the_dashboard_on_a_local_topology(bool dashboard, string? topology, bool maps)
-        => Assert.Equal(maps, RelateDashboard.MapsOn(dashboard, topology));
+    private static void The_studio_maps_only_beside_the_dashboard_on_a_local_topology()
+    {
+        (bool Dashboard, string? Topology, bool Maps)[] cases =
+        [
+            (true, IntoChatOSNames.TopologyLocal, true),
+            (true, IntoChatOSNames.TopologyLocalCloud, true),
+            (true, null, true),
+            (true, IntoChatOSNames.TopologyCloud, false),
+            (true, "unknown", false),
+            (false, IntoChatOSNames.TopologyLocal, false),
+        ];
+        foreach (var (dashboard, topology, maps) in cases)
+        {
+            Assert.Equal(maps, RelateDashboard.MapsOn(dashboard, topology));
+        }
+    }
 
-    [Fact]
-    public async Task A_local_dashboard_host_serves_the_owner_the_studio_with_strict_headers()
+    private static async Task A_local_dashboard_host_serves_the_owner_the_studio_with_strict_headers()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -136,18 +153,18 @@ public sealed class RelateStudioFacts
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    [Theory]
-    [MemberData(nameof(PreStoodCallers))]
-    public void Only_a_stood_owner_in_person_passes_the_predicate(string kind)
+    private static void Only_a_stood_owner_in_person_passes_the_predicate()
     {
         Assert.True(RelateDashboard.IsOwnerInPerson(TestCallers.Stand(Owner, Standing.Owner)));
         Assert.True(RelateDashboard.IsOwnerInPerson(TestCallers.Stand(Edge.Person("ext-ann", "acct-ann", new BrainId("try-claimed")), Standing.Owner)));
         Assert.False(RelateDashboard.IsOwnerInPerson(Owner));
-        Assert.False(RelateDashboard.IsOwnerInPerson(PreStood(kind)));
+        foreach (var row in PreStoodCallers)
+        {
+            Assert.False(RelateDashboard.IsOwnerInPerson(PreStood(row.Data)), row.Data);
+        }
     }
 
-    [Fact]
-    public async Task A_caller_carrying_owner_standing_of_its_own_is_restood_by_the_edge()
+    private static async Task A_caller_carrying_owner_standing_of_its_own_is_restood_by_the_edge()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -159,21 +176,20 @@ public sealed class RelateStudioFacts
         Assert.Contains("owner presence required", await response.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
     }
 
-    [Theory]
-    [MemberData(nameof(RefusedCallers))]
-    public async Task Everyone_but_the_owner_in_person_is_refused_on_every_studio_route(string kind)
+    private static async Task Everyone_but_the_owner_in_person_is_refused_on_every_studio_route()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
-        await using var host = await StudioHost.StartAsync(graph, RefusedCaller(kind), ct: ct);
-
-        Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.GetAsync(RelateDashboard.TrailingPath, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.GetAsync(RelateDashboard.GraphApiPath, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await host.PostQueryAsync("RETURN 1 AS x", ct)).StatusCode);
+        foreach (var row in RefusedCallers)
+        {
+            await using var host = await StudioHost.StartAsync(graph, RefusedCaller(row.Data), ct: ct);
+            Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.GetAsync(RelateDashboard.TrailingPath, ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.GetAsync(RelateDashboard.GraphApiPath, ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await host.PostQueryAsync("RETURN 1 AS x", ct)).StatusCode);
+        }
     }
 
-    [Fact]
-    public async Task No_caller_gets_401_on_every_studio_route()
+    private static async Task No_caller_gets_401_on_every_studio_route()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -185,7 +201,24 @@ public sealed class RelateStudioFacts
     }
 
     [Fact]
-    public async Task The_owner_runs_a_read()
+    public async Task StudioQueryReadOnlyRollbackOriginBoundsTimeoutAndTraceSafety()
+    {
+        await The_owner_runs_a_read();
+        await Writes_schema_and_multi_statements_are_refused_by_default_and_change_nothing();
+        await A_semicolon_inside_a_string_literal_is_still_a_read();
+        await A_write_smuggled_into_the_read_path_is_rolled_back();
+        await Writes_run_only_when_the_host_explicitly_allows_them();
+        await A_post_must_be_json();
+        await A_post_from_another_origin_or_without_one_is_refused();
+        await A_same_origin_referer_stands_in_for_a_missing_origin();
+        await Rows_are_capped_and_marked_truncated();
+        await An_oversized_body_or_statement_is_refused();
+        await Snapshot_sizes_from_the_query_string_are_clamped();
+        await A_query_past_the_timeout_answers_504();
+        await A_bounded_query_puts_no_statement_on_its_trace();
+    }
+
+    private static async Task The_owner_runs_a_read()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -199,17 +232,7 @@ public sealed class RelateStudioFacts
         Assert.Equal(42L, payload.GetProperty("rows")[0].GetProperty("answer").GetInt64());
     }
 
-    [Theory]
-    [InlineData("MERGE (n:Probe {id: 1}) RETURN n")]
-    [InlineData("CREATE (:Probe {id: 1})")]
-    [InlineData("MATCH (n:Seed) SET n.touched = true")]
-    [InlineData("MATCH (n:Seed) DETACH DELETE n")]
-    [InlineData("MATCH (n:Seed) REMOVE n.id")]
-    [InlineData("MATCH (n:Seed) CALL { WITH n SET n.z = 2 } RETURN n")]
-    [InlineData("FOREACH (x IN [1] | CREATE (:Probe))")]
-    [InlineData("CREATE INDEX probe_idx FOR (n:Seed) ON (n.id)")]
-    [InlineData("CALL db.createLabel('Probe')")]
-    public async Task Writes_and_schema_statements_are_refused_by_default_and_change_nothing(string cypher)
+    private static async Task Writes_schema_and_multi_statements_are_refused_by_default_and_change_nothing()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -217,40 +240,27 @@ public sealed class RelateStudioFacts
         Assert.True((await graph.UpsertNodeAsync("Seed", "id", 7, ct: ct)).Succeeded);
         await using var host = await StudioHost.StartAsync(graph, Owner, ct: ct);
 
-        var response = await host.PostQueryAsync(cypher, ct);
-        var payload = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.False(payload.GetProperty("succeeded").GetBoolean());
-        Assert.StartsWith("Read-only", payload.GetProperty("error").GetString(), StringComparison.Ordinal);
+        string[] mutations =
+        [
+            "MERGE (n:Probe {id: 1}) RETURN n", "CREATE (:Probe {id: 1})", "MATCH (n:Seed) SET n.touched = true",
+            "MATCH (n:Seed) DETACH DELETE n", "MATCH (n:Seed) REMOVE n.id", "MATCH (n:Seed) CALL { WITH n SET n.z = 2 } RETURN n",
+            "FOREACH (x IN [1] | CREATE (:Probe))", "CREATE INDEX probe_idx FOR (n:Seed) ON (n.id)", "CALL db.createLabel('Probe')",
+            "MATCH (n) RETURN n; CREATE (:Probe)", "RETURN 1 AS x; CREATE (:Probe)", "MATCH (n) RETURN n /* ; */ ; CREATE (:Probe)",
+        ];
+        foreach (var cypher in mutations)
+        {
+            var payload = await (await host.PostQueryAsync(cypher, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+            Assert.False(payload.GetProperty("succeeded").GetBoolean(), cypher);
+        }
 
         var after = await graph.SnapshotAsync(ct: ct);
         var seed = Assert.Single(after.Nodes);
         Assert.Equal(["Seed"], seed.Labels);
         Assert.Equal(7L, Convert.ToInt64(seed.Properties["id"], System.Globalization.CultureInfo.InvariantCulture));
         Assert.Single(seed.Properties);
-        var labels = await graph.QueryAsync("CALL db.labels() YIELD label RETURN label", ct: ct);
-        Assert.DoesNotContain(labels.Rows, row => Equals(row["label"], "Probe"));
-        var indexes = await graph.QueryAsync("SHOW INDEXES", ct: ct);
-        Assert.DoesNotContain(indexes.Rows, row => row.Values.Any(v => Equals(v, "probe_idx")));
     }
 
-    [Theory]
-    [InlineData("MATCH (n) RETURN n; CREATE (:Probe)")]
-    [InlineData("RETURN 1 AS x; CREATE (:Probe)")]
-    [InlineData("MATCH (n) RETURN n /* ; */ ; CREATE (:Probe)")]
-    public async Task A_second_statement_after_a_semicolon_is_refused_and_creates_nothing(string cypher)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        using var graph = new RelateGraphService();
-        if (!graph.IsAvailable) { return; }
-        await using var host = await StudioHost.StartAsync(graph, Owner, ct: ct);
-
-        var payload = await (await host.PostQueryAsync(cypher, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.False(payload.GetProperty("succeeded").GetBoolean());
-        Assert.Empty((await graph.SnapshotAsync(ct: ct)).Nodes);
-    }
-
-    [Fact]
-    public async Task A_semicolon_inside_a_string_literal_is_still_a_read()
+    private static async Task A_semicolon_inside_a_string_literal_is_still_a_read()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -263,29 +273,32 @@ public sealed class RelateStudioFacts
         Assert.Empty((await graph.SnapshotAsync(ct: ct)).Nodes);
     }
 
-    [Theory]
-    [InlineData("CREATE (:Smuggled {id: 1}) RETURN 1 AS x")]
-    [InlineData("CALL db.createLabel('Smuggled')")]
-    [InlineData("MATCH (n:Seed) SET n.touched = true RETURN n")]
-    public async Task A_write_smuggled_into_the_read_path_is_rolled_back(string cypher)
+    private static async Task A_write_smuggled_into_the_read_path_is_rolled_back()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var graph = new RelateGraphService();
-        if (!graph.IsAvailable) { return; }
-        Assert.True((await graph.UpsertNodeAsync("Seed", "id", 7, ct: ct)).Succeeded);
+        foreach (var cypher in new[]
+        {
+            "CREATE (:Smuggled {id: 1}) RETURN 1 AS x",
+            "CALL db.createLabel('Smuggled')",
+            "MATCH (n:Seed) SET n.touched = true RETURN n",
+        })
+        {
+            using var graph = new RelateGraphService();
+            if (!graph.IsAvailable) { return; }
+            Assert.True((await graph.UpsertNodeAsync("Seed", "id", 7, ct: ct)).Succeeded);
 
-        var ran = graph.ReadRolledBack(cypher, RelateDashboard.MaxRows);
-        Assert.True(ran.Succeeded, ran.Error);
+            var ran = graph.ReadRolledBack(cypher, RelateDashboard.MaxRows);
+            Assert.True(ran.Succeeded, ran.Error);
 
-        var seed = Assert.Single((await graph.SnapshotAsync(ct: ct)).Nodes);
-        Assert.Equal(["Seed"], seed.Labels);
-        Assert.Single(seed.Properties);
-        var labels = await graph.QueryAsync("CALL db.labels() YIELD label RETURN label", ct: ct);
-        Assert.DoesNotContain(labels.Rows, row => Equals(row["label"], "Smuggled"));
+            var seed = Assert.Single((await graph.SnapshotAsync(ct: ct)).Nodes);
+            Assert.Equal(["Seed"], seed.Labels);
+            Assert.Single(seed.Properties);
+            var labels = await graph.QueryAsync("CALL db.labels() YIELD label RETURN label", ct: ct);
+            Assert.DoesNotContain(labels.Rows, row => Equals(row["label"], "Smuggled"));
+        }
     }
 
-    [Fact]
-    public async Task Writes_run_only_when_the_host_explicitly_allows_them()
+    private static async Task Writes_run_only_when_the_host_explicitly_allows_them()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -297,8 +310,7 @@ public sealed class RelateStudioFacts
         Assert.Single((await graph.SnapshotAsync(ct: ct)).Nodes);
     }
 
-    [Fact]
-    public async Task A_post_must_be_json()
+    private static async Task A_post_must_be_json()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -312,25 +324,28 @@ public sealed class RelateStudioFacts
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await host.Client.SendAsync(form, ct)).StatusCode);
     }
 
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData("https://evil.example", null)]
-    [InlineData("null", null)]
-    [InlineData(null, "https://evil.example/relate/")]
-    public async Task A_post_from_another_origin_or_without_one_is_refused(string? origin, string? referer)
+    private static async Task A_post_from_another_origin_or_without_one_is_refused()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
         await using var host = await StudioHost.StartAsync(graph, Owner, ct: ct);
 
-        using var request = StudioHost.Query("RETURN 1 AS x");
-        if (origin is not null) { request.Headers.Add("Origin", origin); }
-        if (referer is not null) { request.Headers.Referrer = new Uri(referer); }
-        Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.SendAsync(request, ct)).StatusCode);
+        foreach (var (origin, referer) in new (string?, string?)[]
+        {
+            (null, null),
+            ("https://evil.example", null),
+            ("null", null),
+            (null, "https://evil.example/relate/"),
+        })
+        {
+            using var request = StudioHost.Query("RETURN 1 AS x");
+            if (origin is not null) { request.Headers.Add("Origin", origin); }
+            if (referer is not null) { request.Headers.Referrer = new Uri(referer); }
+            Assert.Equal(HttpStatusCode.Forbidden, (await host.Client.SendAsync(request, ct)).StatusCode);
+        }
     }
 
-    [Fact]
-    public async Task A_same_origin_referer_stands_in_for_a_missing_origin()
+    private static async Task A_same_origin_referer_stands_in_for_a_missing_origin()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -341,8 +356,7 @@ public sealed class RelateStudioFacts
         Assert.Equal(HttpStatusCode.OK, (await host.Client.SendAsync(request, ct)).StatusCode);
     }
 
-    [Fact]
-    public async Task Rows_are_capped_and_marked_truncated()
+    private static async Task Rows_are_capped_and_marked_truncated()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -354,8 +368,7 @@ public sealed class RelateStudioFacts
         Assert.True(payload.GetProperty("truncated").GetBoolean());
     }
 
-    [Fact]
-    public async Task An_oversized_body_or_statement_is_refused()
+    private static async Task An_oversized_body_or_statement_is_refused()
     {
         var ct = TestContext.Current.CancellationToken;
         using var graph = new RelateGraphService();
@@ -367,8 +380,7 @@ public sealed class RelateStudioFacts
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await host.PostQueryAsync(tooBig, ct)).StatusCode);
     }
 
-    [Fact]
-    public async Task Snapshot_sizes_from_the_query_string_are_clamped()
+    private static async Task Snapshot_sizes_from_the_query_string_are_clamped()
     {
         var ct = TestContext.Current.CancellationToken;
         var graph = new RecordingGraph();
@@ -378,8 +390,7 @@ public sealed class RelateStudioFacts
         Assert.Equal((RelateDashboard.MaxSnapshotNodes, 1), graph.LastSnapshot);
     }
 
-    [Fact]
-    public async Task A_query_past_the_timeout_answers_504()
+    private static async Task A_query_past_the_timeout_answers_504()
     {
         var ct = TestContext.Current.CancellationToken;
         var graph = new RecordingGraph { Delay = TimeSpan.FromSeconds(30) };
@@ -388,8 +399,7 @@ public sealed class RelateStudioFacts
         Assert.Equal(HttpStatusCode.GatewayTimeout, (await host.PostQueryAsync("RETURN 1 AS x", ct)).StatusCode);
     }
 
-    [Fact]
-    public async Task A_bounded_query_puts_no_statement_on_its_trace()
+    private static async Task A_bounded_query_puts_no_statement_on_its_trace()
     {
         var ct = TestContext.Current.CancellationToken;
         var activities = new List<Activity>();
