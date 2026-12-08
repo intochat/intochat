@@ -103,18 +103,12 @@ public sealed class ApprovalsFacts
 
     private static IDisposable AsPerson(INeuronRuntime runtime) => runtime.Edge.Enter(runtime.Edge.Person("person", "person", runtime.Brain));
 
-    private static async Task<IReadOnlyList<Approval>> Eventually(INeuronRuntime runtime, Func<IReadOnlyList<Approval>, bool> done)
-    {
-        IReadOnlyList<Approval> pending = [];
-        for (var i = 0; i < 200; i++)
-        {
-            using (AsPerson(runtime)) { pending = await Approvals(runtime).Pending(Ct); }
-            if (done(pending)) { return pending; }
-            await Task.Delay(50, Ct);
-        }
-        Assert.Fail($"The approvals did not reach the expected list; last: {string.Join(", ", pending.Select(a => a.Kind + ":" + a.Subject))}");
-        return pending;
-    }
+    private static Task<IReadOnlyList<Approval>> Eventually(INeuronRuntime runtime, Func<IReadOnlyList<Approval>, bool> done)
+        => AsyncWait.ForValueAsync(
+            async () => { using (AsPerson(runtime)) { return await Approvals(runtime).Pending(Ct); } },
+            done,
+            timeout: TimeSpan.FromSeconds(10),
+            ct: Ct);
 
     [Fact]
     public async Task PendingShowsStagedSynapseAndStorageWriteFromOneInbox()

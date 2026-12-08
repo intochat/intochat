@@ -99,8 +99,6 @@ public sealed class AspireAppFacts
         var app = os.Get<IApp>(id);
         _ = await app.Read();
         await os.Idle();
-        await Task.Delay(100, Ct);
-        await os.Idle();
         return await app.Read();
     }
 

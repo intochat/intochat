@@ -51,15 +51,17 @@ public static class JournalTailEndpoints
         }
 
         var history = journals(new BrainId(brainId));
+        var time = http.RequestServices.GetKeyedService<TimeProvider>(typeof(JournalTailEndpoints)) ?? TimeProvider.System;
         var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(typeof(JournalTailEndpoints).FullName!) ?? NullLogger.Instance;
-        return TypedResults.ServerSentEvents(Batches(ct => history.Watch(since ?? 0, ct), logger, http.RequestAborted));
+        return TypedResults.ServerSentEvents(Batches(ct => history.Watch(since ?? 0, ct), logger, http.RequestAborted, time));
     }
 
     // Pumps the tail into a channel. A batch takes what is already there; unless that fills a batch (1000 signals, a catch-up
     // backlog), it waits one window and takes what arrived meanwhile, so a batch is sent at most a window after its first signal.
     internal static async IAsyncEnumerable<SseItem<string>> Batches(Func<CancellationToken, IAsyncEnumerable<JournaledSignal>> tail,
-        ILogger logger, [EnumeratorCancellation] CancellationToken ct)
+        ILogger logger, [EnumeratorCancellation] CancellationToken ct, TimeProvider? time = null)
     {
+        var clock = time ?? TimeProvider.System;
         var channel = Channel.CreateUnbounded<JournaledSignal>(new UnboundedChannelOptions { SingleReader = true, SingleWriter = true });
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var pump = Pump(tail(stop.Token), channel.Writer, logger, stop.Token);
@@ -72,7 +74,7 @@ public static class JournalTailEndpoints
                 Drain(reader, batch);
                 if (batch.Count < MaxBatch)
                 {
-                    await Task.Delay(Window, ct).ConfigureAwait(false);
+                    await Task.Delay(Window, clock, ct).ConfigureAwait(false);
                     Drain(reader, batch);
                 }
 

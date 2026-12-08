@@ -168,7 +168,7 @@ public sealed class CreatorAppFacts
         await using var os = FakeOs();
         var creator = await os.Install<CreatorApp>();
         creator.App.ScenarioBudget = TimeSpan.FromMilliseconds(50);
-        creator.App.RunScenarios = async (_, _, _, ct) => { await Task.Delay(Timeout.Infinite, ct); return "never"; };
+        creator.App.RunScenarios = async (_, _, _, ct) => { await AsyncWait.UntilCancelledAsync(ct); return "never"; };
 
         await creator.Request("scenario", new CreatorScenario("ctr"));
 

@@ -14,6 +14,7 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 using DigitalBrain.Hosting;
+using DigitalBrain.Testing;
 using DigitalBrain.Testing.Conformance.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Hosting;
@@ -333,7 +334,7 @@ public sealed class OperationEntityFacts(OperationSilo silo) : IClassFixture<Ope
         {
             var operations = silo.Operations("op-cancel");
             var operation = await operations.Start(WritePlan.Copy(folder, b.Inner.Root), ct);
-            while ((await silo.Signals("op-cancel", operation.Id, ct)).OfType<OperationProgress>().Count() < 2) { await Task.Delay(50, ct); }
+            await AsyncWait.EventuallyAsync(async () => (await silo.Signals("op-cancel", operation.Id, ct)).OfType<OperationProgress>().Count() >= 2, ct: ct);
 
             await operations.Cancel(operation.Id, ct);
             var progressAtCancel = (await silo.Signals("op-cancel", operation.Id, ct)).OfType<OperationProgress>().Count();

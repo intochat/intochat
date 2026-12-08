@@ -213,7 +213,7 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
             OnStarted?.Invoke();
             if (Hang)
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             }
 
             return Unary?.Invoke(request) ?? new ConnectedSandboxResponse(true, null, null, null);
@@ -224,7 +224,7 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
             OnStarted?.Invoke();
             if (Hang)
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             }
 
             foreach (var chunk in Chunks)
@@ -245,14 +245,14 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
         public async Task<ConnectedEngineeringResponse> ExecuteAsync(ConnectedEngineeringRequest request, CancellationToken ct = default)
         {
             started.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             return new ConnectedEngineeringResponse(true, request.RunId);
         }
 
         public async IAsyncEnumerable<EngineeringStreamChunk> ExecuteStreamingAsync(ConnectedEngineeringRequest request, [EnumeratorCancellation] CancellationToken ct = default)
         {
             started.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
             yield break;
         }
     }

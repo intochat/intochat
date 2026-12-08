@@ -216,7 +216,7 @@ public sealed class VoiceAudioDecoderFacts
             session,
             async (_, ct, _) =>
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
                 return "unreachable";
             },
             NullLogger.Instance);

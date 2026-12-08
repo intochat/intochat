@@ -382,10 +382,21 @@ public sealed class RelateStudioFacts
     public async Task A_query_past_the_timeout_answers_504()
     {
         var ct = TestContext.Current.CancellationToken;
-        var graph = new RecordingGraph { Delay = TimeSpan.FromSeconds(30) };
-        await using var host = await StudioHost.StartAsync(graph, Owner, timeout: TimeSpan.FromMilliseconds(200), ct: ct);
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
+        var graph = new RecordingGraph { HoldUntilReleased = true };
+        try
+        {
+            await using var host = await StudioHost.StartAsync(graph, Owner, timeout: TimeSpan.FromSeconds(5), clock: clock, ct: ct);
 
-        Assert.Equal(HttpStatusCode.GatewayTimeout, (await host.PostQueryAsync("RETURN 1 AS x", ct)).StatusCode);
+            var queryTask = host.PostQueryAsync("RETURN 1 AS x", ct);
+            await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromSeconds(5), ct: ct);
+
+            Assert.Equal(HttpStatusCode.GatewayTimeout, (await queryTask).StatusCode);
+        }
+        finally
+        {
+            graph.Release();
+        }
     }
 
     [Fact]
@@ -429,7 +440,7 @@ public sealed class RelateStudioFacts
         // topology null maps the endpoints directly (the map condition has its own facts); otherwise MapRelateDashboard decides.
         public static async Task<StudioHost> StartAsync(
             IRelateGraphStore graph, Caller? caller, string? topology = null, bool dashboard = true, bool allowWrites = false,
-            TimeSpan? timeout = null, CancellationToken ct = default)
+            TimeSpan? timeout = null, TimeProvider? clock = null, CancellationToken ct = default)
         {
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -437,6 +448,7 @@ public sealed class RelateStudioFacts
             builder.Services.AddSingleton(Edge);
             builder.Services.AddSingleton<IBrainAccess>(new FixedMembers());
             builder.Services.AddSingleton<IRelateGraphs>(new FixedGraphs(graph));
+            if (clock is not null) { builder.Services.AddKeyedSingleton<TimeProvider>(typeof(RelateDashboard), clock); }
             if (topology is not null)
             {
                 builder.Configuration[IntoChatOSNames.TopologyKey] = topology;
@@ -490,17 +502,25 @@ public sealed class RelateStudioFacts
 
     private sealed class RecordingGraph : IRelateGraphStore
     {
-        public TimeSpan Delay { get; init; }
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool HoldUntilReleased { get; init; }
         public (int Nodes, int Relationships) LastSnapshot { get; private set; }
         public bool IsAvailable => true;
         public string? UnavailableReason => null;
 
+        public void Release() => _release.TrySetResult();
+
         public Task<RelateQueryResult> QueryAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters = null, CancellationToken ct = default)
             => throw new NotSupportedException();
 
-        public async Task<RelateQueryResult> QueryBoundedAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters, RelateQueryBounds bounds, CancellationToken ct = default)
+        public Task<RelateQueryResult> QueryBoundedAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters, RelateQueryBounds bounds, CancellationToken ct = default)
+            => HoldUntilReleased
+                ? WaitUntilReleasedAsync(ct)
+                : Task.FromResult(new RelateQueryResult([], [], 0));
+
+        private async Task<RelateQueryResult> WaitUntilReleasedAsync(CancellationToken ct)
         {
-            await Task.Delay(Delay, CancellationToken.None);
+            await _release.Task.WaitAsync(ct);
             return new RelateQueryResult([], [], 0);
         }
 

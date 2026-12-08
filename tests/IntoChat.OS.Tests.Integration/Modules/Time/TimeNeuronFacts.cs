@@ -4,13 +4,14 @@ using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Time.Reminders;
 using IntoChat.OS.Modules.Time.Reminders.Signals;
 using IntoChat.OS.Modules.Time.Timers.Signals;
+using Microsoft.Extensions.Time.Testing;
 using ITimer = IntoChat.OS.Modules.Time.Timers.ITimer;
 
 namespace IntoChat.OS.Modules.Time.Tests;
 
 // The plain Time neurons (06-03), one fact body per behaviour. The Unit tier runs each on TestOS (a controlled clock); the
-// Integration tier compiles this same file and runs each on TestOS and on SiloHost.Local (real time, the runtime BrainLog), so
-// the same fact holds on both runtimes (R4-05). Durations are short so the silo kind runs them in real time.
+// Integration tier compiles this same file and runs each on TestOS and on SiloHost.Local (FakeTimeProvider virtual clock,
+// the runtime BrainLog), so the same fact holds on both runtimes (R4-05).
 public sealed class TimeNeuronFacts(TimeFixture fixture) : IClassFixture<TimeFixture>
 {
     private static readonly TimeSpan Within = TimeSpan.FromSeconds(20);
@@ -21,7 +22,11 @@ public sealed class TimeNeuronFacts(TimeFixture fixture) : IClassFixture<TimeFix
     public async Task TimersFireOneShotPeriodicReplaceScheduleAndRejectInvalidInputs(NeuronRuntimeKind kind)
     {
         var ct = TestContext.Current.CancellationToken;
-        var runtime = await fixture.Runtime(kind);
+        var fakeTime = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
+        await using var ownedSilo = kind == NeuronRuntimeKind.Silo
+            ? await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: s => s.UseVirtualGrainTime(fakeTime))
+            : null;
+        var runtime = ownedSilo ?? await fixture.Runtime(kind);
         using var person = runtime.As(Who.Person);
 
         var onceId = runtime.Id("timer", "once");
@@ -65,7 +70,11 @@ public sealed class TimeNeuronFacts(TimeFixture fixture) : IClassFixture<TimeFix
     public async Task RemindersPublishTypedTicksStopIdempotentlyAndRejectInvalidSchedules(NeuronRuntimeKind kind)
     {
         var ct = TestContext.Current.CancellationToken;
-        var runtime = await fixture.Runtime(kind);
+        var fakeTime = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
+        await using var ownedSilo = kind == NeuronRuntimeKind.Silo
+            ? await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: s => s.UseVirtualGrainTime(fakeTime))
+            : null;
+        var runtime = ownedSilo ?? await fixture.Runtime(kind);
         using var person = runtime.As(Who.Person);
 
         var id = runtime.Id("reminder", "live");
@@ -88,19 +97,31 @@ public sealed class TimeNeuronFacts(TimeFixture fixture) : IClassFixture<TimeFix
     public async Task AReminderSurvivesARestartWhileATimerLosesItsSchedule()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, ct);
+        var fakeTime = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
+        await using var runtime = await fixture.Start(
+            NeuronRuntimeKind.Silo,
+            ct,
+            siloServices: services => services.UseVirtualGrainTime(fakeTime));
         using var person = runtime.As(Who.Person);
         var id = runtime.Id("reminder", "durable");
         var timerId = runtime.Id("timer", "restarted");
-        await runtime.Get<ITimer>(timerId).Start(TimeSpan.FromMilliseconds(400));
-        await runtime.Get<IReminder>(id).Start(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200));
+        await runtime.Get<ITimer>(timerId).Start(TimeSpan.FromSeconds(30));
+        await runtime.Get<IReminder>(id).Start(TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10));
         var before = (await runtime.WaitForSignals<ReminderTick>(id, 1, Within, ct)).Count;
 
         await runtime.Restart(ct);
 
-        await runtime.Get<ITimer>(timerId).Stop();
+        // Advance FakeTimeProvider in bounded 5s steps past the 30s in-memory timer deadline as the restarted silo
+        // loads its durable reminder table — zero wall-clock waiting, proves the in-memory timer was lost on restart
+        // while the durable Orleans reminder fires on the restarted silo!
+        var advanced = TimeSpan.Zero;
+        await AsyncWait.EventuallyAsync(async () =>
+        {
+            fakeTime.Advance(TimeSpan.FromSeconds(5));
+            advanced += TimeSpan.FromSeconds(5);
+            return advanced >= TimeSpan.FromSeconds(35) && (await runtime.Signals<ReminderTick>(id, ct)).Count > before;
+        }, timeout: Within, ct: ct);
         Assert.Empty(await runtime.Signals<TimerTick>(timerId, ct));
-        Assert.True((await runtime.WaitForSignals<ReminderTick>(id, before + 1, Within, ct)).Count > before);
         await runtime.Get<IReminder>(id).Stop();
     }
 }

@@ -25,17 +25,8 @@ public sealed class PostAudienceFacts
 
     private static async Task<string[]> Texts(IPosts posts) => [.. (await posts.Since(0, Ct)).Posts.Select(static post => post.Text)];
 
-    private static async Task Eventually(JourneyOS os, Func<Task<bool>> holds, string what)
-    {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (true)
-        {
-            await os.Idle();
-            if (await holds()) { return; }
-            Assert.True(DateTime.UtcNow < deadline, $"Not within ten seconds: {what}");
-            await Task.Delay(50, Ct);
-        }
-    }
+    private static Task Eventually(JourneyOS os, Func<Task<bool>> holds, string what)
+        => AsyncWait.EventuallyAsync(holds, timeout: TimeSpan.FromSeconds(10), message: $"Not within ten seconds: {what}", beforeCheck: os.Idle, ct: Ct);
 
     private static async Task<bool> Reads(IPosts posts, string text)
     {

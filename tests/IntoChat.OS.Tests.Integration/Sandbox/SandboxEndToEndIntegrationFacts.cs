@@ -12,6 +12,7 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Testing;
+using DigitalBrain.Testing;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Kernel;
@@ -454,30 +455,22 @@ public sealed class SandboxEndToEndIntegrationFacts
                 kernelClient.DefaultRequestHeaders.Add(IntoChat.OS.Modules.Identity.Contracts.Accounts.PresenceProof.HeaderName, presence.Token);
                 var scope = DigitalBrain.Brains.BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
 
-                var ready = false;
-                var healthDeadline = DateTimeOffset.UtcNow.AddSeconds(30);
-                while (DateTimeOffset.UtcNow < healthDeadline)
-                {
-                    try
+                await AsyncWait.EventuallyAsync(
+                    async () =>
                     {
-                        using var readyRes = await kernelClient.GetAsync("/ready", ct);
-                        if (readyRes.IsSuccessStatusCode)
+                        try
                         {
-                            ready = true;
-                            break;
+                            using var readyRes = await kernelClient.GetAsync("/ready", ct);
+                            return readyRes.IsSuccessStatusCode;
                         }
-                    }
-                    catch (HttpRequestException)
-                    {
-                    }
-
-                    await Task.Delay(TimeSpan.FromMilliseconds(100), ct);
-                }
-
-                if (!ready)
-                {
-                    throw new TimeoutException($"Kernel server at '{kernelUrl}' did not become ready within 30 seconds.");
-                }
+                        catch (HttpRequestException)
+                        {
+                            return false;
+                        }
+                    },
+                    timeout: TimeSpan.FromSeconds(30),
+                    message: $"Kernel server at '{kernelUrl}' did not become ready within 30 seconds.",
+                    ct: ct);
 
                 return new DualServerHarness(sandboxApp, kernelApp, kernelClient, ports, homeDir, scope);
             }

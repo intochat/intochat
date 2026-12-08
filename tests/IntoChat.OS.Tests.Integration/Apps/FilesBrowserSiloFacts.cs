@@ -3,6 +3,7 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Tests.Integration.Ino;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,21 +30,17 @@ public sealed class FilesBrowserSiloFacts(InoSiloFixture fixture)
         var neuronKey = $"{brain}/{FilesBrowserDefaults.DefaultKey}";
 
         // Wait briefly for FilesHost to seed the default storage root on brain activation.
-        StorageSummaryDto[] storages = [];
-        var deadline = DateTimeOffset.UtcNow + WaitLimit;
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var rawStorages = await surface.Call(FilesBrowserDefaults.TypeName, neuronKey, nameof(IFilesBrowser.ListStorages), "[]", ct);
-            Assert.NotNull(rawStorages);
-            Assert.Equal(JsonValueKind.Array, rawStorages!.Value.ValueKind);
-            storages = JsonSerializer.Deserialize(rawStorages.Value.GetRawText(), FilesBrowserJsonContext.Default.StorageSummaryDtoArray) ?? [];
-            if (storages.Any(s => s.Error is null))
+        var storages = await AsyncWait.ForValueAsync(
+            async () =>
             {
-                break;
-            }
-
-            await Task.Delay(100, ct);
-        }
+                var rawStorages = await surface.Call(FilesBrowserDefaults.TypeName, neuronKey, nameof(IFilesBrowser.ListStorages), "[]", ct);
+                Assert.NotNull(rawStorages);
+                Assert.Equal(JsonValueKind.Array, rawStorages!.Value.ValueKind);
+                return JsonSerializer.Deserialize(rawStorages.Value.GetRawText(), FilesBrowserJsonContext.Default.StorageSummaryDtoArray) ?? [];
+            },
+            s => s.Any(x => x.Error is null),
+            timeout: WaitLimit,
+            ct: ct);
 
         var healthy = Assert.Single(storages.Where(s => s.Error is null).Take(1));
 
@@ -96,19 +93,11 @@ public sealed class FilesBrowserSiloFacts(InoSiloFixture fixture)
         Assert.False(string.IsNullOrWhiteSpace(writeOp.Id));
 
         // Wait for the written file to appear in Browse
-        DirectoryEntryDto? created = null;
-        deadline = DateTimeOffset.UtcNow + WaitLimit;
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var listed = await browser.Browse(healthy.Connection, rootFolder.ItemId, ct: ct);
-            created = listed.Items.FirstOrDefault(i => string.Equals(i.Name, fileName, StringComparison.Ordinal));
-            if (created is not null)
-            {
-                break;
-            }
-
-            await Task.Delay(100, ct);
-        }
+        var created = (await AsyncWait.ForValueAsync(
+            async () => (await browser.Browse(healthy.Connection, rootFolder.ItemId, ct: ct)).Items.FirstOrDefault(i => string.Equals(i.Name, fileName, StringComparison.Ordinal)),
+            entry => entry is not null,
+            timeout: WaitLimit,
+            ct: ct))!;
 
         Assert.NotNull(created);
         Assert.Equal("file", created!.Kind);

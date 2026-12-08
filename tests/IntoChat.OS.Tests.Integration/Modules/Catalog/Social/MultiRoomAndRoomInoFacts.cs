@@ -101,7 +101,11 @@ public sealed class MultiRoomAndRoomInoFacts
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => alice.Get<IConversation>(roomId).Say(new string('a', 32_001)));
 
         await bob.Get<IConversation>(roomId).Say("@Ino summarize our plan");
-        await WaitUntilAsync(async () => recording.CallCount == 1 && (await alice.Get<IConversation>(roomId).Read()).Entries.OfType<Said>().Count() == 4, os.Idle, Ct);
+        await AsyncWait.EventuallyAsync(
+            async () => recording.CallCount == 1 && (await alice.Get<IConversation>(roomId).Read()).Entries.OfType<Said>().Count() == 4,
+            timeout: TimeSpan.FromSeconds(10),
+            beforeCheck: () => os.Elapse(TimeSpan.FromMilliseconds(250), Ct),
+            ct: Ct);
         Assert.Equal(1, recording.CallCount);
         var lastRequest = Assert.Single(recording.Calls);
         Assert.Contains("@Ino · Room only", lastRequest.Instructions, StringComparison.Ordinal);
@@ -182,16 +186,4 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.NotNull(afterClear);
         Assert.Contains("0/0 done", afterClear!.View.GetRawText(), StringComparison.Ordinal);
     }
-
-    private static async Task WaitUntilAsync(Func<Task<bool>> condition, Func<Task> idle, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            await idle();
-            if (await condition()) { return; }
-            await Task.Delay(25, ct);
-        }
-    }
-
 }

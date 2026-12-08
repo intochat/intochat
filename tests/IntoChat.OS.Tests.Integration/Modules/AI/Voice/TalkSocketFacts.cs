@@ -8,6 +8,7 @@ using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Neurons;
+using DigitalBrain.Testing;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Models;
@@ -579,13 +580,11 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
 
         // The call's summary lands in the Ino thread with its structured transcript.
         Assert.NotNull(brain);
-        ConversationView view = null!;
-        for (var attempt = 0; attempt < 50; attempt++)
-        {
-            view = await ReadOwnerConversationAsync(host, brain!, conversation);
-            if (view.Entries.OfType<Said>().Any(static s => s.CallSummary is not null)) { break; }
-            await Task.Delay(100, Ct);
-        }
+        var view = await AsyncWait.ForValueAsync(
+            () => ReadOwnerConversationAsync(host, brain!, conversation),
+            v => v.Entries.OfType<Said>().Any(static s => s.CallSummary is not null),
+            timeout: TimeSpan.FromSeconds(5),
+            ct: Ct);
 
         var summary = Assert.Single(view.Entries.OfType<Said>(), static s => s.CallSummary is not null);
         Assert.IsType<Participant.Assistant>(summary.By);

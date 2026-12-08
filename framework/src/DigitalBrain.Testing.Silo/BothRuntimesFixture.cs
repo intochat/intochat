@@ -10,6 +10,7 @@ using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace DigitalBrain.Testing;
@@ -107,6 +108,11 @@ public abstract class BothRuntimesFixture : IAsyncLifetime
             services.AddSingleton(_ => os!.Callers);
             services.AddSingleton(_ => os!.Proxies);
             configure(services);
+            if (services.LastOrDefault(static d => d.ServiceType == typeof(TimeProvider) && d.ServiceKey is null)?.ImplementationInstance is { } existingTime
+                && ReferenceEquals(existingTime, TimeProvider.System))
+            {
+                services.RemoveAll<TimeProvider>();
+            }
             services.TryAddSingleton<TimeProvider>(_ => os!.Clock);
             var serviceRoot = services.BuildServiceProvider();
             os = TestOS.Local(options => options.Services = serviceRoot);
@@ -174,7 +180,15 @@ public abstract class BothRuntimesFixture : IAsyncLifetime
                     .Append(typeof(Signal).Assembly)
                     .Distinct(),
             ];
-            var factory = new LocalSiloHostFactory(new BrainStorageRegistration(assemblies), configure);
+            var factory = new LocalSiloHostFactory(new BrainStorageRegistration(assemblies), services =>
+            {
+                configure(services);
+                var customTime = services.LastOrDefault(static d => d.ServiceType == typeof(TimeProvider) && d.ServiceKey is null)?.ImplementationInstance as TimeProvider;
+                if (customTime is not null && !ReferenceEquals(customTime, TimeProvider.System))
+                {
+                    services.UseVirtualGrainTime(customTime);
+                }
+            });
             var options = new InProcessHostOptions { Home = home, Modules = modules, Configuration = configuration };
             var host = await factory.Start(options, ct).ConfigureAwait(false);
             return new SiloRuntime(host, brain);
@@ -192,7 +206,24 @@ public abstract class BothRuntimesFixture : IAsyncLifetime
 
         public Task Idle() => Task.CompletedTask;
 
-        public Task Elapse(TimeSpan by, CancellationToken ct) => Task.Delay(by, ct);
+        public async Task Elapse(TimeSpan by, CancellationToken ct)
+        {
+            var registered = host.Services.GetKeyedService<TimeProvider>(SiloVirtualTime.VirtualNeuronClockKey)
+                ?? host.Services.GetService<TimeProvider>();
+            switch (registered)
+            {
+                case FakeTimeProvider fakeTime:
+                    fakeTime.Advance(by);
+                    await Task.Delay(TimeSpan.FromMilliseconds(5), ct).ConfigureAwait(false);
+                    return;
+                case TestClock testClock:
+                    testClock.Advance(by);
+                    await Task.Delay(TimeSpan.FromMilliseconds(5), ct).ConfigureAwait(false);
+                    return;
+            }
+
+            await Task.Delay(by, ct).ConfigureAwait(false);
+        }
 
         public async Task<IReadOnlyList<T>> Signals<T>(NeuronId publisher, CancellationToken ct) where T : Signal
         {

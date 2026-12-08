@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
@@ -356,7 +355,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         {
             yield return new ChatResponseUpdate(ChatRole.Assistant, "partial words");
             partialSent.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, token);
         }
 
         await using var runtime = await Start(StubChatClient.StreamingOnly(Stream), ct);
@@ -586,7 +585,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
             {
                 token.ThrowIfCancellationRequested();
                 yield return new ChatResponseUpdate(ChatRole.Assistant, $"w{i} ");
-                if (i == 25) { await Task.Delay(TimeSpan.FromMilliseconds(350), token); }
+                if (i == 25) { await Task.Yield(); }
             }
         }
 
@@ -776,7 +775,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
             yield return new ChatResponseUpdate(ChatRole.Assistant, "a ");
             yield return new ChatResponseUpdate(ChatRole.Assistant, "b ");
             held.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, token);
         }
 
         await using var runtime = await Start(StubChatClient.StreamingOnly(Stream), ct);
@@ -807,11 +806,16 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
 
         // The two deltas sent before the stop arrive on their own path, possibly after the run is idle.
         await WaitUntil(() => { lock (deltas) { return Task.FromResult(deltas.Count >= 2); } }, ct);
-        int count;
-        lock (deltas) { count = deltas.Count; }
-        Assert.True(count >= 2);
-        await Task.Delay(300, ct);
-        lock (deltas) { Assert.Equal(count, deltas.Count); }
+        var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var barrierListen = await runtime.Services.GetRequiredService<IClusterListeners>()
+            .Listen<ConversationChanged>("test-stop-barrier", (pub, _, _) =>
+            {
+                if (pub == id) { settled.TrySetResult(); }
+                return Task.CompletedTask;
+            });
+        await conversation.Post("after stop", "stop-barrier");
+        await settled.Task.WaitAsync(Within, ct);
+        lock (deltas) { Assert.Equal(2, deltas.Count); }
     }
 
     [Fact]
@@ -977,39 +981,20 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         }
     }
 
-    private static async Task<ConversationView> WaitUntilIdle(IConversation conversation, int minRuns, CancellationToken ct)
-    {
-        var sw = Stopwatch.StartNew();
-        while (sw.Elapsed < Within)
-        {
-            var view = await conversation.Read();
-            if (view.Active is null && view.Runs.Length >= minRuns)
-            {
-                return view;
-            }
-            await Task.Delay(30, ct);
-        }
-        return await conversation.Read();
-    }
+    private static Task<ConversationView> WaitUntilIdle(IConversation conversation, int minRuns, CancellationToken ct)
+        => AsyncWait.ForValueAsync(
+            () => conversation.Read(),
+            view => view.Active is null && view.Runs.Length >= minRuns,
+            timeout: Within,
+            ct: ct);
 
     private static string Text(List<TextDelta> deltas)
     {
         lock (deltas) { return string.Concat(deltas.Select(d => d.Delta)); }
     }
 
-    private static async Task WaitUntil(Func<Task<bool>> predicate, CancellationToken ct)
-    {
-        var sw = Stopwatch.StartNew();
-        while (sw.Elapsed < Within)
-        {
-            if (await predicate())
-            {
-                return;
-            }
-            await Task.Delay(30, ct);
-        }
-        Assert.True(await predicate(), "Condition was not met within timeout.");
-    }
+    private static Task WaitUntil(Func<Task<bool>> predicate, CancellationToken ct)
+        => AsyncWait.EventuallyAsync(predicate, timeout: Within, ct: ct);
 
     private async Task<INeuronRuntime> Start(
         StubChatClient client,

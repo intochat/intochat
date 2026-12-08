@@ -52,26 +52,18 @@ public sealed class InoConversation
         var expectedRuns = before.Runs.Length + 1;
         await _conversation.Say(text).ConfigureAwait(false);
 
-        var view = await WaitForRunAsync(_conversation, expectedRuns, ct).ConfigureAwait(false);
+        var view = await WaitForRunAsync(_person, _conversation, expectedRuns, ct).ConfigureAwait(false);
         var lastRun = view.Runs.LastOrDefault();
         LastReply = lastRun?.Reply
             ?? view.Entries.OfType<Said>().LastOrDefault(static e => e.By is Participant.Assistant)?.Text;
         return LastReply;
     }
 
-    private static async Task<ConversationView> WaitForRunAsync(IConversation conversation, int expectedRuns, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var view = await conversation.Read().ConfigureAwait(false);
-            if (view.Active is null && view.Runs.Length >= expectedRuns)
-            {
-                return view;
-            }
-            await Task.Delay(25, ct).ConfigureAwait(false);
-        }
-
-        return await conversation.Read().ConfigureAwait(false);
-    }
+    private static Task<ConversationView> WaitForRunAsync(Person person, IConversation conversation, int expectedRuns, CancellationToken ct)
+        => AsyncWait.ForValueAsync(
+            () => conversation.Read(),
+            view => view.Active is null && view.Runs.Length >= expectedRuns,
+            timeout: TimeSpan.FromSeconds(15),
+            beforeCheck: () => person.Elapse(TimeSpan.FromMilliseconds(250), ct),
+            ct: ct);
 }

@@ -80,7 +80,7 @@ public sealed class WorkspaceConsumersFacts : IDisposable
             Assert.Contains("approve", asked.Text, StringComparison.OrdinalIgnoreCase);
         }
 
-        for (var attempt = 0; attempt < 100 && !File.Exists(Path.Combine(_documents, "todo.txt")); attempt++) { await Task.Delay(50, Ct); }
+        await AsyncWait.EventuallyAsync(() => File.Exists(Path.Combine(_documents, "todo.txt")), ct: Ct);
         Assert.Equal("write the report", await File.ReadAllTextAsync(Path.Combine(_documents, "todo.txt"), Ct));
         Assert.False(File.Exists(Path.Combine(_decoy, "todo.txt")));
     }

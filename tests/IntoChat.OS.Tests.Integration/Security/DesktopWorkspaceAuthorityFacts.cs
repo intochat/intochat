@@ -5,6 +5,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Viewport;
@@ -26,10 +27,12 @@ public sealed class DesktopWorkspaceAuthorityFacts(Gate20EdgeApprovalWallFacts.E
     {
         var harness = fixture.Host;
 
-        await EventuallyAsync(
+        await AsyncWait.ForValueAsync(
             () => SendAsync(harness, HttpMethod.Get, "/apps/ino"),
             r => r.Status == HttpStatusCode.OK,
-            "Ino app was never installed.");
+            timeout: TimeSpan.FromSeconds(20),
+            message: "Ino app was never installed.",
+            ct: Ct);
 
         var brainId = new BrainId(harness.Scope);
         var edge = harness.Services.GetRequiredService<EdgeAuthority>();
@@ -95,21 +98,5 @@ public sealed class DesktopWorkspaceAuthorityFacts(Gate20EdgeApprovalWallFacts.E
 
         using var response = await harness.Client.SendAsync(request, Ct);
         return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
-    }
-
-    private static async Task<(HttpStatusCode Status, string Body)> EventuallyAsync(
-        Func<Task<(HttpStatusCode Status, string Body)>> probe,
-        Func<(HttpStatusCode Status, string Body), bool> done,
-        string failureMessage)
-    {
-        var latest = await probe();
-        for (var i = 0; i < 400 && !done(latest); i++)
-        {
-            await Task.Delay(50, Ct);
-            latest = await probe();
-        }
-
-        Assert.True(done(latest), $"{failureMessage} Last: {latest.Status} {latest.Body}");
-        return latest;
     }
 }

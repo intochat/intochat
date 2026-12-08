@@ -224,15 +224,8 @@ public sealed class FileSharesDoorFacts
         public INeuronRuntime Runtime => runtime;
 
         // The silo delivers a published fact on a later turn: asks until it holds, for at most ten seconds.
-        public static async Task Eventually(Func<Task<bool>> holds, string what)
-        {
-            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-            while (!await holds())
-            {
-                Assert.True(DateTime.UtcNow < deadline, $"Not within ten seconds: {what}");
-                await Task.Delay(50, Ct);
-            }
-        }
+        public static Task Eventually(Func<Task<bool>> holds, string what)
+            => AsyncWait.EventuallyAsync(holds, timeout: TimeSpan.FromSeconds(10), message: $"Not within ten seconds: {what}", ct: Ct);
 
         public Task NoSharesLeft(string brain) => Eventually(async () =>
         {
@@ -362,7 +355,7 @@ public sealed class FileSharesDoorFacts
         public async Task<string> ReadAsOwner(string path)
         {
             // A friend's write is a storage operation; it lands shortly after the call returns.
-            for (var attempt = 0; attempt < 100 && !File.Exists(OnDisk(path)); attempt++) { await Task.Delay(50, Ct); }
+            await AsyncWait.EventuallyAsync(() => File.Exists(OnDisk(path)), timeout: TimeSpan.FromSeconds(5), ct: Ct);
             return await File.ReadAllTextAsync(OnDisk(path), Ct);
         }
 

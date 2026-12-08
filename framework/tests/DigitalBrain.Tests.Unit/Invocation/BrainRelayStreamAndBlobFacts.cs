@@ -17,94 +17,6 @@ namespace DigitalBrain.Tests.Unit.Invocation;
 
 public sealed class BrainRelayStreamAndBlobFacts
 {
-    private sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
-    {
-        private readonly Lock _gate = new();
-        private readonly List<ManualTimer> _timers = [];
-        private DateTimeOffset _now = start;
-
-        public override DateTimeOffset GetUtcNow()
-        {
-            lock (_gate)
-            {
-                return _now;
-            }
-        }
-
-        public void Advance(TimeSpan delta)
-        {
-            List<ManualTimer> due;
-            lock (_gate)
-            {
-                _now += delta;
-                due = _timers.Where(t => !t.Disposed && t.DueAt <= _now).ToList();
-                foreach (var t in due)
-                {
-                    _timers.Remove(t);
-                }
-            }
-
-            foreach (var t in due)
-            {
-                t.Fire();
-            }
-        }
-
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
-        {
-            var timer = new ManualTimer(this, callback, state, GetUtcNow() + dueTime);
-            lock (_gate)
-            {
-                if (dueTime == TimeSpan.Zero)
-                {
-                    timer.Fire();
-                }
-                else if (dueTime != Timeout.InfiniteTimeSpan)
-                {
-                    _timers.Add(timer);
-                }
-            }
-
-            return timer;
-        }
-
-        private sealed class ManualTimer(ManualTimeProvider owner, TimerCallback callback, object? state, DateTimeOffset dueAt) : ITimer
-        {
-            public DateTimeOffset DueAt { get; private set; } = dueAt;
-            public bool Disposed { get; private set; }
-
-            public void Fire() => callback(state);
-
-            public bool Change(TimeSpan dueTime, TimeSpan period)
-            {
-                lock (owner._gate)
-                {
-                    if (Disposed) { return false; }
-                    DueAt = owner._now + dueTime;
-                    if (dueTime != Timeout.InfiniteTimeSpan && !owner._timers.Contains(this))
-                    {
-                        owner._timers.Add(this);
-                    }
-                    return true;
-                }
-            }
-
-            public void Dispose()
-            {
-                lock (owner._gate)
-                {
-                    Disposed = true;
-                    owner._timers.Remove(this);
-                }
-            }
-
-            public ValueTask DisposeAsync()
-            {
-                Dispose();
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle)
         : HttpMessageHandler
@@ -214,7 +126,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task WebSocketStreamAuthenticatesViaHeadersOnlyAndAcksOneWayAfterLocalDelivery()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         var bobBrain = new BrainId("bob");
         using var aliceKeys = BrainKeyPair.Generate();
@@ -319,13 +231,8 @@ public sealed class BrainRelayStreamAndBlobFacts
         using (aliceOS.Edge.Enter(aliceOS.Edge.Person("alice", "alice", aliceBrain)))
         {
             var note = aliceOS.Get<IRemoteSecretNote>(noteId);
-            var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
-            var actual = await note.Read();
-            while (actual != "from-ws-stream" && DateTimeOffset.UtcNow < deadline)
-            {
-                await Task.Delay(20, ct);
-                actual = await note.Read();
-            }
+            await aliceOS.Idle();
+            var actual = await AsyncWait.ForValueAsync(() => note.Read(), v => v == "from-ws-stream", ct: ct);
             Assert.Equal("from-ws-stream", actual);
         }
     }
@@ -334,7 +241,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task WebSocketStreamDoesNotAckWhenLocalDeliveryFails()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         var rogueBrain = new BrainId("rogue");
         using var aliceKeys = BrainKeyPair.Generate();
@@ -397,7 +304,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task WebSocketStreamHandles1008And1009WithExponentialBackoffWithoutHotSpin(WebSocketCloseStatus closeStatus)
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         using var aliceKeys = BrainKeyPair.Generate();
         await using var aliceOS = TestOS.Local();
@@ -443,17 +350,12 @@ public sealed class BrainRelayStreamAndBlobFacts
 
         var loopTask = client.RunStreamLoopAsync(receiver, loopCts.Token);
 
-        // Give the first attempt a moment to process the close and enter the 2s backoff delay.
-        await Task.Delay(50, ct);
-        Assert.Equal(1, Volatile.Read(ref connectCount));
-
-        // Advance FakeTimeProvider by 1s (still inside 2s backoff -> must NOT reconnect yet).
-        clock.Advance(TimeSpan.FromSeconds(1));
-        await Task.Delay(50, ct);
+        // Wait deterministically until the first attempt schedules its 2s backoff timer, then advance 1s (still inside 2s backoff -> must NOT reconnect yet).
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromSeconds(2), advanceBy: TimeSpan.FromSeconds(1), ct: ct);
         Assert.Equal(1, Volatile.Read(ref connectCount));
 
         // Advance past the 2s backoff -> reconnects cleanly.
-        clock.Advance(TimeSpan.FromSeconds(2));
+        clock.Advance(TimeSpan.FromSeconds(1));
         await secondConnect.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
         Assert.Equal(2, Volatile.Read(ref connectCount));
 
@@ -465,7 +367,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task WebSocketUpgradeRejectionFallsBackGracefullyToHttpPolling()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         using var aliceKeys = BrainKeyPair.Generate();
         await using var aliceOS = TestOS.Local();
@@ -520,7 +422,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task OversizedWebSocketFrameBreaksImmediatelyAndClosesOutputWithoutUnboundedDrain()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         using var aliceKeys = BrainKeyPair.Generate();
         await using var aliceOS = TestOS.Local();
@@ -570,7 +472,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task OversizedWebSocketFrameAbortsSocketWhenCloseOutputTimesOut()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         using var aliceKeys = BrainKeyPair.Generate();
         await using var aliceOS = TestOS.Local();
@@ -660,7 +562,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task WebSocketTransientAndAuthErrorsBackOffWithoutHttpFallback(string errorKind)
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         using var aliceKeys = BrainKeyPair.Generate();
         await using var aliceOS = TestOS.Local();
@@ -729,14 +631,10 @@ public sealed class BrainRelayStreamAndBlobFacts
 
         var loopTask = client.RunStreamLoopAsync(receiver, loopCts.Token);
 
-        await Task.Delay(50, ct);
+        // 1s < 2s initial backoff -> still waiting.
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromSeconds(2), advanceBy: TimeSpan.FromSeconds(1), ct: ct);
         Assert.Equal(1, Volatile.Read(ref wsAttempts));
         Assert.Equal(0, Volatile.Read(ref httpPollCount));
-
-        // 1s < 2s initial backoff -> still waiting.
-        clock.Advance(TimeSpan.FromSeconds(1));
-        await Task.Delay(50, ct);
-        Assert.Equal(1, Volatile.Read(ref wsAttempts));
 
         // 2s total -> triggers attempt 2.
         clock.Advance(TimeSpan.FromSeconds(1));
@@ -744,8 +642,7 @@ public sealed class BrainRelayStreamAndBlobFacts
         Assert.Equal(2, Volatile.Read(ref wsAttempts));
 
         // Attempt 2 backs off for 4s -> 3s is not enough.
-        clock.Advance(TimeSpan.FromSeconds(3));
-        await Task.Delay(50, ct);
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromSeconds(4), advanceBy: TimeSpan.FromSeconds(3), ct: ct);
         Assert.Equal(2, Volatile.Read(ref wsAttempts));
 
         // 4s total -> triggers attempt 3; still zero HTTP fallback polls.
@@ -761,7 +658,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task HealthyWebSocketSessionResetsConsecutiveFailuresBefore1008ReconnectBackoff()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         using var aliceKeys = BrainKeyPair.Generate();
         await using var aliceOS = TestOS.Local();
@@ -815,16 +712,12 @@ public sealed class BrainRelayStreamAndBlobFacts
         var loopTask = client.RunStreamLoopAsync(receiver, loopCts.Token);
 
         // Attempt 1 fails -> 2s backoff; Attempt 2 fails -> 4s backoff.
-        await Task.Delay(50, ct);
-        clock.Advance(TimeSpan.FromSeconds(2));
-        await Task.Delay(50, ct);
-        clock.Advance(TimeSpan.FromSeconds(4));
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromSeconds(2), ct: ct);
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromSeconds(4), ct: ct);
         await thirdAttempt.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
 
         // Attempt 3 received AuthOk then closed with 1008 -> backoff MUST be reset to 2s (attempt 1), NOT 8s (attempt 3).
-        await Task.Delay(50, ct);
-        Assert.Equal(3, Volatile.Read(ref attempt));
-        clock.Advance(TimeSpan.FromSeconds(2));
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromSeconds(2), ct: ct);
         await fourthAttempt.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
         Assert.Equal(4, Volatile.Read(ref attempt));
 
@@ -838,7 +731,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task WebSocket401And403TriggerForcedAuthRefreshAndExponentialBackoffWithoutHttpFallback(HttpStatusCode statusCode)
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var aliceBrain = new BrainId("alice");
         using var aliceKeys = BrainKeyPair.Generate();
         await using var aliceOS = TestOS.Local();
@@ -892,7 +785,7 @@ public sealed class BrainRelayStreamAndBlobFacts
             });
 
         var loopTask = client.RunStreamLoopAsync(receiver, loopCts.Token);
-        await Task.Delay(50, ct);
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromSeconds(2), advanceBy: TimeSpan.Zero, ct: ct);
         Assert.Equal(1, Volatile.Read(ref wsAttempts));
 
         clock.Advance(TimeSpan.FromSeconds(2));
@@ -909,7 +802,7 @@ public sealed class BrainRelayStreamAndBlobFacts
     public async Task BlobUploadAndDownloadSendExpectedHeadersVerifySha256AndHandleUniform404()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 14, 0, 0, TimeSpan.Zero));
         var ciphertext = "opaque-sealed-media-bytes"u8.ToArray();
         var expectedSha = Convert.ToHexStringLower(SHA256.HashData(ciphertext));
         string? capturedRecipients = null;

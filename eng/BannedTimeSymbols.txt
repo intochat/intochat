@@ -1,0 +1,6 @@
+M:System.Threading.Thread.Sleep(System.Int32);Use FakeTimeProvider, TestClock, or deterministic signal/event barriers instead of Thread.Sleep.
+M:System.Threading.Thread.Sleep(System.TimeSpan);Use FakeTimeProvider, TestClock, or deterministic signal/event barriers instead of Thread.Sleep.
+M:System.Threading.Tasks.Task.Delay(System.Int32);Pass an injected TimeProvider: Task.Delay(TimeSpan, timeProvider, ct) or use AsyncWait / signal barriers.
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan);Pass an injected TimeProvider: Task.Delay(TimeSpan, timeProvider, ct) or use AsyncWait / signal barriers.
+M:System.Threading.Tasks.Task.Delay(System.Int32,System.Threading.CancellationToken);Pass an injected TimeProvider: Task.Delay(TimeSpan, timeProvider, ct), or use Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct) to wait for cancellation.
+M:System.Threading.Tasks.Task.Delay(System.TimeSpan,System.Threading.CancellationToken);Pass an injected TimeProvider: Task.Delay(TimeSpan, timeProvider, ct), or use Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct) to wait for cancellation.

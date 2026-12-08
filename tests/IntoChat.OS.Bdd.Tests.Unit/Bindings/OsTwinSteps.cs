@@ -229,24 +229,23 @@ public sealed class OsTwinSteps
         var normalizedKey = NormalizeGitHubIssueKey(issueKey);
         IntoChat.OS.Modules.Microsoft.GitHub.GitHubIssueState state = default!;
         var actualCount = 0;
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
-        while (true)
+        try
         {
-            await _context.IdleAsync().ConfigureAwait(false);
-            using (EnterOwner())
-            {
-                state = await _context.Brain.Get<IGitHubIssue>(normalizedKey).State().ConfigureAwait(false);
-            }
-            actualCount = state.Comments.Count(c => c.Body.Contains(expectedText, StringComparison.Ordinal));
-            if (actualCount == expectedCount || DateTimeOffset.UtcNow >= deadline)
-            {
-                break;
-            }
-
-            await Task.Delay(20).ConfigureAwait(false);
+            await AsyncWait.EventuallyAsync(
+                async () =>
+                {
+                    using (EnterOwner())
+                    {
+                        state = await _context.Brain.Get<IGitHubIssue>(normalizedKey).State().ConfigureAwait(false);
+                    }
+                    actualCount = state.Comments.Count(c => c.Body.Contains(expectedText, StringComparison.Ordinal));
+                    return actualCount == expectedCount;
+                },
+                TimeSpan.FromSeconds(3),
+                beforeCheck: () => _context.IdleAsync(),
+                ct: TestContext.Current.CancellationToken).ConfigureAwait(false);
         }
-
-        if (actualCount != expectedCount)
+        catch (TimeoutException)
         {
             throw new BddAssertionException(
                 $"Expected GitHub issue \"{normalizedKey}\" to have {expectedCount} comment(s) containing \"{expectedText}\", but found {actualCount} (total comments: {state.Comments.Length}).");
@@ -278,30 +277,25 @@ public sealed class OsTwinSteps
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedText);
 
         var normalized = NormalizeConversationKey(conversationKey);
-        var matched = false;
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
-        while (true)
+        try
         {
-            await _context.IdleAsync().ConfigureAwait(false);
-            ConversationState state;
-            using (EnterOwner())
-            {
-                state = await _context.Brain.Get<IConversation>(normalized).State().ConfigureAwait(false);
-            }
-            matched = state.Entries
-                .OfType<Said>()
-                .Any(entry => !entry.Deleted
-                    && entry.By is Participant.Assistant
-                    && entry.Text.Contains(expectedText, StringComparison.Ordinal));
-            if (matched || DateTimeOffset.UtcNow >= deadline)
-            {
-                break;
-            }
-
-            await Task.Delay(20).ConfigureAwait(false);
+            await AsyncWait.EventuallyAsync(
+                async () =>
+                {
+                    ConversationState state;
+                    using (EnterOwner())
+                    {
+                        state = await _context.Brain.Get<IConversation>(normalized).State().ConfigureAwait(false);
+                    }
+                    return state.Entries.OfType<Said>().Any(entry => !entry.Deleted
+                        && entry.By is Participant.Assistant
+                        && entry.Text.Contains(expectedText, StringComparison.Ordinal));
+                },
+                TimeSpan.FromSeconds(3),
+                beforeCheck: () => _context.IdleAsync(),
+                ct: TestContext.Current.CancellationToken).ConfigureAwait(false);
         }
-
-        if (!matched)
+        catch (TimeoutException)
         {
             throw new BddAssertionException(
                 $"Expected conversation \"{conversationKey}\" to contain an assistant reply with \"{expectedText}\".");
@@ -315,25 +309,22 @@ public sealed class OsTwinSteps
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedRule);
 
         MemoryRecallPack pack = default!;
-        var matched = false;
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
-        while (true)
+        try
         {
-            await _context.IdleAsync().ConfigureAwait(false);
-            using (EnterOwner())
-            {
-                pack = await _context.Brain.Get<IMemory>().RecallPack("owner rules", activeScope: scope, limit: 10).ConfigureAwait(false);
-            }
-            matched = pack.OwnerRules.Any(rule => rule.Body.Contains(expectedRule, StringComparison.Ordinal));
-            if (matched || DateTimeOffset.UtcNow >= deadline)
-            {
-                break;
-            }
-
-            await Task.Delay(20).ConfigureAwait(false);
+            await AsyncWait.EventuallyAsync(
+                async () =>
+                {
+                    using (EnterOwner())
+                    {
+                        pack = await _context.Brain.Get<IMemory>().RecallPack("owner rules", activeScope: scope, limit: 10).ConfigureAwait(false);
+                    }
+                    return pack.OwnerRules.Any(rule => rule.Body.Contains(expectedRule, StringComparison.Ordinal));
+                },
+                TimeSpan.FromSeconds(3),
+                beforeCheck: () => _context.IdleAsync(),
+                ct: TestContext.Current.CancellationToken).ConfigureAwait(false);
         }
-
-        if (!matched)
+        catch (TimeoutException)
         {
             var bodies = pack.OwnerRules.Length == 0
                 ? "(none)"

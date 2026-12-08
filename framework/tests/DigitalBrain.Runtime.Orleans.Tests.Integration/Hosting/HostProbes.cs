@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Testing;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 
@@ -21,12 +22,8 @@ internal static class ProbeLog
 
     public static TaskCompletionSource Gate(string id) => Gates.GetOrAdd(id, static _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
 
-    public static async Task Until(Func<bool> condition, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(10));
-        while (!condition()) { await Task.Delay(20, limit.Token); }
-    }
+    public static Task Until(Func<bool> condition, CancellationToken ct)
+        => AsyncWait.EventuallyAsync(condition, TimeSpan.FromSeconds(10), ct: ct);
 }
 
 [NeuronAlias("test.probe")]

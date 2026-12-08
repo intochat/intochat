@@ -9,8 +9,10 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing.Silo/DigitalBrain.Testing.Silo.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
+    <AdditionalFiles Include="../../eng/BannedTimeSymbols.txt" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="Modules/Catalog/FeatureFixture/**" />

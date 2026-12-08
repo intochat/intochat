@@ -72,15 +72,12 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
         return conversation;
     }
 
-    private static async Task Settled(IConversation conversation, int runs, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Within);
-        while (await conversation.Read() is not { Active: null } view || view.Runs.Length < runs)
-        {
-            await Task.Delay(50, limit.Token);
-        }
-    }
+    private static Task Settled(IConversation conversation, int runs, CancellationToken ct)
+        => AsyncWait.ForValueAsync(
+            () => conversation.Read(),
+            view => view.Active is null && view.Runs.Length >= runs,
+            timeout: Within,
+            ct: ct);
 
     private async Task<INeuronRuntime> Start(StubChatClient client, CancellationToken ct)
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>

@@ -32,7 +32,7 @@ public sealed class BrainWorkspaceFacts : IDisposable
             var workspace = os.Get<IStorage>(WorkspaceId);
             var root = (await workspace.Roots(Ct))[0];
             await workspace.Write(WritePlan.WriteFile(root.Id, "notes.txt", Encoding.UTF8.GetBytes("kept"), ConflictPolicy.Fail), Ct);
-            await Eventually(async () => (await workspace.List(root.Id, new ListQuery(), Ct)).Items.Any(item => item.Name == "notes.txt"));
+            await AsyncWait.EventuallyAsync(async () => (await workspace.List(root.Id, new ListQuery(), Ct)).Items.Any(item => item.Name == "notes.txt"), ct: Ct);
         }
 
         await os.Restart();
@@ -61,7 +61,7 @@ public sealed class BrainWorkspaceFacts : IDisposable
             root = (await workspace.Roots(Ct))[0].Id;
             await workspace.Write(WritePlan.WriteFile(root, "mine.txt", Encoding.UTF8.GetBytes("mine"), ConflictPolicy.Fail), Ct);
         }
-        await Eventually(() => Task.FromResult(File.Exists(Path.Combine(WorkspaceFolder, "mine.txt"))));
+        await AsyncWait.EventuallyAsync(() => File.Exists(Path.Combine(WorkspaceFolder, "mine.txt")), ct: Ct);
         Assert.Empty(os.Confirmations.Requested);
 
         Task written;
@@ -69,7 +69,7 @@ public sealed class BrainWorkspaceFacts : IDisposable
         {
             written = os.Get<IStorage>(WorkspaceId).Write(WritePlan.WriteFile(root, "unasked.txt", Encoding.UTF8.GetBytes("x"), ConflictPolicy.Fail), Ct);
         }
-        await Eventually(() => Task.FromResult(os.Confirmations.Waiting.Count == 1));
+        await AsyncWait.EventuallyAsync(() => os.Confirmations.Waiting.Count == 1, ct: Ct);
         await os.Confirmations.Deny(os.Confirmations.Waiting[0].PlanId);
         await Assert.ThrowsAnyAsync<Exception>(() => written);
         Assert.False(File.Exists(Path.Combine(WorkspaceFolder, "unasked.txt")));
@@ -79,7 +79,7 @@ public sealed class BrainWorkspaceFacts : IDisposable
             written = os.Get<IStorage>(WorkspaceId).Write(WritePlan.WriteFile(root, "other-brain.txt", Encoding.UTF8.GetBytes("x"), ConflictPolicy.Fail), Ct);
         }
         // A person of another brain is not this brain's person: refused or held for the owner, never written.
-        await Task.WhenAny(written, Task.Delay(500, Ct));
+        await os.Idle();
         Assert.False(written.IsCompletedSuccessfully);
         Assert.False(File.Exists(Path.Combine(WorkspaceFolder, "other-brain.txt")));
     }
@@ -147,7 +147,7 @@ public sealed class BrainWorkspaceFacts : IDisposable
             await storage.Write(WritePlan.WriteFile(root.Id, "probe.txt", Encoding.UTF8.GetBytes("sandboxed"), ConflictPolicy.Fail), Ct);
         }
         var folder = Path.Combine(_home, "brains", "alice", "sandbox", "sandbox-github");
-        await Eventually(() => Task.FromResult(File.Exists(Path.Combine(folder, "probe.txt"))));
+        await AsyncWait.EventuallyAsync(() => File.Exists(Path.Combine(folder, "probe.txt")), ct: Ct);
         Assert.False(File.Exists(Path.Combine(folder, "a.txt")));
         Assert.False(File.Exists(Path.Combine(WorkspaceFolder, "probe.txt")));
     }
@@ -242,15 +242,5 @@ public sealed class BrainWorkspaceFacts : IDisposable
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
-    }
-
-    private static async Task Eventually(Func<Task<bool>> condition)
-    {
-        for (var attempt = 0; attempt < 100; attempt++)
-        {
-            if (await condition()) { return; }
-            await Task.Delay(50, Ct);
-        }
-        Assert.Fail("The condition did not hold within five seconds.");
     }
 }

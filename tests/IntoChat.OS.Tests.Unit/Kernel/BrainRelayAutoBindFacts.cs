@@ -13,7 +13,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.OS.Tests.Unit.Kernel;
 
@@ -84,7 +83,7 @@ public sealed class BrainRelayAutoBindFacts
     public async Task AutoBindsLinkBinServerAndMachineProofWithoutCopyingSecretsIntoOptionsOrLogs()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
         var cloudUri = new Uri("https://cloud.intochat.test");
         const string accessToken = "desktop-access-secret-xyz";
         var (creds, spki, tempDir) = await CreateLinkedCredentialsAsync(cloudUri, accessToken, clock.GetUtcNow().AddHours(1), ct);
@@ -177,7 +176,7 @@ public sealed class BrainRelayAutoBindFacts
     public async Task ExplicitConfigTakesPrecedenceOverLinkBinAutoBind()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
         var (creds, _, tempDir) = await CreateLinkedCredentialsAsync(
             new Uri("https://linkbin.intochat.test"),
             "linkbin-token",
@@ -220,7 +219,7 @@ public sealed class BrainRelayAutoBindFacts
     public async Task RevokedOrMissingLinkBinDegradesCleanlyToUnconfigured()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
         var (creds, _, tempDir) = await CreateLinkedCredentialsAsync(
             new Uri("https://revoked.intochat.test"),
             "revoked-token",
@@ -268,7 +267,7 @@ public sealed class BrainRelayAutoBindFacts
     public async Task ServiceAssertionSignerPreventsLinkBinPostConfigureFromOverwritingRelayBaseUri()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
         var linkBinUri = new Uri("https://linkbin.intochat.test");
         var serviceUri = new Uri("https://service.intochat.test");
         var (creds, _, tempDir) = await CreateLinkedCredentialsAsync(
@@ -350,7 +349,7 @@ public sealed class BrainRelayAutoBindFacts
     public async Task LinkBinCredentialsAreNotAttachedToForeignOriginOnHttpOrWebSocket(string foreignBase)
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
         var linkBinUri = new Uri("https://cloud.intochat.test");
         var foreignUri = new Uri(foreignBase);
         const string accessToken = "desktop-secret-must-not-leak";
@@ -441,7 +440,7 @@ public sealed class BrainRelayAutoBindFacts
     public async Task LinkBinCredentialsAreAttachedWhenOriginMatchesCaseInsensitivelyWithDefaultPort()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
         var linkBinUri = new Uri("https://cloud.intochat.test");
         const string accessToken = "desktop-matching-origin-token";
         var (creds, spki, tempDir) = await CreateLinkedCredentialsAsync(
@@ -487,7 +486,7 @@ public sealed class BrainRelayAutoBindFacts
     public async Task PollServiceDynamicallyDetectsNewlyWrittenLinkBinWithoutRestart()
     {
         var ct = TestContext.Current.CancellationToken;
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 11, 27, 15, 0, 0, TimeSpan.Zero));
         var dir = Path.Combine(Path.GetTempPath(), "intochat-relay-live-enroll-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "link.bin");
@@ -538,7 +537,7 @@ public sealed class BrainRelayAutoBindFacts
             await hosted.StartAsync(ct);
             try
             {
-                await Task.Delay(50, ct);
+                await clock.AdvanceWhenScheduledAsync(TimeSpan.FromSeconds(1), advanceBy: TimeSpan.Zero, ct: ct);
                 Assert.False(pollDetected.Task.IsCompleted);
 
                 // Write link.bin AFTER BrainRelayPollService started (no process restart!).

@@ -16,8 +16,10 @@ public sealed partial class CloudflaredTunnel(
     CloudflaredBinary binary,
     PublicIngress ingress,
     TunnelSwitch tunnelSwitch,
-    ILogger<CloudflaredTunnel> logger) : BackgroundService
+    ILogger<CloudflaredTunnel> logger,
+    TimeProvider? clock = null) : BackgroundService
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan LongestPause = TimeSpan.FromMinutes(5);
 
@@ -102,7 +104,7 @@ public sealed partial class CloudflaredTunnel(
             try
             {
                 var executable = await binary.AcquireAsync(run.Token).ConfigureAwait(false);
-                var started = DateTimeOffset.UtcNow;
+                var started = _clock.GetUtcNow();
                 var request = new HostProcessRequest(executable, ArgumentsFor(mode, port))
                 {
                     KeepOutput = false,
@@ -118,7 +120,7 @@ public sealed partial class CloudflaredTunnel(
                 logger.LogInformation("Starting a {Mode} cloudflared tunnel to the hooks listener on 127.0.0.1:{Port}.", mode, port);
                 var result = await HostProcess.RunAsync(request, run.Token).ConfigureAwait(false);
                 logger.LogWarning("cloudflared exited with {ExitCode}.", result.ExitCode);
-                failures = DateTimeOffset.UtcNow - started > LongestPause ? 0 : failures + 1;
+                failures = _clock.GetUtcNow() - started > LongestPause ? 0 : failures + 1;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (OperationCanceledException)
@@ -139,7 +141,7 @@ public sealed partial class CloudflaredTunnel(
 
             if (mode == TunnelMode.Quick) { ingress.Publish(null); }
             if (!tunnelSwitch.IsOn) { continue; }
-            try { await Task.Delay(PauseAfter(failures), stoppingToken).ConfigureAwait(false); }
+            try { await Task.Delay(PauseAfter(failures), _clock, stoppingToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
         }
 

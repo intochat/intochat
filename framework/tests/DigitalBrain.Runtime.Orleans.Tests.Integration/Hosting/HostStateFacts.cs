@@ -5,6 +5,7 @@ using DigitalBrain.Runtime.Orleans.Synapses;
 using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Hosting;
 using DigitalBrain.Kernel;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Configuration;
 using Orleans.Hosting;
@@ -92,8 +93,7 @@ public sealed class HostStateFacts(StatefulSilo silo) : IClassFixture<StatefulSi
 
         var page = await silo.History("b1").Read(NeuronId.Parse("b1/probe.counter/note"), 0, 10, ct);
         Assert.Equal("hi", ((Noted)Assert.Single(page.Signals).Signal).Text);
-        var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (received.IsEmpty && DateTime.UtcNow < deadline) { await Task.Delay(50, ct); }
+        await AsyncWait.EventuallyAsync(() => !received.IsEmpty, ct: ct);
         var (itemPub, itemSignal) = Assert.Single(received);
         Assert.Equal(NeuronId.Parse("b1/probe.counter/note"), itemPub);
         Assert.Equal("hi", itemSignal.Text);
@@ -116,8 +116,7 @@ public sealed class HostStateFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         var counter = silo.Get<ICounter>("b1/probe.counter/ephemeral");
         await counter.PingEphemeral("ping-fast");
 
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (heard.IsEmpty && DateTime.UtcNow < deadline) { await Task.Delay(50, ct); }
+        await AsyncWait.EventuallyAsync(() => !heard.IsEmpty, TimeSpan.FromSeconds(5), ct: ct);
 
         Assert.Equal(["ping-fast"], heard);
         var page = await silo.History("b1").Read(NeuronId.Parse("b1/probe.counter/ephemeral"), 0, 10, ct);
@@ -136,9 +135,7 @@ public sealed class HostStateFacts(StatefulSilo silo) : IClassFixture<StatefulSi
 
         await counter.Remind("once-restart", 8000, 1000);
         await silo.Restart(ct);
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(60));
-        while (!CounterLog.Ticks.ContainsKey("b1/probe.counter/timed:once-restart")) { await Task.Delay(100, limit.Token); }
+        await AsyncWait.EventuallyAsync(() => CounterLog.Ticks.ContainsKey("b1/probe.counter/timed:once-restart"), TimeSpan.FromSeconds(60), ct: ct);
     }
 
     [Fact]

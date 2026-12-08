@@ -11,6 +11,7 @@ using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
@@ -296,26 +297,18 @@ public sealed class BehaviorFirstCapabilitiesFacts
 
         var conv = os.Brain.Get<IConversation>("conversations/main");
 
+        await using var episodeStream = os.Brain.On<TurnSettled>(ct: Ct).GetAsyncEnumerator(Ct);
+
         // 1. Direct message -> ino-router -> AgentTurnEngineNeuron -> AssistantReplyPosted -> MemoryConsolidationNeuron
         await conv.PostUserMessage("Hello Ino!", clientMessageId: "m-1", ct: Ct);
         await os.Idle();
 
         Assert.True(await replyPostedStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
         Assert.Equal("Echo: Hello Ino!", replyPostedStream.Current.Signal.Text);
+        Assert.True(await episodeStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
+        await os.Idle();
 
-        var epDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
-        MemorySnapshot memorySnapshot;
-        while (true)
-        {
-            await os.Idle();
-            memorySnapshot = await os.Brain.Get<IMemory>("memory/bots/ino").Read();
-            if (memorySnapshot.Episodes.Any(static ep => ep.Summary.Contains("Echo: Hello Ino!", StringComparison.Ordinal))
-                || DateTimeOffset.UtcNow >= epDeadline)
-            {
-                break;
-            }
-            await Task.Delay(20, Ct);
-        }
+        var memorySnapshot = await os.Brain.Get<IMemory>("memory/bots/ino").Read();
         Assert.Contains(memorySnapshot.Episodes, static ep => ep.Summary.Contains("Echo: Hello Ino!", StringComparison.Ordinal));
 
         // 2. Explicit standing rule -> RememberRule + confirmation reply

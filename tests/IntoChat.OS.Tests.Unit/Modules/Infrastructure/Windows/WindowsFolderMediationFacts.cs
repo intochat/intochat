@@ -184,6 +184,7 @@ public sealed class WindowsFolderMediationFacts : IDisposable
     [Fact]
     public async Task WatcherDebouncesFileChangesIntoFileChangedSignal()
     {
+        var clock = new TestClock();
         var delivered = new TaskCompletionSource<(string BrainId, FileChanged Signal)>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         var count = 0;
@@ -196,6 +197,7 @@ public sealed class WindowsFolderMediationFacts : IDisposable
                 delivered.TrySetResult((brainId, signal));
                 return Task.CompletedTask;
             },
+            clock: clock,
             debounce: TimeSpan.FromMilliseconds(80));
 
         await watcher.StartAsync(Ct);
@@ -213,15 +215,21 @@ public sealed class WindowsFolderMediationFacts : IDisposable
             await File.WriteAllTextAsync(targetFile, "part1-", Ct);
             await File.AppendAllTextAsync(targetFile, "part2", Ct);
 
-            var (brainId, signal) = await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+            await AsyncWait.EventuallyAsync(
+                () => delivered.Task.IsCompleted,
+                TimeSpan.FromSeconds(5),
+                beforeCheck: () => { clock.Advance(TimeSpan.FromMilliseconds(100)); return Task.CompletedTask; },
+                ct: Ct);
+            var (brainId, signal) = await delivered.Task.WaitAsync(Ct);
             Assert.Equal(Owner.Value, brainId);
             Assert.Equal("downloads", signal.Slot);
             Assert.Equal("sub/drop.pdf", signal.RelativePath);
             Assert.True(signal.SizeBytes > 0);
             Assert.True(signal.Kind is "Created" or "Changed");
 
-            // Give one more debounce window to verify rapid bursts collapsed into a single signal.
-            await Task.Delay(TimeSpan.FromMilliseconds(150), Ct);
+            // Advance one more debounce window to verify rapid bursts collapsed into a single signal.
+            clock.Advance(TimeSpan.FromMilliseconds(150));
+            await Task.Yield();
             Assert.Equal(1, Volatile.Read(ref count));
         }
         finally

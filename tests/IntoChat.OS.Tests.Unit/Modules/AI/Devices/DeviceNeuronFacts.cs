@@ -233,26 +233,16 @@ public sealed class DeviceNeuronFacts
 
     private static async Task Eventually(Func<Task> assertion)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         Exception? last = null;
-        while (DateTime.UtcNow < deadline)
-        {
-            try
+        await AsyncWait.EventuallyAsync(
+            async () =>
             {
-                await assertion().ConfigureAwait(false);
-                return;
-            }
-            catch (Exception error)
-            {
-                last = error;
-                await Task.Delay(15, Ct).ConfigureAwait(false);
-            }
-        }
-        await assertion().ConfigureAwait(false);
-        if (last is not null)
-        {
-            throw last;
-        }
+                try { await assertion().ConfigureAwait(false); return true; }
+                catch (Exception error) { last = error; return false; }
+            },
+            TimeSpan.FromSeconds(5),
+            last?.Message,
+            ct: Ct);
     }
 
     private static Task Eventually(Action assertion) => Eventually(() => { assertion(); return Task.CompletedTask; });

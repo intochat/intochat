@@ -10,6 +10,7 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Testing;
+using DigitalBrain.Testing;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.Composition.Machine;
@@ -481,30 +482,22 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
                 var scope = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
                 var proof = app.Services.GetRequiredService<IPresenceProof>();
 
-                var deadline = DateTimeOffset.UtcNow + ReadyBudget;
-                var ready = false;
-                while (DateTimeOffset.UtcNow < deadline)
-                {
-                    try
+                await AsyncWait.EventuallyAsync(
+                    async () =>
                     {
-                        using var res = await client.GetAsync("/ready", ct);
-                        if (res.IsSuccessStatusCode)
+                        try
                         {
-                            ready = true;
-                            break;
+                            using var res = await client.GetAsync("/ready", ct);
+                            return res.IsSuccessStatusCode;
                         }
-                    }
-                    catch (HttpRequestException)
-                    {
-                    }
-
-                    await Task.Delay(100, ct);
-                }
-
-                if (!ready)
-                {
-                    throw new TimeoutException($"EdgeKernelHarness at '{baseUrl}' did not become ready within {ReadyBudget}.");
-                }
+                        catch (HttpRequestException)
+                        {
+                            return false;
+                        }
+                    },
+                    timeout: ReadyBudget,
+                    message: $"EdgeKernelHarness at '{baseUrl}' did not become ready within {ReadyBudget}.",
+                    ct: ct);
 
                 return new EdgeKernelHarness(app, client, ports, homeDir, scope, proof.Token, ports.GatewayPort);
             }

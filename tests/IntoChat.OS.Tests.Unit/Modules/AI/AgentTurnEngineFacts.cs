@@ -91,6 +91,10 @@ public sealed class AgentTurnEngineFacts
         var conv = os.Brain.Get<IConversation>("conversations/watchdog");
         await conv.PostUserMessage("Are you there without ino-router?", clientMessageId: "m-wd", ct: Ct);
 
+        // Advance TestOS virtual clock past the 2s Safe-Mode Watchdog threshold — 0ms wall-clock waiting!
+        os.Clock.Advance(TimeSpan.FromSeconds(2));
+        await os.Idle();
+
         Assert.True(await replyStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(6), Ct));
         Assert.Equal("Hello from real turn engine!", replyStream.Current.Signal.Text);
     }

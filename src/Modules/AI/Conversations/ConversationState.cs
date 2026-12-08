@@ -17,6 +17,7 @@ internal sealed record ConversationState
     public AgentRun? ActiveRun { get; init; }
     public EntryId? Replacing { get; init; }
     public AgentRun[] Runs { get; init; } = [];
+    public string[] CancelledRunIds { get; init; } = [];
     public bool Imported { get; init; }
     public bool Blocked { get; init; }
 

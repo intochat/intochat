@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
@@ -134,7 +133,7 @@ public sealed class BehaviorHostAndDevBoxFacts
 
         await OpenGitHubIssueInboundAsync(os, issueKey, "evt-fence-202");
 
-        var faulted = await WaitForFaultedManifestAsync(host, "fence-test");
+        var faulted = await WaitForFaultedManifestAsync(os, host, "fence-test");
         Assert.Equal(BehaviorMountStatus.Faulted, faulted.Status);
         Assert.NotNull(faulted.LastError);
         Assert.Contains("IGitHubPullRequest", faulted.LastError, StringComparison.Ordinal);
@@ -362,43 +361,23 @@ public sealed class BehaviorHostAndDevBoxFacts
         await os.Idle();
     }
 
-    private static async Task WaitForCommentAsync(TestOS os, string issueKey, string expectedBody)
-    {
-        var deadline = Stopwatch.StartNew();
-        while (deadline.Elapsed < TimeSpan.FromSeconds(5))
-        {
-            await os.Idle();
-            var state = await os.Brain.Get<IGitHubIssue>(issueKey).State(Ct);
-            if (state.Comments.Any(c => c.Body.Contains(expectedBody, StringComparison.Ordinal)))
-            {
-                return;
-            }
+    private static Task WaitForCommentAsync(TestOS os, string issueKey, string expectedBody)
+        => AsyncWait.EventuallyAsync(
+            async () => (await os.Brain.Get<IGitHubIssue>(issueKey).State(Ct))
+                .Comments.Any(c => c.Body.Contains(expectedBody, StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(5),
+            $"Expected GitHub issue '{issueKey}' comment containing '{expectedBody}'.",
+            beforeCheck: () => os.Idle(),
+            ct: Ct);
 
-            await Task.Delay(15, Ct);
-        }
-
-        var finalState = await os.Brain.Get<IGitHubIssue>(issueKey).State(Ct);
-        Assert.Contains(finalState.Comments, c => c.Body.Contains(expectedBody, StringComparison.Ordinal));
-    }
-
-    private static async Task<BehaviorScriptManifest> WaitForFaultedManifestAsync(IBehaviorHost host, string scriptId)
-    {
-        var deadline = Stopwatch.StartNew();
-        while (deadline.Elapsed < TimeSpan.FromSeconds(5))
-        {
-            var list = await host.ListMounted(Ct);
-            var item = list.FirstOrDefault(m => m.ScriptId == scriptId);
-            if (item is { Status: BehaviorMountStatus.Faulted })
-            {
-                return item;
-            }
-
-            await Task.Delay(15, Ct);
-        }
-
-        var finalList = await host.ListMounted(Ct);
-        return Assert.Single(finalList, m => m.ScriptId == scriptId);
-    }
+    private static async Task<BehaviorScriptManifest> WaitForFaultedManifestAsync(TestOS os, IBehaviorHost host, string scriptId)
+        => (await AsyncWait.ForValueAsync(
+            () => host.ListMounted(Ct),
+            list => list.Any(m => m.ScriptId == scriptId && m.Status == BehaviorMountStatus.Faulted),
+            TimeSpan.FromSeconds(5),
+            $"Expected behavior script '{scriptId}' to enter Faulted status.",
+            beforeCheck: () => os.Idle(),
+            ct: Ct)).First(m => m.ScriptId == scriptId);
 
     private sealed class PassThroughSecretRedactor : ISecretRedactor
     {

@@ -198,16 +198,17 @@ public sealed class RoomAdmissionFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IConversation>(room).Read());
 
         await alice.Befriend(bob, Ct);
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (true)
-        {
-            await os.Idle();
-            var before = await index.LastRevision(room);
-            await aliceRoom.Say("anyone?");
-            if (await index.LastRevision(room) == before) { break; }
-            Assert.True(DateTime.UtcNow < deadline, "Not within ten seconds: the thread dropped the seat of the removed friend.");
-            await Task.Delay(50, Ct);
-        }
+        await AsyncWait.EventuallyAsync(
+            async () =>
+            {
+                var before = await index.LastRevision(room);
+                await aliceRoom.Say("anyone?");
+                return await index.LastRevision(room) == before;
+            },
+            timeout: TimeSpan.FromSeconds(10),
+            message: "Not within ten seconds: the thread dropped the seat of the removed friend.",
+            beforeCheck: os.Idle,
+            ct: Ct);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IConversation>(room).Say("back"));
 
         await aliceRoom.Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);

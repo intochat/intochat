@@ -5,6 +5,7 @@ using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Signalling;
+using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Tests.Integration.Ino;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -222,23 +223,20 @@ public sealed class FriendsSiloFacts(InoSiloFixture fixture)
         }
 
         // 8. Verify FriendsChanged signals arrived on Alice's brain watch stream.
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var actions = watched.Select(s => s.Action).ToHashSet(StringComparer.Ordinal);
-            if (actions.Contains("mint")
-                && actions.Contains("redeem")
-                && actions.Contains("unfriend")
-                && actions.Contains("request-sent")
-                && actions.Contains("request-cancelled")
-                && actions.Contains("request-declined")
-                && actions.Contains("request-accepted"))
+        await AsyncWait.EventuallyAsync(
+            () =>
             {
-                break;
-            }
-
-            await Task.Delay(50, Ct);
-        }
+                var actions = watched.Select(s => s.Action).ToHashSet(StringComparer.Ordinal);
+                return actions.Contains("mint")
+                    && actions.Contains("redeem")
+                    && actions.Contains("unfriend")
+                    && actions.Contains("request-sent")
+                    && actions.Contains("request-cancelled")
+                    && actions.Contains("request-declined")
+                    && actions.Contains("request-accepted");
+            },
+            timeout: TimeSpan.FromSeconds(5),
+            ct: Ct);
 
         watchCts.Cancel();
         try { await watchTask; } catch (OperationCanceledException) { }

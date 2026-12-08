@@ -44,14 +44,13 @@ public sealed class AppRestoreFacts
         var read = await app.Read();
 
         Assert.Equal("Notes", read.Manifest.Title);
-        await os.Idle();
         // The restore is a one-way turn of its own: it lands after the first call, not inside it.
-        var after = read;
-        for (var attempt = 0; attempt < 100 && !after.Activity.Any(line => line.StartsWith("restore failed:", StringComparison.Ordinal)); attempt++)
-        {
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-            after = await app.Read();
-        }
+        var after = await AsyncWait.ForValueAsync(
+            () => app.Read(),
+            snap => snap.Activity.Any(line => line.StartsWith("restore failed:", StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(5),
+            beforeCheck: () => os.Idle(),
+            ct: TestContext.Current.CancellationToken);
         Assert.Contains(after.Activity, line => line.StartsWith("restore failed:", StringComparison.Ordinal));
     }
 
@@ -77,8 +76,11 @@ public sealed class AppRestoreFacts
         logger.Entries.Clear();
         await os.Deactivate(id);
         var read = await app.Read();
-        await os.Idle();
-        await Task.Delay(50, TestContext.Current.CancellationToken);
+        await AsyncWait.EventuallyAsync(
+            () => logger.Entries.Any(e => e.Level == LogLevel.Information && e.Message.Contains("retired shipped app", StringComparison.OrdinalIgnoreCase)),
+            TimeSpan.FromSeconds(5),
+            beforeCheck: () => os.Idle(),
+            ct: TestContext.Current.CancellationToken);
         var after = await app.Read();
 
         Assert.Equal("UI Kit", read.Manifest.Title);
@@ -111,14 +113,13 @@ public sealed class AppRestoreFacts
         logger.Entries.Clear();
         await os.Deactivate(rootId);
         _ = await rootApp.Read();
-        await os.Idle();
 
-        var afterRoot = await rootApp.Read();
-        for (var attempt = 0; attempt < 100 && !afterRoot.Activity.Any(line => line.StartsWith("restore failed:", StringComparison.Ordinal)); attempt++)
-        {
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-            afterRoot = await rootApp.Read();
-        }
+        var afterRoot = await AsyncWait.ForValueAsync(
+            () => rootApp.Read(),
+            snap => snap.Activity.Any(line => line.StartsWith("restore failed:", StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(5),
+            beforeCheck: () => os.Idle(),
+            ct: TestContext.Current.CancellationToken);
         Assert.Contains(afterRoot.Activity, line => line.StartsWith("restore failed:", StringComparison.Ordinal));
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error);
 
@@ -135,14 +136,13 @@ public sealed class AppRestoreFacts
         logger.Entries.Clear();
         await os.Deactivate(editedId);
         _ = await editedApp.Read();
-        await os.Idle();
 
-        var afterEdited = await editedApp.Read();
-        for (var attempt = 0; attempt < 100 && !afterEdited.Activity.Any(line => line.StartsWith("restore failed:", StringComparison.Ordinal)); attempt++)
-        {
-            await Task.Delay(20, TestContext.Current.CancellationToken);
-            afterEdited = await editedApp.Read();
-        }
+        var afterEdited = await AsyncWait.ForValueAsync(
+            () => editedApp.Read(),
+            snap => snap.Activity.Any(line => line.StartsWith("restore failed:", StringComparison.Ordinal)),
+            TimeSpan.FromSeconds(5),
+            beforeCheck: () => os.Idle(),
+            ct: TestContext.Current.CancellationToken);
         Assert.Contains(afterEdited.Activity, line => line.StartsWith("restore failed:", StringComparison.Ordinal));
         Assert.Contains(logger.Entries, e => e.Level == LogLevel.Error);
     }

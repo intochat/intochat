@@ -513,14 +513,17 @@ public sealed class ConnectedComputeRouterFacts
     public async Task SlowOrHangingConnectedClientProbeTimesOutUnder500MsMarksNodeOfflineAndReturnsNullForFallback()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
+        var probeEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var probeHold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var options = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
         {
             Compute = new ComputeCapabilityOptions { AvailabilityTimeoutMs = 200 },
         });
         var transport = new ScriptedTransport(
-            probe: static async (_, _, token) =>
+            probe: async (_, _, token) =>
             {
-                await Task.Delay(TimeSpan.FromSeconds(10), token);
+                probeEntered.TrySetResult();
+                await probeHold.Task.WaitAsync(token);
                 return true;
             },
             execute: static (_, _, _, _) => Task.FromResult<ConnectedSandboxResponse?>(
@@ -530,12 +533,12 @@ public sealed class ConnectedComputeRouterFacts
         Assert.True(router.AvailabilityTimeout < TimeSpan.FromMilliseconds(500));
         await router.RecordHeartbeatAsync(OwnerBrain, NewAdvertisement("hanging-pc", "Sleeping Laptop", ComputeConsentMode.AutoAll, true, clock.GetUtcNow()), Ct);
 
-        var sw = Stopwatch.StartNew();
-        var result = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-timeout", OwnerBrain.Value), ct: Ct);
-        sw.Stop();
+        var dispatchTask = router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-timeout", OwnerBrain.Value), ct: Ct);
+        await probeEntered.Task.WaitAsync(Ct);
+        clock.Advance(TimeSpan.FromMilliseconds(200));
+        var result = await dispatchTask.WaitAsync(Ct);
 
         Assert.Null(result);
-        Assert.True(sw.Elapsed < TimeSpan.FromMilliseconds(1500), $"Expected fast <500ms timeout detection, took {sw.ElapsedMilliseconds}ms.");
         Assert.Equal(0, transport.ExecuteCalls);
 
         // Node is immediately marked Offline after timing out.

@@ -6,6 +6,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
 using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Testing;
 using Xunit;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Operations;
@@ -44,10 +45,7 @@ public sealed class OperationNeuronConcurrencyFacts(OperationSilo silo) : IClass
             var neuron = silo.Entity(brain, operation.Id);
 
             // Wait until detached runner starts reporting progress
-            while ((await silo.Signals(brain, operation.Id, ct)).OfType<OperationProgress>().Count() < 2)
-            {
-                await Task.Delay(25, ct);
-            }
+            await AsyncWait.EventuallyAsync(async () => (await silo.Signals(brain, operation.Id, ct)).OfType<OperationProgress>().Count() >= 2, ct: ct);
 
             // Bombard the grain concurrently from 20 parallel tasks while runner is running
             var bombardTasks = Enumerable.Range(0, 20).Select(async idx =>

@@ -4,6 +4,7 @@ using DigitalBrain;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Signalling;
+using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Tests.Integration.Ino;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -185,11 +186,7 @@ public sealed class ChatWorkspaceSiloFacts(InoSiloFixture fixture)
         }
 
         // 7. Verify ChatShelfChanged live watch received events on the Silo.
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(5);
-        while (watched.IsEmpty && DateTimeOffset.UtcNow < deadline)
-        {
-            await Task.Delay(50, Ct);
-        }
+        await AsyncWait.EventuallyAsync(() => !watched.IsEmpty, timeout: TimeSpan.FromSeconds(5), ct: Ct);
         Assert.NotEmpty(watched);
 
         watchCts.Cancel();

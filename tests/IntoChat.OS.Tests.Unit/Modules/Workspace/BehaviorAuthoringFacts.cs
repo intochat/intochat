@@ -92,25 +92,15 @@ public sealed class BehaviorAuthoringFacts
 
         await os.Brain.Publish(new SocialPostReceived("x", "@elonmusk", "post-42", "Mars update", DateTimeOffset.UtcNow), Ct);
 
-        // Wait briefly for reactive script to append to LiveChartNeuron
+        // Wait for reactive script to append to LiveChartNeuron
         var chart = os.Get<ILiveChartControl>(new NeuronId(OwnerBrain, "control.liveChart", "elon-posts"));
-        string? renderedJson = null;
-        for (var i = 0; i < 40; i++)
-        {
-            var rendered = await chart.Read();
-            if (rendered is not null)
-            {
-                var json = System.Text.Json.JsonSerializer.Serialize(rendered);
-                if (json.Contains("post-42", StringComparison.Ordinal))
-                {
-                    renderedJson = json;
-                    break;
-                }
-            }
-            await Task.Delay(50, Ct);
-        }
+        var rendered = await AsyncWait.ForValueAsync(
+            () => chart.Read(),
+            snap => snap is not null && System.Text.Json.JsonSerializer.Serialize(snap).Contains("post-42", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(5),
+            beforeCheck: () => os.Idle(),
+            ct: Ct);
 
-        Assert.NotNull(renderedJson);
-        Assert.Contains("post-42", renderedJson, StringComparison.Ordinal);
+        Assert.NotNull(rendered);
     }
 }

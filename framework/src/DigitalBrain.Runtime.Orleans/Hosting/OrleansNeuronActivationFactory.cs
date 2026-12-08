@@ -56,7 +56,9 @@ internal sealed class OrleansNeuronActivationFactory(
             var bound = new NeuronServices(serviceProvider, id, serviceProvider.GetServices<NeuronBinding>());
             var neuron = Construct(bound, neuronClass);
 
-            var time = (TimeProvider?)serviceProvider.GetService(typeof(TimeProvider)) ?? TimeProvider.System;
+            var time = serviceProvider.GetKeyedService<TimeProvider>("DigitalBrain.VirtualNeuronClock")
+                ?? (TimeProvider?)serviceProvider.GetService(typeof(TimeProvider))
+                ?? TimeProvider.System;
             var logs = serviceProvider.GetService<BrainLogs>();
             BrainLog? log = logs is not null ? await logs.For(id.Brain.Value).ConfigureAwait(true) : null;
             var histories = logs is not null ? serviceProvider.GetService<BrainSignalHistories>() : null;

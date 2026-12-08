@@ -477,7 +477,6 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
                 || string.Equals(d.LinearIssueId, idB, StringComparison.OrdinalIgnoreCase)));
         }, $"dispatch of first story between '{idA}' and '{idB}'").ConfigureAwait(false);
 
-        await Task.Delay(80).ConfigureAwait(false);
         await Harness.Os.Idle().ConfigureAwait(false);
 
         var dispatchedBoth = Harness.PublishedSignals
@@ -517,7 +516,6 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
     [Then(@"story ""(.*)"" remains held in ""(.*)"" until all upstream dependencies land")]
     public async Task ThenStoryRemainsHeldInStatusUntilAllUpstreamDependenciesLand(string heldId, string expectedStatus)
     {
-        await Task.Delay(80).ConfigureAwait(false);
         await Harness.Os.Idle().ConfigureAwait(false);
 
         if (Harness.PublishedSignals.OfType<IssueDispatchedToDev>().Any(d => string.Equals(d.LinearIssueId, heldId, StringComparison.OrdinalIgnoreCase)))
@@ -957,33 +955,34 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
 
     private async Task WaitUntilAsync(Func<Task<bool>> predicate, string description, int timeoutMs = 10_000)
     {
-        var deadline = Environment.TickCount64 + timeoutMs;
-        while (Environment.TickCount64 < deadline)
+        try
         {
-            await Harness.Os.Idle().ConfigureAwait(false);
-            if (await predicate().ConfigureAwait(false))
-            {
-                return;
-            }
-
-            using (Harness.EnterOwner())
-            {
-                var mounted = await Harness.Os
-                    .Get<IBehaviorHost>(new NeuronId(new BrainId("owner"), "behavior.host", IBehaviorHost.DefaultKey))
-                    .ListMounted()
-                    .ConfigureAwait(false);
-                var faulted = mounted.FirstOrDefault(static m => m.Status == BehaviorMountStatus.Faulted);
-                if (faulted is not null)
+            await AsyncWait.EventuallyAsync(
+                async () =>
                 {
-                    throw new BddAssertionException(
-                        $"Behavior script '{faulted.ScriptId}' faulted while waiting for {description}: {faulted.LastError}");
-                }
-            }
-
-            await Task.Delay(20).ConfigureAwait(false);
+                    if (await predicate().ConfigureAwait(false)) { return true; }
+                    using (Harness.EnterOwner())
+                    {
+                        var mounted = await Harness.Os
+                            .Get<IBehaviorHost>(new NeuronId(new BrainId("owner"), "behavior.host", IBehaviorHost.DefaultKey))
+                            .ListMounted()
+                            .ConfigureAwait(false);
+                        if (mounted.FirstOrDefault(static m => m.Status == BehaviorMountStatus.Faulted) is { } faulted)
+                        {
+                            throw new BddAssertionException(
+                                $"Behavior script '{faulted.ScriptId}' faulted while waiting for {description}: {faulted.LastError}");
+                        }
+                    }
+                    return false;
+                },
+                TimeSpan.FromMilliseconds(timeoutMs),
+                beforeCheck: () => Harness.Os.Idle(),
+                ct: TestContext.Current.CancellationToken).ConfigureAwait(false);
         }
-
-        throw new BddAssertionException($"Timed out waiting for {description}.");
+        catch (TimeoutException)
+        {
+            throw new BddAssertionException($"Timed out waiting for {description}.");
+        }
     }
 
     private sealed class SweBddHarness : IAsyncDisposable
