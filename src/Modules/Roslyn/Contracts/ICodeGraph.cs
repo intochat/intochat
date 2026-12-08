@@ -13,6 +13,8 @@ public interface ICodeGraph
 
     static string Key(string brainId) => $"{brainId}/roslyn/codegraph";
 
+    Task<CodeIndexStatus> IndexRepository(string repositoryPathOrId, bool force = false, CancellationToken cancellationToken = default);
+
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     Task<CodeSymbolSearchResult> SearchSymbols(string repositoryPathOrId, string query, int limit = 20, CancellationToken cancellationToken = default);
 
@@ -22,6 +24,12 @@ public interface ICodeGraph
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     Task<CodeCallersResult> FindCallers(string repositoryPathOrId, string symbolName, int limit = 20, CancellationToken cancellationToken = default);
 }
+
+public sealed record CodeIndexStatus(
+    string Repository,
+    int FileCount,
+    int SymbolCount,
+    bool Refreshed);
 
 public sealed record CodeSymbolNode(
     string Name,

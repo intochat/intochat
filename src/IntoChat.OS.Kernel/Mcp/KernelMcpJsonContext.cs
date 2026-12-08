@@ -13,6 +13,7 @@ using IntoChat.OS.Kernel.Mcp.Tools;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Screens;
+using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.Sdk;
 
 namespace IntoChat.OS.Kernel.Mcp;
@@ -54,4 +55,8 @@ namespace IntoChat.OS.Kernel.Mcp;
 [JsonSerializable(typeof(ConfirmationAction))]
 [JsonSerializable(typeof(PrincipalKind))]
 [JsonSerializable(typeof(ConfirmationDecisionResult))]
+[JsonSerializable(typeof(CodeIndexStatus))]
+[JsonSerializable(typeof(CodeSymbolSearchResult))]
+[JsonSerializable(typeof(CodeFileOutline))]
+[JsonSerializable(typeof(CodeCallersResult))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

@@ -88,6 +88,7 @@ public static class McpHosting
             })
             .WithTools<Tools.NeuronTools>(mcpSerializerOptions)
             .WithTools<Tools.ScreenTools>(mcpSerializerOptions)
+            .WithTools<Tools.CodeGraphTools>(mcpSerializerOptions)
             .WithTools<Tools.InternalPageTools>(mcpSerializerOptions)
             .WithTools<McpCaller>(mcpSerializerOptions);
     }

@@ -7,6 +7,9 @@ internal sealed class CodeGraphNeuron(CodeGraphService codeGraph) : DigitalBrain
 {
     internal const string Type = "roslyn.codegraph";
 
+    public Task<CodeIndexStatus> IndexRepository(string repositoryPathOrId, bool force = false, CancellationToken cancellationToken = default)
+        => codeGraph.IndexRepositoryAsync(repositoryPathOrId, force, cancellationToken);
+
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     public Task<CodeSymbolSearchResult> SearchSymbols(string repositoryPathOrId, string query, int limit = 20, CancellationToken cancellationToken = default)
         => codeGraph.SearchSymbolsAsync(repositoryPathOrId, query, limit, cancellationToken);

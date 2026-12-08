@@ -90,6 +90,7 @@ jobs:
             artifacts/bin/IntoChat.OS.Tests.Integration
             artifacts/bin/IntoChat.OS.Tests.E2E
             artifacts/bin/IntoChat.OS.Kernel
+            artifacts/bin/IntoChat.OS.Sandbox
             artifacts/bin/DigitalBrain*.Tests.Integration
             artifacts/bin/DigitalBrain.Framework.Tests.E2E
           compression-level: 1
