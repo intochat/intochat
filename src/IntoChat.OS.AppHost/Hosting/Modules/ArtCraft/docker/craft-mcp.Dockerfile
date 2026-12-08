@@ -20,8 +20,7 @@ FROM python:3.12-slim-bookworm
 ARG APP=photocraft
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libfontconfig1 libasound2     && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir mcp-proxy==0.12.0 mcp==1.29.1 && mkdir -p /work
 COPY --from=builder /usr/local/bin/craft-cli /usr/local/bin/craft-cli
-COPY craft_mcp_bridge.py /usr/local/bin/craft_mcp_bridge.py
 ENV CRAFT_APP=${APP}
 VOLUME /work
 EXPOSE 8000
-CMD ["python3", "/usr/local/bin/craft_mcp_bridge.py"]
+CMD ["mcp-proxy", "--host", "0.0.0.0", "--port", "8000", "--", "craft-cli", "mcp", "--automation-read-root", "/work", "--automation-write-root", "/work"]

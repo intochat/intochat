@@ -15,7 +15,8 @@ public interface IArtCraftStudio
 
     [DigitalBrain.Contracts.CallTimeout(120000)] Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default);
 
-    [DigitalBrain.Contracts.CallTimeout(120000)] Task<StudioEditResult> EditDocument(
+    [DigitalBrain.Contracts.CallTimeout(120000)]
+    Task<StudioEditResult> EditDocument(
         string app,
         string documentPath,
         string commandId,
