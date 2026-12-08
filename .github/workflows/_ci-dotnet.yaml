@@ -53,7 +53,11 @@ jobs:
         run: |
           dotnet sln Intochat.OS.slnx remove tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj
           dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
-          dotnet build Intochat.OS.slnx -c Release --no-restore -p:CodeGraphRefresh=false -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true
+          opt_flag=""
+          if [ "${{ inputs.packaging }}" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
+            opt_flag="-p:Optimize=false"
+          fi
+          dotnet build Intochat.OS.slnx -c Release --no-restore $opt_flag -p:CodeGraphRefresh=false -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true
           dotnet run eng/openapi.cs -- --skip-build --configuration Release
       - name: Pack packages (full on master/packaging, template-only on PRs)
         run: |
@@ -64,11 +68,11 @@ jobs:
               dotnet pack "framework/src/$pkg/$pkg.csproj" -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
             done
           fi
-      - name: Prune non-Linux native runtimes
+      - name: Prune non-Linux native runtimes and Playwright assets
         run: |
           find artifacts/bin -mindepth 4 -maxdepth 4 -path '*/runtimes/*' -type d \
             ! -name 'linux-x64' ! -name 'linux' ! -name 'unix' -exec rm -rf {} +
-          rm -rf artifacts/bin/*/*/.playwright/node/win* artifacts/bin/*/*/.playwright/node/darwin*
+          rm -rf artifacts/bin/*/*/.playwright
       - uses: actions/upload-artifact@v7
         with: { name: packages, path: artifacts/packages, compression-level: 1, retention-days: 1 }
       - uses: actions/upload-artifact@v7
