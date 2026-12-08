@@ -93,8 +93,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           shopt -s nullglob
-          cat bundles/SHA256SUMS* 2>/dev/null | sort -u > SHA256SUMS
+          cat bundles/SHA256SUMS* 2>/dev/null | sort -u > SHA256SUMS || true
           assets=(
             bundles/*.zip
             bundles/*.exe
@@ -107,12 +108,16 @@ jobs:
             bundles/*.ipa
             bundles/releases.*.json
             bundles/assets.*.json
-            bundles/latest.json
-            bundles/VERSION
-            bundles/winget/IntoChat.OS.yaml
-            bundles/homebrew/intochat.rb
-            eng/install/install.ps1
-            eng/install/install.sh
           )
+          for optional in \
+            bundles/latest.json \
+            bundles/VERSION \
+            bundles/winget/IntoChat.OS.yaml \
+            bundles/homebrew/intochat.rb \
+            eng/install/install.ps1 \
+            eng/install/install.sh
+          do
+            [ -f "$optional" ] && assets+=("$optional")
+          done
           [ -s SHA256SUMS ] && assets+=(SHA256SUMS)
           [ "${#assets[@]}" -gt 0 ] && gh release upload "${{ inputs.tag }}" "${assets[@]}" --repo "${{ github.repository }}" --clobber

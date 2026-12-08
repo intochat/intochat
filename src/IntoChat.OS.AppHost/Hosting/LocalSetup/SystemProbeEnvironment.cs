@@ -16,15 +16,9 @@ public sealed class SystemProbeEnvironment : IProbeEnvironment
 
     public HttpMessageHandler Http => _http;
 
-    // Fixed executables, argument list (no shell). Resolve the Windows batch launcher so its %~dp0 points at the SDK.
+    // Fixed executables, argument list (no shell). HostProcess resolves bare commands against PATH and PATHEXT.
     public async Task<ProcessResult> RunAsync(string file, IReadOnlyList<string> args, CancellationToken cancellationToken)
     {
-        if (IsWindows && file == "flutter")
-        {
-            var launcher = (Env("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-                .Select(directory => Path.Combine(directory.Trim('"'), "flutter.bat")).FirstOrDefault(File.Exists);
-            file = launcher is null ? "flutter.bat" : Path.GetFullPath(launcher);
-        }
         try
         {
             var result = await HostProcess.RunAsync(new HostProcessRequest(file, args)

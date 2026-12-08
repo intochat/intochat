@@ -97,6 +97,72 @@ public sealed class HostProcessFacts
         Assert.Contains("two", result.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task BareLauncherCommandOnPathResolvesAbsoluteLocationWhenWorkingDirectoryDiffers()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hostproc-loc-" + Guid.NewGuid().ToString("N"));
+        var sdkBin = Path.Combine(root, "sdk", "bin");
+        var sdkInternal = Path.Combine(root, "sdk", "internal");
+        var workDir = Path.Combine(root, "ui-project");
+        Directory.CreateDirectory(sdkBin);
+        Directory.CreateDirectory(sdkInternal);
+        Directory.CreateDirectory(workDir);
+
+        var previousPath = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(sdkInternal, "version.txt"), "sdk-ok-0.6.0", TestContext.Current.CancellationToken);
+            if (OperatingSystem.IsWindows())
+            {
+                // Mirrors flutter.bat: uses %~dp0..\internal relative to the batch file's own directory.
+                var batPath = Path.Combine(sdkBin, "fakeflutter.bat");
+                await File.WriteAllTextAsync(
+                    batPath,
+                    "@echo off\r\ntype \"%~dp0..\\internal\\version.txt\"\r\n",
+                    TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                var shPath = Path.Combine(sdkBin, "fakeflutter");
+                await File.WriteAllTextAsync(
+                    shPath,
+                    "#!/bin/sh\nDIR=\"$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)\"\ncat \"$DIR/../internal/version.txt\"\n",
+                    TestContext.Current.CancellationToken);
+                File.SetUnixFileMode(shPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            Environment.SetEnvironmentVariable("PATH", sdkBin + Path.PathSeparator + previousPath);
+
+            var result = await HostProcess.RunCheckedAsync(new HostProcessRequest("fakeflutter", ["--version"])
+            {
+                WorkingDirectory = workDir,
+                InheritConsole = true,
+            }, TestContext.Current.CancellationToken);
+
+            Assert.Equal(0, result.ExitCode);
+            Assert.Contains("sdk-ok-0.6.0", result.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", previousPath);
+            if (Directory.Exists(root)) { Directory.Delete(root, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public async Task RunCheckedAsyncIncludesCapturedErrorTailEvenWhenInheritConsoleIsTrue()
+    {
+        var request = OperatingSystem.IsWindows()
+            ? new HostProcessRequest("cmd.exe", ["/d", "/c", "echo fatal-cmake-diagnostic 1>&2 & exit /b 7"])
+            : new HostProcessRequest("/bin/sh", ["-c", "echo fatal-cmake-diagnostic 1>&2; exit 7"]);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            HostProcess.RunCheckedAsync(request with { InheritConsole = true }, TestContext.Current.CancellationToken));
+
+        Assert.Contains("exit code 7", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("fatal-cmake-diagnostic", ex.Message, StringComparison.Ordinal);
+    }
+
     // The child starts a grandchild that sleeps for two minutes and reports its pid on standard output.
     private static HostProcessRequest SpawnSleepingGrandchild(TaskCompletionSource<int> spawned)
         => (OperatingSystem.IsWindows()

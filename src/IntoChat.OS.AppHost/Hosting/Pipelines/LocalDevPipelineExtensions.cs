@@ -40,13 +40,9 @@ public static class LocalDevPipelineExtensions
             await using var task = await context.ReportingStep.CreateTaskAsync("Checking committed openapi/openapi.json against kernel build", context.CancellationToken);
             var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
             var script = Path.Combine(repoRoot, "eng", "openapi.cs");
-            var result = await HostProcess.RunAsync(
+            await HostProcess.RunCheckedAsync(
                 new HostProcessRequest("dotnet", ["run", script]) { WorkingDirectory = repoRoot, InheritConsole = true, CreateNoWindow = false },
                 context.CancellationToken);
-            if (result.ExitCode != 0)
-            {
-                throw new InvalidOperationException($"OpenAPI contract check failed with exit code {result.ExitCode}.");
-            }
             await task.SucceedAsync("OpenAPI contract is up to date.", context.CancellationToken);
         });
 
@@ -63,116 +59,62 @@ public static class LocalDevPipelineExtensions
 
         builder.Pipeline.AddStep(BuildAndroidStepName, async context =>
         {
-            var flutterOptions = FlutterHostOptions.Overlay(new FlutterHostOptions(), builder.Configuration);
+            var (uiDir, toolchain, flutterOptions) = ResolveToolchain(builder);
             var isRelease = builder.Configuration.GetValue<bool>("Android:Release") || flutterOptions.ReleaseBuild;
-            var mode = isRelease ? "release" : "debug";
-            var uiDir = ShellHostingExtensions.ResolveFlutterWorkingDirectory(builder.AppHostDirectory, flutterOptions.WorkingDirectory);
-            var flutterCommand = FlutterHostLaunch.ResolveFlutterCommand(flutterOptions, builder.Configuration);
-
             await using var task = await context.ReportingStep.CreateTaskAsync(
-                $"Building IntoChat Flutter Android APK ({mode})",
+                $"Building IntoChat Flutter Android APK ({(isRelease ? "release" : "debug")})",
                 context.CancellationToken);
 
-            List<string> arguments = ["build", "apk", isRelease ? "--release" : "--debug"];
-
-            var uiBase = builder.Configuration["Android:UiBase"];
-            if (!string.IsNullOrWhiteSpace(uiBase))
-            {
-                arguments.Add($"--dart-define={ShellNames.UIBaseEnvironmentVariable}={uiBase}");
-            }
-
-            var exitCode = await RunFlutterAsync(flutterCommand, arguments, uiDir, context.CancellationToken);
-            if (exitCode != 0)
-            {
-                throw new InvalidOperationException($"Flutter Android APK build failed with exit code {exitCode}.");
-            }
-
-            var apkPath = Path.Combine(uiDir, "build", "app", "outputs", "flutter-apk", $"app-{mode}.apk");
+            var apkPath = await toolchain.BuildAndroidApkAsync(isRelease, builder.Configuration["Android:UiBase"], context.CancellationToken);
             await task.SucceedAsync($"Built Android APK: {apkPath}", context.CancellationToken);
         });
 
         builder.Pipeline.AddStep(BuildIosStepName, async context =>
         {
-            if (!OperatingSystem.IsMacOS())
-            {
-                throw new InvalidOperationException(
-                    "Building the iOS app requires macOS with Xcode installed. " +
-                    "Run 'aspire do build-ios' on macOS or a macOS CI runner.");
-            }
-
-            var flutterOptions = FlutterHostOptions.Overlay(new FlutterHostOptions(), builder.Configuration);
+            RequireMacOs("iOS app", "build-ios");
+            var (uiDir, toolchain, flutterOptions) = ResolveToolchain(builder);
             var isRelease = builder.Configuration.GetValue<bool>("Ios:Release") || flutterOptions.ReleaseBuild;
             var codesign = builder.Configuration.GetValue<bool>("Ios:Codesign");
-            var mode = isRelease ? "release" : "debug";
-            var uiDir = ShellHostingExtensions.ResolveFlutterWorkingDirectory(builder.AppHostDirectory, flutterOptions.WorkingDirectory);
-            var flutterCommand = FlutterHostLaunch.ResolveFlutterCommand(flutterOptions, builder.Configuration);
-
             await using var task = await context.ReportingStep.CreateTaskAsync(
-                $"Building IntoChat Flutter iOS app ({mode}{(codesign ? ", signed" : ", no-codesign")})",
+                $"Building IntoChat Flutter iOS app ({(isRelease ? "release" : "debug")}{(codesign ? ", signed" : ", no-codesign")})",
                 context.CancellationToken);
 
-            List<string> arguments = ["build", isRelease && codesign ? "ipa" : "ios", isRelease ? "--release" : "--debug"];
-            if (!codesign)
-            {
-                arguments.Add("--no-codesign");
-            }
-
             var uiBase = builder.Configuration["Ios:UiBase"] ?? flutterOptions.IosUiBase;
-            if (!string.IsNullOrWhiteSpace(uiBase))
-            {
-                arguments.Add($"--dart-define={ShellNames.UIBaseEnvironmentVariable}={uiBase}");
-            }
-
-            var exitCode = await RunFlutterAsync(flutterCommand, arguments, uiDir, context.CancellationToken);
-            if (exitCode != 0)
-            {
-                throw new InvalidOperationException($"Flutter iOS build failed with exit code {exitCode}.");
-            }
-
-            var artifactPath = isRelease && codesign
-                ? Path.Combine(uiDir, "build", "ios", "ipa")
-                : Path.Combine(uiDir, "build", "ios", "iphoneos", "Runner.app");
+            var artifactPath = await toolchain.BuildIosAsync(isRelease, codesign, uiBase, context.CancellationToken);
             await task.SucceedAsync($"Built iOS artifact: {artifactPath}", context.CancellationToken);
         });
 
         builder.Pipeline.AddStep(BuildMacOsStepName, async context =>
         {
-            if (!OperatingSystem.IsMacOS())
-            {
-                throw new InvalidOperationException(
-                    "Building the macOS app requires macOS with Xcode installed. " +
-                    "Run 'aspire do build-macos' on macOS or a macOS CI runner.");
-            }
-
-            var flutterOptions = FlutterHostOptions.Overlay(new FlutterHostOptions(), builder.Configuration);
+            RequireMacOs("macOS app", "build-macos");
+            var (_, toolchain, flutterOptions) = ResolveToolchain(builder);
             var isRelease = builder.Configuration.GetValue<bool>("MacOs:Release") || flutterOptions.ReleaseBuild;
-            var mode = isRelease ? "release" : "debug";
-            var uiDir = ShellHostingExtensions.ResolveFlutterWorkingDirectory(builder.AppHostDirectory, flutterOptions.WorkingDirectory);
-            var flutterCommand = FlutterHostLaunch.ResolveFlutterCommand(flutterOptions, builder.Configuration);
-
             await using var task = await context.ReportingStep.CreateTaskAsync(
-                $"Building IntoChat Flutter macOS app ({mode})",
+                $"Building IntoChat Flutter macOS app ({(isRelease ? "release" : "debug")})",
                 context.CancellationToken);
 
-            List<string> arguments = ["build", "macos", isRelease ? "--release" : "--debug"];
-
-            var exitCode = await RunFlutterAsync(flutterCommand, arguments, uiDir, context.CancellationToken);
-            if (exitCode != 0)
-            {
-                throw new InvalidOperationException($"Flutter macOS build failed with exit code {exitCode}.");
-            }
-
-            var folder = isRelease ? "Release" : "Debug";
-            var appPath = Path.Combine(uiDir, "build", "macos", "Build", "Products", folder, "intochat_os_flutter.app");
+            var appPath = await toolchain.BuildMacOsDesktopAsync(isRelease, context.CancellationToken);
             await task.SucceedAsync($"Built macOS app: {appPath}", context.CancellationToken);
         });
 
         return builder;
     }
 
-    // The developer watches the build on this console.
-    private static async Task<int> RunFlutterAsync(string flutterCommand, List<string> arguments, string uiDir, CancellationToken cancellationToken)
-        => (await HostProcess.RunAsync(
-            new HostProcessRequest(flutterCommand, arguments) { WorkingDirectory = uiDir, InheritConsole = true, CreateNoWindow = false },
-            cancellationToken)).ExitCode;
+    private static (string UiDir, FlutterToolchain Toolchain, FlutterHostOptions Options) ResolveToolchain(IDistributedApplicationBuilder builder)
+    {
+        var options = FlutterHostOptions.Overlay(new FlutterHostOptions(), builder.Configuration);
+        var uiDir = ShellHostingExtensions.ResolveFlutterWorkingDirectory(builder.AppHostDirectory, options.WorkingDirectory);
+        var flutter = FlutterHostLaunch.ResolveFlutterCommand(options, builder.Configuration);
+        return (uiDir, new FlutterToolchain(uiDir, flutter), options);
+    }
+
+    private static void RequireMacOs(string targetDescription, string stepName)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            throw new InvalidOperationException(
+                $"Building the {targetDescription} requires macOS with Xcode installed. " +
+                $"Run 'aspire do {stepName}' on macOS or a macOS CI runner.");
+        }
+    }
 }

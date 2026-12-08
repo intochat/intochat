@@ -62,4 +62,31 @@ public sealed partial class HostProcessBoundaryFacts
             .ToArray();
         Assert.True(missing.Length == 0, "Allowed spawn sites that no longer exist:\n" + string.Join('\n', missing));
     }
+
+    [GeneratedRegex(@"""[A-Za-z0-9_-]+\.(?:bat|cmd)""", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex UnrootedWindowsBatchLauncher();
+
+    private static readonly string[] AllowedShimFilenames =
+    [
+        "\"intochat.cmd\"",
+        "\"IntoChat.OS.UnitHost.cmd\"",
+        "\"askpass.cmd\"",
+    ];
+
+    [Fact]
+    public void CallersPassPlatformAgnosticCommandNamesNeverUnrootedWindowsBatchFiles()
+    {
+        var offenders = Repository.ProjectFiles("*.cs",
+                path => UnrootedWindowsBatchLauncher()
+                    .Matches(File.ReadAllText(path))
+                    .Any(m => !AllowedShimFilenames.Contains(m.Value, StringComparer.OrdinalIgnoreCase)),
+                project => project.Name.StartsWith("IntoChat", StringComparison.Ordinal) && !project.Name.Contains(".Tests", StringComparison.Ordinal))
+            .Select(Repository.ProjectKey)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(offenders.Length == 0,
+            "Pass bare command names (e.g. \"flutter\") to HostProcess so ExecutableLocator resolves absolute PATH/PATHEXT paths (unrooted .bat/.cmd breaks %~dp0 when WorkingDirectory differs):\n"
+            + string.Join('\n', offenders));
+    }
 }

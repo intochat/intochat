@@ -142,6 +142,61 @@ public static class HostProcess
         return new HostProcessResult(process.ExitCode, await output.ConfigureAwait(false), await error.ConfigureAwait(false));
     }
 
+    /// <summary>
+    /// Runs the child to exit and throws <see cref="InvalidOperationException"/> with the captured error/output tail
+    /// when it exits non-zero. When <see cref="HostProcessRequest.InheritConsole"/> is true, output and error lines
+    /// stream live to <see cref="Console.Out"/> / <see cref="Console.Error"/> while remaining captured for diagnostics.
+    /// </summary>
+    public static async Task<HostProcessResult> RunCheckedAsync(HostProcessRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var effective = request.InheritConsole
+            ? request with
+            {
+                InheritConsole = false,
+                OnOutputLine = ComposeLineHandler(Console.Out.WriteLine, request.OnOutputLine),
+                OnErrorLine = ComposeLineHandler(Console.Error.WriteLine, request.OnErrorLine),
+            }
+            : request;
+
+        var result = await RunAsync(effective, cancellationToken).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            var commandText = request.RawArguments is not null
+                ? $"{request.FileName} {request.RawArguments}"
+                : request.Arguments is { Count: > 0 } args
+                    ? $"{request.FileName} {string.Join(' ', args)}"
+                    : request.FileName;
+            var tail = TailLines(result.Detail, maxLines: 40);
+            var suffix = string.IsNullOrWhiteSpace(tail) ? string.Empty : $"\n{tail}";
+            throw new InvalidOperationException($"Command '{commandText}' failed with exit code {result.ExitCode}.{suffix}");
+        }
+
+        return result;
+    }
+
+    private static Action<string> ComposeLineHandler(Action<string> primary, Action<string>? secondary)
+        => secondary is null
+            ? primary
+            : line =>
+            {
+                primary(line);
+                secondary(line);
+            };
+
+    private static string TailLines(string text, int maxLines)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        return lines.Length <= maxLines
+            ? text.Trim()
+            : string.Join('\n', lines[^maxLines..]).Trim();
+    }
+
     /// <summary>Runs the child to exit from synchronous code (startup probes); see <see cref="RunAsync"/>.</summary>
     public static HostProcessResult Run(HostProcessRequest request)
         => Task.Run(() => RunAsync(request)).GetAwaiter().GetResult();
@@ -161,7 +216,8 @@ public static class HostProcess
     private static ProcessStartInfo CreateStartInfo(HostProcessRequest request, bool redirect)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.FileName);
-        var info = new ProcessStartInfo(request.FileName)
+        var resolvedFile = ExecutableLocator.Resolve(request.FileName);
+        var info = new ProcessStartInfo(resolvedFile)
         {
             UseShellExecute = false,
             CreateNoWindow = request.CreateNoWindow,
