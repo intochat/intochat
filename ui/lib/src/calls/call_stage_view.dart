@@ -145,9 +145,13 @@ class _CallStageViewState extends State<CallStageView> {
     final roomId = _session.roomId;
     if (api == null || roomId == null || roomId.isEmpty) return;
     try {
+      final hostBrain = _session is LiveKitCallController
+          ? (_session as LiveKitCallController).hostBrain
+          : null;
       final invite = await api.createInvite(
         roomId: roomId,
         conversationId: _session.conversationId,
+        hostBrain: hostBrain,
       );
       final fullUrl = api.baseUri.resolve(invite.joinPath).toString();
       await Clipboard.setData(ClipboardData(text: fullUrl));

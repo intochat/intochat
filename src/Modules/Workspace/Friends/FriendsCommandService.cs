@@ -164,6 +164,7 @@ internal static class FriendsCommandService
         var me = await host.ReadProfileAsync().ConfigureAwait(true);
         var myName = !string.IsNullOrWhiteSpace(me.DisplayName) ? me.DisplayName
             : !string.IsNullOrWhiteSpace(me.Handle) ? me.Handle : owner;
+        var myAvatar = string.IsNullOrWhiteSpace(me.AvatarUrl) ? null : me.AvatarUrl.Trim();
         var myPublicKeys = await host.EnsurePublicKeysAsync().ConfigureAwait(true);
         var myRelayHint = host.ResolveRelayHint();
 
@@ -178,7 +179,7 @@ internal static class FriendsCommandService
         try
         {
             theirs = await host.OfferedPeerFriends(targetBrain)
-                .Accepted(acceptedHash, myName, myPublicKeys, myRelayHint)
+                .Accepted(acceptedHash, myName, myPublicKeys, myRelayHint, myAvatar)
                 .ConfigureAwait(true);
         }
         catch (UnauthorizedAccessException)
@@ -213,8 +214,9 @@ internal static class FriendsCommandService
 
         var persistedKeys = theirs.PublicKeys ?? bundlePublicKeys;
         var persistedRelayHint = !string.IsNullOrWhiteSpace(theirs.RelayHint) ? theirs.RelayHint.Trim() : bundleRelayHint;
+        var persistedAvatar = string.IsNullOrWhiteSpace(theirs.AvatarUrl) ? null : theirs.AvatarUrl.Trim();
         var name = !string.IsNullOrWhiteSpace(theirs.Name) ? theirs.Name : account;
-        var added = new Friend(new AccountId(account), targetBrain, name, now, persistedKeys, persistedRelayHint);
+        var added = new Friend(new AccountId(account), targetBrain, name, now, persistedKeys, persistedRelayHint, persistedAvatar);
         var latest = host.GetState();
 
         await host.SaveAsync(
@@ -235,7 +237,8 @@ internal static class FriendsCommandService
         string codeHash,
         string name,
         BrainPublicKeys? publicKeys,
-        string? relayHint)
+        string? relayHint,
+        string? avatarUrl = null)
     {
         var (account, brain) = await FriendRelay.Require(
             caller,
@@ -275,7 +278,8 @@ internal static class FriendsCommandService
         var remaining = latest.Pending.Where(pending => pending != match && pending.ExpiresAt > now).ToArray();
         var redeemerName = !string.IsNullOrWhiteSpace(name) ? name : account;
         var normalizedHint = string.IsNullOrWhiteSpace(relayHint) ? null : relayHint.Trim();
-        var added = new Friend(new AccountId(account), brain, redeemerName, now, publicKeys, normalizedHint);
+        var normalizedAvatar = string.IsNullOrWhiteSpace(avatarUrl) ? null : avatarUrl.Trim();
+        var added = new Friend(new AccountId(account), brain, redeemerName, now, publicKeys, normalizedHint, normalizedAvatar);
 
         using (FriendsModuleAuthority.AsFriendsModule(host.Services, host.OwnBrain))
         {
@@ -306,15 +310,17 @@ internal static class FriendsCommandService
         }
 
         string myName;
+        string? myAvatar;
         using (FriendsModuleAuthority.AsFriendsModule(host.Services, host.OwnBrain))
         {
             var mine = await host.ReadProfileAsync().ConfigureAwait(true);
             myName = !string.IsNullOrWhiteSpace(mine.DisplayName) ? mine.DisplayName
                 : !string.IsNullOrWhiteSpace(mine.Handle) ? mine.Handle : host.OwnBrain.Value;
+            myAvatar = string.IsNullOrWhiteSpace(mine.AvatarUrl) ? null : mine.AvatarUrl.Trim();
         }
 
         var myAccount = await host.Owners.OwnerAccount(host.OwnBrain).ConfigureAwait(true) ?? host.OwnBrain.Value;
-        return new Friend(new AccountId(myAccount), host.OwnBrain, myName, now, myPublicKeys, host.ResolveRelayHint());
+        return new Friend(new AccountId(myAccount), host.OwnBrain, myName, now, myPublicKeys, host.ResolveRelayHint(), myAvatar);
     }
 
     public static async Task UnfriendAsync(FriendsCommandHost host, AccountId friend)
@@ -398,6 +404,7 @@ internal static class FriendsCommandService
         var myHandle = !string.IsNullOrWhiteSpace(me.Handle) ? IHandleDirectory.Normalize(me.Handle) : owner;
         var myName = !string.IsNullOrWhiteSpace(me.DisplayName) ? me.DisplayName
             : !string.IsNullOrWhiteSpace(me.Handle) ? me.Handle : owner;
+        var myAvatar = string.IsNullOrWhiteSpace(me.AvatarUrl) ? null : me.AvatarUrl.Trim();
         var myPublicKeys = await host.EnsurePublicKeysAsync().ConfigureAwait(true);
         var myRelayHint = host.ResolveRelayHint();
         var targetAccount = await host.Owners.OwnerAccount(targetBrain).ConfigureAwait(true) ?? targetBrain.Value;
@@ -426,7 +433,8 @@ internal static class FriendsCommandService
             Note: cleanNote,
             FromPublicKeys: myPublicKeys,
             FromRelayHint: myRelayHint,
-            SignatureBase64: signatureBase64);
+            SignatureBase64: signatureBase64,
+            FromAvatarUrl: myAvatar);
 
         await host.OfferedPeerFriends(targetBrain).ReceiveFriendRequest(request).ConfigureAwait(true);
 
@@ -519,12 +527,14 @@ internal static class FriendsCommandService
         var me = await host.ReadProfileAsync().ConfigureAwait(true);
         var myName = !string.IsNullOrWhiteSpace(me.DisplayName) ? me.DisplayName
             : !string.IsNullOrWhiteSpace(me.Handle) ? me.Handle : owner;
+        var myAvatar = string.IsNullOrWhiteSpace(me.AvatarUrl) ? null : me.AvatarUrl.Trim();
         var myRelayHint = host.ResolveRelayHint();
-        var accepterCard = new Friend(new AccountId(owner), host.OwnBrain, myName, now, myPublicKeys, myRelayHint);
+        var accepterCard = new Friend(new AccountId(owner), host.OwnBrain, myName, now, myPublicKeys, myRelayHint, myAvatar);
 
         var addedName = !string.IsNullOrWhiteSpace(existing.FromName) ? existing.FromName
             : !string.IsNullOrWhiteSpace(existing.FromHandle) ? existing.FromHandle : existing.FromAccount.Value;
-        var added = new Friend(existing.FromAccount, existing.FromBrain, addedName, now, existing.FromPublicKeys, existing.FromRelayHint);
+        var addedAvatar = string.IsNullOrWhiteSpace(existing.FromAvatarUrl) ? null : existing.FromAvatarUrl.Trim();
+        var added = new Friend(existing.FromAccount, existing.FromBrain, addedName, now, existing.FromPublicKeys, existing.FromRelayHint, addedAvatar);
 
         var latest = host.GetState();
         var nextIncoming = (latest.IncomingRequests ?? [])
@@ -587,7 +597,8 @@ internal static class FriendsCommandService
 
         var now = host.UtcNow();
         var friendName = !string.IsNullOrWhiteSpace(accepter.Name) ? accepter.Name : account;
-        var added = new Friend(new AccountId(account), brain, friendName, now, accepter.PublicKeys, accepter.RelayHint);
+        var friendAvatar = string.IsNullOrWhiteSpace(accepter.AvatarUrl) ? null : accepter.AvatarUrl.Trim();
+        var added = new Friend(new AccountId(account), brain, friendName, now, accepter.PublicKeys, accepter.RelayHint, friendAvatar);
         var nextOutgoing = (state.OutgoingRequests ?? [])
             .Select(r => string.Equals(r.RequestId, outgoing.RequestId, StringComparison.Ordinal)
                 ? r with { Status = FriendRequestStatus.Accepted }

@@ -8,7 +8,7 @@ namespace IntoChat.OS.Modules.Apps;
 // or, for a wasm-bindgen snippet a nested module imports relative to itself (PhotoCraft's app/photocraft-web.js imports
 // ./snippets/..., which the release ships at the bundle root), the same snippets path from the root. The verifier checks every
 // static relative import of a bundle with that rule, so a release whose modules would not load is caught at install and in tests.
-internal static partial class ArtCraftBundleLayout
+public static partial class ArtCraftBundleLayout
 {
     private const string Snippets = "snippets/";
 

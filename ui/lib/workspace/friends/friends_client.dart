@@ -15,6 +15,7 @@ final class FriendEntryDto {
     this.hasPublicKeys = false,
     this.online = false,
     this.statusLine,
+    this.avatarUrl,
   });
 
   factory FriendEntryDto.fromJson(Map<String, dynamic> json) {
@@ -43,6 +44,7 @@ final class FriendEntryDto {
       hasPublicKeys: jsonBool(json, 'hasPublicKeys'),
       online: jsonBool(json, 'online'),
       statusLine: jsonStrOrNull(json, 'statusLine'),
+      avatarUrl: jsonStrOrNull(json, 'avatarUrl'),
     );
   }
 
@@ -55,6 +57,7 @@ final class FriendEntryDto {
   final bool hasPublicKeys;
   final bool online;
   final String? statusLine;
+  final String? avatarUrl;
 
   String? get directThreadId => dmConversationId;
   String get atHandle => handle.isEmpty ? '' : '@$handle';
@@ -75,6 +78,7 @@ final class FriendRequestDto {
     this.createdAt,
     this.status = 'Pending',
     this.note,
+    this.fromAvatarUrl,
   });
 
   factory FriendRequestDto.fromJson(Map<String, dynamic> json) {
@@ -99,6 +103,7 @@ final class FriendRequestDto {
       createdAt: jsonDateOrNull(json, 'createdAt'),
       status: jsonStrOrNull(json, 'status') ?? 'Pending',
       note: jsonStrOrNull(json, 'note'),
+      fromAvatarUrl: jsonStrOrNull(json, 'fromAvatarUrl'),
     );
   }
 
@@ -114,6 +119,7 @@ final class FriendRequestDto {
   final DateTime? createdAt;
   final String status;
   final String? note;
+  final String? fromAvatarUrl;
 
   bool get isPending => status.toLowerCase() == 'pending' || status == '0';
 }

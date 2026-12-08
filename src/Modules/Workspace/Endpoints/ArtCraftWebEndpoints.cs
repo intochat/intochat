@@ -76,11 +76,6 @@ internal static partial class ArtCraftWebEndpoints
 
         endpoints.MapPost("/artcraft/{appId}/install", static async (string appId, HttpContext context, CancellationToken ct) =>
         {
-            if (context.Connection.RemoteIpAddress is { } remoteIp && !IPAddress.IsLoopback(remoteIp))
-            {
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            }
-
             var normalized = ArtCraftCatalog.NormalizeAppId(appId);
             if (!ArtCraftCatalog.TryGet(normalized, out var descriptor))
             {
@@ -180,13 +175,7 @@ internal static partial class ArtCraftWebEndpoints
         }
     }
 
-    public static string GetCacheRootDirectory()
-    {
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return !string.IsNullOrWhiteSpace(localAppData)
-            ? Path.Combine(localAppData, "IntoChat.OS", "artcraft-web")
-            : Path.Combine(Path.GetTempPath(), "intochat-artcraft-web");
-    }
+    public static string GetCacheRootDirectory() => ArtCraftWasmBundleManager.GetCacheRootDirectory();
 
     internal static IResult ServeStudioPage(string appId, HttpContext context, IWebHostEnvironment? env = null)
         => ServeStudioPageAsync(appId, context, env, CancellationToken.None).GetAwaiter().GetResult();
@@ -217,7 +206,7 @@ internal static partial class ArtCraftWebEndpoints
         // The page is open to anyone; only a person's session gives it a brain whose workspace it reads and saves.
         var brain = DigitalBrain.Runtime.Http.Surface.HttpCaller.Current(context) is { Actor: DigitalBrain.Access.Actor.Person } person ? person.Brain.Value : null;
 
-        var bundleDir = ResolveWasmBundleDirectory(descriptor, env);
+        var bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);
         if (bundleDir is not null)
         {
             var diskIndex = Path.Combine(bundleDir, "index.html");
@@ -241,9 +230,7 @@ internal static partial class ArtCraftWebEndpoints
             }
         }
 
-        // The install route answers only on loopback; a page served to anyone else never offers a download it cannot start.
-        var canInstall = context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote);
-        var html = RenderInteractiveStudioHtml(descriptor, activeDoc, brain, canInstall);
+        var html = RenderInteractiveStudioHtml(descriptor, activeDoc, brain, canInstall: true);
         // A generated page is based at its studio's folder like a bundled one, so a deep link (/artcraft/{id}/edit/x) resolves the same.
         if (!html.Contains("<base ", StringComparison.OrdinalIgnoreCase))
         {
@@ -289,7 +276,7 @@ internal static partial class ArtCraftWebEndpoints
             return await ServeStudioPageAsync(descriptor.Id, context, env, ct);
         }
 
-        var bundleDir = ResolveWasmBundleDirectory(descriptor, env);
+        var bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);
         if (bundleDir is not null && ArtCraftBundleLayout.Resolve(bundleDir, assetPath) is { } file)
         {
             if (!ContentTypes.TryGetContentType(file, out var contentType))
@@ -322,6 +309,25 @@ internal static partial class ArtCraftWebEndpoints
         return ArtCraftBundleLayout.IsDeepLink(assetPath)
             ? await ServeStudioPageAsync(descriptor.Id, context, env, ct)
             : Results.NotFound();
+    }
+
+    private static async Task<string?> ResolveOrInstallWasmBundleDirectoryAsync(
+        ArtCraftAppDescriptor descriptor,
+        IWebHostEnvironment? env,
+        CancellationToken ct)
+    {
+        if (ResolveWasmBundleDirectory(descriptor, env) is { } existing)
+        {
+            return existing;
+        }
+
+        if (string.IsNullOrWhiteSpace(descriptor.WebReleaseZipUrl))
+        {
+            return null;
+        }
+
+        var installed = await ArtCraftWasmBundleManager.EnsureInstalledAsync(descriptor, ct: ct).ConfigureAwait(false);
+        return installed.Installed ? installed.DirectoryPath : null;
     }
 
     private static string? ResolveWasmBundleDirectory(ArtCraftAppDescriptor descriptor, IWebHostEnvironment? env)

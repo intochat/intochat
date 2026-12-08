@@ -130,12 +130,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
 
         var webUrl = descriptor.StaticWebPath;
         var mcpUri = descriptor.McpEndpointUri;
-        var (connected, openedMcpKey, openedWebUrl) = await CreativeStudioEngineClient.TryOpenStudioSessionAsync(
-            Context,
-            Brain,
-            descriptor.Id,
-            descriptor.Title,
-            Log);
+        var (connected, openedMcpKey, openedWebUrl) = await TryOpenStudioSessionAsync(descriptor.Id, descriptor.Title);
         if (connected)
         {
             mcpUri = openedMcpKey ?? mcpUri;
@@ -524,6 +519,26 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         }
 
         return CreativeStudioModes.WasmUiMode;
+    }
+
+    private async Task<(bool Connected, string? McpKey, string? WebUrl)> TryOpenStudioSessionAsync(string studioId, string studioTitle)
+    {
+        var type = DigitalBrain.Contracts.DefaultNeuronTypeAttribute.Of(typeof(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio));
+        if (type is null || Context.ClassOf(type) is null)
+        {
+            return (false, null, null);
+        }
+
+        try
+        {
+            var session = await Brain.Get<IntoChat.OS.Modules.ArtCraft.IArtCraftStudio>(IntoChat.OS.Modules.ArtCraft.IArtCraftStudio.StudioKey).Open(studioId);
+            return (true, session.McpKey, session.WebUrl);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log.LogDebug(error, "ArtCraft studio MCP endpoint is optional when opening {Studio} in local mode.", studioTitle);
+            return (false, null, null);
+        }
     }
 
     private async Task<string> ResolveWorkspaceDocumentAsync(CreativeStudioDescriptor descriptor, string doc, bool explicitly)

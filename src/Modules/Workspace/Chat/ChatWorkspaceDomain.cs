@@ -55,16 +55,27 @@ internal static class ChatWorkspaceDomain
     public static ChatThreadSummaryDto ToSummary(
         BrainId ownBrain,
         ThreadEntry entry,
-        string? activeCallRoomId = null)
+        string? activeCallRoomId = null,
+        Friend[]? friends = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         var isMain = IsMain(entry.Id);
         var hostBrain = entry.Thread?.Brain.Value ?? ownBrain.Value;
+        Friend? matchedFriend = null;
+        if (entry.Kind == ThreadKind.DirectPerson && friends is { Length: > 0 })
+        {
+            matchedFriend = ResolveDirectThreadFriend(ownBrain, entry, friends);
+        }
+
+        var title = isMain && (string.IsNullOrWhiteSpace(entry.Title) || entry.Title is Threads.NewChat or Threads.Untitled)
+            ? "Ino"
+            : (matchedFriend is not null && !string.IsNullOrWhiteSpace(matchedFriend.Name) && entry.Thread is { } t && t.Brain != ownBrain
+                ? matchedFriend.Name.Trim()
+                : entry.Title);
+
         return new ChatThreadSummaryDto(
             Id: entry.Id,
-            Title: isMain && (string.IsNullOrWhiteSpace(entry.Title) || entry.Title is Threads.NewChat or Threads.Untitled)
-                ? "Ino"
-                : entry.Title,
+            Title: title,
             Kind: entry.Kind,
             TrustPosture: entry.TrustPosture,
             UpdatedAt: entry.UpdatedAt,
@@ -80,7 +91,30 @@ internal static class ChatWorkspaceDomain
             CanCall: ComputeCanCall(entry),
             ActiveCallRoomId: activeCallRoomId,
             IsMain: isMain,
-            IncludeIno: entry.IncludeIno ?? (entry.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad));
+            IncludeIno: entry.IncludeIno ?? (entry.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad),
+            AvatarUrl: matchedFriend?.AvatarUrl);
+    }
+
+    internal static Friend? ResolveDirectThreadFriend(BrainId ownBrain, ThreadEntry entry, Friend[] friends)
+    {
+        if (entry.Thread is { } remote && remote.Brain != ownBrain)
+        {
+            var byBrain = friends.FirstOrDefault(f => f.Brain == remote.Brain);
+            if (byBrain is not null) { return byBrain; }
+        }
+
+        foreach (var friend in friends)
+        {
+            if (string.Equals(entry.Id, $"dm-{friend.Brain.Value}", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entry.Id, $"dm-{friend.Account.Value}", StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrWhiteSpace(friend.Name) && string.Equals(entry.Title.Trim(), friend.Name.Trim(), StringComparison.OrdinalIgnoreCase))
+                || string.Equals(entry.Title.Trim(), friend.Account.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                return friend;
+            }
+        }
+
+        return null;
     }
 
     public static ChatThreadSummaryDto SynthesizeMainSummary(
@@ -139,7 +173,8 @@ internal static class ChatWorkspaceDomain
                 Account: friend.Account.Value,
                 BrainId: friend.Brain.Value,
                 DirectThreadId: dmId,
-                CanCall: true));
+                CanCall: true,
+                AvatarUrl: friend.AvatarUrl));
         }
 
         return [.. contacts];
@@ -161,7 +196,7 @@ internal static class ChatWorkspaceDomain
 
         var activeSummaries = activeEntries
             .Where(static e => !e.Archived)
-            .Select(e => ToSummary(ownBrain, e, CallRoomFor(e.Id)))
+            .Select(e => ToSummary(ownBrain, e, CallRoomFor(e.Id), friends))
             .ToList();
 
         var mainSummary = activeSummaries.FirstOrDefault(static s => s.IsMain);
@@ -209,7 +244,7 @@ internal static class ChatWorkspaceDomain
 
         var archived = archivedEntries
             .Where(static e => e.Archived)
-            .Select(e => ToSummary(ownBrain, e, activeCallRoomId: null))
+            .Select(e => ToSummary(ownBrain, e, activeCallRoomId: null, friends))
             .OrderByDescending(static s => s.UpdatedAt)
             .ThenBy(static s => s.Id, StringComparer.Ordinal)
             .ToArray();
@@ -295,9 +330,17 @@ internal static class ChatWorkspaceDomain
         return new ChatModelCatalogDto(defaultId, options);
     }
 
-    public static ChatMessageDto[] ProjectMessages(ConversationView view)
+    public static ChatMessageDto[] ProjectMessages(
+        ConversationView view,
+        string? viewerAccount = null,
+        Friend[]? friends = null,
+        string? viewerDisplayName = null,
+        string? viewerAvatarUrl = null)
     {
         ArgumentNullException.ThrowIfNull(view);
+        var friendsByAccount = (friends ?? [])
+            .GroupBy(static f => f.Account.Value, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(static g => g.Key, static g => g.First(), StringComparer.OrdinalIgnoreCase);
         var superseded = new HashSet<EntryId>();
         if (view.Replacing is { } activeReplaced)
         {
@@ -333,7 +376,7 @@ internal static class ChatWorkspaceDomain
                     {
                         pendingTools.Clear();
                     }
-                    messages.Add(MapSaidToDto(said, tools));
+                    messages.Add(MapSaidToDto(said, tools, viewerAccount, friendsByAccount, viewerDisplayName, viewerAvatarUrl));
                     break;
             }
         }
@@ -374,7 +417,13 @@ internal static class ChatWorkspaceDomain
         return [.. messages.OrderBy(static m => m.At)];
     }
 
-    private static ChatMessageDto MapSaidToDto(Said said, string[]? toolNames)
+    private static ChatMessageDto MapSaidToDto(
+        Said said,
+        string[]? toolNames,
+        string? viewerAccount,
+        IReadOnlyDictionary<string, Friend> friendsByAccount,
+        string? viewerDisplayName,
+        string? viewerAvatarUrl)
     {
         var role = said.CallSummary is not null
             ? "call_summary"
@@ -385,12 +434,57 @@ internal static class ChatWorkspaceDomain
                 _ => "system",
             };
 
-        var (authorId, authorName) = said.By switch
+        var isSelf = false;
+        string? authorAvatarUrl = null;
+        string authorId;
+        string authorName;
+
+        if (said.By is Participant.Human h)
         {
-            Participant.Human h => (said.Sender?.AccountId ?? h.Account.Value, said.Sender?.DisplayName ?? h.Account.Value),
-            Participant.Assistant a => (said.Sender?.AccountId ?? a.AgentId, said.Sender?.DisplayName ?? a.AgentId),
-            _ => ("system", "System"),
-        };
+            authorId = said.Sender?.AccountId ?? h.Account.Value;
+            if (!string.IsNullOrWhiteSpace(viewerAccount))
+            {
+                isSelf = string.Equals(authorId, viewerAccount, StringComparison.OrdinalIgnoreCase);
+            }
+            else if (said.Sender is { } sender)
+            {
+                isSelf = sender.Kind == DigitalBrain.UI.SenderKind.Self;
+            }
+            else
+            {
+                isSelf = true;
+            }
+
+            if (isSelf)
+            {
+                authorName = !string.IsNullOrWhiteSpace(viewerDisplayName)
+                    ? viewerDisplayName
+                    : (said.Sender?.DisplayName ?? "You");
+                authorAvatarUrl = viewerAvatarUrl;
+            }
+            else if (friendsByAccount.TryGetValue(authorId, out var friend))
+            {
+                authorName = !string.IsNullOrWhiteSpace(friend.Name) ? friend.Name : (said.Sender?.DisplayName ?? authorId);
+                authorAvatarUrl = friend.AvatarUrl;
+            }
+            else
+            {
+                var rawDisplay = said.Sender?.DisplayName;
+                authorName = !string.IsNullOrWhiteSpace(rawDisplay) && !string.Equals(rawDisplay, authorId, StringComparison.Ordinal)
+                    ? rawDisplay
+                    : (authorId.Length > 10 ? $"Friend ({authorId[..6]})" : authorId);
+            }
+        }
+        else if (said.By is Participant.Assistant a)
+        {
+            authorId = said.Sender?.AccountId ?? a.AgentId;
+            authorName = said.Sender?.DisplayName ?? a.AgentId;
+        }
+        else
+        {
+            authorId = "system";
+            authorName = "System";
+        }
 
         var reactions = (said.Reactions ?? [])
             .Select(static r => new ChatReactionDto(r.Emoji, r.Accounts))
@@ -411,17 +505,38 @@ internal static class ChatWorkspaceDomain
             Deleted: said.Deleted,
             CallSummary: said.CallSummary,
             ClientMessageId: said.MessageId,
-            ToolNames: toolNames);
+            ToolNames: toolNames,
+            IsSelf: isSelf,
+            AuthorAvatarUrl: authorAvatarUrl);
     }
 
     public static ChatPresenceMemberDto[] ProjectPresence(
         ConversationView view,
         IReadOnlyDictionary<string, DateTimeOffset>? typingByAccount,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        Friend[]? friends = null,
+        string? viewerAccount = null,
+        string? viewerDisplayName = null)
     {
         ArgumentNullException.ThrowIfNull(view);
         var online = view.PresentAccounts.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var members = new Dictionary<string, ChatPresenceMemberDto>(StringComparer.OrdinalIgnoreCase);
+        var friendsByAccount = (friends ?? [])
+            .GroupBy(static f => f.Account.Value, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(static g => g.Key, static g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        string ResolveName(string account)
+        {
+            if (!string.IsNullOrWhiteSpace(viewerAccount) && string.Equals(account, viewerAccount, StringComparison.OrdinalIgnoreCase))
+            {
+                return !string.IsNullOrWhiteSpace(viewerDisplayName) ? viewerDisplayName : "You";
+            }
+            if (friendsByAccount.TryGetValue(account, out var friend) && !string.IsNullOrWhiteSpace(friend.Name))
+            {
+                return friend.Name;
+            }
+            return account;
+        }
 
         bool IsTyping(string account)
             => typingByAccount is not null
@@ -433,7 +548,7 @@ internal static class ChatWorkspaceDomain
             var account = human.Account.Value;
             members[account] = new ChatPresenceMemberDto(
                 Account: account,
-                DisplayName: account,
+                DisplayName: ResolveName(account),
                 IsOnline: online.Contains(account),
                 IsTyping: IsTyping(account),
                 IsAgent: false,
@@ -446,7 +561,7 @@ internal static class ChatWorkspaceDomain
             {
                 members[account] = new ChatPresenceMemberDto(
                     Account: account,
-                    DisplayName: account,
+                    DisplayName: ResolveName(account),
                     IsOnline: true,
                     IsTyping: IsTyping(account),
                     IsAgent: false,

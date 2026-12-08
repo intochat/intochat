@@ -93,11 +93,29 @@ internal static class IdentityEndpoints
     }
 
     // R126: the brains the signed-in principal is in, with their kind; the shell watches each circle brain's own /live.
+    // Single-Personal-Brain projection: collapse any historical extra Personal (try-*) brains to the caller's canonical
+    // personal brain so a single-user account never sees duplicate Personal workspaces in the account menu.
     private static async Task<IResult> BrainsAsync(HttpContext http, [FromServices] IIdentityClient identity, IOptions<AuthOptions> auth, CancellationToken ct)
     {
-        if (AccountSession.ResolveCaller(http, auth.Value)?.For is not { } person) { return Results.Unauthorized(); }
+        var caller = AccountSession.ResolveCaller(http, auth.Value);
+        if (caller?.For is not { } person) { return Results.Unauthorized(); }
         var brains = await identity.BrainsOf(person.Principal).WaitAsync(ct);
-        return Results.Ok(brains.Select(brain => new BrainView(brain.Id, brain.Kind.ToString())));
+        var defaultProvision = await identity.CompleteRegistration(person.Principal).WaitAsync(ct);
+        var canonicalPersonalId = defaultProvision?.Member.BrainId ?? caller.Brain.Value;
+        var personalBrains = brains.Where(b => b.Kind == BrainKind.Personal).ToArray();
+        var chosenPersonal = personalBrains.FirstOrDefault(b => string.Equals(b.Id, canonicalPersonalId, StringComparison.Ordinal))
+            ?? personalBrains.FirstOrDefault(b => string.Equals(b.Id, caller.Brain.Value, StringComparison.Ordinal))
+            ?? personalBrains.FirstOrDefault();
+        var projected = new List<BrainView>();
+        if (chosenPersonal is not null)
+        {
+            projected.Add(new BrainView(chosenPersonal.Id, chosenPersonal.Kind.ToString()));
+        }
+        foreach (var circle in brains.Where(b => b.Kind != BrainKind.Personal))
+        {
+            projected.Add(new BrainView(circle.Id, circle.Kind.ToString()));
+        }
+        return Results.Ok(projected);
     }
 
     private static async Task<IResult> SelectBrainAsync(BrainSelection input, HttpContext http, [FromServices] IIdentityClient identity, CancellationToken ct)

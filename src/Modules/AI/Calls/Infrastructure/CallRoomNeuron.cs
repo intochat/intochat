@@ -55,7 +55,18 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         CallMediaKind media = CallMediaKind.Audio,
         CancellationToken ct = default)
     {
-        RequireSameBrain();
+        var sameBrain = IsHostBrainCaller();
+        if (!sameBrain)
+        {
+            await RequireParticipantOrFriendAsync().ConfigureAwait(true);
+            // Non-host peers may never configure an already-active room with Ino enabled or wipe live participants.
+            includeIno = false;
+            if (State.Initialized && State.Participants.Length > 0)
+            {
+                return ToSnapshot(State, includeInvites: false);
+            }
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationId);
         var next = State with
         {
@@ -68,8 +79,9 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
             AgentDispatchError = null,
             Participants = [],
         };
+        using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);
-        return ToSnapshot(next, includeInvites: true);
+        return ToSnapshot(next, includeInvites: sameBrain);
     }
 
     public async Task<CallRoomJoinResult> JoinAsync(
@@ -102,6 +114,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
             isHuman ? ParticipantKind.Human : ParticipantKind.Agent));
 
         var next = ToPersistedState(room);
+        using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);
         return new CallRoomJoinResult(ToSnapshot(next, includeInvites: sameBrain), wasEmpty);
     }
@@ -109,7 +122,8 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
     public async Task LeaveAsync(string participantId, CancellationToken ct = default)
     {
         if (!State.Initialized) { return; }
-        if (!IsHostBrainCaller())
+        var sameBrain = IsHostBrainCaller();
+        if (!sameBrain)
         {
             await AuthorizeForeignLeaveAsync(participantId).ConfigureAwait(true);
         }
@@ -122,6 +136,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
             room.MarkAgentDispatched(false, null);
         }
 
+        using var module = sameBrain ? null : OwnModule();
         await Store(ToPersistedState(room)).ConfigureAwait(true);
     }
 
@@ -144,7 +159,12 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         DateTimeOffset expiresAtUtc,
         CancellationToken ct = default)
     {
-        RequireSameBrain();
+        var sameBrain = IsHostBrainCaller();
+        if (!sameBrain)
+        {
+            await RequireParticipantOrFriendAsync().ConfigureAwait(true);
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         var invite = new CallRoomInvite(code.Trim(), expiresAtUtc);
         var invites = State.Invites
@@ -158,6 +178,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
             ConversationId = string.IsNullOrWhiteSpace(State.ConversationId) ? conversationId.Trim() : State.ConversationId,
             Invites = invites,
         };
+        using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);
         return invite;
     }
@@ -186,6 +207,11 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
 
     private bool IsHostBrainCaller()
         => Context.Caller is null || Context.Caller.Brain == Id.Brain;
+
+    private IDisposable? OwnModule()
+        => _services?.GetService<EdgeAuthority>() is { } edge
+            ? edge.Enter(edge.Module(ICallRoom.Type, Id.Brain))
+            : null;
 
     private void RequireSameBrain()
     {
@@ -242,9 +268,9 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
             return;
         }
 
-        if (!State.Initialized)
+        if (!State.Initialized && !await IsFriendAsync(caller).ConfigureAwait(true))
         {
-            throw new UnauthorizedAccessException($"Call room '{Id.Key}' can only be created by its host brain '{Id.Brain.Value}'.");
+            throw new UnauthorizedAccessException($"Call room '{Id.Key}' can only be created by its host brain '{Id.Brain.Value}' or its confirmed friends.");
         }
 
         var account = caller.For?.Account;

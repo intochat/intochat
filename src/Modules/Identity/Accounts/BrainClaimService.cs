@@ -33,13 +33,20 @@ internal sealed class BrainClaimService(
     }
 
     /// <summary>
-    /// If the current HTTP session is bound to an active ephemeral brain, promotes that exact <c>BrainId</c> in-place
-    /// into durable storage owned by <paramref name="ownerPrincipalId"/>. Returns <c>null</c> if the session is not ephemeral.
+    /// If the current HTTP session is bound to an active ephemeral brain AND <paramref name="ownerPrincipalId"/> does not
+    /// already own a durable personal brain, promotes that exact <c>BrainId</c> in-place into durable storage.
+    /// When the principal already has a registered personal brain, returns <c>null</c> so sign-in lands cleanly in their
+    /// canonical personal brain instead of attaching orphan <c>try-*</c> personal brains.
     /// </summary>
     public async Task<Member?> TryClaimFromSessionAsync(HttpContext http, string ownerPrincipalId, string displayName, CancellationToken ct)
     {
         var ephemeralBrainId = ActiveEphemeralBrainId(http);
         if (ephemeralBrainId is null) { return null; }
+        if (await identity.CompleteRegistration(ownerPrincipalId).WaitAsync(ct).ConfigureAwait(false) is not null)
+        {
+            return null;
+        }
+
         return await ClaimAsync(ephemeralBrainId, ownerPrincipalId, displayName, ct).ConfigureAwait(false);
     }
 

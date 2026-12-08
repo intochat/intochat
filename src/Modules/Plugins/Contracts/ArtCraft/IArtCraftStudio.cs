@@ -1,4 +1,5 @@
 using DigitalBrain.Contracts;
+using IntoChat.OS.Modules.Tools;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
@@ -11,6 +12,8 @@ public interface IArtCraftStudio
     const string StudioKey = "artcraft";
 
     [DigitalBrain.Contracts.CallTimeout(120000)] Task<ArtCraftSession> Open(string app, CancellationToken ct = default);
+
+    [DigitalBrain.Contracts.CallTimeout(120000)] Task<ToolResult> RunTool(string app, string toolName, string argsJson = "{}", CancellationToken ct = default);
 }
 
 // McpKey is the brain's IMcpServer for the app; WebUrl is null when the deployment serves no page for it.

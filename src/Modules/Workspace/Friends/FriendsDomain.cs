@@ -103,6 +103,11 @@ internal static class FriendsDomain
             {
                 added = added with { RelayHint = prior.RelayHint };
             }
+
+            if (string.IsNullOrWhiteSpace(added.AvatarUrl) && !string.IsNullOrWhiteSpace(prior.AvatarUrl))
+            {
+                added = added with { AvatarUrl = prior.AvatarUrl };
+            }
         }
 
         return [.. existing.Where(row => row.Account != added.Account && row.Brain != added.Brain), added];

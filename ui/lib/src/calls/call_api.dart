@@ -133,6 +133,7 @@ final class CallApi {
     bool includeIno = true,
     String? roomId,
     bool videoEnabled = false,
+    String? hostBrain,
   }) async {
     if (_uiClient != null) {
       final json = await _uiClient.startCall(
@@ -141,6 +142,7 @@ final class CallApi {
         includeIno: includeIno,
         roomId: roomId,
         videoEnabled: videoEnabled,
+        hostBrain: hostBrain,
       );
       return CallLaunchPlan.fromJson(json);
     }
@@ -155,6 +157,7 @@ final class CallApi {
         'includeIno': includeIno,
         if (roomId != null && roomId.isNotEmpty) 'roomId': roomId,
         'videoEnabled': videoEnabled,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
       }),
     );
 
@@ -174,6 +177,7 @@ final class CallApi {
     required String conversationId,
     String? displayName,
     bool? includeIno,
+    String? hostBrain,
   }) async {
     if (_uiClient != null) {
       final json = await _uiClient.joinCall(
@@ -181,6 +185,7 @@ final class CallApi {
         conversationId: conversationId,
         displayName: displayName,
         includeIno: includeIno,
+        hostBrain: hostBrain,
       );
       return RoomJoinTicket.fromJson(json);
     }
@@ -195,6 +200,7 @@ final class CallApi {
         if (displayName != null && displayName.isNotEmpty)
           'displayName': displayName,
         'includeIno': ?includeIno,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
       }),
     );
 
@@ -209,9 +215,9 @@ final class CallApi {
     );
   }
 
-  Future<void> leaveCall({required String roomId}) async {
+  Future<void> leaveCall({required String roomId, String? hostBrain}) async {
     if (_uiClient != null) {
-      await _uiClient.leaveCall(roomId: roomId);
+      await _uiClient.leaveCall(roomId: roomId, hostBrain: hostBrain);
       return;
     }
 
@@ -219,7 +225,10 @@ final class CallApi {
     final resp = await _client.post(
       uri,
       headers: {'Content-Type': 'application/json', ..._headers},
-      body: jsonEncode({'roomId': roomId}),
+      body: jsonEncode({
+        'roomId': roomId,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+      }),
     );
 
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
@@ -233,12 +242,14 @@ final class CallApi {
     required String roomId,
     required String conversationId,
     int ttlMinutes = 120,
+    String? hostBrain,
   }) async {
     if (_uiClient != null) {
       final json = await _uiClient.createInvite(
         roomId: roomId,
         conversationId: conversationId,
         ttlMinutes: ttlMinutes,
+        hostBrain: hostBrain,
       );
       return CallInviteTicket.fromJson(json);
     }
@@ -252,6 +263,7 @@ final class CallApi {
       body: jsonEncode({
         'conversationId': conversationId,
         'ttlMinutes': ttlMinutes,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
       }),
     );
 

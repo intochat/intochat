@@ -29,7 +29,7 @@ public sealed class ShippedShellAppsModule : Module
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.SoftwareEngineering.SoftwareEngineeringExperience.ToExperienceBundle()));
         services.AddSingleton<IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
         services.AddEgressClient(
-            IntoChat.CreativeStudio.ArtCraftWasmBundleManager.EgressClientName,
+            IntoChat.OS.Modules.Apps.ArtCraftWasmBundleManager.EgressClientName,
             EgressPolicy.Public);
     }
 

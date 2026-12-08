@@ -1033,6 +1033,50 @@ class BrainSessionController extends ChangeNotifier {
       final name = (inner['displayName'] as String?)?.trim();
       final avatar = (inner['avatarUrl'] as String?)?.trim();
       final handle = (inner['handle'] as String?)?.trim();
+      final rawBio = (inner['bio'] as String?) ?? '';
+      final rawPinned = (inner['pinnedApps'] is List)
+          ? [
+              for (final p in inner['pinnedApps'] as List)
+                if (p is String) p,
+            ]
+          : const <String>[];
+      final sessionName = _client?.displayName?.trim();
+      final sessionAvatar = _client?.avatarUrl?.trim();
+      final shouldSeedName =
+          (name == null || name.isEmpty || name == 'User') &&
+          sessionName != null &&
+          sessionName.isNotEmpty &&
+          !sessionName.startsWith('ext-') &&
+          !sessionName.startsWith('try-');
+      final shouldSeedAvatar =
+          (avatar == null || avatar.isEmpty) &&
+          sessionAvatar != null &&
+          sessionAvatar.isNotEmpty;
+      if (shouldSeedName || shouldSeedAvatar) {
+        final seededName = shouldSeedName ? sessionName : (name ?? 'User');
+        final seededAvatar = shouldSeedAvatar ? sessionAvatar : (avatar ?? '');
+        try {
+          await callNeuron(_profileContract, 'profile', 'UpdateProfile', [
+            handle ?? 'user',
+            seededName,
+            rawBio,
+            rawPinned,
+            seededAvatar,
+          ]);
+        } catch (_) {}
+        if (shouldSeedName) {
+          _profileDisplayName = seededName;
+        }
+        if (shouldSeedAvatar) {
+          _profileAvatarUrl = seededAvatar;
+        }
+        if (handle != null && handle.isNotEmpty) {
+          _profileHandle = handle;
+        }
+        _notify();
+        return;
+      }
+
       var changed = false;
       if (name != null &&
           name.isNotEmpty &&

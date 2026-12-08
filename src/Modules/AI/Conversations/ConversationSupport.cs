@@ -158,6 +158,52 @@ internal sealed class ConversationSupport(
         }
     }
 
+    public async Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled)
+    {
+        if (context.ClassOf(Threads.Type) is not null && callerBrain != id.Brain)
+        {
+            try
+            {
+                using var own = OwnModuleIfForeign();
+                await DirectoryOf(id.Brain).CallActivity(id, roomId, active, videoEnabled, callerName: null);
+            }
+            catch (Exception refused) when (refused is not OperationCanceledException)
+            {
+                logger.LogSwallowed(refused, "the host's thread directory refused the call activity notice");
+            }
+        }
+
+        if (state.Members.Length == 0) { return; }
+        IDisposable? hostScope = null;
+        if (!(context.Caller is { Brain: var b } && b == id.Brain) && services?.GetService<EdgeAuthority>() is { } edge)
+        {
+            var hostAccount = services.GetService<IBrainOwners>() is { } owners ? await owners.OwnerAccount(id.Brain) : null;
+            var resolved = !string.IsNullOrWhiteSpace(hostAccount) ? hostAccount : id.Brain.Value;
+            hostScope = edge.Enter(HostCaller(edge, resolved, id));
+        }
+        else if (context.Caller is { Brain: var sameB } && sameB == id.Brain && services?.GetService<EdgeAuthority>() is { } ownEdge)
+        {
+            var hostAccount = context.Caller.For?.Account is { Length: > 0 } a ? a : id.Brain.Value;
+            hostScope = ownEdge.Enter(HostCaller(ownEdge, hostAccount, id));
+        }
+
+        using (hostScope)
+        {
+            foreach (var member in state.Members)
+            {
+                if (member.Brain == callerBrain) { continue; }
+                try
+                {
+                    await DirectoryOf(member.Brain).CallActivity(id, roomId, active, videoEnabled, callerName: null);
+                }
+                catch (Exception refused) when (refused is not OperationCanceledException)
+                {
+                    logger.LogSwallowed(refused, "a participant's thread directory refused the call activity notice");
+                }
+            }
+        }
+    }
+
     public async Task EnforceTrialTurnPolicyAsync()
     {
         if (services?.GetService<IBrainCapabilityPolicy>() is { } policy)

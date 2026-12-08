@@ -913,6 +913,18 @@ internal sealed class ConversationNeuron(
     public Task Delete(EntryId target)
         => CommitLogEditAsync(account => ConversationEdits.Delete(State.Log, State.Revision + 1, target, account, IsSameBrainCaller(), Clock.GetUtcNow()));
 
+    public async Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, CancellationToken ct = default)
+    {
+        _ = ct;
+        ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
+        if (!IsSameBrainCaller())
+        {
+            await Sup.RequireSeat(State, requireEditor: false);
+        }
+        var callerBrain = IsSameBrainCaller() ? Id.Brain : RequireCaller().Brain;
+        await Sup.NotifyCallActivityAsync(State, callerBrain, roomId.Trim(), active, videoEnabled);
+    }
+
     [On]
     public async Task On(FriendRemoved removed)
     {
