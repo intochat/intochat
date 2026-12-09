@@ -1,17 +1,39 @@
-# intochat_os_flutter_shell
+# IntoChat OS Flutter shell
 
-A new Flutter project.
+The Flutter client for IntoChat OS. It draws the kernel's state; it never calls
+Orleans or MCP directly.
 
-## Getting Started
+## What is on screen
 
-This project is a starting point for a Flutter application.
+- `lib/desktop/today_home.dart` — the home: what needs you, live work, recent
+  surfaces and spaces. It replaces the graph/whiteboard home.
+- `lib/stage/` — the first stage slice: a conversation surface, a normalised
+  canvas (Markdraw), and the agent's run, tree and diff inspector. On desktop a
+  stage is a split; on a phone it is one primary surface with the others one tap
+  away.
+- `lib/desktop/` — the desktop shell, window manager and OS bar.
+- `lib/workspace/` — the chat, files and friends workspaces.
+- `lib/src/` — the design kit, SDUI renderers, transport and theme.
 
-A few resources to get you started if this is your first Flutter project:
+The graph is an Explore surface (`lib/desktop/desktop_brain_topology.dart` and
+`lib/src/brain_viz/`), not the home.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Preview harness
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter run -t tool/stage_preview.dart
+```
+
+Open `?frame=today-desktop`, `?frame=today-mobile`, `?frame=stage-desktop` or
+`?frame=stage-mobile` for a single exact-size frame used by review screenshots.
+
+## Checks
+
+Before a pull request:
+
+```bash
+dart format --output=none --set-exit-if-changed lib test
+dart analyze --fatal-infos
+flutter test --exclude-tags golden
+flutter build web --release
+```

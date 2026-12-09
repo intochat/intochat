@@ -7,7 +7,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'guest_status_pill.dart';
 import 'os_bar.dart';
-import 'smart_desktop.dart';
+import 'app_catalog_launcher.dart';
 
 part 'desktop_bar_popovers.dart';
 

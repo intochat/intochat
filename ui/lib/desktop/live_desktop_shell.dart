@@ -16,8 +16,9 @@ import 'guest_status_pill.dart';
 import 'desktop_window_controller.dart';
 import 'os_bar.dart';
 import 'presence_layer.dart';
-import 'smart_desktop.dart';
+import 'today_home.dart';
 import 'window_frame.dart';
+import '../stage/stage_shell.dart';
 
 /// Live Desktop OS Shell & Floating Acrylic Window Manager backed by
 /// [DesktopShellProjection], [BrainSessionScope], [DesktopWindowController],
@@ -293,6 +294,17 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     );
   }
 
+  void _openStagePreview() {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const StageShell(),
+          settings: const RouteSettings(name: '/stage'),
+        ),
+      ),
+    );
+  }
+
   void _openAppGraph(String appId) => _launchOrFocusApp(
     'creator',
     openInput: 'node:${_session.brainId}/apps/$appId',
@@ -546,7 +558,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     }
 
     final windows = projection.windows;
-    final openWidgets = projection.openWidgets;
     final pinnedAppIds = {for (final pin in projection.pins) pin.toLowerCase()};
     final launcherApps = session.launcherApps;
     final dockApps = session.dockApps;
@@ -591,15 +602,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
         );
         _scheduleDeskSizeSync(desk);
         final guestChrome = _guestChromeFor(session.brainId);
-        OsNotificationItem? pendingSignal;
-        for (final item in session.notifications) {
-          if (!item.read &&
-              (item.priority == OsNotificationPriority.urgent ||
-                  item.priority == OsNotificationPriority.high)) {
-            pendingSignal = item;
-            break;
-          }
-        }
 
         if (isCompact || isMedium) {
           return DesktopAdaptiveShell(
@@ -613,7 +615,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             topWindow: topWindow,
             dockApps: dockApps,
             launcherApps: launcherApps,
-            openWidgets: openWidgets,
             showDesktopOnly: wc.showDesktopOnly,
             allAppsOpen: _allAppsOpen,
             themeStudioOpen: _themeStudioOpen,
@@ -625,11 +626,11 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             buildWindowViewHost: (window) =>
                 _buildWindowViewHost(window, keyPrefix: 'adaptive-viewport'),
             onLaunchApp: _launchOrFocusApp,
+            onOpenStage: _openStagePreview,
             onToggleShowDesktop: wc.toggleShowDesktop,
             onFocusWindow: wc.focusWindowById,
             onCloseWindow: wc.closeWindow,
-            onOpenWidget: (cardId) => unawaited(session.openWidget(cardId)),
-            onCloseWidget: (cardId) => unawaited(session.closeWidget(cardId)),
+            unreadNotifications: session.unreadNotifications,
             onAutoArrange: () => wc.autoArrange(desk),
             onTogglePalette: widget.onTogglePalette,
             onSelectPreset: widget.onSelectPreset,
@@ -649,35 +650,25 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             children: [
               if (c.isGlass) _buildAmbientGlows(c),
 
-              // SmartDesktop (3D Orbital Neural Graph + Whiteboard Sticky Cards)
+              // The OS home: a calm command centre for people and agents.
               Positioned(
                 left: 0,
                 top: topInset,
                 width: desk.width,
                 height: desk.height,
-                child: SmartDesktop(
-                  hasOpenWindows: visibleWindows.isNotEmpty,
-                  openAppIds: openAppIds,
-                  brainDataSource: session.brainTelemetry,
-                  stylePreset: widget.stylePreset,
-                  barLayout: widget.barLayout,
-                  pendingSignalTitle: pendingSignal?.title,
-                  pendingSignalDetail: pendingSignal?.body,
-                  apps: dockApps,
-                  totalAppsCount: launcherApps.length,
-                  openCardIds: openWidgets,
-                  onOpenCard: (cardId) => unawaited(session.openWidget(cardId)),
-                  onCloseCard: (cardId) =>
-                      unawaited(session.closeWidget(cardId)),
-                  onLaunchApp: _launchOrFocusApp,
-                  onOpenPalette: widget.onTogglePalette,
-                  onOpenAllApps: () => setState(() {
+                child: TodayHome(
+                  apps: launcherApps,
+                  windows: mruWindows,
+                  presence: session.presenceState,
+                  unreadNotifications: session.unreadNotifications,
+                  profileMenu: widget.profileMenu,
+                  onOpenStage: _openStagePreview,
+                  onOpenChat: () => _launchOrFocusApp('ino'),
+                  onOpenApps: () => setState(() {
                     _popover = DesktopPopoverKind.none;
                     _allAppsOpen = true;
                   }),
-                  onSelectPreset: widget.onSelectPreset,
-                  onCycleBarLayout: widget.onCycleBarLayout,
-                  onAutoArrange: () => wc.autoArrange(desk),
+                  onOpenSettings: () => _launchOrFocusApp('settings'),
                 ),
               ),
 

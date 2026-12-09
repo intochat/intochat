@@ -6,7 +6,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../src/widgets/ino/ino_orb_v2.dart';
 import 'desktop_overlays.dart';
-import 'smart_desktop.dart';
+import 'today_home.dart';
 
 /// Width below which the desktop shell switches to the Compact mobile layout.
 const double kDesktopCompactBreakpoint = 600.0;
@@ -31,7 +31,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.topWindow,
     required this.dockApps,
     required this.launcherApps,
-    required this.openWidgets,
     required this.showDesktopOnly,
     required this.allAppsOpen,
     required this.themeStudioOpen,
@@ -41,8 +40,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.onToggleShowDesktop,
     required this.onFocusWindow,
     required this.onCloseWindow,
-    required this.onOpenWidget,
-    required this.onCloseWidget,
     required this.onAutoArrange,
     required this.onTogglePalette,
     required this.onSelectPreset,
@@ -51,6 +48,8 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.onSetThemeStudioOpen,
     required this.onClearOverlays,
     required this.guestChrome,
+    this.onOpenStage,
+    this.unreadNotifications = 0,
     this.profileMenu,
     this.presenceLayer,
   });
@@ -63,7 +62,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final DesktopWindowProjection? topWindow;
   final List<SmartAppTileSpec> dockApps;
   final List<SmartAppTileSpec> launcherApps;
-  final List<String> openWidgets;
   final bool showDesktopOnly;
   final bool allAppsOpen;
   final bool themeStudioOpen;
@@ -73,8 +71,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final VoidCallback onToggleShowDesktop;
   final ValueChanged<String> onFocusWindow;
   final ValueChanged<DesktopWindowProjection> onCloseWindow;
-  final ValueChanged<String> onOpenWidget;
-  final ValueChanged<String> onCloseWidget;
   final VoidCallback onAutoArrange;
   final VoidCallback onTogglePalette;
   final ValueChanged<IcStylePreset> onSelectPreset;
@@ -83,6 +79,8 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final ValueChanged<bool> onSetThemeStudioOpen;
   final VoidCallback onClearOverlays;
   final DesktopGuestChromeConfig guestChrome;
+  final VoidCallback? onOpenStage;
+  final int unreadNotifications;
   final Widget? profileMenu;
   final Widget? presenceLayer;
 
@@ -145,26 +143,25 @@ class DesktopAdaptiveShell extends StatelessWidget {
     ),
   );
 
-  Widget _buildSinglePaneContent() {
+  Widget _buildSinglePaneContent({required VoidCallback onOpenApps}) {
     final activeWindow = topWindow;
     if (activeWindow == null) {
-      return SmartDesktop(
-        hasOpenWindows: false,
-        stylePreset: stylePreset,
-        barLayout: barLayout,
-        apps: dockApps,
-        openCardIds: openWidgets,
-        onOpenCard: onOpenWidget,
-        onCloseCard: onCloseWidget,
-        onLaunchApp: onLaunchApp,
-        onOpenPalette: onTogglePalette,
-        onOpenAllApps: () {
+      return TodayHome(
+        apps: launcherApps,
+        windows: mruWindows,
+        presence: presenceState,
+        unreadNotifications: unreadNotifications,
+        profileMenu: profileMenu,
+        onOpenStage: onOpenStage ?? () {},
+        onOpenChat: () {
           onClearOverlays();
-          onSetAllAppsOpen(true);
+          onLaunchApp('ino');
         },
-        onSelectPreset: onSelectPreset,
-        onCycleBarLayout: onCycleBarLayout,
-        onAutoArrange: onAutoArrange,
+        onOpenApps: onOpenApps,
+        onOpenSettings: () {
+          onClearOverlays();
+          onLaunchApp('settings');
+        },
       );
     }
 
@@ -377,7 +374,17 @@ class DesktopAdaptiveShell extends StatelessWidget {
               Expanded(
                 child: Stack(
                   children: [
-                    Positioned.fill(child: _buildSinglePaneContent()),
+                    Positioned.fill(
+                      child: _buildSinglePaneContent(
+                        onOpenApps: () => unawaited(
+                          showAllAppsSheet(
+                            context: compactCtx,
+                            launcherApps: launcherApps,
+                            onLaunchApp: onLaunchApp,
+                          ),
+                        ),
+                      ),
+                    ),
                     if (topWindow?.appId != 'ino')
                       Positioned(
                         right: 12,
@@ -392,7 +399,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
                           },
                         ),
                       ),
-                    _adaptiveTopActions(),
+                    if (topWindow != null) _adaptiveTopActions(),
                     Positioned.fill(
                       child: DesktopChromeOverlayHost(guestChrome: guestChrome),
                     ),
@@ -476,7 +483,11 @@ class DesktopAdaptiveShell extends StatelessWidget {
           Expanded(
             child: Stack(
               children: [
-                Positioned.fill(child: _buildSinglePaneContent()),
+                Positioned.fill(
+                  child: _buildSinglePaneContent(
+                    onOpenApps: () => onSetAllAppsOpen(true),
+                  ),
+                ),
                 _adaptiveTopActions(),
                 Positioned.fill(
                   child: DesktopChromeOverlayHost(

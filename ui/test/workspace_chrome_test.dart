@@ -14,7 +14,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final f = await ApplicationFixture.start(tester);
       expect(find.byTooltip('Home'), findsOneWidget);
-      expect(find.byTooltip('Settings'), findsOneWidget);
+      expect(find.byTooltip('Settings'), findsWidgets);
       expect(tester.takeException(), isNull);
       await f.dispose();
     });
