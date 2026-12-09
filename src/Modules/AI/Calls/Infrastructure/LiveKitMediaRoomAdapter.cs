@@ -3,7 +3,9 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Voice;
@@ -50,39 +52,88 @@ public sealed class LiveKitOptions
     }
 }
 
+/// <summary>
+/// Test double: the same room shapes and transitions as the neuron, without the friend roster or the
+/// brain-boundary authority (tests drive it with an explicit ambient caller).
+/// </summary>
 internal sealed class InMemoryCallRoomRepository : ICallRoomRepository
 {
     private readonly ConcurrentDictionary<string, CallRoom> _rooms = new(StringComparer.OrdinalIgnoreCase);
 
-    public Task<CallRoom> GetOrCreateAsync(CallId callId, string conversationId, CancellationToken ct)
+    public Task<CallRoomSnapshot?> FindAsync(CallId callId, CancellationToken ct)
+        => Task.FromResult(_rooms.TryGetValue(callId.Value, out var room) ? Snapshot(room) : null);
+
+    public Task<CallRoomSnapshot?> FindAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+        => FindAsync(callId, ct);
+
+    public Task<CallRoomSnapshot?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct)
+        => Task.FromResult(_rooms.Values.FirstOrDefault(room => room.IsInviteValid(inviteCode, nowUtc)) is { } room
+            ? Snapshot(room)
+            : null);
+
+    public Task<CallRoomSnapshot> ConfigureAsync(
+        BrainId hostBrain,
+        CallId callId,
+        string conversationId,
+        bool includeIno,
+        CallMedia media,
+        CancellationToken ct)
     {
-        var room = _rooms.GetOrAdd(callId.Value, _ => new CallRoom(callId, conversationId));
-        return Task.FromResult(room);
+        var room = GetOrCreate(hostBrain, callId, conversationId);
+        room.SetIncludeIno(includeIno);
+        if (media == CallMedia.Video) { room.EnableVideo(); }
+        return Task.FromResult(Snapshot(room)!);
     }
 
-    public Task<CallRoom?> FindAsync(CallId callId, CancellationToken ct)
+    public Task<(CallRoomSnapshot Room, bool WasEmpty)> JoinParticipantAsync(
+        BrainId hostBrain,
+        CallId callId,
+        string conversationId,
+        Participant participant,
+        bool? includeIno,
+        string? inviteCode,
+        CancellationToken ct)
     {
-        _rooms.TryGetValue(callId.Value, out var room);
-        return Task.FromResult(room);
+        var room = GetOrCreate(hostBrain, callId, conversationId);
+        if (includeIno.HasValue) { room.SetIncludeIno(includeIno.Value); }
+        var wasEmpty = room.HumanCount == 0;
+        room.Join(participant);
+        return Task.FromResult((Snapshot(room)!, wasEmpty));
     }
 
-    public Task<CallRoom?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct)
+    public Task LeaveParticipantAsync(BrainId hostBrain, CallId callId, ParticipantId participantId, CancellationToken ct)
     {
-        foreach (var room in _rooms.Values)
-        {
-            if (room.IsInviteValid(inviteCode, nowUtc))
-            {
-                return Task.FromResult<CallRoom?>(room);
-            }
-        }
-        return Task.FromResult<CallRoom?>(null);
-    }
-
-    public Task SaveAsync(CallRoom room, CancellationToken ct)
-    {
-        _rooms[room.Id.Value] = room;
+        if (_rooms.TryGetValue(callId.Value, out var room)) { room.Leave(participantId); }
         return Task.CompletedTask;
     }
+
+    public Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct)
+    {
+        if (_rooms.TryGetValue(callId.Value, out var room)) { room.MarkAgentDispatched(dispatched, error); }
+        return Task.CompletedTask;
+    }
+
+    public Task<CallInvite> IssueInviteAsync(
+        BrainId hostBrain,
+        CallId callId,
+        string conversationId,
+        string code,
+        DateTimeOffset expiresAtUtc,
+        CancellationToken ct)
+        => Task.FromResult(GetOrCreate(hostBrain, callId, conversationId).IssueInvite(code, expiresAtUtc));
+
+    public Task<CallTranscriptLine[]> ReadTranscriptAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+        => Task.FromResult(Array.Empty<CallTranscriptLine>());
+
+    private CallRoom GetOrCreate(BrainId hostBrain, CallId callId, string conversationId)
+    {
+        var room = _rooms.GetOrAdd(callId.Value, _ => new CallRoom(callId, conversationId, hostBrain: hostBrain.Value));
+        if (string.IsNullOrWhiteSpace(room.HostBrain)) { room.SetHostBrain(hostBrain.Value); }
+        return room;
+    }
+
+    private static CallRoomSnapshot? Snapshot(CallRoom room)
+        => CallRoomState.Snapshot(CallRoomState.Persist(room), room.Id.Value, room.HostBrain ?? string.Empty);
 }
 
 /// <summary>

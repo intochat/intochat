@@ -241,8 +241,8 @@ public sealed class CallRoomFacts
     {
         public int DispatchCount { get; private set; }
 
-        public Task<RoomJoinToken> ConnectAsync(CallRoom room, Participant participant, CancellationToken ct)
-            => Task.FromResult(new RoomJoinToken("ws://localhost:7880", "tok.en.sig", room.Id.Value, participant.Id.Value));
+        public Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
+            => Task.FromResult(new RoomJoinToken("ws://localhost:7880", "tok.en.sig", roomId.Value, participant.Id.Value));
 
         public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
         {
@@ -375,29 +375,63 @@ public sealed class CallRoomFacts
     {
         public List<Caller?> ObservedCallers { get; } = [];
 
-        public Task<CallRoom> GetOrCreateAsync(CallId callId, string conversationId, CancellationToken ct)
+        private Task<T> Record<T>(Func<Task<T>> next)
         {
             ObservedCallers.Add(callers.Current);
-            return inner.GetOrCreateAsync(callId, conversationId, ct);
+            return next();
         }
 
-        public Task<CallRoom?> FindAsync(CallId callId, CancellationToken ct)
+        private Task Record(Func<Task> next)
         {
             ObservedCallers.Add(callers.Current);
-            return inner.FindAsync(callId, ct);
+            return next();
         }
 
-        public Task<CallRoom?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct)
-        {
-            ObservedCallers.Add(callers.Current);
-            return inner.FindByInviteCodeAsync(inviteCode, nowUtc, ct);
-        }
+        public Task<CallRoomSnapshot?> FindAsync(CallId callId, CancellationToken ct)
+            => Record(() => inner.FindAsync(callId, ct));
 
-        public Task SaveAsync(CallRoom room, CancellationToken ct)
-        {
-            ObservedCallers.Add(callers.Current);
-            return inner.SaveAsync(room, ct);
-        }
+        public Task<CallRoomSnapshot?> FindAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+            => Record(() => inner.FindAsync(hostBrain, callId, ct));
+
+        public Task<CallRoomSnapshot?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct)
+            => Record(() => inner.FindByInviteCodeAsync(inviteCode, nowUtc, ct));
+
+        public Task<CallRoomSnapshot> ConfigureAsync(
+            BrainId hostBrain,
+            CallId callId,
+            string conversationId,
+            bool includeIno,
+            CallMedia media,
+            CancellationToken ct)
+            => Record(() => inner.ConfigureAsync(hostBrain, callId, conversationId, includeIno, media, ct));
+
+        public Task<(CallRoomSnapshot Room, bool WasEmpty)> JoinParticipantAsync(
+            BrainId hostBrain,
+            CallId callId,
+            string conversationId,
+            Participant participant,
+            bool? includeIno,
+            string? inviteCode,
+            CancellationToken ct)
+            => Record(() => inner.JoinParticipantAsync(hostBrain, callId, conversationId, participant, includeIno, inviteCode, ct));
+
+        public Task LeaveParticipantAsync(BrainId hostBrain, CallId callId, ParticipantId participantId, CancellationToken ct)
+            => Record(() => inner.LeaveParticipantAsync(hostBrain, callId, participantId, ct));
+
+        public Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct)
+            => Record(() => inner.MarkAgentDispatchedAsync(hostBrain, callId, dispatched, error, ct));
+
+        public Task<CallInvite> IssueInviteAsync(
+            BrainId hostBrain,
+            CallId callId,
+            string conversationId,
+            string code,
+            DateTimeOffset expiresAtUtc,
+            CancellationToken ct)
+            => Record(() => inner.IssueInviteAsync(hostBrain, callId, conversationId, code, expiresAtUtc, ct));
+
+        public Task<IntoChat.OS.Modules.AI.Calls.CallTranscriptLine[]> ReadTranscriptAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+            => Record(() => inner.ReadTranscriptAsync(hostBrain, callId, ct));
     }
 
     private sealed class TestOsNeuronProxies(TestOS os) : INeuronProxies

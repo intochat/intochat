@@ -237,7 +237,6 @@ internal static class CallsEndpoints
             HttpContext http,
             string roomId,
             JoinCallHandler handler,
-            INeuronProxies brains,
             CancellationToken ct) =>
         {
             if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
@@ -249,17 +248,13 @@ internal static class CallsEndpoints
                 return Results.BadRequest(new { error = "Invalid hostBrain." });
             }
 
-            var take = int.TryParse(http.Request.Query["take"], out var requested) ? requested : 500;
             try
             {
                 // The room's own participant/friend check is the authorization for the transcript read.
                 var status = await handler.GetRoomStatusAsync(CallId.From(roomId), ct, hostBrain: hostBrain).ConfigureAwait(false);
                 if (status is null) { return Results.NotFound(); }
 
-                var lines = await brains
-                    .Get<ICallRoom>(ICallRoom.IdOf(hostBrain, roomId))
-                    .ReadTranscriptAsync(0, take, ct)
-                    .ConfigureAwait(false);
+                var lines = await handler.ReadTranscriptAsync(CallId.From(roomId), ct, hostBrain: hostBrain).ConfigureAwait(false);
                 return Results.Ok(lines);
             }
             catch (UnauthorizedAccessException ex)

@@ -18,7 +18,8 @@ public sealed record CallRoomSnapshot(
     bool AgentDispatched,
     string? AgentDispatchError,
     CallRoomParticipant[] Participants,
-    CallRoomInvite[] Invites)
+    CallRoomInvite[] Invites,
+    string? HostBrain = null)
 {
     public int HumanCount => Participants.Count(static p => p.IsHuman);
 }

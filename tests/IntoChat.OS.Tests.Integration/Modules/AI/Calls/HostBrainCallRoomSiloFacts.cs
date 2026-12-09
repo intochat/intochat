@@ -40,7 +40,7 @@ public sealed class HostBrainCallRoomSiloFacts
         var callers = os.Runtime.Services.GetRequiredService<ICallerAmbient>();
         var edge = os.Runtime.Services.GetRequiredService<EdgeAuthority>();
         var friendCheck = os.Runtime.Services.GetRequiredService<IFriendCheck>();
-        var rooms = new NeuronCallRoomRepository(proxies, callers, edge, friendCheck);
+        var rooms = new NeuronCallRoomRepository(proxies, new CallAuthority(friendCheck, TimeProvider.System), callers, edge);
         var transport = new RecordingCallTransport();
         // The peer-room path is only offered when a media server is configured; the room itself is a neuron,
         // so no live LiveKit server is needed for this silo test.
@@ -187,8 +187,8 @@ public sealed class HostBrainCallRoomSiloFacts
         public string? LastDispatchBrainId { get; private set; }
         public CallAgentDispatchOptions? LastDispatchOptions { get; private set; }
 
-        public Task<RoomJoinToken> ConnectAsync(CallRoom room, CallParticipant participant, CancellationToken ct)
-            => Task.FromResult(new RoomJoinToken("ws://localhost:7880", "tok.en.sig", room.Id.Value, participant.Id.Value));
+        public Task<RoomJoinToken> ConnectAsync(CallId roomId, CallParticipant participant, CancellationToken ct)
+            => Task.FromResult(new RoomJoinToken("ws://localhost:7880", "tok.en.sig", roomId.Value, participant.Id.Value));
 
         public Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
             => DispatchAgentAsync(roomId, brainId, conversationId, options: null, ct);

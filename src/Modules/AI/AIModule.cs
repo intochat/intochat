@@ -117,6 +117,9 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<SharedAttachmentRelay>();
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
+        services.TryAddSingleton<IntoChat.OS.Modules.AI.Calls.Domain.CallAuthority>(sp => new IntoChat.OS.Modules.AI.Calls.Domain.CallAuthority(
+            sp.GetService<global::DigitalBrain.Components.IFriendCheck>(),
+            sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
         services.TryAddSingleton<LiveKitMediaRoomAdapter>();
         services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
