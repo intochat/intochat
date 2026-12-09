@@ -872,7 +872,9 @@ class _PersonalProfileSheetState extends State<PersonalProfileSheet> {
                 Divider(height: 1, color: c.borderHairline),
                 _InfoFactRow(
                   label: 'Public Profile Page',
-                  value: '/@${_profile.handle}',
+                  value: _profile.handle.isEmpty
+                      ? 'Set a public @handle above'
+                      : '/@${_profile.handle}  (also /${_profile.handle})',
                 ),
               ],
             ),

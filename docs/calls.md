@@ -1,7 +1,8 @@
 # Calls
 
-A call is a LiveKit room, hosted by the caller's brain, with people and the assistant in it. The call
-has its own record: every human who speaks is transcribed, whether or not the assistant is answering.
+A call is a LiveKit room with its own identity, hosted by the brain of the participant who started
+it, with people and the assistant in it. The call has its own record: every human who speaks is
+transcribed, whether or not the assistant is answering.
 
 ## The room
 
@@ -9,18 +10,34 @@ has its own record: every human who speaks is transcribed, whether or not the as
 reached through `ICallRoom` and changed through `CallAuthority`, which decides every act for the host,
 a participant, an invitee or a friend. The room lives in the brain that hosts the call.
 
+A call is a session, not a thread: `CallId.Mint()` gives each started call its own id, and the LiveKit
+room name is that id. Two people starting a call from the same thread therefore get two rooms instead
+of sharing one media room and one assistant identity. The thread remembers the call it is in
+(`ThreadEntry.ActiveCallRoomId`, `ActiveCallHostBrainId`), so a client reads the room and its host
+instead of guessing a room name from the thread id.
+
 `POST /ai/calls/start` configures a room and returns a launch plan. `POST /ai/calls/join` issues a
 LiveKit token and, when the caller is the host, starts the assistant. `POST /ai/calls/assistant`
 brings the assistant into a room that was started without it: the roster is kept and later turns are
-answered. The agent participant is always present while the call is live, so captions, the record and
-the episodes continue whether or not the assistant can answer.
+answered. Any participant may ask for it; the room repository decides the act and the host brain
+still runs and pays for it. A join may bring the assistant in, and never takes it away: one client's
+default cannot mute Ino for the room. The agent participant is always present while the call is
+live, so captions, the record and the episodes continue whether or not the assistant can answer.
 
 ## Participants
 
 The join token carries `intoChat.role` (`assistant` or `human`) and gives the agent participant the
 LiveKit `kind` `agent`. Clients read the role, never an identity prefix. A room whose assistant is
 not answering still has that participant in it — it captions and publishes a `capabilities` event
-(`answer: false`) so the client never offers Ask Ino for a room that cannot answer.
+(`answer: false`) so the client never offers Ask Ino for a room that cannot answer. The event is
+published again whenever a person joins, so a late joiner is not left guessing.
+
+## Invites
+
+`POST /ai/calls/{roomId}/invite` mints a host-addressed code and answers with a `joinPath`. When
+`IntoChatOS:PublicUrl` is configured the path is an absolute address on the deployment's public
+origin, because a relative one resolves against whatever origin the sender's client runs on
+(localhost on a desktop build). `POST /ai/calls/join-by-invite` redeems it on the host brain.
 
 ## Transcription
 

@@ -85,6 +85,7 @@ final class CallDeviceCapabilities {
     required this.canInvite,
     this.canPushToAsk = false,
     this.canInterrupt = false,
+    this.canAnswer = false,
   });
 
   final bool canSelectMic;
@@ -94,6 +95,9 @@ final class CallDeviceCapabilities {
   final bool canInvite;
   final bool canPushToAsk;
   final bool canInterrupt;
+
+  /// Whether the assistant in this room can answer at all (a caption-only scribe cannot).
+  final bool canAnswer;
 }
 
 /// Unified call session contract shared by [LiveKitCallController] (primary

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Orleans.Hosting;
@@ -11,6 +12,17 @@ namespace IntoChat.OS.Modules.Identity.Handles;
 
 public static class HandleRoutes
 {
+    // Single-segment paths the shell and the server already own. A bare /{handle} must not turn them
+    // into a profile page; /@{handle} still renders one if the name was claimed with the @ explicit.
+    private static readonly FrozenSet<string> Reserved = new[]
+    {
+        "settings", "apps", "files", "chat", "people", "friends", "tasks", "market", "marketplace",
+        "brain", "runs", "devui", "mcp", "health", "ready", "alive", "identity", "auth", "oauth",
+        "ai", "hooks", "integrations", "join", "brains", "api", "home", "today", "desktop", "open",
+        "share", "stage", "work", "crew", "creator", "gallery", "data", "studio", "sandbox", "shell",
+        "artcraft", "ui", "www", "public", "config", "favicon", "manifest", "robots", "assets",
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     public static string? Rewrite(string handle, string collection, string key, string brainId)
     {
         _ = handle;
@@ -26,39 +38,14 @@ public static class HandleRoutes
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        endpoints.MapGet("/@{handle}", async (string handle, HttpContext http, CancellationToken ct) =>
-        {
-            var normalizedInput = IHandleDirectory.Normalize(handle ?? string.Empty);
-            if (!IHandleDirectory.IsValid(normalizedInput))
-            {
-                return Results.NotFound();
-            }
+        endpoints.MapGet("/@{handle}", (string handle, HttpContext http, CancellationToken ct) =>
+            RenderProfileAsync(handle, http, ct)).AllowAnonymous();
 
-            var brainId = await ResolveBrainIdAsync(http.RequestServices, normalizedInput).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(brainId))
-            {
-                return Results.NotFound();
-            }
-
-            var wantsJson = string.Equals(http.Request.Query["format"].FirstOrDefault(), "json", StringComparison.OrdinalIgnoreCase)
-                || http.Request.Headers.Accept.Any(a => a is not null && a.Contains("application/json", StringComparison.OrdinalIgnoreCase));
-
-            if (http.RequestServices.GetService<IHandleLandingRenderer>() is { } renderer && BrainId.IsValid(brainId))
-            {
-                var rendered = await renderer.RenderAsync(normalizedInput, new BrainId(brainId), wantsJson, ct).ConfigureAwait(false);
-                if (!string.IsNullOrEmpty(rendered.ContentSecurityPolicy))
-                {
-                    http.Response.Headers.ContentSecurityPolicy = rendered.ContentSecurityPolicy;
-                    http.Response.Headers.XContentTypeOptions = "nosniff";
-                }
-
-                return Results.Text(rendered.Body, rendered.ContentType);
-            }
-
-            return wantsJson
-                ? Results.Text("{\"handle\":\"" + normalizedInput + "\"}", "application/json; charset=utf-8")
-                : Results.NotFound();
-        }).AllowAnonymous();
+        // The address a person says out loud: intochat.io/vlad, beside the canonical /@vlad.
+        endpoints.MapGet("/{handle}", (string handle, HttpContext http, CancellationToken ct) =>
+            Reserved.Contains(IHandleDirectory.Normalize(handle ?? string.Empty))
+                ? Task.FromResult(Results.NotFound())
+                : RenderProfileAsync(handle, http, ct)).AllowAnonymous();
 
         return endpoints.MapGet("/{handle}/{collection}/{key}", async (string handle, string collection, string key, HttpContext http) =>
         {
@@ -79,6 +66,40 @@ public static class HandleRoutes
                 ? Results.StatusCode(StatusCodes.Status403Forbidden)
                 : Results.Redirect(rewritten + http.Request.QueryString.Value, permanent: false, preserveMethod: true);
         });
+    }
+
+    private static async Task<IResult> RenderProfileAsync(string? handle, HttpContext http, CancellationToken ct)
+    {
+        var normalizedInput = IHandleDirectory.Normalize(handle ?? string.Empty);
+        if (!IHandleDirectory.IsValid(normalizedInput))
+        {
+            return Results.NotFound();
+        }
+
+        var brainId = await ResolveBrainIdAsync(http.RequestServices, normalizedInput).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(brainId))
+        {
+            return Results.NotFound();
+        }
+
+        var wantsJson = string.Equals(http.Request.Query["format"].FirstOrDefault(), "json", StringComparison.OrdinalIgnoreCase)
+            || http.Request.Headers.Accept.Any(a => a is not null && a.Contains("application/json", StringComparison.OrdinalIgnoreCase));
+
+        if (http.RequestServices.GetService<IHandleLandingRenderer>() is { } renderer && BrainId.IsValid(brainId))
+        {
+            var rendered = await renderer.RenderAsync(normalizedInput, new BrainId(brainId), wantsJson, ct).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(rendered.ContentSecurityPolicy))
+            {
+                http.Response.Headers.ContentSecurityPolicy = rendered.ContentSecurityPolicy;
+                http.Response.Headers.XContentTypeOptions = "nosniff";
+            }
+
+            return Results.Text(rendered.Body, rendered.ContentType);
+        }
+
+        return wantsJson
+            ? Results.Text("{\"handle\":\"" + normalizedInput + "\"}", "application/json; charset=utf-8")
+            : Results.NotFound();
     }
 
     private static async Task<string?> ResolveBrainIdAsync(IServiceProvider services, string normalizedHandle)

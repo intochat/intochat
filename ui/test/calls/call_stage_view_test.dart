@@ -51,6 +51,7 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
     canInvite: true,
     canPushToAsk: true,
     canInterrupt: true,
+    canAnswer: true,
   );
 
   int toggleCameraCalls = 0;

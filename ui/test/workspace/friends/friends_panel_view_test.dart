@@ -94,6 +94,12 @@ class _FakeFriendsClient implements FriendsClient {
   }
 
   @override
+  Future<List<FriendHandleLookupDto>> searchHandles(String prefix) async {
+    log.add('SearchHandles:$prefix');
+    return const [];
+  }
+
+  @override
   Future<FriendRequestDto> sendFriendRequest(
     String handle, {
     String? note,

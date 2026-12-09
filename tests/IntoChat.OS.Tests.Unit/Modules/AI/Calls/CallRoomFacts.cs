@@ -24,6 +24,7 @@ using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Calls.Presentation;
+using ThreadRef = IntoChat.OS.Modules.Flutter.Conversations.ThreadRef;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Identity.Accounts;
@@ -116,6 +117,8 @@ public sealed class CallRoomFacts
         // Target canonicalization + distinct message IDs + readiness
         Assert.True(CallsEndpoints.TryResolveSharedCallTarget(null, "alice-brain/conversation/conversations/dm-alice-bob", new BrainId("bob-brain"), out var hostBrain, out var canonicalConvId));
         Assert.Equal((new BrainId("alice-brain"), "dm-alice-bob"), (hostBrain, canonicalConvId));
+        Assert.True(CallsEndpoints.TryResolveSharedCallTarget(null, ThreadRef.Local(new BrainId("alice-brain"), "dm-alice-bob").ToWire(), new BrainId("bob-brain"), out var refHost, out var refConv));
+        Assert.Equal((new BrainId("alice-brain"), "dm-alice-bob"), (refHost, refConv));
         Assert.Equal("call-dm-alice-bob", CallsEndpoints.NormalizeRoomId("call-alice-brain/conversation/conversations/dm-alice-bob", canonicalConvId));
 
         var run1 = IntoChat.OS.Modules.Flutter.Conversations.EntryIds.RunOf(new(CallsEndpoints.FormatCallMessageId("call-conv/1", "turn-1")));

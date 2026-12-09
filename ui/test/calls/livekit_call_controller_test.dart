@@ -329,7 +329,7 @@ void main() {
     }
 
     testWidgets(
-      'uses canonical conversationId (not title) and derives includeIno from avatarKind',
+      'uses canonical conversationId (not title) and always starts a call with Ino',
       (tester) async {
         final startRequests = <Map<String, dynamic>>[];
         final client = MockClient((request) async {
@@ -350,7 +350,7 @@ void main() {
           client: client,
         );
 
-        // 1:1 person DM -> includeIno == false, strips conversations/ prefix
+        // 1:1 person DM -> a call still includes Ino; the avatar kind describes the chat.
         await tester.pumpWidget(
           MaterialApp(
             theme: UiTheme.light(null),
@@ -373,7 +373,7 @@ void main() {
         expect(startRequests.length, 1);
         expect(startRequests.first['conversationId'], 'dm-alice');
         expect(startRequests.first['mode'], 'auto');
-        expect(startRequests.first['includeIno'], isFalse);
+        expect(startRequests.first['includeIno'], isTrue);
         expect(startRequests.first['videoEnabled'], isFalse);
         expect(find.text('LiveKit offline'), findsWidgets);
 

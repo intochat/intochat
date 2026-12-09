@@ -157,6 +157,11 @@ internal static class ChatWorkspaceCommandService
         if (!string.IsNullOrWhiteSpace(existingId)
             && existingPage.Entries.FirstOrDefault(e => string.Equals(e.Id, existingId, StringComparison.Ordinal)) is { } existingEntry)
         {
+            // Adopt the thread into the roster link once, so the next read does not have to match a title.
+            var adopted = existingEntry.Thread is { } existingThread
+                ? ThreadRef.From(existingThread)
+                : ThreadRef.Local(host.OwnBrain, existingEntry.Id);
+            await host.Friends().LinkDirectThread(friend.Account, adopted.ToWire());
             await dir.Open(existingEntry.Id).ConfigureAwait(true);
             await host.SetActiveThreadAsync(existingEntry.Id).ConfigureAwait(true);
             await host.EmitShelfChangedAsync("thread-opened", existingEntry.Id).ConfigureAwait(true);
@@ -168,6 +173,7 @@ internal static class ChatWorkspaceCommandService
         var conv = host.Conversation(roomId);
         await conv.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.DirectPerson, title).ConfigureAwait(true);
         await conv.Invite(friend.Account, friend.Brain).ConfigureAwait(true);
+        await host.Friends().LinkDirectThread(friend.Account, ThreadRef.From(roomId).ToWire());
 
         var entryId = Threads.EntryIdFor(host.OwnBrain, roomId);
         var opened = await dir.Open(entryId).ConfigureAwait(true);
@@ -219,6 +225,56 @@ internal static class ChatWorkspaceCommandService
         await host.SetActiveThreadAsync(opened.Id).ConfigureAwait(true);
         await host.EmitShelfChangedAsync("room-created", opened.Id).ConfigureAwait(true);
         return ChatWorkspaceDomain.ToSummary(host.OwnBrain, opened);
+    }
+
+    public static async Task<ChatThreadSummaryDto> AddMembersAsync(
+        ChatWorkspaceCommandHost host,
+        string threadId,
+        AccountId[] accounts,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(accounts);
+        var entry = await host.Threads().Get(threadId).ConfigureAwait(true)
+            ?? throw new KeyNotFoundException($"No thread '{threadId}' is indexed.");
+        if (entry.Kind != ThreadKind.SharedRoom)
+        {
+            throw new InvalidOperationException("Only a room takes more members; a direct message is between two people.");
+        }
+
+        var friends = await host.Friends().List().ConfigureAwait(true);
+        var conv = await ResolveConversationAsync(host, threadId).ConfigureAwait(true);
+        foreach (var account in accounts.Distinct())
+        {
+            var friend = friends.FirstOrDefault(f =>
+                string.Equals(f.Account.Value, account.Value, StringComparison.OrdinalIgnoreCase))
+                ?? throw new KeyNotFoundException($"Friend '{account.Value}' was not found.");
+            await conv.Invite(friend.Account, friend.Brain).ConfigureAwait(true);
+        }
+
+        await host.EmitShelfChangedAsync("members-added", entry.Id).ConfigureAwait(true);
+        return ChatWorkspaceDomain.ToSummary(host.OwnBrain, entry);
+    }
+
+    public static async Task<ChatThreadSummaryDto> RemoveMemberAsync(
+        ChatWorkspaceCommandHost host,
+        string threadId,
+        AccountId account,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(account.Value);
+        var entry = await host.Threads().Get(threadId).ConfigureAwait(true)
+            ?? throw new KeyNotFoundException($"No thread '{threadId}' is indexed.");
+        if (entry.Kind != ThreadKind.SharedRoom)
+        {
+            throw new InvalidOperationException("Only a room removes members; a direct message is ended by either person.");
+        }
+
+        var conv = await ResolveConversationAsync(host, threadId).ConfigureAwait(true);
+        await conv.RemoveMember(account).ConfigureAwait(true);
+        await host.EmitShelfChangedAsync("member-removed", entry.Id).ConfigureAwait(true);
+        return ChatWorkspaceDomain.ToSummary(host.OwnBrain, entry);
     }
 
     public static async Task<ChatThreadSummaryDto> OpenThreadAsync(ChatWorkspaceCommandHost host, string threadId, CancellationToken ct)

@@ -295,6 +295,23 @@ internal sealed class MarketplaceGrain(
         return Task.FromResult<PublicProfileMetadata?>(merged);
     }
 
+    public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10)
+    {
+        var normalized = (prefix ?? string.Empty).Trim().TrimStart('@').ToLowerInvariant();
+        if (normalized.Length == 0)
+        {
+            return Task.FromResult(Array.Empty<PublicProfileMetadata>());
+        }
+
+        var limit = Math.Clamp(take, 1, 25);
+        var matches = (State.PublicProfiles ?? [])
+            .Where(p => p.Handle.StartsWith(normalized, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(static p => p.Handle, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .ToArray();
+        return Task.FromResult<PublicProfileMetadata[]>(matches);
+    }
+
     public async Task UpsertPublicProfile(PublicProfileMetadata profile)
     {
         ArgumentNullException.ThrowIfNull(profile);

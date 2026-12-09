@@ -125,6 +125,9 @@ public interface IConversation
 
     Task Invite(AccountId friend, BrainId? friendBrain = null, Role role = Role.Editor);
 
+    /// <summary>Removes a person from a shared thread. Only the thread's host brain may call it.</summary>
+    Task RemoveMember(AccountId account);
+
     Task Pin(string screenType, string screenKey = "default");
 
     /// <summary>Sends a command through a pinned [Shareable] screen's Dispatch preserving the authenticated caller and returns its view after.</summary>

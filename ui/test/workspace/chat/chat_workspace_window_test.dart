@@ -137,6 +137,16 @@ class _FakeChatClient implements ChatWorkspaceClient {
   @override
   Future<void> openThread(String threadId) async {}
   @override
+  Future<void> addMembers(String threadId, List<String> accounts) async {
+    log.add('AddMembers:$threadId:${accounts.join(',')}');
+  }
+
+  @override
+  Future<void> removeMember(String threadId, String account) async {
+    log.add('RemoveMember:$threadId:$account');
+  }
+
+  @override
   Future<void> renameThread(String threadId, String title) async {
     log.add('RenameThread:$threadId:$title');
   }
@@ -245,6 +255,9 @@ class _FakeFriendsClient implements FriendsClient {
   @override
   Future<FriendHandleLookupDto> lookupHandle(String handle) async =>
       FriendHandleLookupDto(handle: handle, found: false);
+  @override
+  Future<List<FriendHandleLookupDto>> searchHandles(String prefix) async =>
+      const [];
   @override
   Future<FriendRequestDto> sendFriendRequest(
     String handle, {

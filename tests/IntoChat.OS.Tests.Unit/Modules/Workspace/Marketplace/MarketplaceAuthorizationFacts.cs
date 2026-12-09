@@ -210,6 +210,32 @@ public sealed class MarketplaceAuthorizationFacts
     }
 
     [Fact]
+    public async Task SearchPublicProfilesMatchesOnlyTheTypedPrefix()
+    {
+        var (services, os, marketplace) = CreateHarness();
+        await using var _ = os;
+        using var __ = services;
+
+        using (os.Edge.Enter(os.Edge.Person("alice", "acct-alice", new BrainId("alice"))))
+        {
+            await marketplace.UpsertPublicProfile(new PublicProfileMetadata("alice", "alice", "Alice", "bio", string.Empty, []));
+        }
+
+        using (os.Edge.Enter(os.Edge.Person("carol", "acct-carol", new BrainId("carol"))))
+        {
+            await marketplace.UpsertPublicProfile(new PublicProfileMetadata("alicia", "carol", "Alicia", string.Empty, string.Empty, []));
+        }
+
+        using (os.Edge.Enter(os.Edge.Person("bob", "acct-bob", new BrainId("bob"))))
+        {
+            await marketplace.UpsertPublicProfile(new PublicProfileMetadata("bob", "bob", "Bob", string.Empty, string.Empty, []));
+            Assert.Equal(["alice", "alicia"], (await marketplace.SearchPublicProfiles("ALI")).Select(static p => p.Handle));
+            Assert.Empty(await marketplace.SearchPublicProfiles("x"));
+            Assert.Empty(await marketplace.SearchPublicProfiles(string.Empty));
+        }
+    }
+
+    [Fact]
     public async Task MarketplaceWriteGuard_BlocksReservedExperienceWritesForNonKernelNonModuleCallers()
     {
         RuntimeProtocol.Register(MarketplaceContractsJson.Default);
@@ -304,6 +330,7 @@ public sealed class MarketplaceAuthorizationFacts
         public Task UpsertExperience(ExperienceBundle bundle) => Task.CompletedTask;
         public Task RemoveExperience(string experienceId) => Task.CompletedTask;
         public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => Task.FromResult<PublicProfileMetadata?>(null);
+        public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10) => Task.FromResult(Array.Empty<PublicProfileMetadata>());
         public Task UpsertPublicProfile(PublicProfileMetadata profile) => Task.CompletedTask;
     }
 

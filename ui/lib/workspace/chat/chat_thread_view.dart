@@ -559,6 +559,8 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               ),
               onSelected: (value) {
                 switch (value) {
+                  case 'members':
+                    unawaited(_openMembersSheet(thread, page));
                   case 'rename':
                     widget.onRenameThread(thread);
                   case 'archive':
@@ -568,6 +570,14 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                 }
               },
               itemBuilder: (_) => [
+                if (thread.kind == ChatThreadKind.room && thread.isHost)
+                  const PopupMenuItem(
+                    value: 'members',
+                    child: _HeaderMenuRow(
+                      icon: LucideIcons.users,
+                      label: 'Members',
+                    ),
+                  ),
                 if (page?.canRename ?? false)
                   const PopupMenuItem(
                     value: 'rename',
@@ -608,6 +618,20 @@ class _ChatThreadViewState extends State<ChatThreadView> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Future<void> _openMembersSheet(
+    ChatShelfThreadDto thread,
+    ChatThreadPageDto? page,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => _MembersSheet(
+        thread: thread,
+        page: page,
+        controller: widget.controller,
       ),
     );
   }
@@ -1324,6 +1348,166 @@ class _HeaderMenuRow extends StatelessWidget {
         Icon(icon, size: 14, color: danger ? c.error : c.textMuted),
         const SizedBox(width: 10),
         Text(label, style: UiType.textStyle(13, color: color)),
+      ],
+    );
+  }
+}
+
+class _MembersSheet extends StatefulWidget {
+  const _MembersSheet({
+    required this.thread,
+    required this.page,
+    required this.controller,
+  });
+
+  final ChatShelfThreadDto thread;
+  final ChatThreadPageDto? page;
+  final ChatWorkspaceController controller;
+
+  @override
+  State<_MembersSheet> createState() => _MembersSheetState();
+}
+
+class _MembersSheetState extends State<_MembersSheet> {
+  final Set<String> _selected = {};
+  bool _busy = false;
+
+  Future<void> _add() async {
+    if (_selected.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    await widget.controller.addMembers(
+      widget.thread.threadId,
+      _selected.toList(growable: false),
+    );
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _remove(String account) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    await widget.controller.removeMember(widget.thread.threadId, account);
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final members =
+        widget.page?.presence?.members ?? const <ChatPresenceMemberDto>[];
+    final memberAccounts = {for (final member in members) member.account};
+    final candidates = widget.controller.friends.friends
+        .where((friend) => !memberAccounts.contains(friend.account))
+        .toList(growable: false);
+
+    return AlertDialog(
+      backgroundColor: c.surfaceCard,
+      title: Text(
+        'Members',
+        style: UiType.textStyle(
+          15,
+          weight: FontWeight.w600,
+          color: c.textStrong,
+        ),
+      ),
+      content: SizedBox(
+        width: 380,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final member in members) ...[
+                Row(
+                  key: ValueKey('room-member:${member.account}'),
+                  children: [
+                    UiAvatar(name: member.displayName, size: 28),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        member.isSelf
+                            ? '${member.displayName} (you)'
+                            : member.displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: UiType.textStyle(13.5, color: c.textStrong),
+                      ),
+                    ),
+                    if (member.isAgent)
+                      Text(
+                        'Assistant',
+                        style: UiType.textStyle(11.5, color: c.textMuted),
+                      )
+                    else if (!member.isSelf)
+                      IconButton(
+                        key: ValueKey('room-remove:${member.account}'),
+                        tooltip: 'Remove from room',
+                        icon: const Icon(LucideIcons.userMinus, size: 15),
+                        onPressed: _busy
+                            ? null
+                            : () => unawaited(_remove(member.account)),
+                      ),
+                  ],
+                ),
+                Divider(height: 1, color: c.borderHairline),
+              ],
+              if (candidates.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Add people',
+                  style: UiType.textStyle(
+                    12.5,
+                    weight: FontWeight.w600,
+                    color: c.textMuted,
+                  ),
+                ),
+                for (final friend in candidates)
+                  CheckboxListTile(
+                    key: ValueKey('room-add:${friend.account}'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _selected.contains(friend.account),
+                    title: Text(
+                      friend.displayName,
+                      style: UiType.textStyle(13.5, color: c.textStrong),
+                    ),
+                    subtitle: friend.handle.isEmpty
+                        ? null
+                        : Text(
+                            friend.atHandle,
+                            style: UiType.textStyle(12, color: c.textMuted),
+                          ),
+                    onChanged: _busy
+                        ? null
+                        : (checked) => setState(() {
+                            if (checked == true) {
+                              _selected.add(friend.account);
+                            } else {
+                              _selected.remove(friend.account);
+                            }
+                          }),
+                  ),
+              ] else
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    'Everyone you know is already here.',
+                    style: UiType.textStyle(12.5, color: c.textMuted),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+        FilledButton(
+          onPressed: _selected.isEmpty || _busy ? null : _add,
+          child: Text(_busy ? 'Saving…' : 'Add'),
+        ),
       ],
     );
   }

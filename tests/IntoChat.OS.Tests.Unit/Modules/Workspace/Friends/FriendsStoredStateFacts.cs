@@ -59,7 +59,6 @@ public sealed class FriendsStoredStateFacts
         ],
         Misses = 1,
         MissesSince = At.AddMinutes(5),
-        Groups = [new GroupInvite(new BrainId("ben"), ConversationId.Parse("c-0123456789abcdef0123456789abcdef"), "Trip", new AccountId("ben"))],
         SigningKeyPkcs8 = [7, 8, 9],
         ExchangeKeyPkcs8 = [10, 11, 12],
     };
@@ -87,7 +86,6 @@ public sealed class FriendsStoredStateFacts
         ],
         "Ada",
         "https://example.test/ada.png",
-        [new ProfileFriend("ben", "ben", "Ben", "friends", At, "ben", true)],
         ["customer-notes"]);
 
     // The post store as its first version wrote it (pinned by 84b289787, kept as PostsState.before-audience.json): a post
@@ -124,14 +122,6 @@ public sealed class FriendsStoredStateFacts
         5,
         ProfileImported: true);
 
-    // The roster after its invitations moved to the thread directory: the same record, the list empty.
-    private static FriendsRecord RosterWithoutGroups()
-    {
-        var roster = RosterWithoutKeys();
-        roster.Groups = [];
-        return roster;
-    }
-
     private static FileSharesRecord Door() => new()
     {
         Shares =
@@ -152,7 +142,6 @@ public sealed class FriendsStoredStateFacts
         ("FriendsRecord.json", Roster),
         ("FriendsRecord.empty.json", static () => new FriendsRecord()),
         ("FriendsRecord.keys-moved.json", RosterWithoutKeys),
-        ("FriendsRecord.groups-moved.json", RosterWithoutGroups),
         ("BrainKeysState.json", Keys),
         ("BrainKeysState.empty.json", static () => new BrainKeysState()),
         ("ProfileState.json", Profile),
@@ -222,7 +211,6 @@ public sealed class FriendsStoredStateFacts
 
         Assert.Equal(("0A1B", 3), (read.Pending.Single().Hash, read.Refused));
         Assert.Null(read.Friends);
-        Assert.Empty(read.Groups);
         Assert.Null(read.SigningKeyPkcs8);
         Assert.Null(read.ExchangeKeyPkcs8);
     }

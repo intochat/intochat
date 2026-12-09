@@ -201,6 +201,8 @@ final class ChatShelfThreadDto {
     this.online = false,
     this.inCall = false,
     this.activeCallRoomId,
+    this.activeCallHostBrainId,
+    this.threadRef,
     this.trustPosture,
     this.hostBrainId,
     this.folder,
@@ -260,6 +262,8 @@ final class ChatShelfThreadDto {
           jsonBool(json, 'inCall') ||
           (activeCallRoomId != null && activeCallRoomId.isNotEmpty),
       activeCallRoomId: activeCallRoomId,
+      activeCallHostBrainId: jsonStrOrNull(json, 'activeCallHostBrainId'),
+      threadRef: jsonStrOrNull(json, 'thread'),
       trustPosture: jsonStrOrNull(json, 'trustPosture'),
       hostBrainId: jsonStrOrNull(json, 'hostBrainId'),
       folder: jsonStrOrNull(json, 'folder'),
@@ -302,6 +306,13 @@ final class ChatShelfThreadDto {
   final bool online;
   final bool inCall;
   final String? activeCallRoomId;
+
+  /// The brain that hosts the call the thread is in; a call is hosted by whoever started it,
+  /// which is not always the brain that hosts the thread.
+  final String? activeCallHostBrainId;
+
+  /// The thread's canonical identity ("host|conversations/id"), the one value every path parses.
+  final String? threadRef;
   final String? trustPosture;
   final String? hostBrainId;
   final String? folder;
@@ -326,6 +337,8 @@ final class ChatShelfThreadDto {
     bool? online,
     bool? inCall,
     String? activeCallRoomId,
+    String? activeCallHostBrainId,
+    String? threadRef,
     String? folder,
     String? activeModel,
     String? activeModelLabel,
@@ -348,6 +361,8 @@ final class ChatShelfThreadDto {
     online: online ?? this.online,
     inCall: inCall ?? this.inCall,
     activeCallRoomId: activeCallRoomId ?? this.activeCallRoomId,
+    activeCallHostBrainId: activeCallHostBrainId ?? this.activeCallHostBrainId,
+    threadRef: threadRef ?? this.threadRef,
     trustPosture: trustPosture,
     hostBrainId: hostBrainId,
     folder: folder ?? this.folder,
@@ -659,6 +674,7 @@ final class ChatPresenceMemberDto {
     this.isOnline = false,
     this.isTyping = false,
     this.isAgent = false,
+    this.isSelf = false,
     this.lastSeenAt,
   });
 
@@ -670,6 +686,7 @@ final class ChatPresenceMemberDto {
       isOnline: jsonBool(json, 'isOnline') || jsonBool(json, 'online'),
       isTyping: jsonBool(json, 'isTyping'),
       isAgent: jsonBool(json, 'isAgent'),
+      isSelf: jsonBool(json, 'isSelf'),
       lastSeenAt: jsonDateOrNull(json, 'lastSeenAt'),
     );
   }
@@ -679,6 +696,7 @@ final class ChatPresenceMemberDto {
   final bool isOnline;
   final bool isTyping;
   final bool isAgent;
+  final bool isSelf;
   final DateTime? lastSeenAt;
 }
 
@@ -1147,6 +1165,8 @@ abstract interface class ChatWorkspaceClient {
     List<String> memberAccounts = const [],
     bool includeIno = true,
   });
+  Future<void> addMembers(String threadId, List<String> accounts);
+  Future<void> removeMember(String threadId, String account);
   Future<void> openThread(String threadId);
   Future<void> renameThread(String threadId, String title);
   Future<void> archiveThread(String threadId);
@@ -1289,6 +1309,17 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
       await _call('CreateRoom', [title.trim(), memberAccounts, includeIno]),
     ),
   );
+
+  @override
+  Future<void> addMembers(String threadId, List<String> accounts) =>
+      _callVoid('AddMembers', [
+        threadId.trim(),
+        [for (final account in accounts) account.trim()],
+      ]);
+
+  @override
+  Future<void> removeMember(String threadId, String account) =>
+      _callVoid('RemoveMember', [threadId.trim(), account.trim()]);
 
   @override
   Future<void> openThread(String threadId) =>

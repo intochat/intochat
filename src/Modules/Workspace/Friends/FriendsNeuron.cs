@@ -24,7 +24,6 @@ internal sealed class FriendsRecord
     public DateTimeOffset MissesSince { get; set; }
 
     // Preserved for backwards-compatible JSON deserialization of older brains.
-    public GroupInvite[] Groups { get; set; } = [];
     public byte[]? SigningKeyPkcs8 { get; set; }
     public byte[]? ExchangeKeyPkcs8 { get; set; }
 
@@ -115,50 +114,6 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
     public Task Unfriended()
         => FriendsCommandService.UnfriendedAsync(Host(), Context.Caller);
 
-    public async Task<GroupInvite[]> Groups()
-    {
-        RequireSameBrain(PersonActs.Refused);
-        if (!RoomsHosted)
-        {
-            return State.Groups;
-        }
-
-        using var module = FriendsModuleAuthority.AsFriendsModule(services, Id.Brain);
-        var kept = await Rooms.Conversations();
-        return [.. kept.Select(static invite => new GroupInvite(invite.Brain, invite.Conversation, invite.Title, invite.By))];
-    }
-
-    public async Task Invited(GroupInvite group)
-    {
-        ArgumentNullException.ThrowIfNull(group);
-        var (account, brain) = await FriendRelay.Require(
-            Context.Caller,
-            IConversation.Type,
-            Owners,
-            ResolveFriendAccountAsync,
-            logger: GetLogger());
-        if (brain == Id.Brain || group.Brain != brain || !string.Equals(group.By.Value, account, StringComparison.Ordinal))
-        {
-            throw FriendRelay.Refused();
-        }
-
-        var inviter = new AccountId(account);
-        if (!(State.Friends ?? []).Any(friend => friend.Account == inviter))
-        {
-            throw FriendRelay.Refused();
-        }
-
-        if (!RoomsHosted)
-        {
-            var others = State.Groups.Where(existing => existing.Brain != group.Brain || existing.Conversation != group.Conversation);
-            await Store(FriendsDomain.With(State, groups: [.. others, group]));
-            return;
-        }
-
-        using var module = FriendsModuleAuthority.AsFriendsModule(services, Id.Brain);
-        await Rooms.InvitedToConversation(new ConversationInvite(group.Brain, group.Conversation, group.Title, group.By));
-    }
-
     [ReadOnlyCall]
     public async Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default)
     {
@@ -194,6 +149,31 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             GetLogger());
     }
 
+    [ReadOnlyCall, Interleaves]
+    public Task<FriendHandleSearch> SearchHandles(string prefix, int take = 10)
+    {
+        RequireSameBrain(PersonActs.Refused);
+        return FriendsQueryService.SearchHandlesAsync(
+            State,
+            prefix,
+            take,
+            SearchPublicProfilesAsync,
+            GetLogger());
+    }
+
+    private async Task<PublicProfileMetadata[]> SearchPublicProfilesAsync(string prefix, int take)
+    {
+        if (services.GetService(typeof(Orleans.IGrainFactory)) is not Orleans.IGrainFactory grains)
+        {
+            return [];
+        }
+
+        using var module = FriendsModuleAuthority.AsFriendsModule(services, Id.Brain);
+        return await grains.GetGrain<IMarketplace>(IMarketplace.Key)
+            .SearchPublicProfiles(prefix, take)
+            .ConfigureAwait(true);
+    }
+
     public async Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null)
     {
         var owner = await Owner();
@@ -207,6 +187,28 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
     {
         var owner = await Owner();
         return await FriendsCommandService.AcceptFriendRequestAsync(Host(), owner, requestId);
+    }
+
+    public async Task LinkDirectThread(AccountId friend, string thread)
+    {
+        RequireSameBrain(PersonActs.Refused);
+        ArgumentException.ThrowIfNullOrWhiteSpace(thread);
+        var friends = State.Friends ?? [];
+        var match = Array.FindIndex(friends, row => row.Account == friend);
+        if (match < 0)
+        {
+            return;
+        }
+
+        var linked = thread.Trim();
+        if (string.Equals(friends[match].DirectThread, linked, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var next = friends.ToArray();
+        next[match] = next[match] with { DirectThread = linked };
+        await Save(FriendsDomain.With(State, friends: [.. next]), [new FriendsChanged("direct-thread", friend.Value)]);
     }
 
     public Task FriendRequestAccepted(string requestId, Friend accepter)

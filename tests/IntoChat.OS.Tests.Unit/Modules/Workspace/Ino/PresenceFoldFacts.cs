@@ -46,6 +46,7 @@ public sealed class FakeConversation : DigitalBrain.Neurons.Neuron<FakeConversat
         => Save(State with { Posts = [.. State.Posts, new RecordedPost(text, id, visibility)] }, new ConversationChanged(ConvId, State.Posts.Length + 1));
     public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
     public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => throw new NotSupportedException();
+    public Task RemoveMember(AccountId account) => throw new NotSupportedException();
     public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
     public Task<DigitalBrain.Units.PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command) => throw new NotSupportedException();
     public Task Here() => Task.CompletedTask;

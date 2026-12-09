@@ -87,6 +87,56 @@ internal static class FriendsQueryService
             ActiveCodes: activeCodes);
     }
 
+    public static async Task<FriendHandleSearch> SearchHandlesAsync(
+        FriendsRecord state,
+        string prefix,
+        int take,
+        Func<string, int, Task<PublicProfileMetadata[]>> searchProfilesAsync,
+        ILogger logger)
+    {
+        var normalized = FriendsDomain.NormalizeHandleInput(prefix);
+        if (normalized.Length < 2)
+        {
+            return new FriendHandleSearch(normalized, []);
+        }
+
+        PublicProfileMetadata[] profiles;
+        try
+        {
+            profiles = await searchProfilesAsync(normalized, Math.Clamp(take, 1, 25)).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogDebug(error, "Public profile search skipped for '{Prefix}'.", normalized);
+            return new FriendHandleSearch(normalized, []);
+        }
+
+        var friends = state.Friends ?? [];
+        var incoming = state.IncomingRequests ?? [];
+        var outgoing = state.OutgoingRequests ?? [];
+        var result = new List<FriendHandleLookup>(profiles.Length);
+        foreach (var profile in profiles)
+        {
+            if (string.IsNullOrWhiteSpace(profile.Handle) || !BrainId.IsValid(profile.BrainId))
+            {
+                continue;
+            }
+
+            var brain = new BrainId(profile.BrainId);
+            result.Add(new FriendHandleLookup(
+                Handle: profile.Handle,
+                Found: true,
+                Brain: brain,
+                DisplayName: string.IsNullOrWhiteSpace(profile.DisplayName) ? profile.Handle : profile.DisplayName,
+                AlreadyFriend: friends.Any(friend => friend.Brain == brain),
+                HasPendingRequest: outgoing.Any(request => request.ToBrain == brain)
+                    || incoming.Any(request => request.FromBrain == brain),
+                AvatarUrl: string.IsNullOrWhiteSpace(profile.AvatarUrl) ? null : profile.AvatarUrl));
+        }
+
+        return new FriendHandleSearch(normalized, [.. result]);
+    }
+
     public static async Task<FriendHandleLookup> LookupHandleAsync(
         BrainId ownBrain,
         FriendsRecord state,

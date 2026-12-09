@@ -1112,6 +1112,7 @@ class _CallStageViewState extends State<CallStageView> {
     final inoControl = resolveInoControl(
       audience: audience,
       isInoSpeaking: _session.inoPhase == CallAgentPhase.speaking,
+      canAnswer: caps.canAnswer,
       canInterrupt: caps.canInterrupt,
       canPushToAsk: caps.canPushToAsk,
       pushToAskActive: _session.pushToAskActive,

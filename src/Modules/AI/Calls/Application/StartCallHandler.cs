@@ -172,7 +172,7 @@ internal sealed class StartCallHandler(
             {
                 return CallLaunchPlan.Unavailable("LiveKit media server is not configured for video or multi-participant calls.");
             }
-            var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? $"call-{conversationId}" : roomId.Trim();
+            var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? CallId.Mint().Value : roomId.Trim();
             // The agent conversation must live in the call host's brain. When the thread belongs
             // to a friend, give the call its own local conversation instead of pointing the agent
             // at a neuron in the friend's brain.

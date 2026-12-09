@@ -43,19 +43,14 @@ internal static class ChatWorkspaceDomain
         }
 
         var clean = string.IsNullOrWhiteSpace(threadId) ? MainThreadId : threadId.Trim();
-        if (NeuronId.TryParse(clean, out var parsed))
-        {
-            return parsed;
-        }
-
-        var key = clean.StartsWith("conversations/", StringComparison.Ordinal) ? clean : "conversations/" + clean;
-        return new NeuronId(ownBrain, IConversation.Type, key);
+        return ThreadRef.TryParse(clean, out var parsed)
+            ? parsed.ToNeuronId()
+            : ThreadRef.Local(ownBrain, clean).ToNeuronId();
     }
 
     public static ChatThreadSummaryDto ToSummary(
         BrainId ownBrain,
         ThreadEntry entry,
-        string? activeCallRoomId = null,
         Friend[]? friends = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -89,10 +84,14 @@ internal static class ChatWorkspaceDomain
             ModelChoice: entry.ModelChoice,
             HostBrainId: hostBrain,
             CanCall: ComputeCanCall(entry),
-            ActiveCallRoomId: activeCallRoomId,
+            ActiveCallRoomId: entry.ActiveCallRoomId,
             IsMain: isMain,
             IncludeIno: entry.IncludeIno ?? (entry.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad),
-            AvatarUrl: matchedFriend?.AvatarUrl);
+            AvatarUrl: matchedFriend?.AvatarUrl,
+            ActiveCallHostBrainId: entry.ActiveCallHostBrainId,
+            Thread: entry.Thread is { } thread
+                ? ThreadRef.From(thread).ToWire()
+                : ThreadRef.Local(ownBrain, entry.Id).ToWire());
     }
 
     internal static Friend? ResolveDirectThreadFriend(BrainId ownBrain, ThreadEntry entry, Friend[] friends)
@@ -119,8 +118,7 @@ internal static class ChatWorkspaceDomain
 
     public static ChatThreadSummaryDto SynthesizeMainSummary(
         BrainId ownBrain,
-        DateTimeOffset now,
-        string? activeCallRoomId = null)
+        DateTimeOffset now)
         => new(
             Id: MainThreadId,
             Title: "Ino",
@@ -137,9 +135,10 @@ internal static class ChatWorkspaceDomain
             ModelChoice: null,
             HostBrainId: ownBrain.Value,
             CanCall: true,
-            ActiveCallRoomId: activeCallRoomId,
+            ActiveCallRoomId: null,
             IsMain: true,
-            IncludeIno: true);
+            IncludeIno: true,
+            Thread: ThreadRef.Local(ownBrain, MainThreadId).ToWire());
 
     public static ChatContactDto[] BuildContacts(
         BrainId ownBrain,
@@ -187,22 +186,18 @@ internal static class ChatWorkspaceDomain
         ThreadEntry[] archivedEntries,
         int pendingFriendRequestCount,
         ChatModelCatalogDto models,
-        IReadOnlyDictionary<string, string>? activeCallRooms,
         DateTimeOffset now,
         Friend[]? friends = null)
     {
-        string? CallRoomFor(string id)
-            => activeCallRooms is not null && activeCallRooms.TryGetValue(id, out var roomId) ? roomId : null;
-
         var activeSummaries = activeEntries
             .Where(static e => !e.Archived)
-            .Select(e => ToSummary(ownBrain, e, CallRoomFor(e.Id), friends))
+            .Select(e => ToSummary(ownBrain, e, friends))
             .ToList();
 
         var mainSummary = activeSummaries.FirstOrDefault(static s => s.IsMain);
         if (mainSummary is null)
         {
-            mainSummary = SynthesizeMainSummary(ownBrain, now, CallRoomFor(MainThreadId));
+            mainSummary = SynthesizeMainSummary(ownBrain, now);
             activeSummaries.Insert(0, mainSummary);
         }
 
@@ -244,7 +239,7 @@ internal static class ChatWorkspaceDomain
 
         var archived = archivedEntries
             .Where(static e => e.Archived)
-            .Select(e => ToSummary(ownBrain, e, activeCallRoomId: null, friends))
+            .Select(e => ToSummary(ownBrain, e, friends))
             .OrderByDescending(static s => s.UpdatedAt)
             .ThenBy(static s => s.Id, StringComparer.Ordinal)
             .ToArray();
@@ -589,7 +584,8 @@ internal static class ChatWorkspaceDomain
                 IsOnline: online.Contains(account),
                 IsTyping: IsTyping(account),
                 IsAgent: false,
-                LastSeenAt: online.Contains(account) ? now : null);
+                LastSeenAt: online.Contains(account) ? now : null,
+                IsSelf: string.Equals(account, viewerAccount, StringComparison.OrdinalIgnoreCase));
         }
 
         foreach (var account in view.PresentAccounts)
@@ -602,7 +598,8 @@ internal static class ChatWorkspaceDomain
                     IsOnline: true,
                     IsTyping: IsTyping(account),
                     IsAgent: false,
-                    LastSeenAt: now);
+                    LastSeenAt: now,
+                    IsSelf: string.Equals(account, viewerAccount, StringComparison.OrdinalIgnoreCase));
             }
         }
 

@@ -32,7 +32,6 @@ internal static class ChatWorkspaceQueryService
         Func<Task<int>> countPendingFriendRequestsAsync,
         Func<Task<UserSettingsState?>> readSettingsAsync,
         Func<Task<(ModelCard[] Cards, ModelAvailability[] Availability)>> readCatalogAsync,
-        Func<string, Task<string?>> probeActiveCallRoomAsync,
         ILogger logger,
         CancellationToken ct = default)
     {
@@ -46,23 +45,6 @@ internal static class ChatWorkspaceQueryService
         var settings = await TryReadAsync(readSettingsAsync, null, logger, "user-settings").ConfigureAwait(true);
         var (cards, availability) = await TryReadAsync(readCatalogAsync, ([], []), logger, "model-catalog").ConfigureAwait(true);
 
-        var activeCallRooms = new Dictionary<string, string>(StringComparer.Ordinal);
-        var activeId = string.IsNullOrWhiteSpace(persistedActiveThreadId) ? ChatWorkspaceDomain.MainThreadId : persistedActiveThreadId;
-        var probeIds = active
-            .Where(static e => !e.Archived && e.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom)
-            .Select(static e => e.Id)
-            .Append(activeId)
-            .Distinct(StringComparer.Ordinal)
-            .Take(16)
-            .ToArray();
-        foreach (var probeId in probeIds)
-        {
-            if (await TryReadAsync(() => probeActiveCallRoomAsync(probeId), null, logger, "active-call-room").ConfigureAwait(true) is { Length: > 0 } roomId)
-            {
-                activeCallRooms[probeId] = roomId;
-            }
-        }
-
         var modelCatalog = ChatWorkspaceDomain.BuildModelCatalog(settings, cards, availability);
         return ChatWorkspaceDomain.BuildShelf(
             ownBrain,
@@ -71,7 +53,6 @@ internal static class ChatWorkspaceQueryService
             archived,
             pendingRequests,
             modelCatalog,
-            activeCallRooms,
             now,
             friends);
     }
@@ -83,7 +64,6 @@ internal static class ChatWorkspaceQueryService
         DateTimeOffset now,
         Func<string, Task<ThreadEntry?>> getThreadEntryAsync,
         Func<NeuronId, long?, Task<ConversationView>> readConversationAsync,
-        Func<string, Task<string?>> probeActiveCallRoomAsync,
         Func<string, IReadOnlyDictionary<string, DateTimeOffset>?> getTypingMap,
         ILogger logger,
         CancellationToken ct = default,
@@ -97,7 +77,6 @@ internal static class ChatWorkspaceQueryService
         var entry = await TryReadAsync(() => getThreadEntryAsync(cleanId), null, logger, "thread-entry").ConfigureAwait(true);
         var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(ownBrain, cleanId, entry);
         var view = await readConversationAsync(convId, sinceRevision > 0 ? sinceRevision : null).ConfigureAwait(true);
-        var activeCallRoomId = await TryReadAsync(() => probeActiveCallRoomAsync(cleanId), null, logger, "thread-call-room").ConfigureAwait(true);
         var friends = listFriendsAsync is not null
             ? await TryReadAsync(listFriendsAsync, [], logger, "thread-friends").ConfigureAwait(true)
             : [];
@@ -110,9 +89,9 @@ internal static class ChatWorkspaceQueryService
         var ownAvatar = !string.IsNullOrWhiteSpace(profile?.AvatarUrl) ? profile.AvatarUrl : null;
 
         var summary = entry is not null
-            ? ChatWorkspaceDomain.ToSummary(ownBrain, entry, activeCallRoomId, friends)
+            ? ChatWorkspaceDomain.ToSummary(ownBrain, entry, friends)
             : (ChatWorkspaceDomain.IsMain(cleanId)
-                ? ChatWorkspaceDomain.SynthesizeMainSummary(ownBrain, now, activeCallRoomId)
+                ? ChatWorkspaceDomain.SynthesizeMainSummary(ownBrain, now)
                 : new ChatThreadSummaryDto(
                     Id: cleanId,
                     Title: string.IsNullOrWhiteSpace(view.Title) ? cleanId : view.Title,
@@ -129,10 +108,11 @@ internal static class ChatWorkspaceQueryService
                     ModelChoice: null,
                     HostBrainId: convId.Brain.Value,
                     CanCall: true,
-                    ActiveCallRoomId: activeCallRoomId,
+                    ActiveCallRoomId: null,
                     IsMain: false,
                     IncludeIno: view.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad
-                        || view.SeatedAgents.Any(static a => string.Equals(a.AgentId, ChatAssistantDefinition.DefaultAgentId, StringComparison.OrdinalIgnoreCase))));
+                        || view.SeatedAgents.Any(static a => string.Equals(a.AgentId, ChatAssistantDefinition.DefaultAgentId, StringComparison.OrdinalIgnoreCase)),
+                    Thread: ThreadRef.From(convId).ToWire()));
 
         var messages = ChatWorkspaceDomain.ProjectMessages(
             view,
@@ -146,6 +126,8 @@ internal static class ChatWorkspaceQueryService
         var activeModelId = entry?.ModelChoice
             ?? view.SeatedAgents.FirstOrDefault(static a => a.IsLead)?.Model?.Value
             ?? view.SeatedAgents.FirstOrDefault(static a => a.Model is not null)?.Model?.Value;
+        // The people in the thread are the conversation's own roster; the directory entry has no members.
+        summary = summary with { MemberCount = view.Participants.Length };
 
         return new ChatThreadPageDto(
             Thread: summary,

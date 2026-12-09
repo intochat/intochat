@@ -180,7 +180,7 @@ class LiveKitCallController extends ChangeNotifier
 
   @override
   bool get canSummonIno =>
-      _canSummonIno && _room != null && inoParticipant == null;
+      _canSummonIno && _room != null && _answerCapable == false;
 
   @override
   List<CallCaptionEntry> get captions => List.unmodifiable(_captions);
@@ -199,6 +199,7 @@ class LiveKitCallController extends ChangeNotifier
       canInvite: true,
       canPushToAsk: canAsk,
       canInterrupt: canAsk,
+      canAnswer: canAsk,
     );
   }
 

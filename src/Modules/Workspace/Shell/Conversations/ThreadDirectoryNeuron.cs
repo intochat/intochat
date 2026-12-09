@@ -12,8 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
 
-internal sealed record ConversationPointer(BrainId Brain, string Conversation, string Title, string By);
-
 [GenerateSerializer, Alias("ui.chat-index-state")]
 [ExportableState]
 internal sealed record ThreadDirectoryState
@@ -22,7 +20,6 @@ internal sealed record ThreadDirectoryState
     [Id(1)] public ThreadEntry[] Entries { get; init; } = [];
     [Id(2)] public bool Imported { get; init; }
     [Id(3)] public string? Current { get; init; }
-    [Id(4)] public ConversationPointer[] Conversations { get; init; } = [];
 }
 
 // Unified directory of all threads a person owns or sits in (DirectAssistant, Squad, DirectPerson, SharedRoom),
@@ -92,7 +89,7 @@ internal sealed class ThreadDirectoryNeuron(
         var validTitle = Threads.ValidTitle(title);
         if (Find(id) is { } existing) { return existing; }
 
-        var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadKeyForLocal(id));
+        var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadRef.Local(Id.Brain, id).Key);
         var entry = new ThreadEntry(
             Id: id,
             Title: validTitle,
@@ -118,7 +115,7 @@ internal sealed class ThreadDirectoryNeuron(
         var key = string.IsNullOrWhiteSpace(threadKey)
             ? $"{(kind == ThreadKind.DirectPerson ? "dm" : "room")}-{Guid.NewGuid():N}"
             : threadKey.Trim();
-        var fullKey = key.StartsWith("conversations/", StringComparison.Ordinal) ? key : "conversations/" + key;
+        var fullKey = ThreadRef.Local(Id.Brain, key).Key;
         var threadId = new NeuronId(Id.Brain, IConversation.Type, fullKey);
         var entryId = Threads.EntryIdFor(Id.Brain, threadId);
 
@@ -168,7 +165,7 @@ internal sealed class ThreadDirectoryNeuron(
         }
 
         var isMain = string.Equals(id, "main", StringComparison.OrdinalIgnoreCase);
-        var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadKeyForLocal(id));
+        var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadRef.Local(Id.Brain, id).Key);
         var entry = new ThreadEntry(
             id,
             isMain ? "Ino" : Threads.NewChat,
@@ -238,7 +235,7 @@ internal sealed class ThreadDirectoryNeuron(
 
         if (entry is null)
         {
-            var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadKeyForLocal(id));
+            var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadRef.Local(Id.Brain, id).Key);
             var created = new ThreadEntry(id, Threads.TitleFrom(firstMessage), at, false, Thread: threadId, IsHost: true, Preview: line);
             await Write([.. Snapshot.Entries, created], Snapshot.Current ?? id);
             return;
@@ -420,7 +417,27 @@ internal sealed class ThreadDirectoryNeuron(
             ? callerName.Trim()
             : (!string.IsNullOrWhiteSpace(existing?.Title) ? existing.Title : entryId);
         using var scope = OwnModuleIfForeign();
-        await Publish(new ThreadDirectoryChanged(FullKey, Snapshot.Revision + 1, thread, active ? "call-started" : "call-ended"));
+        // The thread remembers the call it is in, so a client reads the room and the brain that hosts
+        // it instead of guessing a room name from the thread id. A call is a session: it can be hosted
+        // by any participant, and this entry is how everyone else finds it.
+        if (existing is { } found)
+        {
+            var next = found with
+            {
+                ActiveCallRoomId = active ? roomId.Trim() : null,
+                ActiveCallHostBrainId = active && !string.IsNullOrWhiteSpace(hostBrain) ? hostBrain.Trim() : null,
+                ActiveCallVideo = active && videoEnabled,
+            };
+            if (next != found)
+            {
+                await Write(Replace(next), Snapshot.Current, thread, active ? "call-started" : "call-ended");
+            }
+        }
+        else
+        {
+            await Publish(new ThreadDirectoryChanged(FullKey, Snapshot.Revision + 1, thread, active ? "call-started" : "call-ended"));
+        }
+
         if (active)
         {
             var mediaLabel = videoEnabled ? "video" : "voice";
@@ -517,79 +534,22 @@ internal sealed class ThreadDirectoryNeuron(
         await Save(nextState, new ThreadDirectoryChanged(FullKey, nextState.Revision, thread, "invited"));
     }
 
-    public async Task AdoptConversations(ConversationInvite[] invites)
+    public async Task Removed(NeuronId thread)
     {
-        ArgumentNullException.ThrowIfNull(invites);
-        if (!FromOwnRoster()) { throw FriendRelay.Refused(); }
-        var entries = Snapshot.Entries.ToList();
-        var changed = false;
-        foreach (var invite in invites)
+        await RequireNoticeOf(thread);
+        var entryId = Threads.EntryIdFor(Id.Brain, thread);
+        var existing = FindByThreadOrId(thread, entryId);
+        if (existing is null)
         {
-            if (invite is null) { continue; }
-            var thread = new NeuronId(invite.Brain, IConversation.Type, IConversation.KeyOf(invite.Conversation));
-            var entryId = Threads.EntryIdFor(Id.Brain, thread);
-            if (entries.Any(e => string.Equals(e.Id, entryId, StringComparison.Ordinal) || e.Thread == thread))
-            {
-                continue;
-            }
-
-            entries.Add(new ThreadEntry(
-                Id: entryId,
-                Title: invite.Title,
-                UpdatedAt: Now(),
-                Archived: false,
-                Thread: thread,
-                TrustPosture: ThreadTrustPosture.CrossBrainShared,
-                Kind: ThreadKind.SharedRoom,
-                IsHost: thread.Brain == Id.Brain));
-            changed = true;
+            return;
         }
 
-        if (!changed) { return; }
-        var nextState = Snapshot with
-        {
-            Revision = Snapshot.Revision + 1,
-            Entries = [.. entries],
-        };
-        await Save(nextState, new ThreadDirectoryChanged(FullKey, nextState.Revision));
-    }
-
-    public Task<ConversationInvite[]> Conversations()
-    {
-        _ = RequireSameBrain(FriendRelay.Refused);
-        var result = new List<ConversationInvite>();
-        var seen = new HashSet<(string Brain, string Conv)>();
-
-        // Read-only fallback for legacy brains that still carry State.Conversations ([Id(4)]).
-        foreach (var pointer in Snapshot.Conversations ?? [])
-        {
-            if (seen.Add((pointer.Brain.Value, pointer.Conversation)))
-            {
-                result.Add(new ConversationInvite(pointer.Brain, new ConversationId { Value = pointer.Conversation }, pointer.Title, new AccountId(pointer.By)));
-            }
-        }
-
-        foreach (var entry in Snapshot.Entries)
-        {
-            if (entry.Thread is not { } thread || thread.Brain == Id.Brain)
-            {
-                continue;
-            }
-
-            const string prefix = "conversations/";
-            var raw = thread.Key.StartsWith(prefix, StringComparison.Ordinal) ? thread.Key[prefix.Length..] : thread.Key;
-            if (!ConversationId.TryParse(raw, out var convId))
-            {
-                continue;
-            }
-
-            if (seen.Add((thread.Brain.Value, convId.Value)))
-            {
-                result.Add(new ConversationInvite(thread.Brain, convId, entry.Title, new AccountId(thread.Brain.Value)));
-            }
-        }
-
-        return Task.FromResult<ConversationInvite[]>([.. result]);
+        using var scope = OwnModuleIfForeign();
+        await Write(
+            [.. Snapshot.Entries.Where(entry => entry.Thread != thread && !string.Equals(entry.Id, entryId, StringComparison.Ordinal))],
+            Snapshot.Current,
+            thread,
+            "removed");
     }
 
     private async Task Update(string id, Func<ThreadEntry, ThreadEntry> change)
@@ -635,9 +595,6 @@ internal sealed class ThreadDirectoryNeuron(
 
     private static int ComputeUnread(long lastRevision, long lastReadRevision)
         => lastRevision <= lastReadRevision ? 0 : (int)Math.Min(int.MaxValue, lastRevision - lastReadRevision);
-
-    private static string ThreadKeyForLocal(string id)
-        => id.StartsWith("conversations/", StringComparison.Ordinal) ? id : "conversations/" + id;
 
     private static string ValidId(string id)
         => Threads.IsValidId(id) ? id : throw new ArgumentException("Thread id must be 1 to 256 non-control characters.", nameof(id));

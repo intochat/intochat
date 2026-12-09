@@ -16,14 +16,10 @@ public sealed record Friend(
     [property: Id(3)] DateTimeOffset Since,
     [property: Id(4)] BrainPublicKeys? PublicKeys = null,
     [property: Id(5), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelayHint = null,
-    [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
-
-[GenerateSerializer, Alias("friends.group-invite")]
-public sealed record GroupInvite(
-    [property: Id(0)] BrainId Brain,
-    [property: Id(1)] ConversationId Conversation,
-    [property: Id(2)] string Title,
-    [property: Id(3)] AccountId By);
+    [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null,
+    // The thread this friendship talks in, as a ThreadRef wire ("host|conversations/id"). Written when the
+    // DM is created or adopted, so a friend is never matched to a thread by its title.
+    [property: Id(7), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DirectThread = null);
 
 [GenerateSerializer, Alias("friends.entry")]
 public sealed record FriendEntryDto(
@@ -86,7 +82,11 @@ public sealed record FriendHandleLookup(
     [property: Id(2)] BrainId? Brain = null,
     [property: Id(3)] string? DisplayName = null,
     [property: Id(4)] bool AlreadyFriend = false,
-    [property: Id(5)] bool HasPendingRequest = false);
+    [property: Id(5)] bool HasPendingRequest = false,
+    [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
+
+[GenerateSerializer, Alias("friends.handle-search")]
+public sealed record FriendHandleSearch(string Prefix, FriendHandleLookup[] Results);
 
 // Facts of the roster. A neuron of the same brain that keeps something for a friend (a share, an offer, a seat in a room)
 // reacts to them; the roster calls none of those neurons.
@@ -125,10 +125,6 @@ public interface IFriends
     [DigitalBrain.Contracts.Interleaves, DigitalBrain.Contracts.ReadOnlyCall] Task<AccountId?> AccountOf(BrainId brain);
     [Shared] Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null);
     [Shared] Task Unfriended();
-    // The invitations to friends' conversations are kept by the rooms index (IRooms.Conversations, "social.rooms"); the
-    // roster hands on what it is told and answers from there (OWED.md).
-    Task<GroupInvite[]> Groups();
-    [Shared] Task Invited(GroupInvite group);
     [DigitalBrain.Contracts.ReadOnlyCall] Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default);
 
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
@@ -137,8 +133,15 @@ public interface IFriends
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     Task<FriendHandleLookup> LookupHandle(string targetHandle);
 
+    // People whose public handle starts with the typed prefix: finding someone should not need the exact spelling.
+    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    Task<FriendHandleSearch> SearchHandles(string prefix, int take = 10);
+
     Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null);
     Task<Friend> AcceptFriendRequest(string requestId);
+
+    /// <summary>Records the thread this friendship talks in, so the roster never guesses it from a title.</summary>
+    Task LinkDirectThread(AccountId friend, string thread);
     Task DeclineFriendRequest(string requestId);
     Task CancelFriendRequest(string requestId, CancellationToken ct = default);
 

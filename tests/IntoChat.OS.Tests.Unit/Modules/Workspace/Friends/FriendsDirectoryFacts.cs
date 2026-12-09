@@ -29,6 +29,81 @@ public sealed class FriendsDirectoryFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
+    public async Task SearchMapsPublicProfilesAndFlagsFriendsPendingAndShortPrefixes()
+    {
+        var at = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
+        var state = new FriendsRecord
+        {
+            Friends = [new Friend(new AccountId("ada"), new BrainId("ada-brain"), "Ada", at)],
+            OutgoingRequests =
+            [
+                new FriendRequest(
+                    RequestId: "r1",
+                    FromAccount: new AccountId("me"),
+                    FromBrain: new BrainId("me-brain"),
+                    FromHandle: "me",
+                    FromName: "Me",
+                    ToAccount: new AccountId("eve"),
+                    ToBrain: new BrainId("eve-brain"),
+                    ToHandle: "eve",
+                    CreatedAt: at),
+            ],
+        };
+        var profiles = new[]
+        {
+            new PublicProfileMetadata("ada", "ada-brain", "Ada Lovelace", "bio", "https://ada.test/a.png", []),
+            new PublicProfileMetadata("adele", "adele-brain", "", "", "", []),
+            new PublicProfileMetadata("eve", "eve-brain", "Eve", "", "", []),
+        };
+        Task<PublicProfileMetadata[]> Search(string prefix, int take) => Task.FromResult(
+            profiles.Where(p => p.Handle.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).Take(take).ToArray());
+
+        var found = (await FriendsQueryService.SearchHandlesAsync(
+            state,
+            "@ad",
+            10,
+            Search,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Results;
+
+        Assert.Equal(["ada", "adele"], found.Select(static row => row.Handle));
+        Assert.True(found[0].AlreadyFriend);
+        Assert.False(found[1].AlreadyFriend);
+        Assert.Equal("https://ada.test/a.png", found[0].AvatarUrl);
+        Assert.Equal("adele", found[1].DisplayName);
+
+        var pending = (await FriendsQueryService.SearchHandlesAsync(
+            state,
+            "eve",
+            10,
+            Search,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Results;
+        Assert.True(Assert.Single(pending).HasPendingRequest);
+
+        Assert.Empty((await FriendsQueryService.SearchHandlesAsync(
+            state,
+            "a",
+            10,
+            Search,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance)).Results);
+    }
+
+    [Fact]
+    public void ALinkedDirectThreadWinsOverATitleMatch()
+    {
+        var now = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
+        var friend = new Friend(
+            new AccountId("ben"),
+            new BrainId("ben"),
+            "Ben",
+            now,
+            DirectThread: ThreadRef.Local(new BrainId("alice"), "dm-42").ToWire());
+        var linked = new ThreadEntry("dm-42", "Weekend trip", now, false, Kind: ThreadKind.DirectPerson);
+        var titled = new ThreadEntry("dm-99", "Ben", now, false, Kind: ThreadKind.DirectPerson);
+
+        Assert.Equal("dm-42", FriendsDomain.ResolveDirectThreadId(new BrainId("alice"), friend, [linked, titled]));
+    }
+
+    [Fact]
     public void Domain_rules_normalize_handles_enforce_pinning_throttle_and_verify_signatures()
     {
         Assert.Equal("alice-1", FriendsDomain.ValidateHandle("  @Alice-1  ", "handle"));
