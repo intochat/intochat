@@ -288,6 +288,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     String? openInput,
   }) {
     final normalized = appId.trim().toLowerCase();
+    if (normalized == 'stage') {
+      _openStagePreview();
+      return;
+    }
     final isChat = const {
       'ino',
       'chat',
@@ -318,6 +322,16 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
       ),
     );
   }
+
+  SmartAppTileSpec _stageTile(UiColors c) => SmartAppTileSpec(
+    id: 'stage',
+    name: 'Stage',
+    icon: LucideIcons.layoutPanelLeft,
+    color: c.accentTint,
+    neuronUri: 'neuron://local/apps/stage',
+    category: 'Core',
+    description: 'A shared canvas and conversation with Ino',
+  );
 
   void _openAppGraph(String appId) => _launchOrFocusApp(
     'creator',
@@ -573,7 +587,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
 
     final windows = projection.windows;
     final pinnedAppIds = {for (final pin in projection.pins) pin.toLowerCase()};
-    final launcherApps = session.launcherApps;
+    final launcherApps = [
+      _stageTile(c),
+      ...session.launcherApps.where((app) => app.id != 'stage'),
+    ];
     final dockApps = session.dockApps;
 
     final wc = _windows;
