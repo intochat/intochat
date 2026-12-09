@@ -143,12 +143,12 @@ internal static class AppUiEndpoints
         }
 
         var stylePreset = "warm-paper";
-        var barLayout = "floating-dock";
+        var barLayout = "floating-glass";
         try
         {
             var settings = await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", "settings")).Read().WaitAsync(ct);
-            if (!string.IsNullOrWhiteSpace(settings.StylePreset)) { stylePreset = settings.StylePreset; }
-            if (!string.IsNullOrWhiteSpace(settings.BarLayout)) { barLayout = settings.BarLayout; }
+            stylePreset = IntoChat.OS.Modules.Apps.SettingChoices.NormalizeStylePreset(settings.StylePreset);
+            barLayout = IntoChat.OS.Modules.Apps.SettingChoices.NormalizeBarLayout(settings.BarLayout);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -10,7 +10,7 @@ import '../core/neuron_method_caller.dart';
 import '../design/app_tile.dart' show IcAppIcon;
 import '../design/smart_app_tile_spec.dart';
 import '../nodes/node_context.dart';
-import '../theme/ui_tokens.dart' show IcStylePreset;
+import '../theme/ui_tokens.dart' show BarLayout, IcStylePreset;
 import 'folded_apps.dart';
 import 'shell_activation.dart';
 
@@ -75,6 +75,7 @@ class BrainSessionController extends ChangeNotifier {
     VoiceSpeaker? speak,
     SecretStore? storeSecret,
     ValueChanged<IcStylePreset>? onRemoteStylePreset,
+    ValueChanged<BarLayout>? onRemoteBarLayout,
     void Function(Object error)? onDesktopActionError,
     BrainTelemetryDataSource? brainTelemetry,
     this.reconnectDelay = const Duration(seconds: 2),
@@ -96,6 +97,7 @@ class BrainSessionController extends ChangeNotifier {
        _speakOverride = speak,
        _storeSecretOverride = storeSecret,
        _onRemoteStylePresetCallback = onRemoteStylePreset,
+       _onRemoteBarLayoutCallback = onRemoteBarLayout,
        _onDesktopActionErrorCallback = onDesktopActionError,
        _brainTelemetryOverride = brainTelemetry {
     if (desktopEnabled) {
@@ -130,6 +132,7 @@ class BrainSessionController extends ChangeNotifier {
   final VoiceSpeaker? _speakOverride;
   final SecretStore? _storeSecretOverride;
   final ValueChanged<IcStylePreset>? _onRemoteStylePresetCallback;
+  final ValueChanged<BarLayout>? _onRemoteBarLayoutCallback;
   final void Function(Object error)? _onDesktopActionErrorCallback;
   final BrainTelemetryDataSource? _brainTelemetryOverride;
 
@@ -261,6 +264,7 @@ class BrainSessionController extends ChangeNotifier {
   String? _profileDisplayName;
   String? _profileAvatarUrl;
   String? _profileHandle;
+  String? _syncedBarLayout;
 
   String? get profileDisplayName => _profileDisplayName;
   String? get profileAvatarUrl => _profileAvatarUrl;
@@ -844,6 +848,7 @@ class BrainSessionController extends ChangeNotifier {
     _smart = false;
     _presenceState = null;
     _syncedStylePreset = null;
+    _syncedBarLayout = null;
     _notifications = const [];
     _unreadNotifications = 0;
     _notificationsLoaded = false;
@@ -953,6 +958,7 @@ class BrainSessionController extends ChangeNotifier {
     if (_readContractOverride == null && _client == null) return;
     var on = false;
     String? remotePreset;
+    String? remoteBarLayout;
     try {
       final settings = await readContract(
         _settingsContract,
@@ -971,6 +977,10 @@ class BrainSessionController extends ChangeNotifier {
       final presetRaw = settings?['stylePreset'] as String?;
       if (presetRaw != null && presetRaw.trim().isNotEmpty) {
         remotePreset = presetRaw.trim().toLowerCase();
+      }
+      final barLayoutRaw = settings?['barLayout'] as String?;
+      if (barLayoutRaw != null && barLayoutRaw.trim().isNotEmpty) {
+        remoteBarLayout = barLayoutRaw.trim().toLowerCase();
       }
       final settingsName = (settings?['displayName'] as String?)?.trim();
       if (settingsName != null &&
@@ -993,6 +1003,10 @@ class BrainSessionController extends ChangeNotifier {
       if (parsed != null) {
         _onRemoteStylePresetCallback?.call(parsed);
       }
+    }
+    if (remoteBarLayout != null && remoteBarLayout != _syncedBarLayout) {
+      _syncedBarLayout = remoteBarLayout;
+      _onRemoteBarLayoutCallback?.call(BarLayout.fromId(remoteBarLayout));
     }
     if (on == _smart) return;
     _smart = on;

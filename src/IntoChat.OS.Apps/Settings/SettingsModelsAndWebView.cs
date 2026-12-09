@@ -257,7 +257,7 @@ internal static class SettingsModelsAndWebView
 
         return SettingsPage(
             "models",
-            "AI",
+            "AI models",
             [.. sections],
             line: "Providers and default models for each AI role.");
     }

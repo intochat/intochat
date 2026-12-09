@@ -123,7 +123,7 @@ public sealed class SettingsAppFacts
     }
 
     [Fact]
-    public async Task SettingsRendersAllThirteenSectionsSubPagesAndModalSheetsViaBoundedSubScreens()
+    public async Task SettingsRendersAllSectionsSubPagesAndModalSheetsViaBoundedSubScreens()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
@@ -131,7 +131,7 @@ public sealed class SettingsAppFacts
         var app = installed.App;
         string[] sections =
         [
-            "profile", "general", "desktop", "apps", "connections", "files",
+            "general", "desktop", "apps", "connections", "files",
             "models", "keys", "variables", "billing", "team",
             "notifications", "keyboard", "danger",
         ];
@@ -140,9 +140,8 @@ public sealed class SettingsAppFacts
         {
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
-        Assert.Equal(14, SettingsApp.SearchIndex.Count);
+        Assert.Equal(13, SettingsApp.SearchIndex.Count);
         Assert.Contains(SettingsApp.SearchIndex, s => s.ActionUri == "os://window/secure");
-        Assert.Contains(SettingsApp.SearchIndex, s => s.ActionUri == "os://window/settings?section=profile");
 
         foreach (var section in sections)
         {
@@ -173,7 +172,7 @@ public sealed class SettingsAppFacts
         await app.Navigate(new SettingsNavigate("connections", SubPage: "google_drive", Sheet: "google_drive", SearchQuery: "Ollama"));
         Assert.Equal("google_drive", app.State.Sheet);
         var sheetJson = JsonSerializer.Serialize(app.Render(), jsonOptions);
-        Assert.Contains("Sheet · google_drive", sheetJson, StringComparison.Ordinal);
+        Assert.Contains("Add a connection", sheetJson, StringComparison.Ordinal);
 
         var filtered = SettingsApp.FilterSections("Ollama");
         Assert.Single(filtered);
@@ -604,12 +603,11 @@ public sealed class SettingsAppFacts
         Assert.Equal("gpt-5.6-luna", dualRoles[ModelRole.Think]);
         Assert.Equal("gpt-5.4-nano", dualRoles[ModelRole.Fast]);
 
-        // The availability map has no transcription/voice entries. The preset must keep the OpenAI
-        // primary for those roles instead of assigning a Foundry model this brain has no endpoint for;
-        // a Foundry Hear was exactly how a call could connect with no captions.
-        Assert.Equal("gpt-4o-mini-transcribe", dualRoles[ModelRole.Hear]);
-        Assert.Equal("gpt-realtime", dualRoles[ModelRole.Talk]);
-        Assert.Equal("gpt-4o-mini-tts", dualRoles[ModelRole.Speak]);
+        // Voice belongs to the deployment and one probe-verified brain override. A preset must
+        // never choose Hear/Speak/Talk; a Foundry Hear was exactly how a call could connect with no captions.
+        Assert.False(dualRoles.ContainsKey(ModelRole.Hear));
+        Assert.False(dualRoles.ContainsKey(ModelRole.Talk));
+        Assert.False(dualRoles.ContainsKey(ModelRole.Speak));
     }
 
     [Fact]

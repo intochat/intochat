@@ -71,14 +71,14 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
             Theme: "dark",
             DefaultModel: "qwen3.5:4b",
             StylePreset: "cyber-synaptic",
-            BarLayout: "split-top-dock"));
+            BarLayout: "split-top"));
 
         var persistedSettings = await settingsNeuron.Read();
         Assert.Equal("Grace Hopper", persistedSettings.DisplayName);
         Assert.Equal("dark", persistedSettings.Theme);
         Assert.Equal("qwen3.5:4b", persistedSettings.DefaultModel);
         Assert.Equal("cyber-synaptic", persistedSettings.StylePreset);
-        Assert.Equal("split-top-dock", persistedSettings.BarLayout);
+        Assert.Equal("split-top", persistedSettings.BarLayout);
 
         await settingsApp.RefreshConnections(new SettingsRefreshConnections(
             ConnectionKey: "neuron://local/connection/postgres/analytics",

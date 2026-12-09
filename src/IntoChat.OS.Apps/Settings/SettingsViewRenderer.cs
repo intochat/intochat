@@ -45,7 +45,6 @@ internal static class SettingsViewRenderer
     private static Node BuildSidebar(SettingsAppState state, string activeSection)
     {
         var filtered = SettingsAppState.FilterSections(state.SearchQuery);
-        var groups = new[] { "Preferences", "Capabilities & Data", "Organization & System" };
         // Searching filters as you type: one field, no Search button.
         var nodes = new List<Node?>
         {
@@ -68,33 +67,19 @@ internal static class SettingsViewRenderer
             return VStack(Space.Sm, nodes.ToArray());
         }
 
-        foreach (var group in groups)
-        {
-            var entries = filtered
-                .Where(e => string.Equals(e.Group, group, StringComparison.Ordinal) && e.SectionId != "danger")
-                .ToArray();
-            if (entries.Length == 0)
-            {
-                continue;
-            }
+        nodes.AddRange(filtered
+            .Where(static e => e.SectionId != "danger")
+            .Select(entry => (Node?)NavItem(
+                $"nav-{entry.SectionId}",
+                entry.Title,
+                entry.Icon,
+                $"navigate:{entry.SectionId}",
+                selected: activeSection == entry.SectionId,
+                command: Sends(new SettingsNavigate(entry.SectionId)))));
 
-            nodes.Add(SettingsSection(
-                $"nav-group-{group}",
-                group,
-                [
-                    .. entries.Select(entry => (Node)NavItem(
-                        $"nav-{entry.SectionId}",
-                        entry.Title,
-                        entry.Icon,
-                        $"navigate:{entry.SectionId}",
-                        selected: activeSection == entry.SectionId,
-                        command: Sends(new SettingsNavigate(entry.SectionId)))),
-                ],
-                flat: true));
-        }
-
-        if (filtered.FirstOrDefault(e => e.SectionId == "danger") is { } dangerEntry)
+        if (filtered.FirstOrDefault(static e => e.SectionId == "danger") is { } dangerEntry)
         {
+            nodes.Add(Divider());
             nodes.Add(NavItem(
                 "nav-danger",
                 dangerEntry.Title,
@@ -112,11 +97,23 @@ internal static class SettingsViewRenderer
         var (detail, formProps, extraActions) = DescribeModalSheet(sheet);
         var dismiss = GhostButton("Dismiss", "x").Key("settings:close-sheet").Small().Sends(new SettingsNavigate(state.Section, state.SubPage, "")).ToNode();
         Node?[] actions = extraActions is { Length: > 0 } ? [.. extraActions, dismiss] : [dismiss];
-        return Card($"Sheet · {sheet}", "Modal configuration sheet · Submit or dismiss with Esc")
+        return Card(SheetTitle(sheet))
             .Style(OsMixStyles.Card(elevated: true))[
             VStack(Space.Sm, Text(detail), form?.Invoke(SettingsControls.SheetFormKey(sheet), formProps), HStack(Space.Sm, actions))
         ];
     }
+
+    private static string SheetTitle(string sheet) => sheet switch
+    {
+        "install-link" => "Install a Smart App",
+        "add-connection" or "google-drive" or "google_drive" => "Add a connection",
+        "ollama-config" => "Local model server",
+        "invite" => "Invite a teammate",
+        "export-archive" => "Backup and restore",
+        "confirm-delete" => "Reset this brain",
+        "conflict" => "File name conflicts",
+        _ => "Settings",
+    };
 
     private static (string Detail, FormProps Form, Node[]? ExtraActions) DescribeModalSheet(string sheet)
     {

@@ -184,7 +184,6 @@ internal static class SettingsConnectionsAndKeysView
             "Connections",
             [.. sections],
             line: "Catalog-driven external accounts, GitHub, Muncly CRM, and authenticated MCP servers.",
-            meta: StatusPill(StatusKind.Done, $"{offers.Length} connector(s) available"),
             trailing: Button("Refresh", Icons.RefreshCw)
                 .Key("conn:refresh")
                 .Small()
@@ -322,7 +321,7 @@ internal static class SettingsConnectionsAndKeysView
 
         return SettingsPage(
             "keys",
-            "Vault & API keys",
+            "API keys",
             [
                 SettingsSection("vault-keys", "Provider keys", keyRows),
                 SettingsSection("credential-vault", "Secret vault", [.. vaultRows]),

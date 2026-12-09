@@ -459,8 +459,13 @@ enum BarLayout {
   final String label;
 
   static BarLayout fromId(String? id) {
+    final normalized = switch (id?.trim().toLowerCase()) {
+      'floating-dock' || 'floating' => 'floating-glass',
+      'split-top-dock' => 'split-top',
+      final value => value,
+    };
     for (final b in BarLayout.values) {
-      if (b.id == id) return b;
+      if (b.id == normalized) return b;
     }
     return BarLayout.floatingGlass;
   }
@@ -546,12 +551,13 @@ enum IcStylePreset {
 }
 
 /// Desktop background tones (Settings > Desktop & Dock).
-enum DesktopTone { cream, sand, ink }
+enum DesktopTone { cream, sand, peat, ink }
 
 extension DesktopToneColor on DesktopTone {
   String get label => switch (this) {
     DesktopTone.cream => 'Cream',
     DesktopTone.sand => 'Sand',
+    DesktopTone.peat => 'Peat',
     DesktopTone.ink => 'Ink',
   };
 
@@ -571,6 +577,8 @@ extension DesktopToneColor on DesktopTone {
         c.isDark ? const Color(0xFF1D1914) : const Color(0xFFF2EFE9),
       DesktopTone.sand =>
         c.isDark ? const Color(0xFF231E17) : const Color(0xFFE6DFD2),
+      DesktopTone.peat =>
+        c.isDark ? const Color(0xFF17120E) : const Color(0xFF3B3228),
       DesktopTone.ink =>
         c.isDark ? const Color(0xFF0D0B08) : const Color(0xFF2A251E),
     },

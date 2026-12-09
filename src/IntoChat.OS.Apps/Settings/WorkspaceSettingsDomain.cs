@@ -52,7 +52,7 @@ public sealed record WorkspacePrivacySettingsState(
         {
             DisplayName = string.IsNullOrWhiteSpace(user.DisplayName) ? next.DisplayName : user.DisplayName,
             DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? next.DefaultModel : user.DefaultModel,
-            StylePreset = string.IsNullOrWhiteSpace(user.StylePreset) ? next.StylePreset : user.StylePreset,
+            StylePreset = string.IsNullOrWhiteSpace(user.StylePreset) ? next.StylePreset : SettingChoices.NormalizeStylePreset(user.StylePreset),
             TimeZone = string.IsNullOrWhiteSpace(user.TimeZone) ? next.TimeZone : user.TimeZone,
             Variables = vars,
             NotifyApprovals = SettingsRules.ResolveStoredBool(vars, "settings.toggle.notify-approvals", next.NotifyApprovals),

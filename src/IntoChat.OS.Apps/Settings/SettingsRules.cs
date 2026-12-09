@@ -20,16 +20,10 @@ public static class SettingsRules
     public const string FriendGrantsVariable = "settings.friend-connection-grants";
 
     public static readonly string[] SupportedThemes = ["dark", "light"];
-    public static readonly string[] SupportedThemeModes = ["auto", "dark", "light"];
-    public static readonly string[] SupportedStylePresets =
-    [
-        "fluent-acrylic", "spatial-glass", "cyber-synaptic", "warm-paper", "midnight", "nordic",
-    ];
-    public static readonly string[] SupportedBarLayouts =
-    [
-        "floating-glass", "compact-pill", "classic-bottom", "split-top-dock",
-    ];
-    public static readonly string[] SupportedDesktopTones = ["cream", "sand", "peat", "ink"];
+    public static readonly string[] SupportedThemeModes = SettingChoices.ThemeModeIds;
+    public static readonly string[] SupportedStylePresets = SettingChoices.StylePresetIds;
+    public static readonly string[] SupportedBarLayouts = SettingChoices.BarLayoutIds;
+    public static readonly string[] SupportedDesktopTones = SettingChoices.DesktopToneIds;
 
     public static Rule ValidDisplayNameRule(string? displayName) => Decision.Rule(
         "invalid_display_name",

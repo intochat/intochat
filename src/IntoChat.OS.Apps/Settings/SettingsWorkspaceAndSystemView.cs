@@ -41,7 +41,7 @@ internal static class SettingsWorkspaceAndSystemView
     public static Node RenderBillingSection(ModelsBillingSettingsState state) =>
         SettingsPage(
             "billing",
-            "Billing & Usage",
+            "Billing",
             [
                 SettingsSection("summary", "Usage summary",
                 [

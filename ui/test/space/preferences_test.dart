@@ -17,8 +17,6 @@ void main() {
     store.settings.theme = 'warm-paper';
     await store.save();
     expect((jsonDecode(saved!) as Map).keys, [
-      'defaultModelProfile',
-      'displayName',
       'role',
       'theme',
       'reducedMotion',

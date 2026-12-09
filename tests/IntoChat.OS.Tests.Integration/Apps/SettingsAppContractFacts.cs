@@ -34,7 +34,7 @@ public sealed class SettingsAppContractFacts : AppConcurrencyAndIsolationContrac
             var general = await runtime.Get<IScreen>(new NeuronId(runtime.Brain, "app.settings", key)).Read();
             Assert.NotNull(general);
             var text = general!.View.GetRawText();
-            Assert.Contains("OS bar indicators", text, StringComparison.Ordinal);
+            Assert.Contains("Desktop colour", text, StringComparison.Ordinal);
         }
     }
 }
