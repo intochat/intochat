@@ -188,6 +188,44 @@ public sealed class EdgePresenceSecurityFacts
         Assert.Equal(HttpStatusCode.OK, validMcpRes.StatusCode);
     }
 
+    // The explicit local-dev opt-in: loopback alone is never enough (the test above proves the default),
+    // but an Aspire run mode composes this proof so editors and agents reach /mcp with no token.
+    [Theory]
+    [InlineData(false, HttpStatusCode.Unauthorized)]
+    [InlineData(true, HttpStatusCode.OK)]
+    public async Task TheLoopbackAgentDoor_TrustsLoopback_OnlyWhenTheDevProfileOptsIn(bool trustLoopback, HttpStatusCode expected)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Production",
+            ApplicationName = typeof(EdgePresenceSecurityFacts).Assembly.GetName().Name,
+            ContentRootPath = Path.GetTempPath(),
+        });
+        builder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [AuthKeys.Posture] = nameof(IdentityPosture.Open),
+            [EdgeOptions.SectionName + ":TrustLoopbackAgents"] = trustLoopback ? "true" : "false",
+        });
+        builder.Services.AddSingleton<IIdentityClient>(new AllowIdentityClient());
+        builder.Services.AddIntoChatOSConnections();
+        builder.Services.AddIdentity();
+        builder.Services.AddIntoChatOSMcp();
+        builder.Services.AddSingleton(IntoChat.OS.Tests.TestEdge.Authority).AddSingleton(IntoChat.OS.Tests.TestEdge.Callers);
+
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAccountSession();
+        app.MapIntoChatOSMcp();
+        await app.StartAsync(Ct);
+
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+        using var mcp = McpInitializeRequest("/mcp");
+        using var res = await client.SendAsync(mcp, Ct);
+        Assert.Equal(expected, res.StatusCode);
+    }
+
     private static HttpRequestMessage McpInitializeRequest(string path)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, path)
