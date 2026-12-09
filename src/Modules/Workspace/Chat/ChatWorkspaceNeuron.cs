@@ -129,12 +129,12 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     [ReadOnlyCall, Interleaves]
     public Task<ChatShelfDto> GetShelf(bool includeArchived = false, CancellationToken ct = default) => SameBrain(() =>
         ChatWorkspaceQueryService.GetShelfAsync(Id.Brain, State.ActiveThreadId, includeArchived, Context.Time.GetUtcNow(),
-            ListThreadsAsync, ListFriendsAsync, CountPendingFriendRequestsAsync, ReadUserSettingsAsync, ReadModelCatalogAsync, ProbeActiveCallRoomAsync, GetLogger(), ct));
+            ListThreadsAsync, ListFriendsAsync, CountPendingFriendRequestsAsync, ReadUserSettingsAsync, ReadModelCatalogAsync, GetLogger(), ct));
 
     [ReadOnlyCall, Interleaves]
     public Task<ChatThreadPageDto> GetThread(string threadId, long sinceRevision = 0, CancellationToken ct = default) => SameBrain(() =>
         ChatWorkspaceQueryService.GetThreadAsync(Id.Brain, threadId, sinceRevision, Context.Time.GetUtcNow(),
-            GetThreadEntryAsync, ReadConversationAsync, ProbeActiveCallRoomAsync, GetTypingMap, GetLogger(), ct,
+            GetThreadEntryAsync, ReadConversationAsync, GetTypingMap, GetLogger(), ct,
             viewerAccount: ViewerAccount, listFriendsAsync: ListFriendsAsync, readProfileAsync: ReadProfileAsync, viewerPrincipal: ViewerPrincipal));
 
     [ReadOnlyCall, Interleaves]
@@ -324,42 +324,5 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
         var cards = await catalog.List();
         var availability = await catalog.Availability();
         return (cards, availability);
-    }
-
-    private async Task<string?> ProbeActiveCallRoomAsync(string threadId)
-    {
-        if (Context.ClassOf(ICallRoom.Type) is null)
-        {
-            return null;
-        }
-
-        var entry = await GetThreadEntryAsync(threadId);
-        var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(Id.Brain, threadId, entry);
-        var shortConv = convId.Key.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase)
-            ? convId.Key["conversations/".Length..]
-            : convId.Key;
-        var roomId = $"call-{shortConv.Replace('/', '-')}";
-
-        // A call is hosted by the participant who started it, which is not always the brain that
-        // hosts the thread (a friend's DM). Look in both places so the active-call pill follows
-        // the room, not the thread's host.
-        foreach (var brain in new[] { convId.Brain, Id.Brain }.Distinct())
-        {
-            IDisposable? hostScope = null;
-            if (brain != Id.Brain && services?.GetService<EdgeAuthority>() is { } edge)
-            {
-                hostScope = edge.Enter(edge.Module(ICallRoom.Type, brain));
-            }
-            using (hostScope)
-            {
-                var snapshot = await Brain.Get<ICallRoom>(ICallRoom.IdOf(brain, roomId)).GetSnapshotAsync();
-                if (snapshot is not null && snapshot.Participants.Any(static p => p.IsHuman))
-                {
-                    return snapshot.RoomId;
-                }
-            }
-        }
-
-        return null;
     }
 }

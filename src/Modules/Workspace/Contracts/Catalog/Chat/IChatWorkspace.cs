@@ -37,7 +37,9 @@ public sealed record ChatThreadSummaryDto(
     [property: Id(15)] string? ActiveCallRoomId,
     [property: Id(16)] bool IsMain,
     [property: Id(17)] bool IncludeIno = false,
-    [property: Id(18), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
+    [property: Id(18), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null,
+    // Where the call the thread is in lives; a call is hosted by whoever started it, not by the thread.
+    [property: Id(19), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveCallHostBrainId = null);
 
 [GenerateSerializer, Alias("chat.model-option")]
 public sealed record ChatModelOptionDto(

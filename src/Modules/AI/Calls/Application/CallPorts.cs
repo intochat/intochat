@@ -1,6 +1,7 @@
 using DigitalBrain;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Calls.Domain;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
@@ -144,6 +145,7 @@ internal sealed class JoinCallHandler(
     ICallTransport transport,
     IInoCallAgentHost? agentHost = null,
     CallArchiveSync? archiveSync = null,
+    IConfiguration? configuration = null,
     ILogger<JoinCallHandler>? logger = null)
 {
     public async Task<RoomJoinToken> HandleAsync(
@@ -226,7 +228,9 @@ internal sealed class JoinCallHandler(
             AgentDispatched = dispatched,
             AgentDispatchError = dispatchError,
             HostBrain = resolvedHost.Value,
-            CanSummonIno = isHostJoin,
+            // Any participant may ask the host's assistant to join a room that is not answering.
+            // The room repository decides the act and the host brain still runs and pays for it.
+            CanSummonIno = true,
         };
     }
 
@@ -291,8 +295,22 @@ internal sealed class JoinCallHandler(
         return new CallInviteTicket(
             RoomId: callId.Value,
             InviteCode: invite.Code,
-            JoinPath: $"/join/{invite.Code}",
+            JoinPath: JoinPathFor(invite.Code),
             ExpiresAtUtc: invite.ExpiresAtUtc);
+    }
+
+    /// <summary>
+    /// A link a person can send is an absolute address on the deployment's public origin; a relative
+    /// path resolves against whatever origin the sender's client happens to run on (localhost on a
+    /// desktop build), which no third person can open. Configure <c>IntoChatOS:PublicUrl</c>.
+    /// </summary>
+    private string JoinPathFor(string code)
+    {
+        var relative = $"/join/{code}";
+        var configured = configuration?["IntoChatOS:PublicUrl"]?.Trim();
+        return string.IsNullOrWhiteSpace(configured)
+            ? relative
+            : $"{configured.TrimEnd('/')}{relative}";
     }
 
     public async Task<RoomJoinToken?> JoinByInviteAsync(
@@ -392,7 +410,9 @@ internal sealed class JoinCallHandler(
             AgentDispatched = dispatched,
             AgentDispatchError = dispatchError,
             HostBrain = hostBrain.Value,
-            CanSummonIno = isHostRedeemer,
+            // The invitee is now a participant, so the assistant control is theirs to ask for; the
+            // room repository still refuses a non-participant and the host brain executes the act.
+            CanSummonIno = true,
         };
     }
 

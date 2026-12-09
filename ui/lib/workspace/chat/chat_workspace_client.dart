@@ -201,6 +201,7 @@ final class ChatShelfThreadDto {
     this.online = false,
     this.inCall = false,
     this.activeCallRoomId,
+    this.activeCallHostBrainId,
     this.trustPosture,
     this.hostBrainId,
     this.folder,
@@ -260,6 +261,7 @@ final class ChatShelfThreadDto {
           jsonBool(json, 'inCall') ||
           (activeCallRoomId != null && activeCallRoomId.isNotEmpty),
       activeCallRoomId: activeCallRoomId,
+      activeCallHostBrainId: jsonStrOrNull(json, 'activeCallHostBrainId'),
       trustPosture: jsonStrOrNull(json, 'trustPosture'),
       hostBrainId: jsonStrOrNull(json, 'hostBrainId'),
       folder: jsonStrOrNull(json, 'folder'),
@@ -302,6 +304,10 @@ final class ChatShelfThreadDto {
   final bool online;
   final bool inCall;
   final String? activeCallRoomId;
+
+  /// The brain that hosts the call the thread is in; a call is hosted by whoever started it,
+  /// which is not always the brain that hosts the thread.
+  final String? activeCallHostBrainId;
   final String? trustPosture;
   final String? hostBrainId;
   final String? folder;
@@ -326,6 +332,7 @@ final class ChatShelfThreadDto {
     bool? online,
     bool? inCall,
     String? activeCallRoomId,
+    String? activeCallHostBrainId,
     String? folder,
     String? activeModel,
     String? activeModelLabel,
@@ -348,6 +355,7 @@ final class ChatShelfThreadDto {
     online: online ?? this.online,
     inCall: inCall ?? this.inCall,
     activeCallRoomId: activeCallRoomId ?? this.activeCallRoomId,
+    activeCallHostBrainId: activeCallHostBrainId ?? this.activeCallHostBrainId,
     trustPosture: trustPosture,
     hostBrainId: hostBrainId,
     folder: folder ?? this.folder,

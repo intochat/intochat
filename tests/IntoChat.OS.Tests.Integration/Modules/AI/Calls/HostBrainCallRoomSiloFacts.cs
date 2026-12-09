@@ -116,6 +116,8 @@ public sealed class HostBrainCallRoomSiloFacts
 
             Assert.Equal(callId.Value, bobTicket.RoomName);
             Assert.Equal("bob", bobTicket.ParticipantIdentity);
+            // Any participant can ask for the assistant, not only the call host.
+            Assert.True(bobTicket.CanSummonIno);
 
             var bobStatus = await joinHandler.GetRoomStatusAsync(callId, Ct, hostBrain: owner.Brain);
             Assert.NotNull(bobStatus);
@@ -125,6 +127,23 @@ public sealed class HostBrainCallRoomSiloFacts
             var bobSnapshot = await proxies.Get<ICallRoom>(ICallRoom.IdOf(owner.Brain, callId.Value)).GetSnapshotAsync(Ct);
             Assert.NotNull(bobSnapshot);
             Assert.Empty(bobSnapshot!.Invites);
+
+            // A participant joining with their own default may not mute the room's assistant.
+            await joinHandler.HandleAsync(
+                callId,
+                "main",
+                new CallParticipant(ParticipantId.From("bob"), "Bob", ParticipantKind.Human),
+                Ct,
+                includeIno: false,
+                brainId: "bob",
+                hostBrain: owner.Brain);
+            var stillIncluded = await joinHandler.GetRoomStatusAsync(callId, Ct, hostBrain: owner.Brain);
+            Assert.True(stillIncluded!.IncludeIno);
+
+            // The participant may ask the host's assistant to join; the host brain still runs it.
+            var summoned = await joinHandler.SummonInoAsync(owner.Brain, callId, Ct);
+            Assert.False(summoned.Dispatched);
+            Assert.Contains("assistant host is not available", summoned.Error, StringComparison.Ordinal);
 
             await joinHandler.LeaveAsync(callId, ParticipantId.From("bob"), Ct, hostBrain: owner.Brain);
         }

@@ -30,7 +30,11 @@ public sealed record ThreadEntry(
     bool IsHost = true,
     // The thread's latest visible line, as the sidebar shows it under the title ("You: thanks!"); null before the first.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Preview = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IncludeIno = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IncludeIno = null,
+    // The call this thread is in right now, told by the call itself (a call is a session, not a thread).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveCallRoomId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveCallHostBrainId = null,
+    bool ActiveCallVideo = false);
 
 public sealed record ThreadPage(ThreadEntry[] Entries, int Total);
 

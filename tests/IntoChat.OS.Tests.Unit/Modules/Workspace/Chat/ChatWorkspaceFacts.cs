@@ -38,7 +38,7 @@ public sealed class ChatWorkspaceFacts
         var archived = new ThreadEntry("session-old", "Old chat", T0.AddHours(-2), Archived: true, Kind: ThreadKind.DirectAssistant);
 
         var models = new ChatModelCatalogDto("openai/gpt-5", []);
-        var shelf = ChatWorkspaceDomain.BuildShelf(OwnerBrain, "main", [main, today, fav, foldered, dm], [archived], 2, models, null, T0);
+        var shelf = ChatWorkspaceDomain.BuildShelf(OwnerBrain, "main", [main, today, fav, foldered, dm], [archived], 2, models, T0);
         Assert.Equal(("main", 3, 2), (shelf.ActiveThreadId, shelf.TotalUnread, shelf.PendingFriendRequestCount));
         Assert.Equal(["Projects"], shelf.Folders);
         Assert.True(Assert.Single(shelf.Pinned).IsMain);
@@ -47,7 +47,7 @@ public sealed class ChatWorkspaceFacts
         Assert.Single(shelf.FriendsAndRooms, static t => t.Id == "dm-bob" && t.CanCall);
         Assert.False(Assert.Single(shelf.Archived).CanCall);
 
-        var unpinnedShelf = ChatWorkspaceDomain.BuildShelf(OwnerBrain, "main", [main with { IsPinned = false, Title = "Hey" }, today, dm], [], 0, models, null, T0);
+        var unpinnedShelf = ChatWorkspaceDomain.BuildShelf(OwnerBrain, "main", [main with { IsPinned = false, Title = "Hey" }, today, dm], [], 0, models, T0);
         Assert.DoesNotContain(unpinnedShelf.Today, static t => t.Id == "main");
         Assert.Contains(unpinnedShelf.FriendsAndRooms, static t => t.Id == "main");
 

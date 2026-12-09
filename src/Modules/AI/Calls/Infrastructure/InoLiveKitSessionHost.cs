@@ -265,6 +265,10 @@ internal sealed class InoLiveKitSessionHost(
         var call = new CallSession(hostBrain);
         call.Seed(CountHumans(room), OwnerInRoom(room, hostBrain));
         string? lastFinalUtterance = null;
+        // Whether the session has published its capabilities at least once. A person who joins after
+        // that needs the same facts, or their client cannot tell a scribe from an answering assistant.
+        var capabilitiesPublished = false;
+        string? answerReason = null;
         var eventSink = new RoomEventSink(room, EventTopic, logger);
         var transcript = neuronProxies.Get<ICallTranscript>(ICallTranscript.IdOf(hostBrain, roomId.Value));
         var transcripts = new LiveKitTranscriptWriter(transcript, room, logger);
@@ -282,6 +286,10 @@ internal sealed class InoLiveKitSessionHost(
                 call.Joined(participant.Identity);
                 callRecord.RecordParticipant(participant.Identity);
                 humanJoinedTcs.TrySetResult();
+                if (capabilitiesPublished)
+                {
+                    _ = eventSink.PublishCapabilitiesAsync(call.Answers, captions: true, answerReason, CancellationToken.None);
+                }
             }
         }
 
@@ -347,7 +355,7 @@ internal sealed class InoLiveKitSessionHost(
             var floor = new CallFloor();
             TalkToolDispatcher? tools = null;
             RealtimeVoiceTurnEngine? turnEngine = null;
-            string? answerReason = talk.Unavailable;
+            answerReason = talk.Unavailable;
 
             if (talk.Client is null)
             {
@@ -416,6 +424,7 @@ internal sealed class InoLiveKitSessionHost(
             await eventSink
                 .PublishCapabilitiesAsync(answer: call.Answers, captions: true, answerReason: answerReason, ct: ct)
                 .ConfigureAwait(false);
+            capabilitiesPublished = true;
 
             void OnDataReceived(object? _, DataReceivedEventArgs ev)
             {

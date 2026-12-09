@@ -420,7 +420,27 @@ internal sealed class ThreadDirectoryNeuron(
             ? callerName.Trim()
             : (!string.IsNullOrWhiteSpace(existing?.Title) ? existing.Title : entryId);
         using var scope = OwnModuleIfForeign();
-        await Publish(new ThreadDirectoryChanged(FullKey, Snapshot.Revision + 1, thread, active ? "call-started" : "call-ended"));
+        // The thread remembers the call it is in, so a client reads the room and the brain that hosts
+        // it instead of guessing a room name from the thread id. A call is a session: it can be hosted
+        // by any participant, and this entry is how everyone else finds it.
+        if (existing is { } found)
+        {
+            var next = found with
+            {
+                ActiveCallRoomId = active ? roomId.Trim() : null,
+                ActiveCallHostBrainId = active && !string.IsNullOrWhiteSpace(hostBrain) ? hostBrain.Trim() : null,
+                ActiveCallVideo = active && videoEnabled,
+            };
+            if (next != found)
+            {
+                await Write(Replace(next), Snapshot.Current, thread, active ? "call-started" : "call-ended");
+            }
+        }
+        else
+        {
+            await Publish(new ThreadDirectoryChanged(FullKey, Snapshot.Revision + 1, thread, active ? "call-started" : "call-ended"));
+        }
+
         if (active)
         {
             var mediaLabel = videoEnabled ? "video" : "voice";

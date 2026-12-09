@@ -657,9 +657,6 @@ class _ConversationViewState extends State<ConversationView> {
     return stripped.isEmpty ? null : stripped;
   }
 
-  bool get _includeInoInCall =>
-      parseAvatarKind(widget.avatarKind) == WireAvatarKind.agent;
-
   Future<void> _startCall({required bool videoEnabled}) async {
     if (_startingCall) return;
     setState(() {
@@ -675,7 +672,9 @@ class _ConversationViewState extends State<ConversationView> {
         conversationId: _canonicalConversationId,
         callTitle: _title,
         videoEnabled: videoEnabled,
-        includeIno: _includeInoInCall,
+        // A call includes the assistant by default. The avatar's kind describes the chat
+        // (assistant or person), not whether the call may hear and answer.
+        includeIno: true,
         talkFallbackId: _talkConversation,
         talkConnector: widget.ctx.talk,
         createMicStream: widget.ctx.createMicStream,
