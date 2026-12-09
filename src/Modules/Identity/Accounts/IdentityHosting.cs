@@ -9,6 +9,8 @@ using Microsoft.Extensions.Options;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.Identity.Directory;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Identity.Edge;
+using IntoChat.OS.Modules.Identity.Edge.Proofs;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
@@ -31,6 +33,12 @@ public static class IdentityHosting
             .Validate(options => string.IsNullOrEmpty(options.Username) == string.IsNullOrEmpty(options.Password),
                 "A Basic bootstrap credential needs both IntoChatOS:Auth:Username and IntoChatOS:Auth:Password, or neither.")
             .ValidateOnStart();
+        services.AddOptions<EdgeOptions>().BindConfiguration(EdgeOptions.SectionName);
+        // The one precedence list: bootstrap credential, then presence proof, then the dev-only loopback bypass.
+        services.TryAddScoped<CallerProofs>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, BasicBootstrapProof>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, PresenceProofSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ICallerProof, LoopbackAgentProof>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AuthOptions>, IntoChat.OS.Modules.Identity.External.TrustedIssuersValidation>());
         services.TryAddSingleton<IntoChat.OS.Modules.Identity.External.TrustedIssuerKeys>();
         services.TryAddSingleton<IServiceAssertions, IntoChat.OS.Modules.Identity.External.ServiceAssertions>();
@@ -54,28 +62,14 @@ public static class IdentityHosting
                 options.DefaultSignOutScheme = CookieAuthenticationDefaults.AuthenticationScheme;
             })
             .AddCookie()
-            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, BasicBootstrapAuthHandler>(
-                IntoChatAuthSchemes.Basic, _ => { })
-            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalOwnerAuthHandler>(
-                IntoChatAuthSchemes.LocalOwner, _ => { })
-            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalLoopbackMcpAuthHandler>(
-                IntoChatAuthSchemes.LocalLoopbackMcp, _ => { });
+            .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, LocalEdgeAuthHandler>(
+                IntoChatAuthSchemes.LocalEdge, _ => { });
         services.AddAuthorizationBuilder()
             .AddPolicy(IntoChatAuthSchemes.Policy, policy =>
             {
                 policy.AddAuthenticationSchemes(
                     CookieAuthenticationDefaults.AuthenticationScheme,
-                    IntoChatAuthSchemes.Basic,
-                    IntoChatAuthSchemes.LocalOwner);
-                policy.RequireAuthenticatedUser();
-            })
-            .AddPolicy(IntoChatAuthSchemes.McpPolicy, policy =>
-            {
-                policy.AddAuthenticationSchemes(
-                    CookieAuthenticationDefaults.AuthenticationScheme,
-                    IntoChatAuthSchemes.Basic,
-                    IntoChatAuthSchemes.LocalOwner,
-                    IntoChatAuthSchemes.LocalLoopbackMcp);
+                    IntoChatAuthSchemes.LocalEdge);
                 policy.RequireAuthenticatedUser();
             });
         services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)

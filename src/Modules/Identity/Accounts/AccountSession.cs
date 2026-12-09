@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Identity.Edge;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
@@ -36,7 +37,6 @@ public static class AccountSession
         ArgumentNullException.ThrowIfNull(app);
 
         var options = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
-        var credential = BasicCredential.FromOptions(options);
         // Closed beyond loopback (NetworkSignIn): the route is not mapped there, and the path is not let through either.
         var openRegistration = NetworkSignInGuard.Configured(app.Services).OpenRegistration;
 
@@ -52,7 +52,7 @@ public static class AccountSession
             if (currentEndpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() is not null)
             {
                 if (currentEndpoint.Metadata.GetMetadata<IntoChat.OS.Host.Http.OptionalSessionMetadata>() is not null
-                    && ResolvePrincipal(context, options.Posture, credential) is { } optionalPrincipal
+                    && ResolveCaller(context, options) is { } optionalPrincipal
                     && !GuestSurface.Is(optionalPrincipal))
                 {
                     using var optionalEntered = Edge(context).Enter(optionalPrincipal);
@@ -64,7 +64,7 @@ public static class AccountSession
                 return;
             }
 
-            var principal = ResolvePrincipal(context, options.Posture, credential);
+            var principal = ResolveCaller(context, options);
             if (principal is null)
             {
                 // No WWW-Authenticate: the browser's native Basic prompt would race the Flutter
@@ -130,10 +130,57 @@ public static class AccountSession
         ], LocalSessionScheme));
     }
 
-    // A cookie session wins; otherwise the configured Basic bootstrap credential; otherwise only
-    // the declared Open posture lets the request act as the synthetic owner — Secured answers 401.
+    // One resolver for the whole edge: an already-authenticated principal (cookie, or the LocalEdge scheme), else the
+    // ordered proof chain. Hosts that never registered the edge (bare unit hosts) keep the legacy direct resolution.
     public static Caller? ResolveCaller(HttpContext context, AuthOptions options)
-        => ResolvePrincipal(context, options.Posture, BasicCredential.FromOptions(options));
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (FromUser(context) is { } userCaller)
+        {
+            EdgeSession.Set(context, new EdgeSession(userCaller, ProofOf(context)));
+            return userCaller;
+        }
+
+        // Hosts that compose the edge always register EdgeAuthority; a bare unit host that did not keeps the legacy path.
+        var services = context.RequestServices;
+        if (services?.GetService<EdgeAuthority>() is not null
+            && services.GetService<CallerProofs>() is { } proofs)
+        {
+            if (proofs.Prove(context) is not { } proved) { return null; }
+            EdgeSession.Set(context, proved);
+            return proved.Caller;
+        }
+
+        var resolved = ResolvePrincipal(context, options.Posture, BasicCredential.FromOptions(options));
+        if (resolved is not null)
+        {
+            EdgeSession.Set(context, new EdgeSession(resolved, CallerProofKinds.Declared));
+        }
+
+        return resolved;
+    }
+
+    // The authenticated principal — including the Day0 minted session — as the caller it names. No credential parsing.
+    public static Caller? FromUser(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var user = context.Items.TryGetValue(Day0EphemeralBootstrap.MintedPrincipalItemKey, out var minted) && minted is ClaimsPrincipal mintedPrincipal
+            ? mintedPrincipal
+            : context.User;
+        if (user.Identity?.IsAuthenticated != true) { return null; }
+
+        var principalId = DigitalBrain.Runtime.Http.SessionPrincipal.PrincipalId(user);
+        if (string.IsNullOrWhiteSpace(principalId)) { return null; }
+
+        var accountId = user.FindFirst(SessionClaims.Account)?.Value ?? principalId;
+        var claimBrain = user.FindFirst(SessionClaims.Brain)?.Value;
+        return Build(principalId, accountId, context, claimBrain);
+    }
+
+    private static string ProofOf(HttpContext context)
+        => context.User.FindFirst(EdgeSession.ProofClaim)?.Value ?? CallerProofKinds.Cookie;
 
     // The one seam for "which brain is this caller using": the session may declare a brain, else
     // the owner brain that both the synthetic Open owner and the configured Basic operator are
@@ -162,20 +209,7 @@ public static class AccountSession
 
     private static Caller? ResolvePrincipal(HttpContext context, IdentityPosture? posture, BasicCredential? credential)
     {
-        var user = context.Items.TryGetValue(Day0EphemeralBootstrap.MintedPrincipalItemKey, out var minted) && minted is ClaimsPrincipal mintedPrincipal
-            ? mintedPrincipal
-            : context.User;
-
-        if (user.Identity?.IsAuthenticated == true)
-        {
-            var principalId = DigitalBrain.Runtime.Http.SessionPrincipal.PrincipalId(user);
-            if (!string.IsNullOrWhiteSpace(principalId))
-            {
-                var accountId = user.FindFirst(DigitalBrain.Capabilities.Identity.SessionClaims.Account)?.Value ?? principalId;
-                var claimBrain = user.FindFirst(DigitalBrain.Capabilities.Identity.SessionClaims.Brain)?.Value;
-                return Build(principalId, accountId, context, claimBrain);
-            }
-        }
+        if (FromUser(context) is { } userCaller) { return userCaller; }
 
         if (credential is not null && credential.Matches(context.Request.Headers.Authorization))
         {

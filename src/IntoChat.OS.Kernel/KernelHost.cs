@@ -42,7 +42,7 @@ public static class KernelHost
         builder.Services.AddSingleton<LocalSqliteInfraProvider>();
         builder.Services.AddSingleton<DockerInfraProvider>();
         builder.Services.AddSingleton<AspireInfraProvider>();
-        builder.Services.AddIntoChatOSMcp();
+        builder.Services.AddIntoChatOSMcp(builder.Configuration);
         builder.AddDevUIForIno();
         if (OpenApiContract.IsGenerating) { builder.Services.AddOpenApiContract(); }
         return builder;

@@ -44,12 +44,28 @@ public sealed record CliProof(CliProofKind Kind, string Value)
 
     private static CliProof? DiscoverLocalPresence(Func<string, string?> environment)
     {
-        var (path, _) = PresenceFile.Locate(
+        var (path, configured) = PresenceFile.Locate(
             key => environment(Variable(key)),
             environment("USERPROFILE") is { Length: > 0 } profile ? profile : environment("HOME") ?? "");
         try
         {
-            return PresenceFile.ReadToken(path) is { } token ? new CliProof(CliProofKind.Presence, token) : null;
+            if (PresenceFile.ReadToken(path) is { } token)
+            {
+                return new CliProof(CliProofKind.Presence, token);
+            }
+
+            // Aspire run mode keeps its own home (~/.intochat-aspire), so a client that knows only the default
+            // home finds no token. Read the Aspire home too before giving up.
+            if (!configured && environment("USERPROFILE") is { Length: > 0 } userProfile)
+            {
+                var aspire = PresenceFile.Under(Path.Combine(userProfile, ".intochat-aspire"));
+                if (PresenceFile.ReadToken(aspire) is { } aspireToken)
+                {
+                    return new CliProof(CliProofKind.Presence, aspireToken);
+                }
+            }
+
+            return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
