@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/live_desktop_shell.dart';
 import 'package:intochat_os_flutter_shell/desktop/os_bar.dart';
 import 'package:intochat_os_flutter_shell/desktop/presence_layer.dart';
-import 'package:intochat_os_flutter_shell/desktop/smart_desktop.dart';
+import 'package:intochat_os_flutter_shell/desktop/today_home.dart';
 import 'package:intochat_os_flutter_shell/desktop/window_frame.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
@@ -253,7 +253,7 @@ void main() {
   );
 
   testWidgets(
-    'LiveDesktopShell renders SmartDesktop, floating Acrylic WindowFrames, and OsBar from typed projection',
+    'LiveDesktopShell renders TodayHome, floating Acrylic WindowFrames, and OsBar from typed projection',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1440, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -292,7 +292,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.byType(SmartDesktop), findsOneWidget);
+      expect(find.byType(TodayHome), findsOneWidget);
       expect(find.byType(WindowFrame), findsNWidgets(2));
       expect(find.byType(OsBar), findsOneWidget);
       expect(find.byType(ChatWorkspaceWindow), findsOneWidget);
@@ -463,29 +463,34 @@ void main() {
     },
   );
 
-  testWidgets(
-    'SmartDesktop whiteboard supports sticky-note dragging, resizing, pinning, and Auto-Arrange locking pinned cards',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1440, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
+  testWidgets('TodayHome shows what needs you and opens the stage surface', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: UiTheme.dark('fluent-acrylic'),
-          home: const Scaffold(body: SmartDesktop()),
+    var opened = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: UiTheme.dark('fluent-acrylic'),
+        home: Scaffold(
+          body: TodayHome(
+            onOpenStage: () => opened = true,
+            onOpenChat: () {},
+            onOpenApps: () {},
+            onOpenSettings: () {},
+          ),
         ),
-      );
-      await tester.pump();
+      ),
+    );
+    await tester.pump();
 
-      final state = tester.state<SmartDesktopState>(find.byType(SmartDesktop));
-      expect(state, isNotNull);
-      expect(
-        find.byKey(const ValueKey('homescreen-ino-voice-card')),
-        findsOneWidget,
-      );
-      await tester.pump(kitToastLifetime);
-    },
-  );
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('Needs you'), findsOneWidget);
+    expect(find.text('Live now'), findsOneWidget);
+    await tester.tap(find.text('Open stage'));
+    expect(opened, isTrue);
+  });
 
   testWidgets(
     'WindowFrame top bar supports pin always-on-top, reload (<500ms) vs hard-restart (>500ms), and execution mode settings popover',
@@ -669,83 +674,6 @@ void main() {
               a.application == 'creator' &&
               a.operation == 'open' &&
               a.input == 'node:brain-1/apps/photocraft',
-        ),
-        isTrue,
-      );
-    },
-  );
-
-  testWidgets(
-    'LiveDesktopShell opens no windows or widgets when projection is empty, and renders multi-widget openWidgets without separator bugs',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1440, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      final backend = FakeDesktopBackend(initialWindows: const {});
-      final actions = <Map<String, dynamic>>[];
-      final session = BrainSessionController(
-        brainId: 'brain-1',
-        loadProjection: (_) async => backend.snapshot(),
-        loadNode: (kind, name) async =>
-            const PublishedViewPayload(generation: 1),
-        onAction: (action) async {
-          actions.add(action.toJson());
-          return backend.handleAction(action);
-        },
-        onActivate: (_) {},
-        knowsApp: (app) => app == 'ino' || app == 'files',
-      );
-      addTearDown(session.dispose);
-
-      await tester.pumpWidget(wrapShell(session));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(find.byType(WindowFrame), findsNothing);
-      expect(find.byKey(const ValueKey('sticky-card-launcher')), findsNothing);
-      expect(find.byKey(const ValueKey('sticky-card-signal')), findsNothing);
-
-      // Open Widgets menu and toggle Ino Launcher widget
-      await tester.tap(find.byKey(const ValueKey('whiteboard-widgets-btn')));
-      await tester.pump();
-      await tester.tap(
-        find.byKey(const ValueKey('whiteboard-widget-toggle-launcher')),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(
-        actions.any(
-          (a) =>
-              a['signal'] == 'desktop.widget-open' &&
-              (a['args'] as Map?)?['widget'] == 'launcher',
-        ),
-        isTrue,
-      );
-
-      // Also open Signal widget -> both widget toggles reflect open state
-      await tester.tap(
-        find.byKey(const ValueKey('whiteboard-widget-toggle-signal')),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(backend.snapshot().openWidgets, ['launcher', 'signal']);
-      expect(find.text('Widgets (2)'), findsOneWidget);
-
-      // Close Launcher widget via its menu toggle
-      await tester.tap(
-        find.byKey(const ValueKey('whiteboard-widget-toggle-launcher')),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(backend.snapshot().openWidgets, ['signal']);
-      expect(find.text('Widgets (1)'), findsOneWidget);
-      expect(
-        actions.any(
-          (a) =>
-              a['signal'] == 'desktop.widget-close' &&
-              (a['args'] as Map?)?['widget'] == 'launcher',
         ),
         isTrue,
       );

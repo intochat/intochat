@@ -85,7 +85,7 @@ Direction: modules and system apps are being merged into components one at a tim
 
 ## Shell
 
-`ui` is the Flutter client. `ui/lib/desktop` holds the desktop and window frame, `ui/lib/workspace` the app surfaces, and `ui/lib/src/core` the transport to the kernel.
+`ui` is the Flutter client. `ui/lib/desktop` holds the desktop, the Today home and the window frame, `ui/lib/stage` the conversation–canvas–run split, `ui/lib/workspace` the app surfaces, and `ui/lib/src/core` the transport to the kernel.
 
 `src/IntoChat.OS.Desktop` is the launcher for one machine. It starts the kernel and the Flutter shell, and keeps its files under `~/.intochat`.
 

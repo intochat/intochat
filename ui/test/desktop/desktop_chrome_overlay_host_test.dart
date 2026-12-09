@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/desktop_adaptive_shell.dart';
 import 'package:intochat_os_flutter_shell/desktop/desktop_overlays.dart';
 import 'package:intochat_os_flutter_shell/desktop/guest_status_pill.dart';
-import 'package:intochat_os_flutter_shell/desktop/smart_desktop.dart';
+import 'package:intochat_os_flutter_shell/desktop/app_catalog_launcher.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -232,7 +232,6 @@ void main() {
                 topWindow: sampleWindow,
                 dockApps: const [],
                 launcherApps: const [_filesAppTile],
-                openWidgets: const [],
                 showDesktopOnly: false,
                 allAppsOpen: false,
                 themeStudioOpen: false,
@@ -242,8 +241,6 @@ void main() {
                 onToggleShowDesktop: () {},
                 onFocusWindow: (id) => focusedWindowId = id,
                 onCloseWindow: (_) {},
-                onOpenWidget: (_) {},
-                onCloseWidget: (_) {},
                 onAutoArrange: () {},
                 onTogglePalette: () {},
                 onSelectPreset: (_) {},
@@ -307,7 +304,6 @@ void main() {
                 topWindow: sampleWindow,
                 dockApps: const [],
                 launcherApps: const [_filesAppTile],
-                openWidgets: const [],
                 showDesktopOnly: false,
                 allAppsOpen: false,
                 themeStudioOpen: false,
@@ -317,8 +313,6 @@ void main() {
                 onToggleShowDesktop: () {},
                 onFocusWindow: (_) {},
                 onCloseWindow: (_) {},
-                onOpenWidget: (_) {},
-                onCloseWidget: (_) {},
                 onAutoArrange: () {},
                 onTogglePalette: () {},
                 onSelectPreset: (_) {},
@@ -373,7 +367,6 @@ void main() {
                 topWindow: sampleWindow,
                 dockApps: const [],
                 launcherApps: const [_filesAppTile],
-                openWidgets: const [],
                 showDesktopOnly: false,
                 allAppsOpen: true,
                 themeStudioOpen: false,
@@ -386,8 +379,6 @@ void main() {
                 onToggleShowDesktop: () {},
                 onFocusWindow: (_) {},
                 onCloseWindow: (_) {},
-                onOpenWidget: (_) {},
-                onCloseWidget: (_) {},
                 onAutoArrange: () {},
                 onTogglePalette: () {},
                 onSelectPreset: (_) {},
