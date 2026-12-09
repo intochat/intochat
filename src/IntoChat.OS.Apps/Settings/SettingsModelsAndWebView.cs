@@ -42,6 +42,10 @@ internal static class SettingsModelsAndWebView
             ? SettingsProviderProjection.FormatHardwareLine(hw)
             : null;
         var providerRows = new List<Node>(providers.Length);
+        if (!string.IsNullOrWhiteSpace(hardwareLine))
+        {
+            providerRows.Add(SettingRow("models:hardware", "This PC", hardwareLine));
+        }
         foreach (var provider in providers)
         {
             var isReady = provider.Status.StartsWith("Ready", StringComparison.Ordinal);
@@ -190,55 +194,39 @@ internal static class SettingsModelsAndWebView
             ];
 
         var sections = new List<Node>(6);
-        if (!state.IsCloudTopology)
-        {
-            sections.Add(SettingsSection("client-compute", "Connected Client Compute",
-            [
-                SettingRow("models:client-sandbox", "Run code on this PC", IWorkspaceSandbox.CapabilityId,
-                    control: StatusPill(
-                        state.AllowClientCodeSandbox ? StatusKind.Done : StatusKind.Idle,
-                        state.AllowClientCodeSandbox ? "Enabled · ICodeSandbox advertised" : "Disabled · Local/cloud fallback"),
-                    below: SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox)),
-            ], description: "Allow this paired device to advertise ICodeSandbox over its P-256 link for sovereign code execution. Defaults ON on Desktop and OFF on Mobile."));
-        }
 
-        sections.Add(SettingsSection("providers", "Providers", [.. providerRows],
-            description: state.IsCloudTopology
-                ? "Platform-managed IntoChat Cloud AI and personal BYOK provider keys"
-                : (hardwareLine ?? "Local runtimes and cloud providers available to this brain")));
+        sections.Add(SettingsSection("providers", "Providers", [.. providerRows]));
 
         if (!state.IsCloudTopology)
         {
-            sections.Add(SettingsSection("installs", "Local installs", [.. installRows],
-                description: "Download progress and queue on this device"));
+            sections.Add(SettingsSection("installs", "Local installs", [.. installRows]));
         }
 
-        sections.Add(SettingsSection("presets", "Stack Presets",
+        sections.Add(SettingsSection("presets", "Preset",
         [
             SettingRow(
                 "models:preset",
-                "AI stack preset",
-                "Apply a coordinated Chat, Think, Fast, Voice, and Memory role bundle in one click. Uses personal OpenAI / OpenRouter keys when configured and Azure AI Foundry deployments automatically.",
-                below: SettingsControls.ComboBox(
+                "Preset",
+                "Apply a coordinated set of models in one step.",
+                control: SettingsControls.InlineComboBox(
                     children,
                     state.Variables,
                     SettingsControls.AiStackPreset,
-                    "AI stack preset",
+                    "Preset",
                     SettingsControls.ResolveAiStackPreset(state),
                     [
-                        new ComboBoxOption(SettingsControls.PresetCustom, "Custom (individual role selections)"),
-                        new ComboBoxOption(SettingsControls.PresetDevDual, "Dev Dual Stack · DeepSeek V4.1 Flash + OpenAI Luna / o4-mini (Recommended)"),
-                        new ComboBoxOption(SettingsControls.PresetOpenAiCost, "OpenAI Cost-Effective · GPT-5.4 Mini + Luna / o4-mini + Nano / 4o-mini"),
-                        new ComboBoxOption(SettingsControls.PresetChineseCost, "Chinese Cost-Effective · DeepSeek V4.1 Flash + Kimi K3.1 Pro + GLM / Foundry"),
+                        new ComboBoxOption(SettingsControls.PresetCustom, "Custom"),
+                        new ComboBoxOption(SettingsControls.PresetDevDual, "Dev Dual Stack"),
+                        new ComboBoxOption(SettingsControls.PresetOpenAiCost, "OpenAI Cost-Effective"),
+                        new ComboBoxOption(SettingsControls.PresetChineseCost, "Chinese Cost-Effective"),
                     ])),
-        ], description: "One-click role bundles optimized for cost-effective development and voice calls"));
+        ]));
 
-        sections.Add(SettingsSection("roles", "Roles", roleRows,
-            description: "Choose the model each capability uses across Ino and background neurons"));
-        sections.Add(SettingsSection("inference-voice", "Inference & Voice",
+        sections.Add(SettingsSection("roles", "Roles", roleRows));
+        sections.Add(SettingsSection("inference-voice", "Voice and reasoning",
         [
-            SettingRow("models:reasoning", "Reasoning effort", "Tune reasoning effort for reasoning-capable models.",
-                below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
+            SettingRow("models:reasoning", "Reasoning effort", "How hard reasoning models think.",
+                control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
                 [
                     new ComboBoxOption("default", "Default"),
                     new ComboBoxOption("none", "None"),
@@ -246,10 +234,10 @@ internal static class SettingsModelsAndWebView
                     new ComboBoxOption("medium", "Medium"),
                     new ComboBoxOption("high", "High"),
                 ])),
-            SettingRow("models:voice", "Voice persona", "Choose your spoken voice persona.",
-                below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state), voiceOptions)),
+            SettingRow("models:voice", "Voice", "The voice you hear in calls.",
+                control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state), voiceOptions)),
         ]));
-        sections.Add(SettingsSection("links", "More AI settings",
+        sections.Add(SettingsSection("links", "More",
         [
             SettingRow("models:links-row", state.IsCloudTopology ? "API keys, web search & paired devices" : "Local server, web search & keys",
                 below: HStack(Space.Sm)[linkButtons]),

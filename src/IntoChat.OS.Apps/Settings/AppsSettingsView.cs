@@ -316,34 +316,17 @@ internal static class AppsSettingsView
                 icon: string.IsNullOrWhiteSpace(app.Icon) ? "layout-grid" : app.Icon)),
         ];
 
-        Node[] units =
-        [
-            .. (state.DeployedUnits ?? []).Select((alias, idx) => (Node)SettingRow(
-                $"inspect-unit-{idx}-{alias}",
-                alias,
-                control: GhostButton("Open", "chevron-right")
-                    .Key($"inspect-unit-{idx}-{alias}-open")
-                    .Small()
-                    .Sends(new SettingsNavigate("apps", alias)),
-                icon: "cpu")),
-        ];
-
         return SettingsPage(
             "apps",
             "Apps",
             [
-                SettingsSection("installed", "Installed", rows.Length > 0 ? rows : [SettingRow("none", "No apps are installed yet.")],
-                    trailing: Text($"{apps.Length}").Muted().Tabular()),
-                SettingsSection("ino", "Ino",
-                [
-                    SettingRow("memory", "Ino's memory", "What Ino remembers about you and your work.",
-                        control: GhostButton("Open", "chevron-right").Key("apps:inspect-memory").Small().Sends(new SettingsNavigate("apps", "memory"))),
-                    SettingRow("install-link", "Install from a link", "Add an app someone shared with you.",
-                        control: GhostButton("Install", "package-plus").Key("apps:install-link").Small().Sends(new SettingsNavigate("apps", "", "install-link"))),
-                ]),
-                SettingsSection("units", "Your synapse units", units.Length > 0 ? units : [SettingRow("no-units", "None yet", "Units you make with Ino show here.")]),
+                SettingsSection("installed", "Installed", rows.Length > 0 ? rows : [SettingRow("none", "No apps are installed yet.")]),
             ],
-            line: "Every app has a page here: what it is, and what Ino may do with it.");
+            line: "Every app has a page here: what it is, and what Ino may do with it.",
+            trailing: PrimaryButton("Install app", "plus")
+                .Key("apps:install-link")
+                .Small()
+                .Sends(new SettingsNavigate("apps", "", "install-link")));
     }
 
     private static Node RenderAppPage(AppsSettingsState state, string appId, Func<string, ToggleSwitchProps, Node> toggle)
@@ -360,12 +343,6 @@ internal static class AppsSettingsView
             sections.Add(RenderSection(state, appId, section, toggle));
         }
 
-        sections.Add(SettingsSection("about", "About",
-        [
-            SettingRow("kind", "Kind", KindOf(tile)),
-            SettingRow("app", "App", appId),
-        ]));
-
         return SettingsPage(
             $"apps-{appId}",
             title,
@@ -373,7 +350,6 @@ internal static class AppsSettingsView
             line: tile?.Description,
             backLabel: "Apps",
             back: Sends(new SettingsGoBack()),
-            meta: page?.Status is { Length: > 0 } status ? new Badge(status, page.StatusTone) { Word = true } : null,
             trailing: Button("Open app", "external-link")
                 .Key($"apps:open-{appId}")
                 .Small()

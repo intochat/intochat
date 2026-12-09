@@ -186,8 +186,8 @@ public sealed class SettingsControlsFacts
             foreach (var allow in new[] { false, true })
             {
                 await settings.Request("set-variable", new SettingsSetVariable(ClientComputeConsentPolicy.SettingsVariableKey, allow ? "true" : "false"));
-                await settings.Request("navigate", new SettingsNavigate("models"));
-                Assert.Equal(allow, ConsentIsOn((await settings.ReadChildViewAsync("models", Brain)).View, ClientComputeConsentPolicy.SettingsToggleKey));
+                await settings.Request("navigate", new SettingsNavigate("general", SubPage: "devices"));
+                Assert.Equal(allow, ConsentIsOn((await settings.ReadChildViewAsync("devices", Brain)).View, ClientComputeConsentPolicy.SettingsToggleKey));
             }
 
             // Keys section: secret fields refuse raw values and unseal vault references without leaking raw keys
@@ -353,15 +353,15 @@ public sealed class SettingsControlsFacts
             var devices = await settings.ReadChildViewAsync("devices", Brain);
             Assert.False(ConsentIsOn(devices.View, ClientComputeConsentPolicy.AllowConsoleToggleKey));
 
-            await settings.Request("navigate", new SettingsNavigate("models"));
+            await settings.Request("navigate", new SettingsNavigate("general", SubPage: "devices"));
             foreach (var caller in refused)
             {
-                await SendAs(settings, caller, $"models/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(!sandbox));
+                await SendAs(settings, caller, $"devices/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(!sandbox));
                 Assert.True(ShowsConsentRefusal(settings));
             }
             Assert.Empty(RecordingDeviceLink.Calls);
-            var models = await settings.ReadChildViewAsync("models", Brain);
-            Assert.Equal(sandbox, ConsentIsOn(models.View, ClientComputeConsentPolicy.SettingsToggleKey));
+            var devicesAfter = await settings.ReadChildViewAsync("devices", Brain);
+            Assert.Equal(sandbox, ConsentIsOn(devicesAfter.View, ClientComputeConsentPolicy.SettingsToggleKey));
         }
         finally { RecordingDeviceLink.Reset(); }
     }

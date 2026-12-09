@@ -15,14 +15,11 @@ internal static class SettingsWorkspaceAndSystemView
     {
         IReadOnlyList<string>[] rows =
         [
-            ["DEFAULT_MODEL", state.DefaultModel, "brain"],
-            ["STYLE_PRESET", state.StylePreset, "local"],
-            ["TIME_ZONE", state.TimeZone, "local"],
             .. (state.Variables ?? []).Select(static variable => (IReadOnlyList<string>)
             [
                 variable.Key,
                 SettingsRules.RedactSecretDisplay(variable.Key, variable.Value),
-                "brain",
+                "This brain",
             ]),
         ];
 
@@ -30,12 +27,12 @@ internal static class SettingsWorkspaceAndSystemView
             "variables",
             "Variables and secrets",
             [
-                SettingsSection("entries", "Scoped entries",
+                SettingsSection("entries", "Values",
                 [
-                    Table("Variables & secrets", ["Key", "Value", "Scope"], rows, sourceNeuronUri: "neuron://local/os.settings/settings"),
-                ], trailing: StatusPill(StatusKind.Done, $"{rows.Length} scoped entries")),
+                    Table("Variables and secrets", ["Name", "Value", "Scope"], rows, sourceNeuronUri: "neuron://local/os.settings/settings"),
+                ]),
             ],
-            line: "Key-value configuration scoped across local, brain, and system — secret values are always redacted.");
+            line: "Values and credentials apps and Ino use for work.");
     }
 
     public static Node RenderBillingSection(ModelsBillingSettingsState state) =>
@@ -43,17 +40,11 @@ internal static class SettingsWorkspaceAndSystemView
             "billing",
             "Billing",
             [
-                SettingsSection("summary", "Usage summary",
+                SettingsSection("spending", "Spending",
                 [
-                    SettingRow("bill-credits", "Metered spend", state.ComputeRowsSummary, control: Text(state.ComputeSpendUsd).Tabular()),
-                    SettingRow("bill-tokens", "Default model", "Active routing", control: Text(state.DefaultModel).Muted()),
-                    SettingRow("bill-limit", "Monthly cap", state.ComputeBudgetExceeded ? "Cap exceeded" : "Within cap", control: Text(state.ComputeBudgetUsd).Tabular()),
-                ], trailing: StatusPill(
-                    state.ComputeBudgetExceeded ? StatusKind.Error : StatusKind.Done,
-                    state.ComputeBudgetExceeded ? "Monthly cap exceeded" : "Within monthly cap")),
-                SettingsSection("caps", "Monthly spend cap",
-                [
-                    SettingRow("billing:caps", "Guardrail limit", "Rule-guarded monthly spend caps.",
+                    SettingRow("bill-credits", "Spent this month", state.ComputeRowsSummary, control: Text(state.ComputeSpendUsd).Tabular()),
+                    SettingRow("bill-limit", "Monthly spend limit", state.ComputeBudgetExceeded ? "Cap reached" : "Within the cap", control: Text(state.ComputeBudgetUsd).Tabular()),
+                    SettingRow("billing:caps", "Change the cap", "Cloud model requests stop at this amount each month.",
                         below: HStack(Space.Sm)[
                             (state.MonthlyBudgetMicros == 10_000_000L ? PrimaryButton("Set $10 cap", "gauge") : Button("Set $10 cap", "gauge"))
                                 .Key("billing-cap-10")
@@ -80,7 +71,7 @@ internal static class SettingsWorkspaceAndSystemView
                         ]),
                 ]),
             ],
-            line: "Real-time token consumption, credit balance, and Rule-guarded monthly spend caps.");
+            line: "Credits and the monthly spend limit.");
 
     // Usage is folded into this section (the launcher hides it); the full 30-day breakdown still opens as app.usage.
     internal const string UsageDetailsUri = "os://window/open?app=usage";
@@ -104,15 +95,14 @@ internal static class SettingsWorkspaceAndSystemView
 
             var detailSections = new List<Node>
             {
-                SettingsSection("person-details", $"PersonPage · {displayLabel}",
+                SettingsSection("person-details", "Person",
                 [
-                    Table(displayLabel, ["Property", "Value"],
-                    [
-                        ["Member", displayLabel],
-                        ["Role", isOwner ? "Owner · Full brain administration" : "Friend · Cross-brain E2EE peer"],
-                        ["Write policy", isOwner ? "Gate 2.0 ApprovalCard required" : "Scoped to offered resources only"],
-                    ]),
-                ], description: "Individual role, connection permissions, and friend access"),
+                    SettingRow("person:role", "Role",
+                        isOwner ? "You own this workspace." : "A friend with access to what they offer.",
+                        control: Text(isOwner ? "Owner" : "Friend").Muted()),
+                    SettingRow("person:write-policy", "Changes",
+                        isOwner ? "You can confirm changes in the session." : "Only the resources they offer are reachable."),
+                ]),
             };
 
             if (!isOwner)
@@ -142,10 +132,10 @@ internal static class SettingsWorkspaceAndSystemView
 
             return SettingsPage(
                 $"team-{subPage}",
-                $"People & Team / {displayLabel}",
+                displayLabel,
                 [.. detailSections],
                 line: "Connection permissions and member controls.",
-                backLabel: "Back to People & Team",
+                backLabel: "People & Team",
                 back: Sends(new SettingsGoBack()));
         }
 
@@ -239,31 +229,33 @@ internal static class SettingsWorkspaceAndSystemView
 
         var sections = new List<Node>
         {
-            SettingsSection("preferences", "Alert preferences",
+            SettingsSection("preferences", "Notify me about",
             [
                 SettingRow("notify:approvals", "Pending approvals",
-                    below: SettingsControls.ToggleSwitch(children, state.Variables, "notify-approvals", "Needs you · ApprovalCards waiting for confirmation", state.NotifyApprovals)),
+                    "Approvals and confirmations that are waiting for you.",
+                    control: SettingsControls.InlineToggle(children, state.Variables, "notify-approvals", "Notify me about approvals", state.NotifyApprovals)),
                 SettingRow("notify:jobs", "Background jobs",
-                    below: SettingsControls.ToggleSwitch(children, state.Variables, "notify-jobs", "Background jobs & long-running agent completions", state.NotifyBackgroundJobs)),
+                    "Jobs and long-running agent work that finish while you are elsewhere.",
+                    control: SettingsControls.InlineToggle(children, state.Variables, "notify-jobs", "Notify me about background jobs", state.NotifyBackgroundJobs)),
                 SettingRow("notify:connections", "Connection health",
-                    below: SettingsControls.ToggleSwitch(children, state.Variables, "notify-connections", "Connection expirations & health probe failures", state.NotifyConnectionHealth)),
+                    "Expired sign-ins and connections that stop working.",
+                    control: SettingsControls.InlineToggle(children, state.Variables, "notify-connections", "Notify me about connection health", state.NotifyConnectionHealth)),
                 SettingRow("notify:quiet", "Quiet hours",
-                    below: SettingsControls.ToggleSwitch(children, state.Variables, "quiet-hours", "Quiet hours schedule (22:00 – 07:00)", state.QuietHoursEnabled)),
-            ], trailing: StatusPill(
-                pending.Count > 0 ? StatusKind.NeedsYou : StatusKind.Done,
-                pending.Count > 0 ? $"{pending.Count} awaiting approval" : "No pending approvals")),
+                    "No sounds or emails between 22:00 and 07:00. Approvals still wait under the bell.",
+                    control: SettingsControls.InlineToggle(children, state.Variables, "quiet-hours", "Quiet hours", state.QuietHoursEnabled)),
+            ]),
         };
 
         if (approvalCards.Length > 0)
         {
-            sections.Add(SettingsSection("approvals", "Pending approvals", approvalCards));
+            sections.Add(SettingsSection("approvals", "Waiting for you", approvalCards));
         }
 
         return SettingsPage(
             "notifications",
             "Notifications",
             [.. sections],
-            line: "Choose which neural events alert you and review pending approvals.");
+            line: "What IntoChat tells you about, and when.");
     }
 
     public static Node RenderKeyboardSection() =>
@@ -293,7 +285,7 @@ internal static class SettingsWorkspaceAndSystemView
     {
         var archiveRows = new List<Node>
         {
-            SettingRow("danger:archive-actions", "Brain archive & reset", "Export or restore a portable archive, or permanently reset this brain.",
+            SettingRow("danger:archive-actions", "Backup", "Export or restore a portable archive, or permanently reset this workspace.",
                 below: HStack(Space.Sm)[
                     PrimaryButton("Export brain archive", "download")
                         .Key("danger:export-brain")
@@ -319,10 +311,9 @@ internal static class SettingsWorkspaceAndSystemView
             "Danger zone",
             [
                 RenderInoStopSection(state, checkBox),
-                SettingsSection("archive", "Portable archive & reset", [.. archiveRows]),
+                SettingsSection("archive", "Backup and reset", [.. archiveRows]),
             ],
-            line: "Stop Ino, portable brain archive export/restore and irreversible account actions.",
-            meta: StatusPill(StatusKind.NeedsYou, "Two-step confirmation enforced on destructive actions"),
+            line: "Back up this workspace, stop Ino, or start over.",
             danger: true);
     }
 
@@ -390,7 +381,7 @@ internal static class SettingsWorkspaceAndSystemView
 
         return SettingsSection("ino-stop", "Ino",
         [
-            SettingRow("danger:ino-running", "Kill switch",
+            SettingRow("danger:ino-running", "Stop Ino",
                 "Stop Ino from starting flows, taking turns and acting on its own. Only you, the brain's owner, can stop or resume it.",
                 control: DangerButton("Stop Ino", "power-off")
                     .Key("danger:stop-ino")

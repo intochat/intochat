@@ -244,28 +244,30 @@ internal static class SettingsConnectionsAndKeysView
     public static Node RenderFilesSection(ConnectionsSettingsState state)
     {
         var active = state.ActiveConnections ?? [];
-        IReadOnlyList<string>[] mountRows =
-        [
-            ["IntoChat Storage", "neuron://local/local-cloud/main", "Connected"],
-            ["Local Computer Root", "neuron://local/disk.files", "Connected"],
-            .. active.Select(static (c, idx) => (IReadOnlyList<string>)[$"Connected Mount {idx + 1}", c.Key, c.Status.ToString()]),
-        ];
+        var rows = new List<Node>
+        {
+            SettingRow("files:storage", "IntoChat storage", "Uploads, exports and everything Ino saves.",
+                control: Text("Connected").Muted()),
+            SettingRow("files:computer", "This computer", "The local disk root this PC shares.",
+                control: Text("Connected").Muted()),
+            SettingRow("files:conflicts", "File conflicts", "Keep both versions, or resolve a conflicted revision.",
+                control: Button("Resolve", "git-compare")
+                    .Key("files:conflict-sheet")
+                    .Small()
+                    .Sends(new SettingsNavigate("files", "", "conflict"))),
+        };
+        rows.InsertRange(2, active.Select(static c => (Node)SettingRow(
+            $"files:mount:{c.Key}",
+            c.Key,
+            control: Text(c.Status.ToString()).Muted())));
 
         return SettingsPage(
             "files",
             "Files",
             [
-                SettingsSection("mounts", "Mounted file roots",
-                [
-                    Table("Mounted file roots", ["Mount", "Address", "Status"], mountRows),
-                    SettingRow("files:conflicts", "File conflicts", "Inspect and resolve conflicted file revisions.",
-                        control: Button("Resolve file conflict sheet", "git-compare")
-                            .Key("files:conflict-sheet")
-                            .Small()
-                            .Sends(new SettingsNavigate("files", "", "conflict"))),
-                ], trailing: StatusPill(StatusKind.Done, $"{mountRows.Length} mounted root(s)")),
+                SettingsSection("mounts", "Locations", [.. rows]),
             ],
-            line: "Manage IntoChat cloud storage, connected mounts, and local disk roots.");
+            line: "Where your files live and how conflicts are handled.");
     }
 
     public static Node RenderKeysSection(ModelsBillingSettingsState state, SettingsChildren children)
