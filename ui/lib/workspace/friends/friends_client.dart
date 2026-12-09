@@ -203,6 +203,7 @@ final class FriendHandleLookupDto {
     this.displayName,
     this.alreadyFriend = false,
     this.hasPendingRequest = false,
+    this.avatarUrl,
   });
 
   factory FriendHandleLookupDto.fromJson(Map<String, dynamic> json) {
@@ -215,6 +216,7 @@ final class FriendHandleLookupDto {
           jsonStrOrNull(json, 'displayName') ?? jsonStrOrNull(json, 'name'),
       alreadyFriend: jsonBool(json, 'alreadyFriend'),
       hasPendingRequest: jsonBool(json, 'hasPendingRequest'),
+      avatarUrl: jsonStrOrNull(json, 'avatarUrl'),
     );
   }
 
@@ -224,6 +226,7 @@ final class FriendHandleLookupDto {
   final String? displayName;
   final bool alreadyFriend;
   final bool hasPendingRequest;
+  final String? avatarUrl;
 
   String get atHandle => handle.isEmpty ? '' : '@$handle';
 }
@@ -296,6 +299,7 @@ abstract interface class FriendsClient {
   Future<void> revokeCode(String code);
   Future<FriendEntryDto> redeemCode(String code);
   Future<FriendHandleLookupDto> lookupHandle(String handle);
+  Future<List<FriendHandleLookupDto>> searchHandles(String prefix);
   Future<FriendRequestDto> sendFriendRequest(String handle, {String? note});
   Future<FriendEntryDto> acceptFriendRequest(String requestId);
   Future<void> declineFriendRequest(String requestId);
@@ -358,6 +362,19 @@ final class BrainFriendsClient implements FriendsClient {
             found: false,
           )
         : FriendHandleLookupDto.fromJson(unwrapJsonPayload(raw));
+  }
+
+  @override
+  Future<List<FriendHandleLookupDto>> searchHandles(String prefix) async {
+    final clean = prefix.trim();
+    if (clean.length < 2) return const [];
+    final raw = await _call('SearchHandles', [clean, 10]);
+    if (raw == null) return const [];
+    final payload = unwrapJsonPayload(raw);
+    return [
+      for (final item in jsonMapList(payload, 'results'))
+        FriendHandleLookupDto.fromJson(item),
+    ];
   }
 
   @override

@@ -44,6 +44,7 @@ public sealed class HandleRoutesFacts
         var directory = new Dictionary<string, string?>
         {
             ["vlad"] = "b1",
+            ["settings"] = "b1",
             ["nobody"] = null,
         };
         builder.Services.AddSingleton<Func<string, IHandleDirectory>>(h =>
@@ -81,6 +82,18 @@ public sealed class HandleRoutesFacts
             var nobodyBody = await nobodyResponse.Content.ReadAsStringAsync(ct);
             var vladBody = await vladResponse.Content.ReadAsStringAsync(ct);
             Assert.Equal(nobodyBody, vladBody);
+
+            // The bare address a person speaks renders the same profile page as the canonical /@name.
+            var bare = await client.GetAsync("/vlad?format=json", ct);
+            var canonical = await client.GetAsync("/@vlad?format=json", ct);
+            Assert.Equal(HttpStatusCode.OK, bare.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, canonical.StatusCode);
+            Assert.Equal(await canonical.Content.ReadAsStringAsync(ct), await bare.Content.ReadAsStringAsync(ct));
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/nobody?format=json", ct)).StatusCode);
+
+            // A shell path stays the shell path even when someone claimed its name; @-prefixed still works.
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/settings?format=json", ct)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/@settings?format=json", ct)).StatusCode);
 
             // When access is permitted, /vlad/apps/photocraft rewrites and returns 200 OK
             access.AllowAccess = true;

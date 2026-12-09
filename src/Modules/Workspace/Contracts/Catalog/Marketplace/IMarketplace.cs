@@ -24,5 +24,9 @@ public interface IMarketplace : IGrainWithStringKey
     Task RemoveExperience(string experienceId);
 
     [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata?> ReadPublicProfile(string handle);
+
+    /// <summary>Public profiles whose handle starts with <paramref name="prefix"/>, for finding people by name.</summary>
+    [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10);
+
     Task UpsertPublicProfile(PublicProfileMetadata profile);
 }

@@ -44,6 +44,8 @@ Each brain has a workspace: a confined folder on the host, offered as a storage 
 
 A friend is a link two people confirmed. One makes a single-use 24-hour `Code` through `IFriends` (stored under neuron type `friends.links`), the other redeems it, and each brain records the other's account in its one friend roster.
 
+A person's public address is their claimed `@handle`: `GET /@vlad` and `GET /vlad` render the profile the handle's brain published (display name, bio, avatar), and someone finds people by typing the start of a handle (`IFriends.SearchHandles`) instead of guessing the spelling. A brain claims its handle in the handle directory before it saves the profile, so two profiles cannot both believe they own one name.
+
 A folder or file of the workspace can be shared with a confirmed friend as Viewer or Editor. The file stays in its owner's brain.
 
 - The owner's side is `IFileShares`: the list of shares, and the only file contract a person of another brain can reach. It checks `IFriends.IsFriend` and decides every request from the caller the kernel stamped and from its own list, so removing a share takes effect at once.

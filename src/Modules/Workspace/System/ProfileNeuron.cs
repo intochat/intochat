@@ -22,6 +22,9 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans
             ? (string.IsNullOrWhiteSpace(State.DisplayName) ? normalizedHandle : State.DisplayName)
             : displayName.Trim();
         var previousHandle = State.Handle;
+        // Claim before saving: a handle saved in this profile is one this brain owns, so the public
+        // page and the directory cannot disagree about who @handle belongs to.
+        await ClaimHandleAsync(previousHandle, normalizedHandle);
         var next = State with
         {
             Handle = normalizedHandle,
@@ -32,7 +35,6 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans
             SharedApps = State.SharedApps ?? [],
         };
         await Save(next, new ProfileChanged(next.Handle, next.Posts.Length));
-        await TryClaimHandleAsync(previousHandle, normalizedHandle);
         await TryPublishPublicProfileAsync(next);
         return next;
     }
@@ -71,7 +73,7 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans
         }
     }
 
-    private async Task TryClaimHandleAsync(string previousHandle, string nextHandle)
+    private async Task ClaimHandleAsync(string previousHandle, string nextHandle)
     {
         if (string.IsNullOrWhiteSpace(nextHandle) || string.IsNullOrWhiteSpace(Id.Brain.Value))
         {
@@ -88,9 +90,13 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans
             return;
         }
 
-        var claimed = await HandleOf(normalized).Claim(Id.Brain.Value);
+        if (!await HandleOf(normalized).Claim(Id.Brain.Value))
+        {
+            throw new InvalidOperationException(
+                $"@{normalized} is already taken. Choose another handle; this profile was not saved.");
+        }
 
-        if (claimed && !string.IsNullOrWhiteSpace(previousHandle))
+        if (!string.IsNullOrWhiteSpace(previousHandle))
         {
             var prevNormalized = IHandleDirectory.Normalize(previousHandle);
             if (!string.Equals(prevNormalized, normalized, StringComparison.Ordinal) && IHandleDirectory.IsValid(prevNormalized))
