@@ -230,7 +230,6 @@ internal static class FriendsDomain
         Friend[]? friends = null,
         int? misses = null,
         DateTimeOffset? missesSince = null,
-        GroupInvite[]? groups = null,
         FriendRequest[]? incomingRequests = null,
         FriendRequest[]? outgoingRequests = null)
         => new()
@@ -240,7 +239,6 @@ internal static class FriendsDomain
             Friends = friends ?? current.Friends,
             Misses = misses ?? current.Misses,
             MissesSince = missesSince ?? current.MissesSince,
-            Groups = groups ?? current.Groups,
             SigningKeyPkcs8 = current.SigningKeyPkcs8,
             ExchangeKeyPkcs8 = current.ExchangeKeyPkcs8,
             IncomingRequests = incomingRequests ?? current.IncomingRequests,

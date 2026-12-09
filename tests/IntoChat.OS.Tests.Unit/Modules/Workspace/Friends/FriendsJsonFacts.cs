@@ -14,6 +14,5 @@ public sealed class FriendsJsonFacts
         Assert.Equal(("0A1B", 3), (r.Pending.Single().Hash, r.Refused));
         Assert.Null(r.Friends);
         Assert.Equal(0, r.Misses);
-        Assert.Empty(r.Groups);
     }
 }

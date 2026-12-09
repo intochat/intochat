@@ -182,18 +182,6 @@ public sealed class FileSharesDoorFacts
         }
     }
 
-    [Fact]
-    public async Task ShareRefusesAnAccountThatIsOnlyInTheOldProfileList()
-    {
-        await using var world = await World.Start(
-            seedProfileFriends:
-                """[{"brainId":"eve","handle":"eve","displayName":"Eve","scope":"friends","account":"eve","confirmed":false}]""",
-            forAccount: Ada);
-
-        using var ada = As(Ada);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => world.Door(Ada).Share(Eve, "/work/trip", ShareRole.Viewer));
-    }
-
     // Every silo's edge stamps through the one Orleans ambient, so the edge of the world last started serves them all.
     internal static IDisposable As(string account, string? brain = null, Who kind = Who.Person)
         => World.Edge.Enter(Stamp.Of(World.Edge, kind, new BrainId(brain ?? account), account, app: $"{brain ?? account}/apps/calculator"));
@@ -203,19 +191,13 @@ public sealed class FileSharesDoorFacts
         internal static EdgeAuthority Edge { get; private set; } = null!;
 
         public static async Task<World> Start(
-            DigitalBrain.Testing.Conformance.Host.OffsetClock? clock = null,
-            string? seedProfileFriends = null,
-            string? forAccount = null)
+            DigitalBrain.Testing.Conformance.Host.OffsetClock? clock = null)
         {
             var fixture = new DoorFixture();
             var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct,
                 siloServices: clock is null ? null : DigitalBrain.Testing.Conformance.Host.OrleansRun.ClockServices(clock));
             var world = new World(fixture, runtime);
             Edge = runtime.Edge;
-            if (!string.IsNullOrWhiteSpace(seedProfileFriends) && !string.IsNullOrWhiteSpace(forAccount))
-            {
-                await world.SeedProfileFriends(forAccount, seedProfileFriends);
-            }
             await world.Seed();
             await world.Befriend(Ada, Ben);
             return world;
@@ -297,41 +279,12 @@ public sealed class FileSharesDoorFacts
                 Ct);
         }
 
-        public async Task SeedForgedGroupInvite(string brain, GroupInvite forged)
-        {
-            var journal = runtime.Services.GetRequiredService<IBrainJournalWriter>();
-            await journal.Claim(brain, Ct);
-            var state = new FriendsRecord { Friends = [], Groups = [forged] };
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(state, FriendsJson.Default.FriendsRecord);
-            var grainId = $"neuron.host/{brain}/{FriendsDefaults.TypeName}/{FriendsDefaults.KeyPart}";
-            await journal.Append(
-                brain,
-                new JournalStateWrite(grainId, "state", JournalStateChange.Write, null, bytes, null),
-                "",
-                [],
-                Ct);
-        }
-
         // One makes a code, the other redeems it.
         public async Task Befriend(string minter, string redeemer)
         {
             Code code;
             using (As(minter)) { code = await Friends(minter).Mint(); }
             using (As(redeemer)) { await Friends(redeemer).Redeem(code); }
-        }
-
-        private async Task SeedProfileFriends(string account, string friendsArrayJson)
-        {
-            var journal = runtime.Services.GetRequiredService<IBrainJournalWriter>();
-            await journal.Claim(account, Ct);
-            var profileJson = $$"""{"handle":"{{account}}","displayName":"{{account}}","bio":"","pinnedApps":[],"posts":[],"avatarUrl":"","friends":{{friendsArrayJson}},"sharedApps":[]}""";
-            var grainId = $"neuron.host/{account}/os.profile/profile";
-            await journal.Append(
-                account,
-                new JournalStateWrite(grainId, "state", JournalStateChange.Write, null, Encoding.UTF8.GetBytes(profileJson), null),
-                "",
-                [],
-                Ct);
         }
 
         public IProber Prober(string brain) => SiloNeurons.Get<IProber>(runtime.Services, $"{brain}/outer");

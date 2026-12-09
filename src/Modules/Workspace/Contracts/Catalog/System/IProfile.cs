@@ -3,16 +3,6 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// Read once by IFriends; never written after S8.
-public sealed record ProfileFriend(
-    string BrainId,
-    string Handle,
-    string DisplayName,
-    string Scope = "friends",
-    DateTimeOffset AddedAt = default,
-    string Account = "",
-    bool Confirmed = false);
-
 public sealed record PostEmbeddedApp(
     string Slot,
     string AppId,
@@ -47,10 +37,9 @@ public sealed record ProfileState(
     ProfilePostItem[] Posts,
     string DisplayName = "",
     string AvatarUrl = "",
-    ProfileFriend[]? Friends = null,
     string[]? SharedApps = null)
 {
-    public ProfileState() : this("user", "", [], [], "User", "", [], []) { }
+    public ProfileState() : this("user", "", [], [], "User", "", []) { }
 }
 
 [DigitalBrain.Signal("os.profile.changed")]

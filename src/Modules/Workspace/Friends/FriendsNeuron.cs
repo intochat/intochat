@@ -24,7 +24,6 @@ internal sealed class FriendsRecord
     public DateTimeOffset MissesSince { get; set; }
 
     // Preserved for backwards-compatible JSON deserialization of older brains.
-    public GroupInvite[] Groups { get; set; } = [];
     public byte[]? SigningKeyPkcs8 { get; set; }
     public byte[]? ExchangeKeyPkcs8 { get; set; }
 
@@ -114,50 +113,6 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
 
     public Task Unfriended()
         => FriendsCommandService.UnfriendedAsync(Host(), Context.Caller);
-
-    public async Task<GroupInvite[]> Groups()
-    {
-        RequireSameBrain(PersonActs.Refused);
-        if (!RoomsHosted)
-        {
-            return State.Groups;
-        }
-
-        using var module = FriendsModuleAuthority.AsFriendsModule(services, Id.Brain);
-        var kept = await Rooms.Conversations();
-        return [.. kept.Select(static invite => new GroupInvite(invite.Brain, invite.Conversation, invite.Title, invite.By))];
-    }
-
-    public async Task Invited(GroupInvite group)
-    {
-        ArgumentNullException.ThrowIfNull(group);
-        var (account, brain) = await FriendRelay.Require(
-            Context.Caller,
-            IConversation.Type,
-            Owners,
-            ResolveFriendAccountAsync,
-            logger: GetLogger());
-        if (brain == Id.Brain || group.Brain != brain || !string.Equals(group.By.Value, account, StringComparison.Ordinal))
-        {
-            throw FriendRelay.Refused();
-        }
-
-        var inviter = new AccountId(account);
-        if (!(State.Friends ?? []).Any(friend => friend.Account == inviter))
-        {
-            throw FriendRelay.Refused();
-        }
-
-        if (!RoomsHosted)
-        {
-            var others = State.Groups.Where(existing => existing.Brain != group.Brain || existing.Conversation != group.Conversation);
-            await Store(FriendsDomain.With(State, groups: [.. others, group]));
-            return;
-        }
-
-        using var module = FriendsModuleAuthority.AsFriendsModule(services, Id.Brain);
-        await Rooms.InvitedToConversation(new ConversationInvite(group.Brain, group.Conversation, group.Title, group.By));
-    }
 
     [ReadOnlyCall]
     public async Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default)

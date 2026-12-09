@@ -29,7 +29,6 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans
             Bio = bio ?? "",
             AvatarUrl = avatarUrl ?? "",
             PinnedApps = [.. pinnedApps],
-            Friends = State.Friends ?? [],
             SharedApps = State.SharedApps ?? [],
         };
         await Save(next, new ProfileChanged(next.Handle, next.Posts.Length));
