@@ -59,6 +59,8 @@ A shared thread or group chat between people is a `ConversationNeuron` (`IConver
 
 A person's posts are kept by one post store in their brain (`IPosts`). A post carries an `Audience` (public, friends, or a fixed list of accounts), and the store shows it to a person of another brain only when that audience admits them and they are a friend at that moment; public means the same as friends for now.
 
+A direct message is linked from the roster (`Friend.DirectThread`) when it is created, so a renamed DM is still that friend's DM.
+
 Neurons whose contracts carry `[Offered]` (such as `ITable`) can also be shared with a confirmed friend through `IOffers` at a `Role` (`Role.Viewer` or `Role.Editor`). Access is checked on every call; revoking the offer or unfriending takes effect immediately.
 
 ## Component

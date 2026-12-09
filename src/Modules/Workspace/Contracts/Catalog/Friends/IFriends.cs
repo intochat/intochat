@@ -16,7 +16,10 @@ public sealed record Friend(
     [property: Id(3)] DateTimeOffset Since,
     [property: Id(4)] BrainPublicKeys? PublicKeys = null,
     [property: Id(5), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelayHint = null,
-    [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
+    [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null,
+    // The thread this friendship talks in, as a ThreadRef wire ("host|conversations/id"). Written when the
+    // DM is created or adopted, so a friend is never matched to a thread by its title.
+    [property: Id(7), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DirectThread = null);
 
 [GenerateSerializer, Alias("friends.entry")]
 public sealed record FriendEntryDto(
@@ -136,6 +139,9 @@ public interface IFriends
 
     Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null);
     Task<Friend> AcceptFriendRequest(string requestId);
+
+    /// <summary>Records the thread this friendship talks in, so the roster never guesses it from a title.</summary>
+    Task LinkDirectThread(AccountId friend, string thread);
     Task DeclineFriendRequest(string requestId);
     Task CancelFriendRequest(string requestId, CancellationToken ct = default);
 

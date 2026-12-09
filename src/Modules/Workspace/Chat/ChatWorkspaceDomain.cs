@@ -43,13 +43,9 @@ internal static class ChatWorkspaceDomain
         }
 
         var clean = string.IsNullOrWhiteSpace(threadId) ? MainThreadId : threadId.Trim();
-        if (NeuronId.TryParse(clean, out var parsed))
-        {
-            return parsed;
-        }
-
-        var key = clean.StartsWith("conversations/", StringComparison.Ordinal) ? clean : "conversations/" + clean;
-        return new NeuronId(ownBrain, IConversation.Type, key);
+        return ThreadRef.TryParse(clean, out var parsed)
+            ? parsed.ToNeuronId()
+            : ThreadRef.Local(ownBrain, clean).ToNeuronId();
     }
 
     public static ChatThreadSummaryDto ToSummary(

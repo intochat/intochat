@@ -88,6 +88,22 @@ public sealed class FriendsDirectoryFacts
     }
 
     [Fact]
+    public void ALinkedDirectThreadWinsOverATitleMatch()
+    {
+        var now = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
+        var friend = new Friend(
+            new AccountId("ben"),
+            new BrainId("ben"),
+            "Ben",
+            now,
+            DirectThread: ThreadRef.Local(new BrainId("alice"), "dm-42").ToWire());
+        var linked = new ThreadEntry("dm-42", "Weekend trip", now, false, Kind: ThreadKind.DirectPerson);
+        var titled = new ThreadEntry("dm-99", "Ben", now, false, Kind: ThreadKind.DirectPerson);
+
+        Assert.Equal("dm-42", FriendsDomain.ResolveDirectThreadId(new BrainId("alice"), friend, [linked, titled]));
+    }
+
+    [Fact]
     public void Domain_rules_normalize_handles_enforce_pinning_throttle_and_verify_signatures()
     {
         Assert.Equal("alice-1", FriendsDomain.ValidateHandle("  @Alice-1  ", "handle"));
