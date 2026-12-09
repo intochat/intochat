@@ -1,6 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Calls;
+using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Calls;

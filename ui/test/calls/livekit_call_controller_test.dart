@@ -171,7 +171,7 @@ void main() {
       expect(notifications, greaterThanOrEqualTo(1));
     });
 
-    test('ingests ino.call.events (state, transcript, tool, error), audio status, and publishes control', () async {
+    test('ingests ino.call.events (state, tool, error), audio status, and publishes control', () async {
       final published =
           <({String? topic, Map<String, dynamic> json, bool? reliable})>[];
       final api = CallApi(
@@ -204,38 +204,6 @@ void main() {
         data: utf8.encode(jsonEncode({'type': 'state', 'state': 'thinking'})),
       );
       expect(controller.inoState, 'thinking');
-
-      // Transcript streaming + final update on same turnId
-      controller.handleDataReceived(
-        topic: kInoCallEventsTopic,
-        data: utf8.encode(
-          jsonEncode({
-            'type': 'transcript',
-            'speaker': 'Ino',
-            'text': 'Checking your',
-            'isFinal': false,
-            'turnId': 'turn-1',
-          }),
-        ),
-      );
-      expect(controller.captions.length, 1);
-      expect(controller.captions.first.isFinal, isFalse);
-
-      controller.handleDataReceived(
-        topic: kInoCallEventsTopic,
-        data: utf8.encode(
-          jsonEncode({
-            'type': 'transcript',
-            'speaker': 'Ino',
-            'text': 'Checking your calendar now.',
-            'isFinal': true,
-            'turnId': 'turn-1',
-          }),
-        ),
-      );
-      expect(controller.captions.length, 1);
-      expect(controller.captions.first.text, 'Checking your calendar now.');
-      expect(controller.captions.first.isFinal, isTrue);
 
       // Tool event running -> done
       controller.handleDataReceived(
@@ -460,17 +428,12 @@ void main() {
               jsonEncode({'type': 'state', 'state': 'speaking'}),
             ),
           );
-          controller.handleDataReceived(
-            topic: kInoCallEventsTopic,
-            data: utf8.encode(
-              jsonEncode({
-                'type': 'transcript',
-                'speaker': 'Ino',
-                'text': 'Hello! I am live in the room and ready to help.',
-                'isFinal': true,
-                'turnId': 't1',
-              }),
-            ),
+          controller.handleTranscriptionTextChunk(
+            segmentId: 't1',
+            participantIdentity: 'agent-ino',
+            speaker: 'Ino',
+            text: 'Hello! I am live in the room and ready to help.',
+            isFinal: true,
           );
           controller.handleDataReceived(
             topic: kInoCallEventsTopic,

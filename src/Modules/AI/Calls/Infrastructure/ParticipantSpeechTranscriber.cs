@@ -17,7 +17,6 @@ internal sealed class ParticipantSpeechTranscriber(
     string participantName,
     int sampleRate,
     IVoiceClients voiceClients,
-    ICallEventSink eventSink,
     CallRecord callRecord,
     ILogger logger,
     Func<string, string, string, string, CancellationToken, Task>? onUtteranceTranscribedAsync = null)
@@ -29,6 +28,7 @@ internal sealed class ParticipantSpeechTranscriber(
     private readonly MemoryStream _buffer = new();
     private int _silenceFrames;
     private bool _inSpeech;
+    private bool _unavailableLogged;
 
     public async Task ProcessFrameAsync(byte[] pcm16Le, CancellationToken ct)
     {
@@ -84,6 +84,15 @@ internal sealed class ParticipantSpeechTranscriber(
             var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
             if (hear.Client is null)
             {
+                if (!_unavailableLogged)
+                {
+                    _unavailableLogged = true;
+                    logger.LogWarning(
+                        "Call transcription is unavailable for brain {BrainId}: {Reason}",
+                        brainId,
+                        hear.Unavailable ?? "no speech-to-text model is ready.");
+                }
+
                 return;
             }
 
@@ -100,7 +109,6 @@ internal sealed class ParticipantSpeechTranscriber(
             var speaker = string.IsNullOrWhiteSpace(participantName) ? participantIdentity : participantName;
             var turnId = $"stt-{Guid.NewGuid().ToString("N")[..12]}";
             callRecord.HeardFrom(speaker, text, participantIdentity);
-            await eventSink.PublishTranscriptAsync(speaker, text, isFinal: true, turnId, ct).ConfigureAwait(false);
             if (onUtteranceTranscribedAsync is not null)
             {
                 await onUtteranceTranscribedAsync(speaker, participantIdentity, text, turnId, ct).ConfigureAwait(false);

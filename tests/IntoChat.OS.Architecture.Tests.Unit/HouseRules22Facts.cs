@@ -1541,6 +1541,8 @@ public sealed class HouseRules22Facts
             "IInfraProvider",
             "IVectorMemoryIndex",
             "IInoCallAgentHost",
+            // The one writer of call transcript segments (durable transcript + lk.transcription).
+            "ICallTranscriptWriter",
             "ICallRoomRepository",
             "ICallTransport",
             "ICallerProof",

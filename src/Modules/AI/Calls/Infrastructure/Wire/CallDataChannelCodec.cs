@@ -62,9 +62,6 @@ internal static class CallDataChannelCodec
     public static string EncodeStateJson(string state)
         => JsonSerializer.Serialize(new { type = "state", state });
 
-    public static string EncodeTranscriptJson(string speaker, string text, bool isFinal, string turnId)
-        => JsonSerializer.Serialize(new { type = "transcript", speaker, text, isFinal, turnId });
-
     public static string EncodeToolJson(string callId, string name, string status, string? label)
         => JsonSerializer.Serialize(new { type = "tool", callId, name, status, label = label ?? name });
 

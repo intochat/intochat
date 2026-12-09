@@ -708,25 +708,6 @@ class LiveKitCallController extends ChangeNotifier
             }
             _safeNotify();
           }
-        case 'transcript':
-          final text = (decoded['text'] as String?)?.trim() ?? '';
-          if (text.isEmpty) return;
-          final speaker = (decoded['speaker'] as String?)?.trim();
-          final turnId = (decoded['turnId'] as String?)?.trim();
-          final isFinal = decoded['isFinal'] as bool? ?? true;
-          _upsertCaption(
-            CallCaptionEntry(
-              turnId: (turnId != null && turnId.isNotEmpty)
-                  ? turnId
-                  : 'turn-${_captions.length + 1}',
-              speaker: (speaker != null && speaker.isNotEmpty)
-                  ? speaker
-                  : 'Ino',
-              text: text,
-              isFinal: isFinal,
-            ),
-          );
-          _safeNotify();
         case 'tool':
           final callId = (decoded['callId'] as String?)?.trim() ?? '';
           final name = (decoded['name'] as String?)?.trim() ?? '';
