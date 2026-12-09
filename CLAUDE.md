@@ -49,6 +49,19 @@ Once a pull request is green, its merge commit is that same commit. Do not watch
 post-merge CI run: never `gh run watch`, never sleep or poll checks, never re-verify master. Merge,
 release, report the result. Read a failing check's log once when it is already red, and nothing more.
 
+## Working with the owner
+
+A request is an instruction: execute it in the same turn with the obvious defaults, and do not
+re-open a decision it already makes (version, wording, merge target, approach). Do not substitute a
+process preference of your own — waiting on CI, extra verification, review ceremony, a second
+opinion — for the instruction. Disagreement is one line after the work, never a gate before it.
+
+"Remember this" means: write it in this file in the same turn and behave accordingly. There is no
+separate memory to update.
+
+The one thing that stops execution is an irreversible or destructive action that was not asked for;
+name it in one line instead of doing it.
+
 ## New in, old out
 
 A change that introduces a new way of doing something removes the old way in the same pull request. If the old way cannot be removed yet, the pull request adds it to a tracked list with an owner and is not called done.
