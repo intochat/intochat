@@ -189,6 +189,28 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         return await FriendsCommandService.AcceptFriendRequestAsync(Host(), owner, requestId);
     }
 
+    public async Task LinkDirectThread(AccountId friend, string thread)
+    {
+        RequireSameBrain(PersonActs.Refused);
+        ArgumentException.ThrowIfNullOrWhiteSpace(thread);
+        var friends = State.Friends ?? [];
+        var match = Array.FindIndex(friends, row => row.Account == friend);
+        if (match < 0)
+        {
+            return;
+        }
+
+        var linked = thread.Trim();
+        if (string.Equals(friends[match].DirectThread, linked, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var next = friends.ToArray();
+        next[match] = next[match] with { DirectThread = linked };
+        await Save(FriendsDomain.With(State, friends: [.. next]), [new FriendsChanged("direct-thread", friend.Value)]);
+    }
+
     public Task FriendRequestAccepted(string requestId, Friend accepter)
         => FriendsCommandService.FriendRequestAcceptedAsync(Host(), Context.Caller, requestId, accepter);
 

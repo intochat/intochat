@@ -157,6 +157,11 @@ internal static class ChatWorkspaceCommandService
         if (!string.IsNullOrWhiteSpace(existingId)
             && existingPage.Entries.FirstOrDefault(e => string.Equals(e.Id, existingId, StringComparison.Ordinal)) is { } existingEntry)
         {
+            // Adopt the thread into the roster link once, so the next read does not have to match a title.
+            var adopted = existingEntry.Thread is { } existingThread
+                ? ThreadRef.From(existingThread)
+                : ThreadRef.Local(host.OwnBrain, existingEntry.Id);
+            await host.Friends().LinkDirectThread(friend.Account, adopted.ToWire());
             await dir.Open(existingEntry.Id).ConfigureAwait(true);
             await host.SetActiveThreadAsync(existingEntry.Id).ConfigureAwait(true);
             await host.EmitShelfChangedAsync("thread-opened", existingEntry.Id).ConfigureAwait(true);
@@ -168,6 +173,7 @@ internal static class ChatWorkspaceCommandService
         var conv = host.Conversation(roomId);
         await conv.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.DirectPerson, title).ConfigureAwait(true);
         await conv.Invite(friend.Account, friend.Brain).ConfigureAwait(true);
+        await host.Friends().LinkDirectThread(friend.Account, ThreadRef.From(roomId).ToWire());
 
         var entryId = Threads.EntryIdFor(host.OwnBrain, roomId);
         var opened = await dir.Open(entryId).ConfigureAwait(true);

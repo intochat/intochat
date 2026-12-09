@@ -171,6 +171,25 @@ internal static class FriendsDomain
             return null;
         }
 
+        // 0. The link the roster stored when the DM was created or adopted.
+        if (!string.IsNullOrWhiteSpace(friend.DirectThread) && ThreadRef.TryParse(friend.DirectThread, out var linked))
+        {
+            var linkedNeuron = linked.ToNeuronId();
+            foreach (var entry in directEntries)
+            {
+                if (entry.Kind != ThreadKind.DirectPerson)
+                {
+                    continue;
+                }
+
+                if ((entry.Thread is { } thread && thread == linkedNeuron)
+                    || (entry.Thread is null && string.Equals(entry.Id, linked.ShortKey, StringComparison.Ordinal)))
+                {
+                    return entry.Id;
+                }
+            }
+        }
+
         // 1. Remote-hosted DirectPerson thread owned by the friend's brain.
         foreach (var entry in directEntries)
         {
@@ -183,7 +202,8 @@ internal static class FriendsDomain
             }
         }
 
-        // 2. Deterministic local DM id conventions ("dm-{brain}" or "dm-{account}").
+        // 2. Deterministic local DM id conventions ("dm-{brain}" or "dm-{account}") — legacy, until
+        // the link above is adopted for a DM created before it existed.
         var brainDmKey = $"dm-{friend.Brain.Value}";
         var accountDmKey = $"dm-{friend.Account.Value}";
         foreach (var entry in directEntries)
