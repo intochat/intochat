@@ -31,6 +31,6 @@ internal static class CallTurnPolicy
             && string.Equals(speakerId, session.OwnerBrain.Value, StringComparison.Ordinal);
     }
 
-    /// <summary>Whether Ino was addressed by name in <paramref name="text"/>.</summary>
+    /// <summary>Whether the assistant was addressed by name in <paramref name="text"/>.</summary>
     public static bool Addressed(string agentHandle, string? text) => CallRoom.MatchesWakeAddress(text, agentHandle);
 }

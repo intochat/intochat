@@ -71,21 +71,13 @@ public static partial class AIHostingExtensions
             => card.Provider == AiProvider.OpenAI;
 
         /// <summary>
-        /// Voice and chat on an OpenAI card cannot start without the key: the AppHost asks for it
-        /// instead of booting a kernel whose Talk/Hear calls would 401 at the first call. A
-        /// composition that already declared the secret (deployment, tests) keeps its resource.
+        /// An OpenAI card needs the key wherever the deployment publishes the parameter, and a local
+        /// run keeps it optional: an empty value leaves the integration unconfigured and readiness
+        /// names it, rather than refusing to boot. A composition that already declared the secret
+        /// keeps its resource.
         /// </summary>
         private void EnsureOpenAiApiKey()
-        {
-            if (_openAiApiKey is not null) { return; }
-
-            var existing = brain.ApplicationBuilder.Resources
-                .OfType<ParameterResource>()
-                .FirstOrDefault(static r => string.Equals(r.Name, "openai-api-key", StringComparison.OrdinalIgnoreCase));
-            _openAiApiKey = existing is not null
-                ? brain.ApplicationBuilder.CreateResourceBuilder(existing)
-                : brain.ApplicationBuilder.AddParameter("openai-api-key", secret: true);
-        }
+            => _openAiApiKey ??= brain.ApplicationBuilder.AddOptionalParameter("openai-api-key", secret: true);
 
         public override void Apply<TResource>(IResourceBuilder<TResource> builder)
         {

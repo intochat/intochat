@@ -8,6 +8,7 @@ using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
 
@@ -24,7 +25,8 @@ internal sealed class StartCallHandler(
     IConfiguration configuration,
     ICallRoomRepository? rooms = null,
     IMediaRoomPort? mediaRoom = null,
-    IAiCredentials? credentials = null)
+    IAiCredentials? credentials = null,
+    ILogger<StartCallHandler>? logger = null)
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
 
@@ -33,7 +35,7 @@ internal sealed class StartCallHandler(
         var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
         var dictationReady = hear.Client is not null;
         var (dictationReachable, dictationError) = hear.Client is { } hearClient
-            ? await ProbeDictationAsync(hearClient, hear.Model, ct).ConfigureAwait(false)
+            ? await ProbeDictationAsync(brainId, hearClient, hear.Model, ct).ConfigureAwait(false)
             : (false, hear.Unavailable ?? "No speech-to-text model (Hear) is ready.");
         hear.Client?.Dispose();
 
@@ -93,7 +95,8 @@ internal sealed class StartCallHandler(
             DictationError: dictationError);
     }
 
-    private static async Task<(bool Reachable, string? Error)> ProbeDictationAsync(
+    private async Task<(bool Reachable, string? Error)> ProbeDictationAsync(
+        string brainId,
         ISpeechToTextClient client,
         ModelId? model,
         CancellationToken ct)
@@ -111,6 +114,7 @@ internal sealed class StartCallHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            logger?.LogWarning(ex, "Speech-to-text readiness probe failed for brain {BrainId}.", brainId);
             return (false, ex.Message);
         }
     }

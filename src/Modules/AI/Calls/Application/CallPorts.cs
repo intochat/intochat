@@ -188,8 +188,8 @@ internal sealed class JoinCallHandler(
             if (room.IncludeIno && agentHost is not null)
             {
                 // Idempotent: keeps a running assistant, replaces a caption-only session that served
-                // a room started without Ino, or joins a fresh room. A later join with Ino enabled
-                // must never leave a caption-only session in place while the room says IncludeIno.
+                // a room started without it, or joins a fresh room. A later join that enables the
+                // assistant must never leave a caption-only session in place.
                 dispatch = await agentHost.SummonAsync(
                     resolvedHost,
                     callId,
