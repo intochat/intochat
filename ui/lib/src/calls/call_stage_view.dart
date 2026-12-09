@@ -1080,7 +1080,9 @@ class _CallStageViewState extends State<CallStageView> {
       );
     }
 
-    final participants = _session.allParticipants;
+    final participants = _session.allParticipants
+        .where((p) => roleOf(p) == CallParticipantRole.human)
+        .toList();
     final crossAxisCount = participants.length <= 4 ? 2 : 3;
     return GridView.builder(
       key: const ValueKey('call-video-stage'),
@@ -1101,11 +1103,7 @@ class _CallStageViewState extends State<CallStageView> {
   Widget _buildControlDock(UiColors c) {
     final caps = _session.capabilities;
     final remoteHumanCount = _session.remoteParticipants
-        .where(
-          (p) =>
-              p.kind != ParticipantKind.AGENT &&
-              !p.identity.toLowerCase().contains('ino'),
-        )
+        .where((p) => roleOf(p) == CallParticipantRole.human)
         .length;
     final audience = resolveCallAudience(
       hasIno: _wantsIno || _session.isInoConnected,
@@ -1117,8 +1115,10 @@ class _CallStageViewState extends State<CallStageView> {
       canInterrupt: caps.canInterrupt,
       canPushToAsk: caps.canPushToAsk,
       pushToAskActive: _session.pushToAskActive,
+      canSummonIno: _session.canSummonIno,
     );
     final showAskIno = inoControl is PushToAskInoControl;
+    final showSummonIno = inoControl is SummonInoControl;
     final canSelectSpeaker =
         caps.canSelectSpeaker && _devices.supportsSpeakerSelection;
 
@@ -1228,6 +1228,32 @@ class _CallStageViewState extends State<CallStageView> {
                   icon: Icon(LucideIcons.sparkles, size: 15, color: c.accent),
                   label: Text(
                     _session.pushToAskActive ? 'Asking Ino' : 'Ask Ino',
+                    style: UiType.textStyle(
+                      13,
+                      weight: FontWeight.w500,
+                      color: c.textStrong,
+                    ),
+                  ),
+                ),
+              if (showSummonIno)
+                OutlinedButton.icon(
+                  key: const ValueKey('invite-ino-button'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c.textStrong,
+                    backgroundColor: c.surfaceSunk,
+                    side: BorderSide(color: c.borderHairline),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(UiRadius.card),
+                    ),
+                  ),
+                  onPressed: () => unawaited(_session.summonIno()),
+                  icon: Icon(LucideIcons.sparkles, size: 15, color: c.accent),
+                  label: Text(
+                    'Invite Ino',
                     style: UiType.textStyle(
                       13,
                       weight: FontWeight.w500,

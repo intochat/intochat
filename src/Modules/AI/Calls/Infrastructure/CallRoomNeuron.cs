@@ -175,6 +175,18 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         }
     }
 
+    public async Task<CallRoomSnapshot> IncludeInoAsync(CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        if (!State.Initialized) { throw new InvalidOperationException($"Call room '{Id.Key}' is not configured."); }
+
+        var room = CallRoomState.FromState(State, Id.Key, Id.Brain.Value);
+        room.SummonAssistant();
+        var next = CallRoomState.Persist(room);
+        await Store(next).ConfigureAwait(true);
+        return CallRoomState.Snapshot(next, Id.Key, Id.Brain.Value);
+    }
+
     public async Task MarkAgentDispatchedAsync(bool dispatched, string? error = null, CancellationToken ct = default)
     {
         RequireSameBrain();
@@ -425,6 +437,18 @@ internal sealed class NeuronCallRoomRepository(
         using (EnterHostModuleIfForeign(hostBrain))
         {
             await Proxy(hostBrain, callId).LeaveAsync(participantId.Value, ct).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<CallRoomSnapshot> IncludeInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+    {
+        var snapshot = await ReadAsHostAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        await _authority.RequireAsync(snapshot, hostBrain, callers?.Current, CallAct.Summon, inviteCode: null, ct).ConfigureAwait(false);
+
+        using (EnterHostModuleIfForeign(hostBrain))
+        {
+            var included = await Proxy(hostBrain, callId).IncludeInoAsync(ct).ConfigureAwait(false);
+            return ForCaller(included)!;
         }
     }
 

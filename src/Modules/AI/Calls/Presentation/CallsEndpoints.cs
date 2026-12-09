@@ -28,6 +28,8 @@ internal sealed record JoinCallRequest(
     string? ModelId = null,
     string? Voice = null);
 internal sealed record LeaveCallRequest(string RoomId, string? HostBrain = null, string? ConversationHost = null, string? ConversationId = null);
+internal sealed record SummonInoRequest(string RoomId, string? HostBrain = null);
+internal sealed record SyncCallsRequest(string[] HostBrains);
 internal sealed record CreateInviteRequest(string ConversationId, int? TtlMinutes = null, string? HostBrain = null, string? ConversationHost = null);
 internal sealed record JoinByInviteRequest(string InviteCode, string? DisplayName = null);
 internal sealed record StartCallRequest(
@@ -106,6 +108,74 @@ internal static class CallsEndpoints
                 var isVideo = roomStatus?.VideoEnabled ?? false;
                 await TryNotifyConversationCallActivityAsync(brains, conversationHost, canonicalConvId, canonicalRoomId, active: true, videoEnabled: isVideo, http.RequestServices, callHost: callHost.Value).ConfigureAwait(false);
                 return Results.Ok(ticket);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Results.Problem(title: "Forbidden", detail: ex.Message, statusCode: StatusCodes.Status403Forbidden);
+            }
+        });
+
+        endpoints.MapGet("/ai/calls/archive", async (HttpContext http, CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+            var archive = http.RequestServices.GetRequiredService<CallArchiveGateway>();
+            var items = await archive.ListLocalAsync(caller.Brain, 50, ct).ConfigureAwait(false);
+            return Results.Ok(items);
+        });
+
+        endpoints.MapGet("/ai/calls/archive/{roomId}", async (HttpContext http, string roomId, CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+            var archive = http.RequestServices.GetRequiredService<CallArchiveGateway>();
+            var record = await archive
+                .ReadLocalAsync(caller.Brain, roomId.Trim(), ct)
+                .ConfigureAwait(false);
+            return record is null ? Results.NotFound() : Results.Ok(record);
+        });
+
+        endpoints.MapPost("/ai/calls/sync", async (HttpContext http, CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+
+            var sync = http.RequestServices.GetRequiredService<CallArchiveSync>();
+            var req = await http.Request.ReadFromJsonAsync<SyncCallsRequest>(ct).ConfigureAwait(false);
+            var hosts = (req?.HostBrains ?? [])
+                .Where(static id => !string.IsNullOrWhiteSpace(id) && BrainId.IsValid(id.Trim()))
+                .Select(static id => new BrainId(id.Trim()))
+                .ToArray();
+            var result = await sync
+                .SyncAsync(caller.Brain, caller.For?.Account ?? caller.Brain.Value, hosts, ct)
+                .ConfigureAwait(false);
+            return Results.Ok(result);
+        });
+
+        endpoints.MapPost("/ai/calls/assistant", async (HttpContext http, JoinCallHandler handler, CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+
+            var req = await http.Request.ReadFromJsonAsync<SummonInoRequest>(ct).ConfigureAwait(false);
+            if (req is null || string.IsNullOrWhiteSpace(req.RoomId))
+            {
+                return Results.BadRequest(new { error = "roomId is required." });
+            }
+
+            if (!TryResolveHostBrain(req.HostBrain, caller.Brain, out var callHost))
+            {
+                return Results.BadRequest(new { error = "Invalid hostBrain." });
+            }
+
+            try
+            {
+                var dispatch = await handler
+                    .SummonInoAsync(callHost, CallId.From(req.RoomId.Trim()), ct)
+                    .ConfigureAwait(false);
+                return dispatch.Dispatched
+                    ? Results.Ok(dispatch)
+                    : Results.Problem(title: "The assistant could not join", detail: dispatch.Error, statusCode: StatusCodes.Status502BadGateway);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.NotFound(new { error = ex.Message });
             }
             catch (UnauthorizedAccessException ex)
             {

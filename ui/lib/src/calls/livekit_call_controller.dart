@@ -26,7 +26,7 @@ const String kLiveKitTranscriptionTopic = 'lk.transcription';
 
 /// Returns true when [participant] is the Ino voice agent participant.
 bool isInoParticipant(Participant participant) =>
-    isInoIdentity(participant.identity);
+    roleOf(participant) == CallParticipantRole.assistant;
 
 /// Returns true when [identity] identifies the Ino voice agent.
 bool isInoIdentity(String identity) =>
@@ -98,6 +98,7 @@ class LiveKitCallController extends ChangeNotifier
   String? _inoState;
   String? _inoError;
   bool _pushToAskActive = false;
+  bool _canSummonIno = false;
   final List<CallCaptionEntry> _captions = <CallCaptionEntry>[];
   final List<CallToolActivity> _activeTools = <CallToolActivity>[];
 
@@ -173,6 +174,11 @@ class LiveKitCallController extends ChangeNotifier
   String? get inoError => _inoError;
   @override
   bool get pushToAskActive => _pushToAskActive;
+
+  @override
+  bool get canSummonIno =>
+      _canSummonIno && _room != null && inoParticipant == null;
+
   @override
   List<CallCaptionEntry> get captions => List.unmodifiable(_captions);
   @override
@@ -201,7 +207,7 @@ class LiveKitCallController extends ChangeNotifier
 
   RemoteParticipant? get inoParticipant {
     for (final p in remoteParticipants) {
-      if (isInoParticipant(p)) return p;
+      if (roleOf(p) == CallParticipantRole.assistant) return p;
     }
     return null;
   }
@@ -307,6 +313,7 @@ class LiveKitCallController extends ChangeNotifier
         dispatched: ticket.agentDispatched,
         error: ticket.agentDispatchError,
       );
+      _canSummonIno = ticket.canSummonIno;
 
       final initialDevices = await _resolveInitialMediaDevices();
       if (_disposed) return;
@@ -708,25 +715,6 @@ class LiveKitCallController extends ChangeNotifier
             }
             _safeNotify();
           }
-        case 'transcript':
-          final text = (decoded['text'] as String?)?.trim() ?? '';
-          if (text.isEmpty) return;
-          final speaker = (decoded['speaker'] as String?)?.trim();
-          final turnId = (decoded['turnId'] as String?)?.trim();
-          final isFinal = decoded['isFinal'] as bool? ?? true;
-          _upsertCaption(
-            CallCaptionEntry(
-              turnId: (turnId != null && turnId.isNotEmpty)
-                  ? turnId
-                  : 'turn-${_captions.length + 1}',
-              speaker: (speaker != null && speaker.isNotEmpty)
-                  ? speaker
-                  : 'Ino',
-              text: text,
-              isFinal: isFinal,
-            ),
-          );
-          _safeNotify();
         case 'tool':
           final callId = (decoded['callId'] as String?)?.trim() ?? '';
           final name = (decoded['name'] as String?)?.trim() ?? '';
@@ -951,6 +939,23 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
+  /// Brings Ino into a room that was started without him (host only).
+  @override
+  Future<void> summonIno() async {
+    final roomId = _roomId;
+    if (_disposed || roomId == null || roomId.isEmpty) return;
+    try {
+      final result = await api.summonIno(roomId: roomId, hostBrain: hostBrain);
+      handleAgentDispatchResult(
+        dispatched: result.dispatched,
+        error: result.error,
+      );
+    } catch (error) {
+      _inoError = 'Could not invite Ino: $error';
+      _safeNotify();
+    }
+  }
+
   /// Publishes a `push_to_ask` control payload on `ino.call.control`.
   @override
   Future<void> sendPushToAsk({bool active = true}) async {
@@ -1112,6 +1117,7 @@ class LiveKitCallController extends ChangeNotifier
     _localAudioLevel = 0.0;
     _remoteAudioLevel = 0.0;
     _reconnecting = false;
+    _canSummonIno = false;
   }
 
   Future<void> _teardownRoomResources({

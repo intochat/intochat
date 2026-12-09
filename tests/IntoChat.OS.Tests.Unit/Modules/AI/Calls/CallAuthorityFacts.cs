@@ -30,6 +30,7 @@ public sealed class CallAuthorityFacts
     [Theory]
     [InlineData("owner", "owner", "Configure", true)]
     [InlineData("owner", "owner", "MarkAgentDispatched", true)]
+    [InlineData("owner", "owner", "Summon", true)]
     [InlineData("alice", "alice", "Join", true)]
     [InlineData("alice", "alice", "Read", true)]
     [InlineData("alice", "alice", "Invite", true)]
@@ -41,6 +42,8 @@ public sealed class CallAuthorityFacts
     [InlineData("eve", "eve", "Invite", false)]
     [InlineData("eve", "eve", "Leave", false)]
     [InlineData("eve", "eve", "MarkAgentDispatched", false)]
+    [InlineData("alice", "alice", "Summon", false)]
+    [InlineData("eve", "eve", "Summon", false)]
     public async Task TheTruthTableAdmitsExactlyOneSetOfActs(string account, string brain, string actName, bool allowed)
     {
         await using var os = TestOS.Local();

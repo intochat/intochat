@@ -11,6 +11,7 @@ using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Presentation;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using LiveKit.Rtc;
@@ -48,7 +49,8 @@ internal sealed class InoLiveKitSessionHost(
     ILogger<InoLiveKitSessionHost> logger,
     IVideoFrameEncoder? videoFrameEncoder = null,
     ConversationDefaults? defaults = null,
-    IIdentityClient? identity = null) : IInoCallAgentHost, IAsyncDisposable
+    IIdentityClient? identity = null,
+    CallRecordRecorder? recordRecorder = null) : IInoCallAgentHost, IAsyncDisposable
 {
     private string DefaultAgentId => (defaults ?? ConversationDefaults.Generic).DefaultAgentId;
     internal string EventTopic => $"{DefaultAgentId}.call.events";
@@ -87,7 +89,10 @@ internal sealed class InoLiveKitSessionHost(
         {
             var identityId = isScribeOnly ? $"agent-scribe-{DefaultAgentId}" : AgentIdentity;
             var displayName = isScribeOnly ? "Live Scribe" : AgentDisplayName;
-            var agent = new CallParticipant(ParticipantId.From(identityId), displayName, ParticipantKind.Agent);
+            var agent = new CallParticipant(
+                ParticipantId.From(identityId),
+                displayName,
+                isScribeOnly ? ParticipantKind.Scribe : ParticipantKind.Agent);
             joinToken = await mediaRoom.IssueJoinTokenAsync(roomId, agent, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -125,7 +130,11 @@ internal sealed class InoLiveKitSessionHost(
         }
 
         var sessionCts = new CancellationTokenSource();
-        var active = new ActiveSession(roomId.Value, room, sessionCts);
+        var active = new ActiveSession(
+            roomId.Value,
+            room,
+            sessionCts,
+            isScribeOnly ? CallParticipantRole.Scribe : CallParticipantRole.Assistant);
         if (!_sessions.TryAdd(roomId.Value, active))
         {
             if (_sessions.TryGetValue(roomId.Value, out var winner) && !winner.RunTask.IsCompleted)
@@ -153,6 +162,36 @@ internal sealed class InoLiveKitSessionHost(
         }
 
         await StopSessionAsync(active, ct).ConfigureAwait(false);
+    }
+
+    public async Task<AgentDispatchResult> SummonAsync(
+        BrainId hostBrain,
+        CallId roomId,
+        string conversationId,
+        bool videoEnabled,
+        CancellationToken ct = default)
+    {
+        if (_sessions.TryGetValue(roomId.Value, out var existing) && !existing.RunTask.IsCompleted)
+        {
+            if (existing.Role == CallParticipantRole.Assistant)
+            {
+                return new AgentDispatchResult(Dispatched: true);
+            }
+
+            // The scribe is replaced by the assistant. It must not post a post-call summary on its way
+            // out: the call is still running and the assistant session owns the call's record now.
+            existing.SuppressSummary = true;
+            await StopSessionAsync(existing, ct).ConfigureAwait(false);
+            _sessions.TryRemove(roomId.Value, out _);
+        }
+
+        return await EnsureJoinedAsync(
+            hostBrain,
+            roomId,
+            conversationId,
+            videoEnabled,
+            new CallVoicePreferences(),
+            ct).ConfigureAwait(false);
     }
 
     public async ValueTask DisposeAsync()
@@ -216,9 +255,6 @@ internal sealed class InoLiveKitSessionHost(
     internal static string BuildStateEventJson(string state)
         => CallDataChannelCodec.EncodeStateJson(state);
 
-    internal static string BuildTranscriptEventJson(string speaker, string text, bool isFinal, string turnId)
-        => CallDataChannelCodec.EncodeTranscriptJson(speaker, text, isFinal, turnId);
-
     internal static string BuildToolEventJson(string callId, string name, string status, string? label)
         => CallDataChannelCodec.EncodeToolJson(callId, name, status, label);
 
@@ -241,7 +277,7 @@ internal sealed class InoLiveKitSessionHost(
         var callRecord = new CallRecord { Started = clock.GetTimestamp() };
         var eventSink = new RoomEventSink(room, EventTopic, logger);
         var transcript = neuronProxies.Get<ICallTranscript>(ICallTranscript.IdOf(hostBrain, roomId.Value));
-        var transcriptStream = new TranscriptStream(logger);
+        var transcripts = new LiveKitTranscriptWriter(transcript, room, logger);
 
         void OnDisconnected(object? _, LiveKit.Proto.DisconnectReason __)
         {
@@ -304,7 +340,7 @@ internal sealed class InoLiveKitSessionHost(
             conversation = neuronProxies.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, convKey));
             if (voicePreferences?.ScribeOnly == true)
             {
-                await RunScribeOnlyRoomAsync(room, hostBrain, roomId, eventSink, callRecord, trackTasks, disconnectedTcs.Task, ct).ConfigureAwait(false);
+                await RunScribeOnlyRoomAsync(room, hostBrain, roomId, callRecord, trackTasks, disconnectedTcs.Task, ct).ConfigureAwait(false);
                 return;
             }
 
@@ -327,11 +363,11 @@ internal sealed class InoLiveKitSessionHost(
             // Security Gate (Finding S4): Only expose private personal_memory_search / behavior_authoring / run_brain_turn
             // tools when the owner is alone in a 1:1 call, AND re-evaluate IsLiveSoloOwnerCall() before every tool execution
             // so a friend joining mid-call immediately closes private owner-only tools (zero TOCTOU window).
-            var curatedTools = (talk.RecordsItself || !isSoloOwnerCall)
+            var curatedTools = talk.RecordsItself
                 ? null
                 : TalkToolDispatcher.CreateCuratedVoiceTools(neuronProxies, hostBrain);
             var instructions = talk.RecordsItself ? null : await BuildInstructionsAsync(conversation, hostBrain, isSoloOwnerCall, ct).ConfigureAwait(false);
-            var sessionOptions = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools, kernelTranscribes: true);
+            var sessionOptions = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools);
 
             realtimeSession = await realtimeClient.CreateSessionAsync(sessionOptions, ct).ConfigureAwait(false);
             audioBridge = await LiveKitAudioBridge.CreateAndPublishAsync(
@@ -352,7 +388,9 @@ internal sealed class InoLiveKitSessionHost(
                     .OfType<AIFunction>()
                     .Where(static f => !string.Equals(f.Name, TalkToolDispatcher.BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
                     .ToDictionary(static f => f.Name, StringComparer.OrdinalIgnoreCase),
-                allowPrivateOwnerTools: IsLiveSoloOwnerCall);
+                allowPrivateOwnerTools: speakerId =>
+                    string.Equals(speakerId, hostBrain.Value, StringComparison.Ordinal)
+                    || (string.IsNullOrWhiteSpace(speakerId) && IsLiveSoloOwnerCall()));
 
             (string? Identity, string? Name) ResolveActiveSpeaker()
             {
@@ -376,6 +414,7 @@ internal sealed class InoLiveKitSessionHost(
             var turnEngine = new RealtimeVoiceTurnEngine(
                 hostBrain,
                 roomId,
+                AgentIdentity,
                 AgentDisplayName,
                 neuronProxies,
                 conversation,
@@ -383,17 +422,14 @@ internal sealed class InoLiveKitSessionHost(
                 realtimeSession,
                 audioBridge,
                 eventSink,
+                transcripts,
                 tools,
                 callRecord,
                 countHumans: () => CountHumans(room),
                 consumePushToAsk: floor.TakeAskTurn,
+                clock,
                 logger,
-                resolveActiveSpeaker: ResolveActiveSpeaker,
-                onReplyFinal: async (turnId, text, token) =>
-                {
-                    var line = new CallTranscriptLine(turnId, ICallTranscript.AssistantSpeakerId, AgentDisplayName, text, clock.GetUtcNow());
-                    await transcript.Append([line], token).ConfigureAwait(false);
-                });
+                resolveActiveSpeaker: ResolveActiveSpeaker);
 
             void OnDataReceived(object? _, DataReceivedEventArgs ev)
             {
@@ -448,27 +484,47 @@ internal sealed class InoLiveKitSessionHost(
                                 pName,
                                 talk.InputRate,
                                 voiceClients,
-                                eventSink,
                                 callRecord,
                                 logger,
-                                onUtteranceTranscribedAsync: async (speaker, participantId, text, turnId, token) =>
+                                onUtteranceAsync: async (utterance, token) =>
                                 {
                                     // Every human track is transcribed, whether or not the assistant is answering:
                                     // the transcript is the call's own record, not a byproduct of the assistant.
-                                    var line = new CallTranscriptLine(turnId, participantId, speaker, text, clock.GetUtcNow());
-                                    await transcript.Append([line], token).ConfigureAwait(false);
-                                    await transcriptStream.PublishAsync(room, line, remoteAudio.Sid, token).ConfigureAwait(false);
-                                    turnEngine.NoteHeardText(text);
-
-                                    // Assistant turn-taking stays separate: in a group the assistant answers only when addressed.
-                                    var humans = CountHumans(room);
-                                    if (floor.Route(humans) != AudioRoute.Transcribe
-                                        || !await callRoom.ShouldInoRespond(text, pushToAsk: false, fallbackHumanCount: humans, ct: token).ConfigureAwait(false))
+                                    await transcripts.WriteAsync(
+                                        new TranscriptSegment(
+                                            utterance.TurnId,
+                                            utterance.ParticipantId,
+                                            utterance.Speaker,
+                                            utterance.Text,
+                                            IsFinal: utterance.IsFinal,
+                                            clock.GetUtcNow(),
+                                            TrackSid: remoteAudio.Sid,
+                                            SenderIdentity: utterance.ParticipantId),
+                                        token).ConfigureAwait(false);
+                                    if (!utterance.IsFinal)
                                     {
                                         return;
                                     }
 
-                                    var formatted = $"[{speaker}]: {text}";
+                                    turnEngine.NoteHeardText(utterance.Text, utterance.ParticipantId);
+
+                                    // Assistant turn-taking stays separate: in a group the assistant answers only when addressed.
+                                    var humans = CountHumans(room);
+                                    if (floor.Route(humans) != AudioRoute.Transcribe
+                                        || !await callRoom.ShouldInoRespond(utterance.Text, pushToAsk: false, fallbackHumanCount: humans, ct: token).ConfigureAwait(false))
+                                    {
+                                        return;
+                                    }
+
+                                    // In a group the assistant has no audio of this turn; the speaker-labelled
+                                    // transcript is the context, and only the host owner may reach private tools.
+                                    var history = await transcript.Read(0, 500, token).ConfigureAwait(false);
+                                    var formatted = CallPrompt.Format(
+                                        history,
+                                        utterance.TurnId,
+                                        utterance.Speaker,
+                                        utterance.Text,
+                                        includeActions: string.Equals(utterance.ParticipantId, hostBrain.Value, StringComparison.Ordinal));
                                     await eventSink.PublishStateAsync("thinking", token).ConfigureAwait(false);
                                     await RealtimeVoiceTurnEngine
                                         .SendUserPromptAndCreateResponseSafeAsync(realtimeSession, formatted, logger, token)
@@ -481,11 +537,11 @@ internal sealed class InoLiveKitSessionHost(
                                 ct,
                                 participantIdentity: pId,
                                 participantName: pName,
-                                // Cloud realtime sessions no longer transcribe (kernelTranscribes), so the scribe is the
-                                // only text source. A local talk session transcribes the forwarded audio itself on the
-                                // 1:1 route, so the scribe only takes over there when audio is not forwarded (group).
+                                // The provider's own transcription covers the forwarded (1:1) route. In a group
+                                // the per-track scribe is the caption source for every human, whether or not
+                                // the assistant holds the floor, so captions never depend on who is asking.
                                 onPcmFrameAsync: bytes =>
-                                    !talk.RecordsItself || floor.Route(CountHumans(room)) == AudioRoute.Transcribe
+                                    CountHumans(room) > 1
                                         ? perSpeakerStt.ProcessFrameAsync(bytes, ct)
                                         : Task.CompletedTask,
                                 shouldForwardToRealtime: () => floor.Route(CountHumans(room)) == AudioRoute.Assistant).ConfigureAwait(false);
@@ -562,10 +618,18 @@ internal sealed class InoLiveKitSessionHost(
                 logger.LogDebug(ex, "Track pump drain finished with notice for room {RoomId}.", roomId.Value);
             }
 
-            if (conversation is not null)
+            if (conversation is not null && !active.SuppressSummary)
             {
                 using var summaryScope = edge.Enter(sessionCaller ?? edge.Module(AIModule.ModuleName, hostBrain));
-                await PostCallSummarySafeAsync(conversation, roomId.Value, videoEnabled, callRecord).ConfigureAwait(false);
+                await PostCallSummarySafeAsync(
+                    conversation,
+                    hostBrain,
+                    roomId,
+                    conversationId,
+                    videoEnabled,
+                    callRecord,
+                    transcript,
+                    sessionCaller).ConfigureAwait(false);
             }
 
             if (realtimeSession is not null)
@@ -646,7 +710,6 @@ internal sealed class InoLiveKitSessionHost(
         Room room,
         BrainId hostBrain,
         CallId roomId,
-        ICallEventSink eventSink,
         CallRecord callRecord,
         ConcurrentBag<Task> trackTasks,
         Task disconnectedTask,
@@ -654,7 +717,7 @@ internal sealed class InoLiveKitSessionHost(
     {
         var sessionCaller = await ResolveHostOwnerCallerAsync(hostBrain, ct).ConfigureAwait(false);
         var transcript = neuronProxies.Get<ICallTranscript>(ICallTranscript.IdOf(hostBrain, roomId.Value));
-        var transcriptStream = new TranscriptStream(logger);
+        var transcripts = new LiveKitTranscriptWriter(transcript, room, logger);
         const int scribeSampleRate = 24_000;
 
         void AttachScribeTrack(RemoteTrack track, RemoteParticipant participant)
@@ -675,14 +738,21 @@ internal sealed class InoLiveKitSessionHost(
                         pName,
                         scribeSampleRate,
                         voiceClients,
-                        eventSink,
                         callRecord,
                         logger,
-                        onUtteranceTranscribedAsync: async (speaker, participantId, text, turnId, token) =>
+                        onUtteranceAsync: async (utterance, token) =>
                         {
-                            var line = new CallTranscriptLine(turnId, participantId, speaker, text, clock.GetUtcNow());
-                            await transcript.Append([line], token).ConfigureAwait(false);
-                            await transcriptStream.PublishAsync(room, line, remoteAudio.Sid, token).ConfigureAwait(false);
+                            await transcripts.WriteAsync(
+                                new TranscriptSegment(
+                                    utterance.TurnId,
+                                    utterance.ParticipantId,
+                                    utterance.Speaker,
+                                    utterance.Text,
+                                    IsFinal: utterance.IsFinal,
+                                    clock.GetUtcNow(),
+                                    TrackSid: remoteAudio.Sid,
+                                    SenderIdentity: utterance.ParticipantId),
+                                token).ConfigureAwait(false);
                         });
                     try
                     {
@@ -806,24 +876,97 @@ internal sealed class InoLiveKitSessionHost(
         return sb.ToString();
     }
 
-    private async Task PostCallSummarySafeAsync(IConversation conversation, string roomId, bool videoEnabled, CallRecord callRecord)
+    private async Task PostCallSummarySafeAsync(
+        IConversation conversation,
+        BrainId hostBrain,
+        CallId roomId,
+        string conversationId,
+        bool videoEnabled,
+        CallRecord callRecord,
+        ICallTranscript transcript,
+        Caller? sessionCaller)
     {
         try
         {
+            var lines = await transcript.Read(0, 2_000, CancellationToken.None).ConfigureAwait(false);
+            if (lines.Length == 0) { return; }
+
             var elapsed = clock.GetElapsedTime(callRecord.Started);
-            var summary = callRecord.BuildSummary(
-                roomId: roomId,
+            var endedAt = clock.GetUtcNow();
+            var draft = callRecord.BuildSummary(
+                roomId: roomId.Value,
                 duration: elapsed,
-                endedAt: clock.GetUtcNow(),
+                endedAt: endedAt,
                 assistantName: AgentDisplayName,
                 mode: videoEnabled ? "video" : "voice");
-            if (summary is null) { return; }
-            await conversation.PostCallSummary(summary, $"livekit-call-{roomId}-{callRecord.Started}").ConfigureAwait(false);
+            if (draft is null) { return; }
+
+            var summary = draft with
+            {
+                Transcript = [.. lines.Select(static line =>
+                    new CallTranscriptLineDto(line.Speaker, line.Text, line.At, line.SpeakerId))],
+            };
+            await conversation
+                .PostCallSummary(summary, $"livekit-call-{roomId.Value}-{callRecord.Started}")
+                .ConfigureAwait(false);
+
+            if (recordRecorder is null) { return; }
+
+            var room = await neuronProxies
+                .Get<ICallRoom>(ICallRoom.IdOf(hostBrain, roomId.Value))
+                .GetSnapshotAsync(CancellationToken.None)
+                .ConfigureAwait(false);
+            var hostAccount = sessionCaller?.For?.Account ?? hostBrain.Value;
+            var label = videoEnabled ? "Video call" : "Voice call";
+            await recordRecorder.RecordAsync(
+                hostBrain,
+                roomId.Value,
+                conversationId,
+                videoEnabled ? "video" : "voice",
+                endedAt - elapsed,
+                endedAt,
+                BuildRecordParticipants(room, hostBrain, hostAccount),
+                lines,
+                $"{label} · {Math.Max(1, (int)Math.Round(elapsed.TotalSeconds))} s",
+                hostAccount,
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Failed to post LiveKit call summary for room {RoomId}.", roomId);
+            logger.LogDebug(ex, "Failed to post LiveKit call summary for room {RoomId}.", roomId.Value);
         }
+    }
+
+    private static CallRecordParticipantDto[] BuildRecordParticipants(
+        CallRoomSnapshot? room,
+        BrainId host,
+        string hostAccount)
+    {
+        var participants = new List<CallRecordParticipantDto>();
+        foreach (var participant in room?.Participants ?? [])
+        {
+            if (!participant.IsHuman) { continue; }
+            var registered = BrainId.IsValid(participant.Id);
+            var role = string.Equals(participant.Id, host.Value, StringComparison.Ordinal)
+                ? CallRecordParticipantDto.RoleHost
+                : registered ? CallRecordParticipantDto.RoleParticipant : CallRecordParticipantDto.RoleGuest;
+            participants.Add(new CallRecordParticipantDto(
+                registered ? participant.Id : string.Empty,
+                registered ? participant.Id : null,
+                participant.DisplayName,
+                role));
+        }
+
+        if (!participants.Any(static p => string.Equals(p.Role, CallRecordParticipantDto.RoleHost, StringComparison.Ordinal)))
+        {
+            participants.Insert(0, new CallRecordParticipantDto(
+                host.Value,
+                hostAccount,
+                hostAccount,
+                CallRecordParticipantDto.RoleHost));
+        }
+
+        return [.. participants];
     }
 
     private async Task StopSessionAsync(ActiveSession session, CancellationToken ct)
@@ -874,9 +1017,6 @@ internal sealed class InoLiveKitSessionHost(
         public Task PublishStateAsync(string state, CancellationToken ct)
             => PublishJsonAsync(CallDataChannelCodec.EncodeStateJson(state), ct);
 
-        public Task PublishTranscriptAsync(string speaker, string text, bool isFinal, string turnId, CancellationToken ct)
-            => PublishJsonAsync(CallDataChannelCodec.EncodeTranscriptJson(speaker, text, isFinal, turnId), ct);
-
         public Task PublishToolAsync(string callId, string name, string status, string? label, CancellationToken ct)
             => PublishJsonAsync(CallDataChannelCodec.EncodeToolJson(callId, name, status, label), ct);
 
@@ -902,11 +1042,17 @@ internal sealed class InoLiveKitSessionHost(
         }
     }
 
-    private sealed class ActiveSession(string roomId, Room room, CancellationTokenSource cts)
+    private sealed class ActiveSession(
+        string roomId,
+        Room room,
+        CancellationTokenSource cts,
+        CallParticipantRole role)
     {
         public string RoomId { get; } = roomId;
         public Room Room { get; } = room;
         public CancellationTokenSource Cts { get; } = cts;
+        public CallParticipantRole Role { get; } = role;
+        public bool SuppressSummary { get; set; }
         public Task RunTask { get; set; } = Task.CompletedTask;
     }
 }

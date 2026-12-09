@@ -99,6 +99,7 @@ final class RoomJoinTicket {
     this.agentDispatchError,
     this.hostBrain,
     this.conversationBrain,
+    this.canSummonIno = false,
   });
 
   final String serverUrl;
@@ -114,6 +115,9 @@ final class RoomJoinTicket {
   /// The brain that hosts the conversation the call belongs to.
   final String? conversationBrain;
 
+  /// True when this caller may summon Ino into a room started without him (host only).
+  final bool canSummonIno;
+
   factory RoomJoinTicket.fromJson(Map<String, dynamic> json) {
     return RoomJoinTicket(
       serverUrl: json['serverUrl'] as String,
@@ -124,6 +128,22 @@ final class RoomJoinTicket {
       agentDispatchError: json['agentDispatchError'] as String?,
       hostBrain: json['hostBrain'] as String?,
       conversationBrain: json['conversationBrain'] as String?,
+      canSummonIno: json['canSummonIno'] as bool? ?? false,
+    );
+  }
+}
+
+/// Result of `POST /ai/calls/ino`: whether the assistant joined and why not.
+final class CallDispatchResult {
+  const CallDispatchResult({required this.dispatched, this.error});
+
+  final bool dispatched;
+  final String? error;
+
+  factory CallDispatchResult.fromJson(Map<String, dynamic> json) {
+    return CallDispatchResult(
+      dispatched: json['dispatched'] as bool? ?? false,
+      error: json['error'] as String?,
     );
   }
 }
@@ -343,6 +363,39 @@ final class CallApi {
         if (item is Map)
           CallTranscriptLine.fromJson(Map<String, dynamic>.from(item)),
     ];
+  }
+
+  /// Brings Ino into a room started without him (host only) via `POST /ai/calls/assistant`.
+  Future<CallDispatchResult> summonIno({
+    required String roomId,
+    String? hostBrain,
+  }) async {
+    if (_uiClient != null) {
+      final json = await _uiClient.summonIno(
+        roomId: roomId,
+        hostBrain: hostBrain,
+      );
+      return CallDispatchResult.fromJson(json);
+    }
+
+    final uri = baseUri.resolve('/ai/calls/assistant');
+    final resp = await _client.post(
+      uri,
+      headers: {'Content-Type': 'application/json', ..._headers},
+      body: jsonEncode({
+        'roomId': roomId,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+      }),
+    );
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError(
+        'POST /ai/calls/ino failed: ${resp.statusCode} ${resp.body}',
+      );
+    }
+
+    return CallDispatchResult.fromJson(
+      jsonDecode(resp.body) as Map<String, dynamic>,
+    );
   }
 
   Future<CallInviteTicket> createInvite({

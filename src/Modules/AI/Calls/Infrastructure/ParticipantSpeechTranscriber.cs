@@ -6,10 +6,18 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 
+/// <summary>One utterance of a human track, interim or final, with a turn id stable across both.</summary>
+internal sealed record ParticipantUtterance(
+    string Speaker,
+    string ParticipantId,
+    string Text,
+    string TurnId,
+    bool IsFinal);
+
 /// <summary>
 /// Per-participant VAD speech segmenter + Speech-to-Text transcriber for LiveKit rooms.
 /// Attributes every spoken utterance to the exact participant (<paramref name="participantName"/>)
-/// and publishes live transcripts to the room even when the assistant is silent (<c>ScribeOnly</c>) or in multi-person rooms.
+/// and emits live interim hypotheses while the person is still talking, then the final line.
 /// </summary>
 internal sealed class ParticipantSpeechTranscriber(
     string brainId,
@@ -17,18 +25,26 @@ internal sealed class ParticipantSpeechTranscriber(
     string participantName,
     int sampleRate,
     IVoiceClients voiceClients,
-    ICallEventSink eventSink,
     CallRecord callRecord,
     ILogger logger,
-    Func<string, string, string, string, CancellationToken, Task>? onUtteranceTranscribedAsync = null)
+    Func<ParticipantUtterance, CancellationToken, Task>? onUtteranceAsync = null)
 {
     private const int SilenceTailFrames = 35; // ~350ms of 10ms frames after speech ends
     private const int MinSpeechBytes = 9_600; // ~200ms at 24kHz PCM16 mono
     private const int MaxSpeechBytes = 24_000 * 2 * 18; // ~18s max utterance chunk
 
     private readonly MemoryStream _buffer = new();
+    private readonly int _interimEveryBytes = Math.Max(16_000, sampleRate * 2 * 6 / 5); // ~1.2s
     private int _silenceFrames;
     private bool _inSpeech;
+    private bool _unavailableLogged;
+    private string _turnId = string.Empty;
+    private int _lastInterimBytes;
+    private Task? _interimTask;
+    private ISpeechToTextClient? _client;
+    private SpeechToTextOptions? _options;
+
+    private string Speaker => string.IsNullOrWhiteSpace(participantName) ? participantIdentity : participantName;
 
     public async Task ProcessFrameAsync(byte[] pcm16Le, CancellationToken ct)
     {
@@ -37,13 +53,22 @@ internal sealed class ParticipantSpeechTranscriber(
         var hasSpeech = LiveKitAudioBridge.HasSpeechEnergy(pcm16Le);
         if (hasSpeech)
         {
-            _inSpeech = true;
+            if (!_inSpeech)
+            {
+                _inSpeech = true;
+                _turnId = $"stt-{Guid.NewGuid().ToString("N")[..12]}";
+                _lastInterimBytes = 0;
+            }
+
             _silenceFrames = 0;
             _buffer.Write(pcm16Le, 0, pcm16Le.Length);
             if (_buffer.Length >= MaxSpeechBytes)
             {
                 await FlushUtteranceAsync(ct).ConfigureAwait(false);
+                return;
             }
+
+            MaybeStartInterim((int)_buffer.Length, ct);
             return;
         }
 
@@ -70,46 +95,110 @@ internal sealed class ParticipantSpeechTranscriber(
 
         _inSpeech = false;
         _silenceFrames = 0;
+        if (_interimTask is { } pending)
+        {
+            try { await pending.ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Interim transcription drain failed for participant {Participant}.", participantIdentity);
+            }
+
+            _interimTask = null;
+        }
+
         if (_buffer.Length < MinSpeechBytes)
         {
             _buffer.SetLength(0);
+            DisposeClient();
             return;
         }
 
         var pcmBytes = _buffer.ToArray();
         _buffer.SetLength(0);
+        var turnId = _turnId;
+        _turnId = string.Empty;
 
         try
         {
-            var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
-            if (hear.Client is null)
-            {
-                return;
-            }
+            await TranscribeAsync(pcmBytes, turnId, isFinal: true, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            DisposeClient();
+        }
+    }
 
-            using var sttClient = hear.Client;
+    private void MaybeStartInterim(int bufferedBytes, CancellationToken ct)
+    {
+        if (_interimTask is { IsCompleted: false }) { return; }
+        if (bufferedBytes - _lastInterimBytes < _interimEveryBytes) { return; }
+        if (bufferedBytes < _interimEveryBytes) { return; }
+
+        _lastInterimBytes = bufferedBytes;
+        var pcm = _buffer.ToArray();
+        var turnId = _turnId;
+        _interimTask = TranscribeAsync(pcm, turnId, isFinal: false, ct);
+    }
+
+    private async Task TranscribeAsync(byte[] pcmBytes, string turnId, bool isFinal, CancellationToken ct)
+    {
+        if (!await EnsureClientAsync(ct).ConfigureAwait(false)) { return; }
+
+        try
+        {
             using var wavStream = BuildPcm16MonoWavStream(pcmBytes, sampleRate);
-            var options = new SpeechToTextOptions { ModelId = hear.Model?.Value };
-            var response = await sttClient.GetTextAsync(wavStream, options, ct).ConfigureAwait(false);
+            var response = await _client!.GetTextAsync(wavStream, _options, ct).ConfigureAwait(false);
             var text = response.Text?.Trim();
-            if (string.IsNullOrWhiteSpace(text))
+            if (string.IsNullOrWhiteSpace(text)) { return; }
+
+            if (isFinal)
             {
-                return;
+                callRecord.HeardFrom(Speaker, text, participantIdentity);
             }
 
-            var speaker = string.IsNullOrWhiteSpace(participantName) ? participantIdentity : participantName;
-            var turnId = $"stt-{Guid.NewGuid().ToString("N")[..12]}";
-            callRecord.HeardFrom(speaker, text, participantIdentity);
-            await eventSink.PublishTranscriptAsync(speaker, text, isFinal: true, turnId, ct).ConfigureAwait(false);
-            if (onUtteranceTranscribedAsync is not null)
+            if (onUtteranceAsync is not null)
             {
-                await onUtteranceTranscribedAsync(speaker, participantIdentity, text, turnId, ct).ConfigureAwait(false);
+                await onUtteranceAsync(
+                    new ParticipantUtterance(Speaker, participantIdentity, text, turnId, isFinal),
+                    ct).ConfigureAwait(false);
             }
         }
+        catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Per-participant live STT failed for participant {Participant}.", participantIdentity);
         }
+    }
+
+    private async Task<bool> EnsureClientAsync(CancellationToken ct)
+    {
+        if (_client is not null) { return true; }
+
+        var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
+        if (hear.Client is null)
+        {
+            if (!_unavailableLogged)
+            {
+                _unavailableLogged = true;
+                logger.LogWarning(
+                    "Call transcription is unavailable for brain {BrainId}: {Reason}",
+                    brainId,
+                    hear.Unavailable ?? "no speech-to-text model is ready.");
+            }
+
+            return false;
+        }
+
+        _client = hear.Client;
+        _options = new SpeechToTextOptions { ModelId = hear.Model?.Value };
+        return true;
+    }
+
+    private void DisposeClient()
+    {
+        _client?.Dispose();
+        _client = null;
+        _options = null;
     }
 
     internal static MemoryStream BuildPcm16MonoWavStream(byte[] pcm16Le, int sampleRate)

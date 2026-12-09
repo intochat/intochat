@@ -131,6 +131,9 @@ abstract interface class CallSessionController implements Listenable {
   List<CallToolActivity> get activeTools;
   CallDeviceCapabilities get capabilities;
 
+  /// True when this client may bring Ino into a room that was started without him.
+  bool get canSummonIno;
+
   /// Increments whenever a local media track is published (signals Web clients
   /// to re-enumerate devices so browser permission-gated labels populate).
   int get localTrackPublishRevision;
@@ -154,6 +157,7 @@ abstract interface class CallSessionController implements Listenable {
   Future<void> enableAudioPlayback();
   Future<void> sendPushToAsk({bool active = true});
   Future<void> sendInterrupt();
+  Future<void> summonIno();
   void clearError() {}
   Future<void> disconnect();
   void dispose();

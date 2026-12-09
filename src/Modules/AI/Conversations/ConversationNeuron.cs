@@ -632,7 +632,6 @@ internal sealed class ConversationNeuron(
             await CommitAsync(next, announce: true, activityText: fallbackText);
         }
         finally { _writeGate.Release(); }
-        await IndexCallEpisodeMemoryAsync(summary, id.Trim());
     }
 
     public async Task Voiced(string heard, string reply, ModelId model, string id)
@@ -1056,58 +1055,6 @@ internal sealed class ConversationNeuron(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogDebug(ex, "Voiced episode memory indexing skipped for {ConversationId}.", ConvId.Value);
-        }
-    }
-
-    private async Task IndexCallEpisodeMemoryAsync(CallSummaryDto summary, string summaryId)
-    {
-        if (summary.Transcript is not { Length: > 0 } || Context.ClassOf("ai.personal-memory") is null) { return; }
-        var isShared = State.TrustPosture == ThreadTrustPosture.CrossBrainShared || summary.Participants.Length > 2;
-        var modeLabel = string.Equals(summary.Mode, "video", StringComparison.OrdinalIgnoreCase) ? "Video call" : "Voice call";
-        var title = !string.IsNullOrWhiteSpace(State.Title) ? $"{modeLabel} · {State.Title}" : $"{modeLabel} ({summary.RoomId})";
-
-        foreach (var (targetBrain, ownerAccount) in EnumerateParticipantBrains(summary.Participants))
-        {
-            var chunks = summary.Transcript.Select((line, idx) =>
-            {
-                var speakerId = !string.IsNullOrWhiteSpace(line.SpeakerId) ? line.SpeakerId! : line.Speaker;
-                var isYou = string.Equals(speakerId, "You", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(line.Speaker, "You", StringComparison.OrdinalIgnoreCase);
-                var isTargetOwner = string.Equals(speakerId, ownerAccount, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(speakerId, targetBrain.Value, StringComparison.OrdinalIgnoreCase)
-                    || (!isShared && isYou);
-                var speakerLabel = (!isShared && isYou) ? ownerAccount : speakerId;
-                return new MemoryTurnChunkInput(
-                    ChunkId: $"{summaryId}-{idx}",
-                    SpeakerId: speakerLabel,
-                    SpeakerName: (!isShared && isYou) ? ownerAccount : line.Speaker,
-                    IsOwner: isTargetOwner,
-                    Text: line.Text,
-                    OccurredAt: line.At ?? (summary.StartedAt != default ? summary.StartedAt.AddSeconds(idx * 5) : Clock.GetUtcNow()));
-            }).ToArray();
-
-            try
-            {
-                if (Sup.PersonalMemory(targetBrain) is not { } personalMemory) { continue; }
-                // Each participant's memory is written by that participant's own AI module, so a
-                // shared call transcript lands in every brain without impersonating its owner.
-                using var _ = Sup.ModuleOf(targetBrain);
-                await personalMemory
-                    .RecordEpisode(new MemoryEpisodeInput(
-                        EpisodeId: summaryId,
-                        ConversationId: ConvId.Value,
-                        Kind: MemorySourceKind.VoiceVideoCall,
-                        Trust: isShared ? MemoryTrustLevel.SharedParticipant : MemoryTrustLevel.OwnerDirect,
-                        Title: title,
-                        StartedAt: summary.StartedAt != default ? summary.StartedAt : Clock.GetUtcNow(),
-                        EndedAt: summary.EndedAt != default ? summary.EndedAt : Clock.GetUtcNow(),
-                        Participants: summary.Participants,
-                        Chunks: chunks));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Logger.LogDebug(ex, "Call episode memory indexing skipped for brain {BrainId}.", targetBrain.Value);
-            }
         }
     }
 

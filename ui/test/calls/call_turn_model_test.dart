@@ -72,6 +72,33 @@ void main() {
       expect(action, isA<PushToAskInoControl>());
       expect((action as PushToAskInoControl).active, isTrue);
     });
+
+    test(
+      'offers Invite Ino to a host when the room has humans but no assistant',
+      () {
+        final action = resolveInoControl(
+          audience: CallAudience.humansOnly,
+          isInoSpeaking: false,
+          canInterrupt: false,
+          canPushToAsk: false,
+          pushToAskActive: false,
+          canSummonIno: true,
+        );
+        expect(action, isA<SummonInoControl>());
+      },
+    );
+
+    test('never offers Invite Ino or Ask Ino without the host right', () {
+      final action = resolveInoControl(
+        audience: CallAudience.humansOnly,
+        isInoSpeaking: false,
+        canInterrupt: false,
+        canPushToAsk: false,
+        pushToAskActive: false,
+        canSummonIno: false,
+      );
+      expect(action, isA<NoInoControl>());
+    });
   });
 
   group('isBenignInoError', () {

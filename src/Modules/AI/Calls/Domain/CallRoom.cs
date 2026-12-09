@@ -22,6 +22,7 @@ internal enum ParticipantKind
 {
     Human,
     Agent,
+    Scribe,
 }
 
 internal enum CallMedia
@@ -136,6 +137,18 @@ internal sealed class CallRoom
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hostBrain);
         HostBrain = hostBrain.Trim();
+    }
+
+    /// <summary>
+    /// Brings the assistant into a room that was started without it: the scribe that served this room
+    /// is replaced. This never resets the roster; participants stay in the call.
+    /// </summary>
+    public void SummonAssistant()
+    {
+        if (IncludeIno && AgentDispatched) { return; }
+        IncludeIno = true;
+        AgentDispatched = false;
+        AgentDispatchError = null;
     }
 
     public void MarkAgentDispatched(bool dispatched, string? error = null)

@@ -60,8 +60,30 @@ public sealed class CallRoomFacts
         Assert.True(grp.ShouldInoRespond("can you check @ino?", pushToAsk: false, assistantHandle: "ino"));
         Assert.True(grp.ShouldInoRespond("quiet side comment", pushToAsk: true, assistantHandle: "ino"));
 
+        var summon = new CallRoom(CallId.From("call-summon"), "conv-summon", includeIno: false);
+        summon.Join(new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human));
+        summon.MarkAgentDispatched(true);
+        summon.SummonAssistant();
+        Assert.True(summon.IncludeIno);
+        Assert.False(summon.AgentDispatched);
+        Assert.Equal(1, summon.HumanCount);
+
         var jwt = LiveKitMediaRoomAdapter.CreateLiveKitJwt("devkey", "secret", "room-42", "alice", "Alice", 1_700_000_000, 1_700_003_600);
         Assert.Equal(3, jwt.Split('.').Length);
+        using (var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Base64UrlDecode(jwt.Split('.')[1]))))
+        {
+            Assert.False(doc.RootElement.GetProperty("video").TryGetProperty("kind", out _));
+            Assert.False(doc.RootElement.TryGetProperty("attributes", out _));
+        }
+
+        var scribeJwt = LiveKitMediaRoomAdapter.CreateLiveKitJwt(
+            "devkey", "secret", "room-42", "agent-scribe-ino", "Live Scribe",
+            1_700_000_000, 1_700_003_600, CallParticipantRole.Scribe);
+        using (var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Base64UrlDecode(scribeJwt.Split('.')[1]))))
+        {
+            Assert.Equal("agent", doc.RootElement.GetProperty("video").GetProperty("kind").GetString());
+            Assert.Equal("scribe", doc.RootElement.GetProperty("attributes").GetProperty("intoChat.role").GetString());
+        }
 
         var adminJwt = LiveKitMediaRoomAdapter.CreateLiveKitAdminJwt("devkey", "secret", "call-room-99", 1_700_000_000L, 1_700_000_300L);
         using (var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Base64UrlDecode(adminJwt.Split('.')[1]))))
@@ -417,6 +439,9 @@ public sealed class CallRoomFacts
 
         public Task LeaveParticipantAsync(BrainId hostBrain, CallId callId, ParticipantId participantId, CancellationToken ct)
             => Record(() => inner.LeaveParticipantAsync(hostBrain, callId, participantId, ct));
+
+        public Task<CallRoomSnapshot> IncludeInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+            => Record(() => inner.IncludeInoAsync(hostBrain, callId, ct));
 
         public Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct)
             => Record(() => inner.MarkAgentDispatchedAsync(hostBrain, callId, dispatched, error, ct));
