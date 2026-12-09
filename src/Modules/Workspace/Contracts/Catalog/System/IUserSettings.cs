@@ -88,6 +88,9 @@ public interface IUserSettings
 
     Task<UserSettingsState> SetUiIdentity(string stylePreset, string barLayout);
 
+    /// <summary>Changes the dock layout alone; the style preset is left untouched.</summary>
+    Task<UserSettingsState> SetBarLayout(string barLayout);
+
     Task<UserSettingsState> SetPreferences(
         string? themeMode = null,
         string? desktopTone = null,

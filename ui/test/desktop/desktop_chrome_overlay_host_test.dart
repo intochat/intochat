@@ -241,8 +241,7 @@ void main() {
                 onCloseWindow: (_) {},
                 onAutoArrange: () {},
                 onTogglePalette: () {},
-                onSelectPreset: (_) {},
-                onCycleBarLayout: () {},
+
                 onSetAllAppsOpen: (_) {},
                 onClearOverlays: () {},
                 guestChrome: const DesktopGuestChromeConfig(showPill: true),
@@ -300,8 +299,7 @@ void main() {
                 onCloseWindow: (_) {},
                 onAutoArrange: () {},
                 onTogglePalette: () {},
-                onSelectPreset: (_) {},
-                onCycleBarLayout: () {},
+
                 onSetAllAppsOpen: (_) {},
                 onClearOverlays: () {},
                 guestChrome: const DesktopGuestChromeConfig(showPill: false),
@@ -361,8 +359,7 @@ void main() {
                 onCloseWindow: (_) {},
                 onAutoArrange: () {},
                 onTogglePalette: () {},
-                onSelectPreset: (_) {},
-                onCycleBarLayout: () {},
+
                 onSetAllAppsOpen: (_) {},
                 onClearOverlays: () {},
                 guestChrome: const DesktopGuestChromeConfig(showPill: true),

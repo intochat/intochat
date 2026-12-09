@@ -305,6 +305,7 @@ public sealed class WebSearchFacts
         public Task<UserSettingsState> SetInference(string? model = null, float? temperature = null) => Task.FromResult(state);
         public Task<UserSettingsState> SetProfile(string displayName, string theme, string defaultModel) => Task.FromResult(state);
         public Task<UserSettingsState> SetUiIdentity(string stylePreset, string barLayout) => Task.FromResult(state);
+        public Task<UserSettingsState> SetBarLayout(string barLayout) => Task.FromResult(state);
         public Task<UserSettingsState> SetPreferences(string? themeMode = null, string? desktopTone = null, string? language = null, string? timeZone = null, string? dateFormat = null, string? artCraftDefaultMode = null) => Task.FromResult(state);
         public Task<UserSettingsState> SetVariable(string key, string value) => Task.FromResult(state);
         public Task<UserSettingsState> SetRole(AI.Models.ModelRole role, AI.Models.ModelId model) => Task.FromResult(state);

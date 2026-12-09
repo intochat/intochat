@@ -47,6 +47,20 @@ public sealed class AppearanceSettingsFacts
     }
 
     [Fact]
+    public async Task SetBarLayoutChangesOnlyTheDockLayout()
+    {
+        await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
+        var user = os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", IUserSettings.DefaultKey));
+
+        await user.SetUiIdentity("nordic-tactical", "floating-glass");
+        var updated = await user.SetBarLayout("compact-pill");
+
+        Assert.Equal("nordic-tactical", updated.StylePreset);
+        Assert.Equal("compact-pill", updated.BarLayout);
+    }
+
+    [Fact]
     public async Task GeneralShowsTheFormattedPreviewAndAnHonestLanguageNote()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();

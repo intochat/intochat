@@ -1,10 +1,43 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart' hide Focus;
+import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 const double kOsBarHeight = 48.0;
+
+/// The small identity swatch shared by the OS-bar button and the appearance
+/// menu rows: the preset's accent over its own surface, ringed by the hairline.
+class AppearancePresetSwatch extends StatelessWidget {
+  const AppearancePresetSwatch({
+    super.key,
+    required this.preset,
+    this.size = 12,
+  });
+
+  final IcStylePreset preset;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final presetColors = UiColors.forPreset(preset, dark: c.isDark);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [presetColors.accent, presetColors.surface],
+        ),
+        border: Border.all(color: c.borderHairline),
+      ),
+    );
+  }
+}
 
 /// Adaptive `36px` OS bar supporting `Floating Glass Bar`, `Classic Bottom Bar`,
 /// `Split Top + Dock`, and `Compact Pill` with live app indicators, working
@@ -15,6 +48,8 @@ class OsBar extends StatelessWidget {
     super.key,
     this.barLayout = BarLayout.floatingGlass,
     this.stylePreset = IcStylePreset.warmPaper,
+    this.appearanceMode = ThemeMode.system,
+    this.appearanceMenuOpen = false,
     this.apps = const [],
     this.totalAppsCount,
     this.openAppIds = const {'ino'},
@@ -35,7 +70,7 @@ class OsBar extends StatelessWidget {
     this.onTogglePalette,
     this.onToggleAllApps,
     this.onToggleShowDesktop,
-    this.onCycleStylePreset,
+    this.onOpenAppearanceMenu,
     this.onLaunchApp,
     this.onSecondaryTapApp,
     this.onHoverTooltip,
@@ -49,6 +84,8 @@ class OsBar extends StatelessWidget {
 
   final BarLayout barLayout;
   final IcStylePreset stylePreset;
+  final ThemeMode appearanceMode;
+  final bool appearanceMenuOpen;
   final List<SmartAppTileSpec> apps;
   final int? totalAppsCount;
   final Set<String> openAppIds;
@@ -71,7 +108,7 @@ class OsBar extends StatelessWidget {
   final VoidCallback? onTogglePalette;
   final VoidCallback? onToggleAllApps;
   final VoidCallback? onToggleShowDesktop;
-  final VoidCallback? onCycleStylePreset;
+  final VoidCallback? onOpenAppearanceMenu;
   final ValueChanged<String>? onLaunchApp;
   final void Function(String appId, Offset globalPos)? onSecondaryTapApp;
   final void Function(String? label, double anchorX)? onHoverTooltip;
@@ -212,6 +249,8 @@ class OsBar extends StatelessWidget {
                   ],
                   _StatusTray(
                     stylePreset: stylePreset,
+                    appearanceMode: appearanceMode,
+                    appearanceMenuOpen: appearanceMenuOpen,
                     notifications: notifications,
                     presence: presence,
                     tokensToday: tokensToday,
@@ -220,7 +259,7 @@ class OsBar extends StatelessWidget {
                     showNotifications: showBarNotifications,
                     showCompute: showBarCompute,
                     showClock: showBarClock,
-                    onCycleStylePreset: onCycleStylePreset,
+                    onOpenAppearanceMenu: onOpenAppearanceMenu,
                     onOpenNotifications: onOpenNotifications,
                     onOpenCompute: onOpenCompute,
                     onOpenSettings: onOpenSettings,
@@ -477,6 +516,8 @@ class _DockAppItemState extends State<_DockAppItem> {
 class _StatusTray extends StatelessWidget {
   const _StatusTray({
     required this.stylePreset,
+    this.appearanceMode = ThemeMode.system,
+    this.appearanceMenuOpen = false,
     required this.notifications,
     this.presence,
     required this.tokensToday,
@@ -485,7 +526,7 @@ class _StatusTray extends StatelessWidget {
     this.showNotifications = true,
     this.showCompute = true,
     this.showClock = true,
-    this.onCycleStylePreset,
+    this.onOpenAppearanceMenu,
     this.onOpenNotifications,
     this.onOpenCompute,
     this.onOpenSettings,
@@ -494,6 +535,8 @@ class _StatusTray extends StatelessWidget {
   });
 
   final IcStylePreset stylePreset;
+  final ThemeMode appearanceMode;
+  final bool appearanceMenuOpen;
   final int notifications;
   final PresenceState? presence;
   final int tokensToday;
@@ -516,7 +559,7 @@ class _StatusTray extends StatelessWidget {
     return '0';
   }
 
-  final VoidCallback? onCycleStylePreset;
+  final VoidCallback? onOpenAppearanceMenu;
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onOpenCompute;
   final VoidCallback? onOpenSettings;
@@ -533,22 +576,41 @@ class _StatusTray extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (onCycleStylePreset != null) ...[
+        if (onOpenAppearanceMenu != null) ...[
           _BarButton(
-            tooltip: 'Switch UI Identity (${stylePreset.label})',
-            onTap: onCycleStylePreset!,
+            key: const ValueKey('os-bar-appearance'),
+            tooltip: 'Appearance',
+            semanticsLabel:
+                'Appearance: ${stylePreset.label}, ${appearanceMode.appearanceLabel}',
+            expanded: appearanceMenuOpen,
+            selected: appearanceMenuOpen,
+            onTap: onOpenAppearanceMenu!,
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(LucideIcons.palette, size: 13, color: c.accent),
-                const SizedBox(width: 4),
-                Text(
-                  stylePreset.label,
-                  style: UiType.textStyle(
-                    12,
-                    weight: FontWeight.w600,
-                    color: c.textBody,
+                AppearancePresetSwatch(preset: stylePreset, size: 10),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 104),
+                  child: Text(
+                    stylePreset.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w600,
+                      color: c.textBody,
+                    ),
                   ),
+                ),
+                const SizedBox(width: 3),
+                Icon(
+                  appearanceMenuOpen
+                      ? LucideIcons.chevronUp
+                      : LucideIcons.chevronDown,
+                  size: 12,
+                  color: c.textMuted,
                 ),
               ],
             ),
@@ -685,12 +747,16 @@ class _BarButton extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.tooltip,
+    this.semanticsLabel,
+    this.expanded,
     this.selected = false,
   });
 
   final Widget child;
   final VoidCallback onTap;
   final String? tooltip;
+  final String? semanticsLabel;
+  final bool? expanded;
   final bool selected;
 
   @override
@@ -699,33 +765,58 @@ class _BarButton extends StatefulWidget {
 
 class _BarButtonState extends State<_BarButton> {
   bool _hover = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final button = MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: UiTokens.of(context).fast,
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? c.accentTint
-                : (_hover ? c.barHoverOverlay : UiColors.transparent),
-            borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
+    final button = FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: UiTokens.of(context).fast,
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: widget.selected
+                  ? c.accentTint
+                  : (_hover ? c.barHoverOverlay : UiColors.transparent),
+              borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
+              border: _focused ? Border.all(color: c.focus) : null,
+            ),
+            alignment: Alignment.center,
+            child: widget.child,
           ),
-          alignment: Alignment.center,
-          child: widget.child,
         ),
       ),
     );
-    if (widget.tooltip == null) return button;
-    return Tooltip(message: widget.tooltip!, child: button);
+    final labeled = Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: widget.semanticsLabel ?? widget.tooltip,
+      expanded: widget.expanded,
+      child: button,
+    );
+    if (widget.tooltip == null) return labeled;
+    return Tooltip(message: widget.tooltip!, child: labeled);
   }
 }

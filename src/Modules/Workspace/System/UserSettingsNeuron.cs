@@ -141,6 +141,16 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
         return next;
     }
 
+    public async Task<UserSettingsState> SetBarLayout(string barLayout)
+    {
+        var next = State with
+        {
+            BarLayout = string.IsNullOrWhiteSpace(barLayout) ? State.BarLayout : SettingChoices.NormalizeBarLayout(barLayout),
+        };
+        await Save(next, Changed(next));
+        return next;
+    }
+
     public async Task<UserSettingsState> SetPreferences(
         string? themeMode = null,
         string? desktopTone = null,
