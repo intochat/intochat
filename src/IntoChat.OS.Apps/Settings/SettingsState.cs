@@ -184,8 +184,7 @@ public sealed record SettingsAppState(
 
         return token.ToLowerInvariant() switch
         {
-            "appearance" or "devices" => "general",
-            "account" or "profile" => "profile",
+            "appearance" or "devices" or "account" or "profile" => "general",
             "compute" => "billing",
             "circles" or "friends" => "team",
             "modules" or "memory" => "apps",

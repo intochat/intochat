@@ -1,4 +1,5 @@
 using DigitalBrain.UI;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.UI;
@@ -12,128 +13,61 @@ namespace IntoChat.OS.Apps.Settings;
 /// </summary>
 internal static class SettingsGeneralAndDevicesView
 {
-    public static Node RenderProfileSection(GeneralAppearanceState state, SettingsChildren children)
-    {
-        var handleDisplay = string.IsNullOrWhiteSpace(state.Handle) ? "@user" : $"@{state.Handle.TrimStart('@')}";
-        var accountDisplay = string.IsNullOrWhiteSpace(state.AccountId) ? "owner" : state.AccountId;
-        var brainDisplay = string.IsNullOrWhiteSpace(state.BrainId) ? accountDisplay : state.BrainId;
-        var bioDisplay = string.IsNullOrWhiteSpace(state.Bio) ? "No bio set yet." : state.Bio;
-        var avatarDisplay = string.IsNullOrWhiteSpace(state.AvatarUrl) ? "Initials avatar (no custom photo URL set)" : state.AvatarUrl;
-
-        return SettingsPage(
-            "profile",
-            "Account & Profile",
-            [
-                SettingsSection("identity", "Verified Brain Identity",
-                [
-                    SettingRow("profile:display-name", state.DisplayName, $"{handleDisplay}  ·  {bioDisplay}",
-                        control: StatusPill(StatusKind.Done, "Personal Brain · Saved")),
-                    SettingRow("profile:account-id", "Account & Brain ID", $"Account: {accountDisplay}  ·  Brain: {brainDisplay}",
-                        control: Text(handleDisplay).Muted()),
-                    SettingRow("profile:social-counts", "Friends & Posts", $"{state.FriendCount} connected friend(s)  ·  {state.PostCount} published post(s)",
-                        control: Button("Manage Friends & Team →", "users")
-                            .Key("settings:profile:open-team")
-                            .Small()
-                            .Sends(new SettingsNavigate("team"))),
-                ], description: "Your active brain identity, public handle, and social summary"),
-                SettingsSection("edit-profile", "Edit Personal Profile",
-                [
-                    SettingRow("profile:form", "Profile details", "Your display name, @handle, avatar photo URL, and bio sync across the OS bar, Chat, Friends, and /@handle.",
-                        below: SettingsControls.PersonalProfileForm(children, state)),
-                    Table(
-                        "Active profile summary",
-                        ["Field", "Value"],
-                        [
-                            ["Display name", state.DisplayName],
-                            ["Public handle", handleDisplay],
-                            ["Avatar picture", avatarDisplay],
-                            ["Bio", bioDisplay],
-                            ["Account ID", accountDisplay],
-                            ["Brain ID", brainDisplay],
-                        ]),
-                ], description: "Update how you appear to Ino, friends, and shared rooms"),
-            ],
-            line: "Verify your account identity, update your picture, handle, and bio, and inspect friends & posts.");
-    }
-
     public static Node RenderGeneralSection(GeneralAppearanceState state, SettingsChildren children) =>
         SettingsPage(
             "general",
             "General",
             [
-                SettingsSection("overview", "Overview",
+                SettingsSection("appearance", "Appearance",
                 [
-                    SettingRow("general:preset", "Active UI identity", state.BarLayout, control: Text(state.StylePreset).Muted()),
-                    SettingRow("general:model", "Default brain model", "Local + cloud", control: Text(state.DefaultModel).Muted()),
-                    SettingRow("general:mode", "Appearance mode", state.DesktopTone, control: Text(state.ThemeMode).Muted()),
+                    SettingRow("general:theme-mode", "Appearance", "Light, dark, or follow your computer.",
+                        control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
+                            [.. SettingChoices.ThemeModes.Select(static c => new ComboBoxOption(c.Id, c.Label))])),
                 ]),
-                SettingsSection("appearance", "Appearance & Regional Preferences",
+                SettingsSection("regional", "Language & region",
                 [
-                    SettingRow("general:theme-mode", "Appearance mode", "Light, dark, or follow system.",
-                        below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
-                        [
-                            new ComboBoxOption("light", "Light"),
-                            new ComboBoxOption("dark", "Dark"),
-                            new ComboBoxOption("auto", "Auto (follow system)"),
-                        ])),
-                    SettingRow("general:style-preset", "Style preset", "Choose how IntoChat looks.",
-                        below: HStack(Space.Sm)[
-                            SettingsViewRenderer.PrefButton(state, "pref-fluent-acrylic", "Fluent Acrylic", state.StylePreset == "fluent-acrylic", preset: "fluent-acrylic"),
-                            SettingsViewRenderer.PrefButton(state, "pref-spatial-glass", "Spatial Glass", state.StylePreset == "spatial-glass", preset: "spatial-glass"),
-                            SettingsViewRenderer.PrefButton(state, "pref-cyber-synaptic", "Cyber Synaptic", state.StylePreset == "cyber-synaptic", preset: "cyber-synaptic"),
-                            SettingsViewRenderer.PrefButton(state, "pref-warm-paper", "Warm Paper", state.StylePreset == "warm-paper", preset: "warm-paper"),
-                            SettingsViewRenderer.PrefButton(state, "pref-midnight", "Midnight", state.StylePreset == "midnight", preset: "midnight"),
-                            SettingsViewRenderer.PrefButton(state, "pref-nordic", "Nordic", state.StylePreset == "nordic", preset: "nordic")
-                        ]),
-                    SettingRow("general:regional-form", "Regional settings", "Display name, language, time zone, and date format.",
+                    SettingRow("general:regional-form", "Language, time zone and date format",
+                        "Used for menus, schedules and exports.",
                         below: SettingsControls.RegionalForm(children, state)),
-                    Table(
-                        "Regional settings",
-                        ["Setting", "Active value"],
-                        [
-                            ["Display name", state.DisplayName],
-                            ["Language", state.Language],
-                            ["Time zone", state.TimeZone],
-                            ["Date format", state.DateFormat],
-                            ["Desktop tone", state.DesktopTone],
-                        ]),
-                ], description: "How IntoChat looks and formats dates for you"),
+                ]),
             ],
-            line: "How IntoChat looks and formats dates for you.");
+            line: "How IntoChat looks, reads and writes dates.");
 
     public static Node RenderDesktopSection(GeneralAppearanceState state, SettingsChildren children) =>
         SettingsPage(
             "desktop",
             "Desktop & Dock",
             [
-                SettingsSection("canvas", "Desktop canvas tone",
+                SettingsSection("desktop", "Desktop",
                 [
-                    SettingRow("desktop:tone", "Surface tone", "Choose the warm paper or deep ink surface behind windows.",
+                    SettingRow("desktop:tone", "Desktop colour", "The plain colour behind your windows.",
                         below: HStack(Space.Sm)[
                             SettingsViewRenderer.PrefButton(state, "tone-cream", "Cream", state.DesktopTone == "cream", themeMode: state.ThemeMode, desktopTone: "cream"),
                             SettingsViewRenderer.PrefButton(state, "tone-sand", "Sand", state.DesktopTone == "sand", themeMode: state.ThemeMode, desktopTone: "sand"),
                             SettingsViewRenderer.PrefButton(state, "tone-peat", "Peat", state.DesktopTone == "peat", themeMode: state.ThemeMode, desktopTone: "peat"),
                             SettingsViewRenderer.PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink")
                         ]),
-                    SettingRow("desktop:bar-layout", "OS bar layout", "Adaptive bar placement and style.",
-                        below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.BarLayout, "OS bar layout", state.BarLayout,
-                        [
-                            new ComboBoxOption("floating-glass", "Floating Glass"),
-                            new ComboBoxOption("compact-pill", "Compact Pill"),
-                            new ComboBoxOption("classic-bottom", "Classic Bottom"),
-                        ])),
+                    SettingRow("desktop:style-preset", "Style", "Choose how IntoChat looks.",
+                        control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.StylePreset, "Style preset", state.StylePreset,
+                            [.. SettingChoices.StylePresets.Select(static c => new ComboBoxOption(c.Id, c.Label))])),
+                    SettingRow("desktop:bar-layout", "Bar layout", "Where the system bar and Dock sit.",
+                        control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.BarLayout, "Bar layout", state.BarLayout,
+                            [.. SettingChoices.BarLayouts.Select(static c => new ComboBoxOption(c.Id, c.Label))])),
                 ]),
-                SettingsSection("indicators", "OS bar indicators",
+                SettingsSection("bar", "Bar",
                 [
-                    SettingRow("desktop:bar-notifications", "Notifications badge",
-                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-notifications", "Show notifications badge in OS bar", state.ShowOsBarNotifications, Sends(new SettingsSetToggle("bar-notifications", state.ShowOsBarNotifications)))),
-                    SettingRow("desktop:bar-compute", "Live token & compute meter",
-                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-compute", "Show live token & compute meter in OS bar", state.ShowOsBarComputeMeter, Sends(new SettingsSetToggle("bar-compute", state.ShowOsBarComputeMeter)))),
-                    SettingRow("desktop:bar-clock", "Clock & schedule calendar",
-                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-clock", "Show clock & schedule calendar in OS bar", state.ShowOsBarClock, Sends(new SettingsSetToggle("bar-clock", state.ShowOsBarClock)))),
+                    SettingRow("desktop:bar-notifications", "Notifications",
+                        "Show approvals and mentions in the bar.",
+                        control: SettingsControls.InlineToggle(children, state.Variables, "bar-notifications", "Show notifications in the bar", state.ShowOsBarNotifications, Sends(new SettingsSetToggle("bar-notifications", state.ShowOsBarNotifications)))),
+                    SettingRow("desktop:bar-compute", "Tokens and compute",
+                        "Show today's token count and spend in the bar.",
+                        control: SettingsControls.InlineToggle(children, state.Variables, "bar-compute", "Show tokens and compute in the bar", state.ShowOsBarComputeMeter, Sends(new SettingsSetToggle("bar-compute", state.ShowOsBarComputeMeter)))),
+                    SettingRow("desktop:bar-clock", "Clock and schedule",
+                        "Show the clock and the next schedule item in the bar.",
+                        control: SettingsControls.InlineToggle(children, state.Variables, "bar-clock", "Show the clock and schedule in the bar", state.ShowOsBarClock, Sends(new SettingsSetToggle("bar-clock", state.ShowOsBarClock)))),
                 ]),
             ],
-            line: "Ambient canvas tone, adaptive bar layout, and status indicators.");
+            line: "Your desktop, the Dock and what the bar shows.");
 
     public static Node RenderDevicesSection(DevicesSettingsState state, SettingsChildren children) =>
         state.IsCloudTopology

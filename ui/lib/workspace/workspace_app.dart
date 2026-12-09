@@ -267,6 +267,9 @@ class WorkspaceAppState extends State<WorkspaceApp>
         onActivate: (action) => unawaited(_activate(action)),
         onRemoteStylePreset: (selected) =>
             unawaited(_tool('theme:${selected.id}')),
+        onRemoteBarLayout: (layout) {
+          if (mounted) setState(() => _barLayout = layout);
+        },
         onDesktopActionError: (_) {
           if (mounted) {
             _toast('The desktop changed. Try again.', tone: UiTone.error);
@@ -691,15 +694,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
               navContext,
               session: _session,
               uiClient: client,
-              onOpenFullSettings: () => unawaited(
-                _activate(
-                  WorkspaceAppActivation.settings(
-                    brainId: _brain,
-                    tab: 'profile',
-                    section: 'profile',
-                  ),
-                ),
-              ),
               onOpenFriendsWorkspace: () => unawaited(
                 _activate(
                   WorkspaceAppActivation(
@@ -921,12 +915,21 @@ class WorkspaceAppState extends State<WorkspaceApp>
                                   onSelectPreset: (selected) =>
                                       unawaited(_tool('theme:${selected.id}')),
                                   onCycleBarLayout: () {
-                                    setState(() {
-                                      _barLayout =
-                                          BarLayout.values[(_barLayout.index +
-                                                  1) %
-                                              BarLayout.values.length];
-                                    });
+                                    final next =
+                                        BarLayout.values[(_barLayout.index +
+                                                1) %
+                                            BarLayout.values.length];
+                                    setState(() => _barLayout = next);
+                                    if (_session case final session?) {
+                                      unawaited(
+                                        session.callNeuron(
+                                          'IntoChat.OS.Modules.Apps.IUserSettings',
+                                          'settings',
+                                          'SetUiIdentity',
+                                          [preset.id, next.id],
+                                        ),
+                                      );
+                                    }
                                   },
                                   onOpenCompute: () =>
                                       unawaited(_tool('compute')),
@@ -1225,11 +1228,20 @@ class WorkspaceAppState extends State<WorkspaceApp>
                   onSelectPreset: (preset) =>
                       unawaited(_tool('theme:${preset.id}')),
                   onCycleBarLayout: () {
-                    setState(() {
-                      _barLayout =
-                          BarLayout.values[(_barLayout.index + 1) %
-                              BarLayout.values.length];
-                    });
+                    final next =
+                        BarLayout.values[(_barLayout.index + 1) %
+                            BarLayout.values.length];
+                    setState(() => _barLayout = next);
+                    if (_session case final session?) {
+                      unawaited(
+                        session.callNeuron(
+                          'IntoChat.OS.Modules.Apps.IUserSettings',
+                          'settings',
+                          'SetUiIdentity',
+                          [preset.id, next.id],
+                        ),
+                      );
+                    }
                   },
                 ),
               Positioned.fill(

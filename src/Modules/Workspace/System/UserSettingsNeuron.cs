@@ -119,8 +119,8 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
     {
         var next = State with
         {
-            StylePreset = string.IsNullOrWhiteSpace(stylePreset) ? State.StylePreset : stylePreset.Trim(),
-            BarLayout = string.IsNullOrWhiteSpace(barLayout) ? State.BarLayout : barLayout.Trim(),
+            StylePreset = string.IsNullOrWhiteSpace(stylePreset) ? State.StylePreset : SettingChoices.NormalizeStylePreset(stylePreset),
+            BarLayout = string.IsNullOrWhiteSpace(barLayout) ? State.BarLayout : SettingChoices.NormalizeBarLayout(barLayout),
         };
         await Save(next, new UserSettingsChanged(
             next.DisplayName,

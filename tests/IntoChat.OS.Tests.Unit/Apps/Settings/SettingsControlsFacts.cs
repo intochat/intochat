@@ -111,16 +111,12 @@ public sealed class SettingsControlsFacts
         await settings.Request("navigate", new SettingsNavigate("general"));
         await Send(settings, "general/regional", new Submit(new Dictionary<string, string>
         {
-            ["displayName"] = "Ada",
             ["language"] = "Ukrainian",
             ["timeZone"] = "Europe/Kyiv",
             ["dateFormat"] = "2026-11-18",
         }));
         var stored = await ReadUserSettingsAsync(os);
-        Assert.Equal(("Ada", "Ukrainian", "Europe/Kyiv", "2026-11-18"), (stored.DisplayName, stored.Language, stored.TimeZone, stored.DateFormat));
-
-        Assert.Equal(FormRefusals.TooLong, (await Assert.ThrowsAsync<ActivationRefusedException>(
-            () => Send(settings, "general/regional", new Submit(new Dictionary<string, string> { ["displayName"] = new string('a', 65) })))).Reason);
+        Assert.Equal(("Ukrainian", "Europe/Kyiv", "2026-11-18"), (stored.Language, stored.TimeZone, stored.DateFormat));
 
         await settings.Request("filter", new SettingsFilter("  Ollama "));
         Assert.Equal("Ollama", settings.App.State.SearchQuery);
@@ -184,7 +180,8 @@ public sealed class SettingsControlsFacts
             Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.VoicePersonaVariable && v.Value == "Kore");
 
             await Send(settings, $"models/{SettingsControls.RoleKey(ModelRole.Think)}", new DigitalBrain.UI.Commands.Select("claude-opus-5"));
-            Assert.Equal((ModelRole.Think, "claude-opus-5"), (RecordingSettingsModelCatalog.LastSetRole!.Value.Role, RecordingSettingsModelCatalog.LastSetRole.Value.Model.Value));
+            var afterRole = await ReadUserSettingsAsync(os);
+            Assert.Contains(afterRole.Roles ?? [], role => role.Role == ModelRole.Think && role.Model.Value == "claude-opus-5");
 
             foreach (var allow in new[] { false, true })
             {
