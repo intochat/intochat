@@ -263,7 +263,11 @@ void main() {
       controller.handleDataReceived(
         topic: kInoCallEventsTopic,
         data: utf8.encode(
-          jsonEncode({'type': 'capabilities', 'answer': true, 'captions': true}),
+          jsonEncode({
+            'type': 'capabilities',
+            'answer': true,
+            'captions': true,
+          }),
         ),
       );
       expect(controller.capabilities.canPushToAsk, isTrue);
