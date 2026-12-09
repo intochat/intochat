@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Azure;
 using Azure.Storage.Blobs;
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
@@ -17,7 +18,7 @@ namespace IntoChat.OS.Kernel.Composition.Kernel;
 internal sealed class RemoteArtCraftWebBundleStore(
     IServiceProvider services,
     IOptions<ArtCraftModuleOptions> options,
-    IHttpClientFactory httpClientFactory,
+    IEgress egress,
     ILogger<RemoteArtCraftWebBundleStore> logger) : IArtCraftWebBundleStore
 {
     private const string SnippetsPrefix = "snippets/";
@@ -48,7 +49,7 @@ internal sealed class RemoteArtCraftWebBundleStore(
         {
             try
             {
-                using var client = httpClientFactory.CreateClient("artcraft-cdn");
+                var client = egress.Client("artcraft-cdn");
                 using var response = await client.GetAsync($"{cdnBase}index.html", ct).ConfigureAwait(false);
                 if (response.IsSuccessStatusCode)
                 {
