@@ -119,6 +119,10 @@ public interface IThreadDirectory
 
     [Shared]
     Task InvitedToConversation(ConversationInvite invite);
+
+    /// <summary>Told by the thread's own neuron that this person is no longer a member.</summary>
+    [Shared]
+    Task Removed(NeuronId thread);
 }
 
 public static partial class Threads

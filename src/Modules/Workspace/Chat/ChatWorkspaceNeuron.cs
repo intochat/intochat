@@ -172,6 +172,12 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     public Task<ChatThreadSummaryDto> CreateRoom(string title, AccountId[] friendAccounts, bool includeAssistant = true, CancellationToken ct = default)
         => SameBrain(() => ChatWorkspaceCommandService.CreateRoomAsync(Host(), title, friendAccounts, includeAssistant, ct));
 
+    public Task<ChatThreadSummaryDto> AddMembers(string threadId, AccountId[] accounts, CancellationToken ct = default)
+        => SameBrain(() => ChatWorkspaceCommandService.AddMembersAsync(Host(), threadId, accounts, ct));
+
+    public Task<ChatThreadSummaryDto> RemoveMember(string threadId, AccountId account, CancellationToken ct = default)
+        => SameBrain(() => ChatWorkspaceCommandService.RemoveMemberAsync(Host(), threadId, account, ct));
+
     public Task<ChatThreadSummaryDto> OpenThread(string threadId, CancellationToken ct = default)
         => SameBrain(() => ChatWorkspaceCommandService.OpenThreadAsync(Host(), threadId, ct));
 

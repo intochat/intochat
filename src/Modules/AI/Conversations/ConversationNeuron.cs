@@ -809,6 +809,28 @@ internal sealed class ConversationNeuron(
         await Sup.DirectoryOf(targetBrain).Invited(Id, title, kind);
     }
 
+    public async Task RemoveMember(AccountId account)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(account.Value);
+        var removedBrain = State.Members
+            .FirstOrDefault(member => string.Equals(member.Account, account.Value, StringComparison.Ordinal))?.Brain;
+        await _writeGate.WaitAsync();
+        try
+        {
+            if (await Sup.RevokeMemberAsync(State, account.Value) is { } next)
+            {
+                await CommitAsync(next, announce: true);
+            }
+        }
+        finally { _writeGate.Release(); }
+        if (removedBrain is { } brain && brain != Id.Brain)
+        {
+            await Sup.DirectoryOf(brain).Removed(Id);
+        }
+        await Sup.NudgeDirectoriesAsync(State);
+    }
+
     public async Task Pin(string screenType, string screenKey = "default")
     {
         RequireSameBrain();

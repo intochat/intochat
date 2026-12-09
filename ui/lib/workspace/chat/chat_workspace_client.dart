@@ -667,6 +667,7 @@ final class ChatPresenceMemberDto {
     this.isOnline = false,
     this.isTyping = false,
     this.isAgent = false,
+    this.isSelf = false,
     this.lastSeenAt,
   });
 
@@ -678,6 +679,7 @@ final class ChatPresenceMemberDto {
       isOnline: jsonBool(json, 'isOnline') || jsonBool(json, 'online'),
       isTyping: jsonBool(json, 'isTyping'),
       isAgent: jsonBool(json, 'isAgent'),
+      isSelf: jsonBool(json, 'isSelf'),
       lastSeenAt: jsonDateOrNull(json, 'lastSeenAt'),
     );
   }
@@ -687,6 +689,7 @@ final class ChatPresenceMemberDto {
   final bool isOnline;
   final bool isTyping;
   final bool isAgent;
+  final bool isSelf;
   final DateTime? lastSeenAt;
 }
 
@@ -1155,6 +1158,8 @@ abstract interface class ChatWorkspaceClient {
     List<String> memberAccounts = const [],
     bool includeIno = true,
   });
+  Future<void> addMembers(String threadId, List<String> accounts);
+  Future<void> removeMember(String threadId, String account);
   Future<void> openThread(String threadId);
   Future<void> renameThread(String threadId, String title);
   Future<void> archiveThread(String threadId);
@@ -1297,6 +1302,17 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
       await _call('CreateRoom', [title.trim(), memberAccounts, includeIno]),
     ),
   );
+
+  @override
+  Future<void> addMembers(String threadId, List<String> accounts) =>
+      _callVoid('AddMembers', [
+        threadId.trim(),
+        [for (final account in accounts) account.trim()],
+      ]);
+
+  @override
+  Future<void> removeMember(String threadId, String account) =>
+      _callVoid('RemoveMember', [threadId.trim(), account.trim()]);
 
   @override
   Future<void> openThread(String threadId) =>

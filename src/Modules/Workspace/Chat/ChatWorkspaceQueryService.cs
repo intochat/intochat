@@ -125,6 +125,8 @@ internal static class ChatWorkspaceQueryService
         var activeModelId = entry?.ModelChoice
             ?? view.SeatedAgents.FirstOrDefault(static a => a.IsLead)?.Model?.Value
             ?? view.SeatedAgents.FirstOrDefault(static a => a.Model is not null)?.Model?.Value;
+        // The people in the thread are the conversation's own roster; the directory entry has no members.
+        summary = summary with { MemberCount = view.Participants.Length };
 
         return new ChatThreadPageDto(
             Thread: summary,
