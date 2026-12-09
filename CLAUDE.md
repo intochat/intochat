@@ -45,6 +45,10 @@ gate changes, update `CONTRIBUTING.md` and this list in the same pull request.
 Product assessment and documentation-only work is exempt from the test and build steps, as stated
 above; the formatting checks still apply to any file the work edits.
 
+Once a pull request is green, its merge commit is that same commit. Do not watch or wait on the
+post-merge CI run: never `gh run watch`, never sleep or poll checks, never re-verify master. Merge,
+release, report the result. Read a failing check's log once when it is already red, and nothing more.
+
 ## New in, old out
 
 A change that introduces a new way of doing something removes the old way in the same pull request. If the old way cannot be removed yet, the pull request adds it to a tracked list with an owner and is not called done.
