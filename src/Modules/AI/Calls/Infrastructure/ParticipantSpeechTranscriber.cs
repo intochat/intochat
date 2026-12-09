@@ -20,7 +20,7 @@ internal sealed class ParticipantSpeechTranscriber(
     ICallEventSink eventSink,
     CallRecord callRecord,
     ILogger logger,
-    Func<string, string, string, CancellationToken, Task>? onUtteranceTranscribedAsync = null)
+    Func<string, string, string, string, CancellationToken, Task>? onUtteranceTranscribedAsync = null)
 {
     private const int SilenceTailFrames = 35; // ~350ms of 10ms frames after speech ends
     private const int MinSpeechBytes = 9_600; // ~200ms at 24kHz PCM16 mono
@@ -103,7 +103,7 @@ internal sealed class ParticipantSpeechTranscriber(
             await eventSink.PublishTranscriptAsync(speaker, text, isFinal: true, turnId, ct).ConfigureAwait(false);
             if (onUtteranceTranscribedAsync is not null)
             {
-                await onUtteranceTranscribedAsync(speaker, participantIdentity, text, ct).ConfigureAwait(false);
+                await onUtteranceTranscribedAsync(speaker, participantIdentity, text, turnId, ct).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

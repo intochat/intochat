@@ -193,6 +193,34 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     );
   }
 
+  /// Reads the durable transcript of a call room via `GET /ai/calls/{roomId}/transcript`.
+  ///
+  /// Used to seed the caption rail for a late joiner or after a reconnect; live lines then
+  /// arrive on the `lk.transcription` text stream.
+  Future<List<Map<String, dynamic>>> fetchCallTranscript({
+    required String roomId,
+    String? hostBrain,
+    int take = 500,
+  }) async {
+    final query = <String, String>{
+      'take': '$take',
+      if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+    };
+    final path =
+        '/ai/calls/${Uri.encodeComponent(roomId)}/transcript?${Uri(queryParameters: query).query}';
+    final response = await _request(
+      'GET',
+      path,
+      timeout: const Duration(seconds: 15),
+    );
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List) return const [];
+    return [
+      for (final item in decoded)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+  }
+
   /// Opens a full-duplex voice-mode session over `GET /ai/talk?conversation={id}`.
   ///
   /// On Web, browser WebSockets drop custom `Authorization` / `X-IntoChat-Presence`

@@ -146,7 +146,8 @@ internal static class TalkEndpoint
         TalkVoice talk,
         string? voicePersona,
         string? instructions,
-        IReadOnlyList<AITool>? curatedTools)
+        IReadOnlyList<AITool>? curatedTools,
+        bool kernelTranscribes = false)
         => new()
         {
             Model = talk.Model is { Value.Length: > 0 } m
@@ -156,7 +157,9 @@ internal static class TalkEndpoint
             InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
             OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
             VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
-            TranscriptionOptions = talk.RecordsItself
+            // In a room the kernel's scribe is the single text source: the realtime session still hears
+            // the audio and answers, but it is not asked for a second copy of the transcript.
+            TranscriptionOptions = kernelTranscribes || talk.RecordsItself
                 ? null
                 : new TranscriptionOptions { ModelId = KnownModels.Gpt4oTranscribe.Id.Value },
             Instructions = instructions,

@@ -157,10 +157,6 @@ public interface IConversation
     [Interleaves] Task Voiced(string heard, string reply, ModelId model, string id);
 
     [Interleaves]
-    Task RecordCallUtterance(string speakerName, string text, string callTurnId, CancellationToken ct = default)
-        => Task.CompletedTask;
-
-    [Interleaves]
     Task PostCallSummary(CallSummaryDto summary, string id, CancellationToken ct = default)
         => Task.CompletedTask;
 

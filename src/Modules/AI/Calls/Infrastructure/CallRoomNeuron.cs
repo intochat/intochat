@@ -217,10 +217,19 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         return Task.FromResult(CallRoom.MatchesWakeAddress(transcript, defaultAgent));
     }
 
-    public Task PublishTranscriptAsync(CallTranscriptSpoken spoken, CancellationToken ct = default)
+    public async Task<CallTranscriptLine[]> ReadTranscriptAsync(int skip = 0, int take = 500, CancellationToken ct = default)
     {
-        RequireSameBrain();
-        return Publish(spoken);
+        if (!State.Initialized) { return []; }
+        var sameBrain = IsHostBrainCaller();
+        if (!sameBrain)
+        {
+            await RequireParticipantOrFriendAsync().ConfigureAwait(true);
+        }
+
+        // The transcript lives in a neighbour neuron of this same brain; a guest reads it through the
+        // room's own authorization, as this brain's call-room module.
+        using var module = sameBrain ? null : OwnModule();
+        return await Brain.Get<ICallTranscript>(ICallTranscript.DefaultKey).Read(skip, take, ct).ConfigureAwait(true);
     }
 
     private bool IsHostBrainCaller()

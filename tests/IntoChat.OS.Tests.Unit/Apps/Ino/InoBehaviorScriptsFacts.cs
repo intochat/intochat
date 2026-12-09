@@ -83,7 +83,6 @@ public sealed class InoBehaviorScriptsFacts
         Assert.Equal(InoBehaviorScripts.DefaultScripts.Count, mounted.Length);
         Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.RouterScriptId);
         Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.InfraScriptId);
-        Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.CallOrchestratorScriptId);
 
         await using var replyPostedStream = os.Brain.On<AssistantReplyPosted>(ct: Ct).GetAsyncEnumerator(Ct);
 

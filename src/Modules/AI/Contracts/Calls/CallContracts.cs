@@ -26,3 +26,16 @@ public sealed record CallRoomSnapshot(
 public sealed record CallRoomJoinResult(
     CallRoomSnapshot Snapshot,
     bool WasEmpty);
+
+/// <summary>
+/// One line of a call transcript. <paramref name="TurnId"/> is the identity that replaces an interim
+/// line with its final version, <paramref name="SpeakerId"/> is the stable speaker (a brain id, or
+/// <c>assistant</c>), and <paramref name="Speaker"/> is only the display label.
+/// </summary>
+public sealed record CallTranscriptLine(
+    string TurnId,
+    string SpeakerId,
+    string Speaker,
+    string Text,
+    DateTimeOffset At,
+    bool IsFinal = true);

@@ -128,6 +128,37 @@ final class RoomJoinTicket {
   }
 }
 
+/// One line of a call transcript returned by `GET /ai/calls/{roomId}/transcript`.
+final class CallTranscriptLine {
+  const CallTranscriptLine({
+    required this.speaker,
+    required this.text,
+    this.at,
+    this.speakerId,
+    this.turnId,
+  });
+
+  final String speaker;
+  final String text;
+  final String? at;
+
+  /// Stable speaker identity (a brain id, or `assistant`).
+  final String? speakerId;
+  final String? turnId;
+
+  factory CallTranscriptLine.fromJson(Map<String, dynamic> json) {
+    final speaker = (json['speaker'] as String?)?.trim();
+    final text = (json['text'] as String?) ?? '';
+    return CallTranscriptLine(
+      speaker: speaker == null || speaker.isEmpty ? 'Participant' : speaker,
+      text: text,
+      at: json['at'] as String?,
+      speakerId: json['speakerId'] as String?,
+      turnId: json['turnId'] as String?,
+    );
+  }
+}
+
 /// HTTP client for IntoChat.OS `/ai/calls/*` endpoints.
 final class CallApi {
   CallApi({
@@ -274,6 +305,44 @@ final class CallApi {
         'POST /ai/calls/leave failed: ${resp.statusCode} ${resp.body}',
       );
     }
+  }
+
+  /// Reads the durable transcript of [roomId] (late joiner / reconnect history).
+  Future<List<CallTranscriptLine>> fetchCallTranscript({
+    required String roomId,
+    String? hostBrain,
+    int take = 500,
+  }) async {
+    if (_uiClient != null) {
+      final lines = await _uiClient.fetchCallTranscript(
+        roomId: roomId,
+        hostBrain: hostBrain,
+        take: take,
+      );
+      return [for (final line in lines) CallTranscriptLine.fromJson(line)];
+    }
+
+    final query = <String, String>{
+      'take': '$take',
+      if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+    };
+    final uri = baseUri
+        .resolve('/ai/calls/${Uri.encodeComponent(roomId)}/transcript')
+        .replace(queryParameters: query);
+    final resp = await _client.get(uri, headers: _headers);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError(
+        'GET /ai/calls/$roomId/transcript failed: ${resp.statusCode} ${resp.body}',
+      );
+    }
+
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! List) return const [];
+    return [
+      for (final item in decoded)
+        if (item is Map)
+          CallTranscriptLine.fromJson(Map<String, dynamic>.from(item)),
+    ];
   }
 
   Future<CallInviteTicket> createInvite({

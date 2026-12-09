@@ -41,7 +41,8 @@ internal sealed class RealtimeVoiceTurnEngine(
     Func<int> countHumans,
     Func<bool> consumePushToAsk,
     ILogger logger,
-    Func<(string? Identity, string? Name)>? resolveActiveSpeaker = null)
+    Func<(string? Identity, string? Name)>? resolveActiveSpeaker = null,
+    Func<string, string, CancellationToken, Task>? onReplyFinal = null)
 {
     private readonly SessionTurnState _turnState = new();
 
@@ -202,6 +203,10 @@ internal sealed class RealtimeVoiceTurnEngine(
                         ? activeTurnId
                         : (!string.IsNullOrWhiteSpace(done?.ResponseId) ? done.ResponseId : $"call-{++turnCounter}");
                     await eventSink.PublishTranscriptAsync(agentDisplayName, reply, isFinal: true, replyTurnId, ct).ConfigureAwait(false);
+                    if (onReplyFinal is not null)
+                    {
+                        await onReplyFinal(replyTurnId, reply, ct).ConfigureAwait(false);
+                    }
 
                     if (!talk.RecordsItself
                         && !delegated

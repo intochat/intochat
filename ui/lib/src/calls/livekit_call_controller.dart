@@ -345,6 +345,7 @@ class LiveKitCallController extends ChangeNotifier
       }
       _room = room;
       _connectedAt = DateTime.now();
+      await _seedTranscriptFromHistory();
 
       try {
         await room.startAudio();
@@ -769,6 +770,12 @@ class LiveKitCallController extends ChangeNotifier
               ? info!.id
               : 'stream-${_captions.length + 1}');
     final isAgentStream = isInoIdentity(participantIdentity);
+    // The kernel scribe publishes every human's captions as itself, so the speaker travels in
+    // the attributes; fall back to the sender identity when a participant published its own.
+    final attributeSpeaker = attributes['intoChat.speaker']?.trim();
+    final speaker = (attributeSpeaker != null && attributeSpeaker.isNotEmpty)
+        ? _resolveSpeakerLabel(attributeSpeaker)
+        : _resolveSpeakerLabel(participantIdentity);
     final buffer = StringBuffer();
 
     reader.listen(
@@ -794,6 +801,7 @@ class LiveKitCallController extends ChangeNotifier
         handleTranscriptionTextChunk(
           segmentId: segmentId,
           participantIdentity: participantIdentity,
+          speaker: speaker,
           text: buffer.toString(),
           isFinal: isFinal,
         );
@@ -808,6 +816,7 @@ class LiveKitCallController extends ChangeNotifier
         handleTranscriptionTextChunk(
           segmentId: segmentId,
           participantIdentity: participantIdentity,
+          speaker: speaker,
           text: finalText,
           isFinal: isFinal,
         );
@@ -819,23 +828,61 @@ class LiveKitCallController extends ChangeNotifier
     );
   }
 
+  /// Seeds the caption rail with the durable transcript so a late joiner or a reconnect sees the
+  /// lines spoken before they arrived. Live lines then arrive on `lk.transcription`.
+  Future<void> _seedTranscriptFromHistory() async {
+    final roomId = _roomId;
+    if (roomId == null || roomId.isEmpty || _captions.isNotEmpty) return;
+    try {
+      final lines = await api.fetchCallTranscript(
+        roomId: roomId,
+        hostBrain: hostBrain,
+      );
+      if (_disposed || lines.isEmpty || _captions.isNotEmpty) return;
+      final recent = lines.length > 50
+          ? lines.sublist(lines.length - 50)
+          : lines;
+      for (final line in recent) {
+        final text = line.text.trim();
+        if (text.isEmpty) continue;
+        final turnId = line.turnId?.trim() ?? '';
+        _upsertCaption(
+          CallCaptionEntry(
+            turnId: turnId.isNotEmpty
+                ? turnId
+                : 'history-${_captions.length + 1}',
+            speaker: line.speaker,
+            text: text,
+            isFinal: true,
+          ),
+        );
+      }
+      _safeNotify();
+    } catch (_) {
+      // History is best effort; live captions still arrive on lk.transcription.
+    }
+  }
+
   /// Upserts a LiveKit Agents 1.x `lk.transcription` text segment into live captions.
   void handleTranscriptionTextChunk({
     required String segmentId,
     required String participantIdentity,
     required String text,
     required bool isFinal,
+    String? speaker,
   }) {
     if (_disposed) return;
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    final speaker = _resolveSpeakerLabel(participantIdentity);
+    final resolvedSpeaker = (speaker != null && speaker.trim().isNotEmpty)
+        ? speaker.trim()
+        : _resolveSpeakerLabel(participantIdentity);
     _upsertCaption(
       CallCaptionEntry(
         turnId: segmentId.trim().isNotEmpty
             ? segmentId.trim()
             : 'seg-${_captions.length + 1}',
-        speaker: speaker,
+        speaker: resolvedSpeaker,
         text: trimmed,
         isFinal: isFinal,
       ),

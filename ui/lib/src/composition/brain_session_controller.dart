@@ -222,8 +222,9 @@ class BrainSessionController extends ChangeNotifier {
       final roomId = (decoded['roomId'] as String?)?.trim();
       final video = decoded['video'] == true;
       final explicitHost = (decoded['hostBrain'] as String?)?.trim();
-      String? hostBrain =
-          (explicitHost != null && explicitHost.isNotEmpty) ? explicitHost : null;
+      String? hostBrain = (explicitHost != null && explicitHost.isNotEmpty)
+          ? explicitHost
+          : null;
       if (hostBrain == null && conv != null && conv.contains('/')) {
         final firstSlash = conv.indexOf('/');
         if (firstSlash > 0) {

@@ -48,5 +48,10 @@ public interface ICallRoom
     [Shared, ReadOnlyCall]
     Task<bool> ShouldInoRespond(string? transcript, bool pushToAsk, int? fallbackHumanCount = null, CancellationToken ct = default);
 
-    Task PublishTranscriptAsync(CallTranscriptSpoken spoken, CancellationToken ct = default);
+    /// <summary>
+    /// The durable transcript of this call, read through the room so the room's own participant/friend
+    /// check authorizes it. Host, friends and invited participants may read.
+    /// </summary>
+    [Shared, ReadOnlyCall]
+    Task<CallTranscriptLine[]> ReadTranscriptAsync(int skip = 0, int take = 500, CancellationToken ct = default);
 }

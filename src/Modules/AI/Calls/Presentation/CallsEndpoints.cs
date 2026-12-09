@@ -233,6 +233,41 @@ internal static class CallsEndpoints
             }
         });
 
+        endpoints.MapGet("/ai/calls/{roomId}/transcript", async (
+            HttpContext http,
+            string roomId,
+            JoinCallHandler handler,
+            INeuronProxies brains,
+            CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+            if (string.IsNullOrWhiteSpace(roomId)) { return Results.BadRequest(new { error = "roomId is required." }); }
+
+            var queryHost = http.Request.Query["hostBrain"].FirstOrDefault();
+            if (!TryResolveHostBrain(queryHost, caller.Brain, out var hostBrain))
+            {
+                return Results.BadRequest(new { error = "Invalid hostBrain." });
+            }
+
+            var take = int.TryParse(http.Request.Query["take"], out var requested) ? requested : 500;
+            try
+            {
+                // The room's own participant/friend check is the authorization for the transcript read.
+                var status = await handler.GetRoomStatusAsync(CallId.From(roomId), ct, hostBrain: hostBrain).ConfigureAwait(false);
+                if (status is null) { return Results.NotFound(); }
+
+                var lines = await brains
+                    .Get<ICallRoom>(ICallRoom.IdOf(hostBrain, roomId))
+                    .ReadTranscriptAsync(0, take, ct)
+                    .ConfigureAwait(false);
+                return Results.Ok(lines);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Results.Problem(title: "Forbidden", detail: ex.Message, statusCode: StatusCodes.Status403Forbidden);
+            }
+        });
+
         endpoints.MapPost("/ai/calls/{roomId}/invite", async (HttpContext http, string roomId, JoinCallHandler handler, CancellationToken ct) =>
         {
             if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }

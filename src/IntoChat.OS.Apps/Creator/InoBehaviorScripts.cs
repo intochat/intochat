@@ -13,13 +13,11 @@ public static class InoBehaviorScripts
 
     public const string RouterScriptId = "ino/ino-router";
     public const string InfraScriptId = "ino/ino-infra";
-    public const string CallOrchestratorScriptId = "ino/ino-call-orchestrator";
     public const string MemoryImportScriptId = "ino/ino-memory-import";
     public const string RecordingsImportScriptId = "ino/ino-recordings-import";
 
     public const string RouterScript = "ino-router.cs";
     public const string InfraScript = "ino-infra.cs";
-    public const string CallOrchestratorScript = "ino-call-orchestrator.cs";
     public const string MemoryImportScript = "ino-memory-import.cs";
     public const string RecordingsImportScript = "ino-recordings-import.cs";
 
@@ -27,21 +25,17 @@ public static class InoBehaviorScripts
     [
         "ino/ino-reply",
         "ino/memory-consolidator",
+        // Calls are orchestrated in-process now: the assistant's turn-taking lives in the LiveKit
+        // session host and the transcript is the ai.call-transcript neuron.
+        "ino/ino-call-orchestrator",
     ];
 
-    // Upgrade a default only while it is still a version this app shipped. A script the system authored
-    // (any other digest) wins and is never overwritten.
-    private static readonly Dictionary<string, string[]> LegacyShippedSha256 = new(StringComparer.Ordinal)
-    {
-        [MemoryImportScriptId] = ["F2CAF97402DE6A363EF1546AAA12BECFDBF22F2752FED8A8EEDB83C683A7D9E3"],
-        [RecordingsImportScriptId] = ["0C4B777AA40BFD502AC0B7D437D33D292E166B90B15A8BAAA529A74633D342C7"],
-    };
-
+    // A mounted script wins: it is either a shipped default from a previous run or one the system
+    // authored. A changed default is delivered under a new script id, never over an existing mount.
     public static IReadOnlyList<string> ScriptNames { get; } =
     [
         RouterScript,
         InfraScript,
-        CallOrchestratorScript,
         MemoryImportScript,
         RecordingsImportScript,
     ];
@@ -50,7 +44,6 @@ public static class InoBehaviorScripts
     [
         (RouterScriptId, RouterScript),
         (InfraScriptId, InfraScript),
-        (CallOrchestratorScriptId, CallOrchestratorScript),
         (MemoryImportScriptId, MemoryImportScript),
         (RecordingsImportScriptId, RecordingsImportScript),
     ];
@@ -87,23 +80,13 @@ public static class InoBehaviorScripts
 
         foreach (var (scriptId, fileName) in DefaultScripts)
         {
+            if (mountedById.ContainsKey(scriptId))
+            {
+                continue;
+            }
+
             var source = ReadSource(fileName);
             var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
-
-            if (mountedById.TryGetValue(scriptId, out var existing))
-            {
-                if (string.Equals(existing.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (!LegacyShippedSha256.TryGetValue(scriptId, out var legacy) ||
-                    !legacy.Contains(existing.Sha256, StringComparer.OrdinalIgnoreCase))
-                {
-                    // Authored or otherwise newer than this seeder knows: leave it alone.
-                    continue;
-                }
-            }
 
             var result = await host.Mount(scriptId, source, sha256, experienceId: ExperienceId, ct);
             if (!result.Succeeded)

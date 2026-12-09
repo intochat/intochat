@@ -4,7 +4,7 @@ using DigitalBrain.Neurons;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-public sealed record WorkRunRecord(
+internal sealed record WorkRunRecord(
     string Id,
     string Owner,
     string Key,
@@ -18,7 +18,7 @@ public sealed record WorkRunRecord(
     DateTimeOffset StartedAt,
     DateTimeOffset? FinishedAt);
 
-public sealed record WorkState
+internal sealed record WorkState
 {
     public WorkRunRecord[] Runs { get; init; } = [];
 }

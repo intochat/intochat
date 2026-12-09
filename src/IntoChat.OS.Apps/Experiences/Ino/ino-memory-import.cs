@@ -48,6 +48,7 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
+        System.Diagnostics.Trace.TraceError($"ino-memory-import failed for {a.FileName}: {ex}");
         if (job is not null) { await work.Fail(job.WorkId, ex.Message, ct); }
         await chat.PostReply("ino", $"Import of **{a.FileName}** stopped: {ex.Message}", ct: ct);
     }
