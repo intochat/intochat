@@ -1,3 +1,49 @@
+import 'package:livekit_client/livekit_client.dart';
+
+/// What a call participant is for. The join token carries this as `intoChat.role`; older tokens
+/// are recognised by the exact agent identity, never by an `agent-` prefix.
+enum CallParticipantRole {
+  /// A person on a device.
+  human,
+
+  /// The assistant participants can talk to.
+  assistant,
+
+  /// A transcription-only agent that joins when the assistant is not in the room.
+  scribe,
+}
+
+/// The identity of the product assistant (the kernel joins it as `agent-${DefaultAgentId}`).
+const String kAssistantIdentity = 'agent-ino';
+
+CallParticipantRole roleOf(Participant participant) {
+  String? raw;
+  try {
+    raw = participant.attributes['intoChat.role']?.trim().toLowerCase();
+  } catch (_) {
+    raw = null; // test doubles may not implement the attributes map
+  }
+  if (raw == 'assistant') return CallParticipantRole.assistant;
+  if (raw == 'scribe') return CallParticipantRole.scribe;
+
+  final identity = participant.identity;
+  if (identity == kAssistantIdentity) return CallParticipantRole.assistant;
+  if (identity.startsWith('agent-scribe-')) return CallParticipantRole.scribe;
+
+  ParticipantKind kind;
+  try {
+    kind = participant.kind;
+  } catch (_) {
+    kind = ParticipantKind.STANDARD;
+  }
+  if (kind == ParticipantKind.AGENT) {
+    return identity.startsWith('agent-')
+        ? CallParticipantRole.scribe
+        : CallParticipantRole.human;
+  }
+  return CallParticipantRole.human;
+}
+
 /// Pure domain model for Ino voice call audience and contextual turn controls.
 ///
 /// Keeps room-mode rules (1:1 with Ino vs. group call with humans + Ino)
@@ -28,6 +74,11 @@ final class PushToAskInoControl extends InoControlAction {
   final bool active;
 }
 
+/// The room has humans but no assistant; only the call host may bring Ino in.
+final class SummonInoControl extends InoControlAction {
+  const SummonInoControl();
+}
+
 CallAudience resolveCallAudience({
   required bool hasIno,
   required int remoteHumanCount,
@@ -46,9 +97,13 @@ InoControlAction resolveInoControl({
   required bool canInterrupt,
   required bool canPushToAsk,
   required bool pushToAskActive,
+  bool canSummonIno = false,
 }) {
   if (audience == CallAudience.groupWithIno && !isInoSpeaking && canPushToAsk) {
     return PushToAskInoControl(active: pushToAskActive);
+  }
+  if (audience == CallAudience.humansOnly && canSummonIno) {
+    return const SummonInoControl();
   }
   return const NoInoControl();
 }

@@ -118,6 +118,29 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     throw StateError('Join call response was not a JSON object.');
   }
 
+  /// Brings Ino into a room started without him via `POST /ai/calls/assistant`.
+  Future<Map<String, dynamic>> summonIno({
+    required String roomId,
+    String? hostBrain,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/ai/calls/assistant',
+      body: <String, dynamic>{
+        'roomId': roomId,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    final decoded = response.body.isEmpty
+        ? const <String, dynamic>{}
+        : jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    throw StateError('Summon Ino response was not a JSON object.');
+  }
+
   /// Creates a shareable guest invite link via `POST /ai/calls/{roomId}/invite`.
   Future<Map<String, dynamic>> createInvite({
     required String roomId,

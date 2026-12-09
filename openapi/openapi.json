@@ -196,6 +196,18 @@
         }
       }
     },
+    "/ai/calls/assistant": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/ai/calls/join": {
       "post": {
         "tags": [

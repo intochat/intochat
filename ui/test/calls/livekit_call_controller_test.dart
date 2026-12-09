@@ -528,7 +528,7 @@ void main() {
       expect(controller.captions.first.isFinal, isTrue);
 
       final ino = _StubRemoteParticipant(
-        identity: 'agent-AJ_123',
+        identity: 'agent-ino',
         name: 'Ino',
         micEnabled: false,
         audioTrackPublications: const [],

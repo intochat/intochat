@@ -14,6 +14,7 @@ internal enum CallAct
     Invite,
     Configure,
     MarkAgentDispatched,
+    Summon,
 }
 
 internal enum CallActor
@@ -53,8 +54,10 @@ internal sealed class CallAuthority(IFriendCheck? roster = null, TimeProvider? c
 
         switch (act)
         {
-            // Dispatching the host's paid agent, and removing someone, are owner-only decisions.
+            // Dispatching the host's paid agent, summoning it into an existing room, and removing
+            // someone are owner-only decisions.
             case CallAct.MarkAgentDispatched:
+            case CallAct.Summon:
                 throw Deny(room, host, act);
             case CallAct.Leave:
                 if (self) { return CallActor.Participant; }

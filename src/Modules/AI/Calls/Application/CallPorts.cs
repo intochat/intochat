@@ -31,6 +31,12 @@ internal interface IInoCallAgentHost
         CancellationToken ct = default);
 
     Task LeaveAsync(CallId roomId, CancellationToken ct = default);
+    Task<AgentDispatchResult> SummonAsync(
+        BrainId hostBrain,
+        CallId roomId,
+        string conversationId,
+        bool videoEnabled,
+        CancellationToken ct = default);
 }
 
 internal sealed record RoomJoinToken(
@@ -41,7 +47,8 @@ internal sealed record RoomJoinToken(
     bool AgentDispatched = false,
     string? AgentDispatchError = null,
     string? HostBrain = null,
-    string? ConversationBrain = null);
+    string? ConversationBrain = null,
+    bool CanSummonIno = false);
 
 internal sealed record CallInviteTicket(
     string RoomId,
@@ -89,6 +96,8 @@ internal interface ICallRoomRepository
         CancellationToken ct);
 
     Task LeaveParticipantAsync(BrainId hostBrain, CallId callId, ParticipantId participantId, CancellationToken ct);
+
+    Task<CallRoomSnapshot> IncludeInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct);
 
     Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct);
 
@@ -188,7 +197,28 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             AgentDispatched = dispatched,
             AgentDispatchError = dispatchError,
             HostBrain = resolvedHost.Value,
+            CanSummonIno = isHostJoin,
         };
+    }
+
+    public async Task<AgentDispatchResult> SummonInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+    {
+        // The repository checks the Summon act even when the room already includes the assistant, so
+        // a guest can never make the host's agent join or act.
+        var room = await rooms.IncludeInoAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        if (agentHost is null)
+        {
+            return new AgentDispatchResult(Dispatched: false, Error: "The in-process assistant host is not available.");
+        }
+
+        var dispatch = await agentHost.SummonAsync(
+            hostBrain,
+            callId,
+            room.ConversationId,
+            room.Media == CallMediaKind.Video,
+            ct).ConfigureAwait(false);
+        await rooms.MarkAgentDispatchedAsync(hostBrain, callId, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
+        return dispatch;
     }
 
     public async Task LeaveAsync(CallId callId, ParticipantId participantId, CancellationToken ct, BrainId? hostBrain = null)
@@ -319,6 +349,7 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             AgentDispatched = dispatched,
             AgentDispatchError = dispatchError,
             HostBrain = hostBrain.Value,
+            CanSummonIno = isHostRedeemer,
         };
     }
 

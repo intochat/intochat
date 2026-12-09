@@ -118,6 +118,8 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
   @override
   bool get pushToAskActive => _pushToAskActive;
   @override
+  bool get canSummonIno => false;
+  @override
   String? get error => null;
   @override
   String? get inoError => null;
@@ -184,6 +186,9 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
     inoPhase = CallAgentPhase.listening;
     notifyListeners();
   }
+
+  @override
+  Future<void> summonIno() async {}
 
   @override
   void clearError() {}

@@ -33,6 +33,10 @@ public interface ICallRoom
     [Shared]
     Task LeaveAsync(string participantId, CancellationToken ct = default);
 
+    /// <summary>Brings the assistant into a room started without it, replacing the scribe. Host only.</summary>
+    [Shared]
+    Task<CallRoomSnapshot> IncludeInoAsync(CancellationToken ct = default);
+
     Task MarkAgentDispatchedAsync(bool dispatched, string? error = null, CancellationToken ct = default);
 
     [Shared]

@@ -51,7 +51,7 @@ internal sealed class RealtimeVoiceTurnEngine(
 
     public bool IsSpeaking => _turnState.IsSpeaking;
 
-    public void NoteHeardText(string heard) => _turnState.SetHeard(heard);
+    public void NoteHeardText(string heard, string? speakerId = null) => _turnState.SetHeard(heard, speakerId);
 
     public void Interrupt()
     {
@@ -145,7 +145,7 @@ internal sealed class RealtimeVoiceTurnEngine(
                     continue;
                 }
 
-                _turnState.SetHeard(heard);
+                _turnState.SetHeard(heard, speakerId);
                 callRecord.HeardFrom(effectiveSpeaker, heard, speakerId);
                 if (itemId is { } completedItem) { _heardByItem.Remove(completedItem); }
                 var pta = consumePushToAsk();
@@ -248,7 +248,14 @@ internal sealed class RealtimeVoiceTurnEngine(
                 if (allCalls.Count > 0)
                 {
                     callRecord.UsedTools(allCalls.Select(static c => c.Name));
-                    tools.DispatchInBackground(allCalls.ToArray(), _turnState.PeekHeard, _turnState.MarkDelegatedToBrain, ct);
+                    var heardAtDispatch = _turnState.PeekHeard();
+                    var speakerAtDispatch = _turnState.PeekHeardSpeaker();
+                    tools.DispatchInBackground(
+                        allCalls.ToArray(),
+                        () => heardAtDispatch,
+                        _turnState.MarkDelegatedToBrain,
+                        ct,
+                        () => speakerAtDispatch);
                     continue;
                 }
 
@@ -375,12 +382,23 @@ internal sealed class RealtimeVoiceTurnEngine(
         private readonly StringBuilder _textReply = new();
         private readonly StringBuilder _transcriptReply = new();
         private string? _heard;
+        private string? _heardSpeaker;
         private string? _replyTurnId;
         private bool _speaking;
         private bool _delegatedToBrain;
 
-        public void SetHeard(string heard) { lock (_gate) { ResetUnlocked(); _heard = heard; } }
+        public void SetHeard(string heard, string? speakerId = null)
+        {
+            lock (_gate)
+            {
+                ResetUnlocked();
+                _heard = heard;
+                _heardSpeaker = speakerId;
+            }
+        }
+
         public string? PeekHeard() { lock (_gate) { return _heard; } }
+        public string? PeekHeardSpeaker() { lock (_gate) { return _heardSpeaker; } }
         public bool IsSpeaking { get { lock (_gate) { return _speaking; } } }
         public void MarkDelegatedToBrain() { lock (_gate) { _delegatedToBrain = true; } }
 
@@ -435,6 +453,7 @@ internal sealed class RealtimeVoiceTurnEngine(
         private void ResetUnlocked()
         {
             _heard = null;
+            _heardSpeaker = null;
             _replyTurnId = null;
             _textReply.Clear();
             _transcriptReply.Clear();

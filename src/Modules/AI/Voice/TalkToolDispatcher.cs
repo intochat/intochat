@@ -24,7 +24,7 @@ internal sealed class TalkToolDispatcher(
     ILogger logger,
     int maxBrainTurnCalls = TalkToolDispatcher.MaxBrainTurnCallsPerSession,
     IReadOnlyDictionary<string, AIFunction>? curatedTools = null,
-    Func<bool>? allowPrivateOwnerTools = null)
+    Func<string?, bool>? allowPrivateOwnerTools = null)
 {
     internal const string BrainTurnToolName = "run_brain_turn";
     internal const int MaxBrainTurnCallsPerSession = 24;
@@ -230,7 +230,8 @@ internal sealed class TalkToolDispatcher(
         IReadOnlyList<FunctionCallContent> calls,
         Func<string?> peekHeard,
         Action markDelegated,
-        CancellationToken sessionCt)
+        CancellationToken sessionCt,
+        Func<string?>? peekSpeaker = null)
     {
         CancellationTokenSource? priorCts;
         var nextCts = CancellationTokenSource.CreateLinkedTokenSource(sessionCt);
@@ -242,7 +243,7 @@ internal sealed class TalkToolDispatcher(
             {
                 try
                 {
-                    if (await ExecuteCallsAsync(calls, peekHeard, markDelegated, nextCts.Token, sessionCt).ConfigureAwait(false)
+                    if (await ExecuteCallsAsync(calls, peekHeard, markDelegated, nextCts.Token, sessionCt, peekSpeaker).ConfigureAwait(false)
                         && !nextCts.IsCancellationRequested)
                     {
                         await session.SendAsync(new CreateResponseRealtimeClientMessage(), nextCts.Token).ConfigureAwait(false);
@@ -273,7 +274,8 @@ internal sealed class TalkToolDispatcher(
         Func<string?> peekHeard,
         Action markDelegated,
         CancellationToken ct,
-        CancellationToken sessionCt = default)
+        CancellationToken sessionCt = default,
+        Func<string?>? peekSpeaker = null)
     {
         var executedAny = false;
         foreach (var call in calls)
@@ -289,7 +291,7 @@ internal sealed class TalkToolDispatcher(
             executedAny = true;
             ct.ThrowIfCancellationRequested();
             await sendEvent(new TalkState("thinking"), sessionCt).ConfigureAwait(false);
-            var resultText = await ExecuteSingleCallAsync(call, peekHeard, markDelegated, ct, sessionCt).ConfigureAwait(false);
+            var resultText = await ExecuteSingleCallAsync(call, peekHeard, markDelegated, ct, sessionCt, peekSpeaker).ConfigureAwait(false);
 
             ct.ThrowIfCancellationRequested();
             await session.SendAsync(
@@ -327,9 +329,11 @@ internal sealed class TalkToolDispatcher(
         Func<string?> peekHeard,
         Action markDelegated,
         CancellationToken ct,
-        CancellationToken sessionCt)
+        CancellationToken sessionCt,
+        Func<string?>? peekSpeaker = null)
     {
-        if (allowPrivateOwnerTools is not null && !allowPrivateOwnerTools())
+        // The gate follows the speaker who started this turn, not the call's general audience.
+        if (allowPrivateOwnerTools is not null && !allowPrivateOwnerTools(peekSpeaker?.Invoke()))
         {
             return "Private owner memory and brain tools are disabled while multiple people or guests are in the call.";
         }

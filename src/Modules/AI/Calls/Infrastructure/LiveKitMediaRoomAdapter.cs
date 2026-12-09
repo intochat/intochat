@@ -107,6 +107,17 @@ internal sealed class InMemoryCallRoomRepository : ICallRoomRepository
         return Task.CompletedTask;
     }
 
+    public Task<CallRoomSnapshot> IncludeInoAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+    {
+        if (!_rooms.TryGetValue(callId.Value, out var room))
+        {
+            throw new InvalidOperationException($"Call room '{callId.Value}' was not found.");
+        }
+
+        room.SummonAssistant();
+        return Task.FromResult(Snapshot(room)!);
+    }
+
     public Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct)
     {
         if (_rooms.TryGetValue(callId.Value, out var room)) { room.MarkAgentDispatched(dispatched, error); }
@@ -172,7 +183,13 @@ internal sealed class LiveKitMediaRoomAdapter(
             identity: participant.Id.Value,
             displayName: participant.DisplayName,
             nbf: now.AddSeconds(-30).ToUnixTimeSeconds(),
-            exp: exp.ToUnixTimeSeconds());
+            exp: exp.ToUnixTimeSeconds(),
+            role: participant.Kind switch
+            {
+                ParticipantKind.Scribe => CallParticipantRole.Scribe,
+                ParticipantKind.Agent => CallParticipantRole.Assistant,
+                _ => CallParticipantRole.Human,
+            });
 
         return Task.FromResult(new RoomJoinToken(
             ServerUrl: options.ServerUrl,
@@ -296,27 +313,48 @@ internal sealed class LiveKitMediaRoomAdapter(
         string identity,
         string displayName,
         long nbf,
-        long exp)
+        long exp,
+        CallParticipantRole role = CallParticipantRole.Human)
     {
         var trimmedKey = apiKey.Trim();
         var trimmedSecret = apiSecret.Trim();
         var headerJson = """{"alg":"HS256","typ":"JWT"}""";
-        var payloadJson = JsonSerializer.Serialize(new
-        {
-            iss = trimmedKey,
-            sub = identity,
-            name = displayName,
-            nbf,
-            exp,
-            video = new
+        // A human joins as a standard participant. The assistant and the scribe are agents, so
+        // clients can tell them apart from people and the server may honour publish-on-behalf.
+        object video = role == CallParticipantRole.Human
+            ? new
             {
                 roomJoin = true,
                 room = roomName,
                 canPublish = true,
                 canSubscribe = true,
                 canPublishData = true,
-            },
-        });
+            }
+            : new
+            {
+                roomJoin = true,
+                room = roomName,
+                canPublish = true,
+                canSubscribe = true,
+                canPublishData = true,
+                canUpdateOwnMetadata = true,
+                kind = "agent",
+            };
+        var payloadJson = role == CallParticipantRole.Human
+            ? JsonSerializer.Serialize(new { iss = trimmedKey, sub = identity, name = displayName, nbf, exp, video })
+            : JsonSerializer.Serialize(new
+            {
+                iss = trimmedKey,
+                sub = identity,
+                name = displayName,
+                nbf,
+                exp,
+                attributes = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [CallParticipantRoleAttributes.Attribute] = role.Wire(),
+                },
+                video,
+            });
 
         var headerB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson));
         var payloadB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));

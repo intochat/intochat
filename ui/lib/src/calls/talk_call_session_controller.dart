@@ -132,6 +132,9 @@ class TalkCallSessionController extends ChangeNotifier
   bool get pushToAskActive => false;
 
   @override
+  bool get canSummonIno => false;
+
+  @override
   String? get error => _error;
 
   @override
@@ -389,6 +392,9 @@ class TalkCallSessionController extends ChangeNotifier
 
   @override
   Future<void> sendPushToAsk({bool active = true}) async {}
+
+  @override
+  Future<void> summonIno() async {}
 
   @override
   Future<void> sendInterrupt() async {
