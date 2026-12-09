@@ -86,7 +86,10 @@ internal sealed class InstalledAppsNeuron(
                     Dock: manifest.Dock,
                     Launch: manifest.Launch,
                     Kind: "compiled",
-                    Description: string.IsNullOrWhiteSpace(manifest.Description) ? null : manifest.Description));
+                    Description: string.IsNullOrWhiteSpace(manifest.Description) ? null : manifest.Description,
+                    Publisher: ShippedApps.Publisher,
+                    Version: string.IsNullOrWhiteSpace(bundle.Version) ? null : bundle.Version,
+                    CapabilityCount: (manifest.Requires?.Capabilities?.Length ?? 0) + (manifest.Requires?.SemanticTypes?.Length ?? 0)));
             }
         }
 
@@ -113,7 +116,8 @@ internal sealed class InstalledAppsNeuron(
                 Dock: face.Dock,
                 Launch: face.Maximized ? AppLaunch.Maximized : AppLaunch.Windowed,
                 Kind: "compiled",
-                Description: string.IsNullOrWhiteSpace(face.Description) ? null : face.Description));
+                Description: string.IsNullOrWhiteSpace(face.Description) ? null : face.Description,
+                Publisher: ShippedApps.Publisher));
         }
 
         // 3. Runtime IApp instances not already covered by compiled apps (read concurrently via Task.WhenAll)
@@ -143,7 +147,10 @@ internal sealed class InstalledAppsNeuron(
                         Dock: manifest.Dock,
                         Launch: manifest.Launch,
                         Kind: manifest.Agent is not null ? "agent" : "runtime",
-                        Description: string.IsNullOrWhiteSpace(manifest.Description) ? null : manifest.Description));
+                        Description: string.IsNullOrWhiteSpace(manifest.Description) ? null : manifest.Description,
+                        Publisher: snapshot.Origin?.Publisher,
+                        Version: string.IsNullOrWhiteSpace(snapshot.Version) ? snapshot.Origin?.Version : snapshot.Version,
+                        CapabilityCount: (manifest.Requires?.Capabilities?.Length ?? 0) + (manifest.Requires?.SemanticTypes?.Length ?? 0)));
                 }
             }
             catch (Exception error) when (error is not OperationCanceledException)

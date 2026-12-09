@@ -305,15 +305,32 @@ internal static class AppsSettingsView
         var apps = state.Apps ?? [];
         Node[] rows =
         [
-            .. apps.Select(app => (Node)SettingRow(
-                $"apps:page-{app.Id}",
-                app.Title,
-                string.IsNullOrWhiteSpace(app.Description) ? null : app.Description,
-                control: GhostButton("Settings", "chevron-right")
-                    .Key($"apps:open-page-{app.Id}")
-                    .Small()
-                    .Sends(new SettingsNavigate("apps", app.Id)),
-                icon: string.IsNullOrWhiteSpace(app.Icon) ? "layout-grid" : app.Icon)),
+            .. apps.Select(app =>
+            {
+                var subtitle = string.Join("  ·  ", new[]
+                {
+                    app.Publisher,
+                    app.Version,
+                    KindOf(app),
+                    app.CapabilityCount > 0 ? $"{app.CapabilityCount} permission(s)" : null,
+                    app.Description,
+                }.Where(static value => !string.IsNullOrWhiteSpace(value)));
+                var status = app.UpdateAvailable
+                    ? StatusPill(StatusKind.NeedsYou, "Update available")
+                    : null;
+                return (Node)SettingRow(
+                    $"apps:page-{app.Id}",
+                    app.Title,
+                    subtitle,
+                    control: HStack(Space.Sm)[
+                        status,
+                        GhostButton("Settings", "chevron-right")
+                            .Key($"apps:open-page-{app.Id}")
+                            .Small()
+                            .Sends(new SettingsNavigate("apps", app.Id))
+                    ],
+                    icon: string.IsNullOrWhiteSpace(app.Icon) ? "layout-grid" : app.Icon);
+            }),
         ];
 
         return SettingsPage(

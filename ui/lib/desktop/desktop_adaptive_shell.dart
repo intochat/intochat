@@ -27,6 +27,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.mode,
     required this.stylePreset,
     required this.barLayout,
+    this.desktopTone = DesktopTone.cream,
     required this.mruWindows,
     required this.visibleWindows,
     required this.topWindow,
@@ -34,7 +35,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.launcherApps,
     required this.showDesktopOnly,
     required this.allAppsOpen,
-    required this.themeStudioOpen,
     required this.presenceState,
     required this.buildWindowViewHost,
     required this.onLaunchApp,
@@ -46,7 +46,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.onSelectPreset,
     required this.onCycleBarLayout,
     required this.onSetAllAppsOpen,
-    required this.onSetThemeStudioOpen,
     required this.onClearOverlays,
     required this.guestChrome,
     required this.place,
@@ -60,6 +59,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final DesktopAdaptiveLayoutMode mode;
   final IcStylePreset stylePreset;
   final BarLayout barLayout;
+  final DesktopTone desktopTone;
   final List<DesktopWindowProjection> mruWindows;
   final List<DesktopWindowProjection> visibleWindows;
   final DesktopWindowProjection? topWindow;
@@ -67,7 +67,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final List<SmartAppTileSpec> launcherApps;
   final bool showDesktopOnly;
   final bool allAppsOpen;
-  final bool themeStudioOpen;
   final PresenceState? presenceState;
   final Widget Function(DesktopWindowProjection window) buildWindowViewHost;
   final ValueChanged<String> onLaunchApp;
@@ -79,7 +78,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final ValueChanged<IcStylePreset> onSelectPreset;
   final VoidCallback onCycleBarLayout;
   final ValueChanged<bool> onSetAllAppsOpen;
-  final ValueChanged<bool> onSetThemeStudioOpen;
   final VoidCallback onClearOverlays;
   final DesktopGuestChromeConfig guestChrome;
   final CompactPlace place;
@@ -144,7 +142,10 @@ class DesktopAdaptiveShell extends StatelessWidget {
             onClearOverlays();
             onLaunchApp('settings');
           },
-          onOpenTheme: () => unawaited(showThemeStudioSheet(context)),
+          onOpenTheme: () {
+            onClearOverlays();
+            onLaunchApp('settings');
+          },
           onOpenApps: onOpenApps,
           onOpenStage: onOpenStage ?? () {},
           onOpenPalette: onTogglePalette,
@@ -327,39 +328,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     );
   }
 
-  /// Presents the Live Theme Studio sheet for compact layouts.
-  static Future<void> showThemeStudioSheet(BuildContext context) {
-    final controller = UiThemeSeedsController.maybeOf(context);
-    var localSeeds = controller?.seeds ?? UiThemeSeeds.warmPaper;
-    return showUiSheet<void>(
-      context: context,
-      compactBreakpoint: kDesktopCompactBreakpoint,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          final currentSeeds =
-              UiThemeSeedsController.maybeOf(ctx)?.seeds ?? localSeeds;
-          return UiSheet(
-            showDragHandle: true,
-            semanticsId: 'adaptive-sheet:theme-studio',
-            padding: const EdgeInsets.all(12),
-            child: SingleChildScrollView(
-              child: ThemeStudioPanel(
-                seeds: currentSeeds,
-                onChanged: (next) {
-                  if (controller != null) {
-                    controller.setSeeds(next);
-                  } else {
-                    setSheetState(() => localSeeds = next);
-                  }
-                },
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   Widget _buildCompactShell(BuildContext context, UiColors c) {
     final controller = UiThemeSeedsController.maybeOf(context);
     final compactSeeds = (controller?.seeds ?? UiThemeSeeds.warmPaper).copyWith(
@@ -372,7 +340,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
       child: Builder(
         builder: (compactCtx) => DecoratedBox(
           key: const ValueKey('adaptive-shell-compact'),
-          decoration: BoxDecoration(color: c.surfacePage),
+          decoration: BoxDecoration(color: c.desktopTone(desktopTone)),
           child: Column(
             children: [
               Expanded(
@@ -441,7 +409,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
   Widget _buildMediumShell(BuildContext context, UiColors c) {
     return DecoratedBox(
       key: const ValueKey('adaptive-shell-medium'),
-      decoration: BoxDecoration(color: c.surfacePage),
+      decoration: BoxDecoration(color: c.desktopTone(desktopTone)),
       child: Row(
         children: [
           UiAdaptiveNavBar(
@@ -489,9 +457,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
                       onSetAllAppsOpen(false);
                       onLaunchApp(appId);
                     },
-                    themeStudioOpen: themeStudioOpen,
-                    onCloseThemeStudio: () => onSetThemeStudioOpen(false),
-                    themeStudioTop: 16,
                     guestChrome: guestChrome,
                   ),
                 ),

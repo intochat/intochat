@@ -33,7 +33,10 @@ internal static class SettingsConnectionsAndKeysView
 
     public static Node RenderConnectionsSection(ConnectionsSettingsState state, string? subPage, SettingsChildren children)
     {
-        var active = (state.ActiveConnections ?? []).OrderBy(static c => c.Key, StringComparer.OrdinalIgnoreCase).ToArray();
+        var active = (state.ActiveConnections ?? [])
+            .OrderBy(static c => c.Key, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var connectedCount = (state.ActiveConnections ?? []).Count(static c => c.Status == ConnectionStatus.Connected);
         if (!string.IsNullOrWhiteSpace(subPage))
         {
             var matched = active.FirstOrDefault(c =>
@@ -117,8 +120,6 @@ internal static class SettingsConnectionsAndKeysView
                 ]);
         }).ToArray();
 
-        var connectedCount = active.Count(static c => c.Status == ConnectionStatus.Connected);
-
         var githubRows = new List<Node>
         {
             SettingRow("conn:github:device-flow", "GitHub Device Flow", "Sign in with GitHub; the brain registers its own webhook.",
@@ -200,21 +201,9 @@ internal static class SettingsConnectionsAndKeysView
             .OrderBy(static s => s.Name, StringComparer.Ordinal)
             .ToArray();
 
-        var rows = servers
-            .Select(static s => (IReadOnlyList<string>)
-            [
-                string.IsNullOrWhiteSpace(s.Title) ? s.Name : s.Title,
-                s.Url,
-                s.Connected ? "Connected" : "Disconnected",
-                s.ToolCount.ToString(CultureInfo.InvariantCulture),
-                s.Error ?? "",
-            ])
-            .ToArray();
-
         var sectionRows = new List<Node>();
         if (servers.Length > 0)
         {
-            sectionRows.Add(Table("MCP servers", ["Title", "URL", "Status", "Tools", "Error"], rows));
             foreach (var server in servers)
             {
                 sectionRows.Add(SettingRow(

@@ -23,18 +23,19 @@ class OsBar extends StatelessWidget {
     this.paletteOpen = false,
     this.allAppsOpen = false,
     this.showingDesktop = false,
-    this.themeStudioOpen = false,
     this.notifications = 0,
     this.presence,
     this.tokensToday = 0,
     this.computeSummary,
     this.showDock = true,
+    this.showBarNotifications = true,
+    this.showBarCompute = true,
+    this.showBarClock = true,
     this.connected = true,
     this.onTogglePalette,
     this.onToggleAllApps,
     this.onToggleShowDesktop,
     this.onCycleStylePreset,
-    this.onToggleThemeStudio,
     this.onLaunchApp,
     this.onSecondaryTapApp,
     this.onHoverTooltip,
@@ -56,7 +57,6 @@ class OsBar extends StatelessWidget {
   final bool paletteOpen;
   final bool allAppsOpen;
   final bool showingDesktop;
-  final bool themeStudioOpen;
   final int notifications;
 
   /// Ino's presence; a dot in its colour shows beside the bell while smart mode is on.
@@ -64,12 +64,14 @@ class OsBar extends StatelessWidget {
   final int tokensToday;
   final ComputeSummary? computeSummary;
   final bool showDock;
+  final bool showBarNotifications;
+  final bool showBarCompute;
+  final bool showBarClock;
   final bool connected;
   final VoidCallback? onTogglePalette;
   final VoidCallback? onToggleAllApps;
   final VoidCallback? onToggleShowDesktop;
   final VoidCallback? onCycleStylePreset;
-  final VoidCallback? onToggleThemeStudio;
   final ValueChanged<String>? onLaunchApp;
   final void Function(String appId, Offset globalPos)? onSecondaryTapApp;
   final void Function(String? label, double anchorX)? onHoverTooltip;
@@ -210,14 +212,15 @@ class OsBar extends StatelessWidget {
                   ],
                   _StatusTray(
                     stylePreset: stylePreset,
-                    themeStudioOpen: themeStudioOpen,
                     notifications: notifications,
                     presence: presence,
                     tokensToday: tokensToday,
                     computeSummary: computeSummary,
                     connected: connected,
+                    showNotifications: showBarNotifications,
+                    showCompute: showBarCompute,
+                    showClock: showBarClock,
                     onCycleStylePreset: onCycleStylePreset,
-                    onToggleThemeStudio: onToggleThemeStudio,
                     onOpenNotifications: onOpenNotifications,
                     onOpenCompute: onOpenCompute,
                     onOpenSettings: onOpenSettings,
@@ -474,14 +477,15 @@ class _DockAppItemState extends State<_DockAppItem> {
 class _StatusTray extends StatelessWidget {
   const _StatusTray({
     required this.stylePreset,
-    required this.themeStudioOpen,
     required this.notifications,
     this.presence,
     required this.tokensToday,
     this.computeSummary,
     required this.connected,
+    this.showNotifications = true,
+    this.showCompute = true,
+    this.showClock = true,
     this.onCycleStylePreset,
-    this.onToggleThemeStudio,
     this.onOpenNotifications,
     this.onOpenCompute,
     this.onOpenSettings,
@@ -490,12 +494,14 @@ class _StatusTray extends StatelessWidget {
   });
 
   final IcStylePreset stylePreset;
-  final bool themeStudioOpen;
   final int notifications;
   final PresenceState? presence;
   final int tokensToday;
   final ComputeSummary? computeSummary;
   final bool connected;
+  final bool showNotifications;
+  final bool showCompute;
+  final bool showClock;
 
   String _computePillLabel() {
     if (tokensToday >= 1000) {
@@ -511,7 +517,6 @@ class _StatusTray extends StatelessWidget {
   }
 
   final VoidCallback? onCycleStylePreset;
-  final VoidCallback? onToggleThemeStudio;
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onOpenCompute;
   final VoidCallback? onOpenSettings;
@@ -550,41 +555,28 @@ class _StatusTray extends StatelessWidget {
           ),
           const SizedBox(width: 4),
         ],
-        if (onToggleThemeStudio != null) ...[
+        if (showCompute)
           _BarButton(
-            key: const ValueKey('os-bar-theme-studio'),
-            tooltip: 'Theme Studio',
-            selected: themeStudioOpen,
-            onTap: onToggleThemeStudio!,
-            child: Icon(
-              LucideIcons.slidersHorizontal,
-              size: 14,
-              color: themeStudioOpen ? c.accent : c.textBody,
+            key: const ValueKey('os-bar-compute'),
+            tooltip: 'Compute & usage today',
+            onTap: onOpenCompute ?? () {},
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(LucideIcons.zap, size: 13, color: c.accent),
+                const SizedBox(width: 4),
+                Text(
+                  _computePillLabel(),
+                  style: UiType.textStyle(
+                    11.5,
+                    weight: FontWeight.w600,
+                    color: c.textBody,
+                    tnum: true,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 4),
-        ],
-        _BarButton(
-          key: const ValueKey('os-bar-compute'),
-          tooltip: 'Compute & usage today',
-          onTap: onOpenCompute ?? () {},
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.zap, size: 13, color: c.accent),
-              const SizedBox(width: 4),
-              Text(
-                _computePillLabel(),
-                style: UiType.textStyle(
-                  11.5,
-                  weight: FontWeight.w600,
-                  color: c.textBody,
-                  tnum: true,
-                ),
-              ),
-            ],
-          ),
-        ),
         const SizedBox(width: 4),
         _BarButton(
           tooltip: 'Settings',
@@ -626,56 +618,58 @@ class _StatusTray extends StatelessWidget {
           ),
           const SizedBox(width: 4),
         ],
-        _BarButton(
-          key: const ValueKey('os-bar-notifications'),
-          tooltip: 'Notifications',
-          onTap: onOpenNotifications ?? () {},
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.bell, size: 14, color: c.textBody),
-              if (notifications > 0) ...[
-                const SizedBox(width: 4),
-                Container(
-                  constraints: const BoxConstraints(minWidth: 15),
-                  height: 15,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: c.accent,
-                    borderRadius: BorderRadius.circular(
-                      UiTokens.of(context).pill,
+        if (showNotifications)
+          _BarButton(
+            key: const ValueKey('os-bar-notifications'),
+            tooltip: 'Notifications',
+            onTap: onOpenNotifications ?? () {},
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(LucideIcons.bell, size: 14, color: c.textBody),
+                if (notifications > 0) ...[
+                  const SizedBox(width: 4),
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 15),
+                    height: 15,
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: c.accent,
+                      borderRadius: BorderRadius.circular(
+                        UiTokens.of(context).pill,
+                      ),
+                    ),
+                    child: Text(
+                      '$notifications',
+                      style: UiType.textStyle(
+                        12,
+                        weight: FontWeight.w700,
+                        color: c.onAccent,
+                        tnum: true,
+                      ),
                     ),
                   ),
-                  child: Text(
-                    '$notifications',
-                    style: UiType.textStyle(
-                      12,
-                      weight: FontWeight.w700,
-                      color: c.onAccent,
-                      tnum: true,
-                    ),
-                  ),
-                ),
+                ],
               ],
-            ],
-          ),
-        ),
-        const SizedBox(width: 4),
-        _BarButton(
-          key: const ValueKey('os-bar-clock'),
-          tooltip: 'Calendar & Schedule',
-          onTap: onOpenClock ?? () {},
-          child: Text(
-            clock,
-            style: UiType.textStyle(
-              12,
-              weight: FontWeight.w600,
-              color: c.textStrong,
-              tnum: true,
             ),
           ),
-        ),
+        const SizedBox(width: 4),
+        if (showClock)
+          _BarButton(
+            key: const ValueKey('os-bar-clock'),
+            tooltip: 'Calendar & Schedule',
+            onTap: onOpenClock ?? () {},
+            child: Text(
+              clock,
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w600,
+                color: c.textStrong,
+                tnum: true,
+              ),
+            ),
+          ),
         if (profileMenu != null) ...[
           const SizedBox(width: 4),
           SizedBox(height: 32, child: profileMenu!),

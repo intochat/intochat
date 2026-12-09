@@ -252,7 +252,6 @@ internal static class SettingsViewRenderer
 
     internal static SettingsSavePreferences PrefSave(
         GeneralAppearanceState state,
-        string? theme = null,
         string? model = null,
         string? preset = null,
         string? barLayout = null,
@@ -263,7 +262,7 @@ internal static class SettingsViewRenderer
         var moded = themeMode != null || desktopTone != null;
         return new SettingsSavePreferences(
             DisplayName: state.DisplayName,
-            Theme: theme ?? state.Theme,
+            Theme: null,
             DefaultModel: model,
             StylePreset: styled ? preset ?? state.StylePreset : null,
             BarLayout: styled ? barLayout ?? state.BarLayout : null,
@@ -276,7 +275,6 @@ internal static class SettingsViewRenderer
         string id,
         string label,
         bool selected,
-        string? theme = null,
         string? model = null,
         string? preset = null,
         string? barLayout = null,
@@ -287,6 +285,6 @@ internal static class SettingsViewRenderer
             .Key(id)
             .Small()
             .Style(OsMixStyles.FilterPill(selected))
-            .Sends(PrefSave(state, theme, model, preset, barLayout, themeMode, desktopTone))
+            .Sends(PrefSave(state, model, preset, barLayout, themeMode, desktopTone))
             .ToNode();
 }

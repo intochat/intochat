@@ -30,7 +30,7 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
         var trimmedModel = string.IsNullOrWhiteSpace(model) ? null : model.Trim();
         if (trimmedModel is not null)
         {
-            next = await SetProfile(State.DisplayName, State.Theme, trimmedModel);
+            next = await SetProfile(State.DisplayName, State.ThemeMode, trimmedModel);
         }
 
         if (trimmedModel is not null || temperature is not null)
@@ -65,10 +65,15 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
             }
         }
 
+        // ThemeMode is the one writer of light/dark; Theme is a read-compatible projection kept only so
+        // brains written by older releases still deserialize. Old callers that pass "light"/"dark" as the
+        // theme argument migrate into the mode.
+        var nextMode = NormalizeMode(theme, State.ThemeMode);
         var next = State with
         {
             DisplayName = string.IsNullOrWhiteSpace(displayName) ? State.DisplayName : displayName.Trim(),
-            Theme = string.IsNullOrWhiteSpace(theme) ? State.Theme : theme.Trim(),
+            Theme = ProjectTheme(nextMode, State.Theme),
+            ThemeMode = nextMode,
             DefaultModel = nextDefaultModel,
             Roles = nextRoles,
         };
@@ -152,13 +157,14 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
 
         var next = State with
         {
-            ThemeMode = string.IsNullOrWhiteSpace(themeMode) ? State.ThemeMode : themeMode.Trim(),
+            ThemeMode = NormalizeMode(themeMode, State.ThemeMode),
             DesktopTone = string.IsNullOrWhiteSpace(desktopTone) ? State.DesktopTone : desktopTone.Trim(),
             Language = string.IsNullOrWhiteSpace(language) ? State.Language : language.Trim(),
             TimeZone = string.IsNullOrWhiteSpace(timeZone) ? State.TimeZone : timeZone.Trim(),
             DateFormat = string.IsNullOrWhiteSpace(dateFormat) ? State.DateFormat : dateFormat.Trim(),
             ArtCraftDefaultMode = normalizedArtCraftMode,
         };
+        next = next with { Theme = ProjectTheme(next.ThemeMode, next.Theme) };
         await Save(next, new UserSettingsChanged(
             next.DisplayName,
             next.Theme,
@@ -244,6 +250,21 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
         }
         return next;
     }
+
+    private static string NormalizeMode(string? mode, string fallback) => mode?.Trim().ToLowerInvariant() switch
+    {
+        "auto" => "auto",
+        "light" => "light",
+        "dark" => "dark",
+        _ => fallback,
+    };
+
+    private static string ProjectTheme(string themeMode, string fallback) => themeMode switch
+    {
+        "light" => "light",
+        "dark" => "dark",
+        _ => string.IsNullOrWhiteSpace(fallback) ? "dark" : fallback,
+    };
 
     private async Task ClearStaleInferenceModelAsync()
     {

@@ -193,16 +193,16 @@ internal static class SettingsModelsAndWebView
                     .Sends(new SettingsNavigate("keys")),
             ];
 
-        var sections = new List<Node>(6);
+        var sections = new List<(string Id, Node Node)>(6);
 
-        sections.Add(SettingsSection("providers", "Providers", [.. providerRows]));
+        sections.Add(("providers", SettingsSection("providers", "Providers", [.. providerRows])));
 
         if (!state.IsCloudTopology)
         {
-            sections.Add(SettingsSection("installs", "Local installs", [.. installRows]));
+            sections.Add(("installs", SettingsSection("installs", "Local installs", [.. installRows])));
         }
 
-        sections.Add(SettingsSection("presets", "Preset",
+        sections.Add(("presets", SettingsSection("presets", "Preset",
         [
             SettingRow(
                 "models:preset",
@@ -220,10 +220,10 @@ internal static class SettingsModelsAndWebView
                         new ComboBoxOption(SettingsControls.PresetOpenAiCost, "OpenAI Cost-Effective"),
                         new ComboBoxOption(SettingsControls.PresetChineseCost, "Chinese Cost-Effective"),
                     ])),
-        ]));
+        ])));
 
-        sections.Add(SettingsSection("roles", "Roles", roleRows));
-        sections.Add(SettingsSection("inference-voice", "Voice and reasoning",
+        sections.Add(("roles", SettingsSection("roles", "Roles", roleRows)));
+        sections.Add(("inference-voice", SettingsSection("inference-voice", "Voice and reasoning",
         [
             SettingRow("models:reasoning", "Reasoning effort", "How hard reasoning models think.",
                 control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
@@ -236,19 +236,52 @@ internal static class SettingsModelsAndWebView
                 ])),
             SettingRow("models:voice", "Voice", "The voice you hear in calls.",
                 control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state), voiceOptions)),
-        ]));
-        sections.Add(SettingsSection("links", "More",
+        ])));
+        sections.Add(("links", SettingsSection("links", "More",
         [
             SettingRow("models:links-row", state.IsCloudTopology ? "API keys, web search & paired devices" : "Local server, web search & keys",
                 below: HStack(Space.Sm)[linkButtons]),
-        ]));
+        ])));
+
+        var selectedTab = string.IsNullOrWhiteSpace(subPage) ? string.Empty : subPage.Trim().ToLowerInvariant();
+        var visibleIds = selectedTab switch
+        {
+            "providers" => new[] { "providers", "installs" },
+            "voice" => ["inference-voice"],
+            "models" => ["presets", "roles", "links"],
+            _ => null,
+        };
+        var visible = visibleIds is null
+            ? sections.Select(static section => section.Node)
+            : sections.Where(section => visibleIds.Contains(section.Id, StringComparer.Ordinal)).Select(static section => section.Node);
+        var tabs = SettingsSection("ai-tabs", string.Empty,
+        [
+            SettingRow("models:tabs", string.Empty,
+                below: HStack(Space.Sm)[
+                    AiTab("models", "Models", selectedTab),
+                    AiTab("providers", "Providers", selectedTab),
+                    AiTab("voice", "Voice", selectedTab),
+                    Button("Web & tools", "globe")
+                        .Key("models:tab:web")
+                        .Small()
+                        .Sends(new SettingsNavigate("models", "web-tools"))
+                ]),
+        ]);
 
         return SettingsPage(
             "models",
             "AI models",
-            [.. sections],
-            line: "Providers and default models for each AI role.");
+            [tabs, .. visible],
+            line: "Models, providers, voice and web tools.");
     }
+
+    private static Node AiTab(string id, string label, string selectedTab) =>
+        (selectedTab == id ? PrimaryButton(label) : Button(label))
+            .Key($"models:tab:{id}")
+            .Small()
+            .Style(OsMixStyles.FilterPill(selectedTab == id))
+            .Sends(new SettingsNavigate("models", id))
+            .ToNode();
 
     private static Node RenderWebToolsSubPage(ModelsBillingSettingsState state, SettingsChildren children)
     {

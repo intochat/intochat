@@ -34,7 +34,15 @@ public sealed record GeneralAppearanceState(
     IReadOnlyList<UserVariableEntry>? Variables = null,
     InoStopStatus? InoStopped = null,
     bool CancelInoFlows = false,
-    bool ConfirmingInoStop = false)
+    bool ConfirmingInoStop = false,
+    string DatePreview = "",
+    string TimePreview = "",
+    string TimeZoneLabel = "UTC",
+    string LanguageNote = UiFormat.LanguageNote,
+    string Accent = "default",
+    string Density = "comfortable",
+    string Radius = "fluent",
+    string Motion = "spring")
 {
     public GeneralAppearanceState() : this(DefaultModel: "") { }
 
@@ -104,6 +112,7 @@ public sealed record GeneralAppearanceState(
             ? user.ThemeMode.Trim().ToLowerInvariant()
             : ThemeMode;
         var vars = (user.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
+        var appearance = AppearanceSettingsMapping.From(user);
 
         return this with
         {
@@ -118,6 +127,10 @@ public sealed record GeneralAppearanceState(
             Language = string.IsNullOrWhiteSpace(user.Language) ? Language : user.Language,
             TimeZone = string.IsNullOrWhiteSpace(user.TimeZone) ? TimeZone : user.TimeZone,
             DateFormat = string.IsNullOrWhiteSpace(user.DateFormat) ? DateFormat : user.DateFormat,
+            Accent = appearance.Accent,
+            Density = appearance.Density,
+            Radius = appearance.Radius,
+            Motion = appearance.Motion,
             ShowOsBarNotifications = SettingsRules.ResolveStoredBool(vars, "settings.toggle.bar-notifications", ShowOsBarNotifications),
             ShowOsBarComputeMeter = SettingsRules.ResolveStoredBool(vars, "settings.toggle.bar-compute", ShowOsBarComputeMeter),
             ShowOsBarClock = SettingsRules.ResolveStoredBool(vars, "settings.toggle.bar-clock", ShowOsBarClock),
@@ -260,7 +273,7 @@ public sealed class GeneralSettingsDomain(BrainPreferenceStore? preferenceStore 
     public static SettingsSavePreferences? BuildSelectionSave(GeneralAppearanceState general, string? key, string selectedId) => key switch
     {
         SettingsControls.ThemeMode when selectedId != general.ThemeMode
-            => new SettingsSavePreferences(Theme: selectedId is "light" or "dark" ? selectedId : null, ThemeMode: selectedId),
+            => new SettingsSavePreferences(ThemeMode: selectedId),
         SettingsControls.Language when selectedId != general.Language
             => new SettingsSavePreferences(Language: selectedId),
         SettingsControls.TimeZoneChoice when selectedId != general.TimeZone

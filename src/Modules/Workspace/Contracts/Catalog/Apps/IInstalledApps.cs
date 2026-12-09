@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using DigitalBrain.Contracts;
 using DigitalBrain.UI;
 
@@ -16,7 +17,11 @@ public sealed record AppTile(
     [property: Id(4)] int? Dock,
     [property: Id(5)] AppLaunch Launch,
     [property: Id(6)] string Kind,
-    [property: Id(7)] string? Description = null);
+    [property: Id(7)] string? Description = null,
+    [property: Id(8), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] string? Publisher = null,
+    [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] string? Version = null,
+    [property: Id(10), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UpdateAvailable = false,
+    [property: Id(11), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int CapabilityCount = 0);
 
 /// <summary>
 /// Single authoritative read-only catalog of all apps installed for a brain,
