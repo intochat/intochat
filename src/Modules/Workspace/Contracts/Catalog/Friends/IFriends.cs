@@ -18,13 +18,6 @@ public sealed record Friend(
     [property: Id(5), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelayHint = null,
     [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
 
-[GenerateSerializer, Alias("friends.group-invite")]
-public sealed record GroupInvite(
-    [property: Id(0)] BrainId Brain,
-    [property: Id(1)] ConversationId Conversation,
-    [property: Id(2)] string Title,
-    [property: Id(3)] AccountId By);
-
 [GenerateSerializer, Alias("friends.entry")]
 public sealed record FriendEntryDto(
     [property: Id(0)] AccountId Account,
@@ -125,10 +118,6 @@ public interface IFriends
     [DigitalBrain.Contracts.Interleaves, DigitalBrain.Contracts.ReadOnlyCall] Task<AccountId?> AccountOf(BrainId brain);
     [Shared] Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null);
     [Shared] Task Unfriended();
-    // The invitations to friends' conversations are kept by the rooms index (IRooms.Conversations, "social.rooms"); the
-    // roster hands on what it is told and answers from there (OWED.md).
-    Task<GroupInvite[]> Groups();
-    [Shared] Task Invited(GroupInvite group);
     [DigitalBrain.Contracts.ReadOnlyCall] Task<BrainPublicKeys> PublicKeys(CancellationToken ct = default);
 
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]

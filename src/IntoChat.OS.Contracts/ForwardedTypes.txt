@@ -224,7 +224,6 @@ IntoChat.OS.Modules.Apps.FriendRelay
 IntoChat.OS.Modules.Apps.FriendRemoved
 IntoChat.OS.Modules.Apps.FriendsDefaults
 IntoChat.OS.Modules.Apps.GalleryEntry
-IntoChat.OS.Modules.Apps.GroupInvite
 IntoChat.OS.Modules.Apps.IApp
 IntoChat.OS.Modules.Apps.IAppSettings
 IntoChat.OS.Modules.Apps.IAppStorageHook
@@ -278,7 +277,6 @@ IntoChat.OS.Modules.Apps.PresenceState
 IntoChat.OS.Modules.Apps.Presentation
 IntoChat.OS.Modules.Apps.PresentationView
 IntoChat.OS.Modules.Apps.ProfileChanged
-IntoChat.OS.Modules.Apps.ProfileFriend
 IntoChat.OS.Modules.Apps.ProfilePostItem
 IntoChat.OS.Modules.Apps.ProfileState
 IntoChat.OS.Modules.Apps.RoleChoice

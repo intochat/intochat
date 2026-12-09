@@ -119,11 +119,6 @@ public interface IThreadDirectory
 
     [Shared]
     Task InvitedToConversation(ConversationInvite invite);
-
-    Task AdoptConversations(ConversationInvite[] invites);
-
-    [ReadOnlyCall]
-    Task<ConversationInvite[]> Conversations();
 }
 
 public static partial class Threads

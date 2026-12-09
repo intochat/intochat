@@ -12,8 +12,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
 
-internal sealed record ConversationPointer(BrainId Brain, string Conversation, string Title, string By);
-
 [GenerateSerializer, Alias("ui.chat-index-state")]
 [ExportableState]
 internal sealed record ThreadDirectoryState
@@ -22,7 +20,6 @@ internal sealed record ThreadDirectoryState
     [Id(1)] public ThreadEntry[] Entries { get; init; } = [];
     [Id(2)] public bool Imported { get; init; }
     [Id(3)] public string? Current { get; init; }
-    [Id(4)] public ConversationPointer[] Conversations { get; init; } = [];
 }
 
 // Unified directory of all threads a person owns or sits in (DirectAssistant, Squad, DirectPerson, SharedRoom),
@@ -535,81 +532,6 @@ internal sealed class ThreadDirectoryNeuron(
         };
         using var scope = OwnModuleIfForeign();
         await Save(nextState, new ThreadDirectoryChanged(FullKey, nextState.Revision, thread, "invited"));
-    }
-
-    public async Task AdoptConversations(ConversationInvite[] invites)
-    {
-        ArgumentNullException.ThrowIfNull(invites);
-        if (!FromOwnRoster()) { throw FriendRelay.Refused(); }
-        var entries = Snapshot.Entries.ToList();
-        var changed = false;
-        foreach (var invite in invites)
-        {
-            if (invite is null) { continue; }
-            var thread = new NeuronId(invite.Brain, IConversation.Type, IConversation.KeyOf(invite.Conversation));
-            var entryId = Threads.EntryIdFor(Id.Brain, thread);
-            if (entries.Any(e => string.Equals(e.Id, entryId, StringComparison.Ordinal) || e.Thread == thread))
-            {
-                continue;
-            }
-
-            entries.Add(new ThreadEntry(
-                Id: entryId,
-                Title: invite.Title,
-                UpdatedAt: Now(),
-                Archived: false,
-                Thread: thread,
-                TrustPosture: ThreadTrustPosture.CrossBrainShared,
-                Kind: ThreadKind.SharedRoom,
-                IsHost: thread.Brain == Id.Brain));
-            changed = true;
-        }
-
-        if (!changed) { return; }
-        var nextState = Snapshot with
-        {
-            Revision = Snapshot.Revision + 1,
-            Entries = [.. entries],
-        };
-        await Save(nextState, new ThreadDirectoryChanged(FullKey, nextState.Revision));
-    }
-
-    public Task<ConversationInvite[]> Conversations()
-    {
-        _ = RequireSameBrain(FriendRelay.Refused);
-        var result = new List<ConversationInvite>();
-        var seen = new HashSet<(string Brain, string Conv)>();
-
-        // Read-only fallback for legacy brains that still carry State.Conversations ([Id(4)]).
-        foreach (var pointer in Snapshot.Conversations ?? [])
-        {
-            if (seen.Add((pointer.Brain.Value, pointer.Conversation)))
-            {
-                result.Add(new ConversationInvite(pointer.Brain, new ConversationId { Value = pointer.Conversation }, pointer.Title, new AccountId(pointer.By)));
-            }
-        }
-
-        foreach (var entry in Snapshot.Entries)
-        {
-            if (entry.Thread is not { } thread || thread.Brain == Id.Brain)
-            {
-                continue;
-            }
-
-            const string prefix = "conversations/";
-            var raw = thread.Key.StartsWith(prefix, StringComparison.Ordinal) ? thread.Key[prefix.Length..] : thread.Key;
-            if (!ConversationId.TryParse(raw, out var convId))
-            {
-                continue;
-            }
-
-            if (seen.Add((thread.Brain.Value, convId.Value)))
-            {
-                result.Add(new ConversationInvite(thread.Brain, convId, entry.Title, new AccountId(thread.Brain.Value)));
-            }
-        }
-
-        return Task.FromResult<ConversationInvite[]>([.. result]);
     }
 
     private async Task Update(string id, Func<ThreadEntry, ThreadEntry> change)
