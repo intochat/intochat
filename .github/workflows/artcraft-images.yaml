@@ -111,7 +111,9 @@ jobs:
             if [ ! -f "${DEST}/index.html" ]; then
               SUB="$(find "${DEST}" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
               if [ -n "${SUB}" ] && [ -f "${SUB}/index.html" ]; then
+                shopt -s dotglob
                 mv "${SUB}"/* "${DEST}/"
+                shopt -u dotglob
                 rmdir "${SUB}"
               fi
             fi
