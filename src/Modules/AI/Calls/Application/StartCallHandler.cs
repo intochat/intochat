@@ -129,6 +129,10 @@ internal sealed class StartCallHandler(
             || videoEnabled
             || (preference != VoiceModePreference.LocalPipeline && liveKitConfigured))
         {
+            if (!liveKitConfigured)
+            {
+                return CallLaunchPlan.Unavailable("LiveKit media server is not configured for video or multi-participant calls.");
+            }
             var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? $"call-{conversationId}" : roomId.Trim();
             if (rooms is not null)
             {

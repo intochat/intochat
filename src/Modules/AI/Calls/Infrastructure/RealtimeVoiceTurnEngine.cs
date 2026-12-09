@@ -97,8 +97,6 @@ internal sealed class RealtimeVoiceTurnEngine(
                     : (!string.IsNullOrWhiteSpace(speakerName) ? speakerName : (speakerId ?? "Participant"));
                 _turnState.SetHeard(heard);
                 callRecord.HeardFrom(effectiveSpeaker, heard, speakerId);
-                await eventSink.PublishTranscriptAsync(effectiveSpeaker, heard, isFinal: true, turnId, ct).ConfigureAwait(false);
-
                 var pta = consumePushToAsk();
                 if (humans > 1)
                 {
@@ -110,6 +108,10 @@ internal sealed class RealtimeVoiceTurnEngine(
                         await SendCancelSafeAsync(session, logger, ct).ConfigureAwait(false);
                         continue;
                     }
+                }
+                else
+                {
+                    await eventSink.PublishTranscriptAsync(effectiveSpeaker, heard, isFinal: true, turnId, ct).ConfigureAwait(false);
                 }
 
                 await eventSink.PublishStateAsync("thinking", ct).ConfigureAwait(false);

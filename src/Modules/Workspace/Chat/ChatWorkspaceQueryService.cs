@@ -89,7 +89,8 @@ internal static class ChatWorkspaceQueryService
         CancellationToken ct = default,
         string? viewerAccount = null,
         Func<Task<Friend[]>>? listFriendsAsync = null,
-        Func<Task<ProfileState?>>? readProfileAsync = null)
+        Func<Task<ProfileState?>>? readProfileAsync = null,
+        string? viewerPrincipal = null)
     {
         ct.ThrowIfCancellationRequested();
         var cleanId = string.IsNullOrWhiteSpace(threadId) ? ChatWorkspaceDomain.MainThreadId : threadId.Trim();
@@ -133,7 +134,14 @@ internal static class ChatWorkspaceQueryService
                     IncludeIno: view.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad
                         || view.SeatedAgents.Any(static a => string.Equals(a.AgentId, ChatAssistantDefinition.DefaultAgentId, StringComparison.OrdinalIgnoreCase))));
 
-        var messages = ChatWorkspaceDomain.ProjectMessages(view, viewerAccount, friends, ownDisplay, ownAvatar);
+        var messages = ChatWorkspaceDomain.ProjectMessages(
+            view,
+            viewerAccount,
+            friends,
+            ownDisplay,
+            ownAvatar,
+            viewerPrincipal: viewerPrincipal,
+            viewerBrainId: ownBrain.Value);
         var presence = ChatWorkspaceDomain.ProjectPresence(view, getTypingMap(cleanId), now, friends, viewerAccount, ownDisplay);
         var activeModelId = entry?.ModelChoice
             ?? view.SeatedAgents.FirstOrDefault(static a => a.IsLead)?.Model?.Value

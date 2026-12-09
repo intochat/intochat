@@ -81,10 +81,13 @@ internal sealed class InoLiveKitSessionHost(
             return new AgentDispatchResult(Dispatched: true);
         }
 
+        var isScribeOnly = voicePreferences?.ScribeOnly == true;
         RoomJoinToken joinToken;
         try
         {
-            var agent = new CallParticipant(ParticipantId.From(AgentIdentity), AgentDisplayName, ParticipantKind.Agent);
+            var identityId = isScribeOnly ? $"agent-scribe-{DefaultAgentId}" : AgentIdentity;
+            var displayName = isScribeOnly ? "Live Scribe" : AgentDisplayName;
+            var agent = new CallParticipant(ParticipantId.From(identityId), displayName, ParticipantKind.Agent);
             joinToken = await mediaRoom.IssueJoinTokenAsync(roomId, agent, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -113,7 +116,7 @@ internal sealed class InoLiveKitSessionHost(
         {
             if (room.LocalParticipant is { } local)
             {
-                await local.SetNameAsync(AgentDisplayName).ConfigureAwait(false);
+                await local.SetNameAsync(isScribeOnly ? "Live Scribe" : AgentDisplayName).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -297,6 +300,12 @@ internal sealed class InoLiveKitSessionHost(
             }
 
             conversation = neuronProxies.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, convKey));
+            if (voicePreferences?.ScribeOnly == true)
+            {
+                await RunScribeOnlyRoomAsync(room, hostBrain, eventSink, callRecord, trackTasks, disconnectedTcs.Task, ct).ConfigureAwait(false);
+                return;
+            }
+
             var talk = await voiceClients.Talk(hostBrain.Value, parsedConv, ct).ConfigureAwait(false);
             if (talk.Client is null)
             {
@@ -420,14 +429,29 @@ internal sealed class InoLiveKitSessionHost(
                 {
                     var pId = participant.Identity;
                     var pName = string.IsNullOrWhiteSpace(participant.Name) ? participant.Identity : participant.Name;
+                    var sessionScope = sessionCaller;
                     trackTasks.Add(Task.Run(
-                        () => audioBridge.PumpRemoteAudioAsync(
-                            remoteAudio,
-                            talk.InputRate,
-                            realtimeSession,
-                            ct,
-                            participantIdentity: pId,
-                            participantName: pName),
+                        async () =>
+                        {
+                            using var pumpScope = sessionScope is not null ? edge.Enter(sessionScope) : null;
+                            ParticipantSpeechTranscriber? perSpeakerStt = CountHumans(room) > 1
+                                ? new ParticipantSpeechTranscriber(hostBrain.Value, pId, pName, talk.InputRate, voiceClients, eventSink, callRecord, logger)
+                                : null;
+                            await audioBridge.PumpRemoteAudioAsync(
+                                remoteAudio,
+                                talk.InputRate,
+                                realtimeSession,
+                                ct,
+                                participantIdentity: pId,
+                                participantName: pName,
+                                onPcmFrameAsync: perSpeakerStt is not null
+                                    ? bytes => perSpeakerStt.ProcessFrameAsync(bytes, ct)
+                                    : null).ConfigureAwait(false);
+                            if (perSpeakerStt is not null)
+                            {
+                                await perSpeakerStt.FlushUtteranceAsync(CancellationToken.None).ConfigureAwait(false);
+                            }
+                        },
                         CancellationToken.None));
                 }
                 else if (track is RemoteVideoTrack remoteVideo && videoFrameEncoder is not null)
@@ -563,12 +587,9 @@ internal sealed class InoLiveKitSessionHost(
         {
             try
             {
-                var owner = await identity.OwnerOfBrain(hostBrain.Value).WaitAsync(ct).ConfigureAwait(false);
-                if (owner is not null
-                    && !string.IsNullOrWhiteSpace(owner.OwnerPrincipalId)
-                    && !string.IsNullOrWhiteSpace(owner.AccountId))
+                if (await BrainOwners.ResolveOwnerStampAsync(identity, hostBrain, ct).ConfigureAwait(false) is { } stamp)
                 {
-                    return edge.Person(owner.OwnerPrincipalId, owner.AccountId, hostBrain);
+                    return stamp.ToPersonCaller(edge);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -580,6 +601,84 @@ internal sealed class InoLiveKitSessionHost(
         }
 
         return edge.Person(hostBrain.Value, hostBrain.Value, hostBrain);
+    }
+
+    private async Task RunScribeOnlyRoomAsync(
+        Room room,
+        BrainId hostBrain,
+        ICallEventSink eventSink,
+        CallRecord callRecord,
+        ConcurrentBag<Task> trackTasks,
+        Task disconnectedTask,
+        CancellationToken ct)
+    {
+        var sessionCaller = await ResolveHostOwnerCallerAsync(hostBrain, ct).ConfigureAwait(false);
+        const int scribeSampleRate = 24_000;
+
+        void AttachScribeTrack(RemoteTrack track, RemoteParticipant participant)
+        {
+            if (IsAgentIdentity(participant.Identity)) { return; }
+            callRecord.RecordParticipant(participant.Identity);
+            if (track is not RemoteAudioTrack remoteAudio) { return; }
+
+            var pId = participant.Identity;
+            var pName = string.IsNullOrWhiteSpace(participant.Name) ? participant.Identity : participant.Name;
+            trackTasks.Add(Task.Run(
+                async () =>
+                {
+                    using var pumpScope = edge.Enter(sessionCaller);
+                    var transcriber = new ParticipantSpeechTranscriber(
+                        hostBrain.Value,
+                        pId,
+                        pName,
+                        scribeSampleRate,
+                        voiceClients,
+                        eventSink,
+                        callRecord,
+                        logger);
+                    try
+                    {
+                        await using var stream = AudioStream.FromTrack(remoteAudio, scribeSampleRate, numChannels: 1);
+                        await foreach (var frameEvent in stream.WithCancellation(ct).ConfigureAwait(false))
+                        {
+                            await transcriber.ProcessFrameAsync(frameEvent.Frame.DataBytes, ct).ConfigureAwait(false);
+                        }
+                    }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex)
+                    {
+                        logger.LogDebug(ex, "Scribe audio stream ended for participant {Participant}.", pId);
+                    }
+                    finally
+                    {
+                        await transcriber.FlushUtteranceAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                },
+                CancellationToken.None));
+        }
+
+        void OnTrackSubscribed(object? _, TrackSubscribedEventArgs ev) => AttachScribeTrack(ev.Track, ev.Participant);
+        room.TrackSubscribed += OnTrackSubscribed;
+        try
+        {
+            foreach (var participant in room.RemoteParticipants.Values)
+            {
+                if (IsAgentIdentity(participant.Identity)) { continue; }
+                foreach (var pub in participant.TrackPublications.Values)
+                {
+                    if (pub.Track is RemoteTrack existingTrack)
+                    {
+                        AttachScribeTrack(existingTrack, participant);
+                    }
+                }
+            }
+
+            await Task.WhenAny(disconnectedTask, Task.Delay(Timeout.Infinite, ct)).ConfigureAwait(false);
+        }
+        finally
+        {
+            room.TrackSubscribed -= OnTrackSubscribed;
+        }
     }
 
     private static string? ResolveProviderVoice(ModelId? model, string? rawVoice)

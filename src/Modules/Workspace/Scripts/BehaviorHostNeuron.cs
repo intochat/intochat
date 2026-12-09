@@ -739,9 +739,9 @@ internal sealed class BehaviorHostNeuron(
                 {
                     return;
                 }
-                var owner = await identityClient.OwnerOfBrain(brainId).ConfigureAwait(true);
-                var account = !string.IsNullOrWhiteSpace(ownerAccountId) ? ownerAccountId! : (owner?.AccountId ?? brainId);
-                var principal = !string.IsNullOrWhiteSpace(ownerPrincipalId) ? ownerPrincipalId! : (owner?.OwnerPrincipalId ?? account);
+                var stamp = await BrainOwners.ResolveOrFallbackStampAsync(identityClient, Id.Brain, ct).ConfigureAwait(true);
+                var account = !string.IsNullOrWhiteSpace(ownerAccountId) ? ownerAccountId! : stamp.AccountId;
+                var principal = !string.IsNullOrWhiteSpace(ownerPrincipalId) ? ownerPrincipalId! : stamp.PrincipalId;
                 elevatedOwnerScope = edge.Enter(edge.Person(principal, account, Id.Brain));
             }
 

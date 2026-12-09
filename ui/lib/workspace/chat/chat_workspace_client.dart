@@ -831,18 +831,19 @@ final class ChatEntryDto {
     final senderId =
         jsonStrOrNull(json, 'authorId') ?? jsonStr(json, 'senderId');
     final trimmedViewer = viewerId?.trim() ?? '';
-    final hasExplicitSelf =
-        pickJson(json, 'isSelf') != null || pickJson(json, 'IsSelf') != null;
-    final bool isSelf;
-    if (hasExplicitSelf) {
-      isSelf = jsonBool(json, 'isSelf');
-    } else if (senderId.isNotEmpty && trimmedViewer.isNotEmpty) {
-      isSelf =
-          role == 'user' &&
-          senderId.toLowerCase() == trimmedViewer.toLowerCase();
-    } else {
-      isSelf = role == 'user' && senderId.isEmpty;
-    }
+    final explicitSelf = jsonBool(json, 'isSelf');
+    final matchesViewer =
+        role == 'user' &&
+        senderId.isNotEmpty &&
+        trimmedViewer.isNotEmpty &&
+        senderId.toLowerCase() == trimmedViewer.toLowerCase();
+    final isSelf =
+        explicitSelf ||
+        matchesViewer ||
+        (pickJson(json, 'isSelf') == null &&
+            pickJson(json, 'IsSelf') == null &&
+            role == 'user' &&
+            senderId.isEmpty);
     final isIno = jsonBool(json, 'isIno', fallback: role == 'assistant');
     final errorText =
         jsonStrOrNull(json, 'errorText') ?? jsonStrOrNull(json, 'error');

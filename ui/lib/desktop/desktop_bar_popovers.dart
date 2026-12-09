@@ -153,6 +153,15 @@ class DesktopBarPopover extends StatelessWidget {
               onMarkNotificationRead?.call(item.id);
             }
             onClose();
+            if (item.actionUrl != null && item.actionUrl!.trim().isNotEmpty) {
+              final session = BrainSessionScope.readOf(context);
+              if (session != null) {
+                session.activate(
+                  OpenWindowActivation(uri: item.actionUrl!.trim()),
+                );
+                return;
+              }
+            }
             final targetApp = _extractAppId(item.sourceApp) ?? 'ino';
             for (final w in windows) {
               if (w.appId == targetApp) {

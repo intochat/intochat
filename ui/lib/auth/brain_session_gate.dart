@@ -156,14 +156,26 @@ final class _BrainSessionGateState extends State<BrainSessionGate> {
       if (mounted) {
         final googleFailed =
             fromStartup && Uri.base.queryParameters['auth_error'] == 'google';
+        final stepUpChallengeId = fromStartup
+            ? Uri.base.queryParameters['challengeId']?.trim()
+            : null;
         setState(() {
           _caps = caps;
           _phase = _Phase.login;
-          _loginError = googleFailed
-              ? 'Google sign-in failed. Please try again.'
-              : fromStartup && credentials == null
-              ? null
-              : 'Sign in failed. Check the username and password.';
+          if (stepUpChallengeId != null && stepUpChallengeId.isNotEmpty) {
+            _pendingCloudChallenge = CloudAuthStepResult.challenge(
+              challengeId: stepUpChallengeId,
+              methods: const ['authenticator', 'recovery'],
+              isSignUpCode: false,
+            );
+            _loginError = null;
+          } else {
+            _loginError = googleFailed
+                ? 'Google sign-in failed. Please try again.'
+                : fromStartup && credentials == null
+                ? null
+                : 'Sign in failed. Check the username and password.';
+          }
         });
       }
       return 'Sign in failed. Check the username and password.';

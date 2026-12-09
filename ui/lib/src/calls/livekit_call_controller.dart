@@ -1055,6 +1055,13 @@ class LiveKitCallController extends ChangeNotifier
   }
 
   @override
+  void clearError() {
+    if (_error == null) return;
+    _error = null;
+    _safeNotify();
+  }
+
+  @override
   Future<void> disconnect() async {
     final activeRoomId = _roomId;
     _roomId = null;

@@ -55,14 +55,19 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
 {
     private readonly ILogger<CreativeStudioApp>? _logger;
     private readonly IEgress? _egress;
+    private readonly IArtCraftWebBundleStore? _bundleStore;
 
-    public CreativeStudioApp() : this(null, null) { }
+    public CreativeStudioApp() : this(null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public CreativeStudioApp(ILogger<CreativeStudioApp>? logger = null, IEgress? egress = null)
+    public CreativeStudioApp(
+        ILogger<CreativeStudioApp>? logger = null,
+        IEgress? egress = null,
+        IArtCraftWebBundleStore? bundleStore = null)
     {
         _logger = logger;
         _egress = egress;
+        _bundleStore = bundleStore;
     }
 
     private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreativeStudioApp>.Instance;
@@ -109,7 +114,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             {
                 ExecutionMode = preferredMode,
                 WebUrl = resolvedUrl,
-                BundleStatus = ArtCraftWasmBundleManager.GetBundleStatus(descriptor),
+                BundleStatus = await ResolveBundleStatusAsync(descriptor, cancellationToken),
                 Status = $"{descriptor.Title} ({FormatModeLabel(descriptor, preferredMode)}) · Active: {State.ActiveDocument}",
             });
         }
@@ -138,7 +143,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             webUrl = ResolveEmbeddedWebUrl(descriptor, openedWebUrl);
         }
 
-        var bundleStatus = ArtCraftWasmBundleManager.GetBundleStatus(descriptor);
+        var bundleStatus = await ResolveBundleStatusAsync(descriptor);
         var modeLabel = FormatModeLabel(descriptor, mode);
         var status = connected
             ? $"{descriptor.Title} tools connected ({modeLabel}) · Active: {doc}"
@@ -277,6 +282,16 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.StudioId) ? State.ActiveStudioId : ArtCraftCatalog.NormalizeAppId(request.StudioId);
         var descriptor = ArtCraftCatalog.Get(targetId);
+        if (_bundleStore is not null && await _bundleStore.ReadIndexHtmlAsync(descriptor) is not null)
+        {
+            await Show(State with
+            {
+                BundleStatus = WasmBundleStatus.Cached,
+                Status = $"{descriptor.Title} WASM bundle ready (Cached).",
+            });
+            return;
+        }
+
         var result = await ArtCraftWasmBundleManager.EnsureInstalledAsync(targetId, egress: _egress);
 
         await Show(State with
@@ -286,6 +301,19 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
                 ? $"{descriptor.Title} WASM bundle ready ({result.Status})."
                 : result.Error ?? $"{descriptor.Title} WASM bundle unavailable.",
         });
+    }
+
+    private async Task<WasmBundleStatus> ResolveBundleStatusAsync(ArtCraftAppDescriptor descriptor, CancellationToken ct = default)
+    {
+        var local = ArtCraftWasmBundleManager.GetBundleStatus(descriptor);
+        if (local == WasmBundleStatus.Cached || _bundleStore is null)
+        {
+            return local;
+        }
+
+        return await _bundleStore.ReadIndexHtmlAsync(descriptor, ct) is not null
+            ? WasmBundleStatus.Cached
+            : local;
     }
 
     protected override Node Render(CreativeStudioAppState state)

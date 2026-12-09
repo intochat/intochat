@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
@@ -162,6 +163,86 @@ class BrainSessionController extends ChangeNotifier {
   int _unreadNotifications = 0;
   bool _notificationsLoaded = false;
   bool _notificationsLoading = false;
+  final Set<String> _dismissedCallNotifications = <String>{};
+
+  OsNotificationItem? get activeIncomingCallNotification {
+    final cutoff = DateTime.now().toUtc().subtract(const Duration(minutes: 5));
+    for (final item in _notifications) {
+      if (!item.read &&
+          item.category == 'messenger.call' &&
+          !_dismissedCallNotifications.contains(item.id) &&
+          item.createdUtc.toUtc().isAfter(cutoff)) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  void dismissIncomingCallNotification(String id) {
+    _dismissedCallNotifications.add(id);
+    markNotificationRead(id);
+  }
+
+  static ({
+    String? conversationId,
+    String? hostBrain,
+    String? roomId,
+    bool video,
+  })
+  parseIncomingCallActionUrl(String? actionUrl) {
+    if (actionUrl == null || actionUrl.trim().isEmpty) {
+      return (
+        conversationId: null,
+        hostBrain: null,
+        roomId: null,
+        video: false,
+      );
+    }
+    final uri = Uri.tryParse(actionUrl.trim());
+    final rawArgs = uri?.queryParameters['args'];
+    if (rawArgs == null || rawArgs.isEmpty) {
+      return (
+        conversationId: null,
+        hostBrain: null,
+        roomId: null,
+        video: false,
+      );
+    }
+    try {
+      final decoded = jsonDecode(rawArgs);
+      if (decoded is! Map) {
+        return (
+          conversationId: null,
+          hostBrain: null,
+          roomId: null,
+          video: false,
+        );
+      }
+      final conv = (decoded['conversationId'] as String?)?.trim();
+      final roomId = (decoded['roomId'] as String?)?.trim();
+      final video = decoded['video'] == true;
+      String? hostBrain;
+      if (conv != null && conv.contains('/')) {
+        final firstSlash = conv.indexOf('/');
+        if (firstSlash > 0) {
+          hostBrain = conv.substring(0, firstSlash);
+        }
+      }
+      return (
+        conversationId: (conv != null && conv.isNotEmpty) ? conv : null,
+        hostBrain: hostBrain,
+        roomId: (roomId != null && roomId.isNotEmpty) ? roomId : null,
+        video: video,
+      );
+    } catch (_) {
+      return (
+        conversationId: null,
+        hostBrain: null,
+        roomId: null,
+        video: false,
+      );
+    }
+  }
 
   ComputeSummary? _computeSummary;
   bool _computeLoaded = false;
@@ -764,6 +845,7 @@ class BrainSessionController extends ChangeNotifier {
     _unreadNotifications = 0;
     _notificationsLoaded = false;
     _notificationsLoading = false;
+    _dismissedCallNotifications.clear();
     _computeSummary = null;
     _computeLoaded = false;
     _computeLoading = false;

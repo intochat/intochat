@@ -404,16 +404,25 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
             var plain = serializer.SerializeToArray(brainEntry);
             if (plain.Length > MaxEntryBytes) { throw new ArgumentException("A brain change exceeds 16 MiB.", nameof(state)); }
             var bytes = Aead.SealFrame(key, Context("log"), plain);
+            var started = ownership.BeginWrite();
             try
             {
                 using var stream = files.OpenAppend(Journal);
-                var headed = stream.Length == 0;
+                var before = stream.Length;
+                var headed = before == 0;
                 var frame = new byte[(headed ? SegmentHeaderBytes : 0) + 4 + bytes.Length];
                 var offset = 0;
                 if (headed) { WriteHeader(frame); offset = SegmentHeaderBytes; }
                 BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(offset), bytes.Length);
                 bytes.CopyTo(frame.AsSpan(offset + 4));
                 stream.Write(frame);
+                try { ownership.EndWrite(started); }
+                catch (BrainNotOwnedException)
+                {
+                    stream.SetLength(before);
+                    FlushToDisk(stream);
+                    throw;
+                }
                 FlushToDisk(stream);
                 lock (stateLock)
                 {
@@ -640,6 +649,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                 RequireOpen();
                 ct.ThrowIfCancellationRequested();
                 if (ephemeral) { return; }
+                var started = ownership.BeginWrite();
                 var previous = generation;
                 var next = Guid.NewGuid().ToString("N");
                 byte[] plain;
@@ -653,7 +663,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                 // A writer-unique staging name, so a stale owner cannot swap its manifest in under the current owner's move.
                 var staged = Path.Combine(directory, "current." + next + ".tmp");
                 WriteFlushed(staged, System.Text.Encoding.UTF8.GetBytes(next));
-                try { File.Move(staged, Path.Combine(directory, "current"), overwrite: true); }
+                try { ownership.EndWrite(started); File.Move(staged, Path.Combine(directory, "current"), overwrite: true); }
                 catch (Exception error)
                 {
                     failure = error;
@@ -706,6 +716,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                 }
 
                 Directory.CreateDirectory(targetDirectory);
+                var started = targetOwnership.BeginWrite();
                 var next = Guid.NewGuid().ToString("N");
                 byte[] plain;
                 lock (stateLock)
@@ -719,6 +730,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                     WriteFlushed(Path.Combine(targetDirectory, next + ".snapshot"), Aead.SealFrame(targetKey, Context("snapshot", next), plain));
                     WriteFlushed(Path.Combine(targetDirectory, next + ".log"), []);
                     WriteFlushed(staged, System.Text.Encoding.UTF8.GetBytes(next));
+                    targetOwnership.EndWrite(started);
                     File.Move(staged, Path.Combine(targetDirectory, "current"), overwrite: true);
                 }
                 catch
@@ -861,7 +873,10 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
             var entry = serializer.Deserialize<BrainEntry>(Aead.OpenFrame(key, Context("log"), bytes))!;
             if (entry.Sequence != _journal.Sequence + 1 || entry.FirstPosition != _journal.Position + 1
                 || (entry.Signals.Length > 0 && entry.FirstSignal != _journal.LastOf(entry.Publisher) + 1))
-            { throw new InvalidDataException("The local brain log is not contiguous."); }
+            {
+                QuarantineNonContiguousTail(stream, valid);
+                break;
+            }
             Apply(entry);
             valid = stream.Position;
             uncompactedEntries++;
@@ -869,6 +884,26 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
         if (valid != stream.Length) { stream.SetLength(valid); FlushToDisk(stream); }
         uncompactedBytes = valid;
         SweepStaleFiles(generation);
+    }
+
+    private void QuarantineNonContiguousTail(Stream stream, long validOffset)
+    {
+        try
+        {
+            var tailLen = stream.Length - validOffset;
+            if (tailLen > 0 && Directory.Exists(directory))
+            {
+                stream.Position = validOffset;
+                var tailBytes = new byte[Math.Min(tailLen, MaxEntryBytes * 2L)];
+                var read = stream.Read(tailBytes, 0, tailBytes.Length);
+                var quarantinePath = Path.Combine(directory, $"{generation}.corrupt-{time.GetUtcNow().ToUnixTimeMilliseconds()}.tail");
+                File.WriteAllBytes(quarantinePath, tailBytes.AsSpan(0, read).ToArray());
+            }
+        }
+        catch (IOException)
+        {
+            // Best-effort forensic copy before truncating back to last contiguous offset.
+        }
     }
 
     private void SweepStaleFiles(string activeGeneration)
@@ -884,6 +919,10 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
             if (fileName.StartsWith("current.", StringComparison.Ordinal) && fileName.EndsWith(".tmp", StringComparison.Ordinal))
             {
                 TryDelete(path);
+                continue;
+            }
+            if (fileName.EndsWith(".tail", StringComparison.Ordinal) && fileName.Contains(".corrupt-", StringComparison.Ordinal))
+            {
                 continue;
             }
 
@@ -1045,13 +1084,13 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
         FlushToDisk(stream);
     }
 
-    // False once a write failed; BrainLogs then evicts this log so the brain can be reopened cleanly.
-    internal bool Usable => !disposed && failure is null;
+    // False once the ownership is lost or a write failed; BrainLogs then evicts this log so the brain can be reopened cleanly.
+    internal bool Usable => !disposed && failure is null && ownership.IsHeld;
 
     private void RequireOpen()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        if (failure is BrainNotOwnedException) { throw new BrainNotOwnedException(brainId, failure); }
+        if (failure is BrainNotOwnedException || (failure is null && !ownership.IsHeld)) { throw new BrainNotOwnedException(brainId, failure); }
         if (failure is not null) { throw new IOException("The brain store must be reopened after a failed append or checkpoint.", failure); }
     }
 

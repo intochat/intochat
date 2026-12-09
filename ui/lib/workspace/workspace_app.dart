@@ -417,6 +417,63 @@ class WorkspaceAppState extends State<WorkspaceApp>
     return true;
   }
 
+  String? _activeGlobalCallRoomId;
+  VoidCallback? _closeGlobalCall;
+
+  void _joinIncomingCallNotification(
+    OsNotificationItem item, {
+    required bool video,
+  }) {
+    final session = _session;
+    final client = widget.programmingClient;
+    session?.dismissIncomingCallNotification(item.id);
+    final parsed = BrainSessionController.parseIncomingCallActionUrl(
+      item.actionUrl,
+    );
+    if (item.actionUrl != null && item.actionUrl!.trim().isNotEmpty) {
+      unawaited(_activate(OpenWindowActivation(uri: item.actionUrl!.trim())));
+    }
+    if (client == null ||
+        parsed.conversationId == null ||
+        (_activeGlobalCallRoomId != null &&
+            parsed.roomId != null &&
+            _activeGlobalCallRoomId == parsed.roomId)) {
+      return;
+    }
+    final overlayContext =
+        _navigator.currentState?.overlay?.context ?? _navigator.currentContext;
+    if (!mounted || overlayContext == null) return;
+    _closeGlobalCall?.call();
+    final targetRoomId = parsed.roomId;
+    _activeGlobalCallRoomId = targetRoomId;
+    _closeGlobalCall = showLiveKitCallOverlay(
+      context: overlayContext,
+      api: CallApi.fromUiClient(client),
+      conversationId: parsed.conversationId!,
+      callTitle: item.title.replaceFirst(
+        RegExp(
+          r'^Incoming\s+(?:video|voice)\s+call\s+from\s+',
+          caseSensitive: false,
+        ),
+        '',
+      ),
+      includeIno: false,
+      initialVideoEnabled: video,
+      roomId: targetRoomId,
+      hostBrain: parsed.hostBrain,
+      displayName:
+          session?.profileDisplayName ??
+          client.displayName ??
+          client.principalId,
+      onClosed: () {
+        if (_activeGlobalCallRoomId == targetRoomId) {
+          _activeGlobalCallRoomId = null;
+          _closeGlobalCall = null;
+        }
+      },
+    );
+  }
+
   void _handleCallInviteDeepLink(String inviteCode) {
     final client = widget.programmingClient;
     if (client == null || !mounted) return;
@@ -890,12 +947,189 @@ class WorkspaceAppState extends State<WorkspaceApp>
                       ),
                     )
                   : Center(
-                      child: Text(
-                        _startupError?.toString() ??
-                            widget.statusMessage ??
-                            'Connect to your brain to begin.',
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 440),
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _startupError?.toString() ??
+                                    widget.statusMessage ??
+                                    'Connect to your brain to begin.',
+                                textAlign: TextAlign.center,
+                              ),
+                              if (_startupError != null) ...[
+                                const SizedBox(height: 16),
+                                Wrap(
+                                  spacing: 12,
+                                  runSpacing: 8,
+                                  alignment: WrapAlignment.center,
+                                  children: [
+                                    FilledButton(
+                                      key: const ValueKey(
+                                        'workspace-startup-retry',
+                                      ),
+                                      onPressed: () {
+                                        setState(() => _startupError = null);
+                                        unawaited(_start());
+                                      },
+                                      child: const Text('Retry'),
+                                    ),
+                                    if (widget.onSwitchAccount != null)
+                                      OutlinedButton(
+                                        key: const ValueKey(
+                                          'workspace-startup-switch-account',
+                                        ),
+                                        onPressed: () => unawaited(
+                                          widget.onSwitchAccount!(),
+                                        ),
+                                        child: const Text('Sign out'),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
+              if (_session case final BrainSessionController activeSession)
+                ListenableBuilder(
+                  listenable: activeSession,
+                  builder: (context, _) {
+                    final incoming =
+                        activeSession.activeIncomingCallNotification;
+                    if (incoming == null) return const SizedBox.shrink();
+                    final parsed =
+                        BrainSessionController.parseIncomingCallActionUrl(
+                          incoming.actionUrl,
+                        );
+                    final c = UiColors.of(context);
+                    return Positioned(
+                      top: 12,
+                      left: 16,
+                      right: 16,
+                      child: SafeArea(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: Material(
+                              key: const ValueKey(
+                                'workspace-incoming-call-banner',
+                              ),
+                              elevation: 10,
+                              borderRadius: BorderRadius.circular(14),
+                              color: c.surfaceElevated,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: c.done.withValues(alpha: 0.55),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: c.done.withValues(alpha: 0.16),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(
+                                        parsed.video
+                                            ? Icons.videocam_rounded
+                                            : Icons.phone_in_talk_rounded,
+                                        size: 18,
+                                        color: c.done,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            incoming.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: UiType.textStyle(
+                                              13,
+                                              weight: FontWeight.w600,
+                                              color: c.textStrong,
+                                            ),
+                                          ),
+                                          if (incoming.body.isNotEmpty)
+                                            Text(
+                                              incoming.body,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: UiType.textStyle(
+                                                12,
+                                                color: c.textMuted,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    FilledButton.icon(
+                                      key: const ValueKey(
+                                        'workspace-incoming-call-join',
+                                      ),
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: c.done,
+                                        foregroundColor: c.onAccent,
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      onPressed: () =>
+                                          _joinIncomingCallNotification(
+                                            incoming,
+                                            video: parsed.video,
+                                          ),
+                                      icon: Icon(
+                                        parsed.video
+                                            ? Icons.videocam_rounded
+                                            : Icons.call_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Join'),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      key: const ValueKey(
+                                        'workspace-incoming-call-dismiss',
+                                      ),
+                                      tooltip: 'Dismiss',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: Icon(
+                                        Icons.close,
+                                        size: 18,
+                                        color: c.textMuted,
+                                      ),
+                                      onPressed: () => activeSession
+                                          .dismissIncomingCallNotification(
+                                            incoming.id,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               if (_departureRefusal case final String refusalMessage)
                 Positioned(
                   top: 12,

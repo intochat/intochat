@@ -23,10 +23,7 @@ public sealed class ArtCraftModuleOptions : IModuleOptions
     /// <summary>Container mount root where Brain workspaces live inside the MCP suite container (defaults to <c>/workspaces</c>).</summary>
     public string WorkspaceMountRoot { get; set; } = ArtCraftWorkspaceMount.DefaultMountRoot;
 
-    /// <summary>Optional public CDN/Blob base URL serving extracted ArtCraft WASM bundles at <c>{WebCdnBaseUrl}/{id}-{version}/</c>.</summary>
-    public string? WebCdnBaseUrl { get; set; }
-
-    /// <summary>Azure Blob container name holding extracted ArtCraft WASM bundles when <see cref="WebCdnBaseUrl"/> is unset.</summary>
+    /// <summary>Azure Blob container name holding extracted ArtCraft WASM bundles.</summary>
     public string WebBlobContainer { get; set; } = "artcraft-web";
 
     /// <summary>Optional container registry prefix (e.g. <c>ghcr.io/intochat</c>); when unset, builds <c>craft-mcp.Dockerfile</c> locally.</summary>
@@ -67,11 +64,6 @@ public sealed class ArtCraftModuleOptions : IModuleOptions
         if (!string.IsNullOrWhiteSpace(BaseUrl) && (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("http" or "https")))
         {
             throw new ArgumentException($"ArtCraft BaseUrl '{BaseUrl}' must be an absolute http(s) URL.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(WebCdnBaseUrl) && (!Uri.TryCreate(WebCdnBaseUrl, UriKind.Absolute, out var cdnUri) || cdnUri.Scheme is not ("http" or "https")))
-        {
-            throw new ArgumentException($"ArtCraft WebCdnBaseUrl '{WebCdnBaseUrl}' must be an absolute http(s) URL.");
         }
 
         foreach (var url in McpEndpoints.Values)

@@ -6,7 +6,10 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 
 internal sealed record AgentDispatchResult(bool Dispatched, string? Error = null);
 
-internal sealed record CallVoicePreferences(string? ModelId = null, string? Voice = null);
+internal sealed record CallVoicePreferences(
+    string? ModelId = null,
+    string? Voice = null,
+    bool ScribeOnly = false);
 
 internal sealed record CallAgentDispatchOptions(
     string? ModelId = null,
@@ -52,7 +55,8 @@ internal sealed record CallRoomStatus(
     IReadOnlyList<string> ParticipantNames,
     bool IncludeIno = true,
     bool AgentDispatched = false,
-    string? AgentDispatchError = null);
+    string? AgentDispatchError = null,
+    bool VideoEnabled = false);
 
 internal interface ICallRoomRepository
 {
@@ -218,8 +222,11 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
 
         var isHostJoin = string.IsNullOrWhiteSpace(brainId)
             || string.Equals(brainId.Trim(), resolvedHost.Value, StringComparison.Ordinal);
+        var shouldStartInProcessVoice = room.IncludeIno
+            ? isHostJoin && (wasEmpty || !room.AgentDispatched)
+            : agentHost is not null && (wasEmpty || !room.AgentDispatched);
 
-        if (isHostJoin && room.IncludeIno && (wasEmpty || !room.AgentDispatched))
+        if (shouldStartInProcessVoice)
         {
             var dispatch = await JoinInoAgentAsync(
                 resolvedHost,
@@ -228,6 +235,7 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
                 room.Media == CallMedia.Video,
                 modelId,
                 voice,
+                scribeOnly: !room.IncludeIno,
                 ct).ConfigureAwait(false);
             room.MarkAgentDispatched(dispatch.Dispatched, dispatch.Error);
             await rooms.MarkAgentDispatchedAsync(resolvedHost, callId, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
@@ -270,7 +278,8 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             ParticipantNames: room.Participants.Select(static p => p.DisplayName).ToArray(),
             IncludeIno: room.IncludeIno,
             AgentDispatched: room.AgentDispatched,
-            AgentDispatchError: room.AgentDispatchError);
+            AgentDispatchError: room.AgentDispatchError,
+            VideoEnabled: room.Media == CallMedia.Video);
     }
 
     public async Task<CallInviteTicket> CreateInviteAsync(
@@ -347,11 +356,14 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         }
 
         // Security Gate (Finding S4): NEVER allow an unauthenticated / anonymous invite redeem
-        // to spawn or control the host owner's paid voice assistant! Only the authenticated host owner may spawn it.
+        // to spawn or control the host owner's paid voice assistant! Authenticated invitees may still start ScribeOnly transcription.
         var canDispatchHostAgent = authenticatedParticipantId is not null
             && string.Equals(authenticatedParticipantId.Value.Value, hostBrain.Value, StringComparison.Ordinal);
+        var shouldDispatchOnInvite = room.IncludeIno
+            ? canDispatchHostAgent && (wasEmpty || !room.AgentDispatched)
+            : authenticatedParticipantId is not null && agentHost is not null && (wasEmpty || !room.AgentDispatched);
 
-        if (canDispatchHostAgent && room.IncludeIno && (wasEmpty || !room.AgentDispatched))
+        if (shouldDispatchOnInvite)
         {
             var dispatch = await JoinInoAgentAsync(
                 hostBrain,
@@ -360,6 +372,7 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
                 room.Media == CallMedia.Video,
                 modelId: null,
                 voice: null,
+                scribeOnly: !room.IncludeIno,
                 ct).ConfigureAwait(false);
             room.MarkAgentDispatched(dispatch.Dispatched, dispatch.Error);
             await rooms.MarkAgentDispatchedAsync(hostBrain, room.Id, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
@@ -380,6 +393,7 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         bool videoEnabled,
         string? modelId,
         string? voice,
+        bool scribeOnly,
         CancellationToken ct)
     {
         if (agentHost is not null)
@@ -389,8 +403,13 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
                 roomId,
                 conversationId,
                 videoEnabled,
-                new CallVoicePreferences(modelId, voice),
+                new CallVoicePreferences(modelId, voice, ScribeOnly: scribeOnly),
                 ct);
+        }
+
+        if (scribeOnly)
+        {
+            return Task.FromResult(new AgentDispatchResult(Dispatched: false));
         }
 
         var dispatchOptions = new CallAgentDispatchOptions(

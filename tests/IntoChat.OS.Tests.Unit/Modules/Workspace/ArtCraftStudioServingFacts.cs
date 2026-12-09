@@ -180,14 +180,14 @@ public sealed class ArtCraftStudioServingFacts : IDisposable
     }
 
     [Fact]
-    public async Task CdnStoreInjectsCdnBaseHrefAndVfsBridgeAndRedirectsAssets()
+    public async Task RemoteBlobStoreServesSameOriginBaseHrefVfsBridgeAndStreamsAssets()
     {
-        var cdnStore = new FakeBundleStore(
-            publicBaseHref: "https://cdn.example.com/artcraft-web/filmcraft-0.18.0/",
-            indexHtml: "<!DOCTYPE html><html><head><title>FilmCraft</title></head><body></body></html>");
+        var blobStore = new FakeBundleStore(
+            indexHtml: "<!DOCTYPE html><html><head><title>FilmCraft</title></head><body></body></html>",
+            asset: new ArtCraftWebAsset(new MemoryStream("wasm-br"u8.ToArray()), "br"));
         var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<IArtCraftWebBundleStore>(cdnStore)
+            .AddSingleton<IArtCraftWebBundleStore>(blobStore)
             .BuildServiceProvider();
 
         var pageContext = new DefaultHttpContext { RequestServices = services };
@@ -195,32 +195,12 @@ public sealed class ArtCraftStudioServingFacts : IDisposable
         var emptyEnv = new Env(Path.Combine(Path.GetTempPath(), "empty-artcraft-" + Guid.NewGuid().ToString("N")));
         var pageBody = await Execute(await ArtCraftWebEndpoints.ServeStudioPageAsync("filmcraft", pageContext, emptyEnv, Ct), pageContext);
 
-        Assert.Contains("<base href=\"https://cdn.example.com/artcraft-web/filmcraft-0.18.0/\">", pageBody, StringComparison.Ordinal);
+        Assert.Contains("<base href=\"/artcraft/filmcraft/\">", pageBody, StringComparison.Ordinal);
         Assert.Contains("data-artcraft-vfs-bridge=\"1\"", pageBody, StringComparison.Ordinal);
-
-        var assetContext = new DefaultHttpContext { RequestServices = services };
-        assetContext.Response.Body = new MemoryStream();
-        await Execute(await ArtCraftWebEndpoints.ServeStudioAssetAsync("filmcraft", "app/filmcraft-web.js", assetContext, emptyEnv, Ct), assetContext);
-        Assert.Equal(StatusCodes.Status302Found, assetContext.Response.StatusCode);
-        Assert.Equal("https://cdn.example.com/artcraft-web/filmcraft-0.18.0/app/filmcraft-web.js", assetContext.Response.Headers.Location.ToString());
-    }
-
-    [Fact]
-    public async Task RemoteBlobStoreStreamsPrecompressedAssetWithoutLocalDisk()
-    {
-        var blobStore = new FakeBundleStore(
-            publicBaseHref: null,
-            indexHtml: null,
-            asset: new ArtCraftWebAsset(new MemoryStream("wasm-br"u8.ToArray()), "br"));
-        var services = new ServiceCollection()
-            .AddLogging()
-            .AddSingleton<IArtCraftWebBundleStore>(blobStore)
-            .BuildServiceProvider();
 
         var context = new DefaultHttpContext { RequestServices = services };
         context.Request.Headers.AcceptEncoding = "br, gzip";
         context.Response.Body = new MemoryStream();
-        var emptyEnv = new Env(Path.Combine(Path.GetTempPath(), "empty-artcraft-" + Guid.NewGuid().ToString("N")));
 
         var body = await Execute(await ArtCraftWebEndpoints.ServeStudioAssetAsync("filmcraft", "filmcraft_bg.wasm", context, emptyEnv, Ct), context);
         Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
@@ -229,9 +209,8 @@ public sealed class ArtCraftStudioServingFacts : IDisposable
         Assert.Equal("wasm-br", body);
     }
 
-    private sealed class FakeBundleStore(string? publicBaseHref, string? indexHtml, ArtCraftWebAsset? asset = null) : IArtCraftWebBundleStore
+    private sealed class FakeBundleStore(string? indexHtml, ArtCraftWebAsset? asset = null) : IArtCraftWebBundleStore
     {
-        public string? ResolvePublicBaseHref(ArtCraftAppDescriptor descriptor) => publicBaseHref;
         public Task<string?> ReadIndexHtmlAsync(ArtCraftAppDescriptor descriptor, CancellationToken ct = default) => Task.FromResult(indexHtml);
         public Task<ArtCraftWebAsset?> OpenAssetAsync(ArtCraftAppDescriptor descriptor, string assetPath, string? acceptEncoding, CancellationToken ct = default)
             => Task.FromResult(asset);

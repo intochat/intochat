@@ -23,7 +23,9 @@ internal sealed class LiveKitHealthCheck(
         var rawInternalUrl = configuration[$"{LiveKitOptions.SectionName}:InternalUrl"];
         if (string.IsNullOrWhiteSpace(rawServerUrl) && string.IsNullOrWhiteSpace(rawInternalUrl))
         {
-            return HealthCheckResult.Healthy("LiveKit is not configured.");
+            return string.Equals(configuration[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey], "cloud", StringComparison.OrdinalIgnoreCase)
+                ? HealthCheckResult.Degraded("LiveKit is not configured on cloud topology.")
+                : HealthCheckResult.Healthy("LiveKit is not configured.");
         }
 
         var options = new LiveKitOptions();

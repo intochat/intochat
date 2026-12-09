@@ -94,7 +94,9 @@ internal static class CallsEndpoints
                     modelId: resolvedModel,
                     voice: resolvedVoice).ConfigureAwait(false);
 
-                await TryNotifyConversationCallActivityAsync(brains, hostBrain, canonicalConvId, canonicalRoomId, active: true, videoEnabled: false, http.RequestServices).ConfigureAwait(false);
+                var roomStatus = await handler.GetRoomStatusAsync(CallId.From(canonicalRoomId), ct, hostBrain: hostBrain).ConfigureAwait(false);
+                var isVideo = roomStatus?.VideoEnabled ?? false;
+                await TryNotifyConversationCallActivityAsync(brains, hostBrain, canonicalConvId, canonicalRoomId, active: true, videoEnabled: isVideo, http.RequestServices).ConfigureAwait(false);
                 return Results.Ok(ticket);
             }
             catch (UnauthorizedAccessException ex)
@@ -177,6 +179,17 @@ internal static class CallsEndpoints
                     ct,
                     req.VideoEnabled,
                     hostBrain: hostBrain).ConfigureAwait(false);
+                if (plan.RoomId is { Length: > 0 } startedRoomId)
+                {
+                    await TryNotifyConversationCallActivityAsync(
+                        brains,
+                        hostBrain,
+                        canonicalConvId,
+                        startedRoomId,
+                        active: true,
+                        videoEnabled: req.VideoEnabled,
+                        http.RequestServices).ConfigureAwait(false);
+                }
                 return Results.Ok(plan);
             }
             catch (UnauthorizedAccessException ex)
@@ -361,9 +374,21 @@ internal static class CallsEndpoints
         {
             var convKey = NormalizeConversationKey(canonicalConversationId, hostBrain.Value);
             var convNeuronId = new NeuronId(hostBrain, IntoChat.OS.Modules.Flutter.Conversations.IConversation.Type, convKey);
-            await brains.Get<IntoChat.OS.Modules.Flutter.Conversations.IConversation>(convNeuronId)
-                .NotifyCallActivity(roomId, active, videoEnabled)
-                .ConfigureAwait(false);
+            IDisposable? hostScope = null;
+            var callers = services.GetService<ICallerAmbient>();
+            var edge = services.GetService<EdgeAuthority>();
+            if (edge is not null && (callers?.Current is not { } current || current.Brain != hostBrain))
+            {
+                var identity = services.GetService<IIdentityClient>();
+                var stamp = await BrainOwners.ResolveOwnerStampAsync(identity, hostBrain).ConfigureAwait(false);
+                hostScope = edge.Enter(stamp is not null ? stamp.ToPersonCaller(edge) : edge.Module(AIModule.ModuleName, hostBrain));
+            }
+            using (hostScope)
+            {
+                await brains.Get<IntoChat.OS.Modules.Flutter.Conversations.IConversation>(convNeuronId)
+                    .NotifyCallActivity(roomId, active, videoEnabled)
+                    .ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

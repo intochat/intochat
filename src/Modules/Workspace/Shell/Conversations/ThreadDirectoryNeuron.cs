@@ -428,7 +428,7 @@ internal sealed class ThreadDirectoryNeuron(
                 title: $"Incoming {mediaLabel} call from {label}",
                 body: $"Tap to open '{existing?.Title ?? label}' and join the live {mediaLabel} call.",
                 category: "messenger.call",
-                actionUrl: OpenThreadActionUrl(existing?.Id ?? entryId),
+                actionUrl: OpenThreadActionUrl(existing?.Id ?? entryId, roomId: roomId, videoEnabled: videoEnabled),
                 dedupeKey: $"thread-call:{roomId}:{Context.Time.GetUtcNow().ToUnixTimeSeconds() / 15}",
                 priority: NotificationPriority.Urgent);
         }
@@ -459,9 +459,12 @@ internal sealed class ThreadDirectoryNeuron(
         }
     }
 
-    internal static string OpenThreadActionUrl(string entryId)
+    internal static string OpenThreadActionUrl(string entryId, string? roomId = null, bool videoEnabled = false)
     {
-        var argsJson = $"{{\"conversationId\":\"{System.Text.Json.JsonEncodedText.Encode(entryId)}\"}}";
+        var roomPart = string.IsNullOrWhiteSpace(roomId)
+            ? string.Empty
+            : $",\"roomId\":\"{System.Text.Json.JsonEncodedText.Encode(roomId)}\",\"video\":{(videoEnabled ? "true" : "false")}";
+        var argsJson = $"{{\"conversationId\":\"{System.Text.Json.JsonEncodedText.Encode(entryId)}\"{roomPart}}}";
         return $"os://window/open?app=ino&args={Uri.EscapeDataString(argsJson)}";
     }
 

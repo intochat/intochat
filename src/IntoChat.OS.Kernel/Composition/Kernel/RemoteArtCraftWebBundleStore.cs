@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using Azure;
 using Azure.Storage.Blobs;
-using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
@@ -12,27 +11,16 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Kernel.Composition.Kernel;
 
 /// <summary>
-/// Serves ArtCraft WASM bundles from either a public CDN (<see cref="ArtCraftModuleOptions.WebCdnBaseUrl"/>)
-/// or the private <c>artcraft-web</c> Azure Blob container via the platform's managed-identity <see cref="BlobServiceClient"/>.
+/// Serves ArtCraft WASM bundles same-origin from the <c>artcraft-web</c> Azure Blob container
+/// via the platform's managed-identity <see cref="BlobServiceClient"/>.
 /// </summary>
 internal sealed class RemoteArtCraftWebBundleStore(
     IServiceProvider services,
     IOptions<ArtCraftModuleOptions> options,
-    IEgress egress,
     ILogger<RemoteArtCraftWebBundleStore> logger) : IArtCraftWebBundleStore
 {
     private const string SnippetsPrefix = "snippets/";
     private readonly ConcurrentDictionary<string, string> _indexCache = new(StringComparer.OrdinalIgnoreCase);
-
-    public string? ResolvePublicBaseHref(ArtCraftAppDescriptor descriptor)
-    {
-        ArgumentNullException.ThrowIfNull(descriptor);
-        if (string.IsNullOrWhiteSpace(descriptor.WebReleaseVersion)) { return null; }
-        var cdn = options.Value.WebCdnBaseUrl;
-        return string.IsNullOrWhiteSpace(cdn)
-            ? null
-            : $"{cdn.Trim().TrimEnd('/')}/{descriptor.Id}-{descriptor.WebReleaseVersion}/";
-    }
 
     public async Task<string?> ReadIndexHtmlAsync(ArtCraftAppDescriptor descriptor, CancellationToken ct = default)
     {
@@ -43,25 +31,6 @@ internal sealed class RemoteArtCraftWebBundleStore(
         if (_indexCache.TryGetValue(cacheKey, out var cached))
         {
             return cached;
-        }
-
-        if (ResolvePublicBaseHref(descriptor) is { } cdnBase)
-        {
-            try
-            {
-                var client = egress.Client("artcraft-cdn");
-                using var response = await client.GetAsync($"{cdnBase}index.html", ct).ConfigureAwait(false);
-                if (response.IsSuccessStatusCode)
-                {
-                    var html = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                    _indexCache[cacheKey] = html;
-                    return html;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "Failed to fetch {Studio} index.html from CDN {BaseUrl}.", descriptor.Id, cdnBase);
-            }
         }
 
         if (GetContainer() is { } container)

@@ -574,14 +574,12 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
                 ? parsed
                 : IntoChat.OS.Host.Primitives.AppRef.Of(brainId, entry.AppKey);
             var identityClient = _services.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
-            var owner = identityClient is not null
-                ? await identityClient.OwnerOfBrain(brainId.Value).ConfigureAwait(false)
-                : null;
-            var resolvedAccount = string.IsNullOrWhiteSpace(owner?.AccountId) ? brainId.Value : owner.AccountId;
-            var resolvedPrincipal = string.IsNullOrWhiteSpace(owner?.OwnerPrincipalId) ? resolvedAccount : owner.OwnerPrincipalId;
+            var stamp = await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners
+                .ResolveOrFallbackStampAsync(identityClient, brainId, cancellationToken)
+                .ConfigureAwait(false);
             var edge = _services.GetService<DigitalBrain.Access.EdgeAuthority>();
             using (edge?.EnterInProcess())
-            using (edge?.Enter(edge.App(appRef.Key, new DigitalBrain.Access.Actor.Person(resolvedPrincipal, resolvedAccount), brainId)))
+            using (edge?.Enter(stamp.ToAppCaller(edge, appRef.Key)))
             {
                 var viewId = new NeuronId(brainId, IntoChat.OS.Modules.Flutter.UIVocabulary.ViewType, appRef.ViewPath);
                 await SiloNeurons.Get<IView>(_services, viewId).Publish(generation, view).WaitAsync(cancellationToken).ConfigureAwait(false);

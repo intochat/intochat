@@ -2,6 +2,8 @@ using DigitalBrain.Modules;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans.Configuration;
 using Orleans.Hosting;
 using Orleans.Storage;
@@ -16,6 +18,9 @@ namespace DigitalBrain.Runtime.Orleans.Azure;
 /// </summary>
 public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
 {
+    /// <summary>The blob container holding one lease blob per brain.</summary>
+    public const string LeaseContainer = "brain-leases";
+
     private readonly HashSet<string> _reserved;
     private readonly RuntimeOptions _options;
     private readonly Action<IConfigurationBuilder, Uri>? _keyVaultSource;
@@ -194,6 +199,14 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         var account = CloudStorageAccount.Parse(context.Configuration[_options.CloudStorageKey], _options);
         services.TryAddSingleton(account);
         services.TryAddSingleton(TimeProvider.System);
+        services.RemoveAll<IBrainLogOwnership>();
+        services.AddSingleton(sp => new BlobLeaseBrainLogOwnership(
+            sp.GetRequiredService<CloudStorageAccount>().Blobs().GetBlobContainerClient(LeaseContainer),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance,
+            BlobLeaseBrainLogOwnership.DefaultClaimTimeout,
+            BlobLeaseBrainLogOwnership.DefaultWriteTimeout));
+        services.AddSingleton<IBrainLogOwnership>(sp => sp.GetRequiredService<BlobLeaseBrainLogOwnership>());
     }
 
     private static string EnvironmentName(string key) => key.Replace(":", "__", StringComparison.Ordinal);

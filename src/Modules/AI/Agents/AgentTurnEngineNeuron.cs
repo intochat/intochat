@@ -300,24 +300,20 @@ internal sealed class AgentTurnEngineNeuron(
                     else if (capturedCaller?.For is null)
                     {
                         var identityClient = scopedServices!.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
-                        DigitalBrain.Capabilities.Identity.Account? directoryOwner = null;
-                        if (identityClient is not null)
+                        IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwnerStamp? ownerStamp = null;
+                        try
                         {
-                            try
-                            {
-                                directoryOwner = await identityClient.OwnerOfBrain(Id.Brain.Value).WaitAsync(turnCt).ConfigureAwait(true);
-                            }
-                            catch (Exception ex) when (ex is not OperationCanceledException)
-                            {
-                                Logger.LogDebug(ex, "Could not resolve directory owner for turn engine on brain {BrainId}.", Id.Brain.Value);
-                            }
+                            ownerStamp = await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners
+                                .ResolveOwnerStampAsync(identityClient, Id.Brain, turnCt).ConfigureAwait(true);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            Logger.LogDebug(ex, "Could not resolve directory owner for turn engine on brain {BrainId}.", Id.Brain.Value);
                         }
 
-                        if (directoryOwner is not null
-                            && !string.IsNullOrWhiteSpace(directoryOwner.OwnerPrincipalId)
-                            && !string.IsNullOrWhiteSpace(directoryOwner.AccountId))
+                        if (ownerStamp is not null)
                         {
-                            capturedCaller = edge.Person(directoryOwner.OwnerPrincipalId, directoryOwner.AccountId, Id.Brain);
+                            capturedCaller = ownerStamp.ToPersonCaller(edge);
                         }
                         else
                         {

@@ -119,10 +119,11 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
     public async Task PumpRemoteAudioAsync(
         RemoteAudioTrack track,
         int targetSampleRate,
-        IRealtimeClientSession session,
+        IRealtimeClientSession? session,
         CancellationToken ct,
         string? participantIdentity = null,
-        string? participantName = null)
+        string? participantName = null,
+        Func<byte[], Task>? onPcmFrameAsync = null)
     {
         try
         {
@@ -136,9 +137,17 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
                     NoteActiveSpeaker(participantIdentity, participantName);
                 }
 
-                await session.SendAsync(
-                    new InputAudioBufferAppendRealtimeClientMessage(new DataContent(bytes, "audio/pcm")),
-                    ct).ConfigureAwait(false);
+                if (onPcmFrameAsync is not null)
+                {
+                    await onPcmFrameAsync(bytes).ConfigureAwait(false);
+                }
+
+                if (session is not null)
+                {
+                    await session.SendAsync(
+                        new InputAudioBufferAppendRealtimeClientMessage(new DataContent(bytes, "audio/pcm")),
+                        ct).ConfigureAwait(false);
+                }
             }
         }
         catch (OperationCanceledException)

@@ -82,4 +82,9 @@ public interface ISharedWithMe
 public interface IBrainOwners
 {
     Task<string?> OwnerAccount(DigitalBrain.BrainId brain, CancellationToken cancellationToken = default);
+
+    async Task<(string Principal, string Account)?> OwnerIdentity(DigitalBrain.BrainId brain, CancellationToken cancellationToken = default)
+        => await OwnerAccount(brain, cancellationToken).ConfigureAwait(false) is { Length: > 0 } account
+            ? (account, account)
+            : null;
 }

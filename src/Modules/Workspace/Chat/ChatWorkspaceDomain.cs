@@ -335,12 +335,19 @@ internal static class ChatWorkspaceDomain
         string? viewerAccount = null,
         Friend[]? friends = null,
         string? viewerDisplayName = null,
-        string? viewerAvatarUrl = null)
+        string? viewerAvatarUrl = null,
+        string? viewerPrincipal = null,
+        string? viewerBrainId = null)
     {
         ArgumentNullException.ThrowIfNull(view);
-        var friendsByAccount = (friends ?? [])
-            .GroupBy(static f => f.Account.Value, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(static g => g.Key, static g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var friendsByKey = new Dictionary<string, Friend>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in friends ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(f.Account.Value)) { friendsByKey.TryAdd(f.Account.Value, f); }
+            if (!string.IsNullOrWhiteSpace(f.Brain.Value)) { friendsByKey.TryAdd(f.Brain.Value, f); }
+        }
+        var isPrivateSoloThread = view.TrustPosture != ThreadTrustPosture.CrossBrainShared
+            && view.Kind is not (ThreadKind.DirectPerson or ThreadKind.SharedRoom);
         var superseded = new HashSet<EntryId>();
         if (view.Replacing is { } activeReplaced)
         {
@@ -376,7 +383,16 @@ internal static class ChatWorkspaceDomain
                     {
                         pendingTools.Clear();
                     }
-                    messages.Add(MapSaidToDto(said, tools, viewerAccount, friendsByAccount, viewerDisplayName, viewerAvatarUrl));
+                    messages.Add(MapSaidToDto(
+                        said,
+                        tools,
+                        viewerAccount,
+                        friendsByKey,
+                        viewerDisplayName,
+                        viewerAvatarUrl,
+                        viewerPrincipal,
+                        viewerBrainId,
+                        isPrivateSoloThread));
                     break;
             }
         }
@@ -423,7 +439,10 @@ internal static class ChatWorkspaceDomain
         string? viewerAccount,
         IReadOnlyDictionary<string, Friend> friendsByAccount,
         string? viewerDisplayName,
-        string? viewerAvatarUrl)
+        string? viewerAvatarUrl,
+        string? viewerPrincipal,
+        string? viewerBrainId,
+        bool isPrivateSoloThread)
     {
         var role = said.CallSummary is not null
             ? "call_summary"
@@ -442,9 +461,7 @@ internal static class ChatWorkspaceDomain
         if (said.By is Participant.Human h)
         {
             authorId = said.Sender?.AccountId ?? h.Account.Value;
-            isSelf = !string.IsNullOrWhiteSpace(viewerAccount)
-                ? string.Equals(authorId, viewerAccount, StringComparison.OrdinalIgnoreCase)
-                : (said.Sender is not { } sender || sender.Kind == DigitalBrain.UI.SenderKind.Self);
+            isSelf = IsViewerAuthor(said, h, authorId, viewerAccount, viewerPrincipal, viewerBrainId, isPrivateSoloThread, friendsByAccount);
 
             if (isSelf)
             {
@@ -499,6 +516,35 @@ internal static class ChatWorkspaceDomain
             ToolNames: toolNames,
             IsSelf: isSelf,
             AuthorAvatarUrl: authorAvatarUrl);
+    }
+
+    internal static bool IsViewerAuthor(
+        Said said,
+        Participant.Human human,
+        string authorId,
+        string? viewerAccount,
+        string? viewerPrincipal,
+        string? viewerBrainId,
+        bool isPrivateSoloThread,
+        IReadOnlyDictionary<string, Friend> friendsByKey)
+    {
+        if (said.Sender is { Kind: DigitalBrain.UI.SenderKind.Self }) { return true; }
+        if (MatchesAny(authorId, viewerAccount, viewerPrincipal, viewerBrainId)
+            || MatchesAny(human.Account.Value, viewerAccount, viewerPrincipal, viewerBrainId))
+        {
+            return true;
+        }
+        // In a private non-shared brain thread (e.g. a Day-0 guest brain claimed in-place into a durable account),
+        // any human message not authored by a known external friend was authored by the brain's owner.
+        return isPrivateSoloThread && !friendsByKey.ContainsKey(authorId);
+    }
+
+    private static bool MatchesAny(string? candidate, string? a, string? b, string? c)
+    {
+        if (string.IsNullOrWhiteSpace(candidate)) { return false; }
+        return (!string.IsNullOrWhiteSpace(a) && string.Equals(candidate, a, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(b) && string.Equals(candidate, b, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(c) && string.Equals(candidate, c, StringComparison.OrdinalIgnoreCase));
     }
 
     public static ChatPresenceMemberDto[] ProjectPresence(

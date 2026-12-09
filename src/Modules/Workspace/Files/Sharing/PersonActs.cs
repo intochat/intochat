@@ -53,10 +53,25 @@ internal static class PersonActs
 internal sealed class IdentityBrainOwners(IServiceProvider services) : IBrainOwners
 {
     public async Task<string?> OwnerAccount(BrainId brain, CancellationToken cancellationToken = default)
+        => (await ResolveAccountAsync(brain, cancellationToken).ConfigureAwait(false))?.AccountId;
+
+    public async Task<(string Principal, string Account)?> OwnerIdentity(BrainId brain, CancellationToken cancellationToken = default)
     {
+        var owner = await ResolveAccountAsync(brain, cancellationToken).ConfigureAwait(false);
+        return owner is not null && !string.IsNullOrWhiteSpace(owner.OwnerPrincipalId) && !string.IsNullOrWhiteSpace(owner.AccountId)
+            ? (owner.OwnerPrincipalId, owner.AccountId)
+            : null;
+    }
+
+    private async Task<Account?> ResolveAccountAsync(BrainId brain, CancellationToken cancellationToken)
+    {
+        if (services.GetService(typeof(IIdentityClient)) is IIdentityClient direct)
+        {
+            return await direct.OwnerOfBrain(brain.Value).WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
         var broker = (ICapabilityBroker?)services.GetService(typeof(ICapabilityBroker));
         if (broker is null) { return null; }
         var identity = await broker.Identity(cancellationToken).ConfigureAwait(false);
-        return (await identity.OwnerOfBrain(brain.Value, cancellationToken).ConfigureAwait(false))?.AccountId;
+        return await identity.OwnerOfBrain(brain.Value, cancellationToken).ConfigureAwait(false);
     }
 }

@@ -160,26 +160,44 @@ internal sealed class ConversationSupport(
         return null;
     }
 
-    internal static Caller HostCaller(EdgeAuthority edge, string account, NeuronId thread)
-        => edge.RelayedPerson(account, account, thread.Brain, via: thread, inside: true);
+    internal static Caller HostCaller(EdgeAuthority edge, string principal, string account, NeuronId thread)
+        => edge.RelayedPerson(principal, account, thread.Brain, via: thread, inside: true);
+
+    private async ValueTask<IDisposable?> EnterHostRelayScopeAsync()
+    {
+        if (services?.GetService<EdgeAuthority>() is not { } edge)
+        {
+            return null;
+        }
+
+        if (context.Caller is { Brain: var sameBrain } && sameBrain == id.Brain && context.Caller.For is { } samePerson
+            && !string.IsNullOrWhiteSpace(samePerson.Principal) && !string.IsNullOrWhiteSpace(samePerson.Account))
+        {
+            return edge.Enter(HostCaller(edge, samePerson.Principal, samePerson.Account, id));
+        }
+
+        if (services.GetService<IBrainOwners>() is { } owners && await owners.OwnerIdentity(id.Brain) is var (principal, account))
+        {
+            return edge.Enter(HostCaller(edge, principal, account, id));
+        }
+
+        return edge.Enter(HostCaller(edge, id.Brain.Value, id.Brain.Value, id));
+    }
 
     public async Task NudgeDirectoriesAsync(ConversationState state)
     {
         var preview = LatestPreview(state);
         if (context.ClassOf(Threads.Type) is not null)
         {
-            try { await DirectoryOf(id.Brain).Changed(id, state.Revision, preview); }
+            try
+            {
+                using var own = OwnModuleIfForeign();
+                await DirectoryOf(id.Brain).Changed(id, state.Revision, preview);
+            }
             catch (UnauthorizedAccessException refused) { logger.LogSwallowed(refused, "the host's thread directory refused the notice of a change"); }
         }
         if (state.Members.Length == 0) { return; }
-        IDisposable? hostScope = null;
-        if (!(context.Caller is { Brain: var b } && b == id.Brain) && services?.GetService<EdgeAuthority>() is { } edge)
-        {
-            var hostAccount = services.GetService<IBrainOwners>() is { } owners ? await owners.OwnerAccount(id.Brain) : null;
-            var resolved = !string.IsNullOrWhiteSpace(hostAccount) ? hostAccount : id.Brain.Value;
-            hostScope = edge.Enter(HostCaller(edge, resolved, id));
-        }
-        using (hostScope)
+        using (await EnterHostRelayScopeAsync())
         {
             foreach (var member in state.Members)
             {
@@ -205,20 +223,7 @@ internal sealed class ConversationSupport(
         }
 
         if (state.Members.Length == 0) { return; }
-        IDisposable? hostScope = null;
-        if (!(context.Caller is { Brain: var b } && b == id.Brain) && services?.GetService<EdgeAuthority>() is { } edge)
-        {
-            var hostAccount = services.GetService<IBrainOwners>() is { } owners ? await owners.OwnerAccount(id.Brain) : null;
-            var resolved = !string.IsNullOrWhiteSpace(hostAccount) ? hostAccount : id.Brain.Value;
-            hostScope = edge.Enter(HostCaller(edge, resolved, id));
-        }
-        else if (context.Caller is { Brain: var sameB } && sameB == id.Brain && services?.GetService<EdgeAuthority>() is { } ownEdge)
-        {
-            var hostAccount = context.Caller.For?.Account is { Length: > 0 } a ? a : id.Brain.Value;
-            hostScope = ownEdge.Enter(HostCaller(ownEdge, hostAccount, id));
-        }
-
-        using (hostScope)
+        using (await EnterHostRelayScopeAsync())
         {
             foreach (var member in state.Members)
             {
@@ -599,10 +604,7 @@ internal sealed class ConversationSupport(
         var blocked = state.Blocked || (isOwner && await ActiveInterruptReasonAsync(state) is not null);
         var contract = ToContractState(state, convId, presence, replies) with { Blocked = blocked };
         var entries = ConversationLog.Visible(state.Log, sinceRevision, owner: isOwner);
-        if (!isOwner || state.TrustPosture == ThreadTrustPosture.CrossBrainShared)
-        {
-            entries = [.. entries.Select(e => ResolveSenderForViewer(e, viewerAccount))];
-        }
+        entries = [.. entries.Select(e => ResolveSenderForViewer(e, viewerAccount))];
         var view = contract.ToView(entries);
         return isOwner ? view : view with { Active = null, Runs = [], Blocked = false, Contexts = [] };
     }

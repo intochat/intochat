@@ -67,6 +67,8 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     private string ViewerAccount =>
         Context.Caller?.For?.Account is { Length: > 0 } a ? a
         : (Context.Caller?.For?.Principal is { Length: > 0 } p ? p : Id.Brain.Value);
+    private string? ViewerPrincipal =>
+        Context.Caller?.For?.Principal is { Length: > 0 } p ? p : null;
     private IModelCatalog? OptionalModelCatalog => Context.ClassOf("ai.models") is not null
         ? Brain.Get<IModelCatalog>(new NeuronId(Id.Brain, "ai.models", "main"))
         : null;
@@ -106,7 +108,11 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
         }
     }
 
-    [On] public Task On(ThreadDirectoryChanged c) => Publish(new ChatShelfChanged(c?.Action ?? "directory-changed", c?.Thread?.Key));
+    [On]
+    public Task On(ThreadDirectoryChanged c) =>
+        Publish(new ChatShelfChanged(
+            c?.Action ?? "directory-changed",
+            c?.Thread is { } t ? Threads.EntryIdFor(Id.Brain, t) : null));
     [On]
     public Task On(ThreadRevisionChanged c) =>
         Publish(new ChatShelfChanged(
@@ -129,7 +135,7 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     public Task<ChatThreadPageDto> GetThread(string threadId, long sinceRevision = 0, CancellationToken ct = default) => SameBrain(() =>
         ChatWorkspaceQueryService.GetThreadAsync(Id.Brain, threadId, sinceRevision, Context.Time.GetUtcNow(),
             GetThreadEntryAsync, ReadConversationAsync, ProbeActiveCallRoomAsync, GetTypingMap, GetLogger(), ct,
-            viewerAccount: ViewerAccount, listFriendsAsync: ListFriendsAsync, readProfileAsync: ReadProfileAsync));
+            viewerAccount: ViewerAccount, listFriendsAsync: ListFriendsAsync, readProfileAsync: ReadProfileAsync, viewerPrincipal: ViewerPrincipal));
 
     [ReadOnlyCall, Interleaves]
     public Task<ChatPresenceMemberDto[]> GetPresence(string threadId, CancellationToken ct = default) => SameBrain(() =>
@@ -333,7 +339,15 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
             ? convId.Key["conversations/".Length..]
             : convId.Key;
         var roomId = $"call-{shortConv.Replace('/', '-')}";
-        var snapshot = await Brain.Get<ICallRoom>(ICallRoom.IdOf(convId.Brain, roomId)).GetSnapshotAsync();
-        return snapshot is not null && snapshot.Participants.Any(static p => p.IsHuman) ? snapshot.RoomId : null;
+        IDisposable? hostScope = null;
+        if (convId.Brain != Id.Brain && services?.GetService<EdgeAuthority>() is { } edge)
+        {
+            hostScope = edge.Enter(edge.Module(ICallRoom.Type, convId.Brain));
+        }
+        using (hostScope)
+        {
+            var snapshot = await Brain.Get<ICallRoom>(ICallRoom.IdOf(convId.Brain, roomId)).GetSnapshotAsync();
+            return snapshot is not null && snapshot.Participants.Any(static p => p.IsHuman) ? snapshot.RoomId : null;
+        }
     }
 }

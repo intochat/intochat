@@ -388,11 +388,13 @@ class _CallStageViewState extends State<CallStageView> {
                                       0,
                                     ),
                                     detailsTitle: 'Call diagnostics',
-                                    onDismiss: _inviteError != null
-                                        ? () => setState(
-                                            () => _inviteError = null,
-                                          )
-                                        : null,
+                                    onDismiss: () {
+                                      if (_inviteError != null) {
+                                        setState(() => _inviteError = null);
+                                      }
+                                      _session.clearError();
+                                      _devices.clearError();
+                                    },
                                   ),
                                 SizedBox(
                                   height: _showTranscript ? 260 : 156,
@@ -437,10 +439,13 @@ class _CallStageViewState extends State<CallStageView> {
                                     0,
                                   ),
                                   detailsTitle: 'Call diagnostics',
-                                  onDismiss: _inviteError != null
-                                      ? () =>
-                                            setState(() => _inviteError = null)
-                                      : null,
+                                  onDismiss: () {
+                                    if (_inviteError != null) {
+                                      setState(() => _inviteError = null);
+                                    }
+                                    _session.clearError();
+                                    _devices.clearError();
+                                  },
                                 ),
                               Expanded(child: stageArea),
                               if (activeTools.any((t) => t.status == 'running'))

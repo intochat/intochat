@@ -96,9 +96,11 @@ jobs:
           STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
         run: |
           set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq brotli
           mkdir -p /tmp/artcraft-web
           STUDIOS="photocraft:0.21.0 filmcraft:0.18.0 vectorcraft:0.22.0 lightcraft:0.19.0 effectcraft:0.22.0 designcraft:0.18.0 pdfcraft:0.19.0 wordcraft:0.16.0 soundcraft:0.18.0 deckcraft:0.16.0 cadcraft:0.18.0 gridcraft:0.17.0 figcraft:0.16.0 texturecraft:0.4.0 materialcraft:0.2.0"
-          for entry in ${STUDIOS}; do
+          printf '%s\n' ${STUDIOS} | xargs -P "$(nproc)" -I{} bash -euo pipefail -c '
+            entry="$1"
             APP="${entry%%:*}"
             VER="${entry##*:}"
             DEST="/tmp/artcraft-web/${APP}-${VER}"
@@ -106,13 +108,18 @@ jobs:
             curl -fsSL --retry 3 "https://github.com/storytold/${APP}/releases/download/v${VER}/${APP}-web-${VER}.zip" -o "/tmp/${APP}.zip"
             unzip -q "/tmp/${APP}.zip" -d "${DEST}"
             rm -f "/tmp/${APP}.zip"
-            find "${DEST}" -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.txt' \) ! -name '*.part-*' -exec sh -c '
-              for f; do
-                gzip -9 -k -f "$f"
-                brotli -q 11 -f -o "${f}.br" "$f" 2>/dev/null || true
-              done
-            ' _ {} +
-          done
+            if [ ! -f "${DEST}/index.html" ]; then
+              SUB="$(find "${DEST}" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+              if [ -n "${SUB}" ] && [ -f "${SUB}/index.html" ]; then
+                mv "${SUB}"/* "${DEST}/"
+                rmdir "${SUB}"
+              fi
+            fi
+            find "${DEST}" -type f \( -name "*.wasm" -o -name "*.js" -o -name "*.mjs" -o -name "*.css" -o -name "*.svg" -o -name "*.json" -o -name "*.txt" \) ! -name "*.part-*" -print0 | xargs -0 -P 4 -I% sh -c '\''
+              gzip -6 -k -f "%"
+              brotli -q 6 -f -o "%.br" "%"
+            '\''
+          ' _ {}
           az storage blob upload-batch \
             --account-name "${STORAGE_ACCOUNT}" \
             --auth-mode login \

@@ -154,6 +154,7 @@ abstract interface class CallSessionController implements Listenable {
   Future<void> enableAudioPlayback();
   Future<void> sendPushToAsk({bool active = true});
   Future<void> sendInterrupt();
+  void clearError() {}
   Future<void> disconnect();
   void dispose();
 }

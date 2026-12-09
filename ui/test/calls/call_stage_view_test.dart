@@ -186,6 +186,9 @@ class _FakeCallSession extends ChangeNotifier implements CallSessionController {
   }
 
   @override
+  void clearError() {}
+
+  @override
   Future<void> disconnect() async {
     disconnectCalls++;
     _connected = false;

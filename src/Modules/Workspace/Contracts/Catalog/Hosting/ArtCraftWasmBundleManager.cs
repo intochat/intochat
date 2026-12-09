@@ -35,9 +35,13 @@ public static class ArtCraftWasmBundleManager
     public static string GetCacheRootDirectory()
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return !string.IsNullOrWhiteSpace(localAppData)
-            ? Path.Combine(localAppData, "IntoChat.OS", "artcraft-web")
-            : Path.Combine(Path.GetTempPath(), "intochat-artcraft-web");
+        if (!string.IsNullOrWhiteSpace(localAppData)
+            && !localAppData.Replace('\\', '/').StartsWith("/workspaces/", StringComparison.OrdinalIgnoreCase))
+        {
+            return Path.Combine(localAppData, "IntoChat.OS", "artcraft-web");
+        }
+
+        return Path.Combine(Path.GetTempPath(), "intochat-artcraft-web");
     }
 
     public static string GetBundleDirectory(ArtCraftAppDescriptor descriptor, string? cacheRoot = null)
@@ -113,18 +117,10 @@ public static class ArtCraftWasmBundleManager
             var zipPath = Path.Combine(parentDir, $".download-{descriptor.Id}-{Guid.NewGuid():N}.zip");
             try
             {
-                using var response = await FetchZipAsync(descriptor.WebReleaseZipUrl, httpClient, egress, ct).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
+                var downloadError = await DownloadZipToFileAsync(descriptor.WebReleaseZipUrl, zipPath, descriptor.Title, httpClient, egress, ct).ConfigureAwait(false);
+                if (downloadError is not null)
                 {
-                    return new BundleInstallResult(
-                        false,
-                        null,
-                        $"Failed to download {descriptor.Title} WASM bundle (HTTP {(int)response.StatusCode}).");
-                }
-
-                await using (var fs = File.Create(zipPath))
-                {
-                    await response.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
+                    return new BundleInstallResult(false, null, downloadError);
                 }
 
                 Directory.CreateDirectory(stagingDir);
@@ -168,14 +164,48 @@ public static class ArtCraftWasmBundleManager
         }
     }
 
-    private static Task<HttpResponseMessage> FetchZipAsync(
+    private static async Task<string?> DownloadZipToFileAsync(
         string url,
+        string zipPath,
+        string studioTitle,
         HttpClient? httpClient,
         IEgress? egress,
         CancellationToken ct)
     {
-        var client = egress is not null ? egress.Client(EgressClientName) : httpClient ?? SharedHttp;
-        return client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (egress is not null && Uri.TryCreate(url, UriKind.Absolute, out var targetUri))
+        {
+            var client = egress.Client(EgressClientName);
+            return await Egress.Follow<string?>(
+                client,
+                targetUri,
+                static hop => hop.IsAbsoluteUri && hop.Scheme == Uri.UriSchemeHttps,
+                maxRedirects: 5,
+                async (_, response) =>
+                {
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        return $"Failed to download {studioTitle} WASM bundle (HTTP {(int)response.StatusCode}).";
+                    }
+
+                    await using var fs = File.Create(zipPath);
+                    await response.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
+                    return null;
+                },
+                ct).ConfigureAwait(false);
+        }
+
+        using var direct = await (httpClient ?? SharedHttp).GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        if (!direct.IsSuccessStatusCode)
+        {
+            return $"Failed to download {studioTitle} WASM bundle (HTTP {(int)direct.StatusCode}).";
+        }
+
+        await using (var fs = File.Create(zipPath))
+        {
+            await direct.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
+        }
+
+        return null;
     }
 
     private static void ExtractZipSafely(string zipPath, string destinationDir)

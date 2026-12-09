@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -67,11 +68,13 @@ internal static partial class ArtCraftWebEndpoints
         endpoints.MapGet("/artcraft/{appId}", static (string appId, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
             ServeStudioPageAsync(appId, context, env, ct))
             .AllowAnonymous()
+            .WithMetadata(OptionalSessionMetadata.Instance)
             .WithOrder(-100);
 
         endpoints.MapGet("/artcraft/{appId}/index.html", static (string appId, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
             ServeStudioPageAsync(appId, context, env, ct))
             .AllowAnonymous()
+            .WithMetadata(OptionalSessionMetadata.Instance)
             .WithOrder(-100);
 
         endpoints.MapPost("/artcraft/{appId}/install", static async (string appId, HttpContext context, CancellationToken ct) =>
@@ -91,6 +94,7 @@ internal static partial class ArtCraftWebEndpoints
         endpoints.MapGet("/artcraft/{appId}/{**assetPath}", static (string appId, string assetPath, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
             ServeStudioAssetAsync(appId, assetPath, context, env, ct))
             .AllowAnonymous()
+            .WithMetadata(OptionalSessionMetadata.Instance)
             .WithOrder(-100);
 
         endpoints.MapGet("/brains/{brain}/studios/{studioId}/events", static async (string brain, string studioId, HttpContext context, CancellationToken ct) =>
@@ -223,9 +227,8 @@ internal static partial class ArtCraftWebEndpoints
         if (context.RequestServices.GetService(typeof(IArtCraftWebBundleStore)) is IArtCraftWebBundleStore store
             && await store.ReadIndexHtmlAsync(descriptor, ct).ConfigureAwait(false) is { } remoteHtml)
         {
-            var baseHref = store.ResolvePublicBaseHref(descriptor) ?? $"/artcraft/{descriptor.Id}/";
             return Results.Content(
-                InjectBaseAndBridge(remoteHtml, baseHref, descriptor, activeDoc, brain),
+                InjectBaseAndBridge(remoteHtml, $"/artcraft/{descriptor.Id}/", descriptor, activeDoc, brain),
                 "text/html; charset=utf-8",
                 Encoding.UTF8);
         }
@@ -296,27 +299,20 @@ internal static partial class ArtCraftWebEndpoints
             return ServeDiskAsset(file, assetPath, context);
         }
 
-        if (context.RequestServices.GetService(typeof(IArtCraftWebBundleStore)) is IArtCraftWebBundleStore store)
+        if (context.RequestServices.GetService(typeof(IArtCraftWebBundleStore)) is IArtCraftWebBundleStore store
+            && await store.OpenAssetAsync(descriptor, assetPath, context.Request.Headers.AcceptEncoding, ct).ConfigureAwait(false) is { } remoteAsset)
         {
-            if (store.ResolvePublicBaseHref(descriptor) is { } cdnBase)
+            var contentType = ResolveContentType(assetPath);
+            var headers = context.Response.Headers;
+            headers.CacheControl = ArtCraftBundleLayout.CacheControl(assetPath);
+            headers.XContentTypeOptions = "nosniff";
+            headers.Vary = "Accept-Encoding";
+            if (!string.IsNullOrWhiteSpace(remoteAsset.ContentEncoding))
             {
-                return Results.Redirect($"{cdnBase}{assetPath.Replace('\\', '/').TrimStart('/')}", permanent: false);
+                headers.ContentEncoding = remoteAsset.ContentEncoding;
             }
 
-            if (await store.OpenAssetAsync(descriptor, assetPath, context.Request.Headers.AcceptEncoding, ct).ConfigureAwait(false) is { } remoteAsset)
-            {
-                var contentType = ResolveContentType(assetPath);
-                var headers = context.Response.Headers;
-                headers.CacheControl = ArtCraftBundleLayout.CacheControl(assetPath);
-                headers.XContentTypeOptions = "nosniff";
-                headers.Vary = "Accept-Encoding";
-                if (!string.IsNullOrWhiteSpace(remoteAsset.ContentEncoding))
-                {
-                    headers.ContentEncoding = remoteAsset.ContentEncoding;
-                }
-
-                return Results.Stream(remoteAsset.Content, contentType);
-            }
+            return Results.Stream(remoteAsset.Content, contentType);
         }
 
         bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);

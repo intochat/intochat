@@ -404,12 +404,10 @@ internal static class SandboxEdgeEndpoints
         }
 
         var identityClient = services.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
-        var owner = identityClient is not null
-            ? await identityClient.OwnerOfBrain(identity.BrainId).ConfigureAwait(false)
-            : null;
-        var resolvedAccount = string.IsNullOrWhiteSpace(owner?.AccountId) ? identity.BrainId : owner.AccountId;
-        var resolvedPrincipal = string.IsNullOrWhiteSpace(owner?.OwnerPrincipalId) ? resolvedAccount : owner.OwnerPrincipalId;
-        return edge.App(identity.AppKey, new DigitalBrain.Access.Actor.Person(resolvedPrincipal, resolvedAccount), new BrainId(identity.BrainId));
+        var stamp = await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners
+            .ResolveOrFallbackStampAsync(identityClient, new BrainId(identity.BrainId))
+            .ConfigureAwait(false);
+        return stamp.ToAppCaller(edge, identity.AppKey);
     }
 
     private static Type? TryFindGenericContract(string contractName, IServiceProvider services)

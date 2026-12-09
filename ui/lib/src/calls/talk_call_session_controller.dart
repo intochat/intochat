@@ -436,6 +436,13 @@ class TalkCallSessionController extends ChangeNotifier
   }
 
   @override
+  void clearError() {
+    if (_error == null) return;
+    _error = null;
+    notifyListeners();
+  }
+
+  @override
   Future<void> disconnect() async {
     await _teardown();
     _safeNotify();
