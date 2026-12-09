@@ -18,20 +18,35 @@ internal static class SettingsGeneralAndDevicesView
             "general",
             "General",
             [
-                SettingsSection("appearance", "Appearance",
+                // A single panel, like the platform's own settings: one row per choice, no group label,
+                // no page-level Save. Every change is written and confirmed in place.
+                SettingsSection("preferences", string.Empty,
                 [
                     SettingRow("general:theme-mode", "Appearance", "Light, dark, or follow your computer.",
                         control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
                             [.. SettingChoices.ThemeModes.Select(static c => new ComboBoxOption(c.Id, c.Label))])),
-                ]),
-                SettingsSection("regional", "Language & region",
-                [
-                    SettingRow("general:regional-form", "Language, time zone and date format",
-                        "Used for menus, schedules and exports.",
-                        below: SettingsControls.RegionalForm(children, state)),
+                    SettingRow("general:language", "Language", "For menus, buttons and Ino's replies.",
+                        control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.Language, "Language", state.Language,
+                            ComboOptions(SettingChoices.Languages, state.Language))),
+                    SettingRow("general:time-zone", "Time zone", "Used for dates, schedules and usage reports.",
+                        control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.TimeZoneChoice, "Time zone", state.TimeZone,
+                            ComboOptions(SettingChoices.TimeZones, state.TimeZone))),
+                    SettingRow("general:date-format", "Date format", "How dates appear in sessions, tables and exports.",
+                        control: SettingsControls.InlineComboBox(children, state.Variables, SettingsControls.DateFormatChoice, "Date format", state.DateFormat,
+                            ComboOptions(SettingChoices.DateFormats, state.DateFormat))),
                 ]),
             ],
             line: "How IntoChat looks, reads and writes dates.");
+
+    private static IReadOnlyList<ComboBoxOption> ComboOptions(IReadOnlyList<SettingChoice> choices, string? current)
+    {
+        var options = choices.Select(static c => new ComboBoxOption(c.Id, c.Label)).ToList();
+        if (!string.IsNullOrWhiteSpace(current) && !options.Any(option => string.Equals(option.Id, current, StringComparison.Ordinal)))
+        {
+            options.Insert(0, new ComboBoxOption(current, current));
+        }
+        return options;
+    }
 
     public static Node RenderDesktopSection(GeneralAppearanceState state, SettingsChildren children) =>
         SettingsPage(

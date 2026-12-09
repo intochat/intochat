@@ -116,13 +116,14 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          UiGroupLabel(
-            node.label,
-            first: _FirstSection.of(context),
-            trailing: node.trailing == null
-                ? null
-                : NodeRenderer.render(node.trailing!, inner),
-          ),
+          if (node.label.trim().isNotEmpty)
+            UiGroupLabel(
+              node.label,
+              first: _FirstSection.of(context),
+              trailing: node.trailing == null
+                  ? null
+                  : NodeRenderer.render(node.trailing!, inner),
+            ),
           if (node.flat)
             ...rows
           else

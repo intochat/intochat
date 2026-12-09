@@ -109,14 +109,11 @@ public sealed class SettingsControlsFacts
         Assert.Equal([new Toggled(false)], toggleSignals);
 
         await settings.Request("navigate", new SettingsNavigate("general"));
-        await Send(settings, "general/regional", new Submit(new Dictionary<string, string>
-        {
-            ["language"] = "Ukrainian",
-            ["timeZone"] = "Europe/Kyiv",
-            ["dateFormat"] = "2026-11-18",
-        }));
+        await Send(settings, $"general/{SettingsControls.Language}", new DigitalBrain.UI.Commands.Select("Norsk"));
+        await Send(settings, $"general/{SettingsControls.TimeZoneChoice}", new DigitalBrain.UI.Commands.Select("Europe/Oslo"));
+        await Send(settings, $"general/{SettingsControls.DateFormatChoice}", new DigitalBrain.UI.Commands.Select("2026-10-17"));
         var stored = await ReadUserSettingsAsync(os);
-        Assert.Equal(("Ukrainian", "Europe/Kyiv", "2026-11-18"), (stored.Language, stored.TimeZone, stored.DateFormat));
+        Assert.Equal(("Norsk", "Europe/Oslo", "2026-10-17"), (stored.Language, stored.TimeZone, stored.DateFormat));
 
         await settings.Request("filter", new SettingsFilter("  Ollama "));
         Assert.Equal("Ollama", settings.App.State.SearchQuery);

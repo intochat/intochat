@@ -23,6 +23,8 @@ void main() {
         edgeToEdge: true,
         windowStatus: 'ok',
         windowStatusLabel: 'Connected · 14 MCP tool(s)',
+        sidebarResizable: true,
+        paneToggles: true,
         externalUrl: 'https://mcpdemo-crm.munc.ly',
         body: TextNode(
           value: 'crm',

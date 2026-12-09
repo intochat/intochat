@@ -154,6 +154,9 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     {
         await base.OnActivate(cancellationToken);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.ThemeMode);
+        await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.Language);
+        await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.TimeZoneChoice);
+        await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.DateFormatChoice);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.StylePreset);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.BarLayout);
         await FollowChild<ICheckBoxControl, Toggled>(SettingsWorkspaceAndSystemView.CancelInoFlowsKey);
@@ -303,9 +306,6 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
 
         switch (request.Form)
         {
-            case SettingsControls.Regional:
-                await SavePreferences(new SettingsSavePreferences(DisplayName: ValOrNull("displayName"), Language: ValOrNull("language"), TimeZone: ValOrNull("timeZone"), DateFormat: ValOrNull("dateFormat")));
-                return;
             case SettingsControls.InstallModel:
                 if (await Models.InstallModelAsync(Turn, State, ValOrNull("model")) is { } installed) { await Show(installed); }
                 return;
@@ -344,7 +344,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     {
         ArgumentNullException.ThrowIfNull(changed);
         var key = SignalChild;
-        if (key is SettingsControls.ThemeMode or SettingsControls.StylePreset or SettingsControls.BarLayout)
+        if (key is SettingsControls.ThemeMode or SettingsControls.Language or SettingsControls.TimeZoneChoice or SettingsControls.DateFormatChoice or SettingsControls.StylePreset or SettingsControls.BarLayout)
         {
             if (GeneralSettingsDomain.BuildSelectionSave(State.General, key, changed.Id) is { } save) { await SavePreferences(save); }
             return;

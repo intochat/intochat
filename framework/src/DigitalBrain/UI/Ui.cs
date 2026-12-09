@@ -15,8 +15,10 @@ public static class Ui
         bool edgeToEdge = false,
         string windowStatus = "",
         string windowStatusLabel = "",
-        string externalUrl = "") =>
-        new(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl);
+        string externalUrl = "",
+        bool sidebarResizable = true,
+        bool paneToggles = true) =>
+        new(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl, sidebarResizable, paneToggles);
 
     /// <summary>A settings or app page with its sections (<see cref="SettingsPageNode"/>).</summary>
     public static SettingsPageNode SettingsPage(string key, string title, IReadOnlyList<Node> sections, string? line = null,

@@ -17,6 +17,8 @@ void main() {
         windowStatus: '',
         windowStatusLabel: '',
         externalUrl: '',
+        sidebarResizable: true,
+        paneToggles: true,
         body: WebBrowserNode(
           key: 'photocraft-wasm',
           url: '/artcraft/photocraft/index.html',

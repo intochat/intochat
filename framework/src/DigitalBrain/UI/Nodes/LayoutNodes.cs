@@ -146,7 +146,9 @@ public sealed record AppShellNode(
     bool EdgeToEdge = false,
     string WindowStatus = "",
     string WindowStatusLabel = "",
-    string ExternalUrl = "") : Node
+    string ExternalUrl = "",
+    bool SidebarResizable = true,
+    bool PaneToggles = true) : Node
 {
     /// <summary>The accessible name: the given one, or <see cref="Key"/> when none was given.</summary>
     public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : Key ?? "";

@@ -197,6 +197,8 @@ final class AppShellNode extends Node {
     required this.windowStatus,
     required this.windowStatusLabel,
     required this.externalUrl,
+    required this.sidebarResizable,
+    required this.paneToggles,
     required this.automationName,
   });
 
@@ -213,6 +215,8 @@ final class AppShellNode extends Node {
   final String windowStatus;
   final String windowStatusLabel;
   final String externalUrl;
+  final bool sidebarResizable;
+  final bool paneToggles;
   final String automationName;
 
   factory AppShellNode.fromJson(Map<String, dynamic> json) => AppShellNode(
@@ -232,6 +236,8 @@ final class AppShellNode extends Node {
     windowStatus: _string(json['windowStatus']),
     windowStatusLabel: _string(json['windowStatusLabel']),
     externalUrl: _string(json['externalUrl']),
+    sidebarResizable: _bool(json['sidebarResizable'], true),
+    paneToggles: _bool(json['paneToggles'], true),
     automationName: _string(json['automationName']),
   );
 }
