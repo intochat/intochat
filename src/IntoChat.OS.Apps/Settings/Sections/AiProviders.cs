@@ -3,7 +3,7 @@ using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.OS.Apps.Settings.Sections;
 
 /// <summary>
 /// Single source of truth for Settings AI provider rows, role assignment rows,

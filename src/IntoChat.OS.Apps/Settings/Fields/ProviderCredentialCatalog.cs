@@ -1,4 +1,6 @@
-namespace IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Apps.Settings.Sections;
+
+namespace IntoChat.OS.Apps.Settings.Fields;
 
 /// <summary>Where an active provider credential is sourced from.</summary>
 internal enum CredentialSource

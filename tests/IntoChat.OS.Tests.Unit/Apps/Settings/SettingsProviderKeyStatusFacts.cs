@@ -4,6 +4,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.UI.Commands;
 using IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;

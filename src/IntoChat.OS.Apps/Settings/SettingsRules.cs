@@ -1,5 +1,6 @@
 using System.Globalization;
 using DigitalBrain.Rules;
+using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 

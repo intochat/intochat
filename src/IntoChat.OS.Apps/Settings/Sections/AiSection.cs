@@ -1,0 +1,628 @@
+using System.Globalization;
+using System.Text.Json.Serialization;
+using DigitalBrain;
+using DigitalBrain.Rules;
+using DigitalBrain.UI;
+using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
+using IntoChat.OS.Modules.Web;
+using IntoChat.OS.UI;
+using static IntoChat.OS.UI.Kit;
+
+namespace IntoChat.OS.Apps.Settings.Sections;
+
+/// <summary>AI models, providers, voice, web tools, API keys and billing: one page with four tabs.</summary>
+internal sealed class AiSection : ISettingsSection
+{
+    // Usage is folded into billing (the launcher hides it); the full 30-day breakdown still opens as app.usage.
+    internal const string UsageDetailsUri = "os://window/open?app=usage";
+
+    private static readonly string[] Tabs = ["models", "providers", "voice", "web-tools"];
+
+    public IReadOnlyList<string> Pages => ["models", "keys", "billing"];
+
+    public Node Render(string pageId, SettingsContext context) => pageId switch
+    {
+        "keys" => SettingsPageRenderer.Render(KeysPage(context), context),
+        "billing" => SettingsPageRenderer.Render(BillingPage(context), context),
+        _ => SettingsPageRenderer.Render(
+            string.Equals(context.App.SubPage, "local-server", StringComparison.OrdinalIgnoreCase)
+                ? LocalServerPage(context)
+                : ModelsPage(context),
+            context),
+    };
+
+    private static SettingsPageModel ModelsPage(SettingsContext context)
+    {
+        var state = context.App.Models;
+        var selectedTab = SelectedTab(context.App.SubPage);
+        var groups = new List<SettingsGroupModel> { TabsGroup(selectedTab) };
+        groups.AddRange(VisibleGroups(state, selectedTab));
+        return new SettingsPageModel(
+            "models",
+            "AI models",
+            "Models, providers, voice and web tools.",
+            groups);
+    }
+
+    private static string SelectedTab(string? subPage)
+        => !string.IsNullOrWhiteSpace(subPage) && Tabs.Contains(subPage.Trim().ToLowerInvariant(), StringComparer.Ordinal)
+            ? subPage.Trim().ToLowerInvariant()
+            : "models";
+
+    private static SettingsGroupModel TabsGroup(string selectedTab) =>
+        new("ai-tabs", string.Empty,
+        [
+            new SettingsRowModel("models:tabs", string.Empty,
+                Below: _ => HStack(Space.Sm)[
+                    AiTab("models", "Models", selectedTab),
+                    AiTab("providers", "Providers", selectedTab),
+                    AiTab("voice", "Voice", selectedTab),
+                    Button("Web & tools", "globe")
+                        .Key("models:tab:web")
+                        .Small()
+                        .Style(OsMixStyles.FilterPill(selectedTab == "web-tools"))
+                        .Sends(new SettingsNavigate("models", "web-tools"))
+                ]),
+        ]);
+
+    private static Node AiTab(string id, string label, string selectedTab) =>
+        (selectedTab == id ? PrimaryButton(label) : Button(label))
+            .Key($"models:tab:{id}")
+            .Small()
+            .Style(OsMixStyles.FilterPill(selectedTab == id))
+            .Sends(new SettingsNavigate("models", id))
+            .ToNode();
+
+    private static IEnumerable<SettingsGroupModel> VisibleGroups(ModelsBillingSettingsState state, string selectedTab) => selectedTab switch
+    {
+        "providers" => InstallsAllowed(state)
+            ? [ProvidersGroup(state), InstallsGroup(state)]
+            : [ProvidersGroup(state)],
+        "voice" => [InferenceVoiceGroup(state)],
+        "web-tools" => [WebSearchGroup(state), SearchKeysGroup(state)],
+        _ => [PresetsGroup(state), RolesGroup(state), InferenceVoiceGroup(state), LinksGroup(state)],
+    };
+
+    private static bool InstallsAllowed(ModelsBillingSettingsState state) => !state.IsCloudTopology;
+
+    private static SettingsGroupModel ProvidersGroup(ModelsBillingSettingsState state)
+    {
+        var providers = state.Providers is { Length: > 0 } ? state.Providers : SettingsProviderProjection.DefaultProviders(state);
+        var hardwareLine = !state.IsCloudTopology && state.Device is { Hardware: { } hw }
+            ? SettingsProviderProjection.FormatHardwareLine(hw)
+            : null;
+        var rows = new List<SettingsRowModel>(providers.Length + 1);
+        if (!string.IsNullOrWhiteSpace(hardwareLine))
+        {
+            rows.Add(new SettingsRowModel("models:hardware", "This PC", hardwareLine));
+        }
+        foreach (var provider in providers)
+        {
+            var isReady = provider.Status.StartsWith("Ready", StringComparison.Ordinal);
+            var needsKey = !isReady && provider.Status.Contains("API keys", StringComparison.OrdinalIgnoreCase);
+            rows.Add(new SettingsRowModel(
+                $"models:provider:{provider.Label}",
+                provider.Label,
+                needsKey ? provider.Status : null,
+                Control: _ => needsKey
+                    ? Button("Add API key →", Icons.KeyRound)
+                        .Key($"models:provider-add-key:{provider.Provider}")
+                        .Small()
+                        .Sends(new SettingsNavigate("keys"))
+                    : StatusPill(isReady ? StatusKind.Done : StatusKind.Idle, provider.Status),
+                Icon: provider.Icon));
+        }
+
+        return new SettingsGroupModel("providers", "Providers", rows);
+    }
+
+    private static SettingsGroupModel InstallsGroup(ModelsBillingSettingsState state)
+    {
+        var deviceModels = state.Device?.Models ?? [];
+        var installQueue = state.Device?.Queue ?? [];
+        var rows = new List<SettingsRowModel>(deviceModels.Length + installQueue.Length + 2);
+        foreach (var deviceModel in deviceModels)
+        {
+            var sizeGiB = deviceModel.Card.Bytes is { } b && b > 0
+                ? string.Create(CultureInfo.InvariantCulture, $" · {b / (1024d * 1024d * 1024d):0.##} GB")
+                : string.Empty;
+            rows.Add(new SettingsRowModel(
+                $"models:catalog:{deviceModel.Card.Id.Value}",
+                deviceModel.Card.Name,
+                $"{deviceModel.Card.Id.Value} · {deviceModel.Runtime.Value}{sizeGiB} · Fit: {deviceModel.Fit}",
+                Control: _ => StatusPill(InstallStatusKind(deviceModel.State), deviceModel.State.ToString())));
+        }
+
+        if (installQueue.Length > 0)
+        {
+            foreach (var install in installQueue)
+            {
+                var label = KnownModels.Find(install.Model.Value)?.Name ?? install.Model.Value;
+                rows.Add(new SettingsRowModel(
+                    $"models:install:{install.Model.Value}",
+                    label,
+                    install.Runtime.Value,
+                    Control: _ => StatusPill(InstallStatusKind(install.State), FormatInstallStatus(install))));
+            }
+        }
+        else if (deviceModels.Length == 0)
+        {
+            rows.Add(new SettingsRowModel("models:install:none", "No model installs in progress."));
+        }
+        rows.Add(new SettingsRowModel("models:install:form", "Install a local model",
+            Below: ctx => SettingsControls.InstallModelForm(ctx.Children, state)));
+
+        return new SettingsGroupModel("installs", "Local installs", rows);
+    }
+
+    private static SettingsGroupModel PresetsGroup(ModelsBillingSettingsState state) =>
+        new("presets", "Preset",
+        [
+            new SettingsRowModel(
+                "models:preset",
+                "Preset",
+                "Apply a coordinated set of models in one step.",
+                Control: ctx => SettingsControls.InlineComboBox(
+                    ctx.Children,
+                    state.Variables,
+                    SettingsControls.AiStackPreset,
+                    "Preset",
+                    SettingsControls.ResolveAiStackPreset(state),
+                    [
+                        new ComboBoxOption(SettingsControls.PresetCustom, "Custom"),
+                        new ComboBoxOption(SettingsControls.PresetDevDual, "Dev Dual Stack"),
+                        new ComboBoxOption(SettingsControls.PresetOpenAiCost, "OpenAI Cost-Effective"),
+                        new ComboBoxOption(SettingsControls.PresetChineseCost, "Chinese Cost-Effective"),
+                    ])),
+        ]);
+
+    private static SettingsGroupModel RolesGroup(ModelsBillingSettingsState state)
+    {
+        var rolesByKey = (state.Roles ?? []).ToDictionary(static row => row.Role);
+        var rows = Enum.GetValues<ModelRole>()
+            .Select(role =>
+            {
+                var row = rolesByKey.TryGetValue(role, out var existing) ? existing : SettingsProviderProjection.DefaultRoleRow(role, state);
+                var options = row.Choices.Select(static opt =>
+                {
+                    var label = !opt.Available && !string.IsNullOrWhiteSpace(opt.Reason) ? $"{opt.Label} · {opt.Reason}" : opt.Label;
+                    return new ComboBoxOption(opt.Id, label);
+                }).ToArray();
+                var selected = row.Selected ?? (role == ModelRole.Chat ? state.DefaultModel : null);
+                return new SettingsRowModel(
+                    $"models:role:{role}",
+                    role.ToString(),
+                    RoleDescription(role),
+                    Below: ctx => SettingsControls.ComboBox(ctx.Children, state.Variables, SettingsControls.RoleKey(role), $"{role} — {RoleDescription(role)}", selected, options));
+            })
+            .ToList();
+        return new SettingsGroupModel("roles", "Roles", rows);
+    }
+
+    private static SettingsGroupModel InferenceVoiceGroup(ModelsBillingSettingsState state) =>
+        new("inference-voice", "Voice and reasoning",
+        [
+            new SettingsRowModel("models:reasoning", "Reasoning effort", "How hard reasoning models think.",
+                Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
+                [
+                    new ComboBoxOption("default", "Default"),
+                    new ComboBoxOption("none", "None"),
+                    new ComboBoxOption("low", "Low"),
+                    new ComboBoxOption("medium", "Medium"),
+                    new ComboBoxOption("high", "High"),
+                ])),
+            new SettingsRowModel("models:voice", "Voice", "The voice you hear in calls.",
+                Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state), VoiceOptions(state))),
+        ]);
+
+    private static SettingsGroupModel LinksGroup(ModelsBillingSettingsState state) =>
+        new("links", "More",
+        [
+            new SettingsRowModel("models:links-row", state.IsCloudTopology ? "API keys, web search & paired devices" : "Local server, web search & keys",
+                Below: _ => HStack(Space.Sm, LinkButtons(state))),
+        ]);
+
+    private static Node[] LinkButtons(ModelsBillingSettingsState state) => state.IsCloudTopology
+        ?
+        [
+            PrimaryButton("API keys & vault", Icons.KeyRound)
+                .Key("models:open-keys")
+                .Small()
+                .Sends(new SettingsNavigate("keys")),
+            Button("Web & tools", "globe")
+                .Key("models:web-tools")
+                .Small()
+                .Sends(new SettingsNavigate("models", "web-tools")),
+            Button("Link local PC (Devices)", "monitor")
+                .Key("models:open-devices")
+                .Small()
+                .Sends(new SettingsNavigate("devices")),
+        ]
+        :
+        [
+            PrimaryButton("Local server (Ollama)", "cpu")
+                .Key("models:local-server")
+                .Small()
+                .Sends(new SettingsNavigate("models", "local-server")),
+            Button("Web & tools", "globe")
+                .Key("models:web-tools")
+                .Small()
+                .Sends(new SettingsNavigate("models", "web-tools")),
+            Button("Configure endpoint sheet", Icons.Sliders)
+                .Key("models:endpoint-sheet")
+                .Small()
+                .Sends(new SettingsNavigate("models", "", "ollama-config")),
+            Button("API keys & vault", Icons.KeyRound)
+                .Key("models:open-keys")
+                .Small()
+                .Sends(new SettingsNavigate("keys")),
+        ];
+
+    private static SettingsGroupModel WebSearchGroup(ModelsBillingSettingsState state)
+    {
+        var selectedProvider = SettingsControls.ResolveWebSearchProvider(state);
+        var rows = new List<SettingsRowModel>
+        {
+            new("web:provider", "Web search provider", "External pages and MCP results are fenced as untrusted content.",
+                Below: ctx => SettingsControls.ComboBox(ctx.Children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
+                [
+                    new ComboBoxOption(nameof(SearchProvider.Off), "Off"),
+                    new ComboBoxOption(nameof(SearchProvider.Searxng), "SearXNG — free"),
+                    new ComboBoxOption(nameof(SearchProvider.Brave), "Brave — ≈ $5 / 1k"),
+                    new ComboBoxOption(nameof(SearchProvider.Tavily), "Tavily — 1k free / month"),
+                    new ComboBoxOption(nameof(SearchProvider.Native), "Chat model's own search — billed by the provider"),
+                ])),
+        };
+        if (string.Equals(selectedProvider, nameof(SearchProvider.Searxng), StringComparison.OrdinalIgnoreCase))
+        {
+            rows.Add(new SettingsRowModel("web:searxng-url", "SearXNG endpoint",
+                Below: ctx => SettingsControls.SearxngUrlForm(ctx.Children, state)));
+        }
+
+        return new SettingsGroupModel("web-search", "Web search", rows,
+            Description: "Choose how Ino searches the web. External pages and MCP results are fenced as untrusted content.");
+    }
+
+    private static SettingsGroupModel SearchKeysGroup(ModelsBillingSettingsState state)
+    {
+        var braveConfigured = SettingsProviderProjection.IsSecretConfigured(state, "BRAVE_API_KEY");
+        var tavilyConfigured = SettingsProviderProjection.IsSecretConfigured(state, "TAVILY_API_KEY");
+        return new SettingsGroupModel("search-keys", "Search API keys",
+        [
+            new SettingsRowModel("web:brave", "Brave Search", "BRAVE_API_KEY · ≈ $5 / 1k",
+                Control: _ => StatusPill(braveConfigured ? StatusKind.Done : StatusKind.Idle, braveConfigured ? "Configured" : "Not set")),
+            new SettingsRowModel("web:tavily", "Tavily", "TAVILY_API_KEY · 1k free / month",
+                Control: _ => StatusPill(tavilyConfigured ? StatusKind.Done : StatusKind.Idle, tavilyConfigured ? "Configured" : "Not set")),
+            new SettingsRowModel("web:manage", "Keys & MCP",
+                Below: _ => HStack(Space.Sm)[
+                    Button("API keys & vault", Icons.KeyRound)
+                        .Key("models:open-keys")
+                        .Small()
+                        .Sends(new SettingsNavigate("keys")),
+                    Button("Manage MCP servers", "plug")
+                        .Key("models:open-connections")
+                        .Small()
+                        .Sends(new SettingsNavigate("connections"))
+                ]),
+        ]);
+    }
+
+    private static SettingsPageModel LocalServerPage(SettingsContext context)
+    {
+        var state = context.App.Models;
+        var heading = "Local Model Server · Ollama & LM Studio";
+        IReadOnlyList<IReadOnlyList<string>> rows =
+        [
+            ["Server", "Ollama Local Server"],
+            ["Endpoint", state.LocalOllamaEndpoint],
+            ["Active local model", state.DefaultModel],
+            ["Reasoning effort", "Medium · Local execution"],
+        ];
+        return new SettingsPageModel(
+            "detail-local-server",
+            heading,
+            "Ollama Local Server · Zero-telemetry local inference endpoint.",
+            [
+                new SettingsGroupModel("details", "AI / local-server",
+                [
+                    new SettingsRowModel("details:table", heading,
+                        Custom: new SettingsCustomField(_ => Table(heading, ["Property", "Value"], rows))),
+                ]),
+            ],
+            BackLabel: "Back to AI",
+            Back: _ => Sends(new SettingsGoBack()));
+    }
+
+    private static SettingsPageModel KeysPage(SettingsContext context)
+    {
+        var state = context.App.Models;
+        var keyRows = ProviderCredentialCatalog.All.Select(provider =>
+        {
+            var source = ProviderCredentialCatalog.ResolveSource(state, provider);
+            var (statusKind, statusLabel) = source switch
+            {
+                CredentialSource.Vault => (StatusKind.Done, "Saved in vault"),
+                CredentialSource.WorkspaceManaged => (StatusKind.Done, "Workspace managed"),
+                _ => (StatusKind.Idle, "Not set"),
+            };
+
+            return new SettingsRowModel(
+                $"keys:{provider.SecretName}",
+                provider.DisplayName,
+                provider.ModelsSummary,
+                Control: _ => StatusPill(statusKind, statusLabel),
+                Below: ctx => SettingsControls.ProviderKeyInlineForm(
+                    ctx.Children,
+                    state,
+                    provider,
+                    hasVaultKey: source == CredentialSource.Vault));
+        }).ToArray();
+
+        var vaultItems = state.ExternalVaultItems ?? [];
+        var vaultRows = new List<SettingsRowModel>
+        {
+            new(
+                "keys:seal-custom-secret",
+                "Personal encrypted vault",
+                "Seal any custom secret or token directly into your brain vault; apps only ever receive its secret:// reference.",
+                Control: _ => Button("Seal custom secret", Icons.KeyRound)
+                    .Key("keys:open-secret-vault")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, "os://window/secure")),
+            new(
+                "keys:external-vault",
+                "External credential vault",
+                state.ExternalVaultConnected
+                    ? $"{vaultItems.Count} item(s) available via op:// or bw:// references."
+                    : "Optional 1Password Connect or Vaultwarden bridge (configure IntoChatOS:Secrets:OnePassword or Vaultwarden).",
+                Control: _ => StatusPill(
+                    state.ExternalVaultConnected ? StatusKind.Done : StatusKind.Idle,
+                    state.ExternalVaultConnected ? "Connected" : "Optional")),
+        };
+        if (vaultItems.Count > 0)
+        {
+            IReadOnlyList<string>[] itemTable = [.. vaultItems.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
+            vaultRows.Add(new SettingsRowModel("keys:vault-table", "External vault items",
+                Custom: new SettingsCustomField(_ => Table("External vault items", ["Item", "Vault", "Category"], itemTable))));
+        }
+
+        return new SettingsPageModel(
+            "keys",
+            "API keys",
+            "Use your own provider keys in your encrypted vault, seal custom secrets, or link 1Password Connect / Vaultwarden.",
+            [
+                new SettingsGroupModel("vault-keys", "Provider keys", keyRows),
+                new SettingsGroupModel("credential-vault", "Secret vault", vaultRows),
+            ]);
+    }
+
+    private static SettingsPageModel BillingPage(SettingsContext context)
+    {
+        var state = context.App.Models;
+        return new SettingsPageModel(
+            "billing",
+            "Billing",
+            "Credits and the monthly spend limit.",
+            [
+                new SettingsGroupModel("spending", "Spending",
+                [
+                    new SettingsRowModel("bill-credits", "Spent this month", state.ComputeRowsSummary,
+                        Control: _ => Text(state.ComputeSpendUsd).Tabular()),
+                    new SettingsRowModel("bill-limit", "Monthly spend limit",
+                        state.ComputeBudgetExceeded ? "Cap reached" : "Within the cap",
+                        Control: _ => Text(state.ComputeBudgetUsd).Tabular()),
+                    new SettingsRowModel("billing:caps", "Change the cap",
+                        "Cloud model requests stop at this amount each month.",
+                        Below: _ => HStack(Space.Sm)[
+                            CapButton(state, 10_000_000L, "$10"),
+                            CapButton(state, 50_000_000L, "$50"),
+                            CapButton(state, 200_000_000L, "$200"),
+                            Button("Usage details", "wallet")
+                                .Key("billing-open-usage")
+                                .Small()
+                                .WithIntent(IntentKind.OpenWindow, UsageDetailsUri)
+                        ]),
+                ]),
+            ]);
+    }
+
+    private static Node CapButton(ModelsBillingSettingsState state, long micros, string label)
+    {
+        var selected = state.MonthlyBudgetMicros == micros;
+        return (selected ? PrimaryButton($"Set {label} cap", "gauge") : Button($"Set {label} cap", "gauge"))
+            .Key($"billing-cap-{label.TrimStart('$')}")
+            .Small()
+            .Style(OsMixStyles.FilterPill(selected))
+            .Guard(SettingsRules.ValidateBudget(micros))
+            .Sends(new SettingsSetBudget(micros));
+    }
+
+    private static ComboBoxOption[] VoiceOptions(ModelsBillingSettingsState state) => state.IsCloudTopology
+        ?
+        [
+            new ComboBoxOption("default", "Default"),
+            new ComboBoxOption("marin", "Marin (OpenAI / Foundry)"),
+            new ComboBoxOption("cedar", "Cedar (OpenAI / Foundry)"),
+            new ComboBoxOption("coral", "Coral (OpenAI / Foundry)"),
+            new ComboBoxOption("sage", "Sage (OpenAI / Foundry)"),
+            new ComboBoxOption("alloy", "Alloy (OpenAI / Foundry)"),
+            new ComboBoxOption("verse", "Verse (OpenAI / Foundry)"),
+            new ComboBoxOption("Kore", "Kore (Gemini)"),
+            new ComboBoxOption("Puck", "Puck (Gemini)"),
+            new ComboBoxOption("Aoede", "Aoede (Gemini)"),
+            new ComboBoxOption("Charon", "Charon (Gemini)"),
+            new ComboBoxOption("Fenrir", "Fenrir (Gemini)"),
+        ]
+        :
+        [
+            new ComboBoxOption("default", "Default"),
+            new ComboBoxOption("Heart", "Heart (Local Kokoro · Warm EN)"),
+            new ComboBoxOption("Bella", "Bella (Local Kokoro · EN)"),
+            new ComboBoxOption("Emma", "Emma (Local Kokoro · British EN)"),
+            new ComboBoxOption("George", "George (Local Kokoro · British EN)"),
+            new ComboBoxOption("F1", "F1 (Local Supertonic 3 · EN/UK/RU)"),
+            new ComboBoxOption("F2", "F2 (Local Supertonic 3 · EN/UK/RU)"),
+            new ComboBoxOption("M1", "M1 (Local Supertonic 3 · EN/UK/RU)"),
+            new ComboBoxOption("M2", "M2 (Local Supertonic 3 · EN/UK/RU)"),
+            new ComboBoxOption("marin", "Marin (OpenAI)"),
+            new ComboBoxOption("cedar", "Cedar (OpenAI)"),
+            new ComboBoxOption("coral", "Coral (OpenAI)"),
+            new ComboBoxOption("sage", "Sage (OpenAI)"),
+            new ComboBoxOption("alloy", "Alloy (OpenAI)"),
+            new ComboBoxOption("verse", "Verse (OpenAI)"),
+            new ComboBoxOption("Kore", "Kore (Gemini)"),
+            new ComboBoxOption("Puck", "Puck (Gemini)"),
+            new ComboBoxOption("Aoede", "Aoede (Gemini)"),
+            new ComboBoxOption("Charon", "Charon (Gemini)"),
+            new ComboBoxOption("Fenrir", "Fenrir (Gemini)"),
+        ];
+
+    private static string FormatInstallStatus(Install install)
+    {
+        var pct = (int)Math.Floor(Math.Clamp(install.Percent, 0d, 100d));
+        return install.State switch
+        {
+            InstallState.Queued => "Queued",
+            InstallState.Downloading => string.Create(CultureInfo.InvariantCulture, $"Downloading {pct}%"),
+            InstallState.Verifying => "Verifying",
+            InstallState.Ready => "Ready",
+            InstallState.Loaded => "Loaded",
+            InstallState.Failed => string.IsNullOrWhiteSpace(install.Error) ? "Failed" : $"Failed · {install.Error}",
+            InstallState.Cancelled => "Cancelled",
+            _ => install.State.ToString(),
+        };
+    }
+
+    private static StatusKind InstallStatusKind(InstallState state) => state switch
+    {
+        InstallState.Ready or InstallState.Loaded => StatusKind.Done,
+        InstallState.Queued or InstallState.Downloading or InstallState.Verifying => StatusKind.Working,
+        InstallState.Failed => StatusKind.Error,
+        _ => StatusKind.Idle,
+    };
+
+    private static string RoleDescription(ModelRole role) => role switch
+    {
+        ModelRole.Chat => "Default conversation",
+        ModelRole.Think => "Hard tasks, Engineer, planning",
+        ModelRole.Fast => "Titles, routing, System One",
+        ModelRole.Hear => "Speech → text",
+        ModelRole.Speak => "Text → speech",
+        ModelRole.Talk => "Realtime voice-to-voice",
+        ModelRole.Embed => "Memory recall",
+        ModelRole.Image => "Image generation",
+        _ => role.ToString(),
+    };
+}
+
+public sealed record SettingsModelChoice(
+    string Id,
+    string Label,
+    bool Available = true,
+    string? Reason = null);
+
+public sealed record SettingsRoleRow(
+    ModelRole Role,
+    string? Selected,
+    SettingsModelChoice[] Choices);
+
+public sealed record SettingsProviderRow(
+    AiProvider Provider,
+    string Label,
+    string Icon,
+    string Status);
+
+public sealed record ModelsBillingSettingsState(
+    string Section = "models",
+    string? SubPage = null,
+    string DefaultModel = "",
+    SettingsRoleRow[]? Roles = null,
+    SettingsProviderRow[]? Providers = null,
+    string LocalOllamaEndpoint = IntoChatOSNames.LocalOllamaEndpoint,
+    DeviceView? Device = null,
+    bool AllowClientCodeSandbox = false,
+    string? ReasoningEffort = null,
+    string? VoicePersona = null,
+    string? WebSearchProvider = null,
+    string? WebSearxngUrl = null,
+    string ComputeSpendUsd = "$0.00",
+    string ComputeBudgetUsd = "$50.00",
+    long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros,
+    bool ComputeBudgetExceeded = false,
+    string ComputeRowsSummary = "0 model(s) metered",
+    IReadOnlyDictionary<string, bool>? SecretStatuses = null,
+    IReadOnlyList<UserVariableEntry>? Variables = null,
+    bool ExternalVaultConnected = false,
+    IReadOnlyList<VaultItemSummary>? ExternalVaultItems = null,
+    bool IsCloudTopology = false)
+{
+    public ModelsBillingSettingsState()
+        : this(AllowClientCodeSandbox: ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform())
+    {
+    }
+
+    public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
+
+    [Invariant("Monthly compute budget cap is positive and within platform bounds."), JsonIgnore]
+    public Rule ValidBudgetCapInvariant => SettingsRules.ValidateBudget(MonthlyBudgetMicros);
+
+    public Decision<ModelsBillingSettingsState> ApplyBudgetCap([Sample(50_000_000L, 0L)] long monthlyBudgetMicros)
+    {
+        if (Decision.Check("set-budget", SettingsRules.ValidateBudget(monthlyBudgetMicros)) is { } rejected) { return rejected; }
+        return Decision.Accept(this with
+        {
+            Section = "billing",
+            MonthlyBudgetMicros = monthlyBudgetMicros,
+            ComputeBudgetUsd = SettingsRules.FormatUsd(monthlyBudgetMicros),
+        });
+    }
+
+    [IgnoreExplore]
+    public ModelsBillingSettingsState WithUserVariables(string section, string? subPage, UserSettingsState? user)
+    {
+        var next = this with { Section = section, SubPage = subPage };
+        if (user is null) { return next; }
+        var vars = (user.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
+        return next with
+        {
+            DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? next.DefaultModel : user.DefaultModel.Trim(),
+            Variables = vars,
+            AllowClientCodeSandbox = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.SettingsVariableKey, next.AllowClientCodeSandbox),
+            ReasoningEffort = SettingsControls.TryNormalizeReasoningEffort(vars.FirstOrDefault(v => v.Key == SettingsControls.ReasoningEffortVariable)?.Value) ?? next.ReasoningEffort,
+            VoicePersona = SettingsControls.TryNormalizeVoicePersona(vars.FirstOrDefault(v => v.Key == SettingsControls.VoicePersonaVariable)?.Value) ?? next.VoicePersona,
+        };
+    }
+
+    [IgnoreExplore]
+    public ModelsBillingSettingsState WithCatalog(
+        (SettingsRoleRow[] Roles, SettingsProviderRow[] Providers, string? AutomaticModel, string LocalEndpoint, DeviceView? Device) info,
+        bool useAutoModel = false,
+        DeviceView? deviceOverride = null) => this with
+        {
+            DefaultModel = useAutoModel && !string.IsNullOrWhiteSpace(info.AutomaticModel) ? info.AutomaticModel : DefaultModel,
+            Roles = info.Roles.Length > 0 ? info.Roles : Roles,
+            Providers = info.Providers.Length > 0 ? info.Providers : Providers,
+            LocalOllamaEndpoint = info.LocalEndpoint,
+            Device = deviceOverride ?? info.Device ?? Device,
+        };
+
+    [IgnoreExplore]
+    public ModelsBillingSettingsState WithCompute(ComputeState? compute)
+    {
+        if (compute is null) { return this; }
+        var budget = compute.MonthlyBudgetMicros > 0 ? compute.MonthlyBudgetMicros : ComputeState.DefaultMonthlyBudgetMicros;
+        return this with
+        {
+            ComputeSpendUsd = SettingsRules.FormatUsd(compute.SpentMicros),
+            ComputeBudgetUsd = SettingsRules.FormatUsd(budget),
+            MonthlyBudgetMicros = budget,
+            ComputeBudgetExceeded = compute.BudgetExceeded,
+            ComputeRowsSummary = $"{compute.Rows.Length} model(s) metered",
+        };
+    }
+}

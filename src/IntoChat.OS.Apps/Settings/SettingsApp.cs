@@ -5,9 +5,8 @@ Shipped: true
 Operations: open, read, refresh-connections, save-preferences, reload-preferences, reconcile-preferences, navigate, go-back, export-brain, import-brain, set-variable, set-budget, connection-probe, connection-disconnect, device-flow-start, device-flow-complete, mcp-add, mcp-remove, app-setting, mint-friend-code, redeem-friend-code, unfriend, lookup-handle, set-friend-permission
 
 Declarative System Settings shell for IntoChat OS.
-Owns navigation state (`SettingsAppState`) and six bounded section state slices (`General`, `Devices`,
-`Connections`, `Models`, `Workspace`, `Apps`) rendered inline in one atomic `PublishedView` with zero
-mutable grain fields, explicit constructor DI (zero `IServiceProvider`), and lazy per-section hydration.
+Owns navigation (`SettingsAppState`) and hands each page to one bounded section that renders it through
+the single page renderer. Every page state is hydrated lazily when its section is active.
 */
 using System.Globalization;
 using DigitalBrain;
@@ -20,6 +19,8 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
+using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -50,12 +51,13 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     public const string TogglePrefix = "app-toggle-";
     internal const string ConsentRefused = DevicesSettingsDomain.ConsentRefused;
 
-    private GeneralSettingsDomain General { get; }
+    private AppearanceDomain Appearance { get; }
     private DevicesSettingsDomain Devices { get; }
     private ConnectionsSettingsDomain Connections { get; }
     private ModelsSettingsDomain Models { get; }
     private WorkspaceSettingsDomain Workspace { get; }
     private AppsSettingsDomain Apps { get; }
+    private DangerDomain Danger { get; } = new();
     private ILogger<SettingsApp>? InjectedLogger { get; }
 
     public SettingsApp() : this(preferenceStore: null) { }
@@ -84,7 +86,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         IOptions<WebModuleOptions>? webOptions = null,
         ILogger<SettingsApp>? logger = null)
     {
-        General = new GeneralSettingsDomain(preferenceStore);
+        Appearance = new AppearanceDomain(preferenceStore);
         Devices = new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser);
         Connections = new ConnectionsSettingsDomain(tunnel, brainOwners, deviceFlow, secretBinder, brainObserver, mcpOptions, connectorDefinitions);
         Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration);
@@ -149,7 +151,11 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     private ILogger Log => (ILogger?)InjectedLogger ?? GetLogger();
     private SettingsHost Sections { get; } = SettingsHost.Default;
     private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable in SettingsApp.")), Log);
-    private SettingsChildren ChildBuilders => new(Child<IToggleSwitchControl, ToggleSwitchProps>, Child<IComboBoxControl, ComboBoxProps>, Child<IFormControl, FormProps>);
+    private SettingsChildren ChildBuilders => new(
+        Child<IToggleSwitchControl, ToggleSwitchProps>,
+        Child<IComboBoxControl, ComboBoxProps>,
+        Child<IFormControl, FormProps>,
+        Child<ICheckBoxControl, CheckBoxProps>);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
@@ -160,7 +166,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.DateFormatChoice);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.StylePreset);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.BarLayout);
-        await FollowChild<ICheckBoxControl, Toggled>(SettingsWorkspaceAndSystemView.CancelInoFlowsKey);
+        await FollowChild<ICheckBoxControl, Toggled>(DangerSection.CancelInoFlowsKey);
         await FollowChild<IFormControl, Submitted>(SettingsControls.GitHubPat);
         await FollowChild<IFormControl, Submitted>(SettingsControls.MunclyConnect);
         await FollowChild<IFormControl, Submitted>(SettingsControls.McpAddForm);
@@ -210,13 +216,13 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     [On] public Task Filter(SettingsFilter filter) { ArgumentNullException.ThrowIfNull(filter); return UpdateAsync(State.Filter(filter.Value?.Trim() ?? "")); }
     [On] public Task ReconcilePreferences(SettingsReconcilePreferences _) => UpdateAsync(State with { Title = "Settings", Status = "Settings" });
 
-    [On] public Task ReloadPreferences(SettingsReloadPreferences _) => RunAsync(General.ReloadPreferencesAsync(Turn, State));
-    [On] public Task SavePreferences(SettingsSavePreferences request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(General.SavePreferencesAsync(Turn, State, request)); }
-    [On] public Task ExportBrain(SettingsExportBrain _) => RunAsync(General.ExportBrainAsync(Turn, State));
-    [On] public Task ImportBrain(SettingsImportBrain request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(General.ImportBrainAsync(Turn, State, request)); }
-    [On] public Task StopIno(SettingsStopIno request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(General.StopInoAsync(Turn, State, request)); }
+    [On] public Task ReloadPreferences(SettingsReloadPreferences _) => RunAsync(Appearance.ReloadPreferencesAsync(Turn, State));
+    [On] public Task SavePreferences(SettingsSavePreferences request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Appearance.SavePreferencesAsync(Turn, State, request)); }
+    [On] public Task ExportBrain(SettingsExportBrain _) => RunAsync(Danger.ExportBrainAsync(Turn, State));
+    [On] public Task ImportBrain(SettingsImportBrain request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Danger.ImportBrainAsync(Turn, State, request)); }
+    [On] public Task StopIno(SettingsStopIno request) { ArgumentNullException.ThrowIfNull(request); return RunAsync(Danger.StopInoAsync(Turn, State, request)); }
     [On] public Task DismissStopIno(SettingsDismissStopIno _) => UpdateAsync(State with { General = State.General with { ConfirmingInoStop = false } });
-    [On] public Task ResumeIno(SettingsResumeIno _) => RunAsync(General.ResumeInoAsync(Turn, State));
+    [On] public Task ResumeIno(SettingsResumeIno _) => RunAsync(Danger.ResumeInoAsync(Turn, State));
 
     [On] public Task RefreshDevices(SettingsRefreshDevices _) => RunAsync(Devices.RefreshAsync(Turn, State));
     [On] public Task SubmitPairing(SettingsSubmitPairing request) { ArgumentNullException.ThrowIfNull(request); return PairDevice(new SettingsPairDevice(DevicesSettingsDomain.FormField(request.Values, "server"), DevicesSettingsDomain.FormField(request.Values, "code"))); }
@@ -288,16 +294,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     public async Task OnSetAppearance(SettingsSetAppearance request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var key = request.Key switch
-        {
-            "accent" => AppearanceSettingsKeys.Accent,
-            "density" => AppearanceSettingsKeys.Density,
-            "radius" => AppearanceSettingsKeys.Radius,
-            "motion" => AppearanceSettingsKeys.Motion,
-            _ => null,
-        };
-        if (key is null) { return; }
-        await Turn.UserSettings.SetVariable(key, request.Value);
+        if (!await Appearance.ApplyAppearanceAsync(Turn, request)) { return; }
         await UpdateAsync((await SyncActiveSectionAsync(State)) with { Status = "Appearance updated." });
     }
 
@@ -308,7 +305,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         SettingsAppState? next = request.Key switch
         {
             SettingsControls.WebhooksTunnel => await Connections.HandleWebhooksTunnelToggledAsync(Turn, State, request.IsOn),
-            _ when SettingsControls.DesktopToggleKeys.Contains(request.Key, StringComparer.Ordinal) => await General.HandleToggledAsync(Turn, State, request.Key, request.IsOn),
+            _ when SettingsControls.DesktopToggleKeys.Contains(request.Key, StringComparer.Ordinal) => await Appearance.HandleToggledAsync(Turn, State, request.Key, request.IsOn),
             _ => null,
         };
         if (next is not null) { await Show(next); }
@@ -349,8 +346,8 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     {
         ArgumentNullException.ThrowIfNull(toggled);
         var key = SignalChild ?? string.Empty;
-        SettingsAppState? next = string.Equals(key, SettingsWorkspaceAndSystemView.CancelInoFlowsKey, StringComparison.Ordinal)
-            ? await General.HandleToggledAsync(Turn, State, key, toggled.IsOn)
+        SettingsAppState? next = string.Equals(key, DangerSection.CancelInoFlowsKey, StringComparison.Ordinal)
+            ? Danger.HandleToggled(State, key, toggled.IsOn)
             : SettingsControls.NotificationToggleKeys.Contains(key, StringComparer.Ordinal)
                 ? await Workspace.HandleToggledAsync(Turn, State, key, toggled.IsOn)
                 : null;
@@ -364,7 +361,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         var key = SignalChild;
         if (key is SettingsControls.ThemeMode or SettingsControls.Language or SettingsControls.TimeZoneChoice or SettingsControls.DateFormatChoice or SettingsControls.StylePreset or SettingsControls.BarLayout)
         {
-            if (GeneralSettingsDomain.BuildSelectionSave(State.General, key, changed.Id) is { } save) { await SavePreferences(save); }
+            if (AppearanceDomain.BuildSelectionSave(State.General, key, changed.Id) is { } save) { await SavePreferences(save); }
             return;
         }
         if (string.Equals(key, SettingsControls.MemoryScope, StringComparison.Ordinal))
@@ -429,18 +426,18 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
             case "export-archive":
                 if (string.IsNullOrWhiteSpace(Val("archiveJson")))
                 {
-                    var (exportedState, exportResult) = await General.ExportBrainAsync(Turn, State);
+                    var (exportedState, exportResult) = await Danger.ExportBrainAsync(Turn, State);
                     await UpdateAsync(exportedState with { Section = "danger", Sheet = null, Status = exportResult.Status });
                     return;
                 }
-                var (importedState, importResult) = await General.ImportBrainAsync(Turn, State, new SettingsImportBrain(Val("archiveJson")));
+                var (importedState, importResult) = await Danger.ImportBrainAsync(Turn, State, new SettingsImportBrain(Val("archiveJson")));
                 if (importResult.Rejection is { } rejectedImport) { await RejectAsync(importedState, rejectedImport); return; }
                 await UpdateAsync(importedState with { Section = "danger", Sheet = null, Status = importResult.Status });
                 return;
             case "confirm-delete":
                 if (Decision.Check("confirm-delete", SettingsRules.SheetResetConfirmationRule(Val("confirmation"))) is { } refusedReset) { await RejectAsync(refusedReset.Rejection); return; }
                 var afterStop = State;
-                try { (afterStop, _) = await General.StopInoAsync(Turn, State, new SettingsStopIno(CancelFlows: true, Confirmed: true)); }
+                try { (afterStop, _) = await Danger.StopInoAsync(Turn, State, new SettingsStopIno(CancelFlows: true, Confirmed: true)); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Security posture stop optional during brain reset confirmation."); }
                 await UpdateAsync(afterStop with { Sheet = null, Status = "Brain reset confirmed." });
                 return;
@@ -460,11 +457,11 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         var normalized = SettingsAppState.NormalizeSection(state.Section);
         var pageId = SubScreenOf(normalized, state.SubPage) == "devices" ? "devices" : normalized;
         var activeSlice = Sections.Render(pageId, new SettingsContext(state, state.General with { Section = normalized }, ChildBuilders))
-            ?? (normalized == "danger"
-                ? SettingsWorkspaceAndSystemView.RenderDangerSection(state.General with { Section = normalized }, Child<ICheckBoxControl, CheckBoxProps>)
-                : SettingsWorkspaceAndSystemView.RenderVariablesSection(state.Workspace with { Section = normalized, SubPage = state.SubPage }));
+            ?? SettingsPageRenderer.Render(
+                new SettingsPageModel("unavailable", "Settings", "This page is unavailable.", []),
+                new SettingsContext(state, state.General, ChildBuilders));
 
-        return SettingsViewRenderer.RenderRoot(state, activeSlice, state.LastRejection ?? base.LastRejection, Child<IFormControl, FormProps>);
+        return SettingsShell.Render(state, activeSlice, state.LastRejection ?? base.LastRejection, ChildBuilders);
     }
 
     internal static string SubScreenOf(string section, string? subPage) => SettingsAppState.NormalizeSection(section) switch
@@ -500,11 +497,15 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
             "general" => next with
             {
                 General = WithAppearancePreview(
-                    await General.HydrateAsync(turn, next.General, normalized, user),
+                    await Appearance.HydrateAsync(turn, next.General, normalized, user),
                     appearance,
                     turn.Time.GetUtcNow()),
             },
-            "connections" => next with { Connections = await Connections.HydrateAsync(turn, next.Connections, normalized, next.SubPage, managed) },
+            "connections" => next with
+            {
+                Connections = await Connections.HydrateAsync(turn, next.Connections, normalized, next.SubPage, managed),
+                Devices = await Devices.HydrateAsync(turn, next.Devices, user),
+            },
             "models" => next with { Models = await Models.HydrateAsync(turn, next.Models, normalized, next.SubPage, user, resolveAutomaticModel) },
             _ => next with { Workspace = await Workspace.HydrateAsync(turn, next.Workspace, normalized, next.SubPage, user) },
         };

@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using DigitalBrain.Rules;
+using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Settings;

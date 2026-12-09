@@ -1,0 +1,258 @@
+using DigitalBrain.UI;
+using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.OS.Host.Visuals;
+using IntoChat.OS.UI;
+using static IntoChat.OS.UI.Kit;
+
+namespace IntoChat.OS.Apps.Settings.Sections;
+
+/// <summary>People, notifications and keyboard shortcuts: the workspace half of Settings.</summary>
+internal sealed class WorkspaceSection : ISettingsSection
+{
+    public IReadOnlyList<string> Pages => ["team", "notifications", "keyboard"];
+
+    public Node Render(string pageId, SettingsContext context) => pageId switch
+    {
+        "team" => SettingsPageRenderer.Render(TeamPage(context), context),
+        "notifications" => SettingsPageRenderer.Render(NotificationsPage(context), context),
+        _ => SettingsPageRenderer.Render(KeyboardPage(), context),
+    };
+
+    private static SettingsPageModel TeamPage(SettingsContext context)
+    {
+        var state = context.App.Workspace;
+        var subPage = context.App.SubPage;
+        if (!string.IsNullOrWhiteSpace(subPage))
+        {
+            return PersonPage(state, subPage);
+        }
+
+        var roster = state.TeamRoster ?? [];
+        IReadOnlyList<string>[] memberRows =
+        [
+            [state.DisplayName, "Owner", "Active"],
+            .. roster.Select(static friend =>
+            {
+                var label = string.IsNullOrWhiteSpace(friend.Name) ? $"@{friend.Account.Value}" : $"{friend.Name} (@{friend.Account.Value})";
+                return (IReadOnlyList<string>)[label, "Friend", "Verified"];
+            }),
+        ];
+
+        var rosterActions = roster.Select(static friend => Button(
+                string.IsNullOrWhiteSpace(friend.Name) ? $"Manage @{friend.Account.Value}" : $"Manage {friend.Name}", "user")
+            .Key($"team:person:{friend.Account.Value}")
+            .Small()
+            .Sends(new SettingsNavigate("team", friend.Account.Value))
+            .ToNode()).ToArray();
+
+        var codeRows = new List<SettingsRowModel>
+        {
+            new("team:actions", "Invitations & codes",
+                Below: _ => HStack(Space.Sm)[
+                    PrimaryButton("Mint 24h friend code", "key-round")
+                        .Key("team:mint-code")
+                        .Small()
+                        .Sends(new SettingsMintFriendCode())
+                        .ToNode(),
+                    Button("Invite teammate", "user-plus")
+                        .Key("team:invite")
+                        .Small()
+                        .Sends(new SettingsNavigate("team", "", "invite"))
+                        .ToNode(),
+                    Button("Inspect owner grants", "shield-check")
+                        .Key("team:owner-grants")
+                        .Small()
+                        .Sends(new SettingsNavigate("team", "owner"))
+                        .ToNode()
+                ]),
+            new("team:handle-lookup", "Look up @handle",
+                Below: ctx => SettingsControls.FriendHandleForm(ctx.Children)),
+            new("team:redeem-code", "Redeem friend code",
+                Below: ctx => SettingsControls.FriendRedeemForm(ctx.Children)),
+        };
+        if (!string.IsNullOrWhiteSpace(state.ActiveFriendCode))
+        {
+            codeRows.Add(new SettingsRowModel("team:friend-code", "Active 24h friend code",
+                Custom: new SettingsCustomField(ctx => Banner("Active 24h friend code", ctx.App.Workspace.ActiveFriendCode ?? "", tone: "done"))));
+        }
+        if (!string.IsNullOrWhiteSpace(state.HandleLookupResult))
+        {
+            codeRows.Add(new SettingsRowModel("team:lookup-result", "Lookup", $"Lookup: {state.HandleLookupResult}"));
+        }
+
+        var membersSectionRows = new List<SettingsRowModel>
+        {
+            new("team:members", "People & Team",
+                Custom: new SettingsCustomField(_ => Table(
+                    "People & Team",
+                    ["Member", "Role", "Status"],
+                    memberRows,
+                    sourceNeuronUri: "neuron://local/identity/directory"))),
+        };
+        if (rosterActions.Length > 0)
+        {
+            membersSectionRows.Add(new SettingsRowModel("team:manage-friends", "Manage friends",
+                Below: _ => HStack(Space.Xs, rosterActions)));
+        }
+
+        var groups = new List<SettingsGroupModel>
+        {
+            new("friend-codes", "Friend codes & @handle lookup", codeRows,
+                Description: "Mint or redeem a 24h friend code to establish an E2EE cross-brain peer connection"),
+            new("roster", "Members", membersSectionRows,
+                Trailing: _ => StatusPill(StatusKind.Done, $"{memberRows.Length} member(s)")),
+            new("access-model", "Ino and apps act as the person who asked",
+            [
+                new SettingsRowModel("team:access-note", "Scoped access",
+                    "Nobody gets more access than their connection allows. Friends only reach explicitly offered rooms, posts, and [Shareable] mini-apps."),
+            ]),
+        };
+
+        return new SettingsPageModel(
+            "team",
+            "People & Team",
+            "Manage friends, 24h friend codes, @handle lookup, roles, and connection permissions.",
+            groups,
+            Leading: string.IsNullOrWhiteSpace(state.TeamError)
+                ? null
+                : [new SettingsCustomField(ctx => Banner("People & Team", ctx.App.Workspace.TeamError ?? "", tone: "error"))]);
+    }
+
+    private static SettingsPageModel PersonPage(WorkspacePrivacySettingsState state, string subPage)
+    {
+        var roster = state.TeamRoster ?? [];
+        var grants = state.FriendConnectionGrants ?? [];
+        var isOwner = string.Equals(subPage, "owner", StringComparison.OrdinalIgnoreCase);
+        var matchedFriend = roster.FirstOrDefault(f => string.Equals(f.Account.Value, subPage, StringComparison.OrdinalIgnoreCase));
+        var displayLabel = isOwner
+            ? state.DisplayName
+            : matchedFriend is not null && !string.IsNullOrWhiteSpace(matchedFriend.Name)
+                ? $"{matchedFriend.Name} (@{matchedFriend.Account.Value})"
+                : subPage;
+        var canReadFiles = grants.Contains($"{subPage}:files.read", StringComparer.OrdinalIgnoreCase);
+        var canUseRooms = grants.Contains($"{subPage}:rooms.edit", StringComparer.OrdinalIgnoreCase);
+
+        var groups = new List<SettingsGroupModel>
+        {
+            new("person-details", "Person",
+            [
+                new SettingsRowModel("person:role", "Role",
+                    isOwner ? "You own this workspace." : "A friend with access to what they offer.",
+                    Control: _ => Text(isOwner ? "Owner" : "Friend").Muted()),
+                new SettingsRowModel("person:write-policy", "Changes",
+                    isOwner ? "You can confirm changes in the session." : "Only the resources they offer are reachable."),
+            ]),
+        };
+
+        if (!isOwner)
+        {
+            groups.Add(new SettingsGroupModel("person-permissions", "Permissions",
+            [
+                new SettingsRowModel($"team:perms:{subPage}", "Friend access",
+                    Below: _ => HStack(Space.Sm)[
+                        Button(canReadFiles ? "Revoke Files Read" : "Allow Files Read", "folder")
+                            .Key($"team:perm-files:{subPage}")
+                            .Small()
+                            .Sends(new SettingsSetFriendPermission(subPage, "files.read", !canReadFiles))
+                            .ToNode(),
+                        Button(canUseRooms ? "Revoke Room Apps Edit" : "Allow Room Apps Edit", "check-square")
+                            .Key($"team:perm-rooms:{subPage}")
+                            .Small()
+                            .Sends(new SettingsSetFriendPermission(subPage, "rooms.edit", !canUseRooms))
+                            .ToNode(),
+                        DangerButton("Unfriend", Icons.Trash2)
+                            .Key($"team:unfriend:{subPage}")
+                            .Small()
+                            .Sends(new SettingsUnfriend(subPage))
+                            .ToNode()
+                    ]),
+            ]));
+        }
+
+        return new SettingsPageModel(
+            $"team-{subPage}",
+            displayLabel,
+            "Connection permissions and member controls.",
+            groups,
+            BackLabel: "People & Team",
+            Back: _ => Sends(new SettingsGoBack()));
+    }
+
+    private static SettingsPageModel NotificationsPage(SettingsContext context)
+    {
+        var state = context.App.Workspace;
+        var pending = state.PendingApprovals ?? [];
+
+        var groups = new List<SettingsGroupModel>
+        {
+            new("preferences", "Notify me about",
+            [
+                new SettingsRowModel("notify:approvals", "Pending approvals",
+                    "Approvals and confirmations that are waiting for you.",
+                    Control: ctx => SettingsControls.InlineToggle(ctx.Children, state.Variables, "notify-approvals", "Notify me about approvals", state.NotifyApprovals)),
+                new SettingsRowModel("notify:jobs", "Background jobs",
+                    "Jobs and long-running agent work that finish while you are elsewhere.",
+                    Control: ctx => SettingsControls.InlineToggle(ctx.Children, state.Variables, "notify-jobs", "Notify me about background jobs", state.NotifyBackgroundJobs)),
+                new SettingsRowModel("notify:connections", "Connection health",
+                    "Expired sign-ins and connections that stop working.",
+                    Control: ctx => SettingsControls.InlineToggle(ctx.Children, state.Variables, "notify-connections", "Notify me about connection health", state.NotifyConnectionHealth)),
+                new SettingsRowModel("notify:quiet", "Quiet hours",
+                    "No sounds or emails between 22:00 and 07:00. Approvals still wait under the bell.",
+                    Control: ctx => SettingsControls.InlineToggle(ctx.Children, state.Variables, "quiet-hours", "Quiet hours", state.QuietHoursEnabled)),
+            ]),
+        };
+
+        if (pending.Count > 0)
+        {
+            groups.Add(new SettingsGroupModel("approvals", "Waiting for you",
+            [
+                .. pending.Select(static approval => new SettingsRowModel(
+                    $"settings-approval-{approval.PlanId}",
+                    approval.Title,
+                    Custom: new SettingsCustomField(_ => ApprovalCard(approval)))),
+            ]));
+        }
+
+        return new SettingsPageModel(
+            "notifications",
+            "Notifications",
+            "What IntoChat tells you about, and when.",
+            groups);
+    }
+
+    private static Node ApprovalCard(IntoChat.OS.Modules.Apps.Approvals.Approval approval)
+    {
+        var visual = VisualCatalog.ForApproval(approval.Subject);
+        return new ApprovalCardNode(
+            $"settings-approval-{approval.PlanId}",
+            approval.PlanId,
+            approval.Title,
+            approval.Detail,
+            [new ApprovalRowNode("Subject", "", approval.Subject)],
+            SystemName: "Ino",
+            Status: "pending",
+            Icon: visual.IconKey,
+            CapabilityLabel: visual.Label);
+    }
+
+    private static SettingsPageModel KeyboardPage() =>
+        new(
+            "keyboard",
+            "Keyboard",
+            "Global hotkeys across Desktop, Conversation, and Editor.",
+            [
+                new SettingsGroupModel("shortcuts", "Keyboard shortcuts",
+                [
+                    new SettingsRowModel("keyboard:table", "Keyboard shortcuts",
+                        Custom: new SettingsCustomField(_ => Table(
+                            "Keyboard shortcuts",
+                            ["Scope", "Action", "Shortcut"],
+                            [
+                                ["Desktop", "Open command palette", "Ctrl+K / ⌘K"],
+                                ["Desktop", "Switch recent windows", "Alt+` / ⌥`"],
+                                ["Settings", "Dismiss modal sheet or clear search", "Esc"],
+                            ],
+                            sourceNeuronUri: "neuron://local/apps/settings#keyboard"))),
+                ]),
+            ]);
+}
