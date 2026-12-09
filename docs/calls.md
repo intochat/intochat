@@ -52,18 +52,31 @@ works when the owner asks and a guest cannot reach the owner's data.
 
 ## After the call
 
-`POST /ai/calls/{roomId}/transcript` serves the durable transcript to late joiners and reconnects. When
-the session ends, `IConversation.PostCallSummary` writes the call summary card into the conversation
-and indexes one memory episode per participant brain the host can reach, with `OwnerDirect` trust in a
-1:1 call and `SharedParticipant` trust in a group.
+`POST /ai/calls/{roomId}/transcript` serves the durable transcript to late joiners and reconnects.
+
+At hang-up the session builds one `CallRecordDto` from the durable transcript and the room roster.
+`CallRecordRecorder` stores it in the host brain's `ICallArchive` and enqueues one `CallShareDto` per
+**registered** participant; guests get live captions only and no share. The host's own memory episode
+is written by `CallMemoryIndexer`.
+
+Each registered participant pulls its pending shares (on the next join through `JoinCallHandler`, or
+via `POST /ai/calls/sync`), imports the record into its own `ICallArchive`, writes its own
+`IPersonalMemory.RecordEpisode` (Qdrant chunks + the relate graph, `VoiceVideoCall` source,
+`OwnerDirect` in a 1:1 call / `SharedParticipant` in a group), then acknowledges the share. The share
+is removed on delivery, so the pull is idempotent.
+
+The local archive is read with `GET /ai/calls/archive` (list) and `GET /ai/calls/archive/{roomId}`
+(one record). `IConversation.PostCallSummary` still writes the summary card into the conversation.
 
 ## Code map
 
 - Domain: `src/Modules/AI/Calls/Domain` (`CallRoom`, `CallAuthority`, `CallFloor`,
   `CallTranscriptLedger`, `TranscriptSegment`, `CallParticipantRole`).
 - Application: `src/Modules/AI/Calls/Application` (`ICallRoomRepository`, `ICallTranscriptWriter`,
-  `CallPrompt`, `JoinCallHandler`, `StartCallHandler`).
+  `CallPrompt`, `CallRecordRecorder`, `CallArchiveSync`, `CallMemoryIndexer`, `JoinCallHandler`,
+  `StartCallHandler`).
 - Infrastructure: `src/Modules/AI/Calls/Infrastructure` (`CallRoomNeuron`,
-  `CallTranscriptNeuron`, `InoLiveKitSessionHost`, `LiveKitTranscriptWriter`,
+  `CallTranscriptNeuron`, `CallArchiveNeuron`, `InoLiveKitSessionHost`, `LiveKitTranscriptWriter`,
   `ParticipantSpeechTranscriber`, `RealtimeVoiceTurnEngine`, `LiveKitAudioBridge`).
-- Contracts: `src/Modules/AI/Contracts/Calls` (`ICallRoom`, `ICallTranscript`, `CallTranscriptLine`).
+- Contracts: `src/Modules/AI/Contracts/Calls` (`ICallRoom`, `ICallTranscript`, `ICallArchive`,
+  `CallTranscriptLine`, `CallRecordDto`, `CallShareDto`).

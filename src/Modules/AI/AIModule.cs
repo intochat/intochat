@@ -128,6 +128,10 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IInoCallAgentHost>(static sp => sp.GetRequiredService<InoLiveKitSessionHost>());
         services.TryAddSingleton<JoinCallHandler>();
         services.TryAddSingleton<StartCallHandler>();
+        services.TryAddSingleton<CallArchiveGateway>();
+        services.TryAddSingleton<CallMemoryIndexer>();
+        services.TryAddSingleton<CallRecordRecorder>();
+        services.TryAddSingleton<CallArchiveSync>();
         services.AddHealthChecks().AddCheck<LiveKitHealthCheck>("livekit", tags: ["ready"]);
         services.TryAddSingleton<Conversations.IConversationMigrationService, Conversations.ConversationMigrationService>();
     }

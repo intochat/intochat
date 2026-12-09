@@ -29,6 +29,7 @@ internal sealed record JoinCallRequest(
     string? Voice = null);
 internal sealed record LeaveCallRequest(string RoomId, string? HostBrain = null, string? ConversationHost = null, string? ConversationId = null);
 internal sealed record SummonInoRequest(string RoomId, string? HostBrain = null);
+internal sealed record SyncCallsRequest(string[] HostBrains);
 internal sealed record CreateInviteRequest(string ConversationId, int? TtlMinutes = null, string? HostBrain = null, string? ConversationHost = null);
 internal sealed record JoinByInviteRequest(string InviteCode, string? DisplayName = null);
 internal sealed record StartCallRequest(
@@ -112,6 +113,37 @@ internal static class CallsEndpoints
             {
                 return Results.Problem(title: "Forbidden", detail: ex.Message, statusCode: StatusCodes.Status403Forbidden);
             }
+        });
+
+        endpoints.MapGet("/ai/calls/archive", async (HttpContext http, CallArchiveGateway archive, CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+            var items = await archive.ListLocalAsync(caller.Brain, 50, ct).ConfigureAwait(false);
+            return Results.Ok(items);
+        });
+
+        endpoints.MapGet("/ai/calls/archive/{roomId}", async (HttpContext http, CallArchiveGateway archive, string roomId, CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+            var record = await archive
+                .ReadLocalAsync(caller.Brain, roomId.Trim(), ct)
+                .ConfigureAwait(false);
+            return record is null ? Results.NotFound() : Results.Ok(record);
+        });
+
+        endpoints.MapPost("/ai/calls/sync", async (HttpContext http, CallArchiveSync sync, CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+
+            var req = await http.Request.ReadFromJsonAsync<SyncCallsRequest>(ct).ConfigureAwait(false);
+            var hosts = (req?.HostBrains ?? [])
+                .Where(static id => !string.IsNullOrWhiteSpace(id) && BrainId.IsValid(id.Trim()))
+                .Select(static id => new BrainId(id.Trim()))
+                .ToArray();
+            var result = await sync
+                .SyncAsync(caller.Brain, caller.For?.Account ?? caller.Brain.Value, hosts, ct)
+                .ConfigureAwait(false);
+            return Results.Ok(result);
         });
 
         endpoints.MapPost("/ai/calls/assistant", async (HttpContext http, JoinCallHandler handler, CancellationToken ct) =>

@@ -11,6 +11,7 @@ using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Presentation;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using LiveKit.Rtc;
@@ -48,7 +49,8 @@ internal sealed class InoLiveKitSessionHost(
     ILogger<InoLiveKitSessionHost> logger,
     IVideoFrameEncoder? videoFrameEncoder = null,
     ConversationDefaults? defaults = null,
-    IIdentityClient? identity = null) : IInoCallAgentHost, IAsyncDisposable
+    IIdentityClient? identity = null,
+    CallRecordRecorder? recordRecorder = null) : IInoCallAgentHost, IAsyncDisposable
 {
     private string DefaultAgentId => (defaults ?? ConversationDefaults.Generic).DefaultAgentId;
     internal string EventTopic => $"{DefaultAgentId}.call.events";
@@ -619,7 +621,15 @@ internal sealed class InoLiveKitSessionHost(
             if (conversation is not null && !active.SuppressSummary)
             {
                 using var summaryScope = edge.Enter(sessionCaller ?? edge.Module(AIModule.ModuleName, hostBrain));
-                await PostCallSummarySafeAsync(conversation, roomId.Value, videoEnabled, callRecord).ConfigureAwait(false);
+                await PostCallSummarySafeAsync(
+                    conversation,
+                    hostBrain,
+                    roomId,
+                    conversationId,
+                    videoEnabled,
+                    callRecord,
+                    transcript,
+                    sessionCaller).ConfigureAwait(false);
             }
 
             if (realtimeSession is not null)
@@ -866,24 +876,97 @@ internal sealed class InoLiveKitSessionHost(
         return sb.ToString();
     }
 
-    private async Task PostCallSummarySafeAsync(IConversation conversation, string roomId, bool videoEnabled, CallRecord callRecord)
+    private async Task PostCallSummarySafeAsync(
+        IConversation conversation,
+        BrainId hostBrain,
+        CallId roomId,
+        string conversationId,
+        bool videoEnabled,
+        CallRecord callRecord,
+        ICallTranscript transcript,
+        Caller? sessionCaller)
     {
         try
         {
+            var lines = await transcript.Read(0, 2_000, CancellationToken.None).ConfigureAwait(false);
+            if (lines.Length == 0) { return; }
+
             var elapsed = clock.GetElapsedTime(callRecord.Started);
-            var summary = callRecord.BuildSummary(
-                roomId: roomId,
+            var endedAt = clock.GetUtcNow();
+            var draft = callRecord.BuildSummary(
+                roomId: roomId.Value,
                 duration: elapsed,
-                endedAt: clock.GetUtcNow(),
+                endedAt: endedAt,
                 assistantName: AgentDisplayName,
                 mode: videoEnabled ? "video" : "voice");
-            if (summary is null) { return; }
-            await conversation.PostCallSummary(summary, $"livekit-call-{roomId}-{callRecord.Started}").ConfigureAwait(false);
+            if (draft is null) { return; }
+
+            var summary = draft with
+            {
+                Transcript = [.. lines.Select(static line =>
+                    new CallTranscriptLineDto(line.Speaker, line.Text, line.At, line.SpeakerId))],
+            };
+            await conversation
+                .PostCallSummary(summary, $"livekit-call-{roomId.Value}-{callRecord.Started}")
+                .ConfigureAwait(false);
+
+            if (recordRecorder is null) { return; }
+
+            var room = await neuronProxies
+                .Get<ICallRoom>(ICallRoom.IdOf(hostBrain, roomId.Value))
+                .GetSnapshotAsync(CancellationToken.None)
+                .ConfigureAwait(false);
+            var hostAccount = sessionCaller?.For?.Account ?? hostBrain.Value;
+            var label = videoEnabled ? "Video call" : "Voice call";
+            await recordRecorder.RecordAsync(
+                hostBrain,
+                roomId.Value,
+                conversationId,
+                videoEnabled ? "video" : "voice",
+                endedAt - elapsed,
+                endedAt,
+                BuildRecordParticipants(room, hostBrain, hostAccount),
+                lines,
+                $"{label} · {Math.Max(1, (int)Math.Round(elapsed.TotalSeconds))} s",
+                hostAccount,
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Failed to post LiveKit call summary for room {RoomId}.", roomId);
+            logger.LogDebug(ex, "Failed to post LiveKit call summary for room {RoomId}.", roomId.Value);
         }
+    }
+
+    private static CallRecordParticipantDto[] BuildRecordParticipants(
+        CallRoomSnapshot? room,
+        BrainId host,
+        string hostAccount)
+    {
+        var participants = new List<CallRecordParticipantDto>();
+        foreach (var participant in room?.Participants ?? [])
+        {
+            if (!participant.IsHuman) { continue; }
+            var registered = BrainId.IsValid(participant.Id);
+            var role = string.Equals(participant.Id, host.Value, StringComparison.Ordinal)
+                ? CallRecordParticipantDto.RoleHost
+                : registered ? CallRecordParticipantDto.RoleParticipant : CallRecordParticipantDto.RoleGuest;
+            participants.Add(new CallRecordParticipantDto(
+                registered ? participant.Id : string.Empty,
+                registered ? participant.Id : null,
+                participant.DisplayName,
+                role));
+        }
+
+        if (!participants.Any(static p => string.Equals(p.Role, CallRecordParticipantDto.RoleHost, StringComparison.Ordinal)))
+        {
+            participants.Insert(0, new CallRecordParticipantDto(
+                host.Value,
+                hostAccount,
+                hostAccount,
+                CallRecordParticipantDto.RoleHost));
+        }
+
+        return [.. participants];
     }
 
     private async Task StopSessionAsync(ActiveSession session, CancellationToken ct)

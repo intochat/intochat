@@ -1,6 +1,7 @@
 using DigitalBrain;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Calls.Domain;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
 
@@ -138,7 +139,12 @@ internal interface IMediaRoomPort : ICallTransport
         => IssueJoinTokenAsync(roomId, participant, ct);
 }
 
-internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport transport, IInoCallAgentHost? agentHost = null)
+internal sealed class JoinCallHandler(
+    ICallRoomRepository rooms,
+    ICallTransport transport,
+    IInoCallAgentHost? agentHost = null,
+    CallArchiveSync? archiveSync = null,
+    ILogger<JoinCallHandler>? logger = null)
 {
     public async Task<RoomJoinToken> HandleAsync(
         CallId callId,
@@ -192,6 +198,11 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         }
 
         var token = await transport.ConnectAsync(callId, human, ct).ConfigureAwait(false);
+        if (archiveSync is not null && !isHostJoin)
+        {
+            await TrySyncArchiveAsync(archiveSync, logger, callerBrain, callerBrain.Value, resolvedHost, ct).ConfigureAwait(false);
+        }
+
         return token with
         {
             AgentDispatched = dispatched,
@@ -344,6 +355,20 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         }
 
         var token = await transport.ConnectAsync(CallId.From(room.RoomId), participant, ct).ConfigureAwait(false);
+        if (archiveSync is not null
+            && authenticatedParticipantId is { } guest
+            && BrainId.IsValid(guest.Value)
+            && !string.Equals(guest.Value, hostBrain.Value, StringComparison.Ordinal))
+        {
+            await TrySyncArchiveAsync(
+                archiveSync,
+                logger,
+                new BrainId(guest.Value),
+                guest.Value,
+                hostBrain,
+                ct).ConfigureAwait(false);
+        }
+
         return token with
         {
             AgentDispatched = dispatched,
@@ -351,6 +376,24 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             HostBrain = hostBrain.Value,
             CanSummonIno = isHostRedeemer,
         };
+    }
+
+    private static async Task TrySyncArchiveAsync(
+        CallArchiveSync archiveSync,
+        ILogger<JoinCallHandler>? logger,
+        BrainId me,
+        string account,
+        BrainId host,
+        CancellationToken ct)
+    {
+        try
+        {
+            await archiveSync.SyncAsync(me, account, [host], ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogDebug(ex, "Call archive sync on join failed for brain {BrainId}.", me.Value);
+        }
     }
 
     private static CallRoomStatus Status(CallRoomSnapshot room) => new(
