@@ -92,6 +92,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     String? displayName,
     bool? includeIno,
     String? hostBrain,
+    String? conversationHost,
   }) async {
     final response = await _request(
       'POST',
@@ -103,6 +104,8 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
           'displayName': displayName,
         'includeIno': ?includeIno,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
       },
       timeout: const Duration(seconds: 20),
     );
@@ -121,6 +124,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     required String conversationId,
     int ttlMinutes = 120,
     String? hostBrain,
+    String? conversationHost,
   }) async {
     final response = await _request(
       'POST',
@@ -129,6 +133,8 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
         'conversationId': conversationId,
         'ttlMinutes': ttlMinutes,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
       },
       timeout: const Duration(seconds: 20),
     );
@@ -166,16 +172,53 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
   }
 
   /// Leaves a LiveKit peer/group call room via `POST /ai/calls/leave`.
-  Future<void> leaveCall({required String roomId, String? hostBrain}) async {
+  Future<void> leaveCall({
+    required String roomId,
+    String? hostBrain,
+    String? conversationHost,
+    String? conversationId,
+  }) async {
     await _request(
       'POST',
       '/ai/calls/leave',
       body: <String, dynamic>{
         'roomId': roomId,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
+        if (conversationId != null && conversationId.isNotEmpty)
+          'conversationId': conversationId,
       },
       timeout: const Duration(seconds: 15),
     );
+  }
+
+  /// Reads the durable transcript of a call room via `GET /ai/calls/{roomId}/transcript`.
+  ///
+  /// Used to seed the caption rail for a late joiner or after a reconnect; live lines then
+  /// arrive on the `lk.transcription` text stream.
+  Future<List<Map<String, dynamic>>> fetchCallTranscript({
+    required String roomId,
+    String? hostBrain,
+    int take = 500,
+  }) async {
+    final query = <String, String>{
+      'take': '$take',
+      if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+    };
+    final path =
+        '/ai/calls/${Uri.encodeComponent(roomId)}/transcript?${Uri(queryParameters: query).query}';
+    final response = await _request(
+      'GET',
+      path,
+      timeout: const Duration(seconds: 15),
+    );
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List) return const [];
+    return [
+      for (final item in decoded)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
   }
 
   /// Opens a full-duplex voice-mode session over `GET /ai/talk?conversation={id}`.
@@ -211,6 +254,10 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
   }
 
   /// Uploads a validated attachment or voice-note clip via `POST /ai/attachments`.
+  ///
+  /// Files larger than [kChunkedUploadThresholdBytes] are sent in 8 MiB chunks
+  /// (`/ai/attachments/chunked/...`) so they pass proxies that cap a single
+  /// request at 100 MB and never hit one long request timeout.
   Future<AttachmentNode> uploadAttachment(
     Uint8List bytes,
     String fileName, {
@@ -220,6 +267,14 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     String? conversation,
     bool transcribe = true,
   }) async {
+    if (!isVoiceNote && bytes.length > kChunkedUploadThresholdBytes) {
+      return _uploadAttachmentChunked(
+        bytes,
+        fileName,
+        mediaType: mediaType,
+        conversation: conversation,
+      );
+    }
     final query = <String, String>{
       'fileName': fileName.trim(),
       if (isVoiceNote) 'kind': 'voice-note',
@@ -240,6 +295,63 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
       timeout: const Duration(minutes: 3),
     );
     final decoded = jsonDecode(response.body);
+    if (decoded is Map) {
+      return AttachmentNode.fromJson(Map<String, dynamic>.from(decoded));
+    }
+    throw StateError('Attachment upload response was not a JSON object.');
+  }
+
+  Future<AttachmentNode> _uploadAttachmentChunked(
+    Uint8List bytes,
+    String fileName, {
+    required String mediaType,
+    String? conversation,
+  }) async {
+    final init = await _request(
+      'POST',
+      '/ai/attachments/chunked/init',
+      body: <String, dynamic>{
+        'fileName': fileName.trim(),
+        'mediaType': mediaType,
+        'totalBytes': bytes.length,
+        if (conversation != null && conversation.trim().isNotEmpty)
+          'conversation': conversation.trim(),
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    final initJson = jsonDecode(init.body) as Map<String, dynamic>;
+    final uploadId = initJson['uploadId'] as String;
+    final chunkSize =
+        (initJson['chunkSizeBytes'] as num?)?.toInt() ??
+        kChunkedUploadThresholdBytes;
+
+    for (var offset = 0; offset < bytes.length; offset += chunkSize) {
+      final end = offset + chunkSize > bytes.length
+          ? bytes.length
+          : offset + chunkSize;
+      final chunk = Uint8List.sublistView(bytes, offset, end);
+      for (var attempt = 1; ; attempt++) {
+        try {
+          await _request(
+            'PUT',
+            '/ai/attachments/chunked/$uploadId?offset=$offset',
+            bodyBytes: chunk,
+            contentType: 'application/octet-stream',
+            timeout: const Duration(seconds: 90),
+          );
+          break;
+        } catch (_) {
+          if (attempt >= 3) rethrow;
+        }
+      }
+    }
+
+    final done = await _request(
+      'POST',
+      '/ai/attachments/chunked/$uploadId/complete',
+      timeout: const Duration(minutes: 2),
+    );
+    final decoded = jsonDecode(done.body);
     if (decoded is Map) {
       return AttachmentNode.fromJson(Map<String, dynamic>.from(decoded));
     }
@@ -271,6 +383,9 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     return Uint8List.fromList(response.bodyBytes);
   }
 }
+
+/// Attachments above this size use the chunked upload protocol.
+const int kChunkedUploadThresholdBytes = 8 * 1024 * 1024;
 
 Uri _talkUri(Uri baseUri, String conversation, {String? ticket}) {
   final trimmed = conversation.trim();

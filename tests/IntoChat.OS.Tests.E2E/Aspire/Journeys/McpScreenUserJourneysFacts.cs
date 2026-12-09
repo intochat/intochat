@@ -108,7 +108,7 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         var ct = TestContext.Current.CancellationToken;
         await host.Healthy(McpScope, ct);
         await using var journeyClient = await CreateMcpClientAsync(ct: ct);
-        await using var ownerClient = await CreateMcpClientAsync("/mcp/owner-person", ct);
+        await using var ownerClient = await CreateLoopbackOwnerMcpClientAsync(ct: ct);
 
         const string scriptId = "organizer-work-notes";
         const string behaviorSource = """
@@ -129,7 +129,7 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
         var sha256 = inspectDoc.RootElement.GetProperty("sha256").GetString();
         Assert.False(string.IsNullOrWhiteSpace(sha256));
 
-        // Mount the inspected behavior via owner-person MCP (PersonOnly authority) and verify ListMounted.
+        // Mount the inspected behavior via the loopback owner MCP (PersonOnly authority) and verify ListMounted.
         using var mountDoc = await CallToolJsonAsync(ownerClient, "neurons_call", new Dictionary<string, object?>
         {
             ["contract"] = typeof(IBehaviorHost).FullName,
@@ -157,7 +157,7 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
     {
         var ct = TestContext.Current.CancellationToken;
         await host.Healthy(McpScope, ct);
-        await using var ownerClient = await CreateMcpClientAsync("/mcp/owner-person", ct);
+        await using var ownerClient = await CreateLoopbackOwnerMcpClientAsync(ct: ct);
 
         const string experienceId = "into-chat/creative-studio";
         using (var marketplaceSnapshot = await CallToolJsonAsync(ownerClient, "screen_read", new Dictionary<string, object?> { ["appId"] = "marketplace" }, ct))
@@ -208,6 +208,24 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
                 TransportMode = HttpTransportMode.StreamableHttp,
             }, host.Os, ownsHttpClient: false),
             cancellationToken: ct);
+
+    /// <summary>
+    /// The local, unproxied owner: no presence token, so the loopback dev proof answers and the caller stays the
+    /// person at this machine — what the retired <c>/mcp/owner-person</c> door used to give PersonOnly tools.
+    /// </summary>
+    private Task<McpClient> CreateLoopbackOwnerMcpClientAsync(CancellationToken ct = default)
+    {
+        var http = new HttpClient { BaseAddress = host.Os.BaseAddress! };
+        return McpClient.CreateAsync(
+            new HttpClientTransport(new HttpClientTransportOptions
+            {
+                // Root /mcp, not the brain route: the loopback proof mints the default owner brain, exactly the
+                // scope the retired /mcp/owner-person door acted in.
+                Endpoint = new Uri(host.Os.BaseAddress!, "/mcp"),
+                TransportMode = HttpTransportMode.StreamableHttp,
+            }, http, ownsHttpClient: true),
+            cancellationToken: ct);
+    }
 
     private static async Task<JsonDocument> CallToolJsonAsync(McpClient client, string name, IReadOnlyDictionary<string, object?> arguments, CancellationToken ct)
     {

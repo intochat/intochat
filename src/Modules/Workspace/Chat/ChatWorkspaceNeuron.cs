@@ -339,15 +339,27 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
             ? convId.Key["conversations/".Length..]
             : convId.Key;
         var roomId = $"call-{shortConv.Replace('/', '-')}";
-        IDisposable? hostScope = null;
-        if (convId.Brain != Id.Brain && services?.GetService<EdgeAuthority>() is { } edge)
+
+        // A call is hosted by the participant who started it, which is not always the brain that
+        // hosts the thread (a friend's DM). Look in both places so the active-call pill follows
+        // the room, not the thread's host.
+        foreach (var brain in new[] { convId.Brain, Id.Brain }.Distinct())
         {
-            hostScope = edge.Enter(edge.Module(ICallRoom.Type, convId.Brain));
+            IDisposable? hostScope = null;
+            if (brain != Id.Brain && services?.GetService<EdgeAuthority>() is { } edge)
+            {
+                hostScope = edge.Enter(edge.Module(ICallRoom.Type, brain));
+            }
+            using (hostScope)
+            {
+                var snapshot = await Brain.Get<ICallRoom>(ICallRoom.IdOf(brain, roomId)).GetSnapshotAsync();
+                if (snapshot is not null && snapshot.Participants.Any(static p => p.IsHuman))
+                {
+                    return snapshot.RoomId;
+                }
+            }
         }
-        using (hostScope)
-        {
-            var snapshot = await Brain.Get<ICallRoom>(ICallRoom.IdOf(convId.Brain, roomId)).GetSnapshotAsync();
-            return snapshot is not null && snapshot.Participants.Any(static p => p.IsHuman) ? snapshot.RoomId : null;
-        }
+
+        return null;
     }
 }

@@ -11,7 +11,8 @@ using ModelContextProtocol.Server;
 namespace IntoChat.OS.Kernel.Mcp.Tools;
 
 /// <summary>
-/// Owner-person confirmation tools exposed ONLY on the loopback dev-only <c>/mcp/owner-person</c> seam.
+/// Owner-person confirmation tools exposed only when the edge proved a person at this machine:
+/// the local-dev loopback proof on <c>/mcp</c> (<c>IntoChatOS:Edge:TrustLoopbackAgents</c>).
 /// Never exposed on <c>/mcp</c> or <c>/brains/{brainId}/mcp</c>.
 /// </summary>
 [McpServerToolType]
@@ -67,7 +68,7 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
         var stamped = caller.Stamp(tool);
         if (stamped.Actor is not Actor.Person || !stamped.IsOwnerPresent || !stamped.IsPersonInPerson(stamped.Brain))
         {
-            throw new UnauthorizedAccessException($"'{tool}' requires a direct owner person caller on /mcp/owner-person.");
+            throw new UnauthorizedAccessException($"'{tool}' requires a direct owner person caller proved by the loopback edge.");
         }
 
         return stamped;

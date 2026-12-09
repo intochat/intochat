@@ -13,30 +13,39 @@ public static class InoBehaviorScripts
 
     public const string RouterScriptId = "ino/ino-router";
     public const string InfraScriptId = "ino/ino-infra";
-    public const string CallOrchestratorScriptId = "ino/ino-call-orchestrator";
+    public const string MemoryImportScriptId = "ino/ino-memory-import";
+    public const string RecordingsImportScriptId = "ino/ino-recordings-import";
 
     public const string RouterScript = "ino-router.cs";
     public const string InfraScript = "ino-infra.cs";
-    public const string CallOrchestratorScript = "ino-call-orchestrator.cs";
+    public const string MemoryImportScript = "ino-memory-import.cs";
+    public const string RecordingsImportScript = "ino-recordings-import.cs";
 
     private static readonly string[] RetiredScriptIds =
     [
         "ino/ino-reply",
         "ino/memory-consolidator",
+        // Calls are orchestrated in-process now: the assistant's turn-taking lives in the LiveKit
+        // session host and the transcript is the ai.call-transcript neuron.
+        "ino/ino-call-orchestrator",
     ];
 
+    // A mounted script wins: it is either a shipped default from a previous run or one the system
+    // authored. A changed default is delivered under a new script id, never over an existing mount.
     public static IReadOnlyList<string> ScriptNames { get; } =
     [
         RouterScript,
         InfraScript,
-        CallOrchestratorScript,
+        MemoryImportScript,
+        RecordingsImportScript,
     ];
 
     public static IReadOnlyList<(string ScriptId, string FileName)> DefaultScripts { get; } =
     [
         (RouterScriptId, RouterScript),
         (InfraScriptId, InfraScript),
-        (CallOrchestratorScriptId, CallOrchestratorScript),
+        (MemoryImportScriptId, MemoryImportScript),
+        (RecordingsImportScriptId, RecordingsImportScript),
     ];
 
     public static string ReadSource(string scriptFileName)
@@ -71,14 +80,13 @@ public static class InoBehaviorScripts
 
         foreach (var (scriptId, fileName) in DefaultScripts)
         {
-            var source = ReadSource(fileName);
-            var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
-
-            if (mountedById.TryGetValue(scriptId, out var existing) &&
-                string.Equals(existing.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
+            if (mountedById.ContainsKey(scriptId))
             {
                 continue;
             }
+
+            var source = ReadSource(fileName);
+            var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
 
             var result = await host.Mount(scriptId, source, sha256, experienceId: ExperienceId, ct);
             if (!result.Succeeded)

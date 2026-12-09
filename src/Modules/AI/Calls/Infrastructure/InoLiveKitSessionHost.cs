@@ -240,6 +240,8 @@ internal sealed class InoLiveKitSessionHost(
         var trackTasks = new ConcurrentBag<Task>();
         var callRecord = new CallRecord { Started = clock.GetTimestamp() };
         var eventSink = new RoomEventSink(room, EventTopic, logger);
+        var transcript = neuronProxies.Get<ICallTranscript>(ICallTranscript.IdOf(hostBrain, roomId.Value));
+        var transcriptStream = new TranscriptStream(logger);
 
         void OnDisconnected(object? _, LiveKit.Proto.DisconnectReason __)
         {
@@ -302,7 +304,7 @@ internal sealed class InoLiveKitSessionHost(
             conversation = neuronProxies.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, convKey));
             if (voicePreferences?.ScribeOnly == true)
             {
-                await RunScribeOnlyRoomAsync(room, hostBrain, eventSink, callRecord, trackTasks, disconnectedTcs.Task, ct).ConfigureAwait(false);
+                await RunScribeOnlyRoomAsync(room, hostBrain, roomId, eventSink, callRecord, trackTasks, disconnectedTcs.Task, ct).ConfigureAwait(false);
                 return;
             }
 
@@ -329,7 +331,7 @@ internal sealed class InoLiveKitSessionHost(
                 ? null
                 : TalkToolDispatcher.CreateCuratedVoiceTools(neuronProxies, hostBrain);
             var instructions = talk.RecordsItself ? null : await BuildInstructionsAsync(conversation, hostBrain, isSoloOwnerCall, ct).ConfigureAwait(false);
-            var sessionOptions = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools);
+            var sessionOptions = TalkEndpoint.BuildSessionOptions(talk, resolvedVoice, instructions, curatedTools, kernelTranscribes: true);
 
             realtimeSession = await realtimeClient.CreateSessionAsync(sessionOptions, ct).ConfigureAwait(false);
             audioBridge = await LiveKitAudioBridge.CreateAndPublishAsync(
@@ -340,7 +342,7 @@ internal sealed class InoLiveKitSessionHost(
                 logger: logger,
                 ct: ct).ConfigureAwait(false);
 
-            var pushToAskActive = 0;
+            var floor = new CallFloor();
             var tools = new TalkToolDispatcher(
                 (talkEvent, token) => ForwardTalkEventAsync(eventSink, talkEvent, token),
                 realtimeSession,
@@ -384,9 +386,14 @@ internal sealed class InoLiveKitSessionHost(
                 tools,
                 callRecord,
                 countHumans: () => CountHumans(room),
-                consumePushToAsk: () => Interlocked.Exchange(ref pushToAskActive, 0) != 0,
+                consumePushToAsk: floor.TakeAskTurn,
                 logger,
-                resolveActiveSpeaker: ResolveActiveSpeaker);
+                resolveActiveSpeaker: ResolveActiveSpeaker,
+                onReplyFinal: async (turnId, text, token) =>
+                {
+                    var line = new CallTranscriptLine(turnId, ICallTranscript.AssistantSpeakerId, AgentDisplayName, text, clock.GetUtcNow());
+                    await transcript.Append([line], token).ConfigureAwait(false);
+                });
 
             void OnDataReceived(object? _, DataReceivedEventArgs ev)
             {
@@ -403,7 +410,7 @@ internal sealed class InoLiveKitSessionHost(
                 }
                 else if (cmd.Kind == CallControlCommandKind.PushToAsk)
                 {
-                    Volatile.Write(ref pushToAskActive, cmd.Active ? 1 : 0);
+                    floor.Ask(cmd.Active);
                     if (cmd.Active)
                     {
                         audioBridge.ClearQueue();
@@ -434,9 +441,39 @@ internal sealed class InoLiveKitSessionHost(
                         async () =>
                         {
                             using var pumpScope = sessionScope is not null ? edge.Enter(sessionScope) : null;
-                            ParticipantSpeechTranscriber? perSpeakerStt = CountHumans(room) > 1
-                                ? new ParticipantSpeechTranscriber(hostBrain.Value, pId, pName, talk.InputRate, voiceClients, eventSink, callRecord, logger)
-                                : null;
+                            var callRoom = neuronProxies.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, roomId.Value));
+                            var perSpeakerStt = new ParticipantSpeechTranscriber(
+                                hostBrain.Value,
+                                pId,
+                                pName,
+                                talk.InputRate,
+                                voiceClients,
+                                eventSink,
+                                callRecord,
+                                logger,
+                                onUtteranceTranscribedAsync: async (speaker, participantId, text, turnId, token) =>
+                                {
+                                    // Every human track is transcribed, whether or not the assistant is answering:
+                                    // the transcript is the call's own record, not a byproduct of the assistant.
+                                    var line = new CallTranscriptLine(turnId, participantId, speaker, text, clock.GetUtcNow());
+                                    await transcript.Append([line], token).ConfigureAwait(false);
+                                    await transcriptStream.PublishAsync(room, line, remoteAudio.Sid, token).ConfigureAwait(false);
+                                    turnEngine.NoteHeardText(text);
+
+                                    // Assistant turn-taking stays separate: in a group the assistant answers only when addressed.
+                                    var humans = CountHumans(room);
+                                    if (floor.Route(humans) != AudioRoute.Transcribe
+                                        || !await callRoom.ShouldInoRespond(text, pushToAsk: false, fallbackHumanCount: humans, ct: token).ConfigureAwait(false))
+                                    {
+                                        return;
+                                    }
+
+                                    var formatted = $"[{speaker}]: {text}";
+                                    await eventSink.PublishStateAsync("thinking", token).ConfigureAwait(false);
+                                    await RealtimeVoiceTurnEngine
+                                        .SendUserPromptAndCreateResponseSafeAsync(realtimeSession, formatted, logger, token)
+                                        .ConfigureAwait(false);
+                                });
                             await audioBridge.PumpRemoteAudioAsync(
                                 remoteAudio,
                                 talk.InputRate,
@@ -444,13 +481,15 @@ internal sealed class InoLiveKitSessionHost(
                                 ct,
                                 participantIdentity: pId,
                                 participantName: pName,
-                                onPcmFrameAsync: perSpeakerStt is not null
-                                    ? bytes => perSpeakerStt.ProcessFrameAsync(bytes, ct)
-                                    : null).ConfigureAwait(false);
-                            if (perSpeakerStt is not null)
-                            {
-                                await perSpeakerStt.FlushUtteranceAsync(CancellationToken.None).ConfigureAwait(false);
-                            }
+                                // Cloud realtime sessions no longer transcribe (kernelTranscribes), so the scribe is the
+                                // only text source. A local talk session transcribes the forwarded audio itself on the
+                                // 1:1 route, so the scribe only takes over there when audio is not forwarded (group).
+                                onPcmFrameAsync: bytes =>
+                                    !talk.RecordsItself || floor.Route(CountHumans(room)) == AudioRoute.Transcribe
+                                        ? perSpeakerStt.ProcessFrameAsync(bytes, ct)
+                                        : Task.CompletedTask,
+                                shouldForwardToRealtime: () => floor.Route(CountHumans(room)) == AudioRoute.Assistant).ConfigureAwait(false);
+                            await perSpeakerStt.FlushUtteranceAsync(CancellationToken.None).ConfigureAwait(false);
                         },
                         CancellationToken.None));
                 }
@@ -606,6 +645,7 @@ internal sealed class InoLiveKitSessionHost(
     private async Task RunScribeOnlyRoomAsync(
         Room room,
         BrainId hostBrain,
+        CallId roomId,
         ICallEventSink eventSink,
         CallRecord callRecord,
         ConcurrentBag<Task> trackTasks,
@@ -613,6 +653,8 @@ internal sealed class InoLiveKitSessionHost(
         CancellationToken ct)
     {
         var sessionCaller = await ResolveHostOwnerCallerAsync(hostBrain, ct).ConfigureAwait(false);
+        var transcript = neuronProxies.Get<ICallTranscript>(ICallTranscript.IdOf(hostBrain, roomId.Value));
+        var transcriptStream = new TranscriptStream(logger);
         const int scribeSampleRate = 24_000;
 
         void AttachScribeTrack(RemoteTrack track, RemoteParticipant participant)
@@ -635,7 +677,13 @@ internal sealed class InoLiveKitSessionHost(
                         voiceClients,
                         eventSink,
                         callRecord,
-                        logger);
+                        logger,
+                        onUtteranceTranscribedAsync: async (speaker, participantId, text, turnId, token) =>
+                        {
+                            var line = new CallTranscriptLine(turnId, participantId, speaker, text, clock.GetUtcNow());
+                            await transcript.Append([line], token).ConfigureAwait(false);
+                            await transcriptStream.PublishAsync(room, line, remoteAudio.Sid, token).ConfigureAwait(false);
+                        });
                     try
                     {
                         await using var stream = AudioStream.FromTrack(remoteAudio, scribeSampleRate, numChannels: 1);

@@ -42,7 +42,7 @@ public static class KernelHost
         builder.Services.AddSingleton<LocalSqliteInfraProvider>();
         builder.Services.AddSingleton<DockerInfraProvider>();
         builder.Services.AddSingleton<AspireInfraProvider>();
-        builder.Services.AddIntoChatOSMcp();
+        builder.Services.AddIntoChatOSMcp(builder.Configuration);
         builder.AddDevUIForIno();
         if (OpenApiContract.IsGenerating) { builder.Services.AddOpenApiContract(); }
         return builder;
@@ -56,7 +56,6 @@ public static class KernelHost
         ArgumentNullException.ThrowIfNull(app);
         app.MapIntoChatOSServer(beforeAccountSession);
         app.MapIntoChatOSMcp();
-        Http.MemoryImportEndpoints.MapMemoryImportEndpoints(app);
         app.MapDevUIForIno();
         configureApp?.Invoke(app);
         return app;

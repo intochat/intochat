@@ -21,13 +21,26 @@ internal sealed record CallLaunchPlan(
     string? RoomId = null,
     bool IncludeIno = true,
     string? UnavailableReason = null,
-    bool VideoEnabled = false)
+    bool VideoEnabled = false,
+    string? HostBrain = null,
+    string? ConversationBrain = null)
 {
     public static CallLaunchPlan ForWebSocketTalk(string wsUrl)
         => new("websocket_talk", WebSocketUrl: wsUrl);
 
-    public static CallLaunchPlan ForPeerRoom(string roomId, bool includeIno, bool videoEnabled = false)
-        => new("peer_room", RoomId: roomId, IncludeIno: includeIno, VideoEnabled: videoEnabled);
+    public static CallLaunchPlan ForPeerRoom(
+        string roomId,
+        bool includeIno,
+        bool videoEnabled = false,
+        string? hostBrain = null,
+        string? conversationBrain = null)
+        => new(
+            "peer_room",
+            RoomId: roomId,
+            IncludeIno: includeIno,
+            VideoEnabled: videoEnabled,
+            HostBrain: hostBrain,
+            ConversationBrain: conversationBrain);
 
     public static CallLaunchPlan Unavailable(string reason)
         => new("unavailable", UnavailableReason: reason);

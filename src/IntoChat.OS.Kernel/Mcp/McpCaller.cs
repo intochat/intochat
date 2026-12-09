@@ -11,6 +11,7 @@ using ModelContextProtocol.Server;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Identity.Edge;
 
 namespace IntoChat.OS.Kernel.Mcp;
 
@@ -32,30 +33,22 @@ internal sealed class McpCaller(IHttpContextAccessor http, IOptions<AuthOptions>
     internal Caller Stamp(string tool)
     {
         var context = http.HttpContext ?? throw new UnauthorizedAccessException("MCP requires an HTTP caller.");
-        if (McpHosting.TryGetOwnerPersonCaller(context, out var ownerPerson))
-        {
-            if (GuestSurface.Is(ownerPerson))
-            {
-                throw new UnauthorizedAccessException($"A guest session cannot use {tool}.");
-            }
-
-            // Entered for the rest of this tool call's execution context; the tool boundary re-stamps on the next call.
-            _ = edge.Enter(ownerPerson);
-            return ownerPerson;
-        }
-
-        var resolved = context.RequestServices.GetService<ICallerAmbient>()?.Current
+        var session = EdgeSession.Current(context);
+        var caller = session?.Caller
+            ?? context.RequestServices.GetService<ICallerAmbient>()?.Current
             ?? AccountSession.ResolveCaller(context, auth.Value)
             ?? throw new UnauthorizedAccessException("MCP requires an authenticated caller.");
-        if (GuestSurface.Is(resolved) && !GuestSurface.MayUseTool(tool))
+        if (GuestSurface.Is(caller) && !GuestSurface.MayUseTool(tool))
         {
             throw new UnauthorizedAccessException($"A guest session cannot use {tool}.");
         }
 
-        var caller = AsAgent(edge, resolved);
+        // The dev loopback proof is a person at this machine: [PersonOnly] gates (confirmations) need the person.
+        // Every other proof is the assistant acting for the session's person.
+        var acting = session?.Proof == CallerProofKinds.Loopback ? caller : AsAgent(edge, caller);
         // Entered for the rest of this tool call's execution context; the tool boundary re-stamps on the next call.
-        _ = edge.Enter(caller);
-        return caller;
+        _ = edge.Enter(acting);
+        return acting;
     }
 
     // MCP is the assistant acting for the session's person, in the brain the edge decided, in the "mcp" conversation.

@@ -39,7 +39,9 @@ internal sealed record RoomJoinToken(
     string RoomName,
     string ParticipantIdentity,
     bool AgentDispatched = false,
-    string? AgentDispatchError = null);
+    string? AgentDispatchError = null,
+    string? HostBrain = null,
+    string? ConversationBrain = null);
 
 internal sealed record CallInviteTicket(
     string RoomId,
@@ -56,42 +58,39 @@ internal sealed record CallRoomStatus(
     bool IncludeIno = true,
     bool AgentDispatched = false,
     string? AgentDispatchError = null,
-    bool VideoEnabled = false);
+    bool VideoEnabled = false,
+    string? HostBrain = null);
 
+/// <summary>
+/// Reads and mutates a call room. The port speaks the wire snapshot, never the domain aggregate: the
+/// aggregate stays inside the neuron, and authorization is one <see cref="CallAuthority"/> decision.
+/// </summary>
 internal interface ICallRoomRepository
 {
-    Task<CallRoom> GetOrCreateAsync(CallId callId, string conversationId, CancellationToken ct);
-    Task<CallRoom?> FindAsync(CallId callId, CancellationToken ct);
-    Task<CallRoom?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct);
-    Task SaveAsync(CallRoom room, CancellationToken ct);
+    Task<CallRoomSnapshot?> FindAsync(CallId callId, CancellationToken ct);
+    Task<CallRoomSnapshot?> FindAsync(BrainId hostBrain, CallId callId, CancellationToken ct);
+    Task<CallRoomSnapshot?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct);
 
-    Task<CallRoom> ConfigureAsync(
+    Task<CallRoomSnapshot> ConfigureAsync(
         BrainId hostBrain,
         CallId callId,
         string conversationId,
         bool includeIno,
         CallMedia media,
-        CancellationToken ct)
-        => DefaultConfigureAsync(hostBrain, callId, conversationId, includeIno, media, ct);
+        CancellationToken ct);
 
-    Task<(CallRoom Room, bool WasEmpty)> JoinParticipantAsync(
+    Task<(CallRoomSnapshot Room, bool WasEmpty)> JoinParticipantAsync(
         BrainId hostBrain,
         CallId callId,
         string conversationId,
         Participant participant,
         bool? includeIno,
         string? inviteCode,
-        CancellationToken ct)
-        => DefaultJoinParticipantAsync(hostBrain, callId, conversationId, participant, includeIno, ct);
+        CancellationToken ct);
 
-    Task LeaveParticipantAsync(BrainId hostBrain, CallId callId, ParticipantId participantId, CancellationToken ct)
-        => DefaultLeaveParticipantAsync(callId, participantId, ct);
+    Task LeaveParticipantAsync(BrainId hostBrain, CallId callId, ParticipantId participantId, CancellationToken ct);
 
-    Task<CallRoom?> FindAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
-        => FindAsync(callId, ct);
-
-    Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct)
-        => DefaultMarkAgentDispatchedAsync(callId, dispatched, error, ct);
+    Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct);
 
     Task<CallInvite> IssueInviteAsync(
         BrainId hostBrain,
@@ -99,72 +98,9 @@ internal interface ICallRoomRepository
         string conversationId,
         string code,
         DateTimeOffset expiresAtUtc,
-        CancellationToken ct)
-        => DefaultIssueInviteAsync(hostBrain, callId, conversationId, code, expiresAtUtc, ct);
+        CancellationToken ct);
 
-    private async Task<CallRoom> DefaultConfigureAsync(
-        BrainId hostBrain,
-        CallId callId,
-        string conversationId,
-        bool includeIno,
-        CallMedia media,
-        CancellationToken ct)
-    {
-        var room = await GetOrCreateAsync(callId, conversationId, ct).ConfigureAwait(false);
-        room.SetHostBrain(hostBrain.Value);
-        room.SetIncludeIno(includeIno);
-        if (media == CallMedia.Video) { room.EnableVideo(); }
-        await SaveAsync(room, ct).ConfigureAwait(false);
-        return room;
-    }
-
-    private async Task<(CallRoom Room, bool WasEmpty)> DefaultJoinParticipantAsync(
-        BrainId hostBrain,
-        CallId callId,
-        string conversationId,
-        Participant participant,
-        bool? includeIno,
-        CancellationToken ct)
-    {
-        var room = await GetOrCreateAsync(callId, conversationId, ct).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(room.HostBrain)) { room.SetHostBrain(hostBrain.Value); }
-        if (includeIno.HasValue) { room.SetIncludeIno(includeIno.Value); }
-        var wasEmpty = room.HumanCount == 0;
-        room.Join(participant);
-        await SaveAsync(room, ct).ConfigureAwait(false);
-        return (room, wasEmpty);
-    }
-
-    private async Task DefaultLeaveParticipantAsync(CallId callId, ParticipantId participantId, CancellationToken ct)
-    {
-        var room = await FindAsync(callId, ct).ConfigureAwait(false);
-        if (room is null) { return; }
-        room.Leave(participantId);
-        await SaveAsync(room, ct).ConfigureAwait(false);
-    }
-
-    private async Task DefaultMarkAgentDispatchedAsync(CallId callId, bool dispatched, string? error, CancellationToken ct)
-    {
-        var room = await FindAsync(callId, ct).ConfigureAwait(false);
-        if (room is null) { return; }
-        room.MarkAgentDispatched(dispatched, error);
-        await SaveAsync(room, ct).ConfigureAwait(false);
-    }
-
-    private async Task<CallInvite> DefaultIssueInviteAsync(
-        BrainId hostBrain,
-        CallId callId,
-        string conversationId,
-        string code,
-        DateTimeOffset expiresAtUtc,
-        CancellationToken ct)
-    {
-        var room = await GetOrCreateAsync(callId, conversationId, ct).ConfigureAwait(false);
-        room.SetHostBrain(hostBrain.Value);
-        var invite = room.IssueInvite(code, expiresAtUtc);
-        await SaveAsync(room, ct).ConfigureAwait(false);
-        return invite;
-    }
+    Task<CallTranscriptLine[]> ReadTranscriptAsync(BrainId hostBrain, CallId callId, CancellationToken ct);
 }
 
 /// <summary>
@@ -172,7 +108,7 @@ internal interface ICallRoomRepository
 /// </summary>
 internal interface ICallTransport
 {
-    Task<RoomJoinToken> ConnectAsync(CallRoom room, Participant participant, CancellationToken ct);
+    Task<RoomJoinToken> ConnectAsync(CallId roomId, Participant participant, CancellationToken ct);
     Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct);
 
     Task<AgentDispatchResult> DispatchAgentAsync(
@@ -189,8 +125,8 @@ internal interface IMediaRoomPort : ICallTransport
     bool IsConfigured => true;
     Task<RoomJoinToken> IssueJoinTokenAsync(CallId roomId, Participant participant, CancellationToken ct);
 
-    Task<RoomJoinToken> ICallTransport.ConnectAsync(CallRoom room, Participant participant, CancellationToken ct)
-        => IssueJoinTokenAsync(room.Id, participant, ct);
+    Task<RoomJoinToken> ICallTransport.ConnectAsync(CallId roomId, Participant participant, CancellationToken ct)
+        => IssueJoinTokenAsync(roomId, participant, ct);
 }
 
 internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport transport, IInoCallAgentHost? agentHost = null)
@@ -210,6 +146,9 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             ?? (!string.IsNullOrWhiteSpace(brainId) && BrainId.IsValid(brainId.Trim())
                 ? new BrainId(brainId.Trim())
                 : new BrainId(IntoChatOSNames.DefaultOwnerBrainId));
+        var callerBrain = !string.IsNullOrWhiteSpace(brainId) && BrainId.IsValid(brainId.Trim())
+            ? new BrainId(brainId.Trim())
+            : resolvedHost;
 
         var (room, wasEmpty) = await rooms.JoinParticipantAsync(
             resolvedHost,
@@ -220,11 +159,12 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             inviteCode: null,
             ct).ConfigureAwait(false);
 
-        var isHostJoin = string.IsNullOrWhiteSpace(brainId)
-            || string.Equals(brainId.Trim(), resolvedHost.Value, StringComparison.Ordinal);
-        var shouldStartInProcessVoice = room.IncludeIno
-            ? isHostJoin && (wasEmpty || !room.AgentDispatched)
-            : agentHost is not null && (wasEmpty || !room.AgentDispatched);
+        // Only the call host's kernel may run the agent: the agent acts as that brain's owner
+        // and spends that brain's voice credentials. A guest joining the room never dispatches it.
+        var isHostJoin = callerBrain == resolvedHost;
+        var shouldStartInProcessVoice = isHostJoin && (wasEmpty || !room.AgentDispatched);
+        var dispatched = room.AgentDispatched;
+        var dispatchError = room.AgentDispatchError;
 
         if (shouldStartInProcessVoice)
         {
@@ -232,20 +172,22 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
                 resolvedHost,
                 callId,
                 conversationId,
-                room.Media == CallMedia.Video,
+                room.Media == CallMediaKind.Video,
                 modelId,
                 voice,
                 scribeOnly: !room.IncludeIno,
                 ct).ConfigureAwait(false);
-            room.MarkAgentDispatched(dispatch.Dispatched, dispatch.Error);
-            await rooms.MarkAgentDispatchedAsync(resolvedHost, callId, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
+            dispatched = dispatch.Dispatched;
+            dispatchError = dispatch.Error;
+            await rooms.MarkAgentDispatchedAsync(resolvedHost, callId, dispatched, dispatchError, ct).ConfigureAwait(false);
         }
 
-        var token = await transport.ConnectAsync(room, human, ct).ConfigureAwait(false);
+        var token = await transport.ConnectAsync(callId, human, ct).ConfigureAwait(false);
         return token with
         {
-            AgentDispatched = room.AgentDispatched,
-            AgentDispatchError = room.AgentDispatchError,
+            AgentDispatched = dispatched,
+            AgentDispatchError = dispatchError,
+            HostBrain = resolvedHost.Value,
         };
     }
 
@@ -268,19 +210,11 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         var room = hostBrain is { } host
             ? await rooms.FindAsync(host, callId, ct).ConfigureAwait(false)
             : await rooms.FindAsync(callId, ct).ConfigureAwait(false);
-        if (room is null) { return null; }
-
-        return new CallRoomStatus(
-            RoomId: room.Id.Value,
-            ConversationId: room.ConversationId,
-            HumanCount: room.HumanCount,
-            IsActive: room.HumanCount > 0,
-            ParticipantNames: room.Participants.Select(static p => p.DisplayName).ToArray(),
-            IncludeIno: room.IncludeIno,
-            AgentDispatched: room.AgentDispatched,
-            AgentDispatchError: room.AgentDispatchError,
-            VideoEnabled: room.Media == CallMedia.Video);
+        return room is null ? null : Status(room);
     }
+
+    public Task<CallTranscriptLine[]> ReadTranscriptAsync(CallId callId, CancellationToken ct, BrainId? hostBrain = null)
+        => rooms.ReadTranscriptAsync(hostBrain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId), callId, ct);
 
     public async Task<CallInviteTicket> CreateInviteAsync(
         CallId callId,
@@ -317,16 +251,16 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             string.IsNullOrWhiteSpace(displayName) ? "Guest" : displayName.Trim(),
             ParticipantKind.Human);
 
-        CallRoom room;
+        CallRoomSnapshot room;
         bool wasEmpty;
         BrainId hostBrain;
+
+        var existing = await rooms.FindByInviteCodeAsync(trimmed, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
+        if (existing is null) { return null; }
 
         if (CallInviteCode.TryParse(trimmed, out var parsedHost, out var parsedRoomId) && BrainId.IsValid(parsedHost))
         {
             hostBrain = new BrainId(parsedHost);
-            var existing = await rooms.FindByInviteCodeAsync(trimmed, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
-            if (existing is null) { return null; }
-
             (room, wasEmpty) = await rooms.JoinParticipantAsync(
                 hostBrain,
                 parsedRoomId,
@@ -338,16 +272,13 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         }
         else
         {
-            var existing = await rooms.FindByInviteCodeAsync(trimmed, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
-            if (existing is null) { return null; }
-
             hostBrain = !string.IsNullOrWhiteSpace(existing.HostBrain) && BrainId.IsValid(existing.HostBrain)
                 ? new BrainId(existing.HostBrain)
                 : new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
 
             (room, wasEmpty) = await rooms.JoinParticipantAsync(
                 hostBrain,
-                existing.Id,
+                CallId.From(existing.RoomId),
                 existing.ConversationId,
                 participant,
                 includeIno: null,
@@ -356,35 +287,52 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         }
 
         // Security Gate (Finding S4): NEVER allow an unauthenticated / anonymous invite redeem
-        // to spawn or control the host owner's paid voice assistant! Authenticated invitees may still start ScribeOnly transcription.
-        var canDispatchHostAgent = authenticatedParticipantId is not null
+        // to spawn or control the host owner's paid voice assistant. Only the call host's own
+        // authenticated session may dispatch its agent; a guest only joins the media room.
+        var isHostRedeemer = authenticatedParticipantId is not null
             && string.Equals(authenticatedParticipantId.Value.Value, hostBrain.Value, StringComparison.Ordinal);
-        var shouldDispatchOnInvite = room.IncludeIno
-            ? canDispatchHostAgent && (wasEmpty || !room.AgentDispatched)
-            : authenticatedParticipantId is not null && agentHost is not null && (wasEmpty || !room.AgentDispatched);
+        var shouldDispatchOnInvite = isHostRedeemer
+            && agentHost is not null
+            && (wasEmpty || !room.AgentDispatched);
+        var dispatched = room.AgentDispatched;
+        var dispatchError = room.AgentDispatchError;
 
         if (shouldDispatchOnInvite)
         {
             var dispatch = await JoinInoAgentAsync(
                 hostBrain,
-                room.Id,
+                CallId.From(room.RoomId),
                 room.ConversationId,
-                room.Media == CallMedia.Video,
+                room.Media == CallMediaKind.Video,
                 modelId: null,
                 voice: null,
                 scribeOnly: !room.IncludeIno,
                 ct).ConfigureAwait(false);
-            room.MarkAgentDispatched(dispatch.Dispatched, dispatch.Error);
-            await rooms.MarkAgentDispatchedAsync(hostBrain, room.Id, dispatch.Dispatched, dispatch.Error, ct).ConfigureAwait(false);
+            dispatched = dispatch.Dispatched;
+            dispatchError = dispatch.Error;
+            await rooms.MarkAgentDispatchedAsync(hostBrain, CallId.From(room.RoomId), dispatched, dispatchError, ct).ConfigureAwait(false);
         }
 
-        var token = await transport.ConnectAsync(room, participant, ct).ConfigureAwait(false);
+        var token = await transport.ConnectAsync(CallId.From(room.RoomId), participant, ct).ConfigureAwait(false);
         return token with
         {
-            AgentDispatched = room.AgentDispatched,
-            AgentDispatchError = room.AgentDispatchError,
+            AgentDispatched = dispatched,
+            AgentDispatchError = dispatchError,
+            HostBrain = hostBrain.Value,
         };
     }
+
+    private static CallRoomStatus Status(CallRoomSnapshot room) => new(
+        RoomId: room.RoomId,
+        ConversationId: room.ConversationId,
+        HumanCount: room.HumanCount,
+        IsActive: room.HumanCount > 0,
+        ParticipantNames: [.. room.Participants.Select(static p => p.DisplayName)],
+        IncludeIno: room.IncludeIno,
+        AgentDispatched: room.AgentDispatched,
+        AgentDispatchError: room.AgentDispatchError,
+        VideoEnabled: room.Media == CallMediaKind.Video,
+        HostBrain: room.HostBrain);
 
     private Task<AgentDispatchResult> JoinInoAgentAsync(
         BrainId hostBrain,

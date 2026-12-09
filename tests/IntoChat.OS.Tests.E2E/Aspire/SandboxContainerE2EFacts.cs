@@ -49,7 +49,7 @@ public sealed class SandboxContainerE2EFacts
 
         var mountJson = await CallMcpToolTextAsync(
             host.Os,
-            "/mcp/owner-person",
+            "/mcp",
             id: 1,
             "neurons_call",
             new
@@ -76,7 +76,7 @@ public sealed class SandboxContainerE2EFacts
         {
             var readJson = await CallMcpToolTextAsync(
                 host.Os,
-                "/mcp/owner-person",
+                "/mcp",
                 id: 2,
                 "neurons_call",
                 new

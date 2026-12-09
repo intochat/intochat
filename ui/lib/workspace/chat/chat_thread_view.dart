@@ -74,6 +74,9 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   final List<ChatAttachmentDto> _stagedAttachments = [];
   bool _composerFocused = false;
   bool _uploadingAttachment = false;
+  StreamSubscription<Map<String, dynamic>>? _workProgressSub;
+  double? _workProgress;
+  String? _workTitle;
   String? _copiedEntryId;
   String? _lastThreadId;
   int _lastEntryCount = 0;
@@ -97,6 +100,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     _syncScrollTracking(initial: true);
     widget.controller.addListener(_onControllerChanged);
     _composerCtrl.addListener(_onDraftChanged);
+    _subscribeWorkProgress();
     _composerFocus.addListener(() {
       if (mounted && _composerFocused != _composerFocus.hasFocus) {
         setState(() => _composerFocused = _composerFocus.hasFocus);
@@ -112,6 +116,37 @@ class _ChatThreadViewState extends State<ChatThreadView> {
       _syncScrollTracking(initial: true);
       widget.controller.addListener(_onControllerChanged);
     }
+    if (oldWidget.session != widget.session) {
+      _subscribeWorkProgress();
+    }
+  }
+
+  void _subscribeWorkProgress() {
+    unawaited(_workProgressSub?.cancel());
+    _workProgressSub = null;
+    final session = widget.session;
+    if (session == null) {
+      _workProgress = null;
+      _workTitle = null;
+      return;
+    }
+    _workProgressSub = session
+        .watchSignal('ai.work', 'default', 'work.changed')
+        .listen((event) {
+          if (!mounted) return;
+          final phase = event['phase'] as String? ?? '';
+          final done = (event['done'] as num?)?.toInt() ?? 0;
+          final total = (event['total'] as num?)?.toInt() ?? 0;
+          setState(() {
+            if (phase == 'running' && total > 0) {
+              _workProgress = (done / total).clamp(0.0, 1.0);
+              _workTitle = event['title'] as String?;
+            } else {
+              _workProgress = null;
+              _workTitle = null;
+            }
+          });
+        });
   }
 
   void _syncScrollTracking({bool initial = false}) {
@@ -184,6 +219,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     _composerCtrl.dispose();
     _composerFocus.dispose();
     _scrollCtrl.dispose();
+    unawaited(_workProgressSub?.cancel());
     super.dispose();
   }
 
@@ -992,6 +1028,26 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (_workProgress != null) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: _workProgress,
+                            minHeight: 4,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '${_workTitle ?? 'Importing'} · ${(_workProgress! * 100).round()}%',
+                          style: UiType.textStyle(11.5, color: c.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (_stagedAttachments.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),

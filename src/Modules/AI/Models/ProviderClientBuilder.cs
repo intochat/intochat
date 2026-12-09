@@ -189,7 +189,7 @@ internal sealed class ProviderClientBuilder
             Abilities.Hear,
             verb: "hear",
             fromRuntime: static (runtime, id) => runtime.Hear(id),
-            fromCloud: static (client, deployment) => client.GetAudioClient(deployment).AsISpeechToTextClient(),
+            fromCloud: static (client, deployment) => new DeploymentNormalizingSpeechToTextClient(client.GetAudioClient(deployment).AsISpeechToTextClient()),
             fromGoogle: static (modelId, apiKey) => new GeminiSpeechToTextClient(modelId, apiKey),
             wrapTelemetry: raw => raw.AsBuilder().UseOpenTelemetry(LoggerFactory, sourceName: VoiceClients.TelemetrySource).Build(),
             ct);
@@ -205,7 +205,7 @@ internal sealed class ProviderClientBuilder
             Abilities.Speak,
             verb: "speak",
             fromRuntime: static (runtime, id) => runtime.Speak(id),
-            fromCloud: static (client, deployment) => client.GetAudioClient(deployment).AsITextToSpeechClient(),
+            fromCloud: static (client, deployment) => new DeploymentNormalizingTextToSpeechClient(client.GetAudioClient(deployment).AsITextToSpeechClient()),
             fromGoogle: static (modelId, apiKey) => new GeminiTextToSpeechClient(modelId, apiKey),
             wrapTelemetry: raw => raw.AsBuilder().UseOpenTelemetry(LoggerFactory, sourceName: VoiceClients.TelemetrySource).Build(),
             ct);
@@ -550,5 +550,61 @@ internal sealed class ProviderClientBuilder
     private sealed class NonDisposingChatClient(IChatClient inner) : DelegatingChatClient(inner)
     {
         protected override void Dispose(bool disposing) { }
+    }
+
+    internal sealed class DeploymentNormalizingSpeechToTextClient(ISpeechToTextClient inner) : DelegatingSpeechToTextClient(inner)
+    {
+        public override Task<SpeechToTextResponse> GetTextAsync(
+            Stream audioSpeechStream,
+            SpeechToTextOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => base.GetTextAsync(audioSpeechStream, Normalize(options), cancellationToken);
+
+        public override IAsyncEnumerable<SpeechToTextResponseUpdate> GetStreamingTextAsync(
+            Stream audioSpeechStream,
+            SpeechToTextOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => base.GetStreamingTextAsync(audioSpeechStream, Normalize(options), cancellationToken);
+
+        internal static SpeechToTextOptions? Normalize(SpeechToTextOptions? options)
+        {
+            if (options?.ModelId is not { Length: > 0 } modelId
+                || !modelId.TrimStart().StartsWith(AzureFoundryProviderFactory.ModelIdPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return options;
+            }
+
+            var clone = options.Clone();
+            clone.ModelId = AzureFoundryProviderFactory.DeploymentNameOf(modelId);
+            return clone;
+        }
+    }
+
+    internal sealed class DeploymentNormalizingTextToSpeechClient(ITextToSpeechClient inner) : DelegatingTextToSpeechClient(inner)
+    {
+        public override Task<TextToSpeechResponse> GetAudioAsync(
+            string text,
+            TextToSpeechOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => base.GetAudioAsync(text, Normalize(options), cancellationToken);
+
+        public override IAsyncEnumerable<TextToSpeechResponseUpdate> GetStreamingAudioAsync(
+            string text,
+            TextToSpeechOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => base.GetStreamingAudioAsync(text, Normalize(options), cancellationToken);
+
+        internal static TextToSpeechOptions? Normalize(TextToSpeechOptions? options)
+        {
+            if (options?.ModelId is not { Length: > 0 } modelId
+                || !modelId.TrimStart().StartsWith(AzureFoundryProviderFactory.ModelIdPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return options;
+            }
+
+            var clone = options.Clone();
+            clone.ModelId = AzureFoundryProviderFactory.DeploymentNameOf(modelId);
+            return clone;
+        }
     }
 }

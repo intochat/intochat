@@ -157,10 +157,6 @@ public interface IConversation
     [Interleaves] Task Voiced(string heard, string reply, ModelId model, string id);
 
     [Interleaves]
-    Task RecordCallUtterance(string speakerName, string text, string callTurnId, CancellationToken ct = default)
-        => Task.CompletedTask;
-
-    [Interleaves]
     Task PostCallSummary(CallSummaryDto summary, string id, CancellationToken ct = default)
         => Task.CompletedTask;
 
@@ -169,7 +165,7 @@ public interface IConversation
         => Task.CompletedTask;
 
     [Shared, Interleaves]
-    Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, CancellationToken ct = default)
+    Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, string? hostBrain = null, CancellationToken ct = default)
         => Task.CompletedTask;
 
     Task CheckWatchdogAsync(EntryId entryId, CancellationToken ct = default)

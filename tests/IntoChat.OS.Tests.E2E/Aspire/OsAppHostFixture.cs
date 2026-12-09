@@ -88,10 +88,6 @@ public sealed class OsAppHostFixture : IAsyncLifetime
             _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_OS_AppHost>([.. args]);
             _builder.RemoveResources<QdrantResource>();
             _builder.RemoveResources<LiveKitResource>();
-            if (_builder.Resources.FirstOrDefault(r => string.Equals(r.Name, "os", StringComparison.Ordinal)) is IResourceWithEnvironment osResource)
-            {
-                _builder.CreateResourceBuilder(osResource).WithEnvironment("INTOCHAT_E2E_PERSON_MCP", "1");
-            }
             App = await _builder.BuildAsync();
             using var startTimeout = new CancellationTokenSource(_startTimeout);
             await App.StartAsync(startTimeout.Token);

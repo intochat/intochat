@@ -27,10 +27,10 @@ public interface IPersonalMemory
     Task<RecordingReadResult?> ReadRecording(string fileId, int? chapterIndex = null, CancellationToken ct = default);
 
     /// <summary>
-    /// Auto-detects and imports one or more uploaded <c>.sqlite</c> attachments (<c>plaud.sqlite</c>, <c>calendar.sqlite</c>)
-    /// owned by the calling brain into its isolated Qdrant partition (<c>brainId</c>) and RelateDB graph (<c>relate.rl</c>).
+    /// Indexes one bounded batch (1-256) of caller-shaped documents into this brain's vector memory.
+    /// Deterministic <see cref="MemoryDocument.Id"/> values make re-indexing idempotent.
     /// </summary>
-    Task<SqliteAttachmentImportResult> ImportSqliteAttachments(string[] attachmentIds, CancellationToken ct = default);
+    Task<int> Index(MemoryCollection collection, MemoryDocument[] documents, CancellationToken ct = default);
 
     /// <summary>Records an immediate turn chunk into this brain's Qdrant transcript chunks + RelateDB episode metadata.</summary>
     Task RecordTurnChunk(
@@ -98,15 +98,22 @@ public sealed record PersonalTurnContext(
     string[] GraphContextLines,
     PersonalMemoryHit[] EpisodicHits);
 
-public sealed record SqliteAttachmentImportResult(
-    int FilesImported,
-    int MeetingsProcessed,
-    int RecordingsProcessed,
-    int MatchedRecordings,
-    int SummaryVectorsUpserted,
-    int TranscriptChunksUpserted,
-    int ActionItemsExtracted,
-    int GraphBatchesExecuted);
+public enum MemoryCollection
+{
+    Summaries,
+    Chunks,
+}
+
+public sealed record MemoryDocument(
+    string Id,
+    string Kind,
+    string Title,
+    string Text,
+    DateTimeOffset? OccurredAt,
+    string? RecordingFileId = null,
+    string? MeetingEventRef = null,
+    string[]? Participants = null,
+    string? Language = null);
 
 public sealed record PersonalMemorySearchRequest(
     string Query,

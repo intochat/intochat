@@ -1,3 +1,4 @@
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.RelateDb;
@@ -12,14 +13,17 @@ namespace IntoChat.OS.Modules.AI;
 [Neuron("ai.personal-memory")]
 internal sealed class PersonalMemoryNeuron(
     IVectorMemoryIndex index,
-    Attachments.FileAttachmentStore? attachmentStore = null) : DigitalBrain.Neurons.Neuron, IPersonalMemory
+    EdgeAuthority? edgeAuthority = null) : DigitalBrain.Neurons.Neuron, IPersonalMemory
 {
     private readonly EpisodeMemoryPipeline _pipeline = new(index);
+
+    private IDisposable? EnterModuleScope()
+        => edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
     public Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default)
         => index.SearchAsync(Id.Brain.Value, request, ct);
 
-    public Task RecordTurnChunk(
+    public async Task RecordTurnChunk(
         string conversationId,
         MemorySourceKind kind,
         MemoryTrustLevel trust,
@@ -27,7 +31,9 @@ internal sealed class PersonalMemoryNeuron(
         MemoryTurnChunkInput chunk,
         string[]? participants = null,
         CancellationToken ct = default)
-        => _pipeline.RecordInstantTurnChunkAsync(
+    {
+        using var scope = EnterModuleScope();
+        await _pipeline.RecordInstantTurnChunkAsync(
             Id.Brain.Value,
             conversationId,
             kind,
@@ -36,10 +42,12 @@ internal sealed class PersonalMemoryNeuron(
             chunk,
             participants,
             TryGetGraph(),
-            ct);
+            ct).ConfigureAwait(true);
+    }
 
     public async Task<EpisodeIngestResult> RecordEpisode(MemoryEpisodeInput episode, CancellationToken ct = default)
     {
+        using var scope = EnterModuleScope();
         var result = await _pipeline.RecordEpisodeAsync(Id.Brain.Value, episode, TryGetGraph(), ct).ConfigureAwait(true);
         if (result.LearnedOwnerPreferences.Length > 0 && Context.ClassOf(IWorkingMemory.NeuronType) is not null)
         {
@@ -97,74 +105,19 @@ internal sealed class PersonalMemoryNeuron(
         }
     }
 
-    public async Task<SqliteAttachmentImportResult> ImportSqliteAttachments(string[] attachmentIds, CancellationToken ct = default)
+    public async Task<int> Index(MemoryCollection collection, MemoryDocument[] documents, CancellationToken ct = default)
     {
         RequireSameBrain();
-        if (attachmentStore is null || attachmentIds is not { Length: > 0 })
-        {
-            return new SqliteAttachmentImportResult(0, 0, 0, 0, 0, 0, 0, 0);
-        }
-
-        var sqlitePaths = new List<string>();
-        foreach (var rawId in attachmentIds.Distinct(StringComparer.Ordinal))
-        {
-            if (string.IsNullOrWhiteSpace(rawId)) { continue; }
-            var meta = await attachmentStore.TryReadMetadataAsync(Id.Brain, rawId.Trim(), ct).ConfigureAwait(true);
-            if (meta is null || !Attachments.AttachmentValidator.IsSqliteMediaType(meta.MediaType))
-            {
-                continue;
-            }
-
-            var path = await attachmentStore.TryResolveBlobPathAsync(Id.Brain, meta.Id, ct).ConfigureAwait(true);
-            if (!string.IsNullOrWhiteSpace(path))
-            {
-                sqlitePaths.Add(path);
-            }
-        }
-
-        if (sqlitePaths.Count == 0)
-        {
-            return new SqliteAttachmentImportResult(0, 0, 0, 0, 0, 0, 0, 0);
-        }
-
-        IRelateGraph? graph = null;
-        try { graph = Brain.Get<IRelateGraph>(); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            System.Diagnostics.Trace.TraceInformation($"ai.personal-memory RelateDB lookup skipped during SQLite import: {ex.Message}");
-        }
-
-        Agents.Context.IAgentContext? standing = null;
-        try
-        {
-            if (Context.ClassOf("agent-context") is not null)
-            {
-                standing = Brain.Get<Agents.Context.IAgentContext>(Conversations.ConversationSupport.NormalizeContextNeuronId(Id.Brain, "context/personal.standing"));
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            System.Diagnostics.Trace.TraceInformation($"ai.personal-memory standing context lookup skipped: {ex.Message}");
-        }
-
-        var importer = new PersonalExportsImporter(index);
-        var report = await importer.ImportDetectedSqliteFilesAsync(
-            Id.Brain.Value,
-            sqlitePaths,
-            graph,
-            standing,
-            tasks: null,
-            ct).ConfigureAwait(true);
-
-        return new SqliteAttachmentImportResult(
-            FilesImported: sqlitePaths.Count,
-            MeetingsProcessed: report.MeetingsProcessed,
-            RecordingsProcessed: report.RecordingsProcessed,
-            MatchedRecordings: report.MatchedRecordings,
-            SummaryVectorsUpserted: report.SummaryVectorsUpserted,
-            TranscriptChunksUpserted: report.TranscriptChunksUpserted,
-            ActionItemsExtracted: report.ActionItems.Length,
-            GraphBatchesExecuted: report.GraphBatchesExecuted);
+        ArgumentNullException.ThrowIfNull(documents);
+        if (documents.Length is 0 or > 256) { throw new ArgumentOutOfRangeException(nameof(documents), "Index 1-256 documents per call."); }
+        var target = collection == MemoryCollection.Summaries
+            ? IVectorMemoryIndex.EpisodicSummariesCollection
+            : IVectorMemoryIndex.TranscriptChunksCollection;
+        await index.UpsertBatchAsync(Id.Brain, target, [.. documents.Select(static d => new VectorMemoryDocument(
+            d.Id, d.Kind, d.Title, d.Text, d.OccurredAt,
+            RecordingFileId: d.RecordingFileId, MeetingEventRef: d.MeetingEventRef,
+            Participants: d.Participants, Language: d.Language, Trust: "imported_history"))], ct).ConfigureAwait(true);
+        return documents.Length;
     }
 
     public async Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default)

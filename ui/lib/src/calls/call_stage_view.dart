@@ -148,10 +148,14 @@ class _CallStageViewState extends State<CallStageView> {
       final hostBrain = _session is LiveKitCallController
           ? (_session as LiveKitCallController).hostBrain
           : null;
+      final conversationHost = _session is LiveKitCallController
+          ? (_session as LiveKitCallController).conversationHost
+          : null;
       final invite = await api.createInvite(
         roomId: roomId,
         conversationId: _session.conversationId,
         hostBrain: hostBrain,
+        conversationHost: conversationHost,
       );
       final fullUrl = api.baseUri.resolve(invite.joinPath).toString();
       await Clipboard.setData(ClipboardData(text: fullUrl));
@@ -236,8 +240,6 @@ class _CallStageViewState extends State<CallStageView> {
               !hasInoBadgeState &&
               !hasDispatchError &&
               statusError == null;
-          final inoFailedToJoinWithoutError =
-              _session.isConnected && !_session.agentDispatched;
           final captions = _session.captions;
           final activeTools = _session.activeTools;
 
@@ -286,10 +288,7 @@ class _CallStageViewState extends State<CallStageView> {
                               children: [
                                 if (showInoBadge) _buildInoStateBadge(c),
                                 if (showInoWaitingBanner)
-                                  _buildInoWaitingBanner(
-                                    c,
-                                    failed: inoFailedToJoinWithoutError,
-                                  ),
+                                  _buildInoWaitingBanner(c, failed: false),
                                 if (_session.isReconnecting)
                                   _buildReconnectingPill(c),
                                 if (!_session.canPlaybackAudio)

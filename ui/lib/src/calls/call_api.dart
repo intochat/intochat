@@ -22,6 +22,8 @@ final class CallLaunchPlan {
     this.includeIno = true,
     this.unavailableReason,
     this.videoEnabled = false,
+    this.hostBrain,
+    this.conversationBrain,
   });
 
   final String kind;
@@ -30,6 +32,12 @@ final class CallLaunchPlan {
   final bool includeIno;
   final String? unavailableReason;
   final bool videoEnabled;
+
+  /// The brain that hosts and pays for the call (the caller's brain).
+  final String? hostBrain;
+
+  /// The brain that hosts the conversation the call belongs to (may be a friend's).
+  final String? conversationBrain;
 
   CallLaunchKind get launchKind => switch (kind.trim().toLowerCase()) {
     'websocket_talk' => CallLaunchKind.websocketTalk,
@@ -50,6 +58,8 @@ final class CallLaunchPlan {
       includeIno: json['includeIno'] as bool? ?? true,
       unavailableReason: json['unavailableReason'] as String?,
       videoEnabled: json['videoEnabled'] as bool? ?? false,
+      hostBrain: json['hostBrain'] as String?,
+      conversationBrain: json['conversationBrain'] as String?,
     );
   }
 }
@@ -87,6 +97,8 @@ final class RoomJoinTicket {
     required this.participantIdentity,
     this.agentDispatched = false,
     this.agentDispatchError,
+    this.hostBrain,
+    this.conversationBrain,
   });
 
   final String serverUrl;
@@ -96,6 +108,12 @@ final class RoomJoinTicket {
   final bool agentDispatched;
   final String? agentDispatchError;
 
+  /// The brain that hosts the call room (the caller's brain).
+  final String? hostBrain;
+
+  /// The brain that hosts the conversation the call belongs to.
+  final String? conversationBrain;
+
   factory RoomJoinTicket.fromJson(Map<String, dynamic> json) {
     return RoomJoinTicket(
       serverUrl: json['serverUrl'] as String,
@@ -104,6 +122,39 @@ final class RoomJoinTicket {
       participantIdentity: json['participantIdentity'] as String,
       agentDispatched: json['agentDispatched'] as bool? ?? false,
       agentDispatchError: json['agentDispatchError'] as String?,
+      hostBrain: json['hostBrain'] as String?,
+      conversationBrain: json['conversationBrain'] as String?,
+    );
+  }
+}
+
+/// One line of a call transcript returned by `GET /ai/calls/{roomId}/transcript`.
+final class CallTranscriptLine {
+  const CallTranscriptLine({
+    required this.speaker,
+    required this.text,
+    this.at,
+    this.speakerId,
+    this.turnId,
+  });
+
+  final String speaker;
+  final String text;
+  final String? at;
+
+  /// Stable speaker identity (a brain id, or `assistant`).
+  final String? speakerId;
+  final String? turnId;
+
+  factory CallTranscriptLine.fromJson(Map<String, dynamic> json) {
+    final speaker = (json['speaker'] as String?)?.trim();
+    final text = (json['text'] as String?) ?? '';
+    return CallTranscriptLine(
+      speaker: speaker == null || speaker.isEmpty ? 'Participant' : speaker,
+      text: text,
+      at: json['at'] as String?,
+      speakerId: json['speakerId'] as String?,
+      turnId: json['turnId'] as String?,
     );
   }
 }
@@ -178,6 +229,7 @@ final class CallApi {
     String? displayName,
     bool? includeIno,
     String? hostBrain,
+    String? conversationHost,
   }) async {
     if (_uiClient != null) {
       final json = await _uiClient.joinCall(
@@ -186,6 +238,7 @@ final class CallApi {
         displayName: displayName,
         includeIno: includeIno,
         hostBrain: hostBrain,
+        conversationHost: conversationHost,
       );
       return RoomJoinTicket.fromJson(json);
     }
@@ -201,6 +254,8 @@ final class CallApi {
           'displayName': displayName,
         'includeIno': ?includeIno,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
       }),
     );
 
@@ -215,9 +270,19 @@ final class CallApi {
     );
   }
 
-  Future<void> leaveCall({required String roomId, String? hostBrain}) async {
+  Future<void> leaveCall({
+    required String roomId,
+    String? hostBrain,
+    String? conversationHost,
+    String? conversationId,
+  }) async {
     if (_uiClient != null) {
-      await _uiClient.leaveCall(roomId: roomId, hostBrain: hostBrain);
+      await _uiClient.leaveCall(
+        roomId: roomId,
+        hostBrain: hostBrain,
+        conversationHost: conversationHost,
+        conversationId: conversationId,
+      );
       return;
     }
 
@@ -228,6 +293,10 @@ final class CallApi {
       body: jsonEncode({
         'roomId': roomId,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
+        if (conversationId != null && conversationId.isNotEmpty)
+          'conversationId': conversationId,
       }),
     );
 
@@ -238,11 +307,50 @@ final class CallApi {
     }
   }
 
+  /// Reads the durable transcript of [roomId] (late joiner / reconnect history).
+  Future<List<CallTranscriptLine>> fetchCallTranscript({
+    required String roomId,
+    String? hostBrain,
+    int take = 500,
+  }) async {
+    if (_uiClient != null) {
+      final lines = await _uiClient.fetchCallTranscript(
+        roomId: roomId,
+        hostBrain: hostBrain,
+        take: take,
+      );
+      return [for (final line in lines) CallTranscriptLine.fromJson(line)];
+    }
+
+    final query = <String, String>{
+      'take': '$take',
+      if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+    };
+    final uri = baseUri
+        .resolve('/ai/calls/${Uri.encodeComponent(roomId)}/transcript')
+        .replace(queryParameters: query);
+    final resp = await _client.get(uri, headers: _headers);
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError(
+        'GET /ai/calls/$roomId/transcript failed: ${resp.statusCode} ${resp.body}',
+      );
+    }
+
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! List) return const [];
+    return [
+      for (final item in decoded)
+        if (item is Map)
+          CallTranscriptLine.fromJson(Map<String, dynamic>.from(item)),
+    ];
+  }
+
   Future<CallInviteTicket> createInvite({
     required String roomId,
     required String conversationId,
     int ttlMinutes = 120,
     String? hostBrain,
+    String? conversationHost,
   }) async {
     if (_uiClient != null) {
       final json = await _uiClient.createInvite(
@@ -250,6 +358,7 @@ final class CallApi {
         conversationId: conversationId,
         ttlMinutes: ttlMinutes,
         hostBrain: hostBrain,
+        conversationHost: conversationHost,
       );
       return CallInviteTicket.fromJson(json);
     }
@@ -264,6 +373,8 @@ final class CallApi {
         'conversationId': conversationId,
         'ttlMinutes': ttlMinutes,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
       }),
     );
 

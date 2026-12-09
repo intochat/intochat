@@ -1543,6 +1543,7 @@ public sealed class HouseRules22Facts
             "IInoCallAgentHost",
             "ICallRoomRepository",
             "ICallTransport",
+            "ICallerProof",
             "IMediaRoomPort",
             "IVideoFrameEncoder",
             "ISqliteProvider",

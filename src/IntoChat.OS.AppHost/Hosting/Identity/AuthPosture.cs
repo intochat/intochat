@@ -41,6 +41,11 @@ internal static class AuthPosture
         public override void Apply<TResource>(IResourceBuilder<TResource> builder)
         {
             builder.WithEnvironment(ModuleConfiguration.EnvironmentName(Key), posture);
+            // Run mode is the dev loop: loopback agents (editors, MCP clients) act as the owner without a presence token.
+            // Publish never composes the bypass.
+            builder.WithEnvironment(context => context.EnvironmentVariables.TryAdd(
+                ModuleConfiguration.EnvironmentName(EdgeOptions.SectionName + ":TrustLoopbackAgents"),
+                runMode ? "true" : "false"));
             // The server has no Aspire execution context. An Aspire run starts its processes on this host, so they get the local
             // topology, where Open posture may listen on loopback only and IntoChatOS:Bind widens binding (BindPolicy, D-21).
             // A run on Azurite declares Topology=cloud itself (the orleans module projection); that one is kept.

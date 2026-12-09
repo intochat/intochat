@@ -79,7 +79,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetService<ILoggerFactory>()?.CreateLogger<HybridMemoryEmbedder>()));
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
             new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));
-        services.TryAddSingleton<IImportArtifactStore>(_ => new LocalImportArtifactStore());
         services.TryAddSingleton<IVectorMemoryIndex>(sp =>
             new QdrantHybridVectorMemoryIndex(
                 sp.GetRequiredService<LocalHybridVectorMemoryIndex>(),
@@ -118,6 +117,9 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<SharedAttachmentRelay>();
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
+        services.TryAddSingleton<IntoChat.OS.Modules.AI.Calls.Domain.CallAuthority>(sp => new IntoChat.OS.Modules.AI.Calls.Domain.CallAuthority(
+            sp.GetService<global::DigitalBrain.Components.IFriendCheck>(),
+            sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
         services.TryAddSingleton<LiveKitMediaRoomAdapter>();
         services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
@@ -166,6 +168,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 http.RequestAborted).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         }).WithMetadata(new global::Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(AttachmentEndpoints.MaxUploadRequestBytes));
+        AttachmentEndpoints.MapChunkedUpload(endpoints);
         endpoints.MapGet("/ai/attachments/{id}", async (HttpContext http, string id) =>
         {
             var result = await AttachmentEndpoints.DownloadAsync(

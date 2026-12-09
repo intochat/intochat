@@ -46,6 +46,7 @@ class LiveKitCallController extends ChangeNotifier
     required this.api,
     required this.conversationId,
     this.hostBrain,
+    this.conversationHost,
     this.callTitle = 'Call',
     this.initialVideoEnabled = true,
     this.displayName,
@@ -58,7 +59,13 @@ class LiveKitCallController extends ChangeNotifier
   final CallApi api;
   @override
   final String conversationId;
-  final String? hostBrain;
+
+  /// The brain that hosts the call room. The launch plan/ticket supplies it; it is not
+  /// necessarily the brain that hosts the conversation (a friend may have created the DM).
+  String? hostBrain;
+
+  /// The brain that hosts the conversation the call belongs to.
+  String? conversationHost;
   @override
   final String callTitle;
   final bool initialVideoEnabled;
@@ -157,9 +164,8 @@ class LiveKitCallController extends ChangeNotifier
       return CallAgentPhase.failed;
     }
     if (isInoConnected) return CallAgentPhase.listening;
-    if (isConnected && _includeIno && !_agentDispatched) {
-      return CallAgentPhase.failed;
-    }
+    // A guest does not dispatch the agent itself; the call host does. Do not report
+    // "unavailable" just because this client's join ticket says it did not dispatch.
     return CallAgentPhase.waiting;
   }
 
@@ -289,9 +295,13 @@ class LiveKitCallController extends ChangeNotifier
           displayName: displayName,
           includeIno: includeIno,
           hostBrain: hostBrain,
+          conversationHost: conversationHost,
         );
         if (_disposed) return;
       }
+
+      hostBrain = ticket.hostBrain ?? hostBrain;
+      conversationHost = ticket.conversationBrain ?? conversationHost;
 
       handleAgentDispatchResult(
         dispatched: ticket.agentDispatched,
@@ -335,6 +345,7 @@ class LiveKitCallController extends ChangeNotifier
       }
       _room = room;
       _connectedAt = DateTime.now();
+      await _seedTranscriptFromHistory();
 
       try {
         await room.startAudio();
@@ -759,6 +770,12 @@ class LiveKitCallController extends ChangeNotifier
               ? info!.id
               : 'stream-${_captions.length + 1}');
     final isAgentStream = isInoIdentity(participantIdentity);
+    // The kernel scribe publishes every human's captions as itself, so the speaker travels in
+    // the attributes; fall back to the sender identity when a participant published its own.
+    final attributeSpeaker = attributes['intoChat.speaker']?.trim();
+    final speaker = (attributeSpeaker != null && attributeSpeaker.isNotEmpty)
+        ? _resolveSpeakerLabel(attributeSpeaker)
+        : _resolveSpeakerLabel(participantIdentity);
     final buffer = StringBuffer();
 
     reader.listen(
@@ -784,6 +801,7 @@ class LiveKitCallController extends ChangeNotifier
         handleTranscriptionTextChunk(
           segmentId: segmentId,
           participantIdentity: participantIdentity,
+          speaker: speaker,
           text: buffer.toString(),
           isFinal: isFinal,
         );
@@ -798,6 +816,7 @@ class LiveKitCallController extends ChangeNotifier
         handleTranscriptionTextChunk(
           segmentId: segmentId,
           participantIdentity: participantIdentity,
+          speaker: speaker,
           text: finalText,
           isFinal: isFinal,
         );
@@ -809,23 +828,61 @@ class LiveKitCallController extends ChangeNotifier
     );
   }
 
+  /// Seeds the caption rail with the durable transcript so a late joiner or a reconnect sees the
+  /// lines spoken before they arrived. Live lines then arrive on `lk.transcription`.
+  Future<void> _seedTranscriptFromHistory() async {
+    final roomId = _roomId;
+    if (roomId == null || roomId.isEmpty || _captions.isNotEmpty) return;
+    try {
+      final lines = await api.fetchCallTranscript(
+        roomId: roomId,
+        hostBrain: hostBrain,
+      );
+      if (_disposed || lines.isEmpty || _captions.isNotEmpty) return;
+      final recent = lines.length > 50
+          ? lines.sublist(lines.length - 50)
+          : lines;
+      for (final line in recent) {
+        final text = line.text.trim();
+        if (text.isEmpty) continue;
+        final turnId = line.turnId?.trim() ?? '';
+        _upsertCaption(
+          CallCaptionEntry(
+            turnId: turnId.isNotEmpty
+                ? turnId
+                : 'history-${_captions.length + 1}',
+            speaker: line.speaker,
+            text: text,
+            isFinal: true,
+          ),
+        );
+      }
+      _safeNotify();
+    } catch (_) {
+      // History is best effort; live captions still arrive on lk.transcription.
+    }
+  }
+
   /// Upserts a LiveKit Agents 1.x `lk.transcription` text segment into live captions.
   void handleTranscriptionTextChunk({
     required String segmentId,
     required String participantIdentity,
     required String text,
     required bool isFinal,
+    String? speaker,
   }) {
     if (_disposed) return;
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    final speaker = _resolveSpeakerLabel(participantIdentity);
+    final resolvedSpeaker = (speaker != null && speaker.trim().isNotEmpty)
+        ? speaker.trim()
+        : _resolveSpeakerLabel(participantIdentity);
     _upsertCaption(
       CallCaptionEntry(
         turnId: segmentId.trim().isNotEmpty
             ? segmentId.trim()
             : 'seg-${_captions.length + 1}',
-        speaker: speaker,
+        speaker: resolvedSpeaker,
         text: trimmed,
         isFinal: isFinal,
       ),
@@ -935,42 +992,6 @@ class LiveKitCallController extends ChangeNotifier
   Future<void> _publishControlPayload(Map<String, dynamic> payload) =>
       _publishTopicPayload(kInoCallControlTopic, payload);
 
-  /// Publishes a local client-side STT transcript segment to the room data
-  /// channel (`ino.call.events`) and upserts it into local live captions.
-  Future<void> publishLocalTranscript(
-    String text, {
-    bool isFinal = true,
-    String? turnId,
-  }) async {
-    if (_disposed) return;
-    final trimmed = text.trim();
-    if (trimmed.isEmpty) return;
-    final resolvedTurnId = (turnId != null && turnId.trim().isNotEmpty)
-        ? turnId.trim()
-        : 'local-${DateTime.now().microsecondsSinceEpoch}';
-    final localName = _room?.localParticipant?.name.trim() ?? '';
-    final fallbackName = displayName?.trim() ?? '';
-    final speaker = localName.isNotEmpty
-        ? localName
-        : (fallbackName.isNotEmpty ? fallbackName : 'You');
-    _upsertCaption(
-      CallCaptionEntry(
-        turnId: resolvedTurnId,
-        speaker: speaker,
-        text: trimmed,
-        isFinal: isFinal,
-      ),
-    );
-    _safeNotify();
-    await _publishTopicPayload(kInoCallEventsTopic, {
-      'type': 'transcript',
-      'speaker': speaker,
-      'text': trimmed,
-      'isFinal': isFinal,
-      'turnId': resolvedTurnId,
-    });
-  }
-
   Future<void> _publishTopicPayload(
     String topic,
     Map<String, dynamic> payload,
@@ -1068,7 +1089,12 @@ class LiveKitCallController extends ChangeNotifier
     await _cleanupRoom();
     if (activeRoomId != null && activeRoomId.isNotEmpty) {
       try {
-        await api.leaveCall(roomId: activeRoomId, hostBrain: hostBrain);
+        await api.leaveCall(
+          roomId: activeRoomId,
+          hostBrain: hostBrain,
+          conversationHost: conversationHost,
+          conversationId: conversationId,
+        );
       } catch (_) {
         // Best-effort server cleanup on hangup.
       }

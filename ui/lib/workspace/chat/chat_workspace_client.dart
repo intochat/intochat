@@ -688,6 +688,7 @@ final class CallTranscriptLineDto {
     required this.speaker,
     required this.text,
     this.timestamp,
+    this.speakerId,
   });
 
   factory CallTranscriptLineDto.fromJson(Map<String, dynamic> json) =>
@@ -701,11 +702,15 @@ final class CallTranscriptLineDto {
             jsonStrOrNull(json, 'at') ??
             jsonStrOrNull(json, 'timestamp') ??
             jsonStrOrNull(json, 'time'),
+        speakerId: jsonStrOrNull(json, 'speakerId'),
       );
 
   final String speaker;
   final String text;
   final String? timestamp;
+
+  /// Stable identity of the speaker (a brain id for calls); the display name is [speaker].
+  final String? speakerId;
 }
 
 /// Structured call summary embedded inside a `call_summary` timeline entry.

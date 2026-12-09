@@ -3,8 +3,8 @@ using DigitalBrain;
 namespace IntoChat.OS.Modules.AI.Calls;
 
 /// <summary>
-/// Signal published on the brain bus when a participant speaks during a voice/video call.
-/// Consumed by the call-orchestrator behavior script to decide whether the assistant responds.
+/// Retired. Kept as a serialized type for replay of journals written before the durable
+/// <see cref="ICallTranscript"/> replaced it; nothing publishes it any more.
 /// </summary>
 [Signal("call.transcript.spoken")]
 public sealed record CallTranscriptSpoken(
@@ -18,7 +18,8 @@ public sealed record CallTranscriptSpoken(
     string? TurnId = null) : Signal;
 
 /// <summary>
-/// Signal published when the assistant produces a spoken reply for a call room.
+/// Retired. Kept as a serialized type for replay of journals written before the in-process
+/// realtime session owned replies; nothing publishes it any more.
 /// </summary>
 [Signal("call.reply.spoken")]
 public sealed record CallReplySpoken(

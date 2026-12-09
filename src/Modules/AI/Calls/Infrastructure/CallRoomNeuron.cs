@@ -1,17 +1,16 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
-using DigitalBrain.Components;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 
+// The persisted room. Its type name and members are user state: rename nothing here, only add.
 internal sealed record CallRoomPersistedState
 {
     public bool Initialized { get; init; }
@@ -28,7 +27,10 @@ internal sealed record CallRoomPersistedState
 [Neuron(ICallRoom.Type)]
 internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
 {
+    // Hosts that compose the module get the roster-backed authority; a bare host still fails closed.
+    private static readonly CallAuthority UnrosteredAuthority = new();
     private readonly IServiceProvider? _services;
+    private readonly CallAuthority? _authority;
 
     public CallRoomNeuron() : this(null) { }
 
@@ -36,17 +38,19 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
     public CallRoomNeuron(IServiceProvider? services = null)
     {
         _services = services;
+        _authority = services?.GetService<CallAuthority>();
     }
+
+    private CallAuthority Authority => _authority ?? UnrosteredAuthority;
 
     public async Task<CallRoomSnapshot?> GetSnapshotAsync(CancellationToken ct = default)
     {
         if (!State.Initialized) { return null; }
-        var sameBrain = IsHostBrainCaller();
-        if (!sameBrain)
-        {
-            await RequireParticipantOrFriendAsync().ConfigureAwait(true);
-        }
-        return ToSnapshot(State, includeInvites: sameBrain);
+        var snapshot = CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value);
+        if (IsHostBrainCaller()) { return snapshot; }
+
+        await RequireAsync(snapshot, CallAct.Read, inviteCode: null, ct).ConfigureAwait(true);
+        return CallRoomState.ForActor(snapshot, Context.Caller?.Brain.Value);
     }
 
     public async Task<CallRoomSnapshot> ConfigureAsync(
@@ -58,12 +62,13 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var sameBrain = IsHostBrainCaller();
         if (!sameBrain)
         {
-            await RequireParticipantOrFriendAsync().ConfigureAwait(true);
+            var snapshot = CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value);
+            await RequireAsync(snapshot, CallAct.Configure, inviteCode: null, ct).ConfigureAwait(true);
             // Non-host peers may never configure an already-active room with the default assistant enabled or wipe live participants.
             includeIno = false;
             if (State.Initialized && State.Participants.Length > 0)
             {
-                return ToSnapshot(State, includeInvites: false);
+                return CallRoomState.ForActor(snapshot, Context.Caller?.Brain.Value);
             }
         }
 
@@ -81,7 +86,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         };
         using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);
-        return ToSnapshot(next, includeInvites: sameBrain);
+        return CallRoomState.ForActor(CallRoomState.Snapshot(next, Id.Key, Id.Brain.Value), Context.Caller?.Brain.Value);
     }
 
     public async Task<CallRoomJoinResult> JoinAsync(
@@ -99,21 +104,26 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var sameBrain = IsHostBrainCaller();
         if (!sameBrain)
         {
-            await AuthorizeForeignJoinAsync(participantId, inviteCode).ConfigureAwait(true);
+            await RequireAsync(
+                CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value),
+                CallAct.Join,
+                inviteCode,
+                ct).ConfigureAwait(true);
         }
 
         var wasEmpty = State.Participants.Count(static p => p.IsHuman) == 0;
-        var room = Rehydrate(conversationId);
+        var room = CallRoomState.FromState(State, Id.Key, Id.Brain.Value, fallbackConversationId: conversationId);
         if (sameBrain && includeIno.HasValue)
         {
             room.SetIncludeIno(includeIno.Value);
         }
+
         room.Join(new Participant(
             ParticipantId.From(participantId),
             string.IsNullOrWhiteSpace(displayName) ? participantId.Trim() : displayName.Trim(),
             isHuman ? ParticipantKind.Human : ParticipantKind.Agent));
 
-        var next = ToPersistedState(room);
+        var next = CallRoomState.Persist(room);
         using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);
         if (isHuman && wasEmpty)
@@ -125,7 +135,10 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
                 VideoEnabled: room.Media == CallMedia.Video,
                 InitiatorName: string.IsNullOrWhiteSpace(displayName) ? participantId.Trim() : displayName.Trim())).ConfigureAwait(true);
         }
-        return new CallRoomJoinResult(ToSnapshot(next, includeInvites: sameBrain), wasEmpty);
+
+        return new CallRoomJoinResult(
+            CallRoomState.ForActor(CallRoomState.Snapshot(next, Id.Key, Id.Brain.Value), Context.Caller?.Brain.Value),
+            wasEmpty);
     }
 
     public async Task LeaveAsync(string participantId, CancellationToken ct = default)
@@ -134,10 +147,14 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var sameBrain = IsHostBrainCaller();
         if (!sameBrain)
         {
-            await AuthorizeForeignLeaveAsync(participantId).ConfigureAwait(true);
+            await RequireAsync(
+                CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value),
+                CallAct.Leave,
+                inviteCode: null,
+                ct).ConfigureAwait(true);
         }
 
-        var room = Rehydrate();
+        var room = CallRoomState.FromState(State, Id.Key, Id.Brain.Value);
         room.Leave(ParticipantId.From(participantId));
         var resetDispatch = room.HumanCount == 0;
         if (resetDispatch)
@@ -147,7 +164,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
 
         var hadHumans = State.Participants.Any(static p => p.IsHuman);
         using var module = sameBrain ? null : OwnModule();
-        await Store(ToPersistedState(room)).ConfigureAwait(true);
+        await Store(CallRoomState.Persist(room)).ConfigureAwait(true);
         if (hadHumans && resetDispatch)
         {
             await Publish(new CallRoomStateChanged(
@@ -180,7 +197,11 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var sameBrain = IsHostBrainCaller();
         if (!sameBrain)
         {
-            await RequireParticipantOrFriendAsync().ConfigureAwait(true);
+            await RequireAsync(
+                CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value),
+                CallAct.Invite,
+                inviteCode: null,
+                ct).ConfigureAwait(true);
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
@@ -206,22 +227,39 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
 
     public Task<bool> ShouldInoRespond(string? transcript, bool pushToAsk, int? fallbackHumanCount = null, CancellationToken ct = default)
     {
-        if (!State.Initialized && !State.IncludeIno) { return Task.FromResult(false); }
         if (!State.IncludeIno) { return Task.FromResult(false); }
+
         var persistedHumans = State.Participants.Count(static p => p.IsHuman);
-        var humanCount = persistedHumans > 0 ? persistedHumans : (fallbackHumanCount ?? 0);
-        if (pushToAsk || humanCount <= 1) { return Task.FromResult(true); }
-        if (string.IsNullOrWhiteSpace(transcript)) { return Task.FromResult(false); }
-
+        var humans = persistedHumans > 0 ? persistedHumans : fallbackHumanCount ?? 0;
         var defaultAgent = (_services?.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic).DefaultAgentId;
-        return Task.FromResult(CallRoom.MatchesWakeAddress(transcript, defaultAgent));
+        return Task.FromResult(CallRoomState.FromState(State, Id.Key, Id.Brain.Value).ShouldInoRespond(
+            transcript,
+            pushToAsk,
+            defaultAgent,
+            humanCount: humans));
     }
 
-    public Task PublishTranscriptAsync(CallTranscriptSpoken spoken, CancellationToken ct = default)
+    public async Task<CallTranscriptLine[]> ReadTranscriptAsync(int skip = 0, int take = 500, CancellationToken ct = default)
     {
-        RequireSameBrain();
-        return Publish(spoken);
+        if (!State.Initialized) { return []; }
+        var sameBrain = IsHostBrainCaller();
+        if (!sameBrain)
+        {
+            await RequireAsync(
+                CallRoomState.Snapshot(State, Id.Key, Id.Brain.Value),
+                CallAct.Read,
+                inviteCode: null,
+                ct).ConfigureAwait(true);
+        }
+
+        // The transcript lives in a neighbour neuron of this same brain; a guest reads it through the
+        // room's own authorization, as this brain's call-room module.
+        using var module = sameBrain ? null : OwnModule();
+        return await Brain.Get<ICallTranscript>(ICallTranscript.DefaultKey).Read(skip, take, ct).ConfigureAwait(true);
     }
+
+    private Task RequireAsync(CallRoomSnapshot? snapshot, CallAct act, string? inviteCode, CancellationToken ct)
+        => Authority.RequireAsync(snapshot, Id.Brain, Context.Caller, act, inviteCode, ct);
 
     private bool IsHostBrainCaller()
         => Context.Caller is null || Context.Caller.Brain == Id.Brain;
@@ -245,202 +283,56 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var trimmed = code.Trim();
         return State.Invites.Any(i => string.Equals(i.Code, trimmed, StringComparison.Ordinal) && i.ExpiresAtUtc > nowUtc);
     }
-
-    private bool IsCallerParticipant(Caller caller)
-    {
-        var account = caller.For?.Account;
-        return State.Participants.Any(p =>
-            string.Equals(p.Id, caller.Brain.Value, StringComparison.Ordinal)
-            || (!string.IsNullOrEmpty(account) && string.Equals(p.Id, account, StringComparison.Ordinal)));
-    }
-
-    private async Task<bool> IsFriendAsync(Caller caller)
-    {
-        if (_services?.GetService<IFriendCheck>() is not { } roster) { return false; }
-        var account = caller.For?.Account;
-        var edge = _services.GetService<EdgeAuthority>();
-        using var module = edge?.Enter(edge.Module(ICallRoom.Type, Id.Brain));
-        if (!string.IsNullOrWhiteSpace(account) && await roster.IsFriend(Id.Brain, account).ConfigureAwait(true))
-        {
-            return true;
-        }
-        return !string.Equals(caller.Brain.Value, account, StringComparison.Ordinal)
-            && await roster.IsFriend(Id.Brain, caller.Brain.Value).ConfigureAwait(true);
-    }
-
-    private async Task RequireParticipantOrFriendAsync()
-    {
-        var caller = Context.Caller ?? throw new UnauthorizedAccessException($"Call room '{Id.Key}' requires a caller.");
-        if (IsCallerParticipant(caller) || await IsFriendAsync(caller).ConfigureAwait(true))
-        {
-            return;
-        }
-        throw new UnauthorizedAccessException($"Call room '{Id.Key}' admits only its host, friends, or invited participants.");
-    }
-
-    private async Task AuthorizeForeignJoinAsync(string participantId, string? inviteCode)
-    {
-        var caller = Context.Caller ?? throw new UnauthorizedAccessException($"Call room '{Id.Key}' requires a caller.");
-        if (IsInviteValidCore(inviteCode, Context.Time.GetUtcNow()))
-        {
-            return;
-        }
-
-        if (!State.Initialized && !await IsFriendAsync(caller).ConfigureAwait(true))
-        {
-            throw new UnauthorizedAccessException($"Call room '{Id.Key}' can only be created by its host brain '{Id.Brain.Value}' or its confirmed friends.");
-        }
-
-        var account = caller.For?.Account;
-        var matchesSelf = string.Equals(participantId.Trim(), caller.Brain.Value, StringComparison.Ordinal)
-            || (!string.IsNullOrEmpty(account) && string.Equals(participantId.Trim(), account, StringComparison.Ordinal));
-        if (matchesSelf && (IsCallerParticipant(caller) || await IsFriendAsync(caller).ConfigureAwait(true)))
-        {
-            return;
-        }
-
-        throw new UnauthorizedAccessException($"Call room '{Id.Key}' admits only its host, friends, or valid invite holders.");
-    }
-
-    private async Task AuthorizeForeignLeaveAsync(string participantId)
-    {
-        var caller = Context.Caller ?? throw new UnauthorizedAccessException($"Call room '{Id.Key}' requires a caller.");
-        var account = caller.For?.Account;
-        var matchesSelf = string.Equals(participantId.Trim(), caller.Brain.Value, StringComparison.Ordinal)
-            || (!string.IsNullOrEmpty(account) && string.Equals(participantId.Trim(), account, StringComparison.Ordinal));
-        if (matchesSelf && (IsCallerParticipant(caller) || await IsFriendAsync(caller).ConfigureAwait(true)))
-        {
-            return;
-        }
-
-        throw new UnauthorizedAccessException($"Caller in brain '{caller.Brain.Value}' may not remove participant '{participantId}' from call room '{Id.Key}'.");
-    }
-
-    private CallRoom Rehydrate(string? fallbackConversationId = null)
-    {
-        var roomId = CallId.From(string.IsNullOrWhiteSpace(State.RoomId) ? Id.Key : State.RoomId);
-        var convId = !string.IsNullOrWhiteSpace(State.ConversationId)
-            ? State.ConversationId
-            : (!string.IsNullOrWhiteSpace(fallbackConversationId) ? fallbackConversationId.Trim() : "main");
-        var room = new CallRoom(
-            roomId,
-            convId,
-            State.Media == CallMediaKind.Video ? CallMedia.Video : CallMedia.Audio,
-            State.IncludeIno,
-            Id.Brain.Value);
-        room.MarkAgentDispatched(State.AgentDispatched, State.AgentDispatchError);
-        foreach (var p in State.Participants)
-        {
-            room.Join(new Participant(
-                ParticipantId.From(p.Id),
-                p.DisplayName,
-                p.IsHuman ? ParticipantKind.Human : ParticipantKind.Agent));
-        }
-        foreach (var inv in State.Invites)
-        {
-            room.IssueInvite(inv.Code, inv.ExpiresAtUtc);
-        }
-        return room;
-    }
-
-    private CallRoomPersistedState ToPersistedState(CallRoom room) => new()
-    {
-        Initialized = true,
-        RoomId = room.Id.Value,
-        ConversationId = room.ConversationId,
-        IncludeIno = room.IncludeIno,
-        Media = room.Media == CallMedia.Video ? CallMediaKind.Video : CallMediaKind.Audio,
-        AgentDispatched = room.AgentDispatched,
-        AgentDispatchError = room.AgentDispatchError,
-        Participants = room.Participants
-            .Select(static p => new CallRoomParticipant(p.Id.Value, p.DisplayName, p.Kind == ParticipantKind.Human))
-            .ToArray(),
-        Invites = room.Invites
-            .Select(static i => new CallRoomInvite(i.Code, i.ExpiresAtUtc))
-            .ToArray(),
-    };
-
-    private CallRoomSnapshot ToSnapshot(CallRoomPersistedState s, bool includeInvites) => new(
-        RoomId: string.IsNullOrWhiteSpace(s.RoomId) ? Id.Key : s.RoomId,
-        ConversationId: s.ConversationId,
-        IncludeIno: s.IncludeIno,
-        Media: s.Media,
-        AgentDispatched: s.AgentDispatched,
-        AgentDispatchError: s.AgentDispatchError,
-        Participants: s.Participants,
-        Invites: includeInvites ? s.Invites : []);
 }
 
+/// <summary>
+/// The only authority check on the write path: it runs before the host-brain module scope, and the
+/// neuron asks the same <see cref="CallAuthority"/> when a foreign caller reaches it directly.
+/// </summary>
 internal sealed class NeuronCallRoomRepository(
     INeuronProxies brains,
+    CallAuthority authority,
     ICallerAmbient? callers = null,
-    EdgeAuthority? edge = null,
-    IFriendCheck? friendCheck = null) : ICallRoomRepository
+    EdgeAuthority? edge = null) : ICallRoomRepository
 {
-    private BrainId ResolveDefaultBrain(BrainId? explicitBrain = null)
-        => explicitBrain ?? callers?.Current?.Brain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
+    private readonly CallAuthority _authority = authority;
 
-    private ICallRoom Proxy(BrainId hostBrain, CallId callId)
-        => brains.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, callId.Value));
+    private BrainId ResolveDefaultBrain() => callers?.Current?.Brain ?? new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
+
+    private ICallRoom Proxy(BrainId hostBrain, CallId callId) => brains.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, callId.Value));
 
     private IDisposable? EnterHostModuleIfForeign(BrainId hostBrain)
-        => edge is not null && callers?.Current is { } c && c.Brain != hostBrain
+        => edge is not null && callers?.Current is { } current && current.Brain != hostBrain
             ? edge.Enter(edge.Module(ICallRoom.Type, hostBrain))
             : null;
 
-    private async Task AuthorizeForeignFriendOrParticipantAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
-    {
-        if (callers?.Current is not { } caller || caller.Brain == hostBrain) { return; }
+    private Task RequireAsync(CallRoomSnapshot? snapshot, BrainId host, CallAct act, string? inviteCode, CancellationToken ct)
+        => _authority.RequireAsync(snapshot, host, callers?.Current, act, inviteCode, ct);
 
+    // The module may read the full room (invites included) only to decide access; the caller gets it back
+    // filtered by ForActor. A host or caller-less call reads it unchanged.
+    private async Task<CallRoomSnapshot?> ReadAsHostAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+    {
         using (EnterHostModuleIfForeign(hostBrain))
         {
-            var snap = await Proxy(hostBrain, callId).GetSnapshotAsync(ct).ConfigureAwait(false);
-            var account = caller.For?.Account;
-            if (snap is not null && snap.Participants.Any(p =>
-                    string.Equals(p.Id, caller.Brain.Value, StringComparison.Ordinal)
-                    || (!string.IsNullOrEmpty(account) && string.Equals(p.Id, account, StringComparison.Ordinal))))
-            {
-                return;
-            }
-            if (friendCheck is not null)
-            {
-                if (!string.IsNullOrWhiteSpace(account) && await friendCheck.IsFriend(hostBrain, account, ct).ConfigureAwait(false))
-                {
-                    return;
-                }
-                if (await friendCheck.IsFriend(hostBrain, caller.Brain.Value, ct).ConfigureAwait(false))
-                {
-                    return;
-                }
-            }
+            return await Proxy(hostBrain, callId).GetSnapshotAsync(ct).ConfigureAwait(false);
         }
-
-        throw new UnauthorizedAccessException($"Call room '{callId.Value}' admits only its host, confirmed friends, or valid invite holders.");
     }
 
-    public async Task<CallRoom> GetOrCreateAsync(CallId callId, string conversationId, CancellationToken ct)
-    {
-        var hostBrain = ResolveDefaultBrain();
-        var proxy = Proxy(hostBrain, callId);
-        var snapshot = await proxy.GetSnapshotAsync(ct).ConfigureAwait(false)
-            ?? await proxy.ConfigureAsync(conversationId, includeIno: true, CallMediaKind.Audio, ct).ConfigureAwait(false);
-        return FromSnapshot(snapshot, hostBrain);
-    }
+    private CallRoomSnapshot? ForCaller(CallRoomSnapshot? snapshot)
+        => snapshot is null ? null : CallRoomState.ForActor(snapshot, callers?.Current?.Brain.Value);
 
-    public Task<CallRoom?> FindAsync(CallId callId, CancellationToken ct)
+    public Task<CallRoomSnapshot?> FindAsync(CallId callId, CancellationToken ct)
         => FindAsync(ResolveDefaultBrain(), callId, ct);
 
-    public async Task<CallRoom?> FindAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
+    public async Task<CallRoomSnapshot?> FindAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
     {
-        await AuthorizeForeignFriendOrParticipantAsync(hostBrain, callId, ct).ConfigureAwait(false);
-        using (EnterHostModuleIfForeign(hostBrain))
-        {
-            var snapshot = await Proxy(hostBrain, callId).GetSnapshotAsync(ct).ConfigureAwait(false);
-            return snapshot is null ? null : FromSnapshot(snapshot, hostBrain);
-        }
+        var snapshot = await ReadAsHostAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        await RequireAsync(snapshot, hostBrain, CallAct.Read, inviteCode: null, ct).ConfigureAwait(false);
+        return ForCaller(snapshot);
     }
 
-    public async Task<CallRoom?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct)
+    public async Task<CallRoomSnapshot?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(inviteCode)) { return null; }
         var trimmed = inviteCode.Trim();
@@ -464,12 +356,11 @@ internal sealed class NeuronCallRoomRepository(
         {
             var proxy = Proxy(hostBrain, roomId);
             if (!await proxy.IsInviteValidAsync(trimmed, nowUtc, ct).ConfigureAwait(false)) { return null; }
-            var snapshot = await proxy.GetSnapshotAsync(ct).ConfigureAwait(false);
-            return snapshot is null ? new CallRoom(roomId, "main", hostBrain: hostBrain.Value) : FromSnapshot(snapshot, hostBrain);
+            return ForCaller(await proxy.GetSnapshotAsync(ct).ConfigureAwait(false));
         }
     }
 
-    public async Task<CallRoom> ConfigureAsync(
+    public async Task<CallRoomSnapshot> ConfigureAsync(
         BrainId hostBrain,
         CallId callId,
         string conversationId,
@@ -477,31 +368,27 @@ internal sealed class NeuronCallRoomRepository(
         CallMedia media,
         CancellationToken ct)
     {
-        var isForeign = callers?.Current is { } caller && caller.Brain != hostBrain;
-        if (isForeign)
+        var snapshot = await ReadAsHostAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        var actor = await _authority.RequireAsync(snapshot, hostBrain, callers?.Current, CallAct.Configure, inviteCode: null, ct).ConfigureAwait(false);
+        if (actor != CallActor.Host)
         {
-            await AuthorizeForeignFriendOrParticipantAsync(hostBrain, callId, ct).ConfigureAwait(false);
             includeIno = false;
+            if (snapshot is { Participants.Length: > 0 })
+            {
+                return ForCaller(snapshot)!;
+            }
         }
 
         using (EnterHostModuleIfForeign(hostBrain))
         {
-            if (isForeign)
-            {
-                var existing = await Proxy(hostBrain, callId).GetSnapshotAsync(ct).ConfigureAwait(false);
-                if (existing is not null && existing.Participants.Length > 0)
-                {
-                    return FromSnapshot(existing, hostBrain);
-                }
-            }
-            var snapshot = await Proxy(hostBrain, callId)
+            var configured = await Proxy(hostBrain, callId)
                 .ConfigureAsync(conversationId, includeIno, media == CallMedia.Video ? CallMediaKind.Video : CallMediaKind.Audio, ct)
                 .ConfigureAwait(false);
-            return FromSnapshot(snapshot, hostBrain);
+            return ForCaller(configured)!;
         }
     }
 
-    public async Task<(CallRoom Room, bool WasEmpty)> JoinParticipantAsync(
+    public async Task<(CallRoomSnapshot Room, bool WasEmpty)> JoinParticipantAsync(
         BrainId hostBrain,
         CallId callId,
         string conversationId,
@@ -510,21 +397,9 @@ internal sealed class NeuronCallRoomRepository(
         string? inviteCode,
         CancellationToken ct)
     {
-        var isForeign = callers?.Current is { } caller && caller.Brain != hostBrain;
-        if (isForeign)
-        {
-            bool validInvite;
-            using (EnterHostModuleIfForeign(hostBrain))
-            {
-                validInvite = !string.IsNullOrWhiteSpace(inviteCode)
-                    && await Proxy(hostBrain, callId).IsInviteValidAsync(inviteCode.Trim(), DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
-            }
-            if (!validInvite)
-            {
-                await AuthorizeForeignFriendOrParticipantAsync(hostBrain, callId, ct).ConfigureAwait(false);
-            }
-            includeIno = null;
-        }
+        var snapshot = await ReadAsHostAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        var actor = await _authority.RequireAsync(snapshot, hostBrain, callers?.Current, CallAct.Join, inviteCode, ct).ConfigureAwait(false);
+        if (actor != CallActor.Host) { includeIno = null; }
 
         using (EnterHostModuleIfForeign(hostBrain))
         {
@@ -538,22 +413,15 @@ internal sealed class NeuronCallRoomRepository(
                     inviteCode,
                     ct)
                 .ConfigureAwait(false);
-            return (FromSnapshot(result.Snapshot, hostBrain), result.WasEmpty);
+            return (ForCaller(result.Snapshot)!, result.WasEmpty);
         }
     }
 
     public async Task LeaveParticipantAsync(BrainId hostBrain, CallId callId, ParticipantId participantId, CancellationToken ct)
     {
-        if (callers?.Current is { } caller && caller.Brain != hostBrain)
-        {
-            var account = caller.For?.Account;
-            var isSelf = string.Equals(participantId.Value, caller.Brain.Value, StringComparison.Ordinal)
-                || (!string.IsNullOrEmpty(account) && string.Equals(participantId.Value, account, StringComparison.Ordinal));
-            if (!isSelf)
-            {
-                throw new UnauthorizedAccessException($"Caller in brain '{caller.Brain.Value}' may not remove participant '{participantId.Value}'.");
-            }
-        }
+        var snapshot = await ReadAsHostAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        await _authority.RequireAsync(snapshot, hostBrain, callers?.Current, CallAct.Leave, inviteCode: null, ct).ConfigureAwait(false);
+
         using (EnterHostModuleIfForeign(hostBrain))
         {
             await Proxy(hostBrain, callId).LeaveAsync(participantId.Value, ct).ConfigureAwait(false);
@@ -562,6 +430,9 @@ internal sealed class NeuronCallRoomRepository(
 
     public async Task MarkAgentDispatchedAsync(BrainId hostBrain, CallId callId, bool dispatched, string? error, CancellationToken ct)
     {
+        var snapshot = await ReadAsHostAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        await _authority.RequireAsync(snapshot, hostBrain, callers?.Current, CallAct.MarkAgentDispatched, inviteCode: null, ct).ConfigureAwait(false);
+
         using (EnterHostModuleIfForeign(hostBrain))
         {
             await Proxy(hostBrain, callId).MarkAgentDispatchedAsync(dispatched, error, ct).ConfigureAwait(false);
@@ -576,7 +447,9 @@ internal sealed class NeuronCallRoomRepository(
         DateTimeOffset expiresAtUtc,
         CancellationToken ct)
     {
-        await AuthorizeForeignFriendOrParticipantAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        var snapshot = await ReadAsHostAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        await _authority.RequireAsync(snapshot, hostBrain, callers?.Current, CallAct.Invite, inviteCode: null, ct).ConfigureAwait(false);
+
         using (EnterHostModuleIfForeign(hostBrain))
         {
             var invite = await Proxy(hostBrain, callId)
@@ -586,31 +459,14 @@ internal sealed class NeuronCallRoomRepository(
         }
     }
 
-    public Task SaveAsync(CallRoom room, CancellationToken ct)
+    public async Task<CallTranscriptLine[]> ReadTranscriptAsync(BrainId hostBrain, CallId callId, CancellationToken ct)
     {
-        throw new NotSupportedException("Use atomic ConfigureAsync, JoinParticipantAsync, LeaveParticipantAsync, MarkAgentDispatchedAsync, or IssueInviteAsync on ICallRoomRepository.");
-    }
+        var snapshot = await ReadAsHostAsync(hostBrain, callId, ct).ConfigureAwait(false);
+        await _authority.RequireAsync(snapshot, hostBrain, callers?.Current, CallAct.Read, inviteCode: null, ct).ConfigureAwait(false);
 
-    private static CallRoom FromSnapshot(CallRoomSnapshot snapshot, BrainId hostBrain)
-    {
-        var room = new CallRoom(
-            CallId.From(snapshot.RoomId),
-            string.IsNullOrWhiteSpace(snapshot.ConversationId) ? "main" : snapshot.ConversationId,
-            snapshot.Media == CallMediaKind.Video ? CallMedia.Video : CallMedia.Audio,
-            snapshot.IncludeIno,
-            hostBrain.Value);
-        room.MarkAgentDispatched(snapshot.AgentDispatched, snapshot.AgentDispatchError);
-        foreach (var p in snapshot.Participants)
+        using (EnterHostModuleIfForeign(hostBrain))
         {
-            room.Join(new Participant(
-                ParticipantId.From(p.Id),
-                p.DisplayName,
-                p.IsHuman ? ParticipantKind.Human : ParticipantKind.Agent));
+            return await Proxy(hostBrain, callId).ReadTranscriptAsync(0, 500, ct).ConfigureAwait(false);
         }
-        foreach (var inv in snapshot.Invites)
-        {
-            room.IssueInvite(inv.Code, inv.ExpiresAtUtc);
-        }
-        return room;
     }
 }

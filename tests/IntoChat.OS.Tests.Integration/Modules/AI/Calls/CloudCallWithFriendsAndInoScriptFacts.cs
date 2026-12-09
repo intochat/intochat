@@ -10,7 +10,6 @@ using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
-using IntoChat.OS.Modules.AI.Calls.Presentation;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -27,8 +26,8 @@ using CallParticipant = IntoChat.OS.Modules.AI.Calls.Domain.Participant;
 namespace IntoChat.OS.Tests.Integration.Modules.AI.Calls;
 
 /// <summary>
-/// End-to-end journey proving cloud video calls with Friends + Ino orchestrated by
-/// the <c>ino-call-orchestrator.cs</c> behavior script on top of neurons.
+/// Cloud video call journey over the DDD call boundary, plus the durable transcript every participant
+/// gets: the host writes, a guest reads through the room, and re-delivery of a turn is idempotent.
 /// </summary>
 public sealed class CloudCallWithFriendsAndInoScriptFacts
 {
@@ -37,14 +36,13 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
     private static NeuronId IndexOf(Person person) => new(person.Brain, Threads.Type, IThreadDirectory.DefaultKey);
 
     [Fact]
-    public async Task CloudVideoCallWithFriendsAndIno_ScriptStaysSilentOnBanterAndRespondsOnWakeWord()
+    public async Task CloudVideoCallWithFriends_JoinsPlansAndKeepsADurablePerParticipantTranscript()
     {
-        var recording = new RecordingChatClient("Got it! Weekend trip to Lisbon, departing Friday.");
         await using var os = await Journey.Start(
             NeuronRuntimeKind.TestOS,
             fakes => fakes.Llm(LlmScript.New()).Configure(services =>
             {
-                services.AddSingleton<IChatClient>(recording);
+                services.AddSingleton<IChatClient>(new RecordingChatClient("unused"));
                 services.AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults("ino"));
             }),
             Ct);
@@ -52,7 +50,7 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
         await alice.Befriend(bob, Ct);
 
-        // 1. Create a shared room for Alice + Bob and mount default Ino behavior scripts (including ino-call-orchestrator.cs).
+        // 1. A shared room for Alice + Bob; the default Ino scripts are mounted without a call script.
         var aliceIndex = alice.Get<IThreadDirectory>(IndexOf(alice));
         var conversationId = await aliceIndex.CreateShared("Weekend Trip Call", ThreadKind.SharedRoom, "weekend-trip-call");
         await alice.Get<IConversation>(conversationId).Configure(
@@ -61,13 +59,11 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
             "Weekend Trip Call");
         await alice.Get<IConversation>(conversationId).Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
 
-        var callScriptSource = InoBehaviorScripts.ReadSource(InoBehaviorScripts.CallOrchestratorScript);
-        Assert.Contains("CallTranscriptSpoken", callScriptSource, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            InoBehaviorScripts.DefaultScripts,
+            static s => s.ScriptId == "ino/ino-call-orchestrator");
 
-        var behaviorHost = alice.Get<IBehaviorHost>(new NeuronId(alice.Brain, "behavior.host", IBehaviorHost.DefaultKey));
-        await InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(behaviorHost, Ct);
-
-        // 2. Plan & join a cloud LiveKit video call via the DDD ICallTransport boundary.
+        // 2. Plan and join a cloud LiveKit video call through the call transport boundary.
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -109,49 +105,36 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
         Assert.True(activeStatus!.IsActive);
         Assert.Equal(2, activeStatus.HumanCount);
 
-        // 3. Publish real CallTranscriptSpoken signals via ICallRoom on Alice's brain:
-        //    - 2-human banter = 0 turns
-        //    - wake-word / PushToAsk = 1 turn
-        //    - 1:1 = 1 turn
-        var signalEmitter = alice.Get<ICallRoom>(new NeuronId(alice.Brain, ICallRoom.Type, callId.Value));
-        await signalEmitter.PublishTranscriptAsync(
-            new CallTranscriptSpoken(callId.Value, conversationId.Key, "Alice", "Hey Bob, can you see my camera? Thinking Lisbon on Friday.", HumanCount: 2, PushToAsk: false, TurnId: "t-banter"),
-            Ct);
-        await os.Idle();
-        Assert.Equal(0, recording.CallCount);
+        // 3. The transcript is a first-class aggregate in the host brain: every participant's line is
+        //    recorded, an interim is replaced by its final, and re-delivery is idempotent.
+        var transcript = alice.Get<ICallTranscript>(ICallTranscript.IdOf(alice.Brain, callId.Value));
+        var at = new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+        await transcript.Append([new CallTranscriptLine("t-1", alice.Brain.Value, "Alice", "Hey Bob, thinking Lisbon on Friday.", at, IsFinal: false)], Ct);
+        await transcript.Append([new CallTranscriptLine("t-1", alice.Brain.Value, "Alice", "Hey Bob, thinking Lisbon on Friday.", at, IsFinal: true)], Ct);
+        await transcript.Append([new CallTranscriptLine("t-2", bob.Brain.Value, "Bob", "Hey Ino, summarize our weekend trip plan.", at.AddSeconds(4))], Ct);
+        await transcript.Append([new CallTranscriptLine("t-2", bob.Brain.Value, "Bob", "Hey Ino, summarize our weekend trip plan.", at.AddSeconds(4))], Ct);
 
-        await signalEmitter.PublishTranscriptAsync(
-            new CallTranscriptSpoken(callId.Value, conversationId.Key, "Bob", "Hey Ino, summarize our weekend trip plan.", HumanCount: 2, PushToAsk: false, TurnId: "t-wake"),
-            Ct);
+        var stored = await transcript.Read(0, 50, Ct);
+        Assert.Equal(2, stored.Length);
+        Assert.Equal("t-1", stored[0].TurnId);
+        Assert.True(stored[0].IsFinal);
+        Assert.Equal(alice.Brain.Value, stored[0].SpeakerId);
+        Assert.Equal(bob.Brain.Value, stored[1].SpeakerId);
 
-        await AsyncWait.EventuallyAsync(
-            async () => recording.CallCount >= 1
-                && (await alice.Get<IConversation>(conversationId).Read()).Entries.OfType<Said>()
-                    .Any(m => m.Text.Contains("Lisbon", StringComparison.OrdinalIgnoreCase)),
-            timeout: TimeSpan.FromSeconds(10),
-            beforeCheck: os.Idle,
-            ct: Ct);
+        // 4. Group-call gating is the domain rule, not a behavior script.
+        var groupRoom = new CallRoom(callId, conversationId.Key);
+        groupRoom.Join(new CallParticipant(ParticipantId.From(alice.Brain.Value), "Alice", ParticipantKind.Human));
+        groupRoom.Join(new CallParticipant(ParticipantId.From(bob.Brain.Value), "Bob", ParticipantKind.Human));
+        Assert.False(groupRoom.ShouldInoRespond("hey bob, did you see the PR?", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(groupRoom.ShouldInoRespond("Hey Ino, summarize the PR", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(groupRoom.ShouldInoRespond("quiet side comment", pushToAsk: true, assistantHandle: "ino"));
 
-        Assert.Equal(1, recording.CallCount);
-
-        await signalEmitter.PublishTranscriptAsync(
-            new CallTranscriptSpoken("room-1on1", conversationId.Key, "Alice", "What time is our flight?", HumanCount: 1, PushToAsk: false, TurnId: "t-1on1"),
-            Ct);
-
-        await AsyncWait.EventuallyAsync(
-            () => recording.CallCount >= 2,
-            timeout: TimeSpan.FromSeconds(10),
-            beforeCheck: os.Idle,
-            ct: Ct);
-
-        Assert.Equal(2, recording.CallCount);
-
-        // 4. Verify in-process pure-C# LiveKit control command & URL resolution helpers (zero Python worker HTTP callbacks).
+        // 5. In-process pure-C# LiveKit helpers (zero worker HTTP callbacks).
         Assert.Equal("wss://intochat-prod.livekit.cloud", InoLiveKitSessionHost.ResolveConnectUrl(config));
         Assert.True(InoLiveKitSessionHost.TryParseControlCommand(Encoding.UTF8.GetBytes("""{"type":"interrupt"}"""), out var ctrl));
         Assert.Equal(CallControlCommandKind.Interrupt, ctrl.Kind);
 
-        // 5. Both participants leave -> room transitions to inactive.
+        // 6. Both participants leave -> the room transitions to inactive.
         await joinHandler.LeaveAsync(callId, ParticipantId.From(alice.Account), Ct);
         await joinHandler.LeaveAsync(callId, ParticipantId.From(bob.Account), Ct);
         var endedStatus = await joinHandler.GetRoomStatusAsync(callId, Ct);

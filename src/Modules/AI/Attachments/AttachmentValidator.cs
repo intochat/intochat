@@ -167,8 +167,23 @@ internal static class AttachmentValidator
         ReadOnlySpan<byte> bytes,
         bool requireVoiceNote = false,
         int? durationMs = null)
+        => ValidateContent(rawFileName, rawDeclaredMediaType, bytes, bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)), requireVoiceNote, durationMs);
+
+    /// <summary>
+    /// Validates an upload from its leading bytes (<paramref name="head"/>, full content for text types) plus its total size and hash,
+    /// so multi-hundred-MiB chunked uploads never need to be buffered in memory.
+    /// </summary>
+    public static ValidatedAttachment ValidateContent(
+        string? rawFileName,
+        string? rawDeclaredMediaType,
+        ReadOnlySpan<byte> head,
+        long totalBytes,
+        string sha256,
+        bool requireVoiceNote = false,
+        int? durationMs = null)
     {
-        if (bytes.Length == 0)
+        var bytes = head;
+        if (totalBytes == 0 || bytes.Length == 0)
         {
             throw new AttachmentValidationException("Attachment payload must not be empty.", statusCode: 400);
         }
@@ -199,7 +214,7 @@ internal static class AttachmentValidator
         }
 
         var kindMaxBytes = MaxBytesForKind(kind, mediaType);
-        if (bytes.Length > kindMaxBytes)
+        if (totalBytes > kindMaxBytes)
         {
             throw new AttachmentValidationException($"Attachment exceeds the {kindMaxBytes / (1024 * 1024)} MiB size limit for {kind}.", statusCode: 413);
         }
@@ -232,8 +247,7 @@ internal static class AttachmentValidator
             }
         }
 
-        var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        return new ValidatedAttachment(kind, fileName, mediaType, bytes.Length, hash, durationMs);
+        return new ValidatedAttachment(kind, fileName, mediaType, totalBytes, sha256, durationMs);
     }
 
     public static void ValidateTurnAttachments(AttachmentRef[]? attachments)

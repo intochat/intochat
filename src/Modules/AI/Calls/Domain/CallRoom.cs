@@ -185,9 +185,9 @@ internal sealed class CallRoom
     /// - 1-on-1 (1 human): full-duplex turn-taking with the assistant is always active.
     /// - Group (&gt;= 2 humans): assistant stays silent unless addressed by wake-word or Push-to-Ask.
     /// </summary>
-    public bool ShouldInoRespond(string? transcript, bool pushToAsk, string? assistantHandle = null)
+    public bool ShouldInoRespond(string? transcript, bool pushToAsk, string? assistantHandle = null, int? humanCount = null)
     {
-        if (pushToAsk || HumanCount <= 1) { return true; }
+        if (pushToAsk || (humanCount ?? HumanCount) <= 1) { return true; }
         if (string.IsNullOrWhiteSpace(transcript)) { return false; }
 
         var wake = string.IsNullOrWhiteSpace(assistantHandle)

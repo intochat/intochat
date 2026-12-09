@@ -22,7 +22,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
 
     private readonly Lock _vadLock = new();
     private readonly object _outputLock = new();
-    private readonly Channel<ReadOnlyMemory<byte>> _utterances = Channel.CreateUnbounded<ReadOnlyMemory<byte>>(
+    private readonly Channel<LocalUtterance> _utterances = Channel.CreateUnbounded<LocalUtterance>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly Channel<RealtimeServerMessage> _output = Channel.CreateUnbounded<RealtimeServerMessage>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
@@ -90,6 +90,19 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
 
             case InputAudioBufferAppendRealtimeClientMessage append:
                 HandleAudioChunk(append.Content.Data.Span);
+                return Task.CompletedTask;
+
+            case CreateConversationItemRealtimeClientMessage item when item.Item?.Contents is { Count: > 0 }:
+                var promptText = string.Join(
+                    " ",
+                    item.Item.Contents
+                        .OfType<TextContent>()
+                        .Select(static c => c.Text?.Trim())
+                        .Where(static t => !string.IsNullOrWhiteSpace(t)));
+                if (!string.IsNullOrWhiteSpace(promptText))
+                {
+                    _utterances.Writer.TryWrite(new LocalUtterance(default, promptText));
+                }
                 return Task.CompletedTask;
 
 #pragma warning disable OPENAI002 // OpenAI.Realtime cancel command forwarded by TalkEndpoint on tap-to-interrupt.
@@ -203,7 +216,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
             {
                 if (!segment.IsEmpty)
                 {
-                    _utterances.Writer.TryWrite(segment);
+                    _utterances.Writer.TryWrite(new LocalUtterance(segment, null));
                 }
             }
         }
@@ -243,13 +256,15 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
         }
     }
 
+    private readonly record struct LocalUtterance(ReadOnlyMemory<byte> Audio, string? PretranscribedText);
+
     private async Task ProcessUtterancesAsync()
     {
         try
         {
-            await foreach (var segment in _utterances.Reader.ReadAllAsync(_sessionCts.Token).ConfigureAwait(false))
+            await foreach (var item in _utterances.Reader.ReadAllAsync(_sessionCts.Token).ConfigureAwait(false))
             {
-                await RunTurnAsync(segment).ConfigureAwait(false);
+                await RunTurnAsync(item).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -257,7 +272,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
         }
     }
 
-    private async Task RunTurnAsync(ReadOnlyMemory<byte> segment)
+    private async Task RunTurnAsync(LocalUtterance item)
     {
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(_sessionCts.Token);
         var turnId = Interlocked.Increment(ref _nextTurnId);
@@ -277,39 +292,46 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
         try
         {
             string? heard;
-            try
+            if (!string.IsNullOrWhiteSpace(item.PretranscribedText))
             {
-                using var wavStream = new MemoryStream(Pcm16.Wav(segment.Span, InputSampleRate), writable: false);
-                var speech = await _hear.GetTextAsync(wavStream, options: null, turnCts.Token).ConfigureAwait(false);
-                heard = speech.Text?.Trim();
+                heard = item.PretranscribedText.Trim();
             }
-            catch (OperationCanceledException) when (turnCts.IsCancellationRequested)
+            else
             {
-                return;
-            }
-            catch (Exception error)
-            {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalTalkSession>.Instance.LogSwallowed(error, "transcribing audio segment in LocalTalk");
-                WriteTurnMessage(turnId, new ErrorRealtimeServerMessage
+                try
                 {
-                    Type = RealtimeServerMessageType.Error,
-                    Error = new ErrorContent(error.Message),
-                });
-                return;
-            }
+                    using var wavStream = new MemoryStream(Pcm16.Wav(item.Audio.Span, InputSampleRate), writable: false);
+                    var speech = await _hear.GetTextAsync(wavStream, options: null, turnCts.Token).ConfigureAwait(false);
+                    heard = speech.Text?.Trim();
+                }
+                catch (OperationCanceledException) when (turnCts.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception error)
+                {
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalTalkSession>.Instance.LogSwallowed(error, "transcribing audio segment in LocalTalk");
+                    WriteTurnMessage(turnId, new ErrorRealtimeServerMessage
+                    {
+                        Type = RealtimeServerMessageType.Error,
+                        Error = new ErrorContent(error.Message),
+                    });
+                    return;
+                }
 
-            if (string.IsNullOrWhiteSpace(heard))
-            {
-                return;
-            }
+                if (string.IsNullOrWhiteSpace(heard))
+                {
+                    return;
+                }
 
-            if (!WriteTurnMessage(turnId, new InputAudioTranscriptionRealtimeServerMessage(
-                RealtimeServerMessageType.InputAudioTranscriptionCompleted)
-            {
-                Transcription = heard,
-            }))
-            {
-                return;
+                if (!WriteTurnMessage(turnId, new InputAudioTranscriptionRealtimeServerMessage(
+                    RealtimeServerMessageType.InputAudioTranscriptionCompleted)
+                {
+                    Transcription = heard,
+                }))
+                {
+                    return;
+                }
             }
 
             var responseId = $"local_{turnId}";

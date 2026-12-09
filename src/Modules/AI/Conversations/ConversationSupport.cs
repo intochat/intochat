@@ -83,6 +83,19 @@ internal sealed class ConversationSupport(
         return edge?.Enter(edge.Module(IConversation.Type, id.Brain));
     }
 
+    /// <summary>
+    /// Enters the AI module of <paramref name="targetBrain"/> when it is not this conversation's
+    /// brain. Personal memory lives in each participant's own brain, so a call summary written by
+    /// the call host must cross into every participant's brain as that brain's own AI module,
+    /// never as the host's person.
+    /// </summary>
+    public IDisposable? ModuleOf(BrainId targetBrain)
+    {
+        if (targetBrain == id.Brain) { return null; }
+        var edge = services?.GetService<EdgeAuthority>();
+        return edge?.Enter(edge.Module(AIModule.ModuleName, targetBrain));
+    }
+
     public async Task<string> RequireSeat(ConversationState state, bool requireEditor)
     {
         var caller = context.Caller ?? throw new UnauthorizedAccessException($"{id}: the call carries no caller.");
@@ -163,7 +176,10 @@ internal sealed class ConversationSupport(
     internal static Caller HostCaller(EdgeAuthority edge, string principal, string account, NeuronId thread)
         => edge.RelayedPerson(principal, account, thread.Brain, via: thread, inside: true);
 
-    private async ValueTask<IDisposable?> EnterHostRelayScopeAsync()
+    // Resolve the host caller as a value. The caller that enters the ambient scope must be the one that makes
+    // the call: an AsyncLocal taken inside an async helper is restored when the helper returns, so returning
+    // an IDisposable from an async method would leave the caller of this frame unchanged.
+    private async ValueTask<Caller?> ResolveHostRelayCallerAsync()
     {
         if (services?.GetService<EdgeAuthority>() is not { } edge)
         {
@@ -173,16 +189,19 @@ internal sealed class ConversationSupport(
         if (context.Caller is { Brain: var sameBrain } && sameBrain == id.Brain && context.Caller.For is { } samePerson
             && !string.IsNullOrWhiteSpace(samePerson.Principal) && !string.IsNullOrWhiteSpace(samePerson.Account))
         {
-            return edge.Enter(HostCaller(edge, samePerson.Principal, samePerson.Account, id));
+            return HostCaller(edge, samePerson.Principal, samePerson.Account, id);
         }
 
-        if (services.GetService<IBrainOwners>() is { } owners && await owners.OwnerIdentity(id.Brain) is var (principal, account))
+        if (services.GetService<IBrainOwners>() is { } owners && await owners.OwnerIdentity(id.Brain) is { } owner)
         {
-            return edge.Enter(HostCaller(edge, principal, account, id));
+            return HostCaller(edge, owner.Principal, owner.Account, id);
         }
 
-        return edge.Enter(HostCaller(edge, id.Brain.Value, id.Brain.Value, id));
+        return HostCaller(edge, id.Brain.Value, id.Brain.Value, id);
     }
+
+    private IDisposable? EnterHostRelayScope(Caller? caller)
+        => caller is not null && services?.GetService<EdgeAuthority>() is { } edge ? edge.Enter(caller) : null;
 
     public async Task NudgeDirectoriesAsync(ConversationState state)
     {
@@ -197,7 +216,7 @@ internal sealed class ConversationSupport(
             catch (UnauthorizedAccessException refused) { logger.LogSwallowed(refused, "the host's thread directory refused the notice of a change"); }
         }
         if (state.Members.Length == 0) { return; }
-        using (await EnterHostRelayScopeAsync())
+        using (EnterHostRelayScope(await ResolveHostRelayCallerAsync()))
         {
             foreach (var member in state.Members)
             {
@@ -207,14 +226,14 @@ internal sealed class ConversationSupport(
         }
     }
 
-    public async Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled)
+    public async Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled, string? hostBrain = null)
     {
         if (context.ClassOf(Threads.Type) is not null && callerBrain != id.Brain)
         {
             try
             {
                 using var own = OwnModuleIfForeign();
-                await DirectoryOf(id.Brain).CallActivity(id, roomId, active, videoEnabled, callerName: null);
+                await DirectoryOf(id.Brain).CallActivity(id, roomId, active, videoEnabled, hostBrain: hostBrain, callerName: null);
             }
             catch (Exception refused) when (refused is not OperationCanceledException)
             {
@@ -223,14 +242,14 @@ internal sealed class ConversationSupport(
         }
 
         if (state.Members.Length == 0) { return; }
-        using (await EnterHostRelayScopeAsync())
+        using (EnterHostRelayScope(await ResolveHostRelayCallerAsync()))
         {
             foreach (var member in state.Members)
             {
                 if (member.Brain == callerBrain) { continue; }
                 try
                 {
-                    await DirectoryOf(member.Brain).CallActivity(id, roomId, active, videoEnabled, callerName: null);
+                    await DirectoryOf(member.Brain).CallActivity(id, roomId, active, videoEnabled, hostBrain: hostBrain, callerName: null);
                 }
                 catch (Exception refused) when (refused is not OperationCanceledException)
                 {
