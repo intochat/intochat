@@ -7,6 +7,12 @@ internal readonly record struct CallId(string Value)
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         return new(value.Trim());
     }
+
+    /// <summary>
+    /// A call's own identity. A call is a session, not a conversation, so two people starting a call
+    /// from the same thread get two rooms instead of sharing one media room and one agent identity.
+    /// </summary>
+    public static CallId Mint() => new($"call-{Guid.CreateVersion7():n}");
 }
 
 internal readonly record struct ParticipantId(string Value)

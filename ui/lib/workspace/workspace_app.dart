@@ -457,7 +457,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
         ),
         '',
       ),
-      includeIno: false,
+      includeIno: true,
       initialVideoEnabled: video,
       roomId: targetRoomId,
       hostBrain: parsed.hostBrain,
@@ -493,7 +493,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
         api: CallApi.fromUiClient(client),
         conversationId: 'main',
         callTitle: 'Shared Call',
-        includeIno: false,
+        includeIno: true,
         inviteCode: inviteCode,
         displayName: client.displayName ?? client.principalId,
       );

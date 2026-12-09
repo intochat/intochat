@@ -97,13 +97,16 @@ InoControlAction resolveInoControl({
   required bool canInterrupt,
   required bool canPushToAsk,
   required bool pushToAskActive,
+  bool canAnswer = true,
   bool canSummonIno = false,
 }) {
+  // No assistant in the room at all, or an assistant that is only a scribe: the one useful action
+  // is to ask the host's assistant in. Nobody can ask a question of a room that cannot answer.
+  if (audience == CallAudience.humansOnly || !canAnswer) {
+    return canSummonIno ? const SummonInoControl() : const NoInoControl();
+  }
   if (audience == CallAudience.groupWithIno && !isInoSpeaking && canPushToAsk) {
     return PushToAskInoControl(active: pushToAskActive);
-  }
-  if (audience == CallAudience.humansOnly && canSummonIno) {
-    return const SummonInoControl();
   }
   return const NoInoControl();
 }

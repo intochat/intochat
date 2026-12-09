@@ -88,6 +88,21 @@ void main() {
       },
     );
 
+    test('offers Invite Ino when the assistant present is only a scribe', () {
+      // A caption-only agent is in the room, so the audience is groupWithIno, but it cannot
+      // answer: the one useful control is Invite Ino, for any participant.
+      final action = resolveInoControl(
+        audience: CallAudience.groupWithIno,
+        isInoSpeaking: false,
+        canInterrupt: false,
+        canPushToAsk: false,
+        pushToAskActive: false,
+        canAnswer: false,
+        canSummonIno: true,
+      );
+      expect(action, isA<SummonInoControl>());
+    });
+
     test('never offers Invite Ino or Ask Ino without the host right', () {
       final action = resolveInoControl(
         audience: CallAudience.humansOnly,

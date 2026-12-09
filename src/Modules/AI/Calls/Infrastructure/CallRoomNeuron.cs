@@ -113,9 +113,12 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
 
         var wasEmpty = State.Participants.Count(static p => p.IsHuman) == 0;
         var room = CallRoomState.FromState(State, Id.Key, Id.Brain.Value, fallbackConversationId: conversationId);
-        if (sameBrain && includeIno.HasValue)
+        // A join may bring the assistant into a room that lacks it, and may never take it away: the
+        // room's assistant is a room decision (Configure/Summon), so one client joining with its
+        // own default cannot mute the assistant for everybody else.
+        if (sameBrain && includeIno == true)
         {
-            room.SetIncludeIno(includeIno.Value);
+            room.SetIncludeIno(true);
         }
 
         room.Join(new Participant(

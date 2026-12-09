@@ -72,14 +72,11 @@ class ChatCallCoordinator extends ChangeNotifier {
         session?.profileDisplayName ??
         session?.client?.displayName ??
         session?.client?.principalId;
-    final localBrain = session?.brainId;
-    // A call is hosted by the caller, not by the thread's host. For a friend-hosted DM the
-    // remembered room id belongs to a room this brain may not host, so start the call locally
-    // and let the server resolve the call host and room.
-    final isRemoteHostedThread =
-        thread.hostBrainId != null &&
-        thread.hostBrainId!.isNotEmpty &&
-        thread.hostBrainId != localBrain;
+    // A call is hosted by whoever started it. The thread tells us which room is live and which
+    // brain hosts it; the thread's own host is only where the conversation lives. A call always
+    // starts with the assistant unless the room says otherwise: a DM's `includeIno` is a chat
+    // decision, not a call decision.
+    final callHostBrain = thread.activeCallHostBrainId ?? thread.hostBrainId;
 
     try {
       final result = await executeCallLaunch(
@@ -88,11 +85,11 @@ class ChatCallCoordinator extends ChangeNotifier {
         conversationId: threadId,
         callTitle: thread.title,
         videoEnabled: video,
-        includeIno: thread.includeIno,
+        includeIno: true,
         mode: video ? 'video' : 'audio',
-        hostBrain: thread.hostBrainId,
+        hostBrain: callHostBrain,
         conversationHost: thread.hostBrainId,
-        roomId: isRemoteHostedThread ? null : thread.activeCallRoomId,
+        roomId: thread.activeCallRoomId,
         displayName: displayName,
         talkConnector: resolvedTalk,
         createMicStream: createMicStream,

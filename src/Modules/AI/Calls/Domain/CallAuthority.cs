@@ -54,10 +54,13 @@ internal sealed class CallAuthority(IFriendCheck? roster = null, TimeProvider? c
 
         switch (act)
         {
-            // Dispatching the host's paid agent, summoning it into an existing room, and removing
-            // someone are owner-only decisions.
+            // Dispatching the host's paid agent and removing someone are owner-only decisions. A
+            // participant may ask for the assistant to join a room that is not answering: the host
+            // brain still pays for and runs it, and the asker only turns it on for the room.
             case CallAct.MarkAgentDispatched:
+                throw Deny(room, host, act);
             case CallAct.Summon:
+                if (self) { return CallActor.Participant; }
                 throw Deny(room, host, act);
             case CallAct.Leave:
                 if (self) { return CallActor.Participant; }

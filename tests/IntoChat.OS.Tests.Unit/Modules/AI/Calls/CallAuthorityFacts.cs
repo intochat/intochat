@@ -35,6 +35,7 @@ public sealed class CallAuthorityFacts
     [InlineData("alice", "alice", "Read", true)]
     [InlineData("alice", "alice", "Invite", true)]
     [InlineData("alice", "alice", "Leave", true)]
+    [InlineData("alice", "alice", "Summon", true)]
     [InlineData("bob", "bob", "Join", true)]
     [InlineData("eve", "eve", "Read", false)]
     [InlineData("eve", "eve", "Join", false)]
@@ -42,7 +43,6 @@ public sealed class CallAuthorityFacts
     [InlineData("eve", "eve", "Invite", false)]
     [InlineData("eve", "eve", "Leave", false)]
     [InlineData("eve", "eve", "MarkAgentDispatched", false)]
-    [InlineData("alice", "alice", "Summon", false)]
     [InlineData("eve", "eve", "Summon", false)]
     public async Task TheTruthTableAdmitsExactlyOneSetOfActs(string account, string brain, string actName, bool allowed)
     {
