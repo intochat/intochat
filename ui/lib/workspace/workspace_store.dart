@@ -8,15 +8,11 @@ String _text(dynamic value, String fallback) =>
     value is String ? value : fallback;
 
 class WorkspacePreferences {
-  String? defaultModelProfile;
-  String displayName = '';
   String role = '';
   String theme = 'intochat';
   bool reducedMotion = false;
   bool compactDensity = false;
   Map<String, dynamic> toJson() => {
-    'defaultModelProfile': defaultModelProfile,
-    'displayName': displayName,
     'role': role,
     'theme': theme,
     'reducedMotion': reducedMotion,
@@ -25,8 +21,6 @@ class WorkspacePreferences {
   WorkspacePreferences();
   factory WorkspacePreferences.fromJson(Map<String, dynamic> json) =>
       WorkspacePreferences()
-        ..defaultModelProfile = json['defaultModelProfile'] as String?
-        ..displayName = _text(json['displayName'], '')
         ..role = _text(json['role'], '')
         ..theme = UiTheme.paletteName(_text(json['theme'], 'intochat'))
         ..reducedMotion = json['reducedMotion'] == true
@@ -92,13 +86,11 @@ final class WorkspaceLocalPreferences implements LocalPreferences {
   String? read(PreferenceStore store) {
     final settings = this.store.settings;
     return switch (store) {
-      PreferenceStore.localDisplayName => settings.displayName,
       PreferenceStore.localTheme => settings.theme,
       PreferenceStore.localCompactSpacing =>
         settings.compactDensity ? 'on' : 'off',
       PreferenceStore.localReducedMotion =>
         settings.reducedMotion ? 'on' : 'off',
-      PreferenceStore.localDefaultModel => settings.defaultModelProfile,
     };
   }
 
@@ -106,16 +98,12 @@ final class WorkspaceLocalPreferences implements LocalPreferences {
   Future<void> write(PreferenceStore store, String value) async {
     final settings = this.store.settings;
     switch (store) {
-      case PreferenceStore.localDisplayName:
-        settings.displayName = value;
       case PreferenceStore.localTheme:
         settings.theme = UiTheme.paletteName(value);
       case PreferenceStore.localCompactSpacing:
         settings.compactDensity = value == 'on';
       case PreferenceStore.localReducedMotion:
         settings.reducedMotion = value == 'on';
-      case PreferenceStore.localDefaultModel:
-        settings.defaultModelProfile = value.isEmpty ? null : value;
     }
     await this.store.save();
     if (this.store.persistenceError case final String error) {

@@ -419,7 +419,7 @@ final class DesktopShellProjection {
     this.tiles = const [],
     this.openWidgets = const [],
     this.stylePreset = 'warm-paper',
-    this.barLayout = 'floating-dock',
+    this.barLayout = 'floating-glass',
     this.layoutMode = 'smart-desktop',
     this.isNarrow = false,
   });
@@ -450,7 +450,7 @@ final class DesktopShellProjection {
           for (final item in _list(json['openWidgets'])) _string(item),
         ],
         stylePreset: _stringOrNull(json['stylePreset']) ?? 'warm-paper',
-        barLayout: _stringOrNull(json['barLayout']) ?? 'floating-dock',
+        barLayout: _stringOrNull(json['barLayout']) ?? 'floating-glass',
         layoutMode: _string(json['layoutMode'], 'smart-desktop'),
         isNarrow: _bool(json['isNarrow']),
       );

@@ -42,7 +42,7 @@ public sealed partial class DartWireModelsFacts
     private static readonly Dictionary<(Type Record, string Property), DartFallback> Fallbacks = new()
     {
         [(typeof(DesktopShellProjection), nameof(DesktopShellProjection.StylePreset))] = new("'warm-paper'"),
-        [(typeof(DesktopShellProjection), nameof(DesktopShellProjection.BarLayout))] = new("'floating-dock'"),
+        [(typeof(DesktopShellProjection), nameof(DesktopShellProjection.BarLayout))] = new("'floating-glass'"),
         [(typeof(AppTile), nameof(AppTile.Kind))] = new("'compiled'"),
         [(typeof(AppTile), nameof(AppTile.Launch))] = new("AppLaunch.windowed"),
         [(typeof(NotificationItem), nameof(NotificationItem.SourceApp))] = new("'os'"),

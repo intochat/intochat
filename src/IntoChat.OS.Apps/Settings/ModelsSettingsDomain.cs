@@ -295,29 +295,14 @@ public sealed class ModelsSettingsDomain(
         if (string.IsNullOrWhiteSpace(modelId)) { return (null, null); }
         var trimmed = modelId.Trim();
         var chosen = new ModelId(trimmed);
-        var persisted = false;
-        Exception? lastError = null;
-        if (turn.BrainId is { Value.Length: > 0 } && turn.OptionalNeuron<IModelCatalog>("main") is { } catalog)
+        try
         {
-            try { await catalog.SetRole(role, chosen); persisted = true; }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                lastError = ex;
-                turn.Log.LogWarning(ex, "IModelCatalog.SetRole failed for {Role}={Model}; falling back to IUserSettings.", role, trimmed);
-            }
+            await turn.UserSettings.SetRole(role, chosen);
         }
-        if (!persisted)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            try { await turn.UserSettings.SetRole(role, chosen); persisted = true; }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                lastError = ex;
-                turn.Log.LogWarning(ex, "IUserSettings.SetRole failed for {Role}={Model}.", role, trimmed);
-            }
-        }
-        if (!persisted)
-        {
-            var msg = lastError?.Message is { Length: > 0 } m ? m : "Could not save model role selection.";
+            turn.Log.LogWarning(ex, "IUserSettings.SetRole failed for {Role}={Model}.", role, trimmed);
+            var msg = ex.Message is { Length: > 0 } m ? m : "Could not save model role selection.";
             return (null, new Rejected("set-role", ["persistence-failed"], [msg]));
         }
 
@@ -375,31 +360,15 @@ public sealed class ModelsSettingsDomain(
         Exception? lastError = null;
         foreach (var (role, modelId) in assignments)
         {
-            var chosen = new ModelId(modelId);
-            var persisted = false;
-            if (catalog is not null)
+            try
             {
-                try { await catalog.SetRole(role, chosen); persisted = true; }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    lastError = ex;
-                    turn.Log.LogDebug(ex, "IModelCatalog.SetRole failed for preset {Preset} {Role}={Model}; falling back to IUserSettings.", normalized, role, modelId);
-                }
-            }
-
-            if (!persisted)
-            {
-                try { await turn.UserSettings.SetRole(role, chosen); persisted = true; }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    lastError = ex;
-                    turn.Log.LogWarning(ex, "IUserSettings.SetRole failed for preset {Preset} {Role}={Model}.", normalized, role, modelId);
-                }
-            }
-
-            if (persisted)
-            {
+                await turn.UserSettings.SetRole(role, new ModelId(modelId));
                 appliedRoles[role] = modelId;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastError = ex;
+                turn.Log.LogWarning(ex, "IUserSettings.SetRole failed for preset {Preset} {Role}={Model}.", normalized, role, modelId);
             }
         }
 
@@ -457,35 +426,34 @@ public sealed class ModelsSettingsDomain(
             return candidates[0];
         }
 
-        var voiceAndEmbed = new Dictionary<ModelRole, string>
+        // Presets choose the working roles only. Voice (Hear/Speak/Talk) is owned by the
+        // deployment and one probe-verified brain override; a preset must never rewrite it.
+        var roles = new Dictionary<ModelRole, string>
         {
-            [ModelRole.Talk] = Pick("gpt-realtime", "foundry/gpt-realtime"),
-            [ModelRole.Hear] = Pick("gpt-4o-mini-transcribe", "foundry/gpt-4o-mini-transcribe", "foundry/gpt-4o-transcribe"),
-            [ModelRole.Speak] = Pick("gpt-4o-mini-tts", "foundry/gpt-4o-mini-tts"),
             [ModelRole.Embed] = Pick("text-embedding-3-small", "foundry/text-embedding-3-small"),
         };
 
         switch (presetId)
         {
             case SettingsControls.PresetOpenAiCost:
-                voiceAndEmbed[ModelRole.Chat] = Pick("gpt-5.4-mini", "foundry/gpt-5.4-mini");
-                voiceAndEmbed[ModelRole.Think] = Pick("gpt-5.6-luna", "foundry/o4-mini");
-                voiceAndEmbed[ModelRole.Fast] = Pick("gpt-5.4-nano", "foundry/gpt-4o-mini");
+                roles[ModelRole.Chat] = Pick("gpt-5.4-mini", "foundry/gpt-5.4-mini");
+                roles[ModelRole.Think] = Pick("gpt-5.6-luna", "foundry/o4-mini");
+                roles[ModelRole.Fast] = Pick("gpt-5.4-nano", "foundry/gpt-4o-mini");
                 break;
             case SettingsControls.PresetChineseCost:
-                voiceAndEmbed[ModelRole.Chat] = Pick("deepseek/deepseek-v4.1-flash", "foundry/DeepSeek-V4.1-Flash");
-                voiceAndEmbed[ModelRole.Think] = Pick("moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3", "foundry/Kimi-K3.1-Pro");
-                voiceAndEmbed[ModelRole.Fast] = Pick("z-ai/glm-5.3-flash", "minimax/minimax-m3.1-flash", "foundry/DeepSeek-V4.1-Flash");
+                roles[ModelRole.Chat] = Pick("deepseek/deepseek-v4.1-flash", "foundry/DeepSeek-V4.1-Flash");
+                roles[ModelRole.Think] = Pick("moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3", "foundry/Kimi-K3.1-Pro");
+                roles[ModelRole.Fast] = Pick("z-ai/glm-5.3-flash", "minimax/minimax-m3.1-flash", "foundry/DeepSeek-V4.1-Flash");
                 break;
             default:
                 // Dev Dual Stack: DeepSeek V4.1 Flash for fast/cheap chat + OpenAI Luna / o4-mini for deep reasoning + Nano / 4o-mini for fast routing.
-                voiceAndEmbed[ModelRole.Chat] = Pick("foundry/DeepSeek-V4.1-Flash", "deepseek/deepseek-v4.1-flash");
-                voiceAndEmbed[ModelRole.Think] = Pick("gpt-5.6-luna", "foundry/o4-mini", "foundry/Kimi-K3.1-Pro");
-                voiceAndEmbed[ModelRole.Fast] = Pick("gpt-5.4-nano", "foundry/gpt-4o-mini", "foundry/DeepSeek-V4.1-Flash");
+                roles[ModelRole.Chat] = Pick("foundry/DeepSeek-V4.1-Flash", "deepseek/deepseek-v4.1-flash");
+                roles[ModelRole.Think] = Pick("gpt-5.6-luna", "foundry/o4-mini", "foundry/Kimi-K3.1-Pro");
+                roles[ModelRole.Fast] = Pick("gpt-5.4-nano", "foundry/gpt-4o-mini", "foundry/DeepSeek-V4.1-Flash");
                 break;
         }
 
-        return voiceAndEmbed;
+        return roles;
     }
 
     private static async Task<(SettingsAppState? Next, Rejected? Rejection)> SetVariableChoiceAsync(

@@ -217,7 +217,7 @@ public sealed class GalleryAppFacts
         os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly).Register<SampleTableSource>().Register<GalleryApp>();
         var id = new NeuronId(Brain, "app.gallery", "default");
         os.SeedStoredState(id, $$"""
-            {"page":"{{storedPage}}","stylePreset":"cyber-synaptic","barLayout":"split-top-dock","status":"UI Gallery · Charts (IChart)",
+            {"page":"{{storedPage}}","stylePreset":"cyber-synaptic","barLayout":"split-top","status":"UI Gallery · Charts (IChart)",
              "account":{"isOpen":true,"holder":"Alice","balance":20,"nonNegativeBalance":true},"selectedId":"table-card","selectedGraphStateId":"s1",
              "showRejectedSelfLoops":true,"streamPointCounter":6,"revenueQueryFilter":"q1","buttonClicks":3,"iconCategory":"All",
              "codeLanguage":"csharp","lastAction":"Navigated to Charts","hasValidPage":true,"embeddedAccountHealthy":true}

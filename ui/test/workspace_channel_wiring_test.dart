@@ -36,7 +36,7 @@ class _ViewportProjectionServer extends ApplicationServer {
         ],
         'openWidgets': <String>[],
         'stylePreset': 'warm-paper',
-        'barLayout': 'floating-dock',
+        'barLayout': 'floating-glass',
         'layoutMode': 'smart-desktop',
         'isNarrow': false,
       });

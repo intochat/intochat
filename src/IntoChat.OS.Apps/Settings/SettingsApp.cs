@@ -95,17 +95,16 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
 
     public static IReadOnlyList<SettingsSearchEntry> SearchIndex { get; } =
     [
-        new("profile", "Account & Profile", "account profile avatar photo picture handle username display name bio identity email friends posts social", "os://window/settings?section=profile", "user-round", "Preferences"),
-        new("general", "General", "appearance theme dark light auto glass acrylic spatial cyber synaptic warm paper midnight nordic language timezone date format", "os://window/settings?section=general", "sliders-horizontal", "Preferences"),
-        new("desktop", "Desktop & Dock", "dock pinned apps bar widgets notifications tokens clock background tone cream sand peat ink", "os://window/settings?section=desktop", "monitor", "Preferences"),
+        new("general", "General", "appearance theme dark light auto language timezone date format", "os://window/settings?section=general", "sliders-horizontal", "Preferences"),
+        new("desktop", "Desktop & Dock", "dock pinned apps bar widgets notifications tokens clock background tone cream sand peat ink style preset", "os://window/settings?section=desktop", "monitor", "Preferences"),
         new("apps", "Apps", "installed apps store link install permissions capabilities memory ino", "os://sheet/install", "layout-grid", "Capabilities & Data"),
-        new("connections", "Connections", "postgres salesforce google drive github slack integrations webhook oauth reconnect", "os://window/settings?section=connections", "plug", "Capabilities & Data"),
+        new("connections", "Connections", "postgres salesforce google drive github slack integrations webhook oauth reconnect devices pc", "os://window/settings?section=connections", "plug", "Capabilities & Data"),
         new("files", "Files", "storage drive local computer root desktop mode synced folders conflict naming", "os://sheet/conflict", "folder", "Capabilities & Data"),
-        new("models", "AI", "ai models roles chat think fast hear speak talk embed image providers ollama foundry lm studio claude gpt gemini openai anthropic google xai openrouter local inference reasoning effort voice persona default model web search searxng brave tavily mcp servers microsoft learn tools connected client compute code sandbox icodesandbox device toggle", "os://window/settings?section=models", "sparkles", "Capabilities & Data"),
-        new("keys", "Vault & API keys", "personal api key secrets token encryption vault 1password vaultwarden anthropic openai openrouter xai grok groq mistral google brave tavily", "os://window/secure", "key-round", "Capabilities & Data"),
+        new("models", "AI models", "ai models roles chat think fast hear speak talk embed image providers ollama foundry lm studio claude gpt gemini openai anthropic google xai openrouter local inference reasoning effort voice persona default model web search searxng brave tavily mcp servers microsoft learn tools connected client compute code sandbox icodesandbox device toggle", "os://window/settings?section=models", "sparkles", "Capabilities & Data"),
+        new("keys", "API keys", "personal api key secrets token encryption vault 1password vaultwarden anthropic openai openrouter xai grok groq mistral google brave tavily", "os://window/secure", "key-round", "Capabilities & Data"),
         new("variables", "Variables and secrets", "environment variables key value table sealed secret vault scope local brain system", "os://window/settings?section=variables", "braces", "Capabilities & Data"),
-        new("billing", "Billing & Usage", "usage tokens consumption credits balance auto top-up monthly spend limit payment invoices compute", "os://window/settings?section=billing", "credit-card", "Organization & System"),
-        new("team", "Team and permissions", "teammates roster owner member guest invite person capability grants lfp circles", "os://window/settings?section=team", "users", "Organization & System"),
+        new("billing", "Billing", "usage tokens consumption credits balance auto top-up monthly spend limit payment invoices compute", "os://window/settings?section=billing", "credit-card", "Organization & System"),
+        new("team", "People & Team", "teammates roster owner member guest invite person capability grants lfp circles friends codes", "os://window/settings?section=team", "users", "Organization & System"),
         new("notifications", "Notifications", "alerts approvals failed jobs mentions quiet hours schedule", "os://window/settings?section=notifications", "bell", "Organization & System"),
         new("keyboard", "Keyboard", "shortcuts hotkeys desktop conversation editor command palette", "os://window/settings?section=keyboard", "keyboard", "Organization & System"),
         new("danger", "Danger zone", "export archive zip delete account reset brain stop ino resume ino kill switch", "os://window/settings?section=danger", "triangle-alert", "Organization & System"),
@@ -155,6 +154,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     {
         await base.OnActivate(cancellationToken);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.ThemeMode);
+        await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.StylePreset);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.BarLayout);
         await FollowChild<ICheckBoxControl, Toggled>(SettingsWorkspaceAndSystemView.CancelInoFlowsKey);
         await FollowChild<IFormControl, Submitted>(SettingsControls.GitHubPat);
@@ -303,9 +303,6 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
 
         switch (request.Form)
         {
-            case SettingsControls.PersonalProfile:
-                await RunAsync(General.SavePersonalProfileAsync(Turn, State, ValOrNull("displayName"), ValOrNull("handle"), Val("bio"), Val("avatarUrl")));
-                return;
             case SettingsControls.Regional:
                 await SavePreferences(new SettingsSavePreferences(DisplayName: ValOrNull("displayName"), Language: ValOrNull("language"), TimeZone: ValOrNull("timeZone"), DateFormat: ValOrNull("dateFormat")));
                 return;
@@ -347,7 +344,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     {
         ArgumentNullException.ThrowIfNull(changed);
         var key = SignalChild;
-        if (key is SettingsControls.ThemeMode or SettingsControls.BarLayout)
+        if (key is SettingsControls.ThemeMode or SettingsControls.StylePreset or SettingsControls.BarLayout)
         {
             if (GeneralSettingsDomain.BuildSelectionSave(State.General, key, changed.Id) is { } save) { await SavePreferences(save); }
             return;
@@ -448,7 +445,6 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
             "devices" => SettingsGeneralAndDevicesView.RenderDevicesSection(state.Devices, ChildBuilders),
             "general" => normalized switch
             {
-                "profile" => SettingsGeneralAndDevicesView.RenderProfileSection(state.General with { Section = normalized }, ChildBuilders),
                 "desktop" => SettingsGeneralAndDevicesView.RenderDesktopSection(state.General with { Section = normalized }, ChildBuilders),
                 "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(state.General with { Section = normalized }, Child<ICheckBoxControl, CheckBoxProps>),
                 _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state.General with { Section = normalized }, ChildBuilders),
@@ -478,7 +474,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     internal static string SubScreenOf(string section, string? subPage) => SettingsAppState.NormalizeSection(section) switch
     {
         "general" when string.Equals(subPage, "devices", StringComparison.OrdinalIgnoreCase) => "devices",
-        "profile" or "general" or "desktop" or "danger" => "general",
+        "general" or "desktop" or "danger" => "general",
         "connections" or "files" => "connections",
         "models" or "billing" or "keys" => "models",
         "apps" => "apps",

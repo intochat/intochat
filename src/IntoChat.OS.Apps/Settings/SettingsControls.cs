@@ -34,9 +34,9 @@ internal static class SettingsControls
     public static readonly string[] DeviceToggleKeys = [AllowClientCodeSandbox, AllowWindowsFolderGateway, AllowConsole, AllowConnectedEngineering, AllowLanMobile];
 
     public const string ThemeMode = "theme-mode";
+    public const string StylePreset = "style-preset";
     public const string BarLayout = "bar-layout";
     public const string Search = "search";
-    public const string PersonalProfile = "personal-profile";
     public const string Regional = "regional";
     public const string InstallModel = "install-model";
     public const string WebSearchProvider = "web-search-provider";
@@ -144,10 +144,24 @@ internal static class SettingsControls
         return children.ToggleSwitch(key, new ToggleSwitchProps(managed ? $"{label} (managed)" : label, IsEnabled: !managed, AutomationName: label, IsOn: isOn, OnChange: onChange));
     }
 
+    /// <summary>A switch for the trailing edge of a <c>SettingRow</c>; the row already carries the label.</summary>
+    public static Node InlineToggle(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, Command? onChange = null)
+    {
+        var managed = SettingsRules.IsManaged(variables, key);
+        return children.ToggleSwitch(key, new ToggleSwitchProps(string.Empty, IsEnabled: !managed, AutomationName: managed ? $"{label} (managed)" : label, IsOn: isOn, OnChange: onChange));
+    }
+
     public static Node ComboBox(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string header, string? selectedId, IReadOnlyList<ComboBoxOption> options)
     {
         var managed = SettingsRules.IsManaged(variables, key);
         return children.ComboBox(key, new ComboBoxProps(managed ? $"{header} (managed)" : header, options, IsEnabled: !managed, AutomationName: header, SelectedId: selectedId));
+    }
+
+    /// <summary>A select for the trailing edge of a <c>SettingRow</c>; the row already carries the label.</summary>
+    public static Node InlineComboBox(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, string? selectedId, IReadOnlyList<ComboBoxOption> options)
+    {
+        var managed = SettingsRules.IsManaged(variables, key);
+        return children.ComboBox(key, new ComboBoxProps(string.Empty, options, IsEnabled: !managed, AutomationName: managed ? $"{label} (managed)" : label, SelectedId: selectedId));
     }
 
 
@@ -166,28 +180,11 @@ internal static class SettingsControls
             AutomationName: "Redeem a friend code",
             OnSubmit: Sends(new SettingsSubmitForm(FriendRedeem))));
 
-    public static Node PersonalProfileForm(SettingsChildren children, GeneralAppearanceState state)
-    {
-        var managed = SettingsRules.IsManaged(state.Variables, PersonalProfile);
-        return children.Form(PersonalProfile, new FormProps(
-            [
-                new FormInput("displayName", "Display name", Value: state.DisplayName, Placeholder: "Your name", MaxLength: 64),
-                new FormInput("handle", "Public @handle", Value: state.Handle, Placeholder: "handle", MaxLength: 32),
-                new FormInput("avatarUrl", "Avatar picture URL (optional)", Value: state.AvatarUrl, Placeholder: "https://… or upload via Personal Profile", MaxLength: 500),
-                new FormInput("bio", "Bio", FormFieldKind.Multiline, Value: state.Bio, Placeholder: "A short bio visible to friends and on /@handle", MaxLength: 280),
-            ],
-            "Save profile",
-            IsEnabled: !managed,
-            AutomationName: "Account and personal profile",
-            OnSubmit: Sends(new SettingsSubmitForm(PersonalProfile))));
-    }
-
     public static Node RegionalForm(SettingsChildren children, GeneralAppearanceState state)
     {
         var managed = SettingsRules.IsManaged(state.Variables, Regional);
         return children.Form(Regional, new FormProps(
             [
-                new FormInput("displayName", "Display name", Value: state.DisplayName, MaxLength: 64),
                 new FormInput("language", "Language", Value: state.Language, MaxLength: 32),
                 new FormInput("timeZone", "Time zone", Value: state.TimeZone, MaxLength: 64),
                 new FormInput("dateFormat", "Date format", Value: state.DateFormat, MaxLength: 32),

@@ -214,12 +214,15 @@ final class UiColors extends ThemeExtension<UiColors> {
       isDark ? const Color(0xFF1D1914) : const Color(0xFFF2EFE9);
   Color get desktopSand =>
       isDark ? const Color(0xFF231E17) : const Color(0xFFE6DFD2);
+  Color get desktopPeat =>
+      isDark ? const Color(0xFF17120E) : const Color(0xFF3B3228);
   Color get desktopInk =>
       isDark ? const Color(0xFF0D0B08) : const Color(0xFF2A251E);
 
   Color desktopTone(DesktopTone tone) => switch (tone) {
     DesktopTone.cream => desktopCream,
     DesktopTone.sand => desktopSand,
+    DesktopTone.peat => desktopPeat,
     DesktopTone.ink => desktopInk,
   };
 
