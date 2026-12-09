@@ -33,32 +33,6 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
     private readonly int _outputSampleRate;
     private readonly TimeProvider _clock;
     private readonly ILogger _logger;
-    private readonly Lock _speakerGate = new();
-    private string? _lastActiveSpeakerIdentity;
-    private string? _lastActiveSpeakerName;
-
-    public (string? Identity, string? Name) CurrentSpeaker
-    {
-        get
-        {
-            lock (_speakerGate)
-            {
-                return (_lastActiveSpeakerIdentity, _lastActiveSpeakerName);
-            }
-        }
-    }
-
-    public void NoteActiveSpeaker(string? identity, string? displayName)
-    {
-        if (string.IsNullOrWhiteSpace(identity) && string.IsNullOrWhiteSpace(displayName)) { return; }
-        lock (_speakerGate)
-        {
-            _lastActiveSpeakerIdentity = string.IsNullOrWhiteSpace(identity) ? null : identity.Trim();
-            _lastActiveSpeakerName = string.IsNullOrWhiteSpace(displayName)
-                ? _lastActiveSpeakerIdentity
-                : displayName.Trim();
-        }
-    }
 
     private LiveKitAudioBridge(
         AudioSource audioSource,
@@ -121,8 +95,6 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
         int targetSampleRate,
         IRealtimeClientSession? session,
         CancellationToken ct,
-        string? participantIdentity = null,
-        string? participantName = null,
         Func<byte[], Task>? onPcmFrameAsync = null,
         Func<bool>? shouldForwardToRealtime = null)
     {
@@ -133,10 +105,6 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
             {
                 var bytes = frameEvent.Frame.DataBytes;
                 if (bytes.Length == 0) { continue; }
-                if (HasSpeechEnergy(bytes))
-                {
-                    NoteActiveSpeaker(participantIdentity, participantName);
-                }
 
                 if (onPcmFrameAsync is not null)
                 {

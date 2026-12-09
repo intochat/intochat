@@ -10,7 +10,7 @@ internal sealed record AgentDispatchResult(bool Dispatched, string? Error = null
 internal sealed record CallVoicePreferences(
     string? ModelId = null,
     string? Voice = null,
-    bool ScribeOnly = false);
+    bool CaptionsOnly = false);
 
 internal sealed record CallAgentDispatchOptions(
     string? ModelId = null,
@@ -187,9 +187,9 @@ internal sealed class JoinCallHandler(
             AgentDispatchResult dispatch;
             if (room.IncludeIno && agentHost is not null)
             {
-                // Idempotent: keeps a running assistant, replaces a scribe that served a room started
-                // without Ino, or joins a fresh room. A later join with Ino enabled must never leave a
-                // scribe in place while the room says IncludeIno.
+                // Idempotent: keeps a running assistant, replaces a caption-only session that served
+                // a room started without Ino, or joins a fresh room. A later join with Ino enabled
+                // must never leave a caption-only session in place while the room says IncludeIno.
                 dispatch = await agentHost.SummonAsync(
                     resolvedHost,
                     callId,
@@ -206,7 +206,7 @@ internal sealed class JoinCallHandler(
                     room.Media == CallMediaKind.Video,
                     modelId,
                     voice,
-                    scribeOnly: !room.IncludeIno,
+                    captionsOnly: !room.IncludeIno,
                     ct).ConfigureAwait(false);
             }
 
@@ -365,7 +365,7 @@ internal sealed class JoinCallHandler(
                 room.Media == CallMediaKind.Video,
                 modelId: null,
                 voice: null,
-                scribeOnly: !room.IncludeIno,
+                captionsOnly: !room.IncludeIno,
                 ct).ConfigureAwait(false);
             dispatched = dispatch.Dispatched;
             dispatchError = dispatch.Error;
@@ -433,7 +433,7 @@ internal sealed class JoinCallHandler(
         bool videoEnabled,
         string? modelId,
         string? voice,
-        bool scribeOnly,
+        bool captionsOnly,
         CancellationToken ct)
     {
         if (agentHost is not null)
@@ -443,11 +443,11 @@ internal sealed class JoinCallHandler(
                 roomId,
                 conversationId,
                 videoEnabled,
-                new CallVoicePreferences(modelId, voice, ScribeOnly: scribeOnly),
+                new CallVoicePreferences(modelId, voice, CaptionsOnly: captionsOnly),
                 ct);
         }
 
-        if (scribeOnly)
+        if (captionsOnly)
         {
             return Task.FromResult(new AgentDispatchResult(Dispatched: false));
         }

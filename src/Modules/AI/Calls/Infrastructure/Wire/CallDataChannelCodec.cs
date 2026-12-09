@@ -68,5 +68,9 @@ internal static class CallDataChannelCodec
     public static string EncodeErrorJson(string message)
         => JsonSerializer.Serialize(new { type = "error", message });
 
+    /// <summary>What this room can do, so the UI never offers Ask when nothing answers.</summary>
+    public static string EncodeCapabilitiesJson(bool answer, bool captions, string? answerReason)
+        => JsonSerializer.Serialize(new { type = "capabilities", answer, captions, answerReason });
+
     public static byte[] ToUtf8Bytes(string json) => Encoding.UTF8.GetBytes(json);
 }

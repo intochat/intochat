@@ -1,9 +1,9 @@
 namespace IntoChat.OS.Modules.AI.Calls.Domain;
 
 /// <summary>
-/// One spoken segment of a call, whichever source produced it: the realtime model's own
-/// transcription, a per-track speech-to-text stream, or the assistant's reply. <see cref="SegmentId"/>
-/// is stable across an interim and its final so the live rail replaces the line instead of adding one.
+/// One spoken segment of a call. Human speech always comes from that person's own track; the
+/// assistant's own reply is the other producer. <see cref="SegmentId"/> is stable across an
+/// interim and its final so the live rail replaces the line instead of adding one.
 /// </summary>
 internal sealed record TranscriptSegment(
     string SegmentId,
