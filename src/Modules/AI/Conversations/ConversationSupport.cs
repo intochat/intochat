@@ -83,6 +83,19 @@ internal sealed class ConversationSupport(
         return edge?.Enter(edge.Module(IConversation.Type, id.Brain));
     }
 
+    /// <summary>
+    /// Enters the AI module of <paramref name="targetBrain"/> when it is not this conversation's
+    /// brain. Personal memory lives in each participant's own brain, so a call summary written by
+    /// the call host must cross into every participant's brain as that brain's own AI module,
+    /// never as the host's person.
+    /// </summary>
+    public IDisposable? ModuleOf(BrainId targetBrain)
+    {
+        if (targetBrain == id.Brain) { return null; }
+        var edge = services?.GetService<EdgeAuthority>();
+        return edge?.Enter(edge.Module(AIModule.ModuleName, targetBrain));
+    }
+
     public async Task<string> RequireSeat(ConversationState state, bool requireEditor)
     {
         var caller = context.Caller ?? throw new UnauthorizedAccessException($"{id}: the call carries no caller.");
@@ -213,14 +226,14 @@ internal sealed class ConversationSupport(
         }
     }
 
-    public async Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled)
+    public async Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled, string? hostBrain = null)
     {
         if (context.ClassOf(Threads.Type) is not null && callerBrain != id.Brain)
         {
             try
             {
                 using var own = OwnModuleIfForeign();
-                await DirectoryOf(id.Brain).CallActivity(id, roomId, active, videoEnabled, callerName: null);
+                await DirectoryOf(id.Brain).CallActivity(id, roomId, active, videoEnabled, hostBrain: hostBrain, callerName: null);
             }
             catch (Exception refused) when (refused is not OperationCanceledException)
             {
@@ -236,7 +249,7 @@ internal sealed class ConversationSupport(
                 if (member.Brain == callerBrain) { continue; }
                 try
                 {
-                    await DirectoryOf(member.Brain).CallActivity(id, roomId, active, videoEnabled, callerName: null);
+                    await DirectoryOf(member.Brain).CallActivity(id, roomId, active, videoEnabled, hostBrain: hostBrain, callerName: null);
                 }
                 catch (Exception refused) when (refused is not OperationCanceledException)
                 {

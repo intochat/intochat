@@ -39,7 +39,9 @@ internal sealed record RoomJoinToken(
     string RoomName,
     string ParticipantIdentity,
     bool AgentDispatched = false,
-    string? AgentDispatchError = null);
+    string? AgentDispatchError = null,
+    string? HostBrain = null,
+    string? ConversationBrain = null);
 
 internal sealed record CallInviteTicket(
     string RoomId,
@@ -56,7 +58,8 @@ internal sealed record CallRoomStatus(
     bool IncludeIno = true,
     bool AgentDispatched = false,
     string? AgentDispatchError = null,
-    bool VideoEnabled = false);
+    bool VideoEnabled = false,
+    string? HostBrain = null);
 
 internal interface ICallRoomRepository
 {
@@ -210,6 +213,9 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             ?? (!string.IsNullOrWhiteSpace(brainId) && BrainId.IsValid(brainId.Trim())
                 ? new BrainId(brainId.Trim())
                 : new BrainId(IntoChatOSNames.DefaultOwnerBrainId));
+        var callerBrain = !string.IsNullOrWhiteSpace(brainId) && BrainId.IsValid(brainId.Trim())
+            ? new BrainId(brainId.Trim())
+            : resolvedHost;
 
         var (room, wasEmpty) = await rooms.JoinParticipantAsync(
             resolvedHost,
@@ -220,11 +226,10 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             inviteCode: null,
             ct).ConfigureAwait(false);
 
-        var isHostJoin = string.IsNullOrWhiteSpace(brainId)
-            || string.Equals(brainId.Trim(), resolvedHost.Value, StringComparison.Ordinal);
-        var shouldStartInProcessVoice = room.IncludeIno
-            ? isHostJoin && (wasEmpty || !room.AgentDispatched)
-            : agentHost is not null && (wasEmpty || !room.AgentDispatched);
+        // Only the call host's kernel may run the agent: the agent acts as that brain's owner
+        // and spends that brain's voice credentials. A guest joining the room never dispatches it.
+        var isHostJoin = callerBrain == resolvedHost;
+        var shouldStartInProcessVoice = isHostJoin && (wasEmpty || !room.AgentDispatched);
 
         if (shouldStartInProcessVoice)
         {
@@ -246,6 +251,7 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         {
             AgentDispatched = room.AgentDispatched,
             AgentDispatchError = room.AgentDispatchError,
+            HostBrain = resolvedHost.Value,
         };
     }
 
@@ -279,7 +285,8 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
             IncludeIno: room.IncludeIno,
             AgentDispatched: room.AgentDispatched,
             AgentDispatchError: room.AgentDispatchError,
-            VideoEnabled: room.Media == CallMedia.Video);
+            VideoEnabled: room.Media == CallMedia.Video,
+            HostBrain: room.HostBrain);
     }
 
     public async Task<CallInviteTicket> CreateInviteAsync(
@@ -356,12 +363,13 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         }
 
         // Security Gate (Finding S4): NEVER allow an unauthenticated / anonymous invite redeem
-        // to spawn or control the host owner's paid voice assistant! Authenticated invitees may still start ScribeOnly transcription.
-        var canDispatchHostAgent = authenticatedParticipantId is not null
+        // to spawn or control the host owner's paid voice assistant. Only the call host's own
+        // authenticated session may dispatch its agent; a guest only joins the media room.
+        var isHostRedeemer = authenticatedParticipantId is not null
             && string.Equals(authenticatedParticipantId.Value.Value, hostBrain.Value, StringComparison.Ordinal);
-        var shouldDispatchOnInvite = room.IncludeIno
-            ? canDispatchHostAgent && (wasEmpty || !room.AgentDispatched)
-            : authenticatedParticipantId is not null && agentHost is not null && (wasEmpty || !room.AgentDispatched);
+        var shouldDispatchOnInvite = isHostRedeemer
+            && agentHost is not null
+            && (wasEmpty || !room.AgentDispatched);
 
         if (shouldDispatchOnInvite)
         {
@@ -383,6 +391,7 @@ internal sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport 
         {
             AgentDispatched = room.AgentDispatched,
             AgentDispatchError = room.AgentDispatchError,
+            HostBrain = hostBrain.Value,
         };
     }
 

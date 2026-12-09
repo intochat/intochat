@@ -92,6 +92,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     String? displayName,
     bool? includeIno,
     String? hostBrain,
+    String? conversationHost,
   }) async {
     final response = await _request(
       'POST',
@@ -103,6 +104,8 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
           'displayName': displayName,
         'includeIno': ?includeIno,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
       },
       timeout: const Duration(seconds: 20),
     );
@@ -121,6 +124,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     required String conversationId,
     int ttlMinutes = 120,
     String? hostBrain,
+    String? conversationHost,
   }) async {
     final response = await _request(
       'POST',
@@ -129,6 +133,8 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
         'conversationId': conversationId,
         'ttlMinutes': ttlMinutes,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
       },
       timeout: const Duration(seconds: 20),
     );
@@ -166,13 +172,22 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
   }
 
   /// Leaves a LiveKit peer/group call room via `POST /ai/calls/leave`.
-  Future<void> leaveCall({required String roomId, String? hostBrain}) async {
+  Future<void> leaveCall({
+    required String roomId,
+    String? hostBrain,
+    String? conversationHost,
+    String? conversationId,
+  }) async {
     await _request(
       'POST',
       '/ai/calls/leave',
       body: <String, dynamic>{
         'roomId': roomId,
         if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+        if (conversationHost != null && conversationHost.isNotEmpty)
+          'conversationHost': conversationHost,
+        if (conversationId != null && conversationId.isNotEmpty)
+          'conversationId': conversationId,
       },
       timeout: const Duration(seconds: 15),
     );

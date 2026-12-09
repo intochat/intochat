@@ -910,7 +910,7 @@ internal sealed class ConversationNeuron(
     public Task Delete(EntryId target)
         => CommitLogEditAsync(account => ConversationEdits.Delete(State.Log, State.Revision + 1, target, account, IsSameBrainCaller(), Clock.GetUtcNow()));
 
-    public async Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, CancellationToken ct = default)
+    public async Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, string? hostBrain = null, CancellationToken ct = default)
     {
         _ = ct;
         ArgumentException.ThrowIfNullOrWhiteSpace(roomId);
@@ -919,7 +919,7 @@ internal sealed class ConversationNeuron(
             await Sup.RequireSeat(State, requireEditor: false);
         }
         var callerBrain = IsSameBrainCaller() ? Id.Brain : RequireCaller().Brain;
-        await Sup.NotifyCallActivityAsync(State, callerBrain, roomId.Trim(), active, videoEnabled);
+        await Sup.NotifyCallActivityAsync(State, callerBrain, roomId.Trim(), active, videoEnabled, hostBrain);
     }
 
     [On]
@@ -1099,16 +1099,17 @@ internal sealed class ConversationNeuron(
         {
             var chunks = summary.Transcript.Select((line, idx) =>
             {
-                var isTargetOwner = string.Equals(line.Speaker, ownerAccount, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(line.Speaker, targetBrain.Value, StringComparison.OrdinalIgnoreCase)
-                    || (!isShared && string.Equals(line.Speaker, "You", StringComparison.OrdinalIgnoreCase));
-                var speakerLabel = (!isShared && string.Equals(line.Speaker, "You", StringComparison.OrdinalIgnoreCase))
-                    ? ownerAccount
-                    : line.Speaker;
+                var speakerId = !string.IsNullOrWhiteSpace(line.SpeakerId) ? line.SpeakerId! : line.Speaker;
+                var isYou = string.Equals(speakerId, "You", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(line.Speaker, "You", StringComparison.OrdinalIgnoreCase);
+                var isTargetOwner = string.Equals(speakerId, ownerAccount, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(speakerId, targetBrain.Value, StringComparison.OrdinalIgnoreCase)
+                    || (!isShared && isYou);
+                var speakerLabel = (!isShared && isYou) ? ownerAccount : speakerId;
                 return new MemoryTurnChunkInput(
                     ChunkId: $"{summaryId}-{idx}",
                     SpeakerId: speakerLabel,
-                    SpeakerName: speakerLabel,
+                    SpeakerName: (!isShared && isYou) ? ownerAccount : line.Speaker,
                     IsOwner: isTargetOwner,
                     Text: line.Text,
                     OccurredAt: line.At ?? (summary.StartedAt != default ? summary.StartedAt.AddSeconds(idx * 5) : Clock.GetUtcNow()));
@@ -1117,7 +1118,9 @@ internal sealed class ConversationNeuron(
             try
             {
                 if (Sup.PersonalMemory(targetBrain) is not { } personalMemory) { continue; }
-                using var _ = Sup.OwnModuleIfForeign();
+                // Each participant's memory is written by that participant's own AI module, so a
+                // shared call transcript lands in every brain without impersonating its owner.
+                using var _ = Sup.ModuleOf(targetBrain);
                 await personalMemory
                     .RecordEpisode(new MemoryEpisodeInput(
                         EpisodeId: summaryId,
@@ -1184,7 +1187,7 @@ internal sealed class ConversationNeuron(
         try
         {
             if (Sup.PersonalMemory(targetBrain) is not { } personalMemory) { return; }
-            using var _ = Sup.OwnModuleIfForeign();
+            using var _ = Sup.ModuleOf(targetBrain);
             await personalMemory
                 .RecordTurnChunk(ConvId.Value, kind, trust, title, chunk, participants);
         }

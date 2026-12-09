@@ -111,19 +111,20 @@ internal sealed class StartCallHandler(
         bool videoEnabled = false,
         BrainId? hostBrain = null)
     {
-        var targetBrain = hostBrain ?? caller.Brain;
-        var isHostCaller = targetBrain == caller.Brain;
-        if (!isHostCaller)
-        {
-            includeIno = false;
-        }
+        var conversationBrain = hostBrain ?? caller.Brain;
+        // A call is hosted by the caller's brain: that is the kernel whose agent can act as its
+        // owner, and it is the brain that pays for the realtime model and STT. The conversation
+        // may live in a friend's brain (a DM they created); it is a shared resource, not the
+        // owner of the call.
+        var callHost = caller.Brain;
+        var isConversationHost = conversationBrain == caller.Brain;
 
         var liveKitConfigured = mediaRoom?.IsConfigured
             ?? !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]);
 
         // Unified LiveKit PeerRoom path for ALL calls (voice + video, 1:1 + group) when LiveKit is configured,
         // or whenever multi-party / peer / video / cross-brain is explicitly requested.
-        if (!isHostCaller
+        if (!isConversationHost
             || preference == VoiceModePreference.PeerRoom
             || !includeIno
             || videoEnabled
@@ -134,17 +135,30 @@ internal sealed class StartCallHandler(
                 return CallLaunchPlan.Unavailable("LiveKit media server is not configured for video or multi-participant calls.");
             }
             var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? $"call-{conversationId}" : roomId.Trim();
+            // The agent conversation must live in the call host's brain. When the thread belongs
+            // to a friend, give the call its own local conversation instead of pointing the agent
+            // at a neuron in the friend's brain.
+            var agentConversationId = isConversationHost ? conversationId : resolvedRoom;
             if (rooms is not null)
             {
-                await rooms.ConfigureAsync(
-                    targetBrain,
-                    CallId.From(resolvedRoom),
-                    conversationId,
-                    includeIno,
-                    videoEnabled ? CallMedia.Video : CallMedia.Audio,
-                    ct).ConfigureAwait(false);
+                var existing = await rooms.FindAsync(callHost, CallId.From(resolvedRoom), ct).ConfigureAwait(false);
+                if (existing is null || existing.HumanCount == 0)
+                {
+                    await rooms.ConfigureAsync(
+                        callHost,
+                        CallId.From(resolvedRoom),
+                        agentConversationId,
+                        includeIno,
+                        videoEnabled ? CallMedia.Video : CallMedia.Audio,
+                        ct).ConfigureAwait(false);
+                }
             }
-            return CallLaunchPlan.ForPeerRoom(resolvedRoom, includeIno, videoEnabled);
+            return CallLaunchPlan.ForPeerRoom(
+                resolvedRoom,
+                includeIno,
+                videoEnabled,
+                hostBrain: callHost.Value,
+                conversationBrain: conversationBrain.Value);
         }
 
         // Offline / standalone fallback (LiveKit unconfigured or explicit LocalPipeline): 1:1 audio via /ai/talk WebSocket.

@@ -24,10 +24,11 @@ internal sealed record JoinCallRequest(
     string? DisplayName = null,
     bool? IncludeIno = null,
     string? HostBrain = null,
+    string? ConversationHost = null,
     string? ModelId = null,
     string? Voice = null);
-internal sealed record LeaveCallRequest(string RoomId, string? HostBrain = null);
-internal sealed record CreateInviteRequest(string ConversationId, int? TtlMinutes = null, string? HostBrain = null);
+internal sealed record LeaveCallRequest(string RoomId, string? HostBrain = null, string? ConversationHost = null, string? ConversationId = null);
+internal sealed record CreateInviteRequest(string ConversationId, int? TtlMinutes = null, string? HostBrain = null, string? ConversationHost = null);
 internal sealed record JoinByInviteRequest(string InviteCode, string? DisplayName = null);
 internal sealed record StartCallRequest(
     string ConversationId,
@@ -60,9 +61,16 @@ internal static class CallsEndpoints
                 return Results.BadRequest(new { error = "roomId and conversationId are required." });
             }
 
-            if (!TryResolveSharedCallTarget(req.HostBrain, req.ConversationId, caller.Brain, out var hostBrain, out var canonicalConvId))
+            if (!TryResolveHostBrain(req.HostBrain, caller.Brain, out var callHost))
             {
                 return Results.BadRequest(new { error = "Invalid hostBrain." });
+            }
+            var conversationHost = TryResolveHostBrain(req.ConversationHost, callHost, out var resolvedConversationHost)
+                ? resolvedConversationHost
+                : callHost;
+            if (!TryResolveSharedCallTarget(null, req.ConversationId, callHost, out _, out var canonicalConvId))
+            {
+                return Results.BadRequest(new { error = "Invalid conversationId." });
             }
 
             var canonicalRoomId = NormalizeRoomId(req.RoomId, canonicalConvId);
@@ -73,7 +81,7 @@ internal static class CallsEndpoints
 
             var resolvedModel = req.ModelId;
             var resolvedVoice = req.Voice;
-            if (hostBrain == caller.Brain && (string.IsNullOrWhiteSpace(resolvedModel) || string.IsNullOrWhiteSpace(resolvedVoice)))
+            if (string.IsNullOrWhiteSpace(resolvedModel) || string.IsNullOrWhiteSpace(resolvedVoice))
             {
                 var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(nameof(CallsEndpoints));
                 var (userModel, userVoice) = await TryReadBrainVoicePreferencesAsync(brains, caller.Brain, logger, ct).ConfigureAwait(false);
@@ -90,13 +98,13 @@ internal static class CallsEndpoints
                     ct,
                     includeIno: req.IncludeIno,
                     brainId: caller.Brain.Value,
-                    hostBrain: hostBrain,
+                    hostBrain: callHost,
                     modelId: resolvedModel,
                     voice: resolvedVoice).ConfigureAwait(false);
 
-                var roomStatus = await handler.GetRoomStatusAsync(CallId.From(canonicalRoomId), ct, hostBrain: hostBrain).ConfigureAwait(false);
+                var roomStatus = await handler.GetRoomStatusAsync(CallId.From(canonicalRoomId), ct, hostBrain: callHost).ConfigureAwait(false);
                 var isVideo = roomStatus?.VideoEnabled ?? false;
-                await TryNotifyConversationCallActivityAsync(brains, hostBrain, canonicalConvId, canonicalRoomId, active: true, videoEnabled: isVideo, http.RequestServices).ConfigureAwait(false);
+                await TryNotifyConversationCallActivityAsync(brains, conversationHost, canonicalConvId, canonicalRoomId, active: true, videoEnabled: isVideo, http.RequestServices, callHost: callHost.Value).ConfigureAwait(false);
                 return Results.Ok(ticket);
             }
             catch (UnauthorizedAccessException ex)
@@ -115,19 +123,23 @@ internal static class CallsEndpoints
                 return Results.BadRequest(new { error = "roomId is required." });
             }
 
-            if (!TryResolveHostBrain(req.HostBrain, caller.Brain, out var hostBrain))
+            if (!TryResolveHostBrain(req.HostBrain, caller.Brain, out var callHost))
             {
                 return Results.BadRequest(new { error = "Invalid hostBrain." });
             }
+            var conversationHost = TryResolveHostBrain(req.ConversationHost, callHost, out var resolvedConversationHost)
+                ? resolvedConversationHost
+                : callHost;
 
             var cleanRoomId = NormalizeRoomId(req.RoomId, "main");
             try
             {
-                await handler.LeaveAsync(CallId.From(cleanRoomId), ParticipantId.From(caller.Brain.Value), ct, hostBrain: hostBrain).ConfigureAwait(false);
-                var status = await handler.GetRoomStatusAsync(CallId.From(cleanRoomId), ct, hostBrain: hostBrain).ConfigureAwait(false);
-                if (status is { HumanCount: 0 } && !string.IsNullOrWhiteSpace(status.ConversationId))
+                await handler.LeaveAsync(CallId.From(cleanRoomId), ParticipantId.From(caller.Brain.Value), ct, hostBrain: callHost).ConfigureAwait(false);
+                var status = await handler.GetRoomStatusAsync(CallId.From(cleanRoomId), ct, hostBrain: callHost).ConfigureAwait(false);
+                var conversationId = !string.IsNullOrWhiteSpace(req.ConversationId) ? req.ConversationId.Trim() : status?.ConversationId;
+                if (status is { HumanCount: 0 } && !string.IsNullOrWhiteSpace(conversationId))
                 {
-                    _ = TryNotifyConversationCallActivityAsync(brains, hostBrain, status.ConversationId, cleanRoomId, active: false, videoEnabled: false, http.RequestServices);
+                    _ = TryNotifyConversationCallActivityAsync(brains, conversationHost, conversationId, cleanRoomId, active: false, videoEnabled: false, http.RequestServices, callHost: callHost.Value);
                 }
                 return Results.NoContent();
             }
@@ -154,7 +166,7 @@ internal static class CallsEndpoints
                 return Results.BadRequest(new { error = "conversationId is required." });
             }
 
-            if (!TryResolveSharedCallTarget(req.HostBrain, req.ConversationId, caller.Brain, out var hostBrain, out var canonicalConvId))
+            if (!TryResolveSharedCallTarget(req.HostBrain, req.ConversationId, caller.Brain, out var conversationHost, out var canonicalConvId))
             {
                 return Results.BadRequest(new { error = "Invalid hostBrain." });
             }
@@ -178,17 +190,18 @@ internal static class CallsEndpoints
                     canonicalRoomId,
                     ct,
                     req.VideoEnabled,
-                    hostBrain: hostBrain).ConfigureAwait(false);
+                    hostBrain: conversationHost).ConfigureAwait(false);
                 if (plan.RoomId is { Length: > 0 } startedRoomId)
                 {
                     await TryNotifyConversationCallActivityAsync(
                         brains,
-                        hostBrain,
+                        conversationHost,
                         canonicalConvId,
                         startedRoomId,
                         active: true,
                         videoEnabled: req.VideoEnabled,
-                        http.RequestServices).ConfigureAwait(false);
+                        http.RequestServices,
+                        callHost: caller.Brain.Value).ConfigureAwait(false);
                 }
                 return Results.Ok(plan);
             }
@@ -231,16 +244,20 @@ internal static class CallsEndpoints
                 return Results.BadRequest(new { error = "conversationId is required." });
             }
 
-            if (!TryResolveSharedCallTarget(req.HostBrain, req.ConversationId, caller.Brain, out var hostBrain, out var canonicalConvId))
+            if (!TryResolveHostBrain(req.HostBrain, caller.Brain, out var callHost))
             {
                 return Results.BadRequest(new { error = "Invalid hostBrain." });
+            }
+            if (!TryResolveSharedCallTarget(null, req.ConversationId, callHost, out _, out var canonicalConvId))
+            {
+                return Results.BadRequest(new { error = "Invalid conversationId." });
             }
 
             try
             {
                 var canonicalRoomId = NormalizeRoomId(roomId, canonicalConvId);
                 var ttl = TimeSpan.FromMinutes(req.TtlMinutes is > 0 and <= 1440 ? req.TtlMinutes.Value : 120);
-                var invite = await handler.CreateInviteAsync(CallId.From(canonicalRoomId), canonicalConvId, ttl, ct, hostBrain: hostBrain).ConfigureAwait(false);
+                var invite = await handler.CreateInviteAsync(CallId.From(canonicalRoomId), canonicalConvId, ttl, ct, hostBrain: callHost).ConfigureAwait(false);
                 return Results.Ok(invite);
             }
             catch (UnauthorizedAccessException ex)
@@ -368,7 +385,8 @@ internal static class CallsEndpoints
         string roomId,
         bool active,
         bool videoEnabled,
-        IServiceProvider services)
+        IServiceProvider services,
+        string? callHost = null)
     {
         try
         {
@@ -377,16 +395,25 @@ internal static class CallsEndpoints
             IDisposable? hostScope = null;
             var callers = services.GetService<ICallerAmbient>();
             var edge = services.GetService<EdgeAuthority>();
-            if (edge is not null && callers?.Current is null)
+            if (edge is not null)
             {
-                var identity = services.GetService<IIdentityClient>();
-                var stamp = await BrainOwners.ResolveOwnerStampAsync(identity, hostBrain).ConfigureAwait(false);
-                hostScope = edge.Enter(stamp is not null ? stamp.ToPersonCaller(edge) : edge.Module(AIModule.ModuleName, hostBrain));
+                if (callers?.Current is { } current && current.Brain != hostBrain)
+                {
+                    // The caller is in another brain (a friend-hosted thread): act as this
+                    // module in the thread's brain instead of leaking the caller's scope.
+                    hostScope = edge.Enter(edge.Module(AIModule.ModuleName, hostBrain));
+                }
+                else if (callers?.Current is null)
+                {
+                    var identity = services.GetService<IIdentityClient>();
+                    var stamp = await BrainOwners.ResolveOwnerStampAsync(identity, hostBrain).ConfigureAwait(false);
+                    hostScope = edge.Enter(stamp is not null ? stamp.ToPersonCaller(edge) : edge.Module(AIModule.ModuleName, hostBrain));
+                }
             }
             using (hostScope)
             {
                 await brains.Get<IntoChat.OS.Modules.Flutter.Conversations.IConversation>(convNeuronId)
-                    .NotifyCallActivity(roomId, active, videoEnabled)
+                    .NotifyCallActivity(roomId, active, videoEnabled, hostBrain: callHost)
                     .ConfigureAwait(false);
             }
         }

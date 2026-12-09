@@ -169,7 +169,7 @@ public interface IConversation
         => Task.CompletedTask;
 
     [Shared, Interleaves]
-    Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, CancellationToken ct = default)
+    Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, string? hostBrain = null, CancellationToken ct = default)
         => Task.CompletedTask;
 
     Task CheckWatchdogAsync(EntryId entryId, CancellationToken ct = default)

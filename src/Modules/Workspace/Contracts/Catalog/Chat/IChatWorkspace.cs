@@ -87,7 +87,8 @@ public sealed record ChatShelfDto(
 public sealed record CallTranscriptLineDto(
     [property: Id(0)] string Speaker,
     [property: Id(1)] string Text,
-    [property: Id(2)] DateTimeOffset? At = null);
+    [property: Id(2)] DateTimeOffset? At = null,
+    [property: Id(3)] string? SpeakerId = null);
 
 [GenerateSerializer, Alias("chat.call-summary")]
 public sealed record CallSummaryDto(
