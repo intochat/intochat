@@ -12,6 +12,8 @@ public sealed record RoleChoice(ModelRole Role, ModelId Model);
 // as settings.toggle.* variables. It and NewTabApp stay so stored settings keep deserializing.
 public sealed record NotificationSetting(string Key, bool On);
 
+// Theme is a read-compatible projection slot kept so brains written by older releases still deserialize. ThemeMode is
+// the only writer now (UserSettingsNeuron derives Theme from it on every save); Settings and the shell never write Theme.
 public sealed record UserSettingsState(
     string DisplayName,
     string Theme,

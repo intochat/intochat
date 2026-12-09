@@ -22,6 +22,7 @@ public readonly record struct SettingsTurn(
     public TimeProvider Time => Context.Time;
     public IOffers Offers => Context.Offers;
     public IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    public IAppearanceSettings? OptionalAppearance => OptionalNeuron<IAppearanceSettings>(IAppearanceSettings.DefaultKey);
 
     public T? OptionalNeuron<T>(string key) where T : class
         => DefaultNeuronTypeAttribute.Of(typeof(T)) is { } type && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;

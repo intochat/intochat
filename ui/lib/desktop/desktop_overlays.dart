@@ -136,7 +136,7 @@ class DesktopWindowSwitcherConfig {
 /// and `WorkspaceApp`.
 ///
 /// Unifies popover backdrop + [DesktopBarPopover], [AltBacktickWindowSwitcher],
-/// optional presence layer, [AllAppsLauncherOverlay], [ThemeStudioPanel], and
+/// optional presence layer, [AllAppsLauncherOverlay], and
 /// [GuestChromeOverlay] (including owned download modal open/close & Escape
 /// handling) in one place.
 class DesktopChromeOverlayHost extends StatefulWidget {
@@ -149,11 +149,6 @@ class DesktopChromeOverlayHost extends StatefulWidget {
     this.launcherApps = const [],
     this.onCloseAllApps,
     this.onLaunchApp,
-    this.themeStudioOpen = false,
-    this.onCloseThemeStudio,
-    this.themeStudioTop,
-    this.themeStudioBottom,
-    this.themeStudioBackdropBottom = 0,
     this.guestChrome,
   });
 
@@ -164,11 +159,6 @@ class DesktopChromeOverlayHost extends StatefulWidget {
   final List<SmartAppTileSpec> launcherApps;
   final VoidCallback? onCloseAllApps;
   final ValueChanged<String>? onLaunchApp;
-  final bool themeStudioOpen;
-  final VoidCallback? onCloseThemeStudio;
-  final double? themeStudioTop;
-  final double? themeStudioBottom;
-  final double themeStudioBackdropBottom;
   final DesktopGuestChromeConfig? guestChrome;
 
   @override
@@ -186,7 +176,6 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
     final hasSwitcher = switcher != null && switcher.windows.isNotEmpty;
     final hasPresence = widget.presenceLayer != null;
     final hasAllApps = widget.allAppsOpen;
-    final hasThemeStudio = widget.themeStudioOpen;
     final guest = widget.guestChrome;
     final hasGuest = guest != null && guest.showPill;
 
@@ -194,7 +183,6 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
         !hasPopover &&
         !hasSwitcher &&
         !hasAllApps &&
-        !hasThemeStudio &&
         !hasGuest) {
       return const SizedBox.shrink();
     }
@@ -262,35 +250,6 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
               onLaunchApp: widget.onLaunchApp ?? (_) {},
             ),
           ),
-        if (hasThemeStudio) ...[
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: widget.themeStudioBackdropBottom,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onCloseThemeStudio,
-            ),
-          ),
-          Positioned(
-            right: 16,
-            top: widget.themeStudioTop,
-            bottom: widget.themeStudioBottom,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 340),
-              child: Builder(
-                builder: (ctx) {
-                  final controller = UiThemeSeedsController.maybeOf(ctx);
-                  return ThemeStudioPanel(
-                    seeds: controller?.seeds ?? UiThemeSeeds.warmPaper,
-                    onChanged: controller?.setSeeds ?? (_) {},
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
         if (hasGuest)
           Positioned.fill(
             child: GuestChromeOverlay(

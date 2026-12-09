@@ -34,6 +34,10 @@ public sealed record FlutterModuleOptions : IModuleOptions
 {
     [Setting] public FlutterHostingOptions Hosting { get; set; } = new();
 
+    // The running app's VM service WebSocket. Ino reads the live widget tree and hot reloads through it.
+    // Accepts ws://, wss://, http:// or https://; a bare host appends /ws.
+    [Setting(Optional = true)] public string? VmServiceUri { get; set; }
+
     public FlutterModuleOptions RunWebApp() => WithHost(FlutterHostKind.Web);
     public FlutterModuleOptions RunDesktopApp() => WithHost(FlutterHostKind.Window);
     public FlutterModuleOptions BackendOnly() => WithHost(FlutterHostKind.None);

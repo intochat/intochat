@@ -150,15 +150,14 @@ void main() {
       expect(find.byType(UiSheet), findsNothing);
       expect(find.text('Apps'), findsWidgets);
 
-      // You is a page; Theme Studio is a sheet opened from it.
+      // You is a page; appearance now lives in Settings, not a floating Theme Studio sheet.
       await tester.tap(find.byKey(const ValueKey('ui_nav_item_you')));
       await tester.pumpAndSettle();
       expect(find.text('You'), findsWidgets);
-      expect(find.text('Theme Studio'), findsOneWidget);
-      await tester.tap(find.text('Theme Studio'));
+      expect(find.text('Appearance'), findsOneWidget);
+      await tester.tap(find.text('Appearance'));
       await tester.pumpAndSettle();
-      expect(find.byType(UiSheet), findsOneWidget);
-      expect(find.byType(ThemeStudioPanel), findsOneWidget);
+      expect(find.byType(UiSheet), findsNothing);
     },
   );
 

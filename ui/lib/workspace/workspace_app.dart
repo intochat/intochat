@@ -265,13 +265,38 @@ class WorkspaceAppState extends State<WorkspaceApp>
         client: client,
         installedApps: _knownApps,
         onActivate: (action) => unawaited(_activate(action)),
-        onRemoteStylePreset: (selected) =>
-            unawaited(_tool('theme:${selected.id}')),
+        onRemoteStylePreset: (selected) {
+          if (mounted) {
+            setState(() => _presetOverride = selected);
+          }
+          unawaited(_tool('theme:${selected.id}'));
+        },
         onRemoteThemeMode: (mode) {
           if (mounted) setState(() => _themeMode = mode);
         },
         onRemoteBarLayout: (layout) {
           if (mounted) setState(() => _barLayout = layout);
+        },
+        onRemoteDesktopTone: (tone) {
+          if (mounted) setState(() => _desktopTone = tone);
+        },
+        onRemoteBarNotifications: (show) {
+          if (mounted) setState(() => _showBarNotifications = show);
+        },
+        onRemoteBarCompute: (show) {
+          if (mounted) setState(() => _showBarCompute = show);
+        },
+        onRemoteBarClock: (show) {
+          if (mounted) setState(() => _showBarClock = show);
+        },
+        onRemoteAppearanceExtras: (extras) {
+          if (!mounted) return;
+          setState(() {
+            _remoteAccent = extras.accent;
+            _remoteDensity = extras.density;
+            _remoteRadius = extras.radius;
+            _remoteMotion = extras.motion;
+          });
         },
         onDesktopActionError: (_) {
           if (mounted) {
@@ -319,6 +344,15 @@ class WorkspaceAppState extends State<WorkspaceApp>
   bool _paletteOpen = false;
   BarLayout _barLayout = BarLayout.floatingGlass;
   ThemeMode? _themeMode;
+  IcStylePreset? _presetOverride;
+  DesktopTone _desktopTone = DesktopTone.cream;
+  bool _showBarNotifications = true;
+  bool _showBarCompute = true;
+  bool _showBarClock = true;
+  String? _remoteAccent;
+  String? _remoteDensity;
+  String? _remoteRadius;
+  String? _remoteMotion;
   Uri? _pendingLocation;
   String? _departureRefusal;
   int _surfaceReloadEpoch = 0;
@@ -749,12 +783,13 @@ class WorkspaceAppState extends State<WorkspaceApp>
         case 'palette':
           setState(() => _paletteOpen = !_paletteOpen);
         case final String preset when preset.startsWith('theme:'):
-          await _localPreferences.write(
-            PreferenceStore.localTheme,
-            preset.substring('theme:'.length),
-          );
-          if (mounted && _hasCustomThemeSeeds) {
-            setState(() => _hasCustomThemeSeeds = false);
+          final id = preset.substring('theme:'.length);
+          await _localPreferences.write(PreferenceStore.localTheme, id);
+          if (mounted) {
+            setState(() {
+              _presetOverride = null;
+              _hasCustomThemeSeeds = false;
+            });
           }
         case 'switch':
           await widget.onSwitchAccount?.call();
@@ -779,13 +814,45 @@ class WorkspaceAppState extends State<WorkspaceApp>
     };
     final baseSeeds = _hasCustomThemeSeeds
         ? _themeSeeds
+        : _presetOverride != null
+        ? UiThemeSeeds.forPreset(
+            _presetOverride!,
+            brightness: effectiveBrightness,
+          )
         : UiThemeSeeds.fromStoredTheme(
             effectiveTheme,
             brightness: effectiveBrightness,
           );
+    final seeds = _withRemoteAppearance(baseSeeds);
     return store.settings.reducedMotion
-        ? baseSeeds.copyWith(motion: UiMotionMode.reduced)
-        : baseSeeds;
+        ? seeds.copyWith(motion: UiMotionMode.reduced)
+        : seeds;
+  }
+
+  UiThemeSeeds _withRemoteAppearance(UiThemeSeeds seeds) {
+    var next = seeds;
+    final accent = uiAccentColor(_remoteAccent);
+    if (accent != null) next = next.copyWith(accent: accent);
+    if (_remoteDensity != null) {
+      next = next.copyWith(
+        density: uiEnumOr(UiDensity.values, _remoteDensity, next.density),
+      );
+    }
+    if (_remoteRadius != null) {
+      next = next.copyWith(
+        radiusScale: uiEnumOr(
+          UiRadiusScale.values,
+          _remoteRadius,
+          next.radiusScale,
+        ),
+      );
+    }
+    if (_remoteMotion != null) {
+      next = next.copyWith(
+        motion: uiEnumOr(UiMotionMode.values, _remoteMotion, next.motion),
+      );
+    }
+    return next;
   }
 
   bool get _isDesktopRoot =>
@@ -912,6 +979,10 @@ class WorkspaceAppState extends State<WorkspaceApp>
                                   key: ValueKey('desktop-shell:$_rootName'),
                                   stylePreset: preset,
                                   barLayout: _barLayout,
+                                  desktopTone: _desktopTone,
+                                  showBarNotifications: _showBarNotifications,
+                                  showBarCompute: _showBarCompute,
+                                  showBarClock: _showBarClock,
                                   paletteOpen: _paletteOpen,
                                   onTogglePalette: () => setState(
                                     () => _paletteOpen = !_paletteOpen,

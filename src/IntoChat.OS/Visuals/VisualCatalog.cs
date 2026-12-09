@@ -56,6 +56,7 @@ public static class VisualCatalog
         // Capabilities
         "capability:memory",
         "capability:codegraph",
+        "capability:flutter",
         "capability:traces",
         "capability:http",
         "capability:notifications",
@@ -344,6 +345,9 @@ public static class VisualCatalog
 
         Add(new("CodeGraph", "capability:codegraph", "#10B981", "Developer"),
             "ICodeGraph", "IRoslyn", "roslyn.codegraph", "roslyn/codegraph", "microsoft.roslyn", "codegraph", "roslyn", "capability:codegraph");
+
+        Add(new("Flutter UI", "capability:flutter", "#0EA5E9", "Developer"),
+            "IFlutter", "flutter.ui", "flutter/ui", "flutter", "capability:flutter");
 
         Add(new("Ino Studio", "brand:intochat", "#6366F1", "Studio"),
             "studio", "ino.studio", "ino/studio", "synapse.studio", "ino", "brand:intochat");

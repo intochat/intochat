@@ -98,7 +98,7 @@ public static class PortableBrainArchive
 
         if (snapshot.Settings is { } s)
         {
-            await settings.SetProfile(s.DisplayName, s.Theme, s.DefaultModel);
+            await settings.SetProfile(s.DisplayName, s.ThemeMode is "auto" ? s.Theme : s.ThemeMode, s.DefaultModel);
             await settings.SetUiIdentity(s.StylePreset, s.BarLayout);
             await settings.SetPreferences(s.ThemeMode, s.DesktopTone, s.Language, s.TimeZone, s.DateFormat);
             foreach (var variable in s.Variables ?? [])

@@ -111,7 +111,7 @@ void main() {
     );
 
     testWidgets(
-      'renders All Apps, Theme Studio, Alt+` Switcher, and Popover layers cleanly',
+      'renders All Apps, Alt+` Switcher, and Popover layers cleanly',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(1280, 800));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -163,9 +163,6 @@ void main() {
                 launcherApps: const [_filesAppTile],
                 onCloseAllApps: () {},
                 onLaunchApp: (appId) => launchedApp = appId,
-                themeStudioOpen: true,
-                themeStudioTop: 16,
-                onCloseThemeStudio: () {},
               ),
             ),
           ),
@@ -181,7 +178,6 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(AllAppsLauncherOverlay), findsOneWidget);
-        expect(find.byType(ThemeStudioPanel), findsOneWidget);
         expect(launchedApp, isNull);
         expect(selectedWindow, isNull);
         expect(popoverClosed, isFalse);
@@ -237,7 +233,6 @@ void main() {
                 launcherApps: const [_filesAppTile],
                 showDesktopOnly: false,
                 allAppsOpen: false,
-                themeStudioOpen: false,
                 presenceState: PresenceState.idle,
                 buildWindowViewHost: (w) => Center(child: Text('View:${w.id}')),
                 onLaunchApp: (id) => launchedAppId = id,
@@ -249,7 +244,6 @@ void main() {
                 onSelectPreset: (_) {},
                 onCycleBarLayout: () {},
                 onSetAllAppsOpen: (_) {},
-                onSetThemeStudioOpen: (_) {},
                 onClearOverlays: () {},
                 guestChrome: const DesktopGuestChromeConfig(showPill: true),
               ),
@@ -298,7 +292,6 @@ void main() {
                 launcherApps: const [_filesAppTile],
                 showDesktopOnly: false,
                 allAppsOpen: false,
-                themeStudioOpen: false,
                 presenceState: PresenceState.idle,
                 buildWindowViewHost: (w) => Center(child: Text('View:${w.id}')),
                 onLaunchApp: (id) => launchedAppId = id,
@@ -310,7 +303,6 @@ void main() {
                 onSelectPreset: (_) {},
                 onCycleBarLayout: () {},
                 onSetAllAppsOpen: (_) {},
-                onSetThemeStudioOpen: (_) {},
                 onClearOverlays: () {},
                 guestChrome: const DesktopGuestChromeConfig(showPill: false),
               ),
@@ -358,7 +350,6 @@ void main() {
                 launcherApps: const [_filesAppTile],
                 showDesktopOnly: false,
                 allAppsOpen: true,
-                themeStudioOpen: false,
                 presenceState: PresenceState.idle,
                 presenceLayer: const SizedBox(
                   key: ValueKey('medium-presence-probe'),
@@ -373,7 +364,6 @@ void main() {
                 onSelectPreset: (_) {},
                 onCycleBarLayout: () {},
                 onSetAllAppsOpen: (_) {},
-                onSetThemeStudioOpen: (_) {},
                 onClearOverlays: () {},
                 guestChrome: const DesktopGuestChromeConfig(showPill: true),
               ),

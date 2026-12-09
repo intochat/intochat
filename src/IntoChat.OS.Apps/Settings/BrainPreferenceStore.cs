@@ -21,9 +21,12 @@ public sealed class BrainPreferenceStore(IUserSettings userSettings)
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(current);
 
+        var requestedMode = request.ThemeMode
+            ?? (request.Theme is "light" or "dark" ? request.Theme : null)
+            ?? current.ThemeMode;
         var updated = await _userSettings.SetProfile(
             request.DisplayName ?? current.DisplayName,
-            request.Theme ?? current.Theme,
+            requestedMode,
             request.DefaultModel ?? string.Empty);
 
         if (!string.IsNullOrWhiteSpace(request.StylePreset) || !string.IsNullOrWhiteSpace(request.BarLayout))

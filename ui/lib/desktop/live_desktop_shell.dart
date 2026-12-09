@@ -29,6 +29,10 @@ class LiveDesktopShell extends StatefulWidget {
     super.key,
     required this.stylePreset,
     required this.barLayout,
+    this.desktopTone = DesktopTone.cream,
+    this.showBarNotifications = true,
+    this.showBarCompute = true,
+    this.showBarClock = true,
     required this.paletteOpen,
     required this.onTogglePalette,
     required this.onSelectPreset,
@@ -45,6 +49,10 @@ class LiveDesktopShell extends StatefulWidget {
 
   final IcStylePreset stylePreset;
   final BarLayout barLayout;
+  final DesktopTone desktopTone;
+  final bool showBarNotifications;
+  final bool showBarCompute;
+  final bool showBarClock;
   final bool paletteOpen;
   final VoidCallback onTogglePalette;
   final ValueChanged<IcStylePreset> onSelectPreset;
@@ -90,7 +98,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   String? _barTooltipLabel;
   double _barTooltipAnchorX = 0;
   bool _allAppsOpen = false;
-  bool _themeStudioOpen = false;
   bool _switcherOpen = false;
   int _switcherIndex = 0;
   Size? _pendingDeskSize;
@@ -144,7 +151,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     setState(() {
       _popover = DesktopPopoverKind.none;
       _allAppsOpen = false;
-      _themeStudioOpen = false;
     });
   }
 
@@ -394,10 +400,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     }
 
     if (e.logicalKey == LogicalKeyboardKey.escape && e is KeyDownEvent) {
-      if (_themeStudioOpen) {
-        setState(() => _themeStudioOpen = false);
-        return true;
-      }
       if (_allAppsOpen) {
         setState(() => _allAppsOpen = false);
         return true;
@@ -563,7 +565,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     if (projection == null) {
       if (session.desktopError != null) {
         return ColoredBox(
-          color: c.surfacePage,
+          color: c.desktopTone(widget.desktopTone),
           child: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -580,7 +582,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
         );
       }
       return ColoredBox(
-        color: c.surfacePage,
+        color: c.desktopTone(widget.desktopTone),
         child: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -641,6 +643,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                 : DesktopAdaptiveLayoutMode.medium,
             stylePreset: widget.stylePreset,
             barLayout: widget.barLayout,
+            desktopTone: widget.desktopTone,
             mruWindows: mruWindows,
             visibleWindows: visibleWindows,
             topWindow: topWindow,
@@ -648,7 +651,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             launcherApps: launcherApps,
             showDesktopOnly: wc.showDesktopOnly,
             allAppsOpen: _allAppsOpen,
-            themeStudioOpen: _themeStudioOpen,
             presenceState: session.presenceState,
             profileMenu: widget.profileMenu,
             presenceLayer: !isCompact && session.smart
@@ -669,15 +671,13 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             onSelectPreset: widget.onSelectPreset,
             onCycleBarLayout: widget.onCycleBarLayout,
             onSetAllAppsOpen: (open) => setState(() => _allAppsOpen = open),
-            onSetThemeStudioOpen: (open) =>
-                setState(() => _themeStudioOpen = open),
             onClearOverlays: _clearTransientOverlays,
             guestChrome: guestChrome,
           );
         }
 
         return DecoratedBox(
-          decoration: BoxDecoration(color: c.surfacePage),
+          decoration: BoxDecoration(color: c.desktopTone(widget.desktopTone)),
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -761,10 +761,12 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                   paletteOpen: widget.paletteOpen,
                   allAppsOpen: _allAppsOpen,
                   showingDesktop: wc.showDesktopOnly || visibleWindows.isEmpty,
-                  themeStudioOpen: _themeStudioOpen,
                   notifications: session.unreadNotifications,
                   presence: session.smart ? session.presenceState : null,
                   computeSummary: session.computeSummary,
+                  showBarNotifications: widget.showBarNotifications,
+                  showBarCompute: widget.showBarCompute,
+                  showBarClock: widget.showBarClock,
                   showDock: !isSplitTop,
                   profileMenu: widget.profileMenu,
                   statusChip: guestChrome.showPill
@@ -777,14 +779,12 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                     setState(() {
                       _popover = DesktopPopoverKind.none;
                       _allAppsOpen = false;
-                      _themeStudioOpen = false;
                     });
                     widget.onTogglePalette();
                   },
                   onToggleAllApps: () {
                     setState(() {
                       _popover = DesktopPopoverKind.none;
-                      _themeStudioOpen = false;
                       _allAppsOpen = !_allAppsOpen;
                     });
                   },
@@ -792,7 +792,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                     setState(() {
                       _popover = DesktopPopoverKind.none;
                       _allAppsOpen = false;
-                      _themeStudioOpen = false;
                     });
                     wc.toggleShowDesktop();
                   },
@@ -801,13 +800,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                         (IcStylePreset.values.indexOf(widget.stylePreset) + 1) %
                         IcStylePreset.values.length;
                     widget.onSelectPreset(IcStylePreset.values[nextIdx]);
-                  },
-                  onToggleThemeStudio: () {
-                    setState(() {
-                      _popover = DesktopPopoverKind.none;
-                      _allAppsOpen = false;
-                      _themeStudioOpen = !_themeStudioOpen;
-                    });
                   },
                   onLaunchApp: (appId) {
                     setState(() {
@@ -976,16 +968,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                     setState(() => _allAppsOpen = false);
                     _launchOrFocusApp(appId);
                   },
-                  themeStudioOpen: _themeStudioOpen,
-                  onCloseThemeStudio: () =>
-                      setState(() => _themeStudioOpen = false),
-                  themeStudioTop: isSplitTop ? kOsBarHeight + 8.0 : null,
-                  themeStudioBottom: isSplitTop
-                      ? null
-                      : (widget.barLayout == BarLayout.classicBottom ? 0 : 6) +
-                            kOsBarHeight +
-                            8,
-                  themeStudioBackdropBottom: isSplitTop ? 0 : kOsBarHeight,
                   // The expanded desktop docks the guest chip into the OS bar.
                 ),
               ),

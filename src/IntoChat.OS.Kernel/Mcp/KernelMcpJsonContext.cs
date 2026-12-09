@@ -12,6 +12,7 @@ using IntoChat.OS.Kernel.Auth;
 using IntoChat.OS.Kernel.Mcp.Tools;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.Sdk;
@@ -59,4 +60,7 @@ namespace IntoChat.OS.Kernel.Mcp;
 [JsonSerializable(typeof(CodeSymbolSearchResult))]
 [JsonSerializable(typeof(CodeFileOutline))]
 [JsonSerializable(typeof(CodeCallersResult))]
+[JsonSerializable(typeof(FlutterWidgetTree))]
+[JsonSerializable(typeof(FlutterRuntimeErrors))]
+[JsonSerializable(typeof(FlutterReloadResult))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

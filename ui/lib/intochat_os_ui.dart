@@ -19,7 +19,7 @@ export 'src/theme/scene_palette.dart';
 export 'src/theme/ui_colors.dart';
 export 'src/theme/ui_theme.dart';
 export 'src/theme/mix_tokens.dart';
-export 'src/theme/theme_studio_panel.dart';
+export 'src/theme/appearance_choices.dart';
 
 export 'src/composition/brain_session_controller.dart';
 export 'src/composition/shell_activation.dart';

@@ -205,5 +205,9 @@ public sealed record SettingsSetConflictPolicy(string Policy = "fail") : Signal;
 [Signal("settings.set-toggle")]
 public sealed record SettingsSetToggle(string Key = "", bool IsOn = false) : Signal;
 
+// A device/appearance pill (density, radius, motion, accent) that stays on the current Settings page.
+[Signal("settings.set-appearance")]
+public sealed record SettingsSetAppearance(string Key = "", string Value = "") : Signal;
+
 [Signal("settings.submit-form")]
 public sealed record SettingsSubmitForm(string Form = "", IReadOnlyDictionary<string, string>? Values = null) : Signal;

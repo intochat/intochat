@@ -147,6 +147,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     public View Render() => PreviewView(State);
 
     private ILogger Log => (ILogger?)InjectedLogger ?? GetLogger();
+    private SettingsHost Sections { get; } = SettingsHost.Default;
     private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable in SettingsApp.")), Log);
     private SettingsChildren ChildBuilders => new(Child<IToggleSwitchControl, ToggleSwitchProps>, Child<IComboBoxControl, ComboBoxProps>, Child<IFormControl, FormProps>);
 
@@ -282,6 +283,23 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     [On] public Task MemoryUndoDelete(SettingsMemoryUndoDelete _) => RunAsync(Apps.MemoryUndoDeleteAsync(Turn, State));
     [On] public Task MemoryExport(SettingsMemoryExport _) => RunAsync(Apps.MemoryExportAsync(Turn, State));
     [On] public Task MemoryBulkClear(SettingsMemoryBulkClear req) { ArgumentNullException.ThrowIfNull(req); return RunAsync(Apps.MemoryBulkClearAsync(Turn, State, req)); }
+
+    [On]
+    public async Task OnSetAppearance(SettingsSetAppearance request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var key = request.Key switch
+        {
+            "accent" => AppearanceSettingsKeys.Accent,
+            "density" => AppearanceSettingsKeys.Density,
+            "radius" => AppearanceSettingsKeys.Radius,
+            "motion" => AppearanceSettingsKeys.Motion,
+            _ => null,
+        };
+        if (key is null) { return; }
+        await Turn.UserSettings.SetVariable(key, request.Value);
+        await UpdateAsync((await SyncActiveSectionAsync(State)) with { Status = "Appearance updated." });
+    }
 
     [On]
     public async Task OnSetToggle(SettingsSetToggle request)
@@ -440,33 +458,11 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     {
         ArgumentNullException.ThrowIfNull(state);
         var normalized = SettingsAppState.NormalizeSection(state.Section);
-        var activeSlice = SubScreenOf(normalized, state.SubPage) switch
-        {
-            "devices" => SettingsGeneralAndDevicesView.RenderDevicesSection(state.Devices, ChildBuilders),
-            "general" => normalized switch
-            {
-                "desktop" => SettingsGeneralAndDevicesView.RenderDesktopSection(state.General with { Section = normalized }, ChildBuilders),
-                "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(state.General with { Section = normalized }, Child<ICheckBoxControl, CheckBoxProps>),
-                _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state.General with { Section = normalized }, ChildBuilders),
-            },
-            "connections" => normalized == "files"
-                ? SettingsConnectionsAndKeysView.RenderFilesSection(state.Connections with { Section = normalized, SubPage = state.SubPage })
-                : SettingsConnectionsAndKeysView.RenderConnectionsSection(state.Connections with { Section = normalized, SubPage = state.SubPage }, state.SubPage, ChildBuilders),
-            "models" => normalized switch
-            {
-                "billing" => SettingsWorkspaceAndSystemView.RenderBillingSection(state.Models with { Section = normalized, SubPage = state.SubPage }),
-                "keys" => SettingsConnectionsAndKeysView.RenderKeysSection(state.Models with { Section = normalized, SubPage = state.SubPage }, ChildBuilders),
-                _ => SettingsModelsAndWebView.RenderModelsSection(state.Models with { Section = normalized, SubPage = state.SubPage }, state.SubPage, ChildBuilders),
-            },
-            "apps" => AppsSettingsView.Render(state.Apps with { Section = "apps", SubPage = state.SubPage }, ChildBuilders),
-            _ => normalized switch
-            {
-                "team" => SettingsWorkspaceAndSystemView.RenderTeamSection(state.Workspace with { Section = normalized, SubPage = state.SubPage }, state.SubPage, ChildBuilders),
-                "notifications" => SettingsWorkspaceAndSystemView.RenderNotificationsSection(state.Workspace with { Section = normalized, SubPage = state.SubPage }, ChildBuilders),
-                "keyboard" => SettingsWorkspaceAndSystemView.RenderKeyboardSection(),
-                _ => SettingsWorkspaceAndSystemView.RenderVariablesSection(state.Workspace with { Section = normalized, SubPage = state.SubPage }),
-            },
-        };
+        var pageId = SubScreenOf(normalized, state.SubPage) == "devices" ? "devices" : normalized;
+        var activeSlice = Sections.Render(pageId, new SettingsContext(state, state.General with { Section = normalized }, ChildBuilders))
+            ?? (normalized == "danger"
+                ? SettingsWorkspaceAndSystemView.RenderDangerSection(state.General with { Section = normalized }, Child<ICheckBoxControl, CheckBoxProps>)
+                : SettingsWorkspaceAndSystemView.RenderVariablesSection(state.Workspace with { Section = normalized, SubPage = state.SubPage }));
 
         return SettingsViewRenderer.RenderRoot(state, activeSlice, state.LastRejection ?? base.LastRejection, Child<IFormControl, FormProps>);
     }
@@ -496,14 +492,58 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         if (target == "apps") { return await Apps.HydrateAsync(turn, next, State.Apps.SubPage, next.SubPage); }
 
         var user = await turn.TryReadUserSettingsAsync();
+        var appearance = user is null ? null : await ResolveAppearanceAsync(turn, user);
         var managed = SettingsRules.ManagedControls(user?.Variables);
         return target switch
         {
             "devices" => next with { Devices = await Devices.HydrateAsync(turn, next.Devices, user) },
-            "general" => next with { General = await General.HydrateAsync(turn, next.General, normalized, user) },
+            "general" => next with
+            {
+                General = WithAppearancePreview(
+                    await General.HydrateAsync(turn, next.General, normalized, user),
+                    appearance,
+                    turn.Time.GetUtcNow()),
+            },
             "connections" => next with { Connections = await Connections.HydrateAsync(turn, next.Connections, normalized, next.SubPage, managed) },
             "models" => next with { Models = await Models.HydrateAsync(turn, next.Models, normalized, next.SubPage, user, resolveAutomaticModel) },
             _ => next with { Workspace = await Workspace.HydrateAsync(turn, next.Workspace, normalized, next.SubPage, user) },
+        };
+    }
+
+    private static async Task<AppearanceSettings?> ResolveAppearanceAsync(SettingsTurn turn, UserSettingsState user)
+    {
+        if (turn.OptionalAppearance is { } resolver)
+        {
+            try { return await resolver.Read(); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "IAppearanceSettings optional; projecting from os.settings."); }
+        }
+
+        return AppearanceSettingsMapping.From(user);
+    }
+
+    private static GeneralAppearanceState WithAppearancePreview(
+        GeneralAppearanceState general,
+        AppearanceSettings? appearance,
+        DateTimeOffset now)
+    {
+        if (appearance is null) { return general; }
+        var format = new UiFormat(appearance);
+        return general with
+        {
+            ThemeMode = AppearanceSettingsMapping.Id(appearance.Mode),
+            StylePreset = AppearanceSettingsMapping.Id(appearance.Preset),
+            DesktopTone = AppearanceSettingsMapping.Id(appearance.Tone),
+            Language = appearance.Language,
+            TimeZone = appearance.TimeZone,
+            DateFormat = appearance.DateFormat,
+            DatePreview = format.Date(now),
+            TimePreview = format.Time(now),
+            TimeZoneLabel = format.TimeZoneLabel,
+            LanguageNote = UiFormat.LanguageNote,
+            Accent = appearance.Accent,
+            Density = appearance.Density,
+            Radius = appearance.Radius,
+            Motion = appearance.Motion,
         };
     }
 

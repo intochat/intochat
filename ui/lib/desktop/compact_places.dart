@@ -268,8 +268,8 @@ final class CompactYouPage extends StatelessWidget {
           ),
           _Row(
             icon: LucideIcons.slidersHorizontal,
-            title: 'Theme Studio',
-            detail: 'Paper, ink and accent',
+            title: 'Appearance',
+            detail: 'Theme, colour, size and motion',
             onTap: onOpenTheme,
           ),
           _Row(
