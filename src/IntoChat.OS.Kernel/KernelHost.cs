@@ -56,7 +56,6 @@ public static class KernelHost
         ArgumentNullException.ThrowIfNull(app);
         app.MapIntoChatOSServer(beforeAccountSession);
         app.MapIntoChatOSMcp();
-        Http.MemoryImportEndpoints.MapMemoryImportEndpoints(app);
         app.MapDevUIForIno();
         configureApp?.Invoke(app);
         return app;

@@ -47,6 +47,8 @@ internal sealed class RealtimeVoiceTurnEngine(
 
     public bool IsSpeaking => _turnState.IsSpeaking;
 
+    public void NoteHeardText(string heard) => _turnState.SetHeard(heard);
+
     public void Interrupt()
     {
         audioOutput.ClearQueue();
@@ -107,6 +109,11 @@ internal sealed class RealtimeVoiceTurnEngine(
                         audioOutput.ClearQueue();
                         await SendCancelSafeAsync(session, logger, ct).ConfigureAwait(false);
                         continue;
+                    }
+
+                    if (pta)
+                    {
+                        await eventSink.PublishTranscriptAsync(effectiveSpeaker, heard, isFinal: true, turnId, ct).ConfigureAwait(false);
                     }
                 }
                 else
@@ -243,6 +250,24 @@ internal sealed class RealtimeVoiceTurnEngine(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogDebug(ex, "Realtime response trigger failed.");
+        }
+    }
+
+    internal static async Task SendUserPromptAndCreateResponseSafeAsync(
+        IRealtimeClientSession session,
+        string prompt,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        try
+        {
+            var item = new RealtimeConversationItem([new TextContent(prompt)], role: ChatRole.User);
+            await session.SendAsync(new CreateConversationItemRealtimeClientMessage(item), ct).ConfigureAwait(false);
+            await session.SendAsync(new CreateResponseRealtimeClientMessage(), ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Realtime text-prompt response trigger failed.");
         }
     }
 

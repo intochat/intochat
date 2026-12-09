@@ -3,6 +3,7 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Voice;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.AI;
@@ -16,6 +17,88 @@ namespace IntoChat.OS.Modules.AI.Attachments;
 internal static class AttachmentEndpoints
 {
     internal const long MaxUploadRequestBytes = AttachmentValidator.MaxSqliteAttachmentBytes + 64 * 1024;
+    internal const int ChunkSizeBytes = 8 * 1024 * 1024;   // well under Cloudflare's 100 MB per-request cap
+    internal const int MaxChunkBytes = 16 * 1024 * 1024;
+
+    internal sealed record ChunkedInitRequest(string FileName, string? MediaType, long TotalBytes, string? Conversation);
+    internal sealed record ChunkedInitResponse(string UploadId, int ChunkSizeBytes);
+    internal sealed record ChunkedProgressResponse(long UploadedBytes);
+
+    /// <summary>
+    /// Three-step chunked upload (init, PUT chunks at offsets, complete) so attachments up to 512 MiB stream to disk
+    /// through proxies that cap single requests, with constant server memory.
+    /// </summary>
+    public static void MapChunkedUpload(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/ai/attachments/chunked/init", async (HttpContext http, ChunkedInitRequest request, FileAttachmentStore store) =>
+        {
+            if (OwnerCaller(http) is not { } brain) { return Results.Unauthorized(); }
+            try
+            {
+                var fileName = AttachmentValidator.SanitizeFileName(request.FileName);
+                var mediaType = AttachmentValidator.NormalizeMediaType(request.MediaType);
+                if (mediaType is "" or "application/octet-stream" && Path.GetExtension(fileName) is ".sqlite" or ".sqlite3" or ".db")
+                {
+                    mediaType = AttachmentValidator.SqliteMediaType;
+                }
+
+                if (request.TotalBytes <= 0 || request.TotalBytes > AttachmentValidator.MaxBytesForKind(AttachmentValidator.KindFile, mediaType))
+                {
+                    return Results.Problem("Attachment size is outside the allowed range for its type.", statusCode: StatusCodes.Status413PayloadTooLarge);
+                }
+
+                var uploadId = await store.BeginChunkedAsync(
+                    brain,
+                    new FileAttachmentStore.ChunkedUploadSession(fileName, mediaType, request.TotalBytes, request.Conversation, brain.Value),
+                    http.RequestAborted).ConfigureAwait(false);
+                return Results.Ok(new ChunkedInitResponse(uploadId, ChunkSizeBytes));
+            }
+            catch (AttachmentValidationException error)
+            {
+                return Results.Problem(error.Message, statusCode: error.StatusCode);
+            }
+        });
+
+        endpoints.MapPut("/ai/attachments/chunked/{uploadId}", async (HttpContext http, string uploadId, long offset, FileAttachmentStore store) =>
+        {
+            if (OwnerCaller(http) is not { } brain) { return Results.Unauthorized(); }
+            var session = await store.TryReadChunkedAsync(brain, uploadId, http.RequestAborted).ConfigureAwait(false);
+            if (session is null) { return Results.NotFound(); }
+            try
+            {
+                var uploaded = await store.AppendChunkAsync(brain, uploadId, offset, http.Request.Body, MaxChunkBytes, session.TotalBytes, http.RequestAborted).ConfigureAwait(false);
+                return Results.Ok(new ChunkedProgressResponse(uploaded));
+            }
+            catch (AttachmentValidationException error)
+            {
+                return Results.Problem(error.Message, statusCode: error.StatusCode);
+            }
+        }).WithMetadata(new global::Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxChunkBytes + 64 * 1024));
+
+        endpoints.MapPost("/ai/attachments/chunked/{uploadId}/complete", async (HttpContext http, string uploadId, FileAttachmentStore store) =>
+        {
+            if (OwnerCaller(http) is not { } brain) { return Results.Unauthorized(); }
+            var session = await store.TryReadChunkedAsync(brain, uploadId, http.RequestAborted).ConfigureAwait(false);
+            if (session is null) { return Results.NotFound(); }
+            try
+            {
+                var saved = await store.CompleteChunkedAsync(brain, uploadId, session, http.RequestAborted).ConfigureAwait(false);
+                return Results.Json(saved, AttachmentJsonContext.Default.AttachmentRef);
+            }
+            catch (AttachmentValidationException error)
+            {
+                return Results.Problem(error.Message, statusCode: error.StatusCode);
+            }
+        });
+    }
+
+    private static DigitalBrain.BrainId? OwnerCaller(HttpContext http)
+        => AIModule.StampedCaller(http) is { } caller
+            && caller.IsPersonInPerson(caller.Brain)
+            && !GuestSurface.Is(caller)
+            && BrainScope.IsValidId(caller.Brain.Value)
+                ? caller.Brain
+                : null;
 
     public static async Task<IResult> UploadAsync(
         HttpContext http,

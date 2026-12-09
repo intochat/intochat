@@ -19,7 +19,8 @@ internal sealed class ParticipantSpeechTranscriber(
     IVoiceClients voiceClients,
     ICallEventSink eventSink,
     CallRecord callRecord,
-    ILogger logger)
+    ILogger logger,
+    Func<string, string, string, CancellationToken, Task>? onUtteranceTranscribedAsync = null)
 {
     private const int SilenceTailFrames = 35; // ~350ms of 10ms frames after speech ends
     private const int MinSpeechBytes = 9_600; // ~200ms at 24kHz PCM16 mono
@@ -100,10 +101,14 @@ internal sealed class ParticipantSpeechTranscriber(
             var turnId = $"stt-{Guid.NewGuid().ToString("N")[..12]}";
             callRecord.HeardFrom(speaker, text, participantIdentity);
             await eventSink.PublishTranscriptAsync(speaker, text, isFinal: true, turnId, ct).ConfigureAwait(false);
+            if (onUtteranceTranscribedAsync is not null)
+            {
+                await onUtteranceTranscribedAsync(speaker, participantIdentity, text, ct).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Per-participant live STT failed for participant {Participant}.", participantIdentity);
+            logger.LogWarning(ex, "Per-participant live STT failed for participant {Participant}.", participantIdentity);
         }
     }
 

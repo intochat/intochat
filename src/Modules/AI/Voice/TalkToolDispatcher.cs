@@ -83,11 +83,6 @@ internal sealed class TalkToolDispatcher(
                 name: "personal_memory_person_brief",
                 description: "Fetch a collaborator brief (organization, shared meetings, and open commitments) from RelateDB and personal memory."),
             AIFunctionFactory.Create(
-                (string? calendarPath, string? plaudPath) =>
-                    ExecutePersonalMemoryImportExportsAsync(brain, brainId, calendarPath, plaudPath),
-                name: "personal_memory_import_exports",
-                description: "Import Calendar and/or Plaud SQLite exports (folder or .sqlite file path, e.g. E:\\intochat\\exports\\calendar and E:\\intochat\\exports\\plaud) into RelateDB, vector memory, standing context, and tasks."),
-            AIFunctionFactory.Create(
                 (string scriptId, string title, string csharpSource, CancellationToken ct) =>
                     ExecuteBehaviorAuthoringProposeAsync(brain, brainId, scriptId, title, csharpSource, ct),
                 name: "behavior_authoring_propose",
@@ -137,8 +132,6 @@ internal sealed class TalkToolDispatcher(
     private static string NormalizeCamelArg(string raw) => raw switch
     {
         "name_or_email" => "nameOrEmail",
-        "calendar_path" => "calendarPath",
-        "plaud_path" => "plaudPath",
         "script_id" => "scriptId",
         "csharp_source" => "csharpSource",
         _ => raw,
@@ -170,19 +163,6 @@ internal sealed class TalkToolDispatcher(
         return brief is null ? "No collaborator brief found." : JsonSerializer.Serialize(brief);
     }
 
-    private static async Task<string> ExecutePersonalMemoryImportExportsAsync(
-        INeuronProxies brain,
-        BrainId brainId,
-        string? calendarPath,
-        string? plaudPath)
-    {
-        var resolvedCalendar = ResolveSqliteExportPath(calendarPath, "calendar.sqlite");
-        var resolvedPlaud = ResolveSqliteExportPath(plaudPath, "plaud.sqlite");
-        var ingestor = brain.Get<IMemoryIngestor>(new NeuronId(brainId, "ai.memory-ingestor", IMemoryIngestor.DefaultKey));
-        var report = await ingestor.ImportSqliteExports(resolvedCalendar, resolvedPlaud).ConfigureAwait(false);
-        return JsonSerializer.Serialize(report);
-    }
-
     private static async Task<string> ExecuteBehaviorAuthoringProposeAsync(
         INeuronProxies brain,
         BrainId brainId,
@@ -207,14 +187,6 @@ internal sealed class TalkToolDispatcher(
         var tasks = brain.Get<ITasks>(ITasks.Key(brainId));
         var created = await tasks.Create(title, description ?? string.Empty).ConfigureAwait(false);
         return JsonSerializer.Serialize(created);
-    }
-
-    private static string? ResolveSqliteExportPath(string? pathOrDir, string defaultFileName)
-    {
-        if (string.IsNullOrWhiteSpace(pathOrDir)) { return null; }
-        var trimmed = pathOrDir.Trim();
-        if (trimmed.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase)) { return trimmed; }
-        return Directory.Exists(trimmed) ? Path.Combine(trimmed, defaultFileName) : trimmed;
     }
 
     internal static async Task<string> ExecuteBrainTurnAsync(

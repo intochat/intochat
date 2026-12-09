@@ -79,7 +79,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetService<ILoggerFactory>()?.CreateLogger<HybridMemoryEmbedder>()));
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
             new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));
-        services.TryAddSingleton<IImportArtifactStore>(_ => new LocalImportArtifactStore());
         services.TryAddSingleton<IVectorMemoryIndex>(sp =>
             new QdrantHybridVectorMemoryIndex(
                 sp.GetRequiredService<LocalHybridVectorMemoryIndex>(),
@@ -166,6 +165,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 http.RequestAborted).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         }).WithMetadata(new global::Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(AttachmentEndpoints.MaxUploadRequestBytes));
+        AttachmentEndpoints.MapChunkedUpload(endpoints);
         endpoints.MapGet("/ai/attachments/{id}", async (HttpContext http, string id) =>
         {
             var result = await AttachmentEndpoints.DownloadAsync(

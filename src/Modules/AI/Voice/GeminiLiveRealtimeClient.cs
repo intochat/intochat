@@ -167,6 +167,17 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
                     }
                 }
 
+                var textPrompt = string.Join(
+                    " ",
+                    item.Item.Contents
+                        .OfType<TextContent>()
+                        .Select(static c => c.Text?.Trim())
+                        .Where(static t => !string.IsNullOrWhiteSpace(t)));
+                if (!string.IsNullOrWhiteSpace(textPrompt))
+                {
+                    await SendJsonAsync(BuildClientTextTurnJson(textPrompt), cancellationToken).ConfigureAwait(false);
+                }
+
                 var results = item.Item.Contents.OfType<FunctionResultContent>().ToArray();
                 if (results.Length > 0)
                 {
@@ -615,6 +626,34 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
             }
 
             writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    internal static string BuildClientTextTurnJson(string text)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            writer.WritePropertyName("clientContent");
+            writer.WriteStartObject();
+            writer.WritePropertyName("turns");
+            writer.WriteStartArray();
+            writer.WriteStartObject();
+            writer.WriteString("role", "user");
+            writer.WritePropertyName("parts");
+            writer.WriteStartArray();
+            writer.WriteStartObject();
+            writer.WriteString("text", text);
+            writer.WriteEndObject();
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteEndArray();
+            writer.WriteBoolean("turnComplete", true);
             writer.WriteEndObject();
             writer.WriteEndObject();
         }

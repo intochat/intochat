@@ -123,7 +123,8 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
         CancellationToken ct,
         string? participantIdentity = null,
         string? participantName = null,
-        Func<byte[], Task>? onPcmFrameAsync = null)
+        Func<byte[], Task>? onPcmFrameAsync = null,
+        Func<bool>? shouldForwardToRealtime = null)
     {
         try
         {
@@ -142,7 +143,7 @@ internal sealed class LiveKitAudioBridge : ICallAudioOutput, IDisposable
                     await onPcmFrameAsync(bytes).ConfigureAwait(false);
                 }
 
-                if (session is not null)
+                if (session is not null && (shouldForwardToRealtime?.Invoke() ?? true))
                 {
                     await session.SendAsync(
                         new InputAudioBufferAppendRealtimeClientMessage(new DataContent(bytes, "audio/pcm")),

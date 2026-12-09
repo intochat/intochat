@@ -9,6 +9,16 @@ namespace IntoChat.OS.Modules.AI.Memory;
 internal interface IMemoryEmbedder
 {
     Task<float[]> EmbedAsync(string text, CancellationToken ct = default);
+
+    async Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
+    {
+        var result = new float[texts.Count][];
+        for (var i = 0; i < texts.Count; i++)
+        {
+            result[i] = await EmbedAsync(texts[i], ct).ConfigureAwait(false);
+        }
+        return result;
+    }
 }
 
 internal sealed class HybridMemoryEmbedder(
@@ -17,8 +27,71 @@ internal sealed class HybridMemoryEmbedder(
     global::Microsoft.Extensions.Logging.ILogger<HybridMemoryEmbedder>? logger = null) : IMemoryEmbedder
 {
     public const int LocalDimension = 384;
+    private const int CloudBatchSize = 96;
     private static readonly TimeSpan LocalEmbedTimeout = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan CloudEmbedTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan CloudBatchTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Embeds many texts with one provider call per 96 texts. With a configured embedding provider a failed batch throws
+    /// (never silently mixing vector spaces); without one, every text gets the deterministic local vector.
+    /// </summary>
+    public async Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
+    {
+        var result = new float[texts.Count][];
+        var generator = services?.GetService(typeof(ModelCatalog)) is ModelCatalog catalog
+            ? await TryCreateGeneratorAsync(catalog, ct).ConfigureAwait(false)
+            : null;
+
+        for (var start = 0; start < texts.Count; start += CloudBatchSize)
+        {
+            var count = Math.Min(CloudBatchSize, texts.Count - start);
+            var batch = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                batch[i] = string.IsNullOrWhiteSpace(texts[start + i]) ? " " : texts[start + i];
+            }
+
+            float[][] vectors;
+            if (generator is null)
+            {
+                vectors = [.. batch.Select(LocalDeterministicEmbed)];
+            }
+            else
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                cts.CancelAfter(CloudBatchTimeout);
+                var generated = await generator.GenerateAsync(batch, cancellationToken: cts.Token).ConfigureAwait(false);
+                if (generated.Count != count || generated.Any(static g => g.Vector.Length == 0))
+                {
+                    throw new InvalidOperationException($"Embedding provider returned {generated.Count} vectors for {count} inputs.");
+                }
+                vectors = [.. generated.Select(static g => g.Vector.ToArray())];
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                NormalizeInPlace(vectors[i]);
+                result[start + i] = vectors[i];
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<global::Microsoft.Extensions.AI.IEmbeddingGenerator<string, global::Microsoft.Extensions.AI.Embedding<float>>?> TryCreateGeneratorAsync(ModelCatalog catalog, CancellationToken ct)
+    {
+        try
+        {
+            return await catalog.TryCreateEmbeddingGeneratorAsync(brainId: null, ct).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance)
+                .LogSwallowed(error, "creating ModelRole.Embed generator for batch embedding");
+            return null;
+        }
+    }
 
     public async Task<float[]> EmbedAsync(string text, CancellationToken ct = default)
     {

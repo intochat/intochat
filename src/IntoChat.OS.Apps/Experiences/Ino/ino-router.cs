@@ -23,10 +23,10 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
         await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, explicitTarget, posted.Text), ct);
         continue;
     }
-
     var trimmed = posted.Text.Trim();
     var hasAttachments = posted.Attachments is { Length: > 0 };
     if (string.IsNullOrWhiteSpace(trimmed) && !hasAttachments) { continue; }
+    foreach (var a in (posted.Attachments ?? []).Where(static a => a.MediaType == "application/vnd.sqlite3")) { await Brain.Publish(new ArchiveImportStep(a.Id, a.FileName, conversationKey, "", 0, 0, 0), ct); }
     if (trimmed.StartsWith("/experience ", StringComparison.OrdinalIgnoreCase))
     {
         var rest = trimmed["/experience ".Length..].Trim();

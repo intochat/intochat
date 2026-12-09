@@ -14,10 +14,14 @@ public static class InoBehaviorScripts
     public const string RouterScriptId = "ino/ino-router";
     public const string InfraScriptId = "ino/ino-infra";
     public const string CallOrchestratorScriptId = "ino/ino-call-orchestrator";
+    public const string MemoryImportScriptId = "ino/ino-memory-import";
+    public const string RecordingsImportScriptId = "ino/ino-recordings-import";
 
     public const string RouterScript = "ino-router.cs";
     public const string InfraScript = "ino-infra.cs";
     public const string CallOrchestratorScript = "ino-call-orchestrator.cs";
+    public const string MemoryImportScript = "ino-memory-import.cs";
+    public const string RecordingsImportScript = "ino-recordings-import.cs";
 
     private static readonly string[] RetiredScriptIds =
     [
@@ -30,6 +34,8 @@ public static class InoBehaviorScripts
         RouterScript,
         InfraScript,
         CallOrchestratorScript,
+        MemoryImportScript,
+        RecordingsImportScript,
     ];
 
     public static IReadOnlyList<(string ScriptId, string FileName)> DefaultScripts { get; } =
@@ -37,6 +43,8 @@ public static class InoBehaviorScripts
         (RouterScriptId, RouterScript),
         (InfraScriptId, InfraScript),
         (CallOrchestratorScriptId, CallOrchestratorScript),
+        (MemoryImportScriptId, MemoryImportScript),
+        (RecordingsImportScriptId, RecordingsImportScript),
     ];
 
     public static string ReadSource(string scriptFileName)

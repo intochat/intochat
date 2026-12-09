@@ -181,40 +181,6 @@ internal sealed class AgentTurnEngineNeuron(
         }
 
         var ownerRulesBlock = string.Empty;
-        string? sqliteImportSummary = null;
-        if (!isSharedRoom && currentSaid?.Attachments is { Length: > 0 } turnAttachments)
-        {
-            var sqliteAttachmentIds = turnAttachments
-                .Where(static a => AttachmentValidator.IsSqliteMediaType(a.MediaType)
-                    || Path.GetExtension(a.FileName) is ".sqlite" or ".sqlite3" or ".db")
-                .Select(static a => a.Id)
-                .ToArray();
-            if (sqliteAttachmentIds.Length > 0 && Context.ClassOf("ai.personal-memory") is not null)
-            {
-                try
-                {
-                    var importReport = await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
-                        .ImportSqliteAttachments(sqliteAttachmentIds, ct)
-                        .WaitAsync(ct)
-                        .ConfigureAwait(true);
-                    if (importReport.FilesImported > 0)
-                    {
-                        sqliteImportSummary =
-                            $"[Personal Memory Import Completed for brain '{Id.Brain.Value}': " +
-                            $"imported {importReport.FilesImported} SQLite archive(s) — " +
-                            $"{importReport.MeetingsProcessed} calendar meetings, " +
-                            $"{importReport.RecordingsProcessed} recordings ({importReport.MatchedRecordings} cross-matched), " +
-                            $"{importReport.SummaryVectorsUpserted} episodic summaries + {importReport.TranscriptChunksUpserted} transcript chunks indexed in Qdrant, " +
-                            $"{importReport.GraphBatchesExecuted} RelateDB graph batches, {importReport.ActionItemsExtracted} action items.]";
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    Logger.LogWarning(ex, "Automatic SQLite attachment memory import failed for brain {BrainId}.", Id.Brain.Value);
-                }
-            }
-        }
-
         var recallQuery = !string.IsNullOrWhiteSpace(request.UserMessage)
             ? request.UserMessage
             : (currentSaid is not null ? ConversationSupport.SummarizePrompt(currentSaid.Text, currentSaid.Attachments) : string.Empty);
@@ -222,12 +188,6 @@ internal sealed class AgentTurnEngineNeuron(
         {
             transcript = await FoldSummaryIfNeededAsync(transcript, seated?.MaxHistoryMessages, contexts, ct).ConfigureAwait(true);
             ownerRulesBlock = await LoadMemoryAndPopulateContextAsync(recallQuery, contexts, ct).ConfigureAwait(true);
-            if (!string.IsNullOrWhiteSpace(sqliteImportSummary))
-            {
-                ownerRulesBlock = string.IsNullOrWhiteSpace(ownerRulesBlock)
-                    ? sqliteImportSummary
-                    : ownerRulesBlock + "\n\n" + sqliteImportSummary;
-            }
         }
 
         var instructions = BuildInstructions(handle, seated, ownerRulesBlock);

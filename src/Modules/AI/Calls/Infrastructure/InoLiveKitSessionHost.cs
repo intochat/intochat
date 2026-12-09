@@ -340,7 +340,7 @@ internal sealed class InoLiveKitSessionHost(
                 logger: logger,
                 ct: ct).ConfigureAwait(false);
 
-            var pushToAskActive = 0;
+            var floor = new CallFloor();
             var tools = new TalkToolDispatcher(
                 (talkEvent, token) => ForwardTalkEventAsync(eventSink, talkEvent, token),
                 realtimeSession,
@@ -384,7 +384,7 @@ internal sealed class InoLiveKitSessionHost(
                 tools,
                 callRecord,
                 countHumans: () => CountHumans(room),
-                consumePushToAsk: () => Interlocked.Exchange(ref pushToAskActive, 0) != 0,
+                consumePushToAsk: floor.TakeAskTurn,
                 logger,
                 resolveActiveSpeaker: ResolveActiveSpeaker);
 
@@ -403,7 +403,7 @@ internal sealed class InoLiveKitSessionHost(
                 }
                 else if (cmd.Kind == CallControlCommandKind.PushToAsk)
                 {
-                    Volatile.Write(ref pushToAskActive, cmd.Active ? 1 : 0);
+                    floor.Ask(cmd.Active);
                     if (cmd.Active)
                     {
                         audioBridge.ClearQueue();
@@ -434,9 +434,33 @@ internal sealed class InoLiveKitSessionHost(
                         async () =>
                         {
                             using var pumpScope = sessionScope is not null ? edge.Enter(sessionScope) : null;
-                            ParticipantSpeechTranscriber? perSpeakerStt = CountHumans(room) > 1
-                                ? new ParticipantSpeechTranscriber(hostBrain.Value, pId, pName, talk.InputRate, voiceClients, eventSink, callRecord, logger)
-                                : null;
+                            var callRoom = neuronProxies.Get<ICallRoom>(ICallRoom.IdOf(hostBrain, roomId.Value));
+                            var perSpeakerStt = new ParticipantSpeechTranscriber(
+                                hostBrain.Value,
+                                pId,
+                                pName,
+                                talk.InputRate,
+                                voiceClients,
+                                eventSink,
+                                callRecord,
+                                logger,
+                                onUtteranceTranscribedAsync: async (speaker, _, text, token) =>
+                                {
+                                    // Group call, nobody holding Push-to-Ask: answer only when the assistant is addressed by name.
+                                    var humans = CountHumans(room);
+                                    if (floor.Route(humans) != AudioRoute.Transcribe
+                                        || !await callRoom.ShouldInoRespond(text, pushToAsk: false, fallbackHumanCount: humans, ct: token).ConfigureAwait(false))
+                                    {
+                                        return;
+                                    }
+
+                                    var formatted = $"[{speaker}]: {text}";
+                                    turnEngine.NoteHeardText(formatted);
+                                    await eventSink.PublishStateAsync("thinking", token).ConfigureAwait(false);
+                                    await RealtimeVoiceTurnEngine
+                                        .SendUserPromptAndCreateResponseSafeAsync(realtimeSession, formatted, logger, token)
+                                        .ConfigureAwait(false);
+                                });
                             await audioBridge.PumpRemoteAudioAsync(
                                 remoteAudio,
                                 talk.InputRate,
@@ -444,13 +468,11 @@ internal sealed class InoLiveKitSessionHost(
                                 ct,
                                 participantIdentity: pId,
                                 participantName: pName,
-                                onPcmFrameAsync: perSpeakerStt is not null
-                                    ? bytes => perSpeakerStt.ProcessFrameAsync(bytes, ct)
-                                    : null).ConfigureAwait(false);
-                            if (perSpeakerStt is not null)
-                            {
-                                await perSpeakerStt.FlushUtteranceAsync(CancellationToken.None).ConfigureAwait(false);
-                            }
+                                onPcmFrameAsync: bytes => floor.Route(CountHumans(room)) == AudioRoute.Transcribe
+                                    ? perSpeakerStt.ProcessFrameAsync(bytes, ct)
+                                    : perSpeakerStt.FlushUtteranceAsync(ct),
+                                shouldForwardToRealtime: () => floor.Route(CountHumans(room)) == AudioRoute.Assistant).ConfigureAwait(false);
+                            await perSpeakerStt.FlushUtteranceAsync(CancellationToken.None).ConfigureAwait(false);
                         },
                         CancellationToken.None));
                 }

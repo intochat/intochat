@@ -79,27 +79,23 @@ public sealed class RelateGraphReadFacts
     }
 
     [Fact]
-    public void ChatAssistantDefinition_IncludesRelateGraphReadAndMemoryIngestor_WhileUniversalBaselineExcludesThem()
+    public void ChatAssistantDefinition_IncludesRelateGraphRead_WhileUniversalBaselineExcludesIt()
     {
         var ino = ChatAssistantDefinition.For(settings: null);
         Assert.Contains(typeof(IRelateGraphRead).FullName!, ino.Contracts);
-        Assert.Contains(typeof(IMemoryIngestor).FullName!, ino.Contracts);
 
-        // Specialists on the universal baseline must NOT gain RelateDB or SQLite import privileges.
+        // Specialists on the universal baseline must NOT gain RelateDB privileges.
         Assert.DoesNotContain(typeof(IRelateGraphRead).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
-        Assert.DoesNotContain(typeof(IMemoryIngestor).FullName!, AppAgentContractPolicy.UniversalBaselineContracts);
 
         // PersonaTemplate documents all three memory layers.
         Assert.Contains("ai_memory_search", ino.Instructions, StringComparison.Ordinal);
         Assert.Contains("ai_personal_memory_search", ino.Instructions, StringComparison.Ordinal);
-        Assert.Contains("ai_memory_ingestor_import_sqlite_exports", ino.Instructions, StringComparison.Ordinal);
         Assert.Contains("relate_graph_read_query_read", ino.Instructions, StringComparison.Ordinal);
         Assert.Contains("relate_graph_read_snapshot", ino.Instructions, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData(typeof(IPersonalMemory), "main")]
-    [InlineData(typeof(IMemoryIngestor), "default")]
     [InlineData(typeof(IBehaviorAuthoring), "main")]
     [InlineData(typeof(ILiveChartWriter), "default")]
     [InlineData(typeof(IRelateGraphRead), "default")]

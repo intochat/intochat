@@ -18,6 +18,15 @@ internal interface IVectorMemoryIndex
     const string TranscriptChunksCollection = "brain_transcript_chunks";
 
     Task UpsertAsync(string brainId, string collection, VectorMemoryDocument document, CancellationToken ct = default);
+
+    async Task UpsertBatchAsync(DigitalBrain.BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
+    {
+        foreach (var document in documents)
+        {
+            await UpsertAsync(brain.Value, collection, document, ct).ConfigureAwait(false);
+        }
+    }
+
     Task<PersonalMemoryHit[]> SearchAsync(string brainId, PersonalMemorySearchRequest request, CancellationToken ct = default);
 }
 
@@ -90,7 +99,38 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         }
 
         _docs[(brainId, collection, enriched.Id)] = enriched;
-        PersistRecord(brainId, collection, enriched);
+        PersistRecords(brainId, collection, [enriched]);
+    }
+
+    public async Task UpsertBatchAsync(DigitalBrain.BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
+    {
+        var brainId = brain.Value;
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        ArgumentNullException.ThrowIfNull(documents);
+        if (documents.Count == 0) { return; }
+
+        EnsureLoaded(brainId);
+        var enriched = await EmbedMissingAsync(_embedder, documents, ct).ConfigureAwait(false);
+        foreach (var doc in enriched)
+        {
+            _docs[(brainId, collection, doc.Id)] = doc;
+        }
+        PersistRecords(brainId, collection, enriched);
+    }
+
+    internal static async Task<VectorMemoryDocument[]> EmbedMissingAsync(IMemoryEmbedder? embedder, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct)
+    {
+        var missing = documents.Where(static d => d.DenseVector is not { Length: > 0 }).ToArray();
+        var texts = missing.Select(static d => $"{d.Title} {d.Text}".Trim()).ToArray();
+        var vectors = embedder is not null
+            ? await embedder.EmbedBatchAsync(texts, ct).ConfigureAwait(false)
+            : texts.Select(HybridMemoryEmbedder.LocalDeterministicEmbed).ToArray();
+        var byDoc = new Dictionary<VectorMemoryDocument, float[]>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < missing.Length; i++)
+        {
+            byDoc[missing[i]] = vectors[i];
+        }
+        return [.. documents.Select(d => byDoc.TryGetValue(d, out var v) ? d with { DenseVector = v } : d)];
     }
 
     public async Task<PersonalMemoryHit[]> SearchAsync(string brainId, PersonalMemorySearchRequest request, CancellationToken ct = default)
@@ -216,19 +256,23 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         }
     }
 
-    private void PersistRecord(string brainId, string collection, VectorMemoryDocument document)
+    private void PersistRecords(string brainId, string collection, IReadOnlyList<VectorMemoryDocument> documents)
     {
-        if (string.IsNullOrWhiteSpace(_rootDirectory))
+        if (string.IsNullOrWhiteSpace(_rootDirectory) || documents.Count == 0)
         {
             return;
         }
 
         var path = BrainFilePath(brainId);
-        var line = JsonSerializer.Serialize(new PersistedVectorRecord(brainId, collection, document), JsonOptions);
+        var block = new StringBuilder();
+        foreach (var document in documents)
+        {
+            block.Append(JsonSerializer.Serialize(new PersistedVectorRecord(brainId, collection, document), JsonOptions)).Append(Environment.NewLine);
+        }
         lock (_ioLock)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.AppendAllText(path, line + Environment.NewLine, Encoding.UTF8);
+            File.AppendAllText(path, block.ToString(), Encoding.UTF8);
         }
     }
 
@@ -370,6 +414,41 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger?.LogWarning(ex, "Qdrant upsert failed for brain '{BrainId}' collection '{Collection}'; local fallback retained.", brainId, collection);
+        }
+    }
+
+    public async Task UpsertBatchAsync(DigitalBrain.BrainId brain, string collection, IReadOnlyList<VectorMemoryDocument> documents, CancellationToken ct = default)
+    {
+        var brainId = brain.Value;
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        ArgumentNullException.ThrowIfNull(documents);
+        if (documents.Count == 0) { return; }
+
+        var enriched = await LocalHybridVectorMemoryIndex.EmbedMissingAsync(_embedder, documents, ct).ConfigureAwait(false);
+        await _fallback.UpsertBatchAsync(brain, collection, enriched, ct).ConfigureAwait(false);
+        if (!IsRemoteConfigured || _qdrant is null)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var group in enriched.GroupBy(static d => d.DenseVector!.Length))
+            {
+                var remoteCollection = ResolveRemoteCollectionName(collection, group.Key);
+                await EnsureCollectionOnceAsync(remoteCollection, group.Key, ct).ConfigureAwait(false);
+                foreach (var chunk in group.Chunk(128))
+                {
+                    var points = chunk
+                        .Select(d => new QdrantPoint(DeterministicPointId(brainId, collection, d.Id), d.DenseVector!, BuildPayload(brainId, collection, d)))
+                        .ToArray();
+                    await _qdrant.UpsertAsync(remoteCollection, points, ct).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Qdrant batch upsert failed for brain '{BrainId}' collection '{Collection}'; local fallback retained.", brainId, collection);
         }
     }
 
