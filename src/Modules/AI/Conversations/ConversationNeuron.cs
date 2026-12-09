@@ -253,7 +253,7 @@ internal sealed class ConversationNeuron(
                 }
                 else
                 {
-                    ScheduleDefaultAgentWatchdog(signal, isSharedRoomMention: true);
+                    RouteOrScheduleWatchdog(signal, isSharedRoomMention: true);
                 }
             }
         }
@@ -263,9 +263,21 @@ internal sealed class ConversationNeuron(
         }
         else
         {
-            ScheduleDefaultAgentWatchdog(signal);
+            RouteOrScheduleWatchdog(signal);
         }
         return prep.Entry;
+    }
+
+    private void RouteOrScheduleWatchdog(UserMessagePosted signal, bool isSharedRoomMention = false)
+    {
+        if (services?.GetService<IConversationTurnRouter>() is { } router)
+        {
+            using var moduleScope = Sup.OwnModuleIfForeign();
+            router.DispatchTurn(Brain, Id.FullKey(), State, signal, Sup.DefaultAgentId, isSharedRoomMention);
+            return;
+        }
+
+        ScheduleDefaultAgentWatchdog(signal, isSharedRoomMention);
     }
 
     private SeatedAgent? FindResponderSeat(string? targetAgentHandle, bool isShared)

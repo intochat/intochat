@@ -21,7 +21,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
     private readonly TimeSpan _debounce;
     private readonly ILogger<WindowsFolderWatcher>? _logger;
     private readonly ConcurrentDictionary<string, WatchEntry> _watches = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, PendingChange> _pending = new(StringComparer.Ordinal);
+    private readonly FolderChangeDebouncer _debouncer;
     private readonly object _lifecycleLock = new();
 
     private CancellationTokenSource? _cts;
@@ -49,6 +49,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         _clock = clock ?? TimeProvider.System;
         _debounce = debounce ?? DefaultDebounce;
         _logger = logger;
+        _debouncer = new FolderChangeDebouncer(_clock, _debounce, PublishAsync, _logger);
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -88,7 +89,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         }
 
         DisposeAllWatches();
-        _pending.Clear();
+        _debouncer.Clear();
     }
 
     public void SyncBrain(string brainId, IReadOnlyList<WindowsFolderGrant> grants)
@@ -191,7 +192,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         }
 
         DisposeAllWatches();
-        _pending.Clear();
+        _debouncer.Clear();
     }
 
     private WatchEntry CreateWatchEntry(string brainId, string appKey, string slot, string normalizedRoot)
@@ -269,21 +270,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
             return;
         }
         relativePath = safeRelative.Value;
-
-        var now = _clock.GetUtcNow();
-        var pendingKey = $"{entry.BrainId}\0{entry.Slot}\0{relativePath}";
-        _pending.AddOrUpdate(
-            pendingKey,
-            _ => new PendingChange(entry.BrainId, entry.Slot, confinedPath, relativePath, kind, now),
-            (_, existing) =>
-            {
-                var mergedKind = (existing.Kind, kind) switch
-                {
-                    ("Created", "Changed") => "Created",
-                    _ => kind,
-                };
-                return existing with { FullPath = confinedPath, Kind = mergedKind, LastSeenUtc = now };
-            });
+        _debouncer.Record(entry.BrainId, entry.Slot, confinedPath, relativePath, kind);
     }
 
     private void EnsureLoopStarted()
@@ -309,33 +296,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                var now = _clock.GetUtcNow();
-                foreach (var (key, item) in _pending.ToArray())
-                {
-                    if (now - item.LastSeenUtc < _debounce ||
-                        !_pending.TryRemove(new KeyValuePair<string, PendingChange>(key, item)))
-                    {
-                        continue;
-                    }
-
-                    var signal = new FileChanged(
-                        item.Slot,
-                        item.Kind,
-                        item.RelativePath,
-                        ReadSizeSafely(item),
-                        now);
-
-                    try
-                    {
-                        await PublishAsync(item.BrainId, signal, cancellationToken).ConfigureAwait(false);
-                    }
-#pragma warning disable CA1031 // Watcher background loop must survive a transient brain publish failure
-                    catch (Exception error) when (error is not OperationCanceledException)
-#pragma warning restore CA1031
-                    {
-                        _logger?.LogWarning(error, "Failed to publish FileChanged for brain '{BrainId}', slot '{Slot}', path '{Path}'.", item.BrainId, item.Slot, item.RelativePath);
-                    }
-                }
+                await _debouncer.FlushDueAsync(cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
@@ -362,30 +323,6 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         await gateway.PublishFileChangedAsync(signal, cancellationToken).ConfigureAwait(false);
     }
 
-    private long ReadSizeSafely(PendingChange item)
-    {
-        if (string.Equals(item.Kind, "Deleted", StringComparison.Ordinal))
-        {
-            return 0L;
-        }
-
-        try
-        {
-            var info = new FileInfo(item.FullPath);
-            return info.Exists ? info.Length : 0L;
-        }
-        catch (IOException error)
-        {
-            _logger?.LogDebug(error, "Could not read file size for '{Path}'.", item.FullPath);
-            return 0L;
-        }
-        catch (UnauthorizedAccessException error)
-        {
-            _logger?.LogDebug(error, "Could not access file size for '{Path}'.", item.FullPath);
-            return 0L;
-        }
-    }
-
     private void DisposeAllWatches()
     {
         foreach (var (key, _) in _watches.ToArray())
@@ -405,12 +342,4 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         string Slot,
         string NormalizedRoot,
         FileSystemWatcher Watcher);
-
-    private sealed record PendingChange(
-        string BrainId,
-        string Slot,
-        string FullPath,
-        string RelativePath,
-        string Kind,
-        DateTimeOffset LastSeenUtc);
 }

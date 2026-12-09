@@ -616,6 +616,7 @@ public sealed class TwoClusterCrossCloudMessengerE2eFacts
                 services.AddSingleton(new NeuronSurface());
                 services.AddSingleton<ModelCatalog>();
                 services.AddOptions<AIOptions>();
+                services.AddSingleton<IConversationTurnRouter, DirectConversationTurnRouter>();
             }
 
             SealedRelayBrainTransport? transport = null;
