@@ -180,7 +180,7 @@ internal sealed class SettingsWorkspaceDriver(BrowserTestSession session, WebShe
         await Page.KeyedNode("settings-shell").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
         // Wait for the initial General section and its child controls to finish mounting before driving server-side navigation
         // so in-flight child GETs don't race section disposal and produce spurious 404s.
-        await session.WaitForTextContainsAsync("Appearance & Regional Preferences", ct);
+        await session.WaitForTextContainsAsync("Language", ct);
     }
 
     public async Task NavigateSectionAsync(string section, CancellationToken ct)

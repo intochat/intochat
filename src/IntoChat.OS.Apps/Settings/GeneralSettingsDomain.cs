@@ -261,6 +261,12 @@ public sealed class GeneralSettingsDomain(BrainPreferenceStore? preferenceStore 
     {
         SettingsControls.ThemeMode when selectedId != general.ThemeMode
             => new SettingsSavePreferences(Theme: selectedId is "light" or "dark" ? selectedId : null, ThemeMode: selectedId),
+        SettingsControls.Language when selectedId != general.Language
+            => new SettingsSavePreferences(Language: selectedId),
+        SettingsControls.TimeZoneChoice when selectedId != general.TimeZone
+            => new SettingsSavePreferences(TimeZone: selectedId),
+        SettingsControls.DateFormatChoice when selectedId != general.DateFormat
+            => new SettingsSavePreferences(DateFormat: selectedId),
         SettingsControls.StylePreset when selectedId != general.StylePreset
             => new SettingsSavePreferences(StylePreset: selectedId),
         SettingsControls.BarLayout when selectedId != general.BarLayout

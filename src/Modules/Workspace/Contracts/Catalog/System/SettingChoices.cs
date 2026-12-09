@@ -50,6 +50,30 @@ public static class SettingChoices
         new("10/17/2026", "10/17/2026"),
     ];
 
+    public static readonly SettingChoice[] Languages =
+    [
+        new("English", "English"),
+        new("Norsk", "Norsk"),
+        new("Nederlands", "Nederlands"),
+        new("Deutsch", "Deutsch"),
+        new("Français", "Français"),
+        new("Español", "Español"),
+    ];
+
+    public static readonly SettingChoice[] TimeZones =
+    [
+        new("UTC", "UTC"),
+        new("Europe/Oslo", "Europe/Oslo (UTC+1)"),
+        new("Europe/Amsterdam", "Europe/Amsterdam (UTC+1)"),
+        new("Europe/London", "Europe/London (UTC+0)"),
+        new("Europe/Berlin", "Europe/Berlin (UTC+1)"),
+        new("America/New_York", "America/New_York (UTC-5)"),
+        new("America/Los_Angeles", "America/Los_Angeles (UTC-8)"),
+        new("Asia/Tokyo", "Asia/Tokyo (UTC+9)"),
+        new("Asia/Kolkata", "Asia/Kolkata (UTC+5:30)"),
+        new("Australia/Sydney", "Australia/Sydney (UTC+11)"),
+    ];
+
     public static readonly string[] ThemeModeIds = [.. ThemeModes.Select(static c => c.Id)];
     public static readonly string[] StylePresetIds = [.. StylePresets.Select(static c => c.Id)];
     public static readonly string[] DesktopToneIds = [.. DesktopTones.Select(static c => c.Id)];

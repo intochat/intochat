@@ -273,8 +273,10 @@ public static class Kit
         bool edgeToEdge = false,
         string windowStatus = "",
         string windowStatusLabel = "",
-        string externalUrl = "")
-        => Ui.AppShell(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl);
+        string externalUrl = "",
+        bool sidebarResizable = true,
+        bool paneToggles = true)
+        => Ui.AppShell(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl, sidebarResizable, paneToggles);
 
     /// <summary>Builds the <see cref="Command"/> that sends typed <see cref="UiNavigateTo"/> arrival arguments to <paramref name="target"/>.</summary>
     public static Command NavigateToCommand<TArgs>(

@@ -34,12 +34,16 @@ internal static class SettingsViewRenderer
         };
 
         // The page says where you are (its title and back link); the window says "Settings". No breadcrumb or status line on top.
+        // Settings is a control panel, not a split workspace: the section list is fixed and the
+        // body is the only pane. No resize sash, no collapse toggle.
         return AppShell(
             key: "settings-shell",
             sidebar: sidebar,
             body: VStack(Space.Md, contentChildren.ToArray()),
             toolbar: null,
-            transition: state.ActiveTransition);
+            transition: state.ActiveTransition,
+            sidebarResizable: false,
+            paneToggles: false);
     }
 
     private static Node BuildSidebar(SettingsAppState state, string activeSection)

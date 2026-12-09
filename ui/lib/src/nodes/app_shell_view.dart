@@ -7,12 +7,15 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../components/workspace/ui_workspace_components.dart';
 import '../primitives/resizable_sash.dart';
 import '../theme/ui_colors.dart';
+import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import '../theme/wire_node_values.dart';
 import 'layout_nodes.dart';
 import 'node_context.dart';
 import 'node_renderer.dart';
 import 'window_status_scope.dart';
+
+const String _settingsShellKey = 'settings-shell';
 
 const double kShellSidebarDefaultWidth = 256;
 const double kShellSidebarMinWidth = 220;
@@ -55,6 +58,41 @@ class _AppShellViewState extends State<AppShellView> {
   bool _sidebarCollapsed = false;
   bool _inspectorCollapsed = false;
   WindowStatusScope? _windowScope;
+
+  // Settings on a phone is an index → detail stack, not a squeezed two-pane.
+  String? _settingsPageKey;
+  bool _settingsShowBody = false;
+
+  @override
+  void didUpdateWidget(covariant AppShellView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.node.key != _settingsShellKey) return;
+    final next = _firstSettingsPageKey(widget.node.body);
+    if (_settingsPageKey != null && next != _settingsPageKey) {
+      _settingsPageKey = next;
+      _settingsShowBody = true;
+    } else {
+      _settingsPageKey ??= next;
+    }
+  }
+
+  static String? _firstSettingsPageKey(Node? node) {
+    if (node == null) return null;
+    if (node is SettingsPageNode) return node.key;
+    if (node is ColumnNode) {
+      for (final child in node.children) {
+        final key = _firstSettingsPageKey(child);
+        if (key != null) return key;
+      }
+    }
+    if (node is RowNode) {
+      for (final child in node.children) {
+        final key = _firstSettingsPageKey(child);
+        if (key != null) return key;
+      }
+    }
+    return null;
+  }
 
   @override
   void didChangeDependencies() {
@@ -160,6 +198,62 @@ class _AppShellViewState extends State<AppShellView> {
         final compact =
             boundedWidth && constraints.maxWidth < kCompactSplitPaneBreakpoint;
 
+        if (compact && node.key == _settingsShellKey && node.sidebar != null) {
+          if (!_settingsShowBody) {
+            final index = Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: c.surfaceSunk,
+                borderRadius: BorderRadius.circular(UiTokens.of(context).card),
+                border: Border.all(color: c.borderHairline),
+              ),
+              child: NodeRenderer.render(node.sidebar!, inner),
+            );
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+              child: boundedHeight
+                  ? SingleChildScrollView(primary: false, child: index)
+                  : index,
+            );
+          }
+          final detail = Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+            child: bodyWidget,
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'All settings',
+                      onPressed: () =>
+                          setState(() => _settingsShowBody = false),
+                      icon: const Icon(LucideIcons.chevronLeft, size: 18),
+                    ),
+                    Text(
+                      'Settings',
+                      style: UiType.textStyle(
+                        15,
+                        weight: FontWeight.w600,
+                        color: c.textStrong,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (boundedHeight)
+                Expanded(
+                  child: SingleChildScrollView(primary: false, child: detail),
+                )
+              else
+                detail,
+            ],
+          );
+        }
+
         if (compact) {
           final stacked = Padding(
             padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
@@ -254,7 +348,9 @@ class _AppShellViewState extends State<AppShellView> {
           0.0,
           contentAvailWidth -
               minBodyReserve -
-              (showSidebar ? kResizableSashHitWidth : 0.0) -
+              (showSidebar && node.sidebarResizable
+                  ? kResizableSashHitWidth
+                  : 0.0) -
               (showInspector ? kResizableSashHitWidth : 0.0),
         );
 
@@ -285,7 +381,7 @@ class _AppShellViewState extends State<AppShellView> {
               : math.max(0.0, maxSideBudget);
         }
 
-        final sidebarToggle = hasSidebar
+        final sidebarToggle = hasSidebar && node.paneToggles
             ? _buildPaneToggle(
                 c: c,
                 identifier: 'key:shell-toggle-sidebar',
@@ -300,7 +396,7 @@ class _AppShellViewState extends State<AppShellView> {
               )
             : null;
 
-        final inspectorToggle = hasInspector
+        final inspectorToggle = hasInspector && node.paneToggles
             ? _buildPaneToggle(
                 c: c,
                 identifier: 'key:shell-toggle-inspector',
@@ -335,22 +431,23 @@ class _AppShellViewState extends State<AppShellView> {
                   NodeRenderer.render(node.sidebar!, inner),
                 ),
               ),
-              UiResizableSash(
-                key: const ValueKey('shell_sidebar_sash'),
-                semanticsIdentifier: 'key:shell-sash-sidebar',
-                label: 'Resize sidebar',
-                enabled: ctx.enabled,
-                onDelta: (dx) {
-                  setState(() {
-                    _sidebarWidth = (effectiveSidebar + dx).clamp(
-                      kShellSidebarMinWidth,
-                      kShellSidebarMaxWidth,
-                    );
-                  });
-                },
-                onReset: () =>
-                    setState(() => _sidebarWidth = kShellSidebarDefaultWidth),
-              ),
+              if (node.sidebarResizable)
+                UiResizableSash(
+                  key: const ValueKey('shell_sidebar_sash'),
+                  semanticsIdentifier: 'key:shell-sash-sidebar',
+                  label: 'Resize sidebar',
+                  enabled: ctx.enabled,
+                  onDelta: (dx) {
+                    setState(() {
+                      _sidebarWidth = (effectiveSidebar + dx).clamp(
+                        kShellSidebarMinWidth,
+                        kShellSidebarMaxWidth,
+                      );
+                    });
+                  },
+                  onReset: () =>
+                      setState(() => _sidebarWidth = kShellSidebarDefaultWidth),
+                ),
             ],
             if (boundedWidth) Expanded(child: mainArea) else mainArea,
             if (showInspector) ...[

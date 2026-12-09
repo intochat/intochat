@@ -37,7 +37,9 @@ internal static class SettingsControls
     public const string StylePreset = "style-preset";
     public const string BarLayout = "bar-layout";
     public const string Search = "search";
-    public const string Regional = "regional";
+    public const string Language = "language";
+    public const string TimeZoneChoice = "time-zone";
+    public const string DateFormatChoice = "date-format";
     public const string InstallModel = "install-model";
     public const string WebSearchProvider = "web-search-provider";
     public const string SearxngUrl = "web-searxng-url";
@@ -179,21 +181,6 @@ internal static class SettingsControls
             "Redeem code",
             AutomationName: "Redeem a friend code",
             OnSubmit: Sends(new SettingsSubmitForm(FriendRedeem))));
-
-    public static Node RegionalForm(SettingsChildren children, GeneralAppearanceState state)
-    {
-        var managed = SettingsRules.IsManaged(state.Variables, Regional);
-        return children.Form(Regional, new FormProps(
-            [
-                new FormInput("language", "Language", Value: state.Language, MaxLength: 32),
-                new FormInput("timeZone", "Time zone", Value: state.TimeZone, MaxLength: 64),
-                new FormInput("dateFormat", "Date format", Value: state.DateFormat, MaxLength: 32),
-            ],
-            "Save regional settings",
-            IsEnabled: !managed,
-            AutomationName: "Regional settings",
-            OnSubmit: Sends(new SettingsSubmitForm(Regional))));
-    }
 
     public static Node InstallModelForm(SettingsChildren children, ModelsBillingSettingsState state)
     {

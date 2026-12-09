@@ -512,9 +512,9 @@ class _NavItemPillState extends State<_NavItemPill> {
     final selected = node.selected;
     final interactive = widget.ctx.interactive;
     final bg = selected
-        ? c.accentTint
+        ? c.accent
         : (_hover && interactive ? c.menuHover : Colors.transparent);
-    final fg = selected ? c.accent : (_hover ? c.strong : c.body);
+    final fg = selected ? c.onAccent : (_hover ? c.strong : c.body);
     final iconData =
         (node.icon.isNotEmpty ? uiIcon(node.icon) : null) ??
         LucideIcons.circleDot;
@@ -572,21 +572,11 @@ class _NavItemPillState extends State<_NavItemPill> {
                 ),
                 child: Row(
                   children: [
-                    AnimatedContainer(
-                      duration: duration,
-                      curve: tokens.ease,
-                      width: 3,
-                      height: selected ? 18 : 0,
-                      decoration: BoxDecoration(
-                        color: selected ? c.accent : Colors.transparent,
-                        borderRadius: BorderRadius.circular(tokens.pill),
-                      ),
-                    ),
-                    const SizedBox(width: 7),
+                    const SizedBox(width: 10),
                     Icon(
                       iconData,
                       size: 16,
-                      color: selected ? c.accent : c.muted,
+                      color: selected ? c.onAccent : c.muted,
                     ),
                     SizedBox(width: tokens.p6),
                     Expanded(
