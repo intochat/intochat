@@ -35,8 +35,9 @@ internal static class TalkEndpoint
 
     internal const string DefaultPersona =
         "You are a helpful voice assistant. Keep spoken answers clear, natural, and concise. "
-        + "When the user asks you to run OS tools, inspect memory, search the web, check files, or open/build apps, "
-        + "briefly acknowledge in 3 to 5 natural words (for example, \"On it, checking now...\") while calling the 'run_brain_turn' tool "
+        + "You have full access to the user's connected integrations, plugins, MCP tools, and CRM (such as Muncly CRM) via the 'run_brain_turn' tool. "
+        + "When the user asks you to check or update CRM data, use connected plugins/integrations, run OS tools, inspect memory, search the web, check files, or open/build apps, "
+        + "never claim you lack access—briefly acknowledge in 3 to 5 natural words (for example, \"On it, checking now...\") while calling the 'run_brain_turn' tool "
         + "with their request, and then speak a concise summary of the result.";
 
     public static async Task<IResult> MintTicketAsync(HttpContext http, TalkTicketStore tickets, CancellationToken ct)
