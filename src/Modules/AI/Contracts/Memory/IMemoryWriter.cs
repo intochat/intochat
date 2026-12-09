@@ -54,18 +54,3 @@ public interface IMemoryWriter
 
     Task<int> Link(MemoryEntity[] entities, MemoryLink[] links, CancellationToken ct = default);
 }
-
-/// <summary>Durable, opaque progress marker owned by one behavior script for one attachment.</summary>
-[NeuronAlias("ai.work-cursor"), DefaultNeuronType("ai.work-cursor"), DefaultNeuronKey(DefaultKey)]
-public interface IWorkCursor
-{
-    const string DefaultKey = "default";
-
-    [ReadOnlyCall, Interleaves]
-    Task<long> Get(string owner, string key, CancellationToken ct = default);
-
-    Task Set(string owner, string key, long value, CancellationToken ct = default);
-}
-
-[Signal("ai.work-cursor-set")]
-public sealed record WorkCursorSet(string Owner, string Key, long Value) : Signal;

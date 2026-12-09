@@ -14,15 +14,15 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
     var sql = Brain.Get<IAttachments>();
     if (!(await sql.Tables(a.AttachmentId, ct)).Contains("recordings", StringComparer.Ordinal)) { continue; }
     var chat = Brain.Get<IConversation>(a.ConversationKey);
-    var cursor = Brain.Get<IWorkCursor>();
+    WorkSnapshot? job = null; var work = Brain.Get<IWork>();
     var writer = Brain.Get<IMemoryWriter>();
     var graph = Brain.Get<IRelateGraph>();
-    var after = await cursor.Get(Script, a.AttachmentId, ct);
     try
     {
         var total = (int)L((await sql.Query(a.AttachmentId, "SELECT COUNT(*) FROM recordings", [], 1, ct))[0][0]);
-        await chat.PostReply("ino", $"Importing **{a.FileName}** into memory: {total} recordings. I'll tell you when it's done.", ct: ct);
-        var done = 0;
+        job = await work.Begin(Script, a.AttachmentId, a.FileName, total, a.ConversationKey, ct);
+        var after = job.Phase == "running" ? job.Cursor : 0; var done = job.Phase == "running" ? job.Done : 0;
+        await chat.PostReply("ino", done > 0 ? $"Resuming **{a.FileName}**: {done}/{total} recordings." : $"Importing **{a.FileName}** into memory: {total} recordings. I'll tell you when it's done.", ct: ct);
         while (true)
         {
             var rows = await sql.Query(a.AttachmentId,
@@ -36,10 +36,7 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
             var matches = (meetings.Succeeded ? meetings.Rows : [])
                 .Select(static m => (At: L(m["at"]?.ToString()), Id: m["id"]?.ToString(), Title: m["title"]?.ToString()))
                 .ToArray();
-            var summaries = new List<MemoryWriteNote>();
-            var chunks = new List<MemoryWriteNote>();
-            var recordings = new List<MemoryEntity>();
-            var links = new List<MemoryLink>();
+            var summaries = new List<MemoryWriteNote>(); var chunks = new List<MemoryWriteNote>(); var recordings = new List<MemoryEntity>(); var links = new List<MemoryLink>();
             foreach (var r in rows)
             {
                 var (fileId, startMs) = (r[1]!, L(r[3]));
@@ -62,15 +59,14 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
             if (summaries.Count > 0) { await writer.Write(MemoryCollection.Summaries, [.. summaries], ct); }
             if (chunks.Count > 0) { await writer.Write(MemoryCollection.Chunks, [.. chunks], ct); }
             if (recordings.Count > 0) { await writer.Link([.. recordings], [.. links], ct); }
-            after = L(rows[^1][0]);
-            done += rows.Length;
-            await cursor.Set(Script, a.AttachmentId, after, ct);
+            after = L(rows[^1][0]); done += rows.Length; await work.Advance(job.WorkId, done, after, ct);
             if (rows.Length < Page) { break; }
         }
-        await chat.PostReply("ino", $"Finished importing **{a.FileName}**: {done} recordings are now in your memory.", ct: ct);
+        await work.Complete(job.WorkId, ct); await chat.PostReply("ino", $"Finished importing **{a.FileName}**: {done} recordings are now in your memory.", ct: ct);
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
+        if (job is not null) { await work.Fail(job.WorkId, ex.Message, ct); }
         await chat.PostReply("ino", $"Import of **{a.FileName}** stopped: {ex.Message}", ct: ct);
     }
 }

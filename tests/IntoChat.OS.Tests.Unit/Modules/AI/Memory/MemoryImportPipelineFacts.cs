@@ -60,15 +60,15 @@ public sealed class MemoryImportPipelineFacts
                 Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
             }
 
-            var workCursor = os.Brain.Get<IWorkCursor>();
+            var work = os.Brain.Get<IWork>();
 
             await os.Brain.Publish(new AttachmentStored(
                 calendar.Id, calendar.FileName, calendar.MediaType, "conversations/main"), Ct);
-            await WaitForCursorAsync(workCursor, InoBehaviorScripts.MemoryImportScriptId, calendar.Id);
+            await WaitForWorkAsync(work, InoBehaviorScripts.MemoryImportScriptId, calendar.Id);
 
             await os.Brain.Publish(new AttachmentStored(
                 plaud.Id, plaud.FileName, plaud.MediaType, "conversations/main"), Ct);
-            await WaitForCursorAsync(workCursor, InoBehaviorScripts.RecordingsImportScriptId, plaud.Id);
+            await WaitForWorkAsync(work, InoBehaviorScripts.RecordingsImportScriptId, plaud.Id);
 
             var meetingHits = await index.SearchAsync(Brain.Value, new PersonalMemorySearchRequest("budget review Marta"), Ct);
             Assert.Contains(meetingHits, static h => h.Kind == "calendar_meeting" && h.Title == "Budget review");
@@ -146,14 +146,22 @@ public sealed class MemoryImportPipelineFacts
         Assert.Equal("gpt-4o-mini-tts", ProviderClientBuilder.DeploymentNormalizingTextToSpeechClient.Normalize(new TextToSpeechOptions { ModelId = "foundry/gpt-4o-mini-tts" })!.ModelId);
     }
 
-    private static async Task WaitForCursorAsync(IWorkCursor cursor, string owner, string key)
+    private static async Task WaitForWorkAsync(IWork work, string owner, string key)
     {
         var deadline = DateTime.UtcNow.AddSeconds(20);
-        while (await cursor.Get(owner, key, Ct) == 0)
+        while (true)
         {
+            if ((await work.List(Ct)).Any(run =>
+                    string.Equals(run.Owner, owner, StringComparison.Ordinal) &&
+                    string.Equals(run.Key, key, StringComparison.Ordinal) &&
+                    string.Equals(run.Phase, "completed", StringComparison.Ordinal)))
+            {
+                return;
+            }
+
             if (DateTime.UtcNow > deadline)
             {
-                throw new TimeoutException($"Import '{owner}' did not advance its cursor for '{key}'.");
+                throw new TimeoutException($"Import '{owner}' did not complete work for '{key}'.");
             }
 
             await Task.Delay(50, Ct);

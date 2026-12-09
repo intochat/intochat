@@ -8,7 +8,6 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 
 const int Page = 200;
 const string Script = "ino/ino-memory-import";
-
 await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
 {
     var a = ev.Signal;
@@ -17,15 +16,17 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
     if (!(await sql.Tables(a.AttachmentId, ct)).Contains("events", StringComparer.Ordinal)) { continue; }
 
     var chat = Brain.Get<IConversation>(a.ConversationKey);
-    var cursor = Brain.Get<IWorkCursor>();
+    var work = Brain.Get<IWork>();
     var writer = Brain.Get<IMemoryWriter>();
-    var after = await cursor.Get(Script, a.AttachmentId, ct);
+    WorkSnapshot? job = null;
     try
     {
         var total = (int)L((await sql.Query(a.AttachmentId, "SELECT COUNT(*) FROM events", [], 1, ct))[0][0]);
-        await chat.PostReply("ino", $"Importing **{a.FileName}** into memory: {total} meetings. I'll tell you when it's done.", ct: ct);
+        job = await work.Begin(Script, a.AttachmentId, a.FileName, total, a.ConversationKey, ct);
+        var after = job.Phase == "running" ? job.Cursor : 0;
+        var done = job.Phase == "running" ? job.Done : 0;
+        await chat.PostReply("ino", done > 0 ? $"Resuming **{a.FileName}**: {done}/{total} meetings." : $"Importing **{a.FileName}** into memory: {total} meetings. I'll tell you when it's done.", ct: ct);
 
-        var done = 0;
         while (true)
         {
             var rows = await sql.Query(a.AttachmentId,
@@ -38,14 +39,16 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
 
             after = L(rows[^1][0]);
             done += rows.Length;
-            await cursor.Set(Script, a.AttachmentId, after, ct);
+            await work.Advance(job.WorkId, done, after, ct);
             if (rows.Length < Page) { break; }
         }
 
+        await work.Complete(job.WorkId, ct);
         await chat.PostReply("ino", $"Finished importing **{a.FileName}**: {done} meetings are now in your memory.", ct: ct);
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
+        if (job is not null) { await work.Fail(job.WorkId, ex.Message, ct); }
         await chat.PostReply("ino", $"Import of **{a.FileName}** stopped: {ex.Message}", ct: ct);
     }
 }
