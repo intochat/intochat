@@ -88,7 +88,10 @@ internal static class ChatWorkspaceDomain
             IsMain: isMain,
             IncludeIno: entry.IncludeIno ?? (entry.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad),
             AvatarUrl: matchedFriend?.AvatarUrl,
-            ActiveCallHostBrainId: entry.ActiveCallHostBrainId);
+            ActiveCallHostBrainId: entry.ActiveCallHostBrainId,
+            Thread: entry.Thread is { } thread
+                ? ThreadRef.From(thread).ToWire()
+                : ThreadRef.Local(ownBrain, entry.Id).ToWire());
     }
 
     internal static Friend? ResolveDirectThreadFriend(BrainId ownBrain, ThreadEntry entry, Friend[] friends)
@@ -134,7 +137,8 @@ internal static class ChatWorkspaceDomain
             CanCall: true,
             ActiveCallRoomId: null,
             IsMain: true,
-            IncludeIno: true);
+            IncludeIno: true,
+            Thread: ThreadRef.Local(ownBrain, MainThreadId).ToWire());
 
     public static ChatContactDto[] BuildContacts(
         BrainId ownBrain,

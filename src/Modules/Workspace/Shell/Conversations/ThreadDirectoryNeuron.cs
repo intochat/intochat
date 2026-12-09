@@ -89,7 +89,7 @@ internal sealed class ThreadDirectoryNeuron(
         var validTitle = Threads.ValidTitle(title);
         if (Find(id) is { } existing) { return existing; }
 
-        var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadKeyForLocal(id));
+        var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadRef.Local(Id.Brain, id).Key);
         var entry = new ThreadEntry(
             Id: id,
             Title: validTitle,
@@ -115,7 +115,7 @@ internal sealed class ThreadDirectoryNeuron(
         var key = string.IsNullOrWhiteSpace(threadKey)
             ? $"{(kind == ThreadKind.DirectPerson ? "dm" : "room")}-{Guid.NewGuid():N}"
             : threadKey.Trim();
-        var fullKey = key.StartsWith("conversations/", StringComparison.Ordinal) ? key : "conversations/" + key;
+        var fullKey = ThreadRef.Local(Id.Brain, key).Key;
         var threadId = new NeuronId(Id.Brain, IConversation.Type, fullKey);
         var entryId = Threads.EntryIdFor(Id.Brain, threadId);
 
@@ -165,7 +165,7 @@ internal sealed class ThreadDirectoryNeuron(
         }
 
         var isMain = string.Equals(id, "main", StringComparison.OrdinalIgnoreCase);
-        var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadKeyForLocal(id));
+        var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadRef.Local(Id.Brain, id).Key);
         var entry = new ThreadEntry(
             id,
             isMain ? "Ino" : Threads.NewChat,
@@ -235,7 +235,7 @@ internal sealed class ThreadDirectoryNeuron(
 
         if (entry is null)
         {
-            var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadKeyForLocal(id));
+            var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadRef.Local(Id.Brain, id).Key);
             var created = new ThreadEntry(id, Threads.TitleFrom(firstMessage), at, false, Thread: threadId, IsHost: true, Preview: line);
             await Write([.. Snapshot.Entries, created], Snapshot.Current ?? id);
             return;
@@ -595,9 +595,6 @@ internal sealed class ThreadDirectoryNeuron(
 
     private static int ComputeUnread(long lastRevision, long lastReadRevision)
         => lastRevision <= lastReadRevision ? 0 : (int)Math.Min(int.MaxValue, lastRevision - lastReadRevision);
-
-    private static string ThreadKeyForLocal(string id)
-        => id.StartsWith("conversations/", StringComparison.Ordinal) ? id : "conversations/" + id;
 
     private static string ValidId(string id)
         => Threads.IsValidId(id) ? id : throw new ArgumentException("Thread id must be 1 to 256 non-control characters.", nameof(id));

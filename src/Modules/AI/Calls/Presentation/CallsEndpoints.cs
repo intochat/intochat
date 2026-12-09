@@ -9,6 +9,7 @@ using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -423,26 +424,19 @@ internal static class CallsEndpoints
         out string canonicalConversationId)
     {
         var cleanConv = (rawConversationId ?? string.Empty).Trim();
-        if (NeuronId.TryParse(cleanConv, out var parsedNeuron))
+        if (ThreadRef.TryParse(cleanConv, out var thread) && thread.Key.StartsWith(ThreadRef.KeyPrefix, StringComparison.Ordinal))
         {
+            // A full neuron id or a thread wire: the ref already names the host and the key.
+            hostBrain = thread.Host;
             if (!string.IsNullOrWhiteSpace(requestedHostBrain)
-                && !string.Equals(requestedHostBrain.Trim(), parsedNeuron.Brain.Value, StringComparison.Ordinal))
+                && !string.Equals(requestedHostBrain.Trim(), thread.Host.Value, StringComparison.Ordinal)
+                && !TryResolveHostBrain(requestedHostBrain, callerBrain, out hostBrain))
             {
-                if (!TryResolveHostBrain(requestedHostBrain, callerBrain, out hostBrain))
-                {
-                    canonicalConversationId = string.Empty;
-                    return false;
-                }
-            }
-            else
-            {
-                hostBrain = parsedNeuron.Brain;
+                canonicalConversationId = string.Empty;
+                return false;
             }
 
-            var shortConv = NormalizeConversationKey(parsedNeuron.Key, hostBrain.Value);
-            canonicalConversationId = shortConv.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase)
-                ? shortConv["conversations/".Length..]
-                : shortConv;
+            canonicalConversationId = thread.ShortKey;
             return true;
         }
 
@@ -452,10 +446,7 @@ internal static class CallsEndpoints
             return false;
         }
 
-        var normalizedKey = NormalizeConversationKey(cleanConv, hostBrain.Value);
-        canonicalConversationId = normalizedKey.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase)
-            ? normalizedKey["conversations/".Length..]
-            : normalizedKey;
+        canonicalConversationId = ThreadRef.Local(hostBrain, cleanConv).ShortKey;
         return true;
     }
 
@@ -465,12 +456,9 @@ internal static class CallsEndpoints
         if (trimmed.StartsWith("call-", StringComparison.OrdinalIgnoreCase))
         {
             var body = trimmed["call-".Length..];
-            if (NeuronId.TryParse(body, out var parsed))
+            if (ThreadRef.TryParse(body, out var parsed))
             {
-                var shortKey = parsed.Key.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase)
-                    ? parsed.Key["conversations/".Length..]
-                    : parsed.Key;
-                return $"call-{SanitizeRunSegment(shortKey)}";
+                return $"call-{SanitizeRunSegment(parsed.ShortKey)}";
             }
         }
         return trimmed.Contains('/', StringComparison.Ordinal)
