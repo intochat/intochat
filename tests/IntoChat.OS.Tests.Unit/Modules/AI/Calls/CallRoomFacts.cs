@@ -76,13 +76,13 @@ public sealed class CallRoomFacts
             Assert.False(doc.RootElement.TryGetProperty("attributes", out _));
         }
 
-        var scribeJwt = LiveKitMediaRoomAdapter.CreateLiveKitJwt(
-            "devkey", "secret", "room-42", "agent-scribe-ino", "Live Scribe",
-            1_700_000_000, 1_700_003_600, CallParticipantRole.Scribe);
-        using (var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Base64UrlDecode(scribeJwt.Split('.')[1]))))
+        var agentJwt = LiveKitMediaRoomAdapter.CreateLiveKitJwt(
+            "devkey", "secret", "room-42", "agent-ino", "Ino",
+            1_700_000_000, 1_700_003_600, CallParticipantRole.Assistant);
+        using (var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Base64UrlDecode(agentJwt.Split('.')[1]))))
         {
             Assert.Equal("agent", doc.RootElement.GetProperty("video").GetProperty("kind").GetString());
-            Assert.Equal("scribe", doc.RootElement.GetProperty("attributes").GetProperty("intoChat.role").GetString());
+            Assert.Equal("assistant", doc.RootElement.GetProperty("attributes").GetProperty("intoChat.role").GetString());
         }
 
         var adminJwt = LiveKitMediaRoomAdapter.CreateLiveKitAdminJwt("devkey", "secret", "call-room-99", 1_700_000_000L, 1_700_000_300L);
@@ -108,8 +108,10 @@ public sealed class CallRoomFacts
 
         // TalkEndpoint options
         var cloudOpts = TalkEndpoint.BuildSessionOptions(new TalkVoice(null, KnownModels.FoundryGptRealtime.Id, false, 24_000, null), "alloy", "Hi", null);
-        Assert.Equal(("gpt-realtime", KnownModels.Gpt4oTranscribe.Id.Value), (cloudOpts.Model, cloudOpts.TranscriptionOptions!.ModelId));
-        Assert.Null(TalkEndpoint.BuildSessionOptions(new TalkVoice(null, null, true, 16_000, null), "alloy", null, null).TranscriptionOptions);
+        Assert.Equal("gpt-realtime", cloudOpts.Model);
+        // One caption ear for every call: the realtime session keeps no transcription of its own,
+        // so no deployment-name or Hear-role mistake can decide whether captions appear.
+        Assert.Null(cloudOpts.TranscriptionOptions);
 
         // Target canonicalization + distinct message IDs + readiness
         Assert.True(CallsEndpoints.TryResolveSharedCallTarget(null, "alice-brain/conversation/conversations/dm-alice-bob", new BrainId("bob-brain"), out var hostBrain, out var canonicalConvId));

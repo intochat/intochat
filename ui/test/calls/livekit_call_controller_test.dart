@@ -245,6 +245,33 @@ void main() {
       );
       expect(controller.inoError, 'STT timeout');
 
+      // Capabilities: a room that cannot answer never offers Ask Ino, and one that can restores it.
+      controller.handleDataReceived(
+        topic: kInoCallEventsTopic,
+        data: utf8.encode(
+          jsonEncode({
+            'type': 'capabilities',
+            'answer': false,
+            'captions': true,
+            'answerReason': 'no voice model',
+          }),
+        ),
+      );
+      expect(controller.capabilities.canPushToAsk, isFalse);
+      expect(controller.capabilities.canInterrupt, isFalse);
+
+      controller.handleDataReceived(
+        topic: kInoCallEventsTopic,
+        data: utf8.encode(
+          jsonEncode({
+            'type': 'capabilities',
+            'answer': true,
+            'captions': true,
+          }),
+        ),
+      );
+      expect(controller.capabilities.canPushToAsk, isTrue);
+
       // Audio playback status
       controller.handleAudioPlaybackStatusChanged(false);
       expect(controller.canPlaybackAudio, isFalse);

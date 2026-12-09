@@ -60,7 +60,7 @@ public static partial class AIHostingExtensions
             foreach (var (role, id) in map.Cloud)
             {
                 _roles[(Where.Cloud, role)] = id;
-                if (role == ModelRole.Talk || (KnownModels.Find(id.Value) is { } card && RequiresOpenAiApiKey(card)))
+                if (KnownModels.Find(id.Value) is { } card && RequiresOpenAiApiKey(card))
                 {
                     EnsureOpenAiApiKey();
                 }
@@ -68,8 +68,14 @@ public static partial class AIHostingExtensions
         }
 
         private static bool RequiresOpenAiApiKey(ModelCard card)
-            => card.Provider == AiProvider.OpenAI || card.Can.HasFlag(Abilities.Talk);
+            => card.Provider == AiProvider.OpenAI;
 
+        /// <summary>
+        /// An OpenAI card needs the key wherever the deployment publishes the parameter, and a local
+        /// run keeps it optional: an empty value leaves the integration unconfigured and readiness
+        /// names it, rather than refusing to boot. A composition that already declared the secret
+        /// keeps its resource.
+        /// </summary>
         private void EnsureOpenAiApiKey()
             => _openAiApiKey ??= brain.ApplicationBuilder.AddOptionalParameter("openai-api-key", secret: true);
 

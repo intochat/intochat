@@ -156,11 +156,9 @@ internal static class TalkEndpoint
             InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
             OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
             VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
-            // The model that hears the audio transcribes it. The call transcript is written from that
-            // stream (and only there for the forwarded route), so the provider keeps its own copy.
-            TranscriptionOptions = talk.RecordsItself
-                ? null
-                : new TranscriptionOptions { ModelId = KnownModels.Gpt4oTranscribe.Id.Value },
+            // No input transcription: every human track is transcribed per participant, so the
+            // provider's own copy would be a second caption source (and a second Hear dependency).
+            TranscriptionOptions = null,
             Instructions = instructions,
             Tools = curatedTools is null ? null : [.. curatedTools],
             ToolMode = talk.RecordsItself ? null : ChatToolMode.Auto,

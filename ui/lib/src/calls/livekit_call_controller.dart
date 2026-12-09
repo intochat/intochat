@@ -97,6 +97,9 @@ class LiveKitCallController extends ChangeNotifier
   String? _agentDispatchError;
   String? _inoState;
   String? _inoError;
+  // Null until the kernel says whether this room can answer; false hides Ask Ino instead of
+  // offering a button that can never work (captions-only rooms, no voice model).
+  bool? _answerCapable;
   bool _pushToAskActive = false;
   bool _canSummonIno = false;
   final List<CallCaptionEntry> _captions = <CallCaptionEntry>[];
@@ -187,14 +190,15 @@ class LiveKitCallController extends ChangeNotifier
   @override
   CallDeviceCapabilities get capabilities {
     final hasIno = _includeIno || isInoConnected || _inoState != null;
+    final canAsk = hasIno && (_answerCapable ?? true);
     return CallDeviceCapabilities(
       canSelectMic: true,
       canSelectSpeaker: true,
       canSelectCamera: true,
       canToggleVideo: true,
       canInvite: true,
-      canPushToAsk: hasIno,
-      canInterrupt: hasIno,
+      canPushToAsk: canAsk,
+      canInterrupt: canAsk,
     );
   }
 
@@ -256,6 +260,7 @@ class LiveKitCallController extends ChangeNotifier
 
     _connecting = true;
     _includeIno = includeIno;
+    _answerCapable = null;
     _error = null;
     _inoError = null;
     _agentDispatched = false;
@@ -730,6 +735,12 @@ class LiveKitCallController extends ChangeNotifier
             ),
           );
           _safeNotify();
+        case 'capabilities':
+          final answer = decoded['answer'] as bool?;
+          if (answer != null) {
+            _answerCapable = answer;
+            _safeNotify();
+          }
         case 'error':
           final message = (decoded['message'] as String?)?.trim();
           if (message != null &&
@@ -758,7 +769,7 @@ class LiveKitCallController extends ChangeNotifier
               ? info!.id
               : 'stream-${_captions.length + 1}');
     final isAgentStream = isInoIdentity(participantIdentity);
-    // The kernel scribe publishes every human's captions as itself, so the speaker travels in
+    // The kernel publishes every human's captions on its own behalf, so the speaker travels in
     // the attributes; fall back to the sender identity when a participant published its own.
     final attributeSpeaker = attributes['intoChat.speaker']?.trim();
     final speaker = (attributeSpeaker != null && attributeSpeaker.isNotEmpty)

@@ -11,14 +11,16 @@ a participant, an invitee or a friend. The room lives in the brain that hosts th
 
 `POST /ai/calls/start` configures a room and returns a launch plan. `POST /ai/calls/join` issues a
 LiveKit token and, when the caller is the host, starts the assistant. `POST /ai/calls/assistant`
-brings the assistant into a room that was started without it: the scribe is replaced and the roster
-is kept.
+brings the assistant into a room that was started without it: the roster is kept and later turns are
+answered. The agent participant is always present while the call is live, so captions, the record and
+the episodes continue whether or not the assistant can answer.
 
 ## Participants
 
-The join token carries `intoChat.role` (`assistant` or `scribe`) and gives agent participants the
-LiveKit `kind` `agent`. Clients read the role, never an identity prefix. A scribe is a
-transcription-only agent that joins when the assistant is not in the room; it is not Ino.
+The join token carries `intoChat.role` (`assistant` or `human`) and gives the agent participant the
+LiveKit `kind` `agent`. Clients read the role, never an identity prefix. A room whose assistant is
+not answering still has that participant in it — it captions and publishes a `capabilities` event
+(`answer: false`) so the client never offers Ask Ino for a room that cannot answer.
 
 ## Transcription
 
@@ -27,28 +29,33 @@ the durable `ai.call-transcript` neuron of the host brain and every segment is p
 official `lk.transcription` text stream with `lk.segment_id`, `lk.transcription_final` and
 `lk.transcribed_track_id`. The live rail replaces an interim with its final by the segment id.
 
-There is one caption source per call:
+There is one caption source in every call: the person's own audio track.
+`ParticipantSpeechTranscriber` segments each human track and transcribes it with the brain's `Hear`
+role, so every person is attributed exactly and no call depends on the realtime model's own
+transcription. It publishes rolling interim hypotheses while the person talks and the final line when
+the utterance ends. The realtime session keeps no input transcription of its own; the assistant's
+reply is the only other producer of segments.
 
-- **1:1.** `RealtimeVoiceTurnEngine` consumes the realtime model's own input transcription
-  (`InputAudioTranscriptionDelta`, `.Completed`, `.Failed`). Its audio is already going to the model,
-  so the provider's transcript is the live caption source.
-- **Group or scribe-only.** `ParticipantSpeechTranscriber` segments each human audio track and
-  transcribes it on its own, so every person is attributed exactly and the assistant never needs a
-  mixed stream. It publishes rolling interim hypotheses while the person talks and the final line when
-  the utterance ends.
-
-When speech-to-text is unavailable the scribe logs the reason instead of returning silently.
+Captions do not depend on the assistant answering: a room whose voice model is unavailable, or that
+was started without the assistant, runs the same per-track ear, so its transcript, record and
+episodes still exist. When speech-to-text is unavailable the reason reaches the rail and the log
+instead of returning silently.
 
 ## The assistant in a group
 
-In a group the assistant does not hear audio. It receives the speaker-labelled transcript and answers
-only when addressed by name or while someone holds Push-to-Ask. `CallPrompt` formats the recent lines;
-the model that answers is still the realtime session, so its reply is written by the same transcript
-writer.
+`CallSession` holds who is in the room and whether the assistant answers, built from the room events
+and read instead of counting participants at each decision. `CallTurnPolicy` is the only place that
+decides whether the assistant speaks:
 
-Tools follow the speaker, not the room. `TalkToolDispatcher` allows private owner tools and
-`run_brain_turn` only when the person starting the turn is the call host's owner, so "check my CRM"
-works when the owner asks and a guest cannot reach the owner's data.
+- **1:1 with the owner** — the model already receives the audio and answers on its own turn detection.
+- **Group** — audio is never forwarded. A turn addressed to the assistant by name, or one covered by
+  Push-to-Ask, is answered from the speaker-labelled transcript; every other turn is captured only.
+- **No answering model** — every turn is captured and none is answered; captions continue.
+
+`CallPrompt` formats the recent lines. Tools follow the speaker, not the room:
+`TalkToolDispatcher` allows private owner tools and `run_brain_turn` only when the person starting the
+turn is the call host's owner, so "check my CRM" works when the owner asks and a guest cannot reach
+the owner's data.
 
 ## After the call
 
@@ -70,8 +77,9 @@ The local archive is read with `GET /ai/calls/archive` (list) and `GET /ai/calls
 
 ## Code map
 
-- Domain: `src/Modules/AI/Calls/Domain` (`CallRoom`, `CallAuthority`, `CallFloor`,
-  `CallTranscriptLedger`, `TranscriptSegment`, `CallParticipantRole`).
+- Domain: `src/Modules/AI/Calls/Domain` (`CallRoom`, `CallAuthority`, `CallSession`,
+  `CallTurnPolicy`, `CallFloor`, `CallTranscriptLedger`, `TranscriptSegment`, `Pcm16Wav`,
+  `CallParticipantRole`).
 - Application: `src/Modules/AI/Calls/Application` (`ICallRoomRepository`, `ICallTranscriptWriter`,
   `CallPrompt`, `CallRecordRecorder`, `CallArchiveSync`, `CallMemoryIndexer`, `JoinCallHandler`,
   `StartCallHandler`).

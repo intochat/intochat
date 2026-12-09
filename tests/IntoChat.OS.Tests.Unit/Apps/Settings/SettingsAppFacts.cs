@@ -603,6 +603,13 @@ public sealed class SettingsAppFacts
         Assert.Equal("foundry/DeepSeek-V4.1-Flash", dualRoles[ModelRole.Chat]);
         Assert.Equal("gpt-5.6-luna", dualRoles[ModelRole.Think]);
         Assert.Equal("gpt-5.4-nano", dualRoles[ModelRole.Fast]);
+
+        // The availability map has no transcription/voice entries. The preset must keep the OpenAI
+        // primary for those roles instead of assigning a Foundry model this brain has no endpoint for;
+        // a Foundry Hear was exactly how a call could connect with no captions.
+        Assert.Equal("gpt-4o-mini-transcribe", dualRoles[ModelRole.Hear]);
+        Assert.Equal("gpt-realtime", dualRoles[ModelRole.Talk]);
+        Assert.Equal("gpt-4o-mini-tts", dualRoles[ModelRole.Speak]);
     }
 
     [Fact]

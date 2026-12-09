@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Voice;
 using Microsoft.Extensions.AI;
@@ -27,7 +26,8 @@ internal sealed class ParticipantSpeechTranscriber(
     IVoiceClients voiceClients,
     CallRecord callRecord,
     ILogger logger,
-    Func<ParticipantUtterance, CancellationToken, Task>? onUtteranceAsync = null)
+    Func<ParticipantUtterance, CancellationToken, Task>? onUtteranceAsync = null,
+    Func<string, Task>? onUnavailableAsync = null)
 {
     private const int SilenceTailFrames = 35; // ~350ms of 10ms frames after speech ends
     private const int MinSpeechBytes = 9_600; // ~200ms at 24kHz PCM16 mono
@@ -38,6 +38,7 @@ internal sealed class ParticipantSpeechTranscriber(
     private int _silenceFrames;
     private bool _inSpeech;
     private bool _unavailableLogged;
+    private bool _failureNotified;
     private string _turnId = string.Empty;
     private int _lastInterimBytes;
     private Task? _interimTask;
@@ -146,7 +147,7 @@ internal sealed class ParticipantSpeechTranscriber(
 
         try
         {
-            using var wavStream = BuildPcm16MonoWavStream(pcmBytes, sampleRate);
+            using var wavStream = Pcm16Wav.Wrap(pcmBytes, sampleRate);
             var response = await _client!.GetTextAsync(wavStream, _options, ct).ConfigureAwait(false);
             var text = response.Text?.Trim();
             if (string.IsNullOrWhiteSpace(text)) { return; }
@@ -167,6 +168,11 @@ internal sealed class ParticipantSpeechTranscriber(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Per-participant live STT failed for participant {Participant}.", participantIdentity);
+            if (!_failureNotified)
+            {
+                _failureNotified = true;
+                await NotifyUnavailableAsync($"speech-to-text failed: {ex.Message}").ConfigureAwait(false);
+            }
         }
     }
 
@@ -180,10 +186,12 @@ internal sealed class ParticipantSpeechTranscriber(
             if (!_unavailableLogged)
             {
                 _unavailableLogged = true;
+                var reason = hear.Unavailable ?? "no speech-to-text model is ready.";
                 logger.LogWarning(
                     "Call transcription is unavailable for brain {BrainId}: {Reason}",
                     brainId,
-                    hear.Unavailable ?? "no speech-to-text model is ready.");
+                    reason);
+                await NotifyUnavailableAsync(reason).ConfigureAwait(false);
             }
 
             return false;
@@ -194,37 +202,23 @@ internal sealed class ParticipantSpeechTranscriber(
         return true;
     }
 
+    private async Task NotifyUnavailableAsync(string reason)
+    {
+        if (onUnavailableAsync is null) { return; }
+        try
+        {
+            await onUnavailableAsync(reason).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Publishing the transcription-unavailable notice failed.");
+        }
+    }
+
     private void DisposeClient()
     {
         _client?.Dispose();
         _client = null;
         _options = null;
-    }
-
-    internal static MemoryStream BuildPcm16MonoWavStream(byte[] pcm16Le, int sampleRate)
-    {
-        const short channels = 1;
-        const short bitsPerSample = 16;
-        var byteRate = sampleRate * channels * (bitsPerSample / 8);
-        const short blockAlign = channels * (bitsPerSample / 8);
-        var totalLength = 44 + pcm16Le.Length;
-        var wav = new byte[totalLength];
-
-        "RIFF"u8.CopyTo(wav.AsSpan(0, 4));
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(4, 4), 36 + pcm16Le.Length);
-        "WAVE"u8.CopyTo(wav.AsSpan(8, 4));
-        "fmt "u8.CopyTo(wav.AsSpan(12, 4));
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(16, 4), 16);
-        BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(20, 2), 1); // PCM
-        BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(22, 2), channels);
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(24, 4), sampleRate);
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(28, 4), byteRate);
-        BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(32, 2), blockAlign);
-        BinaryPrimitives.WriteInt16LittleEndian(wav.AsSpan(34, 2), bitsPerSample);
-        "data"u8.CopyTo(wav.AsSpan(36, 4));
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(40, 4), pcm16Le.Length);
-        pcm16Le.CopyTo(wav.AsSpan(44));
-
-        return new MemoryStream(wav, writable: false);
     }
 }

@@ -186,7 +186,6 @@ internal sealed class LiveKitMediaRoomAdapter(
             exp: exp.ToUnixTimeSeconds(),
             role: participant.Kind switch
             {
-                ParticipantKind.Scribe => CallParticipantRole.Scribe,
                 ParticipantKind.Agent => CallParticipantRole.Assistant,
                 _ => CallParticipantRole.Human,
             });
@@ -319,8 +318,8 @@ internal sealed class LiveKitMediaRoomAdapter(
         var trimmedKey = apiKey.Trim();
         var trimmedSecret = apiSecret.Trim();
         var headerJson = """{"alg":"HS256","typ":"JWT"}""";
-        // A human joins as a standard participant. The assistant and the scribe are agents, so
-        // clients can tell them apart from people and the server may honour publish-on-behalf.
+        // A human joins as a standard participant. The assistant is an agent, so clients can tell
+        // it apart from people and the server may honour publish-on-behalf.
         object video = role == CallParticipantRole.Human
             ? new
             {

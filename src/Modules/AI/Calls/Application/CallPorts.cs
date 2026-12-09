@@ -10,7 +10,7 @@ internal sealed record AgentDispatchResult(bool Dispatched, string? Error = null
 internal sealed record CallVoicePreferences(
     string? ModelId = null,
     string? Voice = null,
-    bool ScribeOnly = false);
+    bool CaptionsOnly = false);
 
 internal sealed record CallAgentDispatchOptions(
     string? ModelId = null,
@@ -177,21 +177,39 @@ internal sealed class JoinCallHandler(
         // Only the call host's kernel may run the agent: the agent acts as that brain's owner
         // and spends that brain's voice credentials. A guest joining the room never dispatches it.
         var isHostJoin = callerBrain == resolvedHost;
-        var shouldStartInProcessVoice = isHostJoin && (wasEmpty || !room.AgentDispatched);
+        var shouldStartInProcessVoice = isHostJoin
+            && (wasEmpty || !room.AgentDispatched || room.IncludeIno);
         var dispatched = room.AgentDispatched;
         var dispatchError = room.AgentDispatchError;
 
         if (shouldStartInProcessVoice)
         {
-            var dispatch = await JoinInoAgentAsync(
-                resolvedHost,
-                callId,
-                conversationId,
-                room.Media == CallMediaKind.Video,
-                modelId,
-                voice,
-                scribeOnly: !room.IncludeIno,
-                ct).ConfigureAwait(false);
+            AgentDispatchResult dispatch;
+            if (room.IncludeIno && agentHost is not null)
+            {
+                // Idempotent: keeps a running assistant, replaces a caption-only session that served
+                // a room started without it, or joins a fresh room. A later join that enables the
+                // assistant must never leave a caption-only session in place.
+                dispatch = await agentHost.SummonAsync(
+                    resolvedHost,
+                    callId,
+                    conversationId,
+                    room.Media == CallMediaKind.Video,
+                    ct).ConfigureAwait(false);
+            }
+            else
+            {
+                dispatch = await JoinInoAgentAsync(
+                    resolvedHost,
+                    callId,
+                    conversationId,
+                    room.Media == CallMediaKind.Video,
+                    modelId,
+                    voice,
+                    captionsOnly: !room.IncludeIno,
+                    ct).ConfigureAwait(false);
+            }
+
             dispatched = dispatch.Dispatched;
             dispatchError = dispatch.Error;
             await rooms.MarkAgentDispatchedAsync(resolvedHost, callId, dispatched, dispatchError, ct).ConfigureAwait(false);
@@ -347,7 +365,7 @@ internal sealed class JoinCallHandler(
                 room.Media == CallMediaKind.Video,
                 modelId: null,
                 voice: null,
-                scribeOnly: !room.IncludeIno,
+                captionsOnly: !room.IncludeIno,
                 ct).ConfigureAwait(false);
             dispatched = dispatch.Dispatched;
             dispatchError = dispatch.Error;
@@ -415,7 +433,7 @@ internal sealed class JoinCallHandler(
         bool videoEnabled,
         string? modelId,
         string? voice,
-        bool scribeOnly,
+        bool captionsOnly,
         CancellationToken ct)
     {
         if (agentHost is not null)
@@ -425,11 +443,11 @@ internal sealed class JoinCallHandler(
                 roomId,
                 conversationId,
                 videoEnabled,
-                new CallVoicePreferences(modelId, voice, ScribeOnly: scribeOnly),
+                new CallVoicePreferences(modelId, voice, CaptionsOnly: captionsOnly),
                 ct);
         }
 
-        if (scribeOnly)
+        if (captionsOnly)
         {
             return Task.FromResult(new AgentDispatchResult(Dispatched: false));
         }

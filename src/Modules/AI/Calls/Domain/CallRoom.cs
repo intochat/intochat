@@ -22,7 +22,6 @@ internal enum ParticipantKind
 {
     Human,
     Agent,
-    Scribe,
 }
 
 internal enum CallMedia
