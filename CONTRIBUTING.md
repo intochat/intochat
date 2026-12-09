@@ -14,12 +14,15 @@
 
 ## Checks to run before pushing
 
-CI runs these (`.github/workflows/ci.yml`). On Windows, build single projects, not the whole solution.
+CI runs these (`.github/workflows/ci.yml` calls `_ci-dotnet.yaml` and `_ci-flutter.yaml`). A red
+check blocks the pull request before any test tier runs, so run the whole block, not only the step
+you think you touched. On Windows, build each changed project and its dependents rather than the
+whole solution.
 
 ```
 dotnet format whitespace Intochat.OS.slnx --verify-no-changes
-dotnet build <project> -c Release
-dotnet test --project <test project> -c Release
+dotnet build Intochat.OS.slnx -c Release          # or <project> -c Release per changed project on Windows
+dotnet test --project <test project> -c Release   # the tier that covers the change, run once
 ```
 
 For the shell, from `ui`:
@@ -29,7 +32,19 @@ flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed lib test
 dart analyze --fatal-infos
 flutter test --exclude-tags golden
+flutter build web --release                       # cheapest full compile of the shell; build the platform you touched too
 ```
+
+Two gates fail on whitespace alone, before a single test runs, and both are easy to miss when you
+only ran one test file or one analyzer pass:
+
+- `dart format lib test` is repo-wide and rewraps argument lists and imports. Format the files you
+  touched, then re-run the check over `lib test`.
+- `dotnet format whitespace` enforces the repository's CRLF convention (`.editorconfig`,
+  `.gitattributes`). Newly created files are the usual offender; run the check, not only the build.
+
+Never push a branch whose last commit has not run these on the tree that will be pushed. Update
+this list when a CI gate changes so the two stay in step.
 
 Test projects are in `tests` and `framework/tests`. The project name ends with its tier: Unit, Integration, E2E or Browser. [Testing tiers](framework/docs/testing-tiers.md) describes them.
 
