@@ -31,11 +31,12 @@ public sealed class ProviderClientBuilderFacts
             .Ready(AiIntegrations.IdOf(AiProvider.OpenAI), "sk-openai")
             .Ready(AiIntegrations.IdOf(AiProvider.Google), "AIza-google");
 
+        var tokenProvider = new StubTokenProvider();
         var builder = new ProviderClientBuilder(
             credentials,
             config,
             new LocalRuntimeInventory([]),
-            foundryFactory: new AzureFoundryProviderFactory(static () => new StubTokenProvider()),
+            foundryFactory: new AzureFoundryProviderFactory(() => tokenProvider),
             // The Foundry host is checked before its realtime socket is handed to the SDK; here it resolves to a public address.
             realtimeResolve: static (_, _) => Task.FromResult(new[] { System.Net.IPAddress.Parse("93.184.216.34") }));
 
@@ -47,9 +48,11 @@ public sealed class ProviderClientBuilderFacts
         Assert.Null(googleSpeak.Unavailable);
         Assert.IsType<GeminiTextToSpeechClient>(googleSpeak.Client!.GetService<GeminiTextToSpeechClient>());
 
+        Assert.Equal(0, tokenProvider.Requests);
         var foundryTalk = await builder.CreateRealtimeClientAsync("local", KnownModels.FoundryGptRealtime, Ct);
         Assert.Null(foundryTalk.Unavailable);
         Assert.IsType<OpenAIRealtimeClient>(foundryTalk.Client!.GetService<OpenAIRealtimeClient>());
+        Assert.Equal(1, tokenProvider.Requests);
     }
 
     [Fact]
@@ -89,14 +92,5 @@ public sealed class ProviderClientBuilderFacts
             => throw new NotSupportedException();
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
         public void Dispose() => Disposed = true;
-    }
-
-    private sealed class StubTokenProvider : AuthenticationTokenProvider
-    {
-        public override GetTokenOptions? CreateTokenOptions(IReadOnlyDictionary<string, object> properties) => new(properties);
-        public override AuthenticationToken GetToken(GetTokenOptions options, CancellationToken cancellationToken)
-            => new("stub-bearer-token", "Bearer", DateTimeOffset.UtcNow.AddHours(1));
-        public override ValueTask<AuthenticationToken> GetTokenAsync(GetTokenOptions options, CancellationToken cancellationToken)
-            => ValueTask.FromResult(GetToken(options, cancellationToken));
     }
 }

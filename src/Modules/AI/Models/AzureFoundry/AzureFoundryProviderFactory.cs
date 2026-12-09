@@ -180,6 +180,23 @@ internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
         throw new ProviderUnavailableException(IntegrationId, IntegrationStatus.Unconfigured.ToString(), [AiIntegrations.ApiKeyField]);
     }
 
+    internal async Task<string> AcquireRealtimeBearerTokenAsync(CancellationToken cancellationToken)
+    {
+        var provider = _tokenProviderFactory();
+        var properties = new Dictionary<string, object>
+        {
+            [GetTokenOptions.ScopesPropertyName] = new ReadOnlyMemory<string>([CognitiveServicesScope]),
+        };
+        var tokenOptions = provider.CreateTokenOptions(properties) ?? new GetTokenOptions(properties);
+        var token = await provider.GetTokenAsync(tokenOptions, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token.TokenValue))
+        {
+            throw new InvalidOperationException("Azure AI Foundry Entra ID token provider returned an empty bearer token.");
+        }
+
+        return token.TokenValue;
+    }
+
     internal static string DeploymentNameOf(string modelId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);

@@ -425,7 +425,7 @@ internal sealed class ProviderClientBuilder
         {
             try
             {
-                var (endpoint, apiKey, policy) = await _foundryFactory.ResolveAuthAsync(
+                var (endpoint, apiKey, _) = await _foundryFactory.ResolveAuthAsync(
                     CurrentOptions(),
                     DeploymentCredentials,
                     pinnedEndpoint: null,
@@ -435,9 +435,10 @@ internal sealed class ProviderClientBuilder
                 {
                     Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(await ProviderEndpointHttp.RequireRealtime(endpoint, CurrentOptions(), _realtimeResolve, ct).ConfigureAwait(false)),
                 };
-                var rawClient = apiKey is not null
-                    ? new global::OpenAI.Realtime.RealtimeClient(new ApiKeyCredential(apiKey), realtimeOptions)
-                    : new global::OpenAI.Realtime.RealtimeClient(policy!, realtimeOptions);
+                // OpenAI.Realtime.RealtimeSessionClient dials ClientWebSocket directly using ApiKeyCredential ("Authorization: Bearer <token>")
+                // rather than running ClientPipeline AuthenticationPolicy middlewares, so materialize a fresh Entra bearer token per session.
+                var bearerOrKey = apiKey ?? await _foundryFactory.AcquireRealtimeBearerTokenAsync(ct).ConfigureAwait(false);
+                var rawClient = new global::OpenAI.Realtime.RealtimeClient(new ApiKeyCredential(bearerOrKey), realtimeOptions);
                 return (new OpenAIRealtimeClient(rawClient, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value)), null);
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)

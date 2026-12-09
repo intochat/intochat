@@ -377,7 +377,7 @@ internal static class CallsEndpoints
             IDisposable? hostScope = null;
             var callers = services.GetService<ICallerAmbient>();
             var edge = services.GetService<EdgeAuthority>();
-            if (edge is not null && (callers?.Current is not { } current || current.Brain != hostBrain))
+            if (edge is not null && callers?.Current is null)
             {
                 var identity = services.GetService<IIdentityClient>();
                 var stamp = await BrainOwners.ResolveOwnerStampAsync(identity, hostBrain).ConfigureAwait(false);

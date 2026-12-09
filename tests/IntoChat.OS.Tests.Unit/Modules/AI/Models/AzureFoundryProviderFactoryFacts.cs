@@ -268,15 +268,17 @@ public sealed class AzureFoundryProviderFactoryFacts
         Assert.Equal("foundry/gpt-image-1", plan.Ai.Roles.Cloud[ModelRole.Image]);
     }
 
-    private sealed class StubTokenProvider : AuthenticationTokenProvider
+}
+
+internal sealed class StubTokenProvider : AuthenticationTokenProvider
+{
+    public int Requests { get; private set; }
+    public override GetTokenOptions? CreateTokenOptions(IReadOnlyDictionary<string, object> properties) => new(properties);
+    public override AuthenticationToken GetToken(GetTokenOptions options, CancellationToken cancellationToken)
     {
-        public override GetTokenOptions? CreateTokenOptions(IReadOnlyDictionary<string, object> properties)
-            => new(properties);
-
-        public override AuthenticationToken GetToken(GetTokenOptions options, CancellationToken cancellationToken)
-            => new("stub-bearer-token", "Bearer", DateTimeOffset.UtcNow.AddHours(1));
-
-        public override ValueTask<AuthenticationToken> GetTokenAsync(GetTokenOptions options, CancellationToken cancellationToken)
-            => ValueTask.FromResult(GetToken(options, cancellationToken));
+        Requests++;
+        return new("stub-bearer-token", "Bearer", DateTimeOffset.UtcNow.AddHours(1));
     }
+    public override ValueTask<AuthenticationToken> GetTokenAsync(GetTokenOptions options, CancellationToken cancellationToken)
+        => ValueTask.FromResult(GetToken(options, cancellationToken));
 }

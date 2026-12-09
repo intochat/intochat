@@ -17,6 +17,7 @@ using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using OpenAI.Audio;
+using IntoChat.OS.Tests.Unit.Modules.AI.Models;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI.Voice;
 
@@ -524,17 +525,5 @@ public sealed class VoiceClientsFacts
             public VoiceActivity Push(ReadOnlySpan<byte> pcm16) => new(false, TimeSpan.Zero, []);
             public void Dispose() { }
         }
-    }
-
-    private sealed class StubTokenProvider : AuthenticationTokenProvider
-    {
-        public override GetTokenOptions? CreateTokenOptions(IReadOnlyDictionary<string, object> properties)
-            => new(properties);
-
-        public override AuthenticationToken GetToken(GetTokenOptions options, CancellationToken cancellationToken)
-            => new("stub-bearer-token", "Bearer", DateTimeOffset.UtcNow.AddHours(1));
-
-        public override ValueTask<AuthenticationToken> GetTokenAsync(GetTokenOptions options, CancellationToken cancellationToken)
-            => ValueTask.FromResult(GetToken(options, cancellationToken));
     }
 }
