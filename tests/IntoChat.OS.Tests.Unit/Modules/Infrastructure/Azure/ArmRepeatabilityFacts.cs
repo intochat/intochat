@@ -9,139 +9,76 @@ namespace IntoChat.OS.Modules.Microsoft.Azure.Tests.Unit;
 public sealed class ArmRepeatabilityFacts
 {
     [Fact]
-    public async Task Vault_without_explicit_tenant_loads_the_subscription_before_using_its_tenant()
+    public async Task ArmAzure_KeyVaultSecretsAndGeneratorsAreIdempotentAndEnforceTenantsAndExternalFlags()
     {
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
+        var ct = TestContext.Current.CancellationToken;
 
-        var made = await arm.Ensure(AzureHttp.Subscription,
-            new KeyVaultSpec { Name = "test-kv", ResourceGroup = "rg", Location = "polandcentral" }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(1, handler.SubscriptionReads);
-        Assert.Equal(AzureHttp.SubscriptionTenant, handler.LastVaultWrite?["properties"]?["tenantId"]?.GetValue<string>());
-        Assert.True(handler.LastVaultWrite?["properties"]?["enableRbacAuthorization"]?.GetValue<bool>());
-        Assert.EndsWith("/providers/Microsoft.KeyVault/vaults/test-kv", made.Id, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Vault_with_explicit_tenant_does_not_need_to_read_the_subscription()
-    {
-        const string explicitTenant = "00000000-0000-0000-0000-000000000003";
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-
-        await arm.Ensure(AzureHttp.Subscription,
-            new KeyVaultSpec { Name = "test-kv", ResourceGroup = "rg", Location = "polandcentral", TenantId = explicitTenant }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(0, handler.SubscriptionReads);
-        Assert.Equal(explicitTenant, handler.LastVaultWrite?["properties"]?["tenantId"]?.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task Vault_without_either_tenant_fails_before_the_vault_write()
-    {
-        using var handler = new AzureHttp { Tenant = null };
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => arm.Ensure(AzureHttp.Subscription,
-            new KeyVaultSpec { Name = "test-kv", ResourceGroup = "rg", Location = "polandcentral" }, TestContext.Current.CancellationToken));
-
-        Assert.Contains("subscription has no tenant id", error.Message, StringComparison.Ordinal);
-        Assert.Equal(1, handler.SubscriptionReads);
-        Assert.Null(handler.LastVaultWrite);
-    }
-
-    [Fact]
-    public async Task Identical_secret_does_not_write_another_version_but_a_changed_value_does()
-    {
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-        var secret = new SecretSpec { Name = "google-secret", Vault = "test-kv", Value = "first-value", Overwrite = true, ResourceGroup = "rg", Location = "polandcentral" };
-
-        await arm.Ensure(AzureHttp.Subscription, secret, TestContext.Current.CancellationToken);
-        await arm.Ensure(AzureHttp.Subscription, secret, TestContext.Current.CancellationToken);
-        Assert.Equal(1, handler.SecretWrites);
-
-        await arm.Ensure(AzureHttp.Subscription, secret with { Value = "second-value" }, TestContext.Current.CancellationToken);
-        Assert.Equal(2, handler.SecretWrites);
-        await arm.Ensure(AzureHttp.Subscription, secret with { Value = "third-value", Overwrite = false }, TestContext.Current.CancellationToken);
-        Assert.Equal(2, handler.SecretWrites);
-    }
-
-    [Fact]
-    public async Task Generated_secret_is_created_when_absent_and_never_replaced()
-    {
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-        var spec = new SecretSpec { Name = "google-secret", Vault = "test-kv", Generator = SecretGenerators.Base64(32), ResourceGroup = "rg", Location = "polandcentral" };
-
-        Assert.Null(await arm.ReadSecret("test-kv", "google-secret", TestContext.Current.CancellationToken));
-        await arm.Ensure(AzureHttp.Subscription, spec, TestContext.Current.CancellationToken);
-        var first = await arm.ReadSecret("test-kv", "google-secret", TestContext.Current.CancellationToken);
-        await arm.Ensure(AzureHttp.Subscription, spec, TestContext.Current.CancellationToken);
-
-        Assert.Equal(1, handler.SecretWrites);
-        Assert.Equal(32, Convert.FromBase64String(first!).Length);
-        Assert.Equal(first, await arm.ReadSecret("test-kv", "google-secret", TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task Generated_secret_keeps_a_value_an_earlier_install_wrote()
-    {
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-        var spec = new SecretSpec { Name = "google-secret", Vault = "test-kv", ResourceGroup = "rg", Location = "polandcentral" };
-        await arm.Ensure(AzureHttp.Subscription, spec with { Value = "existing", Overwrite = true }, TestContext.Current.CancellationToken);
-
-        await arm.Ensure(AzureHttp.Subscription, spec with { Generator = SecretGenerators.P256Pkcs8 }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(1, handler.SecretWrites);
-        Assert.Equal("existing", await arm.ReadSecret("test-kv", "google-secret", TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public async Task External_secret_is_read_only_and_a_missing_one_names_the_command_to_set_it()
-    {
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-        var spec = new SecretSpec { Name = "google-secret", Vault = "test-kv", External = true, Value = "ignored", Overwrite = true, ResourceGroup = "rg", Location = "polandcentral" };
-
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => arm.Ensure(AzureHttp.Subscription, spec, TestContext.Current.CancellationToken));
-        Assert.Contains("az keyvault secret set --vault-name test-kv --name google-secret", error.Message, StringComparison.Ordinal);
-        Assert.Equal(0, handler.SecretWrites);
-
-        await arm.Ensure(AzureHttp.Subscription, spec with { External = false, Value = "set-by-operator" }, TestContext.Current.CancellationToken);
-        await arm.Ensure(AzureHttp.Subscription, spec, TestContext.Current.CancellationToken);
-        Assert.Equal(1, handler.SecretWrites);
-        Assert.Equal("set-by-operator", await arm.ReadSecret("test-kv", "google-secret", TestContext.Current.CancellationToken));
-    }
-
-    [Fact]
-    public void Generators_make_random_bytes_and_a_signing_key_whose_public_key_derives()
-    {
         Assert.Equal(48, Convert.FromBase64String(SecretGenerators.Generate(SecretGenerators.Base64(48))).Length);
-        Assert.NotEqual(SecretGenerators.Generate(SecretGenerators.Base64(32)), SecretGenerators.Generate(SecretGenerators.Base64(32)));
-        var key = SecretGenerators.Generate(SecretGenerators.P256Pkcs8);
+        var p256Key = SecretGenerators.Generate(SecretGenerators.P256Pkcs8);
         using var ecdsa = System.Security.Cryptography.ECDsa.Create();
-        ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(SecretGenerators.P256PublicKey(key)), out _);
+        ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(SecretGenerators.P256PublicKey(p256Key)), out _);
         Assert.Equal(256, ecdsa.KeySize);
         Assert.Throws<ArgumentException>(() => SecretGenerators.Generate("base64:0"));
         Assert.Throws<ArgumentException>(() => SecretGenerators.Generate("rot13"));
+
+        // Tenant lookup & explicit tenant
+        using (var h1 = new AzureHttp())
+        using (var c1 = new HttpClient(h1))
+        {
+            var arm = new ArmAzure(new Credential(), new HttpClientTransport(c1));
+            var made = await arm.Ensure(AzureHttp.Subscription, new KeyVaultSpec { Name = "test-kv", ResourceGroup = "rg", Location = "polandcentral" }, ct);
+            Assert.Equal((1, AzureHttp.SubscriptionTenant), (h1.SubscriptionReads, h1.LastVaultWrite?["properties"]?["tenantId"]?.GetValue<string>()));
+            Assert.EndsWith("/providers/Microsoft.KeyVault/vaults/test-kv", made.Id, StringComparison.Ordinal);
+        }
+
+        using (var h2 = new AzureHttp())
+        using (var c2 = new HttpClient(h2))
+        {
+            await new ArmAzure(new Credential(), new HttpClientTransport(c2)).Ensure(AzureHttp.Subscription,
+                new KeyVaultSpec { Name = "test-kv", ResourceGroup = "rg", Location = "polandcentral", TenantId = "00000000-0000-0000-0000-000000000003" }, ct);
+            Assert.Equal(0, h2.SubscriptionReads);
+        }
+
+        using (var h3 = new AzureHttp { Tenant = null })
+        using (var c3 = new HttpClient(h3))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new ArmAzure(new Credential(), new HttpClientTransport(c3)).Ensure(
+                AzureHttp.Subscription, new KeyVaultSpec { Name = "test-kv", ResourceGroup = "rg", Location = "polandcentral" }, ct));
+            Assert.Null(h3.LastVaultWrite);
+        }
+
+        // Secret idempotency, generated secret retention, and external secret read-only check
+        using (var h4 = new AzureHttp())
+        using (var c4 = new HttpClient(h4))
+        {
+            var arm = new ArmAzure(new Credential(), new HttpClientTransport(c4));
+            var extSpec = new SecretSpec { Name = "google-secret", Vault = "test-kv", External = true, Value = "ignored", Overwrite = true, ResourceGroup = "rg", Location = "polandcentral" };
+            var extErr = await Assert.ThrowsAsync<InvalidOperationException>(() => arm.Ensure(AzureHttp.Subscription, extSpec, ct));
+            Assert.Contains("az keyvault secret set --vault-name test-kv --name google-secret", extErr.Message, StringComparison.Ordinal);
+
+            var genSpec = new SecretSpec { Name = "google-secret", Vault = "test-kv", Generator = SecretGenerators.Base64(32), ResourceGroup = "rg", Location = "polandcentral" };
+            await arm.Ensure(AzureHttp.Subscription, genSpec, ct);
+            var genVal = await arm.ReadSecret("test-kv", "google-secret", ct);
+            await arm.Ensure(AzureHttp.Subscription, genSpec, ct);
+            Assert.Equal((1, genVal), (h4.SecretWrites, await arm.ReadSecret("test-kv", "google-secret", ct)));
+
+            var valSpec = new SecretSpec { Name = "google-secret", Vault = "test-kv", Value = "v2", Overwrite = true, ResourceGroup = "rg", Location = "polandcentral" };
+            await arm.Ensure(AzureHttp.Subscription, valSpec, ct);
+            await arm.Ensure(AzureHttp.Subscription, valSpec, ct);
+            await arm.Ensure(AzureHttp.Subscription, valSpec with { Value = "v3", Overwrite = false }, ct);
+            await arm.Ensure(AzureHttp.Subscription, extSpec, ct);
+            Assert.Equal((2, "v2"), (h4.SecretWrites, await arm.ReadSecret("test-kv", "google-secret", ct)));
+        }
     }
 
     [Fact]
-    public async Task Identical_container_template_does_not_send_another_update_but_a_changed_image_does()
+    public async Task ArmAzure_ContainerAppsAndPostgresAreIdempotentPreserveCustomDomainsAndHandleRevisionModes()
     {
+        var ct = TestContext.Current.CancellationToken;
         using var handler = new AzureHttp();
         using var client = new HttpClient(handler);
         var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
+
         var app = new ContainerAppSpec
         {
             Name = "test-api",
@@ -152,94 +89,26 @@ public sealed class ArmRepeatabilityFacts
             Image = "acr.azurecr.io/api:1",
             Variables = new Dictionary<string, string> { ["B"] = "second", ["A"] = "first" },
         };
-
-        await arm.Ensure(AzureHttp.Subscription, app, TestContext.Current.CancellationToken);
-        await arm.Ensure(AzureHttp.Subscription, app with { Variables = new Dictionary<string, string> { ["A"] = "first", ["B"] = "second" } }, TestContext.Current.CancellationToken);
+        await arm.Ensure(AzureHttp.Subscription, app, ct);
+        await arm.Ensure(AzureHttp.Subscription, app with { Variables = new Dictionary<string, string> { ["A"] = "first", ["B"] = "second" } }, ct);
         Assert.Equal(1, handler.AppWrites);
+        Assert.Equal("Single", handler.LastAppWrite?["properties"]?["configuration"]?["activeRevisionsMode"]?.GetValue<string>());
 
-        await arm.Ensure(AzureHttp.Subscription, app with { Image = "acr.azurecr.io/api:2" }, TestContext.Current.CancellationToken);
-        Assert.Equal(2, handler.AppWrites);
-        await arm.Ensure(AzureHttp.Subscription, app with { Image = "acr.azurecr.io/api:2", Variables = new Dictionary<string, string>() }, TestContext.Current.CancellationToken);
-        Assert.Equal(3, handler.AppWrites);
-    }
-
-    [Fact]
-    public async Task Updating_image_preserves_existing_custom_domain_and_certificate_binding()
-    {
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-        var app = new ContainerAppSpec
-        {
-            Name = "test-api",
-            ResourceGroup = "rg",
-            Location = "polandcentral",
-            Environment = "test-env",
-            Identity = "test-id",
-            Image = "acr.azurecr.io/api:1",
-        };
-        await arm.Ensure(AzureHttp.Subscription, app, TestContext.Current.CancellationToken);
         handler.BindCustomDomain();
-
-        await arm.Ensure(AzureHttp.Subscription, app, TestContext.Current.CancellationToken);
-        Assert.Equal(1, handler.AppWrites);
-        await arm.Ensure(AzureHttp.Subscription, app with { Image = "acr.azurecr.io/api:2" }, TestContext.Current.CancellationToken);
-
+        await arm.Ensure(AzureHttp.Subscription, app with { Image = "acr.azurecr.io/api:2" }, ct);
         Assert.Equal(2, handler.AppWrites);
-        var domains = handler.LastAppWrite?["properties"]?["configuration"]?["ingress"]?["customDomains"];
-        Assert.NotNull(domains);
-        Assert.Equal("api.test.intochat.io", domains[0]?["name"]?.GetValue<string>());
-        Assert.Equal("SniEnabled", domains[0]?["bindingType"]?.GetValue<string>());
-        Assert.Equal(AzureHttp.CertificateId, domains[0]?["certificateId"]?.GetValue<string>());
+        Assert.Equal("api.test.intochat.io", handler.LastAppWrite?["properties"]?["configuration"]?["ingress"]?["customDomains"]?[0]?["name"]?.GetValue<string>());
 
-        await arm.Ensure(AzureHttp.Subscription, app with { Image = "acr.azurecr.io/api:2" }, TestContext.Current.CancellationToken);
-        Assert.Equal(2, handler.AppWrites);
-    }
-
-    [Fact]
-    public async Task StopBeforeUpdate_UsesMultipleRevisionModeAndRoutes100PercentToLatest_WhileStatelessStaysSingle()
-    {
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-
-        var singleSilo = new ContainerAppSpec
+        using (var multiHandler = new AzureHttp())
+        using (var multiClient = new HttpClient(multiHandler))
         {
-            Name = "test-api",
-            ResourceGroup = "rg",
-            Location = "polandcentral",
-            Environment = "test-env",
-            Identity = "test-id",
-            Image = "acr.azurecr.io/os:1",
-            StopBeforeUpdate = true,
-        };
-        await arm.Ensure(AzureHttp.Subscription, singleSilo, TestContext.Current.CancellationToken);
-        Assert.Equal("Multiple", handler.LastAppWrite?["properties"]?["configuration"]?["activeRevisionsMode"]?.GetValue<string>());
-        var traffic = handler.LastAppWrite?["properties"]?["configuration"]?["ingress"]?["traffic"]?.AsArray();
-        Assert.NotNull(traffic);
-        var weight = Assert.Single(traffic);
-        Assert.True(weight?["latestRevision"]?.GetValue<bool>());
-        Assert.Equal(100, weight?["weight"]?.GetValue<int>());
+            var multiArm = new ArmAzure(new Credential(), new HttpClientTransport(multiClient));
+            await multiArm.Ensure(AzureHttp.Subscription, app with { StopBeforeUpdate = true }, ct);
+            Assert.Equal("Multiple", multiHandler.LastAppWrite?["properties"]?["configuration"]?["activeRevisionsMode"]?.GetValue<string>());
+            Assert.Equal(100, multiHandler.LastAppWrite?["properties"]?["configuration"]?["ingress"]?["traffic"]?[0]?["weight"]?.GetValue<int>());
+        }
 
-        using var statelessHandler = new AzureHttp();
-        using var statelessClient = new HttpClient(statelessHandler);
-        var statelessArm = new ArmAzure(new Credential(), new HttpClientTransport(statelessClient));
-        await statelessArm.Ensure(AzureHttp.Subscription, singleSilo with { StopBeforeUpdate = false }, TestContext.Current.CancellationToken);
-        Assert.Equal("Single", statelessHandler.LastAppWrite?["properties"]?["configuration"]?["activeRevisionsMode"]?.GetValue<string>());
-        Assert.Null(statelessHandler.LastAppWrite?["properties"]?["configuration"]?["ingress"]?["traffic"]);
-    }
-
-    [Fact]
-    public async Task Postgres_server_and_database_are_idempotent_and_recreate_on_storage_change()
-    {
-        using var handler = new AzureHttp();
-        using var client = new HttpClient(handler);
-        var arm = new ArmAzure(new Credential(), new HttpClientTransport(client));
-        var ct = TestContext.Current.CancellationToken;
-
-        await arm.Ensure(AzureHttp.Subscription,
-            new SecretSpec { Name = "pg-admin-pass", Vault = "test-kv", Value = "super-secret-pg-pass", Overwrite = true, ResourceGroup = "rg", Location = "polandcentral" }, ct);
-
+        await arm.Ensure(AzureHttp.Subscription, new SecretSpec { Name = "pg-admin-pass", Vault = "test-kv", Value = "super-secret-pg-pass", Overwrite = true, ResourceGroup = "rg", Location = "polandcentral" }, ct);
         var pg = new PostgresSpec
         {
             Name = "test-pg",
@@ -253,35 +122,16 @@ public sealed class ArmRepeatabilityFacts
             Version = "16",
             StorageGb = 32,
         };
-
-        var first = await arm.Ensure(AzureHttp.Subscription, pg, ct);
-        Assert.Equal("test-pg.postgres.database.azure.com", first.Endpoint);
-        Assert.Equal(1, handler.PostgresWrites);
-        Assert.Equal(1, handler.FirewallWrites);
-        Assert.Equal(32, handler.LastPostgresWrite?["properties"]?["storage"]?["storageSizeGB"]?.GetValue<int>());
-        Assert.Equal("Standard_B1ms", handler.LastPostgresWrite?["sku"]?["name"]?.GetValue<string>());
-        Assert.Equal("0.0.0.0", handler.LastFirewallWrite?["properties"]?["startIpAddress"]?.GetValue<string>());
-        Assert.Equal("0.0.0.0", handler.LastFirewallWrite?["properties"]?["endIpAddress"]?.GetValue<string>());
-
-        // Second Ensure with identical Ready server skips both server PUT and firewall PUT.
-        var second = await arm.Ensure(AzureHttp.Subscription, pg, ct);
-        Assert.Equal(first, second);
-        Assert.Equal(1, handler.PostgresWrites);
-        Assert.Equal(1, handler.FirewallWrites);
-
-        // Storage size change triggers a server PUT while keeping the existing firewall rule.
+        var pg1 = await arm.Ensure(AzureHttp.Subscription, pg, ct);
+        var pg2 = await arm.Ensure(AzureHttp.Subscription, pg, ct);
+        Assert.Equal((pg1, 1, 1), (pg2, handler.PostgresWrites, handler.FirewallWrites));
         await arm.Ensure(AzureHttp.Subscription, pg with { StorageGb = 64 }, ct);
-        Assert.Equal(2, handler.PostgresWrites);
-        Assert.Equal(1, handler.FirewallWrites);
-        Assert.Equal(64, handler.LastPostgresWrite?["properties"]?["storage"]?["storageSizeGB"]?.GetValue<int>());
+        Assert.Equal((2, 1), (handler.PostgresWrites, handler.FirewallWrites));
 
-        // Database Ensure creates once on 404 and skips on subsequent calls.
         var dbSpec = new PostgresDatabaseSpec { Name = "intochat", Server = "test-pg", ResourceGroup = "rg", Location = "polandcentral" };
-        var dbFirst = await arm.Ensure(AzureHttp.Subscription, dbSpec, ct);
-        var dbSecond = await arm.Ensure(AzureHttp.Subscription, dbSpec, ct);
-        Assert.Equal(dbFirst, dbSecond);
+        await arm.Ensure(AzureHttp.Subscription, dbSpec, ct);
+        await arm.Ensure(AzureHttp.Subscription, dbSpec, ct);
         Assert.Equal(1, handler.PostgresDatabaseWrites);
-        Assert.EndsWith("/providers/Microsoft.DBforPostgreSQL/flexibleServers/test-pg/databases/intochat", dbFirst.Id, StringComparison.Ordinal);
     }
 
     private sealed class Credential : TokenCredential

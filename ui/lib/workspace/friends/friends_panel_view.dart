@@ -684,6 +684,7 @@ class _ConnectedFriendRow extends StatelessWidget {
         children: [
           UiAvatar(
             name: friend.displayName,
+            imageUrl: friend.avatarUrl,
             size: 36,
             statusIcon: LucideIcons.lock,
             statusColor: c.done,
@@ -868,6 +869,7 @@ class _IncomingRequestRow extends StatelessWidget {
             children: [
               UiAvatar(
                 name: request.fromName,
+                imageUrl: request.fromAvatarUrl,
                 size: 36,
                 statusIcon: LucideIcons.userPlus,
                 statusColor: c.accent,

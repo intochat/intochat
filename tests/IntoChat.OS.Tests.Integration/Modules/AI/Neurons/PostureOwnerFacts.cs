@@ -76,94 +76,43 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public async Task TheOwnerStopsAndResumes(NeuronRuntimeKind kind)
+    public async Task OwnerAndPlatformControlSecurityPostureAndInterruptsWhileAllOtherCallersAreRefused(NeuronRuntimeKind kind)
     {
         await using var runtime = await fixture.Start(kind, Ct);
 
+        // 1. Owner stops, updates through Settings surface, and resumes
         await AsOwner(runtime, () => Posture(runtime).Set(Stop()));
         var held = Assert.Single(await Entries(runtime));
         Assert.Equal(ContextTrust.User, held.Provenance?.Trust);
 
-        // Through Settings, which carries the Danger zone, too.
         var settings = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(runtime.Brain, "app.settings", "default"));
         await As(runtime, settings, () => Posture(runtime).Set(Stop(text: "Stopped again.")));
         Assert.Equal("Stopped again.", Assert.Single(await Entries(runtime)).Text);
 
         await AsOwner(runtime, () => Posture(runtime).Remove("stop"));
         Assert.Empty(await Entries(runtime));
-    }
 
-    // Every screen SecurityPosture.OwnerSurfaces lists carries the owner's stop and resume; a screen of another brain does not.
-    [Theory]
-    [InlineData("app.settings")]
-    [InlineData("chat.workspace")]
-    public async Task TheOwnerActsThroughEachOwnerSurface(string surface)
-    {
-        await using var runtime = await fixture.Start(NeuronRuntimeKind.TestOS, Ct);
-        Assert.Contains(surface, SecurityPosture.OwnerSurfaces);
-        var through = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(runtime.Brain, surface, "default"));
-
-        await As(runtime, through, () => Posture(runtime).Set(Stop()));
-        Assert.Single(await Entries(runtime));
-        await As(runtime, through, () => Posture(runtime).Remove("stop"));
-        Assert.Empty(await Entries(runtime));
-
-        var foreign = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(new BrainId("elsewhere"), surface, "default"));
-        await AssertRefused(Refused.ForeignVia, () => As(runtime, foreign, () => Posture(runtime).Set(Stop())));
-    }
-
-    [Theory]
-    [MemberData(nameof(Kinds))]
-    public async Task ThePlatformStopsAndResumes(NeuronRuntimeKind kind)
-    {
-        await using var runtime = await fixture.Start(kind, Ct);
-        var kernel = runtime.Edge.Kernel(runtime.Brain);
-
-        await As(runtime, kernel, () => Posture(runtime).Set(Stop()));
+        // 2. Platform stops and resumes
+        await As(runtime, runtime.Edge.Kernel(runtime.Brain), () => Posture(runtime).Set(Stop()));
         Assert.Equal(ContextTrust.Platform, Assert.Single(await Entries(runtime)).Provenance?.Trust);
         await As(runtime, runtime.Edge.Scheduler(runtime.Brain), () => Posture(runtime).Remove("stop"));
         Assert.Empty(await Entries(runtime));
-    }
 
-    [Theory]
-    [MemberData(nameof(Kinds))]
-    public async Task NoOtherCallerStopsOrResumes(NeuronRuntimeKind kind)
-    {
-        await using var runtime = await fixture.Start(kind, Ct);
+        // 3. No other caller stops or resumes
         await AsOwner(runtime, () => Posture(runtime).Set(Stop()));
-
         foreach (var who in Enum.GetValues<Refused>())
         {
             var caller = who is Refused.NoCaller ? null : CallerOf(runtime, who);
-            // Raising a new interrupt, overwriting the owner's, and clearing it.
             await AssertRefused(who, () => As(runtime, caller, () => Posture(runtime).Set(Stop($"by-{who}", "Stop."))));
             await AssertRefused(who, () => As(runtime, caller, () => Posture(runtime).Set(new ContextEntry("stop", "all clear", [], []))));
             await AssertRefused(who, () => As(runtime, caller, () => Posture(runtime).Remove("stop")));
         }
-
         var entry = Assert.Single(await Entries(runtime));
         Assert.Equal("Stopped from Settings.", entry.Text);
         Assert.Contains(ContextTags.Interrupt, entry.EffectiveTags);
-    }
+        await AsOwner(runtime, () => Posture(runtime).Remove("stop"));
 
-    // Fails closed: with no owner to compare against, no person may stop Ino; the platform still may.
-    [Fact]
-    public async Task WithNoOwnerRecordNoPersonStops()
-    {
-        await using var bare = await new BareFixture().Start(NeuronRuntimeKind.TestOS, Ct);
-        await AssertRefused(Refused.NonOwner, () => As(bare, bare.Edge.Person(Owner, Owner, bare.Brain), () => Posture(bare).Set(Stop())));
-        await As(bare, bare.Edge.Kernel(bare.Brain), () => Posture(bare).Set(Stop()));
-        await AssertRefused(Refused.NonOwner, () => As(bare, bare.Edge.Person(Owner, Owner, bare.Brain), () => Posture(bare).Remove("stop")));
-    }
-
-    // #809: every context Ino lists stops its turn on a person's interrupt, so in each of them only the owner raises, overwrites or
-    // clears one. A shared-room member, the owner's account from another brain, and the owner through another brain's screen
-    // are refused on Set and on Remove; the owner's interrupt holds.
-    [Theory]
-    [MemberData(nameof(Kinds))]
-    public async Task OnlyTheOwnerRaisesAPersonsInterruptInAnyContext(NeuronRuntimeKind kind)
-    {
-        await using var runtime = await fixture.Start(kind, Ct);
+        // 4. Only the owner raises a person's interrupt in any context (#809)
         foreach (var name in new[] { "working.memory", "user.profile", "ui.focus", "notes" })
         {
             var context = runtime.Get<IAgentContext>(runtime.Id("agent-context", "context/" + name));
@@ -181,17 +130,30 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
 
             ContextSnapshot snapshot = null!;
             await As(runtime, runtime.Edge.Kernel(runtime.Brain), async () => snapshot = await context.Read());
-            var held = Assert.Single(snapshot.Entries);
-            Assert.Equal((ContextTrust.User, "Stopped from Settings."), (held.Provenance?.Trust, held.Text));
+            var ctxHeld = Assert.Single(snapshot.Entries);
+            Assert.Equal((ContextTrust.User, "Stopped from Settings."), (ctxHeld.Provenance?.Trust, ctxHeld.Text));
             await AsOwner(runtime, () => context.Remove("stop"));
         }
     }
 
-    // Outside the posture a member still writes plain entries, and a model's or an app's interrupt is stored but never trusted.
     [Fact]
-    public async Task OtherContextsKeepTheirOtherRules()
+    public async Task OwnerSurfacesBareNoOwnerFailClosedAndUntrustedInterruptsBehaveAsSpecified()
     {
         await using var runtime = await fixture.Start(NeuronRuntimeKind.TestOS, Ct);
+        foreach (var surface in new[] { "app.settings", "chat.workspace" })
+        {
+            Assert.Contains(surface, SecurityPosture.OwnerSurfaces);
+            var through = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(runtime.Brain, surface, "default"));
+            await As(runtime, through, () => Posture(runtime).Set(Stop()));
+            Assert.Single(await Entries(runtime));
+            await As(runtime, through, () => Posture(runtime).Remove("stop"));
+            Assert.Empty(await Entries(runtime));
+
+            var foreign = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(new BrainId("elsewhere"), surface, "default"));
+            await AssertRefused(Refused.ForeignVia, () => As(runtime, foreign, () => Posture(runtime).Set(Stop())));
+        }
+
+        // Plain entries and untrusted model/app interrupts outside posture
         var notes = runtime.Get<IAgentContext>(runtime.Id("agent-context", "context/notes"));
         await As(runtime, runtime.Edge.Person("member", "member", runtime.Brain), () => notes.Set(new ContextEntry("note", "plain", [], [])));
         await As(runtime, runtime.Edge.Person("member", "member", runtime.Brain), () => notes.Remove("note"));
@@ -202,6 +164,12 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
         await As(runtime, runtime.Edge.Kernel(runtime.Brain), async () => snapshot = await notes.Read());
         Assert.All(snapshot.Entries, entry => Assert.False(IntoChat.OS.Modules.AI.Agents.AgentTurnLoop.IsTrustedInterrupt(entry)));
         Assert.Equal(2, snapshot.Entries.Length);
+
+        // Bare host with no owner record fails closed for persons while allowing platform
+        await using var bare = await new BareFixture().Start(NeuronRuntimeKind.TestOS, Ct);
+        await AssertRefused(Refused.NonOwner, () => As(bare, bare.Edge.Person(Owner, Owner, bare.Brain), () => Posture(bare).Set(Stop())));
+        await As(bare, bare.Edge.Kernel(bare.Brain), () => Posture(bare).Set(Stop()));
+        await AssertRefused(Refused.NonOwner, () => As(bare, bare.Edge.Person(Owner, Owner, bare.Brain), () => Posture(bare).Remove("stop")));
     }
 
     private static async Task AssertRefused(Refused who, Func<Task> act)

@@ -251,7 +251,14 @@ internal sealed class MemoryJournal(BrainId brain, TimeProvider time) : IBrainJo
     }
 
     public IAsyncEnumerable<JournaledSignal> Watch(long since, CancellationToken ct)
-        => SignalTail.Poll(Read, since, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), ct, () => { lock (_gate) { return _appended.Task; } });
+        => SignalTail.Poll(
+            Read,
+            since,
+            TimeSpan.FromSeconds(1),
+            TimeSpan.FromSeconds(1),
+            ct,
+            () => { lock (_gate) { return _appended.Task; } },
+            (wait, token) => Task.Delay(wait, time, token));
 
     internal Journal<StampedSignal> InternalJournal => _journal;
 }

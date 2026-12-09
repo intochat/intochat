@@ -15,7 +15,8 @@ public sealed record Friend(
     [property: Id(2)] string Name,
     [property: Id(3)] DateTimeOffset Since,
     [property: Id(4)] BrainPublicKeys? PublicKeys = null,
-    [property: Id(5), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelayHint = null);
+    [property: Id(5), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelayHint = null,
+    [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
 
 [GenerateSerializer, Alias("friends.group-invite")]
 public sealed record GroupInvite(
@@ -32,7 +33,8 @@ public sealed record FriendEntryDto(
     [property: Id(3)] string? Handle,
     [property: Id(4)] DateTimeOffset Since,
     [property: Id(5)] string? DirectThreadId,
-    [property: Id(6)] bool HasPublicKeys);
+    [property: Id(6)] bool HasPublicKeys,
+    [property: Id(7), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
 
 [GenerateSerializer, Alias("friends.active-code")]
 public sealed record ActiveFriendCodeDto(
@@ -74,7 +76,8 @@ public sealed record FriendRequest(
     [property: Id(10), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Note = null,
     [property: Id(11), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BrainPublicKeys? FromPublicKeys = null,
     [property: Id(12), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FromRelayHint = null,
-    [property: Id(13), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SignatureBase64 = null);
+    [property: Id(13), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SignatureBase64 = null,
+    [property: Id(14), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FromAvatarUrl = null);
 
 [GenerateSerializer, Alias("friends.handle-lookup")]
 public sealed record FriendHandleLookup(
@@ -120,7 +123,7 @@ public interface IFriends
     Task<Friend[]> List();
     [Shared, DigitalBrain.Contracts.Interleaves] Task<bool> IsFriend(AccountId account);
     [DigitalBrain.Contracts.Interleaves, DigitalBrain.Contracts.ReadOnlyCall] Task<AccountId?> AccountOf(BrainId brain);
-    [Shared] Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null);
+    [Shared] Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null);
     [Shared] Task Unfriended();
     // The invitations to friends' conversations are kept by the rooms index (IRooms.Conversations, "social.rooms"); the
     // roster hands on what it is told and answers from there (OWED.md).

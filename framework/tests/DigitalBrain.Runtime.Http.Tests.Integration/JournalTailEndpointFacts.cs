@@ -38,22 +38,30 @@ public sealed class JournalTailEndpointFacts
     [Fact]
     public async Task TwoSignalsAppendedWithinTheWindowArriveInOneEvent()
     {
+        var clock = new DigitalBrain.Testing.TestClock(new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero));
         using var history = new LockedHistory();
         history.Append(new Tick(1));
-        await using var app = await Start(history);
+        await using var app = await Start(history, clock: clock);
         using var client = Client(app);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/brains/b1/journal/tail?since=0");
         request.Headers.Add("X-Test-Caller", "user");
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Ct);
+        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var responseTask = client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, streamCts.Token);
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromMilliseconds(100), ct: Ct);
+        using var response = await responseTask;
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(Ct));
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(streamCts.Token));
 
         var first = await NextEvent(reader);
-        // Longer than a poll, shorter than the 100 ms window: the second signal still joins the first one's batch.
+        // Append Tick(2), wait until the 100ms batch window timer registers, advance 60ms (< 100ms), append Tick(3), then complete the 100ms window!
         history.Append(new Tick(2));
-        await Task.Delay(60, Ct);
+        await clock.AdvanceWhenScheduledAsync(expectedDue: TimeSpan.FromMilliseconds(100), advanceBy: TimeSpan.FromMilliseconds(60), ct: Ct);
         history.Append(new Tick(3));
+        await AsyncWait.EventuallyAsync(() => history.IdleCursor >= 3, ct: Ct);
+        clock.Advance(TimeSpan.FromMilliseconds(40));
         var second = await NextEvent(reader);
+        streamCts.Cancel();
+        response.Dispose();
 
         Assert.Equal("journaled-signal", first.Type);
         Assert.Equal([1L], Sequences(first.Data));
@@ -75,11 +83,13 @@ public sealed class JournalTailEndpointFacts
         using var client = Client(app);
         using var request = new HttpRequestMessage(HttpMethod.Get, "/brains/b1/journal/tail");
         request.Headers.Add("X-Test-Caller", "user");
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, Ct);
+        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, streamCts.Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(Ct));
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(streamCts.Token));
 
         var first = await NextEvent(reader);
+        streamCts.Cancel();
         Assert.Equal([1L], Sequences(first.Data));
     }
 
@@ -104,7 +114,7 @@ public sealed class JournalTailEndpointFacts
 
     private static HttpClient Client(WebApplication app) => new() { BaseAddress = new Uri(app.Urls.First()) };
 
-    private static async Task<WebApplication> Start(ISignalHistory history, bool surfaces = false)
+    private static async Task<WebApplication> Start(ISignalHistory history, bool surfaces = false, TimeProvider? clock = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -116,6 +126,7 @@ public sealed class JournalTailEndpointFacts
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddKeyedSingleton<IIdentity>(Capability.Identity.V1Id, new StorageContentEndpointFacts.FakeIdentity());
         builder.Services.AddSingleton<Func<BrainId, ISignalHistory>>(_ => history);
+        if (clock is not null) { builder.Services.AddKeyedSingleton<TimeProvider>(typeof(JournalTailEndpoints), clock); }
         var app = builder.Build();
         app.Use(async (http, next) =>
         {
@@ -138,6 +149,9 @@ public sealed class JournalTailEndpointFacts
         private readonly Lock _gate = new();
         private readonly InMemorySignalHistory _inner = new();
         private readonly SemaphoreSlim _appended = new(0);
+        private long _idleCursor;
+
+        public long IdleCursor => Volatile.Read(ref _idleCursor);
 
         public void Dispose() => _appended.Dispose();
 
@@ -159,7 +173,11 @@ public sealed class JournalTailEndpointFacts
                     yield return item;
                 }
 
-                if (page.Signals.Count == 0) { await _appended.WaitAsync(ct); }
+                if (page.Signals.Count == 0)
+                {
+                    Volatile.Write(ref _idleCursor, cursor);
+                    await _appended.WaitAsync(ct);
+                }
             }
         }
 

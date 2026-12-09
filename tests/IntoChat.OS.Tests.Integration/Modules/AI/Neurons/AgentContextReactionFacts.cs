@@ -28,11 +28,13 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
     public async Task ATrustedInterruptCancelsTheActiveRun()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var runtime = await Start(ct);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var runtime = await Start(ct, started);
         using var person = runtime.As(Who.Person);
         var conversation = await Conversation(runtime, ContextKeys.Of(runtime.Brain.Value, "cancel"));
 
         await conversation.Say("hello");
+        await started.Task.WaitAsync(Within, ct);
         await Until(conversation, view => view.Active is not null, ct);
         await Interrupt(runtime, "cancel", ct);
 
@@ -72,17 +74,8 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
         Assert.False((await Until(conversation, view => !view.Blocked, ct)).Blocked);
     }
 
-    private static async Task<ConversationView> Until(IConversation conversation, Func<ConversationView, bool> done, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Within);
-        while (true)
-        {
-            var view = await conversation.Read();
-            if (done(view)) { return view; }
-            await Task.Delay(50, limit.Token);
-        }
-    }
+    private static Task<ConversationView> Until(IConversation conversation, Func<ConversationView, bool> done, CancellationToken ct)
+        => AsyncWait.ForValueAsync(() => conversation.Read(), done, timeout: Within, ct: ct);
 
     private static async Task<IConversation> Conversation(INeuronRuntime runtime, string context)
     {
@@ -99,17 +92,20 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
 
     private static NeuronId ContextId(INeuronRuntime runtime, string name) => runtime.Id("agent-context", "context/" + name);
 
-    // Streams a first word, then waits until the run is cancelled.
-    private static async IAsyncEnumerable<ChatResponseUpdate> Endless(IReadOnlyList<ChatMessage> messages, ChatOptions? options, [EnumeratorCancellation] CancellationToken ct)
+    // Streams a first word, signals the barrier, then waits until the run is cancelled.
+    private static async IAsyncEnumerable<ChatResponseUpdate> Endless(
+        TaskCompletionSource? started,
+        [EnumeratorCancellation] CancellationToken ct)
     {
         yield return new ChatResponseUpdate(ChatRole.Assistant, "thinking");
-        await Task.Delay(Timeout.Infinite, ct);
+        started?.TrySetResult();
+        await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, ct);
     }
 
-    private async Task<INeuronRuntime> Start(CancellationToken ct)
+    private async Task<INeuronRuntime> Start(CancellationToken ct, TaskCompletionSource? started = null)
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
-            services.AddSingleton<IChatClient>(StubChatClient.StreamingOnly(Endless));
+            services.AddSingleton<IChatClient>(StubChatClient.StreamingOnly((_, _, token) => Endless(started, token)));
             // The loop resolves the surface for every turn but touches it only when a contract is composed; these turns compose none.
             services.AddSingleton(new NeuronSurface());
             services.AddSingleton<IAiCredentials, NoProviders>();

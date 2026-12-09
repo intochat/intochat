@@ -10,6 +10,7 @@ using System.Text.Json;
 using DigitalBrain.Access;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Runtime.Orleans;
+using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
@@ -366,7 +367,7 @@ public sealed class DeviceWorkerFacts
             pollStarted.TrySetResult();
             try
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, token);
                 return null;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -439,7 +440,7 @@ public sealed class DeviceWorkerFacts
                 return FakeTunnelRelay.Call("sb-recovered", RemoteSynapseCapabilities.Sandbox, NewSandboxJob("sb-recovered"), DeviceWireJson.Default.ConnectedSandboxRequest, streaming: false);
             }
 
-            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, token);
             return null;
         };
 
@@ -462,7 +463,7 @@ public sealed class DeviceWorkerFacts
 
             // Advance 900ms (not yet 1000ms) -> still waiting.
             harness.Clock.Advance(TimeSpan.FromMilliseconds(900));
-            await Task.Delay(25, ct);
+            await Task.Yield();
             Assert.Equal(3, Volatile.Read(ref attempts));
 
             // Advance remaining 100ms -> attempt 4 fails and registers its 2000ms backoff timer.
@@ -518,7 +519,7 @@ public sealed class DeviceWorkerFacts
             pollBlocked.TrySetResult();
             try
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, token);
                 return null;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -819,19 +820,8 @@ public sealed class DeviceWorkerFacts
         Operation: "list",
         PayloadJson: "{}");
 
-    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow + timeout;
-        while (!condition())
-        {
-            if (DateTimeOffset.UtcNow >= deadline)
-            {
-                throw new TimeoutException($"Condition was not satisfied within {timeout.TotalSeconds:F1}s.");
-            }
-
-            await Task.Delay(15, ct);
-        }
-    }
+    private static Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout, CancellationToken ct)
+        => AsyncWait.EventuallyAsync(condition, timeout, ct: ct);
 
     private static async Task<Harness> Open(
         string[] ready,

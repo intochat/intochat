@@ -6,13 +6,10 @@ using IntoChat.OS.Modules.ArtCraft.Aspire.Hosting;
 
 namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;
 
-// A configured registry makes ArtCraft run the prebuilt GHCR images (e2e); unset keeps the local Dockerfile build.
+// ArtCraft hosts a single unified MCP suite container (os-artcraft-mcp) mounting /workspaces; WASM web UIs are served by the OS Kernel itself.
 public sealed class ArtCraftImageSourceFacts
 {
-    private static readonly (string App, string Ref)[] Apps =
-        [("photocraft", ArtCraftModuleHosting.PhotoCraftRef), ("filmcraft", ArtCraftModuleHosting.FilmCraftRef)];
-
-    private static IDistributedApplicationBuilder Compose(string? registry, bool headless = false)
+    private static IDistributedApplicationBuilder Compose(string? registry, bool explicitStart = false)
     {
         var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
         builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
@@ -20,86 +17,63 @@ public sealed class ArtCraftImageSourceFacts
             {
                 o.WithHostedApps();
                 o.ImageRegistry = registry;
-                if (headless)
-                {
-                    o.PhotoCraftWeb = null;
-                    o.FilmCraftWeb = null;
-                }
+                o.ExplicitStartAll = explicitStart;
             });
         return builder;
     }
 
-    private static IResource Resource(IDistributedApplicationBuilder builder, string app, string kind) =>
-        Assert.Single(builder.Resources, r => r.Name.EndsWith(app + "-" + kind, StringComparison.Ordinal));
+    private static IResource SuiteContainer(IDistributedApplicationBuilder builder) =>
+        Assert.Single(builder.Resources.OfType<ContainerResource>(), r => r.Name.EndsWith("artcraft-mcp", StringComparison.Ordinal));
 
     [Fact]
-    public void AConfiguredRegistryRunsTheTaggedImagesWithoutADockerfileBuild()
+    public void AConfiguredRegistryRunsSingleUnifiedSuiteImageWithoutDockerfileBuildOrWebContainers()
     {
         var builder = Compose("ghcr.io/intochat");
-        foreach (var (app, reference) in Apps)
-        {
-            foreach (var kind in new[] { "mcp", "web" })
-            {
-                var image = Assert.Single(Resource(builder, app, kind).Annotations.OfType<ContainerImageAnnotation>());
-                Assert.Equal($"ghcr.io/intochat/os-artcraft-{app}-{kind}", image.Image);
-                Assert.Equal(reference[..12], image.Tag);
-                Assert.Empty(Resource(builder, app, kind).Annotations.OfType<DockerfileBuildAnnotation>());
-            }
-        }
+        var mcp = SuiteContainer(builder);
+
+        var image = Assert.Single(mcp.Annotations.OfType<ContainerImageAnnotation>());
+        Assert.Equal("ghcr.io/intochat/os-artcraft-mcp", image.Image);
+        Assert.Equal(ArtCraftModuleHosting.DefaultTag, image.Tag);
+        Assert.Empty(mcp.Annotations.OfType<DockerfileBuildAnnotation>());
+        Assert.DoesNotContain(builder.Resources, r => r.Name.EndsWith("-web", StringComparison.Ordinal));
+        Assert.Single(builder.Resources.OfType<ContainerResource>());
     }
 
     [Fact]
-    public void WithoutARegistryTheDockerfilesAreBuiltLocally()
+    public void WithoutARegistryTheUnifiedMcpDockerfileIsBuiltLocally()
     {
         var builder = Compose(null);
-        foreach (var (app, _) in Apps)
-        {
-            foreach (var kind in new[] { "mcp", "web" })
-            {
-                Assert.Single(Resource(builder, app, kind).Annotations.OfType<DockerfileBuildAnnotation>());
-            }
-        }
+        var mcp = SuiteContainer(builder);
+
+        Assert.Single(mcp.Annotations.OfType<DockerfileBuildAnnotation>());
+        Assert.Single(builder.Resources.OfType<ContainerResource>());
     }
 
     [Fact]
-    public void HeadlessModeSkipsTheWasmWebContainersAndMountsSharedWorkVolume()
+    public void SuiteContainerMountsWorkspacesRootAndHonorsExplicitStart()
     {
-        var builder = Compose("ghcr.io/intochat", headless: true);
-        foreach (var (app, _) in Apps)
-        {
-            var mcp = Resource(builder, app, "mcp");
-            Assert.Contains(mcp.Annotations.OfType<ContainerMountAnnotation>(), m => m.Target == "/work");
-            Assert.DoesNotContain(builder.Resources, r => r.Name.EndsWith(app + "-web", StringComparison.Ordinal));
-        }
-        Assert.Equal(18082, ArtCraftCatalog.Get("photocraft").DefaultWebPort);
-        Assert.Equal(18083, ArtCraftCatalog.Get("filmcraft").DefaultWebPort);
+        var builder = Compose("ghcr.io/intochat", explicitStart: true);
+        var mcp = SuiteContainer(builder);
+
+        Assert.Contains(mcp.Annotations.OfType<ContainerMountAnnotation>(), m => m.Target == ArtCraftWorkspaceMount.DefaultMountRoot);
+        Assert.Single(mcp.Annotations.OfType<ExplicitStartupAnnotation>());
     }
 
-    // Every catalog studio with an upstream repository is declared: the pinned two start with the AppHost, the rest build from
-    // their release tag and start on demand. The hub and SolidCraft have no repository; the kernel serves them itself.
     [Fact]
-    public void EveryStudioWithAnUpstreamIsDeclaredAndOnlyThePinnedOnesStartWithTheAppHost()
+    public void OptionsResolveNamedServerMcpEndpointsForAll15UpstreamStudiosAndExcludeHubAndSolidCraft()
     {
-        var builder = Compose("ghcr.io/intochat");
-        foreach (var descriptor in ArtCraftCatalog.All)
+        var options = new ArtCraftModuleOptions { BaseUrl = "http://intochat-prod-artcraft-mcp:8000/" };
+
+        var upstream = ArtCraftCatalog.All.Where(static d => d.HasUpstreamMcp).ToArray();
+        Assert.Equal(15, upstream.Length);
+        foreach (var descriptor in upstream)
         {
-            var reference = ArtCraftModuleHosting.UpstreamRef(descriptor);
-            if (reference is null)
-            {
-                Assert.DoesNotContain(builder.Resources, r => r.Name.EndsWith(descriptor.Id + "-mcp", StringComparison.Ordinal));
-                continue;
-            }
-            var mcp = Resource(builder, descriptor.Id, "mcp");
-            var pinned = ArtCraftModuleHosting.PinnedRefs.ContainsKey(descriptor.Id);
-            Assert.Equal(!pinned, mcp.Annotations.OfType<ExplicitStartupAnnotation>().Any());
-            if (!pinned)
-            {
-                Assert.Equal("v" + descriptor.WebReleaseVersion, reference);
-                Assert.Single(mcp.Annotations.OfType<DockerfileBuildAnnotation>());
-            }
+            Assert.Equal(
+                $"http://intochat-prod-artcraft-mcp:8000/servers/{descriptor.Id}/mcp",
+                options.ResolveMcpUrl(descriptor.Studio));
         }
-        Assert.Null(ArtCraftModuleHosting.UpstreamRef(ArtCraftCatalog.Get(ArtCraftCatalog.HubId)));
-        Assert.Null(ArtCraftModuleHosting.UpstreamRef(ArtCraftCatalog.Get("solidcraft")));
-        Assert.Equal(15, ArtCraftCatalog.All.Count(static d => ArtCraftModuleHosting.UpstreamRef(d) is not null));
+
+        Assert.Null(options.GetMcp(ArtCraftCatalog.HubId));
+        Assert.Null(options.GetMcp("solidcraft"));
     }
 }

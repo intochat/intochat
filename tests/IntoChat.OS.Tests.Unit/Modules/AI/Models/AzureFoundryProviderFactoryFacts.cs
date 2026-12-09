@@ -189,12 +189,28 @@ public sealed class AzureFoundryProviderFactoryFacts
     }
 
     [Fact]
-    public void CatalogIncludesAllSevenAzureFoundryCards()
+    public void CatalogIncludesAllAzureFoundryCards()
     {
+        Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools),
+            (KnownModels.FoundryDeepSeekV41Flash.Provider, KnownModels.FoundryDeepSeekV41Flash.Where, KnownModels.FoundryDeepSeekV41Flash.Can));
         Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools),
             (KnownModels.FoundryDeepSeekV32.Provider, KnownModels.FoundryDeepSeekV32.Where, KnownModels.FoundryDeepSeekV32.Can));
         Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning),
             (KnownModels.FoundryDeepSeekR1.Provider, KnownModels.FoundryDeepSeekR1.Where, KnownModels.FoundryDeepSeekR1.Can));
+        Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning),
+            (KnownModels.FoundryDeepSeekV4Pro.Provider, KnownModels.FoundryDeepSeekV4Pro.Where, KnownModels.FoundryDeepSeekV4Pro.Can));
+        Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning),
+            (KnownModels.FoundryKimiK31Pro.Provider, KnownModels.FoundryKimiK31Pro.Where, KnownModels.FoundryKimiK31Pro.Can));
+        Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Reasoning),
+            (KnownModels.FoundryKimiK27Code.Provider, KnownModels.FoundryKimiK27Code.Where, KnownModels.FoundryKimiK27Code.Can));
+        Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision),
+            (KnownModels.FoundryGpt54Mini.Provider, KnownModels.FoundryGpt54Mini.Where, KnownModels.FoundryGpt54Mini.Can));
+        Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision | Abilities.Reasoning),
+            (KnownModels.FoundryO4Mini.Provider, KnownModels.FoundryO4Mini.Where, KnownModels.FoundryO4Mini.Can));
+        Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Text | Abilities.Tools | Abilities.Vision),
+            (KnownModels.FoundryGpt4oMini.Provider, KnownModels.FoundryGpt4oMini.Where, KnownModels.FoundryGpt4oMini.Can));
+        Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Hear),
+            (KnownModels.FoundryGpt4oMiniTranscribe.Provider, KnownModels.FoundryGpt4oMiniTranscribe.Where, KnownModels.FoundryGpt4oMiniTranscribe.Can));
         Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Hear),
             (KnownModels.FoundryGpt4oTranscribe.Provider, KnownModels.FoundryGpt4oTranscribe.Where, KnownModels.FoundryGpt4oTranscribe.Can));
         Assert.Equal((AiProvider.AzureFoundry, Where.Cloud, Abilities.Speak),

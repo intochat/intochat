@@ -124,12 +124,13 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
             new CallTranscriptSpoken(callId.Value, conversationId.Key, "Bob", "Hey Ino, summarize our weekend trip plan.", HumanCount: 2, PushToAsk: false, TurnId: "t-wake"),
             Ct);
 
-        await WaitUntilAsync(
+        await AsyncWait.EventuallyAsync(
             async () => recording.CallCount >= 1
                 && (await alice.Get<IConversation>(conversationId).Read()).Entries.OfType<Said>()
                     .Any(m => m.Text.Contains("Lisbon", StringComparison.OrdinalIgnoreCase)),
-            os.Idle,
-            Ct);
+            timeout: TimeSpan.FromSeconds(10),
+            beforeCheck: os.Idle,
+            ct: Ct);
 
         Assert.Equal(1, recording.CallCount);
 
@@ -137,10 +138,11 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
             new CallTranscriptSpoken("room-1on1", conversationId.Key, "Alice", "What time is our flight?", HumanCount: 1, PushToAsk: false, TurnId: "t-1on1"),
             Ct);
 
-        await WaitUntilAsync(
-            () => Task.FromResult(recording.CallCount >= 2),
-            os.Idle,
-            Ct);
+        await AsyncWait.EventuallyAsync(
+            () => recording.CallCount >= 2,
+            timeout: TimeSpan.FromSeconds(10),
+            beforeCheck: os.Idle,
+            ct: Ct);
 
         Assert.Equal(2, recording.CallCount);
 
@@ -156,19 +158,6 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
         Assert.NotNull(endedStatus);
         Assert.False(endedStatus!.IsActive);
         Assert.Equal(0, endedStatus.HumanCount);
-    }
-
-    private static async Task WaitUntilAsync(Func<Task<bool>> predicate, Func<Task> idle, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            await idle();
-            if (await predicate()) { return; }
-            await Task.Delay(25, ct);
-        }
-
-        Assert.True(await predicate(), "Condition was not satisfied before timeout.");
     }
 
     private sealed class StubEgress : IEgress

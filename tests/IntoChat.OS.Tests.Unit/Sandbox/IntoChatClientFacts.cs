@@ -259,7 +259,7 @@ public sealed class IntoChatClientFacts
                     throw new InvalidOperationException("boom-from-script");
                 }
 
-                await Task.Delay(35, ct);
+                await Task.Yield();
                 await conv.PostReply("bot", "v1:" + ev.Signal.Status, ct: ct);
             }
 

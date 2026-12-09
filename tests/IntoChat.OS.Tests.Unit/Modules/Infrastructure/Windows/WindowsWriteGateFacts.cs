@@ -39,17 +39,17 @@ public sealed class WindowsWriteGateFacts : IDisposable
 
             // Denied confirmation fails closed and leaves no file.
             var deniedWrite = storage.Write(WritePlan.WriteFile(root.Id, "blocked.txt", Encoding.UTF8.GetBytes("nope"), ConflictPolicy.Fail), Ct);
-            await Eventually(() => Task.FromResult(os.Confirmations.Waiting.Count == 1));
+            await AsyncWait.EventuallyAsync(() => os.Confirmations.Waiting.Count == 1, ct: Ct);
             await os.Confirmations.Deny(os.Confirmations.Waiting[0].PlanId);
             await Assert.ThrowsAnyAsync<Exception>(() => deniedWrite);
             Assert.False(File.Exists(Path.Combine(_root, "blocked.txt")));
 
             // Approved confirmation allows the write.
             var approvedWrite = storage.Write(WritePlan.WriteFile(root.Id, "allowed.txt", Encoding.UTF8.GetBytes("ok"), ConflictPolicy.Fail), Ct);
-            await Eventually(() => Task.FromResult(os.Confirmations.Waiting.Count == 1));
+            await AsyncWait.EventuallyAsync(() => os.Confirmations.Waiting.Count == 1, ct: Ct);
             await os.Confirmations.Approve(os.Confirmations.Waiting[0].PlanId);
             _ = await approvedWrite;
-            await Eventually(() => Task.FromResult(File.Exists(Path.Combine(_root, "allowed.txt"))));
+            await AsyncWait.EventuallyAsync(() => File.Exists(Path.Combine(_root, "allowed.txt")), ct: Ct);
         }
     }
 
@@ -78,7 +78,7 @@ public sealed class WindowsWriteGateFacts : IDisposable
             _ = await storage.Write(WritePlan.WriteFile(root.Id, "permitted.txt", Encoding.UTF8.GetBytes("yes"), ConflictPolicy.Fail), Ct);
             Assert.Empty(os.Confirmations.Requested);
             Assert.Equal(2, authorizer.Consumes);
-            await Eventually(() => Task.FromResult(File.Exists(Path.Combine(_root, "permitted.txt"))));
+            await AsyncWait.EventuallyAsync(() => File.Exists(Path.Combine(_root, "permitted.txt")), ct: Ct);
         }
     }
 
@@ -178,16 +178,6 @@ public sealed class WindowsWriteGateFacts : IDisposable
             services.AddSingleton(authorizer);
         }
         return TestOS.Local(o => o.Services = services.BuildServiceProvider()).Register<WindowsNeuron>();
-    }
-
-    private static async Task Eventually(Func<Task<bool>> condition)
-    {
-        for (var attempt = 0; attempt < 100; attempt++)
-        {
-            if (await condition()) { return; }
-            await Task.Delay(50, Ct);
-        }
-        Assert.Fail("The condition did not hold within five seconds.");
     }
 
     private sealed class AllowNextAuthorizer : IStorageWriteAuthorizer

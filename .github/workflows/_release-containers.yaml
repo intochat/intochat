@@ -44,15 +44,15 @@ jobs:
           - name: os
             context: .
             file: src/IntoChat.OS.Kernel/Dockerfile
-            needs_swap: true
+            prebuild_os: true
           - name: sandbox
             context: .
             file: src/IntoChat.OS.Sandbox/Dockerfile
-            needs_swap: false
+            prebuild_os: false
           - name: devbox
             context: .
             file: src/IntoChat.DevBox.Agent/Dockerfile
-            needs_swap: false
+            prebuild_os: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -60,21 +60,43 @@ jobs:
 
       - uses: ./.github/actions/free-disk
 
-      # The OS image runs dotnet publish beside dart2js; cap BuildKit parallelism and add swap so peak memory pages instead of OOM.
-      - name: Provision swap for OS web build
-        if: matrix.needs_swap
+      - name: Setup cached .NET + Flutter toolchain for prebuilt OS image
+        if: matrix.prebuild_os
+        uses: ./.github/actions/setup-toolchain
+        with:
+          dotnet: 'true'
+          flutter: 'true'
+
+      - name: Prebuild Flutter web shell and .NET silo + unithost sequentially on runner
+        if: matrix.prebuild_os
         run: |
-          sudo fallocate -l 12G /web-build.swap
-          sudo chmod 600 /web-build.swap
-          sudo mkswap /web-build.swap
-          sudo swapon /web-build.swap
+          (cd ui && flutter build web --release --base-href "/" --no-tree-shake-icons --no-pub --no-wasm-dry-run)
+          dotnet publish src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj \
+            --configfile nuget.config \
+            -c Release \
+            -r linux-x64 \
+            --self-contained false \
+            -p:PublishAot=false \
+            -p:CodeGraphRefresh=false \
+            -p:DebugType=none \
+            -o artifacts/prebuilt/silo \
+            --nologo
+          dotnet publish src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj \
+            --configfile nuget.config \
+            -c Release \
+            -r linux-x64 \
+            --self-contained false \
+            -p:CodeGraphRefresh=false \
+            -p:DebugType=none \
+            -o artifacts/prebuilt/unithost \
+            --nologo
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
         with:
           buildkitd-config-inline: |
             [worker.oci]
-              max-parallelism = ${{ matrix.needs_swap && '1' || '4' }}
+              max-parallelism = 4
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -122,6 +144,7 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
+          target: ${{ matrix.prebuild_os && 'prebuilt' || '' }}
           push: true
           build-args: |
             GITHUB_ACTOR=${{ github.actor }}

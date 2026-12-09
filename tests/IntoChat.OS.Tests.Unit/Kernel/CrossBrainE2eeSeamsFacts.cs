@@ -786,6 +786,7 @@ public sealed class CrossBrainE2eeSeamsFacts
                     JsonSerializer.SerializeToElement("Bob", RuntimeProtocol.Json),
                     JsonSerializer.SerializeToElement(argKeys, RuntimeProtocol.Json),
                     JsonSerializer.SerializeToElement("https://cloud.intochat.test", RuntimeProtocol.Json),
+                    JsonSerializer.SerializeToElement<string?>(null, RuntimeProtocol.Json),
                 ]);
             var req = new RemoteInvocationRequest(targetFriends, call, "bob", "bob", bob.Brain, OneWay: false, ViaProvenance: viaProof);
             var env = await BrainEnvelopeSealer.SealAsync(

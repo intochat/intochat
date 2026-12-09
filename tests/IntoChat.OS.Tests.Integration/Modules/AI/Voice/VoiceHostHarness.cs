@@ -8,6 +8,7 @@ using System.Text.Json;
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Testing;
+using DigitalBrain.Testing;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Kernel;
@@ -116,30 +117,22 @@ internal sealed class VoiceHostHarness : IAsyncDisposable
             client = new HttpClient { BaseAddress = new Uri(baseUrl, UriKind.Absolute) };
             var proof = app.Services.GetRequiredService<IPresenceProof>();
 
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-            var ready = false;
-            while (DateTimeOffset.UtcNow < deadline)
-            {
-                try
+            await AsyncWait.EventuallyAsync(
+                async () =>
                 {
-                    using var res = await client.GetAsync("/ready", ct);
-                    if (res.IsSuccessStatusCode)
+                    try
                     {
-                        ready = true;
-                        break;
+                        using var res = await client.GetAsync("/ready", ct);
+                        return res.IsSuccessStatusCode;
                     }
-                }
-                catch (HttpRequestException)
-                {
-                }
-
-                await Task.Delay(100, ct);
-            }
-
-            if (!ready)
-            {
-                throw new TimeoutException($"VoiceHostHarness at '{baseUrl}' did not become ready within 30s.");
-            }
+                    catch (HttpRequestException)
+                    {
+                        return false;
+                    }
+                },
+                timeout: TimeSpan.FromSeconds(30),
+                message: $"VoiceHostHarness at '{baseUrl}' did not become ready within 30s.",
+                ct: ct);
 
             return new VoiceHostHarness(app, client, ports, homeDir, proof.Token);
         }

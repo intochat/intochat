@@ -106,6 +106,10 @@ public interface IThreadDirectory
     [Shared]
     Task Changed(NeuronId thread, long revision, string? preview = null);
 
+    [Shared]
+    Task CallActivity(NeuronId thread, string roomId, bool active, bool videoEnabled = false, string? callerName = null)
+        => Task.CompletedTask;
+
     [ReadOnlyCall]
     Task<long> LastRevision(NeuronId thread);
 

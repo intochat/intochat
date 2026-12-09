@@ -579,6 +579,33 @@ public sealed class SettingsAppFacts
     }
 
     [Fact]
+    public async Task ChoosingAiStackPresetAppliesCoordinatedRoleBundle()
+    {
+        await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
+        var settings = await os.Install<SettingsApp>();
+        await settings.Request("navigate", new SettingsNavigate("models"));
+
+        await settings.SendChildCommandAsync($"models/{SettingsControls.AiStackPreset}", new DigitalBrain.UI.Commands.Select(SettingsControls.PresetDevDual), Brain);
+
+        using (os.Edge.Enter(os.Edge.Person("local", "local", Brain)))
+        {
+            var stored = await os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", "settings")).Read();
+            Assert.Contains(stored.Variables ?? [], v => v.Key == SettingsControls.AiStackPresetVariable && v.Value == SettingsControls.PresetDevDual);
+        }
+
+        var withOpenAiKey = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["gpt-5.6-luna"] = true,
+            ["gpt-5.4-nano"] = true,
+            ["foundry/DeepSeek-V4.1-Flash"] = true,
+        };
+        var dualRoles = ModelsSettingsDomain.ResolvePresetRoleAssignments(SettingsControls.PresetDevDual, withOpenAiKey);
+        Assert.Equal("foundry/DeepSeek-V4.1-Flash", dualRoles[ModelRole.Chat]);
+        Assert.Equal("gpt-5.6-luna", dualRoles[ModelRole.Think]);
+        Assert.Equal("gpt-5.4-nano", dualRoles[ModelRole.Fast]);
+    }
+
+    [Fact]
     public async Task SettingsInstallModelFormCallsDeviceInstall()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"intochat-settings-device-{Guid.NewGuid():N}");

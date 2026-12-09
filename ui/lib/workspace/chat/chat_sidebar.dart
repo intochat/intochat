@@ -361,6 +361,7 @@ class _ChatSidebarState extends State<ChatSidebar> {
         thread.kind == ChatThreadKind.room) {
       leading = UiAvatar(
         name: thread.title,
+        imageUrl: thread.avatarUrl,
         size: 24,
         statusIcon: isLiveCall
             ? LucideIcons.radio
@@ -439,6 +440,7 @@ class _ChatSidebarState extends State<ChatSidebar> {
           : null,
       leading: UiAvatar(
         name: friend.displayName,
+        imageUrl: friend.avatarUrl,
         size: 24,
         statusIcon: friend.online ? LucideIcons.lock : null,
         statusColor: friend.online ? c.done : c.textMuted,
@@ -509,7 +511,11 @@ class _FavouriteTile extends StatelessWidget {
             if (thread.isMain)
               const UiInoTile(size: 28)
             else
-              UiAvatar(name: thread.title, size: 28),
+              UiAvatar(
+                name: thread.title,
+                imageUrl: thread.avatarUrl,
+                size: 28,
+              ),
             const SizedBox(height: 4),
             Text(
               thread.title,

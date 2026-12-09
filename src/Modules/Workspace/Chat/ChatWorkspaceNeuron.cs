@@ -61,6 +61,10 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     private IUserSettings? OptionalUserSettings => Context.ClassOf("os.settings") is not null
         ? Brain.Get<IUserSettings>(new NeuronId(Id.Brain, "os.settings", "settings"))
         : null;
+    private IProfile? OptionalProfile => Context.ClassOf("os.profile") is not null
+        ? Brain.Get<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile"))
+        : null;
+    private string ViewerAccount => Context.Caller?.For?.Account is { Length: > 0 } a ? a : Id.Brain.Value;
     private IModelCatalog? OptionalModelCatalog => Context.ClassOf("ai.models") is not null
         ? Brain.Get<IModelCatalog>(new NeuronId(Id.Brain, "ai.models", "main"))
         : null;
@@ -120,12 +124,14 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     [ReadOnlyCall, Interleaves]
     public Task<ChatThreadPageDto> GetThread(string threadId, long sinceRevision = 0, CancellationToken ct = default) => SameBrain(() =>
         ChatWorkspaceQueryService.GetThreadAsync(Id.Brain, threadId, sinceRevision, Context.Time.GetUtcNow(),
-            GetThreadEntryAsync, ReadConversationAsync, ProbeActiveCallRoomAsync, GetTypingMap, GetLogger(), ct));
+            GetThreadEntryAsync, ReadConversationAsync, ProbeActiveCallRoomAsync, GetTypingMap, GetLogger(), ct,
+            viewerAccount: ViewerAccount, listFriendsAsync: ListFriendsAsync, readProfileAsync: ReadProfileAsync));
 
     [ReadOnlyCall, Interleaves]
     public Task<ChatPresenceMemberDto[]> GetPresence(string threadId, CancellationToken ct = default) => SameBrain(() =>
         ChatWorkspaceQueryService.GetPresenceAsync(Id.Brain, threadId, Context.Time.GetUtcNow(),
-            GetThreadEntryAsync, convId => ReadConversationAsync(convId, null), GetTypingMap, GetLogger(), ct));
+            GetThreadEntryAsync, convId => ReadConversationAsync(convId, null), GetTypingMap, GetLogger(), ct,
+            viewerAccount: ViewerAccount, listFriendsAsync: ListFriendsAsync));
 
     // ── Commands ────────────────────────────────────────────────────────────
 
@@ -295,6 +301,9 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     private async Task<UserSettingsState?> ReadUserSettingsAsync()
         => OptionalUserSettings is { } s ? await s.Read() : null;
 
+    private async Task<ProfileState?> ReadProfileAsync()
+        => OptionalProfile is { } p ? await p.Read() : null;
+
     private async Task<(ModelCard[] Cards, ModelAvailability[] Availability)> ReadModelCatalogAsync()
     {
         if (OptionalModelCatalog is not { } catalog)
@@ -314,8 +323,13 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
             return null;
         }
 
-        var roomId = $"call-{threadId}";
-        var snapshot = await Brain.Get<ICallRoom>(ICallRoom.IdOf(Id.Brain, roomId)).GetSnapshotAsync();
-        return snapshot is not null && snapshot.Participants.Length > 0 ? snapshot.RoomId : null;
+        var entry = await GetThreadEntryAsync(threadId);
+        var convId = ChatWorkspaceDomain.ResolveConversationNeuronId(Id.Brain, threadId, entry);
+        var shortConv = convId.Key.StartsWith("conversations/", StringComparison.OrdinalIgnoreCase)
+            ? convId.Key["conversations/".Length..]
+            : convId.Key;
+        var roomId = $"call-{shortConv.Replace('/', '-')}";
+        var snapshot = await Brain.Get<ICallRoom>(ICallRoom.IdOf(convId.Brain, roomId)).GetSnapshotAsync();
+        return snapshot is not null && snapshot.Participants.Any(static p => p.IsHuman) ? snapshot.RoomId : null;
     }
 }

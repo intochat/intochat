@@ -1,7 +1,6 @@
 using DigitalBrain.Capabilities;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -27,7 +26,6 @@ internal sealed class ArtCraftEngineNeuron(IServiceProvider? services = null) : 
             currentDocument,
             executionMode,
             TryGetArtCraftStudio(),
-            TryGetMcpServer,
             vfs: Workspace);
 
     private IArtCraftStudio? TryGetArtCraftStudio()
@@ -40,23 +38,6 @@ internal sealed class ArtCraftEngineNeuron(IServiceProvider? services = null) : 
         {
             var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<ArtCraftEngineNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtCraftEngineNeuron>.Instance;
             logger.LogSwallowed(error, "resolving optional ArtCraft studio neuron");
-            return null;
-        }
-    }
-
-    private IMcpToolConnection? TryGetMcpServer(string mcpKey)
-    {
-        try
-        {
-            var key = mcpKey.Contains('/', StringComparison.Ordinal)
-                ? mcpKey[(mcpKey.IndexOf('/', StringComparison.Ordinal) + 1)..]
-                : mcpKey;
-            return Get<IMcpToolConnection>(new DigitalBrain.NeuronId(Id.Brain, IMcpToolConnection.TypeName, key));
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<ArtCraftEngineNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtCraftEngineNeuron>.Instance;
-            logger.LogSwallowed(error, "resolving optional ArtCraft MCP server neuron");
             return null;
         }
     }

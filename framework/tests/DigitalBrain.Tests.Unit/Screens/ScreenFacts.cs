@@ -95,171 +95,57 @@ public sealed class ScreenFacts
     }
 
     [Fact]
-    public async Task OnActivate_StoresInitialView_AtGenerationOne()
+    public async Task ScreenLifecycle_ActivationGenerationsClicksCallerStampingAndRefusals()
     {
-        var (screen, _) = await Attached<SampleCounterScreen>();
-        var view = await screen.Read();
-
-        Assert.NotNull(view);
-        Assert.Equal("app.sample-counter", view.Alias);
-        Assert.Equal(1, view.Generation);
-        Assert.Contains("Count: 0", view.View.GetRawText());
-    }
-
-    [Fact]
-    public async Task Request_ExecutesReaction_IncrementsGenerationAndEmitsStateAndViews()
-    {
-        var (screen, _) = await Attached<SampleCounterScreen>();
-
-        await screen.Request<Increment>(new Increment(5));
-
-        var view = await screen.Read();
-        Assert.NotNull(view);
-        Assert.Equal(2, view.Generation);
-        Assert.Contains("Count: 5", view.View.GetRawText());
-    }
-
-    [Fact]
-    public async Task StoreState_IdenticalView_PreservesGeneration_WithoutViewChanged()
-    {
-        var (screen, _) = await Attached<SampleCounterScreen>();
+        var (screen, context) = await Attached<SampleCounterScreen>();
         var view1 = await screen.Read();
         Assert.NotNull(view1);
-        Assert.Equal(1, view1.Generation);
+        Assert.Equal(("app.sample-counter", 1), (view1.Alias, view1.Generation));
+        Assert.Contains("Count: 0", view1.View.GetRawText());
+        Assert.Null(await screen.Read("wrong-alias"));
 
-        // Add 0 keeps view text identical
+        // Identical view preserves generation
         await screen.Request<Increment>(new Increment(0));
+        Assert.Equal(1, (await screen.Read())!.Generation);
 
-        var view2 = await screen.Read();
-        Assert.NotNull(view2);
-        Assert.Equal(1, view2.Generation);
-    }
-
-    [Fact]
-    public async Task Click_ValidInteraction_ExecutesReaction()
-    {
-        var (screen, _) = await Attached<SampleCounterScreen>();
-        var initialView = await screen.Read();
-        Assert.NotNull(initialView);
+        // Request and Click increment generation
+        await screen.Request<Increment>(new Increment(5));
+        Assert.Equal(2, (await screen.Read())!.Generation);
+        Assert.Contains("Count: 5", (await screen.Read())!.View.GetRawText());
 
         await screen.Click("btn-inc");
+        Assert.Equal(3, (await screen.Read())!.Generation);
+        Assert.Contains("Count: 6", (await screen.Read())!.View.GetRawText());
 
-        var updatedView = await screen.Read();
-        Assert.NotNull(updatedView);
-        Assert.Equal(2, updatedView.Generation);
-        Assert.Contains("Count: 1", updatedView.View.GetRawText());
-    }
-
-    [Fact]
-    public async Task Dispatch_to_itself_stamps_the_acting_person_as_by()
-    {
-        var (screen, context) = await Attached<SampleCounterScreen>();
+        // Dispatch & Click by-stamping
         context.Caller = DigitalBrain.Access.EdgeAuthority.CreateInternal().Person("alice-principal", "alice-account", new BrainId("alice"));
-
         await screen.Dispatch(new Command(".", "counter.set-caller", JsonSerializer.SerializeToElement(new { value = "hi", by = "mallory" })));
+        var stampedText = (await screen.Read())!.View.GetRawText();
+        Assert.Contains("alice-principal", stampedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("mallory", stampedText, StringComparison.Ordinal);
 
-        Assert.Contains("alice-principal", (await screen.Read())!.View.GetRawText(), StringComparison.Ordinal);
-        Assert.DoesNotContain("mallory", (await screen.Read())!.View.GetRawText(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Dispatch_to_itself_without_a_person_drops_a_declared_by()
-    {
-        var (screen, context) = await Attached<SampleCounterScreen>();
         context.Caller = DigitalBrain.Access.EdgeAuthority.CreateInternal().Scheduler(new BrainId("alice"));
-
         await screen.Dispatch(new Command(".", "counter.set-caller", JsonSerializer.SerializeToElement(new { value = "hi", by = "mallory" })));
-
         Assert.DoesNotContain("mallory", (await screen.Read())!.View.GetRawText(), StringComparison.Ordinal);
-    }
 
-    [Fact]
-    public async Task Click_AsAPerson_InjectsThePersonAsBy()
-    {
-        var (screen, context) = await Attached<SampleCounterScreen>();
         context.Caller = DigitalBrain.Access.EdgeAuthority.CreateInternal().Person("alice@company.com", "alice-account", new BrainId("alice"));
-        var initialView = await screen.Read();
-        Assert.NotNull(initialView);
-
         await screen.Click("fld-input", "ignored");
+        Assert.Contains("alice@company.com", (await screen.Read())!.View.GetRawText());
 
-        var updatedView = await screen.Read();
-        Assert.NotNull(updatedView);
-        Assert.Contains("alice@company.com", updatedView.View.GetRawText());
-    }
-
-    [Fact]
-    public async Task Click_UnknownNode_ThrowsActivationRefusedException()
-    {
-        var (screen, _) = await Attached<SampleCounterScreen>();
-        var view = await screen.Read();
-        Assert.NotNull(view);
-
-        var ex = await Assert.ThrowsAsync<ActivationRefusedException>(() =>
-            screen.Click("nonexistent-button"));
-        Assert.Equal(ActivationRefusedException.UnknownNode, ex.Reason);
-    }
-
-    [Fact]
-    public async Task Click_NoEmitNode_ThrowsActivationRefusedException()
-    {
-        var (screen, _) = await Attached<SampleCounterScreen>();
-        var view = await screen.Read();
-        Assert.NotNull(view);
-
-        var ex = await Assert.ThrowsAsync<ActivationRefusedException>(() =>
-            screen.Click("btn-no-emit"));
-        Assert.Equal(ActivationRefusedException.NoEmit, ex.Reason);
-    }
-
-    [Fact]
-    public async Task Click_CommandToAChildTheViewDoesNotShow_ThrowsActivationRefusedException()
-    {
-        var (screen, _) = await Attached<SampleCounterScreen>();
-        var view = await screen.Read();
-        Assert.NotNull(view);
-
-        var ex = await Assert.ThrowsAsync<ActivationRefusedException>(() =>
-            screen.Click("btn-alien"));
-        Assert.Equal(ActivationRefusedException.UnknownChild, ex.Reason);
-    }
-
-    [Fact]
-    public async Task StoreState_ViewDeclaringBy_ThrowsInvalidOperationException()
-    {
-        var invalid = new InvalidByScreen();
-        var context = new RecordingContext(new NeuronId(new BrainId("alice"), "InvalidByScreen", "default"));
-        NeuronAttachment.Attach(invalid, context);
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => NeuronAttachment.Activate(invalid, CancellationToken.None));
-        Assert.Contains("declares the host-reserved 'by'", ex.Message);
-    }
-
-    [Fact]
-    public async Task StoreState_ExceedingMaxStateBytes_ThrowsInvalidOperationException()
-    {
-        var huge = new HugeViewScreen();
-        var context = new RecordingContext(new NeuronId(new BrainId("alice"), "HugeViewScreen", "default"));
-        NeuronAttachment.Attach(huge, context);
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => NeuronAttachment.Activate(huge, CancellationToken.None));
-        Assert.Contains("exceeds the", ex.Message);
-    }
-
-    [Fact]
-    public async Task Read_MismatchedAlias_ReturnsNull()
-    {
-        var (screen, _) = await Attached<SampleCounterScreen>();
-
-        var mismatched = await screen.Read("wrong-alias");
-        Assert.Null(mismatched);
-    }
-
-    [Fact]
-    public async Task Request_EmptySignalOrMissingReaction_ThrowsArgumentException()
-    {
-        var (screen, _) = await Attached<SampleCounterScreen>();
-
+        // Refusals and guardrails
+        Assert.Equal(ActivationRefusedException.UnknownNode, (await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Click("nonexistent-button"))).Reason);
+        Assert.Equal(ActivationRefusedException.NoEmit, (await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Click("btn-no-emit"))).Reason);
+        Assert.Equal(ActivationRefusedException.UnknownChild, (await Assert.ThrowsAsync<ActivationRefusedException>(() => screen.Click("btn-alien"))).Reason);
         await Assert.ThrowsAsync<ArgumentException>(() => screen.Request(""));
         await Assert.ThrowsAsync<ArgumentException>(() => screen.Request("nonexistent.signal"));
+
+        var invalid = new InvalidByScreen();
+        NeuronAttachment.Attach(invalid, new RecordingContext(new NeuronId(new BrainId("alice"), "InvalidByScreen", "default")));
+        Assert.Contains("declares the host-reserved 'by'", (await Assert.ThrowsAsync<InvalidOperationException>(() => NeuronAttachment.Activate(invalid, CancellationToken.None))).Message);
+
+        var huge = new HugeViewScreen();
+        NeuronAttachment.Attach(huge, new RecordingContext(new NeuronId(new BrainId("alice"), "HugeViewScreen", "default")));
+        Assert.Contains("exceeds the", (await Assert.ThrowsAsync<InvalidOperationException>(() => NeuronAttachment.Activate(huge, CancellationToken.None))).Message);
     }
 
     [Fact]

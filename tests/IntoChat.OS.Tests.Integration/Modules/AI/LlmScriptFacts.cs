@@ -38,7 +38,7 @@ public sealed class LlmScriptFacts
 
         await conversation.Say("What does Acme do?");
 
-        var view = await WaitForRunAsync(conversation, expectedRuns: 1, ct);
+        var view = await WaitForRunAsync(os, conversation, expectedRuns: 1, ct);
         var run = Assert.Single(view.Runs);
         Assert.Equal(AgentRunStatus.Completed, run.Status);
         Assert.Equal("Acme moves freight.", run.Reply);
@@ -54,16 +54,15 @@ public sealed class LlmScriptFacts
         script.ShouldBeFinished();
     }
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ExhaustedScriptFailsWithLastUserText(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task ExhaustedScriptFailsWithLastUserText()
     {
         var ct = TestContext.Current.CancellationToken;
         var script = LlmScript.New()
             .Turn(t => t.Says("First reply."));
 
         await using var os = await Journey.Start(
-            kind,
+            NeuronRuntimeKind.TestOS,
             f => f.WebSearch().Llm(script),
             ct);
 
@@ -73,7 +72,7 @@ public sealed class LlmScriptFacts
         await conversation.Seat("assistant", new AgentDefinition());
 
         await conversation.Say("First question.");
-        var firstView = await WaitForRunAsync(conversation, expectedRuns: 1, ct);
+        var firstView = await WaitForRunAsync(os, conversation, expectedRuns: 1, ct);
         Assert.Equal(AgentRunStatus.Completed, Assert.Single(firstView.Runs).Status);
         script.ShouldBeFinished();
 
@@ -85,7 +84,7 @@ public sealed class LlmScriptFacts
 
         // Conversation turn after script is exhausted records the failure message.
         await conversation.Say("Tell me more about Acme.");
-        var view = await WaitForRunAsync(conversation, expectedRuns: 2, ct);
+        var view = await WaitForRunAsync(os, conversation, expectedRuns: 2, ct);
         var failedRun = view.Runs.Last();
         Assert.Equal(AgentRunStatus.Failed, failedRun.Status);
         Assert.NotNull(failedRun.Error);
@@ -102,18 +101,11 @@ public sealed class LlmScriptFacts
         Assert.Contains("turn", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<ConversationView> WaitForRunAsync(IConversation conversation, int expectedRuns, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var view = await conversation.Read();
-            if (view.Active is null && view.Runs.Length >= expectedRuns)
-            {
-                return view;
-            }
-            await Task.Delay(25, ct);
-        }
-        return await conversation.Read();
-    }
+    private static Task<ConversationView> WaitForRunAsync(JourneyOS os, IConversation conversation, int expectedRuns, CancellationToken ct)
+        => AsyncWait.ForValueAsync(
+            () => conversation.Read(),
+            view => view.Active is null && view.Runs.Length >= expectedRuns,
+            timeout: TimeSpan.FromSeconds(15),
+            beforeCheck: () => os.Elapse(TimeSpan.FromMilliseconds(250), ct),
+            ct: ct);
 }

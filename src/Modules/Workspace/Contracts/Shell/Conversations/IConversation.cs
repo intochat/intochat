@@ -168,6 +168,10 @@ public interface IConversation
     Task SetTyping(bool isTyping, CancellationToken ct = default)
         => Task.CompletedTask;
 
+    [Shared, Interleaves]
+    Task NotifyCallActivity(string roomId, bool active, bool videoEnabled = false, CancellationToken ct = default)
+        => Task.CompletedTask;
+
     Task CheckWatchdogAsync(EntryId entryId, CancellationToken ct = default)
         => Task.CompletedTask;
 }

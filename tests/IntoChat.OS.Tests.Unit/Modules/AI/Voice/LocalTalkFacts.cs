@@ -16,7 +16,23 @@ public sealed class LocalTalkFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task ASpokenTurnComesBackAsTranscriptTextAndAudio()
+    public async Task LocalTalkTurnStreamingBargeInRecoveryAudioNormalizationAndTools()
+    {
+        await ASpokenTurnComesBackAsTranscriptTextAndAudio();
+        await SpeechDuringPlaybackCancelsTheReply();
+        await BargeInFollowedByCompletedUtteranceRunsTheNewTurn();
+        await ShortNoiseDoesNotBargeIn();
+        await AnEmptyTranscriptStartsNoTurn();
+        await AFailedHearReportsAndKeepsListening();
+        SentencesSplitOnTerminators();
+        NormalizeToOutputPcmPassesThrough24kAndResamples16kAndWav();
+        NormalizeToOutputPcmDecodesOggOpusTo24kPcm16();
+        NormalizeToOutputPcmDecodesMp3To24kPcm16();
+        NormalizeToOutputPcmRejectsUnsupportedCompressedPayload();
+        await LocalTalkForwardsToolEventsToRealtimeStream();
+    }
+
+    private static async Task ASpokenTurnComesBackAsTranscriptTextAndAudio()
     {
         var vad = new ScriptedVad();
         var hear = new StubHear(["hello"]);
@@ -42,8 +58,7 @@ public sealed class LocalTalkFacts
         Assert.Equal(["Hi there.", "How are you?"], speak.SpokenTexts);
     }
 
-    [Fact]
-    public async Task SpeechDuringPlaybackCancelsTheReply()
+    private static async Task SpeechDuringPlaybackCancelsTheReply()
     {
         var vad = new ScriptedVad();
         var hear = new StubHear(["tell me a story"]);
@@ -77,8 +92,7 @@ public sealed class LocalTalkFacts
             static m => m.Type == RealtimeServerMessageType.OutputAudioDelta);
     }
 
-    [Fact]
-    public async Task BargeInFollowedByCompletedUtteranceRunsTheNewTurn()
+    private static async Task BargeInFollowedByCompletedUtteranceRunsTheNewTurn()
     {
         var vad = new ScriptedVad();
         var hear = new StubHear(["first question", "second question"]);
@@ -108,8 +122,7 @@ public sealed class LocalTalkFacts
         Assert.Contains(secondTurn, static m => m.Type == RealtimeServerMessageType.OutputAudioDelta);
     }
 
-    [Fact]
-    public async Task ShortNoiseDoesNotBargeIn()
+    private static async Task ShortNoiseDoesNotBargeIn()
     {
         var vad = new ScriptedVad();
         var hear = new StubHear(["count"]);
@@ -136,8 +149,7 @@ public sealed class LocalTalkFacts
         Assert.Equal(["One.", "Two.", "Three."], speak.SpokenTexts);
     }
 
-    [Fact]
-    public async Task AnEmptyTranscriptStartsNoTurn()
+    private static async Task AnEmptyTranscriptStartsNoTurn()
     {
         var vad = new ScriptedVad();
         var hear = new StubHear(["   ", "real question"]);
@@ -160,8 +172,7 @@ public sealed class LocalTalkFacts
         Assert.Equal("real question", transcript.Transcription);
     }
 
-    [Fact]
-    public async Task AFailedHearReportsAndKeepsListening()
+    private static async Task AFailedHearReportsAndKeepsListening()
     {
         var vad = new ScriptedVad();
         var hear = new StubHear([new InvalidOperationException("decoder boom"), "recovered"]);
@@ -187,8 +198,7 @@ public sealed class LocalTalkFacts
         Assert.Equal(RealtimeServerMessageType.ResponseDone, output[^1].Type);
     }
 
-    [Fact]
-    public void SentencesSplitOnTerminators()
+    private static void SentencesSplitOnTerminators()
     {
         var pending = new StringBuilder("Hi. Yes! And");
         var completed = SentenceChunker.Complete(pending).ToArray();
@@ -200,8 +210,7 @@ public sealed class LocalTalkFacts
         Assert.Equal("Rest", withDecimal.ToString());
     }
 
-    [Fact]
-    public void NormalizeToOutputPcmPassesThrough24kAndResamples16kAndWav()
+    private static void NormalizeToOutputPcmPassesThrough24kAndResamples16kAndWav()
     {
         var pcm24 = new byte[] { 0x10, 0x00, 0x20, 0x00, 0x30, 0x00, 0x40, 0x00 };
         var direct = LocalTalkSession.NormalizeToOutputPcm(new DataContent(pcm24, "audio/pcm;rate=24000"));
@@ -216,8 +225,7 @@ public sealed class LocalTalkFacts
         Assert.Equal(2_400 * 2, fromWav.Length);
     }
 
-    [Fact]
-    public void NormalizeToOutputPcmDecodesOggOpusTo24kPcm16()
+    private static void NormalizeToOutputPcmDecodesOggOpusTo24kPcm16()
     {
         // Encode 200ms of 48 kHz mono PCM16 into a real Ogg Opus stream using Concentus.
         const int sampleRate = 48_000;
@@ -247,8 +255,7 @@ public sealed class LocalTalkFacts
         Assert.InRange(pcm24.Length, 4_000, 14_000);
     }
 
-    [Fact]
-    public void NormalizeToOutputPcmDecodesMp3To24kPcm16()
+    private static void NormalizeToOutputPcmDecodesMp3To24kPcm16()
     {
         // Build two valid MPEG-1 Layer III 128 kbps 44.1 kHz mono silent frames (417 bytes each).
         var frame = new byte[417];
@@ -266,16 +273,14 @@ public sealed class LocalTalkFacts
         Assert.NotEqual(mp3, pcm24);
     }
 
-    [Fact]
-    public void NormalizeToOutputPcmRejectsUnsupportedCompressedPayload()
+    private static void NormalizeToOutputPcmRejectsUnsupportedCompressedPayload()
     {
         var unknown = new byte[] { 0x66, 0x4C, 0x61, 0x43, 0x00, 0x01 };
         Assert.Throws<NotSupportedException>(() =>
             LocalTalkSession.NormalizeToOutputPcm(new DataContent(unknown, "audio/flac")));
     }
 
-    [Fact]
-    public async Task LocalTalkForwardsToolEventsToRealtimeStream()
+    private static async Task LocalTalkForwardsToolEventsToRealtimeStream()
     {
         var vad = new ScriptedVad();
         var hear = new StubHear(["search news"]);

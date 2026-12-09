@@ -25,30 +25,22 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
     private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
 
     [McpServerTool(Name = ListName), Description("List pending confirmations in the authenticated owner brain's confirmation inbox.")]
-    public async Task<CallToolResult> List(CancellationToken cancellationToken = default)
-    {
-        try
+    public Task<CallToolResult> List(CancellationToken cancellationToken = default)
+        => McpToolResults.ExecuteAsync<ConfirmationTools>(async () =>
         {
             var stamped = RequireOwnerPerson(ListName);
             var inbox = brain.Get<IConfirmationInbox>(IConfirmationRequests.Of(stamped.Brain));
             var snapshot = await inbox.Read().WaitAsync(cancellationToken).ConfigureAwait(false);
-            return McpToolResults.Text(JsonSerializer.Serialize(snapshot, Json));
-        }
-        catch (Exception error) when (McpToolResults.Mapped(error))
-        {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConfirmationTools>.Instance.LogSwallowed(error, "MCP confirmation list tool invocation failed.");
-            return McpToolResults.Failure(error);
-        }
-    }
+            return McpToolResults.Json(snapshot, Json);
+        });
 
     [McpServerTool(Name = DecideName), Description("Approve, deny, or select an option on a pending confirmation plan as the authenticated owner person.")]
-    public async Task<CallToolResult> Decide(
+    public Task<CallToolResult> Decide(
         [Description("Confirmation plan id to decide.")] string planId,
         [Description("True to approve, false to deny (ignored when optionIndex is specified).")] bool? approve = null,
         [Description("Optional zero-based option index for multi-option confirmation prompts.")] int? optionIndex = null,
         CancellationToken cancellationToken = default)
-    {
-        try
+        => McpToolResults.ExecuteAsync<ConfirmationTools>(async () =>
         {
             if (planId is not { Length: > 0 and <= MaxPlanId } || string.IsNullOrWhiteSpace(planId) || (approve is null && optionIndex is null))
             {
@@ -67,14 +59,8 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
             }
 
             var decision = new ConfirmationDecisionResult(Delivered: true, PlanId: planId, Approved: optionIndex is null ? approve : null, OptionIndex: optionIndex);
-            return McpToolResults.Text(JsonSerializer.Serialize(decision, Json));
-        }
-        catch (Exception error) when (McpToolResults.Mapped(error))
-        {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConfirmationTools>.Instance.LogSwallowed(error, "MCP confirmation decide tool invocation failed.");
-            return McpToolResults.Failure(error);
-        }
-    }
+            return McpToolResults.Json(decision, Json);
+        });
 
     private Caller RequireOwnerPerson(string tool)
     {

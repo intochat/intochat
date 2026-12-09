@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain.Access;
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using DigitalBrain;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Capabilities;
@@ -247,22 +246,11 @@ public sealed class InoSiloFixture : IAsyncLifetime
         IScreen screen,
         Func<PublishedView, bool> predicate,
         CancellationToken ct = default)
-    {
-        var sw = Stopwatch.StartNew();
-        PublishedView? last = null;
-        while (sw.Elapsed < TimeSpan.FromSeconds(10))
-        {
-            last = await ReadComposedAsync(screen);
-            if (last is not null && predicate(last))
-            {
-                return last;
-            }
-            await Task.Delay(35, ct);
-        }
-
-        var texts = last is null ? "<null>" : string.Join(" | ", PresentedView.From(last).Texts);
-        throw new TimeoutException($"Timed out waiting for Ino screen state. Last texts: [{texts}]");
-    }
+        => (await AsyncWait.ForValueAsync(
+            () => ReadComposedAsync(screen),
+            view => view is not null && predicate(view),
+            timeout: TimeSpan.FromSeconds(10),
+            ct: ct))!;
 
     public static bool TryGetConversation(PublishedView published, out Conversation conversation)
     {

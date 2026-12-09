@@ -474,7 +474,8 @@ internal sealed class EphemeralBrainRecord
 internal sealed class EphemeralBrainSweeper(
     EphemeralBrainRegistry registry,
     IOptions<EphemeralBrainOptions> options,
-    ILogger<EphemeralBrainSweeper> logger) : BackgroundService
+    ILogger<EphemeralBrainSweeper> logger,
+    TimeProvider? clock = null) : BackgroundService
 {
     private static readonly Action<ILogger, int, Exception?> EvictedBrains =
         LoggerMessage.Define<int>(LogLevel.Information, new EventId(1, nameof(EvictedBrains)), "Evicted {Count} expired or over-budget ephemeral brains from RAM.");
@@ -483,7 +484,7 @@ internal sealed class EphemeralBrainSweeper(
     {
         var interval = options.Value.SweepInterval;
         if (interval <= TimeSpan.Zero) { interval = TimeSpan.FromMinutes(1); }
-        using var timer = new PeriodicTimer(interval);
+        using var timer = new PeriodicTimer(interval, clock ?? TimeProvider.System);
         while (!stoppingToken.IsCancellationRequested)
         {
             try

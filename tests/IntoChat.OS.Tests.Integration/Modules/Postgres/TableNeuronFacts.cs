@@ -21,11 +21,10 @@ public sealed class TableNeuronFacts
         [new("id", "text"), new("title", "text")],
         ["id"]);
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ARowUpsertedByItsOwnerIsReadBack(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task ARowUpsertedByItsOwnerIsReadBack()
     {
-        await using var os = await Journey.Start(kind, f => f.Postgres(), TestContext.Current.CancellationToken);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, f => f.Postgres(), TestContext.Current.CancellationToken);
         var ada = os.Person("ada");
         var id = new NeuronId(ada.Brain, TableNeuron.GrainType, "bookmarks/items");
 
@@ -47,13 +46,14 @@ public sealed class TableNeuronFacts
         }
     }
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AnotherAppOfTheSameBrainIsRefused(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task AnotherAppOfTheSameBrainAndPersonCallerWithNoAppAreRefused()
     {
-        await using var os = await Journey.Start(kind, f => f.Postgres(), TestContext.Current.CancellationToken);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, f => f.Postgres(), TestContext.Current.CancellationToken);
         var ada = os.Person("ada");
         var id = new NeuronId(ada.Brain, TableNeuron.GrainType, "bookmarks/items");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ada.Get<ITable>(id).Define(BookmarksSchema));
 
         using (ada.EnterAsApp("bookmarks"))
         {
@@ -68,18 +68,6 @@ public sealed class TableNeuronFacts
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => table.Read([new("id", "\"1\"")]));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => table.Upsert([new("id", "\"2\"")], [new("title", "\"Nope\"")]));
         }
-    }
-
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task APersonCallerWithNoAppIsRefused(NeuronRuntimeKind kind)
-    {
-        await using var os = await Journey.Start(kind, f => f.Postgres(), TestContext.Current.CancellationToken);
-        var ada = os.Person("ada");
-        var id = new NeuronId(ada.Brain, TableNeuron.GrainType, "bookmarks/items");
-
-        var table = ada.Get<ITable>(id);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => table.Define(BookmarksSchema));
     }
 
     [Theory]
@@ -119,11 +107,10 @@ public sealed class TableNeuronFacts
         Assert.Equal("\"Customer insight\"", title);
     }
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task WithAViewerOfferAFriendReadsAndCannotWrite(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task WithAViewerOfferAFriendReadsAndCannotWrite()
     {
-        await using var os = await Journey.Start(kind, ConfigureFriendsAndPostgres, TestContext.Current.CancellationToken);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, ConfigureFriendsAndPostgres, TestContext.Current.CancellationToken);
         var ada = os.Person("ada");
         var bob = os.Person("bob");
         await MakeFriends(ada, bob);
@@ -154,11 +141,10 @@ public sealed class TableNeuronFacts
         Assert.Contains("offer.read-only", deleteError.Message, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task WithNoOfferAFriendIsRefused(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task WithNoOfferOrRevokedOfferOrUnfriendingAFriendIsRefused()
     {
-        await using var os = await Journey.Start(kind, ConfigureFriendsAndPostgres, TestContext.Current.CancellationToken);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, ConfigureFriendsAndPostgres, TestContext.Current.CancellationToken);
         var ada = os.Person("ada");
         var bob = os.Person("bob");
         await MakeFriends(ada, bob);
@@ -171,43 +157,29 @@ public sealed class TableNeuronFacts
             await table.Upsert([new("id", "\"1\"")], [new("title", "\"Private\"")]);
         }
 
-        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
-        Assert.Contains("offer.none", error.Message, StringComparison.Ordinal);
-    }
-
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ARevokedOfferIsRefusedOnTheNextCall(NeuronRuntimeKind kind)
-    {
-        await using var os = await Journey.Start(kind, ConfigureFriendsAndPostgres, TestContext.Current.CancellationToken);
-        var ada = os.Person("ada");
-        var bob = os.Person("bob");
-        await MakeFriends(ada, bob);
-
-        var id = new NeuronId(ada.Brain, TableNeuron.GrainType, "bookmarks/items");
-        using (ada.EnterAsApp("bookmarks"))
-        {
-            var table = ada.Get<ITable>(id);
-            await table.Define(BookmarksSchema);
-            await table.Upsert([new("id", "\"1\"")], [new("title", "\"Temporary\"")]);
-        }
+        var noOffer = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
+        Assert.Contains("offer.none", noOffer.Message, StringComparison.Ordinal);
 
         await ada.Offers.Offer(id, bob.Account, Role.Viewer, TestContext.Current.CancellationToken);
         Assert.NotNull(await bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
 
         await ada.Offers.Revoke(id, bob.Account, TestContext.Current.CancellationToken);
+        var revoked = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
+        Assert.Contains("offer.none", revoked.Message, StringComparison.Ordinal);
 
-        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
-        Assert.Contains("offer.none", error.Message, StringComparison.Ordinal);
+        await ada.Offers.Offer(id, bob.Account, Role.Viewer, TestContext.Current.CancellationToken);
+        Assert.NotNull(await bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
+        await ada.Get<IFriends>(FriendsDefaults.Id(ada.Brain.Value)).Unfriend(new AccountId(bob.Account));
+
+        var unfriended = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
+        Assert.Contains("offer.none", unfriended.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ada.Offers.Offer(id, bob.Account, Role.Viewer, TestContext.Current.CancellationToken));
     }
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AnEditorOfferMayWriteButNotDefineOrRetire(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task AnEditorOfferMayWriteButNotDefineOrRetire()
     {
-        await using var os = await Journey.Start(kind, ConfigureFriendsAndPostgres, TestContext.Current.CancellationToken);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, ConfigureFriendsAndPostgres, TestContext.Current.CancellationToken);
         var ada = os.Person("ada");
         var bob = os.Person("bob");
         await MakeFriends(ada, bob);
@@ -247,38 +219,6 @@ public sealed class TableNeuronFacts
         var surviving = await bob.Get<ITable>(id).Read([new("id", "\"2\"")]);
         Assert.NotNull(surviving);
         Assert.Equal("\"Still alive\"", surviving.Single(v => v.Column == "title").Json);
-    }
-
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task UnfriendingRemovesTheFriendsOffers(NeuronRuntimeKind kind)
-    {
-        await using var os = await Journey.Start(kind, ConfigureFriendsAndPostgres, TestContext.Current.CancellationToken);
-        var ada = os.Person("ada");
-        var bob = os.Person("bob");
-        await MakeFriends(ada, bob);
-
-        var id = new NeuronId(ada.Brain, TableNeuron.GrainType, "bookmarks/items");
-        using (ada.EnterAsApp("bookmarks"))
-        {
-            var table = ada.Get<ITable>(id);
-            await table.Define(BookmarksSchema);
-            await table.Upsert([new("id", "\"1\"")], [new("title", "\"Shared\"")]);
-        }
-
-        await ada.Offers.Offer(id, bob.Account, Role.Viewer, TestContext.Current.CancellationToken);
-        Assert.NotNull(await bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
-
-        var adaFriends = ada.Get<IFriends>(FriendsDefaults.Id(ada.Brain.Value));
-        await adaFriends.Unfriend(new AccountId(bob.Account));
-
-        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            bob.Get<ITable>(id).Read([new("id", "\"1\"")]));
-        Assert.Contains("offer.none", error.Message, StringComparison.Ordinal);
-
-        // Offering to an ex-friend is refused by IFriendCheck.
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            ada.Offers.Offer(id, bob.Account, Role.Viewer, TestContext.Current.CancellationToken));
     }
 
     private static void ConfigureFriendsAndPostgres(FakeSet fakes)

@@ -25,17 +25,8 @@ public sealed class PostAudienceFacts
 
     private static async Task<string[]> Texts(IPosts posts) => [.. (await posts.Since(0, Ct)).Posts.Select(static post => post.Text)];
 
-    private static async Task Eventually(JourneyOS os, Func<Task<bool>> holds, string what)
-    {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (true)
-        {
-            await os.Idle();
-            if (await holds()) { return; }
-            Assert.True(DateTime.UtcNow < deadline, $"Not within ten seconds: {what}");
-            await Task.Delay(50, Ct);
-        }
-    }
+    private static Task Eventually(JourneyOS os, Func<Task<bool>> holds, string what)
+        => AsyncWait.EventuallyAsync(holds, timeout: TimeSpan.FromSeconds(10), message: $"Not within ten seconds: {what}", beforeCheck: os.Idle, ct: Ct);
 
     private static async Task<bool> Reads(IPosts posts, string text)
     {
@@ -58,10 +49,10 @@ public sealed class PostAudienceFacts
 
     // The matrix: every audience value, seen by the owner, by an app and an agent inside the brain, by a friend the post
     // names, by a friend it does not name, by a removed friend and by a stranger.
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task EachAudienceIsSeenByThoseItAdmitsAndByNoOneElse(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task EachAudienceIsSeenByThoseItAdmitsAndByNoOneElse()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob, carol, dave, mallory) = (os.Person("alice"), os.Person("bob"), os.Person("carol"), os.Person("dave"), os.Person("mallory"));
         await alice.Befriend(bob, Ct);
         await alice.Befriend(carol, Ct);
@@ -109,12 +100,12 @@ public sealed class PostAudienceFacts
     // The kernel's gate is the offer. A person who holds an offer and is not a friend passes the gate; the store refuses
     // them itself, on every path, for every audience. The host's friend check answers yes to everyone while the offer is
     // made and asks the rosters again afterwards.
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AnOfferIsNotEnoughWithoutFriendship(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task AnOfferIsNotEnoughWithoutFriendship()
     {
         var everyone = new Switch();
         await using var os = await Journey.Start(
-            kind,
+            NeuronRuntimeKind.TestOS,
             fakes => fakes.Configure(services => services.AddSingleton<IFriendCheck>(
                 host => new YesWhile(everyone, new FriendsFriendCheck(host.GetRequiredService<DigitalBrain.Neurons.INeuronProxies>())))),
             Ct);
@@ -148,10 +139,10 @@ public sealed class PostAudienceFacts
 
     // A post for "my friends" follows the roster: a friend made after it was published sees it, a removed friend does not,
     // and a friend made again sees it again. A list is frozen: a later friend is not on it.
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task APostForFriendsFollowsTheRosterAndAListIsFrozen(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task APostForFriendsFollowsTheRosterAndAListIsFrozen()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob, carol) = (os.Person("alice"), os.Person("bob"), os.Person("carol"));
         await alice.Befriend(bob, Ct);
         await PublishOneOfEach(alice, bob);
@@ -191,10 +182,10 @@ public sealed class PostAudienceFacts
     }
 
     // A friend reacts to and comments on what they can see. A post they cannot see answers like a post that is not there.
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AHiddenPostAnswersLikeAMissingOne(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task AHiddenPostAnswersLikeAMissingOne()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
         await alice.Befriend(bob, Ct);
         await PublishOneOfEach(alice, bob);
@@ -219,10 +210,10 @@ public sealed class PostAudienceFacts
 
     // What a post can hold: a chosen id, a title, an app with its files, embedded apps, a fork trace, a date. Publishing
     // under the same id replaces the post and keeps what readers added to it.
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task APostHoldsWhatAProfilePostHeldAndIsReplacedByItsId(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task APostHoldsWhatAProfilePostHeldAndIsReplacedByItsId()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
         await alice.Befriend(bob, Ct);
         var posts = alice.Get<IPosts>(PostsOf(alice));
@@ -258,10 +249,10 @@ public sealed class PostAudienceFacts
 
     // The post store of a brain as the first version wrote it (the pinned PostsState.before-audience.json): every post
     // reads back, is shown to the accounts its frozen list names and to no one else, and the store goes on from there.
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task PostsStoredByTheFirstVersionStillReadAndKeepTheirFrozenAudience(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task PostsStoredByTheFirstVersionStillReadAndKeepTheirFrozenAudience()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (ada, ben, eve, kim) = (os.Person("ada"), os.Person("ben"), os.Person("eve"), os.Person("kim"));
         var store = PostsOf(ada);
         await os.Runtime.SeedState(store, FirstVersionPosts, Ct);

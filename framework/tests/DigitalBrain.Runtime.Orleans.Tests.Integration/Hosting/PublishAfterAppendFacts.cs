@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans.Synapses;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
@@ -24,8 +25,7 @@ public sealed class PublishAfterAppendFacts(StatefulSilo silo) : IClassFixture<S
             items.Enqueue((pub, sig));
         });
         await silo.Get<ICounter>("b1/probe.counter/after").Add(7);
-        var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (items.IsEmpty && DateTime.UtcNow < deadline) { await Task.Delay(50, ct); }
+        await AsyncWait.EventuallyAsync(() => !items.IsEmpty, ct: ct);
 
         var (itemPub, itemSig) = Assert.Single(items);
         Assert.Equal(publisher, itemPub);

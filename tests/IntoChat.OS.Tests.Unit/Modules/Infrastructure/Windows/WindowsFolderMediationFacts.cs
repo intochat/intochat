@@ -184,19 +184,63 @@ public sealed class WindowsFolderMediationFacts : IDisposable
     [Fact]
     public async Task WatcherDebouncesFileChangesIntoFileChangedSignal()
     {
+        var clock = new TestClock();
+        var delivered = new List<(string BrainId, FileChanged Signal)>();
+        var debouncer = new FolderChangeDebouncer(
+            clock,
+            TimeSpan.FromMilliseconds(80),
+            (brainId, signal, _) =>
+            {
+                delivered.Add((brainId, signal));
+                return Task.CompletedTask;
+            });
+
+        var subDir = Path.Combine(_grantDir, "sub");
+        Directory.CreateDirectory(subDir);
+        var targetFile = Path.Combine(subDir, "drop.pdf");
+        await File.WriteAllTextAsync(targetFile, "part1-part2", Ct);
+
+        debouncer.Record(Owner.Value, "downloads", targetFile, "sub/drop.pdf", "Created");
+        clock.Advance(TimeSpan.FromMilliseconds(40));
+        await debouncer.FlushDueAsync(Ct);
+        Assert.Empty(delivered);
+
+        // Second burst resets the debounce window and preserves "Created" over "Changed".
+        debouncer.Record(Owner.Value, "downloads", targetFile, "sub/drop.pdf", "Changed");
+        clock.Advance(TimeSpan.FromMilliseconds(50));
+        await debouncer.FlushDueAsync(Ct);
+        Assert.Empty(delivered);
+
+        clock.Advance(TimeSpan.FromMilliseconds(30));
+        await debouncer.FlushDueAsync(Ct);
+        var (brainId, signal) = Assert.Single(delivered);
+        Assert.Equal(Owner.Value, brainId);
+        Assert.Equal("downloads", signal.Slot);
+        Assert.Equal("sub/drop.pdf", signal.RelativePath);
+        Assert.True(signal.SizeBytes > 0);
+        Assert.Equal("Created", signal.Kind);
+
+        // Advancing further produces no duplicate signal.
+        clock.Advance(TimeSpan.FromMilliseconds(150));
+        await debouncer.FlushDueAsync(Ct);
+        Assert.Single(delivered);
+    }
+
+    [Fact]
+    public async Task WatcherPublishesFileChangedSignalFromRealFileSystemEvents()
+    {
         var delivered = new TaskCompletionSource<(string BrainId, FileChanged Signal)>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        var count = 0;
 
         using var watcher = new WindowsFolderWatcher(
             services: null,
             publisher: (brainId, signal, _) =>
             {
-                Interlocked.Increment(ref count);
                 delivered.TrySetResult((brainId, signal));
                 return Task.CompletedTask;
             },
-            debounce: TimeSpan.FromMilliseconds(80));
+            clock: TimeProvider.System,
+            debounce: TimeSpan.FromMilliseconds(50));
 
         await watcher.StartAsync(Ct);
         try
@@ -209,9 +253,7 @@ public sealed class WindowsFolderMediationFacts : IDisposable
                 [new WindowsFolderGrant("app-a", "downloads", _grantDir, FolderAccess.ReadWrite)]);
 
             var targetFile = Path.Combine(subDir, "drop.pdf");
-
             await File.WriteAllTextAsync(targetFile, "part1-", Ct);
-            await File.AppendAllTextAsync(targetFile, "part2", Ct);
 
             var (brainId, signal) = await delivered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
             Assert.Equal(Owner.Value, brainId);
@@ -219,10 +261,6 @@ public sealed class WindowsFolderMediationFacts : IDisposable
             Assert.Equal("sub/drop.pdf", signal.RelativePath);
             Assert.True(signal.SizeBytes > 0);
             Assert.True(signal.Kind is "Created" or "Changed");
-
-            // Give one more debounce window to verify rapid bursts collapsed into a single signal.
-            await Task.Delay(TimeSpan.FromMilliseconds(150), Ct);
-            Assert.Equal(1, Volatile.Read(ref count));
         }
         finally
         {

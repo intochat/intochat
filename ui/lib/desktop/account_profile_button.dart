@@ -130,7 +130,10 @@ class _AccountProfileButtonState extends State<AccountProfileButton> {
     final name = _resolvedName;
     final email = widget.email?.trim();
     final hasEmail = email != null && email.isNotEmpty;
-    final multiBrains = (_brains != null && _brains!.length > 1)
+    final hasCircleBrain =
+        _brains != null && _brains!.any((b) => b.kind == BrainKind.circle);
+    final multiBrains =
+        (_brains != null && _brains!.length > 1 && hasCircleBrain)
         ? _brains!
         : const <BrainEntry>[];
 
@@ -433,10 +436,12 @@ class _AccountProfileButtonState extends State<AccountProfileButton> {
   }
 
   static String _formatBrainLabel(BrainEntry entry) {
-    final prefix = entry.kind == BrainKind.circle ? 'Circle' : 'Personal';
+    if (entry.kind != BrainKind.circle) {
+      return 'Personal Brain';
+    }
     final id = entry.id;
     final shortId = id.length > 14 ? '${id.substring(0, 12)}…' : id;
-    return '$prefix ($shortId)';
+    return 'Circle ($shortId)';
   }
 }
 

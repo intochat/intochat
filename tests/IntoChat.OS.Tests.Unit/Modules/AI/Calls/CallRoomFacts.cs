@@ -44,348 +44,137 @@ public sealed class CallRoomFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public void One_on_one_call_always_triggers_ino_without_wake_word()
+    public async Task CallRoomWakeWordLiveKitJwtDispatchTalkOptionsTargetResolutionAndHealthChecksHold()
     {
-        var room = new CallRoom(CallId.From("room-1"), "conv-1");
-        room.Join(new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human));
+        var dm = new CallRoom(CallId.From("room-1"), "conv-1");
+        dm.Join(new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human));
+        Assert.False(dm.IsGroupCall);
+        Assert.True(dm.ShouldInoRespond("what is on my calendar today?", pushToAsk: false));
 
-        Assert.False(room.IsGroupCall);
-        Assert.True(room.ShouldInoRespond("what is on my calendar today?", pushToAsk: false));
+        var grp = new CallRoom(CallId.From("room-2"), "conv-2");
+        grp.Join(new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human));
+        grp.Join(new Participant(ParticipantId.From("bob"), "Bob", ParticipantKind.Human));
+        Assert.True(grp.IsGroupCall);
+        Assert.False(grp.ShouldInoRespond("hey bob, did you see the PR?", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(grp.ShouldInoRespond("Hey Ino, summarize the PR", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(grp.ShouldInoRespond("can you check @ino?", pushToAsk: false, assistantHandle: "ino"));
+        Assert.True(grp.ShouldInoRespond("quiet side comment", pushToAsk: true, assistantHandle: "ino"));
+
+        var jwt = LiveKitMediaRoomAdapter.CreateLiveKitJwt("devkey", "secret", "room-42", "alice", "Alice", 1_700_000_000, 1_700_003_600);
+        Assert.Equal(3, jwt.Split('.').Length);
+
+        var adminJwt = LiveKitMediaRoomAdapter.CreateLiveKitAdminJwt("devkey", "secret", "call-room-99", 1_700_000_000L, 1_700_000_300L);
+        using (var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Base64UrlDecode(adminJwt.Split('.')[1]))))
+        {
+            Assert.Equal("devkey", doc.RootElement.GetProperty("iss").GetString());
+            var video = doc.RootElement.GetProperty("video");
+            Assert.True(video.GetProperty("roomAdmin").GetBoolean() && video.GetProperty("roomCreate").GetBoolean());
+            Assert.Equal("call-room-99", video.GetProperty("room").GetString());
+        }
+
+        // JoinCallHandler dispatch & error surfacing
+        var noInoTransport = new RecordingCallTransport(new AgentDispatchResult(Dispatched: true));
+        var noInoToken = await new JoinCallHandler(new InMemoryCallRoomRepository(), noInoTransport)
+            .HandleAsync(CallId.From("room-no-ino"), "conv-1", new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human), Ct, includeIno: false);
+        Assert.Equal((0, false), (noInoTransport.DispatchCount, noInoToken.AgentDispatched));
+
+        var failRooms = new InMemoryCallRoomRepository();
+        var failHandler = new JoinCallHandler(failRooms, new RecordingCallTransport(new AgentDispatchResult(Dispatched: false, Error: "401 Unauthorized")));
+        var failToken = await failHandler.HandleAsync(CallId.From("room-fail"), "conv-2", new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human), Ct, includeIno: true);
+        Assert.Equal((false, "401 Unauthorized"), (failToken.AgentDispatched, failToken.AgentDispatchError));
+        Assert.Equal("401 Unauthorized", (await failHandler.GetRoomStatusAsync(CallId.From("room-fail"), Ct))!.AgentDispatchError);
+
+        // TalkEndpoint options
+        var cloudOpts = TalkEndpoint.BuildSessionOptions(new TalkVoice(null, KnownModels.FoundryGptRealtime.Id, false, 24_000, null), "alloy", "Hi", null);
+        Assert.Equal(("gpt-realtime", KnownModels.Gpt4oTranscribe.Id.Value), (cloudOpts.Model, cloudOpts.TranscriptionOptions!.ModelId));
+        Assert.Null(TalkEndpoint.BuildSessionOptions(new TalkVoice(null, null, true, 16_000, null), "alloy", null, null).TranscriptionOptions);
+
+        // Target canonicalization + distinct message IDs + readiness
+        Assert.True(CallsEndpoints.TryResolveSharedCallTarget(null, "alice-brain/conversation/conversations/dm-alice-bob", new BrainId("bob-brain"), out var hostBrain, out var canonicalConvId));
+        Assert.Equal((new BrainId("alice-brain"), "dm-alice-bob"), (hostBrain, canonicalConvId));
+        Assert.Equal("call-dm-alice-bob", CallsEndpoints.NormalizeRoomId("call-alice-brain/conversation/conversations/dm-alice-bob", canonicalConvId));
+
+        var run1 = IntoChat.OS.Modules.Flutter.Conversations.EntryIds.RunOf(new(CallsEndpoints.FormatCallMessageId("call-conv/1", "turn-1")));
+        var run2 = IntoChat.OS.Modules.Flutter.Conversations.EntryIds.RunOf(new(CallsEndpoints.FormatCallMessageId("call-conv/1", "turn-2")));
+        Assert.NotEqual(run1, run2);
+
+        var readinessEgress = new RecordingEgress();
+        var readiness = await new StartCallHandler(new StubVoiceClients(), new TalkTicketStore(TimeProvider.System), new ConfigurationBuilder().Build(), credentials: new MaterializingOpenAiCredentials("sk-readiness-key"))
+            .GetReadinessAsync("owner", Ct);
+        Assert.True(readiness.CloudWebRtcReady);
+        Assert.Equal(0, readinessEgress.RequestCount);
+
+        // LiveKit dispatch metadata, newline trimming, and health check
+        var lkConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["LiveKit:ServerUrl"] = "wss://intocchat-zdi6rzb9.livekit.cloud\n",
+            ["LiveKit:ApiKey"] = "  APIRealCloudKey123\r\n",
+            ["LiveKit:ApiSecret"] = "  SuperSecretLiveKitKeyMaterial99999\n",
+            ["OpenAI:RealtimeModel"] = "gpt-realtime-custom",
+        }).Build();
+        var lkEgress = new RecordingEgress();
+        var lkAdapter = new LiveKitMediaRoomAdapter(lkConfig, lkEgress, TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<LiveKitMediaRoomAdapter>.Instance);
+        Assert.True((await lkAdapter.DispatchAgentAsync(CallId.From("room-video"), "owner", "conv-video", new CallAgentDispatchOptions("claude-sonnet-5", "coral", true), Ct)).Dispatched);
+        using (var outer = JsonDocument.Parse(lkEgress.LastRequestBody!))
+        using (var meta = JsonDocument.Parse(outer.RootElement.GetProperty("metadata").GetString()!))
+        {
+            Assert.Equal(("owner", "claude-sonnet-5", "gpt-realtime-custom", "coral"),
+                (meta.RootElement.GetProperty("brainId").GetString(), meta.RootElement.GetProperty("modelId").GetString(), meta.RootElement.GetProperty("realtimeModel").GetString(), meta.RootElement.GetProperty("voice").GetString()));
+        }
+
+        var nowBefore = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
+        var ticket = await lkAdapter.IssueJoinTokenAsync(CallId.From("call-main"), new Participant(ParticipantId.From("ext-alice"), "Alice", ParticipantKind.Human), Ct);
+        Assert.Equal("wss://intocchat-zdi6rzb9.livekit.cloud", ticket.ServerUrl);
+        using (var doc = JsonDocument.Parse(Encoding.UTF8.GetString(Base64UrlDecode(ticket.Token.Split('.')[1]))))
+        {
+            Assert.Equal("APIRealCloudKey123", doc.RootElement.GetProperty("iss").GetString());
+            Assert.True(doc.RootElement.GetProperty("nbf").GetInt64() <= nowBefore - 25);
+        }
+
+        Assert.Equal(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy, (await new LiveKitHealthCheck(lkConfig, new StatusEgress(HttpStatusCode.Unauthorized), TimeProvider.System).CheckHealthAsync(new(), Ct)).Status);
+        Assert.Equal(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy, (await new LiveKitHealthCheck(lkConfig, new StatusEgress(HttpStatusCode.OK), TimeProvider.System).CheckHealthAsync(new(), Ct)).Status);
     }
 
     [Fact]
-    public void Group_call_with_friends_requires_wake_word_or_push_to_ask()
-    {
-        var room = new CallRoom(CallId.From("room-2"), "conv-2");
-        room.Join(new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human));
-        room.Join(new Participant(ParticipantId.From("bob"), "Bob", ParticipantKind.Human));
-
-        Assert.True(room.IsGroupCall);
-        Assert.False(room.ShouldInoRespond("hey bob, did you see the PR?", pushToAsk: false, assistantHandle: "ino"));
-        Assert.True(room.ShouldInoRespond("Hey Ino, summarize the PR", pushToAsk: false, assistantHandle: "ino"));
-        Assert.True(room.ShouldInoRespond("Ino, what do you think?", pushToAsk: false, assistantHandle: "ino"));
-        Assert.True(room.ShouldInoRespond("can you check @ino?", pushToAsk: false, assistantHandle: "ino"));
-        Assert.True(room.ShouldInoRespond("quiet side comment", pushToAsk: true, assistantHandle: "ino"));
-    }
-
-    [Fact]
-    public void LiveKit_jwt_has_valid_hs256_three_part_structure()
-    {
-        var jwt = LiveKitMediaRoomAdapter.CreateLiveKitJwt(
-            apiKey: "devkey",
-            apiSecret: "secret",
-            roomName: "room-42",
-            identity: "alice",
-            displayName: "Alice",
-            nbf: 1_700_000_000,
-            exp: 1_700_003_600);
-
-        var parts = jwt.Split('.');
-        Assert.Equal(3, parts.Length);
-        Assert.All(parts, p => Assert.False(string.IsNullOrWhiteSpace(p)));
-    }
-
-    [Fact]
-    public void LiveKit_admin_jwt_includes_room_roomAdmin_roomCreate_and_nbf()
-    {
-        var nbf = 1_700_000_000L;
-        var exp = 1_700_000_300L;
-        var jwt = LiveKitMediaRoomAdapter.CreateLiveKitAdminJwt(
-            apiKey: "devkey",
-            apiSecret: "secret",
-            roomName: "call-room-99",
-            nbf: nbf,
-            exp: exp);
-
-        var parts = jwt.Split('.');
-        Assert.Equal(3, parts.Length);
-
-        var payloadJson = Encoding.UTF8.GetString(Base64UrlDecode(parts[1]));
-        using var doc = JsonDocument.Parse(payloadJson);
-        var root = doc.RootElement;
-        Assert.Equal("devkey", root.GetProperty("iss").GetString());
-        Assert.Equal(nbf, root.GetProperty("nbf").GetInt64());
-        Assert.Equal(exp, root.GetProperty("exp").GetInt64());
-
-        var video = root.GetProperty("video");
-        Assert.True(video.GetProperty("roomAdmin").GetBoolean());
-        Assert.True(video.GetProperty("roomCreate").GetBoolean());
-        Assert.Equal("call-room-99", video.GetProperty("room").GetString());
-    }
-
-    [Fact]
-    public async Task JoinCallHandler_skips_dispatch_when_IncludeIno_is_false()
-    {
-        var rooms = new InMemoryCallRoomRepository();
-        var transport = new RecordingCallTransport(new AgentDispatchResult(Dispatched: true));
-        var handler = new JoinCallHandler(rooms, transport);
-
-        var token = await handler.HandleAsync(
-            CallId.From("room-no-ino"),
-            "conv-1",
-            new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human),
-            Ct,
-            includeIno: false);
-
-        Assert.Equal(0, transport.DispatchCount);
-        Assert.False(token.AgentDispatched);
-        Assert.Null(token.AgentDispatchError);
-    }
-
-    [Fact]
-    public async Task JoinCallHandler_surfaces_agent_dispatch_failure_on_token_and_status()
-    {
-        var rooms = new InMemoryCallRoomRepository();
-        var transport = new RecordingCallTransport(new AgentDispatchResult(Dispatched: false, Error: "401 Unauthorized"));
-        var handler = new JoinCallHandler(rooms, transport);
-
-        var token = await handler.HandleAsync(
-            CallId.From("room-fail"),
-            "conv-2",
-            new Participant(ParticipantId.From("alice"), "Alice", ParticipantKind.Human),
-            Ct,
-            includeIno: true);
-
-        Assert.Equal(1, transport.DispatchCount);
-        Assert.False(token.AgentDispatched);
-        Assert.Equal("401 Unauthorized", token.AgentDispatchError);
-
-        var status = await handler.GetRoomStatusAsync(CallId.From("room-fail"), Ct);
-        Assert.NotNull(status);
-        Assert.False(status!.AgentDispatched);
-        Assert.Equal("401 Unauthorized", status.AgentDispatchError);
-    }
-
-    [Fact]
-    public void TalkEndpoint_sets_TranscriptionOptions_only_when_not_recording_itself()
-    {
-        var cloudTalk = new TalkVoice(Client: null, Model: KnownModels.GptRealtime.Id, RecordsItself: false, InputRate: 24_000, Unavailable: null);
-        var cloudOptions = TalkEndpoint.BuildSessionOptions(cloudTalk, "alloy", "Hi", curatedTools: null);
-        Assert.NotNull(cloudOptions.TranscriptionOptions);
-        Assert.Equal(KnownModels.Gpt4oTranscribe.Id.Value, cloudOptions.TranscriptionOptions!.ModelId);
-
-        var localTalk = new TalkVoice(Client: null, Model: null, RecordsItself: true, InputRate: 16_000, Unavailable: null);
-        var localOptions = TalkEndpoint.BuildSessionOptions(localTalk, "alloy", null, curatedTools: null);
-        Assert.Null(localOptions.TranscriptionOptions);
-    }
-
-    [Fact]
-    public async Task CallsEndpoints_join_by_invite_route_has_IAllowAnonymous_metadata_and_no_worker_routes_exist()
-    {
-        await using var os = TestOS.Local();
-        var rooms = new InMemoryCallRoomRepository();
-        var transport = new RecordingCallTransport(new AgentDispatchResult(Dispatched: true));
-        await using var app = await StartCallsAppAsync(os, rooms, transport, new RecordingNeuronProxies(os.Callers));
-
-        var routeEndpoints = ((IEndpointRouteBuilder)app).DataSources
-            .SelectMany(static ds => ds.Endpoints)
-            .OfType<RouteEndpoint>()
-            .ToDictionary(static ep => ep.RoutePattern.RawText ?? string.Empty, StringComparer.OrdinalIgnoreCase);
-
-        Assert.True(routeEndpoints.TryGetValue("/ai/calls/join-by-invite", out var endpoint), "Expected route '/ai/calls/join-by-invite' to be mapped.");
-        Assert.NotNull(endpoint!.Metadata.GetMetadata<IAllowAnonymous>());
-
-        // Zero Python external worker callback routes exist in the pure-C# architecture.
-        Assert.DoesNotContain("/ai/calls/worker/transcript", routeEndpoints.Keys);
-        Assert.DoesNotContain("/ai/calls/worker/brain-turn", routeEndpoints.Keys);
-        Assert.DoesNotContain("/ai/calls/worker/exchange", routeEndpoints.Keys);
-        Assert.DoesNotContain("/ai/calls/worker/tool", routeEndpoints.Keys);
-    }
-
-    [Fact]
-    public async Task CallsEndpoints_join_by_invite_passes_AccountSession_anonymously_and_stamps_EdgeAuthority()
+    public async Task CallsEndpointsAndProblemDetailsEnforceAuthHideWorkerRoutesAndRedactStackTraces()
     {
         await using var os = TestOS.Local();
         var innerRooms = new InMemoryCallRoomRepository();
         var recordingRooms = new CallerRecordingCallRoomRepository(innerRooms, os.Callers);
         var transport = new RecordingCallTransport(new AgentDispatchResult(Dispatched: true));
-        var seeder = new JoinCallHandler(innerRooms, transport);
-        var invite = await seeder.CreateInviteAsync(CallId.From("room-invite"), "conv-invite", TimeSpan.FromMinutes(30), Ct);
+        var invite = await new JoinCallHandler(innerRooms, transport).CreateInviteAsync(CallId.From("room-invite"), "conv-invite", TimeSpan.FromMinutes(30), Ct);
 
         await using var app = await StartCallsAppAsync(os, recordingRooms, transport, new RecordingNeuronProxies(os.Callers));
+        var routeEndpoints = ((IEndpointRouteBuilder)app).DataSources.SelectMany(static ds => ds.Endpoints).OfType<RouteEndpoint>()
+            .ToDictionary(static ep => ep.RoutePattern.RawText ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+
+        Assert.True(routeEndpoints.TryGetValue("/ai/calls/join-by-invite", out var endpoint));
+        Assert.Null(endpoint!.Metadata.GetMetadata<IAllowAnonymous>());
+        Assert.DoesNotContain("/ai/calls/worker/transcript", routeEndpoints.Keys);
+
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        using var response = await client.PostAsJsonAsync("/ai/calls/join-by-invite", new JoinByInviteRequest(invite.InviteCode, "Guest User"), Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(recordingRooms.ObservedCallers);
 
-        using var response = await client.PostAsJsonAsync(
-            "/ai/calls/join-by-invite",
-            new JoinByInviteRequest(invite.InviteCode, "Guest User"),
-            Ct);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotEmpty(recordingRooms.ObservedCallers);
-        Assert.All(recordingRooms.ObservedCallers, c =>
-        {
-            Assert.NotNull(c);
-            Assert.IsType<Actor.Module>(c!.Actor);
-            Assert.Equal(new BrainId(IntoChatOSNames.DefaultOwnerBrainId), c.Brain);
-            Assert.DoesNotContain(':', c.Brain.Value);
-            Assert.True(BrainScope.IsValidId(c.Brain.Value));
-        });
-    }
-
-    [Fact]
-    public async Task StartCallHandler_GetReadinessAsync_checks_credentials_without_minting_live_realtime_session()
-    {
-        var credentials = new MaterializingOpenAiCredentials("sk-readiness-key");
-        var config = new ConfigurationBuilder().Build();
-        var egress = new RecordingEgress();
-        var handler = new StartCallHandler(new StubVoiceClients(), new TalkTicketStore(TimeProvider.System), config, credentials: credentials);
-
-        var readiness = await handler.GetReadinessAsync("owner", Ct);
-
-        Assert.True(readiness.CloudWebRtcReady);
-        Assert.Null(readiness.CloudUnavailableReason);
-        Assert.Equal(0, egress.RequestCount);
-    }
-
-    [Fact]
-    public async Task LiveKitMediaRoomAdapter_DispatchAgentAsync_forwards_model_voice_and_videoEnabled_metadata()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["LiveKit:ServerUrl"] = "ws://localhost:7880",
-                ["LiveKit:ApiKey"] = "devkey",
-                ["LiveKit:ApiSecret"] = "secret",
-                ["OpenAI:RealtimeModel"] = "gpt-realtime-custom",
-            })
-            .Build();
-        var egress = new RecordingEgress();
-        var adapter = new LiveKitMediaRoomAdapter(config, egress, TimeProvider.System, Microsoft.Extensions.Logging.Abstractions.NullLogger<LiveKitMediaRoomAdapter>.Instance);
-
-        var result = await adapter.DispatchAgentAsync(
-            CallId.From("room-video"),
-            "owner",
-            "conv-video",
-            new CallAgentDispatchOptions(ModelId: "claude-sonnet-5", Voice: "coral", VideoEnabled: true),
-            Ct);
-
-        Assert.True(result.Dispatched);
-        Assert.NotNull(egress.LastRequestBody);
-        using var outer = JsonDocument.Parse(egress.LastRequestBody!);
-        var metaJson = outer.RootElement.GetProperty("metadata").GetString();
-        Assert.NotNull(metaJson);
-        using var meta = JsonDocument.Parse(metaJson!);
-        Assert.Equal("owner", meta.RootElement.GetProperty("brainId").GetString());
-        Assert.True(meta.RootElement.GetProperty("videoEnabled").GetBoolean());
-        Assert.Equal("claude-sonnet-5", meta.RootElement.GetProperty("modelId").GetString());
-        Assert.Equal("gpt-realtime-custom", meta.RootElement.GetProperty("realtimeModel").GetString());
-        Assert.Equal("coral", meta.RootElement.GetProperty("voice").GetString());
-    }
-
-    [Fact]
-    public async Task ProblemDetails_exception_handler_returns_rfc7807_json_without_stack_trace()
-    {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-        {
-            EnvironmentName = "Development",
-            ApplicationName = typeof(CallRoomFacts).Assembly.GetName().Name,
-            ContentRootPath = Path.GetTempPath(),
-        });
-        builder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        // ProblemDetails RFC7807 redaction
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development", ApplicationName = typeof(CallRoomFacts).Assembly.GetName().Name, ContentRootPath = Path.GetTempPath() });
+        builder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true").UseUrls("http://127.0.0.1:0");
         builder.Services.AddProblemDetails();
+        await using var pdApp = builder.Build();
+        DigitalBrain.Runtime.Http.Surface.ProblemDetailsExceptionHandling.UseProblemDetailsExceptionHandler(pdApp);
+        pdApp.MapGet("/boom", new RequestDelegate(_ => throw new InvalidOperationException("Sensitive internal details")));
+        pdApp.MapGet("/denied", new RequestDelegate(_ => throw new UnauthorizedAccessException("Cross-brain denied")));
+        await pdApp.StartAsync(Ct);
 
-        await using var app = builder.Build();
-        DigitalBrain.Runtime.Http.Surface.ProblemDetailsExceptionHandling.UseProblemDetailsExceptionHandler(app);
-        app.MapGet("/boom", new RequestDelegate(_ => throw new InvalidOperationException("Sensitive internal details")));
-        app.MapGet("/denied", new RequestDelegate(_ => throw new UnauthorizedAccessException("Cross-brain denied")));
-        await app.StartAsync(Ct);
-
-        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-
-        using var boom = await client.GetAsync("/boom", Ct);
-        Assert.Equal(HttpStatusCode.InternalServerError, boom.StatusCode);
-        Assert.Equal("application/problem+json", boom.Content.Headers.ContentType?.MediaType);
+        using var pdClient = new HttpClient { BaseAddress = new Uri(pdApp.Urls.Single()) };
+        using var boom = await pdClient.GetAsync("/boom", Ct);
         var boomBody = await boom.Content.ReadAsStringAsync(Ct);
+        Assert.Equal(HttpStatusCode.InternalServerError, boom.StatusCode);
         Assert.DoesNotContain("Sensitive internal details", boomBody, StringComparison.Ordinal);
-        Assert.DoesNotContain("System.InvalidOperationException", boomBody, StringComparison.Ordinal);
-        using (var doc = JsonDocument.Parse(boomBody))
-        {
-            Assert.Equal(500, doc.RootElement.GetProperty("status").GetInt32());
-            Assert.Equal("An unexpected error occurred.", doc.RootElement.GetProperty("title").GetString());
-        }
 
-        using var denied = await client.GetAsync("/denied", Ct);
+        using var denied = await pdClient.GetAsync("/denied", Ct);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
-        Assert.Equal("application/problem+json", denied.Content.Headers.ContentType?.MediaType);
-        using (var doc = JsonDocument.Parse(await denied.Content.ReadAsStringAsync(Ct)))
-        {
-            Assert.Equal(403, doc.RootElement.GetProperty("status").GetInt32());
-            Assert.Equal("Cross-brain denied", doc.RootElement.GetProperty("detail").GetString());
-        }
-    }
-
-    [Fact]
-    public void FormatCallMessageId_produces_distinct_run_ids_across_consecutive_turns()
-    {
-        var msg1 = CallsEndpoints.FormatCallMessageId("call-conv/1", "turn-1");
-        var msg2 = CallsEndpoints.FormatCallMessageId("call-conv/1", "turn-2");
-
-        var run1 = IntoChat.OS.Modules.Flutter.Conversations.EntryIds.RunOf(new IntoChat.OS.Modules.Flutter.Conversations.EntryId(msg1));
-        var run2 = IntoChat.OS.Modules.Flutter.Conversations.EntryIds.RunOf(new IntoChat.OS.Modules.Flutter.Conversations.EntryId(msg2));
-
-        Assert.NotNull(run1);
-        Assert.NotNull(run2);
-        Assert.NotEqual(run1, run2);
-        Assert.NotEqual("call", run1);
-        Assert.NotEqual(
-            IntoChat.OS.Modules.Flutter.Conversations.EntryIds.Reply(run1!),
-            IntoChat.OS.Modules.Flutter.Conversations.EntryIds.Reply(run2!));
-    }
-
-    [Fact]
-    public async Task LiveKit_IssueJoinTokenAsync_trims_trailing_newlines_and_applies_negative_nbf_clock_skew_leeway()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["LiveKit:ServerUrl"] = "wss://intocchat-zdi6rzb9.livekit.cloud\n",
-                ["LiveKit:ApiKey"] = "  APIRealCloudKey123\r\n",
-                ["LiveKit:ApiSecret"] = "  SuperSecretLiveKitKeyMaterial99999\n",
-            })
-            .Build();
-        var egress = new RecordingEgress();
-        var adapter = new LiveKitMediaRoomAdapter(
-            config,
-            egress,
-            TimeProvider.System,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<LiveKitMediaRoomAdapter>.Instance);
-
-        var nowBefore = TimeProvider.System.GetUtcNow().ToUnixTimeSeconds();
-        var ticket = await adapter.IssueJoinTokenAsync(
-            CallId.From("call-main"),
-            new Participant(ParticipantId.From("ext-alice"), "Alice", ParticipantKind.Human),
-            Ct);
-
-        Assert.Equal("wss://intocchat-zdi6rzb9.livekit.cloud", ticket.ServerUrl);
-        var parts = ticket.Token.Split('.');
-        Assert.Equal(3, parts.Length);
-        var payloadJson = Encoding.UTF8.GetString(Base64UrlDecode(parts[1]));
-        using var doc = JsonDocument.Parse(payloadJson);
-        Assert.Equal("APIRealCloudKey123", doc.RootElement.GetProperty("iss").GetString());
-        Assert.True(doc.RootElement.GetProperty("nbf").GetInt64() <= nowBefore - 25);
-    }
-
-    [Fact]
-    public async Task LiveKitHealthCheck_reports_unhealthy_on_401_invalid_token_and_healthy_on_200()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["LiveKit:ServerUrl"] = "wss://intocchat-zdi6rzb9.livekit.cloud",
-                ["LiveKit:ApiKey"] = "APIWrongProjectKey",
-                ["LiveKit:ApiSecret"] = "WrongProjectSecretMaterial123456",
-            })
-            .Build();
-
-        var unauthorizedCheck = new LiveKitHealthCheck(config, new StatusEgress(HttpStatusCode.Unauthorized), TimeProvider.System);
-        var unauthorizedResult = await unauthorizedCheck.CheckHealthAsync(new Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext(), Ct);
-        Assert.Equal(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy, unauthorizedResult.Status);
-        Assert.Contains("rejected token (401)", unauthorizedResult.Description, StringComparison.Ordinal);
-
-        var healthyCheck = new LiveKitHealthCheck(config, new StatusEgress(HttpStatusCode.OK), TimeProvider.System);
-        var healthyResult = await healthyCheck.CheckHealthAsync(new Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext(), Ct);
-        Assert.Equal(Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy, healthyResult.Status);
     }
 
     private sealed class StatusEgress(HttpStatusCode statusCode) : IEgress

@@ -210,6 +210,7 @@ final class ChatShelfThreadDto {
     this.activeModel,
     this.activeModelLabel,
     this.memberCount = 0,
+    this.avatarUrl,
     bool? includeIno,
   }) : includeIno = includeIno ?? (kind == ChatThreadKind.ino);
 
@@ -276,6 +277,7 @@ final class ChatShelfThreadDto {
           jsonStrOrNull(json, 'model'),
       activeModelLabel: jsonStrOrNull(json, 'activeModelLabel'),
       memberCount: jsonInt(json, 'memberCount'),
+      avatarUrl: jsonStrOrNull(json, 'avatarUrl'),
       includeIno: jsonBool(
         json,
         'includeIno',
@@ -309,6 +311,7 @@ final class ChatShelfThreadDto {
   final String? activeModel;
   final String? activeModelLabel;
   final int memberCount;
+  final String? avatarUrl;
   final bool includeIno;
 
   ChatShelfThreadDto copyWith({
@@ -326,6 +329,7 @@ final class ChatShelfThreadDto {
     String? folder,
     String? activeModel,
     String? activeModelLabel,
+    String? avatarUrl,
     bool? includeIno,
   }) => ChatShelfThreadDto(
     threadId: threadId,
@@ -353,6 +357,7 @@ final class ChatShelfThreadDto {
     activeModel: activeModel ?? this.activeModel,
     activeModelLabel: activeModelLabel ?? this.activeModelLabel,
     memberCount: memberCount,
+    avatarUrl: avatarUrl ?? this.avatarUrl,
     includeIno: includeIno ?? this.includeIno,
   );
 }
@@ -368,6 +373,7 @@ final class ChatContactDto {
     this.brainId,
     this.directThreadId,
     this.canCall = true,
+    this.avatarUrl,
   });
 
   factory ChatContactDto.fromJson(Map<String, dynamic> json) => ChatContactDto(
@@ -379,6 +385,7 @@ final class ChatContactDto {
     brainId: jsonStrOrNull(json, 'brainId'),
     directThreadId: jsonStrOrNull(json, 'directThreadId'),
     canCall: jsonBool(json, 'canCall', fallback: true),
+    avatarUrl: jsonStrOrNull(json, 'avatarUrl'),
   );
 
   final String contactId;
@@ -389,6 +396,7 @@ final class ChatContactDto {
   final String? brainId;
   final String? directThreadId;
   final bool canCall;
+  final String? avatarUrl;
 }
 
 /// One attachment on a chat timeline entry (mirrors C# `AttachmentRef`).
@@ -786,6 +794,7 @@ final class ChatEntryDto {
     required this.text,
     this.senderId = '',
     this.senderName = '',
+    this.senderAvatarUrl,
     this.isSelf = false,
     this.isIno = false,
     this.createdAt,
@@ -834,6 +843,9 @@ final class ChatEntryDto {
           jsonStrOrNull(json, 'authorName') ??
           jsonStrOrNull(json, 'senderName') ??
           (isIno ? 'Ino' : (isSelf ? 'You' : '')),
+      senderAvatarUrl:
+          jsonStrOrNull(json, 'authorAvatarUrl') ??
+          jsonStrOrNull(json, 'senderAvatarUrl'),
       isSelf: isSelf,
       isIno: isIno,
       createdAt:
@@ -866,6 +878,7 @@ final class ChatEntryDto {
   final String text;
   final String senderId;
   final String senderName;
+  final String? senderAvatarUrl;
   final bool isSelf;
   final bool isIno;
   final DateTime? createdAt;

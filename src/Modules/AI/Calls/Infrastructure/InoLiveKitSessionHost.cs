@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Conversations;
@@ -11,6 +12,7 @@ using IntoChat.OS.Modules.AI.Calls.Presentation;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using LiveKit.Rtc;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -45,7 +47,8 @@ internal sealed class InoLiveKitSessionHost(
     TimeProvider clock,
     ILogger<InoLiveKitSessionHost> logger,
     IVideoFrameEncoder? videoFrameEncoder = null,
-    ConversationDefaults? defaults = null) : IInoCallAgentHost, IAsyncDisposable
+    ConversationDefaults? defaults = null,
+    IIdentityClient? identity = null) : IInoCallAgentHost, IAsyncDisposable
 {
     private string DefaultAgentId => (defaults ?? ConversationDefaults.Generic).DefaultAgentId;
     internal string EventTopic => $"{DefaultAgentId}.call.events";
@@ -267,10 +270,12 @@ internal sealed class InoLiveKitSessionHost(
         IRealtimeClient? realtimeClient = null;
         IRealtimeClientSession? realtimeSession = null;
         IConversation? conversation = null;
+        Caller? sessionCaller = null;
 
         try
         {
-            using var callerScope = edge.Enter(edge.Person(hostBrain.Value, hostBrain.Value, hostBrain));
+            sessionCaller = await ResolveHostOwnerCallerAsync(hostBrain, ct).ConfigureAwait(false);
+            using var callerScope = edge.Enter(sessionCaller);
 
             if (CountHumans(room) == 0)
             {
@@ -496,7 +501,7 @@ internal sealed class InoLiveKitSessionHost(
 
             if (conversation is not null)
             {
-                using var summaryScope = edge.Enter(edge.Person(hostBrain.Value, hostBrain.Value, hostBrain));
+                using var summaryScope = edge.Enter(sessionCaller ?? edge.Module(AIModule.ModuleName, hostBrain));
                 await PostCallSummarySafeAsync(conversation, roomId.Value, videoEnabled, callRecord).ConfigureAwait(false);
             }
 
@@ -551,6 +556,31 @@ internal sealed class InoLiveKitSessionHost(
 
     private static int CountHumans(Room room)
         => room.RemoteParticipants.Values.Count(static p => !IsAgentIdentity(p.Identity));
+
+    private async Task<Caller> ResolveHostOwnerCallerAsync(BrainId hostBrain, CancellationToken ct)
+    {
+        if (identity is not null)
+        {
+            try
+            {
+                var owner = await identity.OwnerOfBrain(hostBrain.Value).WaitAsync(ct).ConfigureAwait(false);
+                if (owner is not null
+                    && !string.IsNullOrWhiteSpace(owner.OwnerPrincipalId)
+                    && !string.IsNullOrWhiteSpace(owner.AccountId))
+                {
+                    return edge.Person(owner.OwnerPrincipalId, owner.AccountId, hostBrain);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogDebug(ex, "Could not resolve directory owner for LiveKit host brain {BrainId}; falling back to AI module caller.", hostBrain.Value);
+            }
+
+            return edge.Module(AIModule.ModuleName, hostBrain);
+        }
+
+        return edge.Person(hostBrain.Value, hostBrain.Value, hostBrain);
+    }
 
     private static string? ResolveProviderVoice(ModelId? model, string? rawVoice)
     {

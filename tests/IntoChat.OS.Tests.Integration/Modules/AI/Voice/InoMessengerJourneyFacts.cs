@@ -1,6 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Tests.Support.Fakes.AI;
@@ -46,36 +47,26 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         Assert.IsType<Participant.Assistant>(view.Entries.OfType<Said>().Last().By);
 
         // The sidebar row for the thread reads its latest line.
-        ThreadEntry? entry = null;
-        for (var attempt = 0; attempt < 50 && entry?.Preview is not "Voice call · 12 s"; attempt++)
-        {
-            entry = await directory.Get(id.Value);
-            await Task.Delay(100, Ct);
-        }
+        var entry = await AsyncWait.ForValueAsync(
+            () => directory.Get(id.Value),
+            e => e?.Preview is "Voice call · 12 s",
+            timeout: TimeSpan.FromSeconds(5),
+            ct: Ct);
 
         Assert.Equal("Voice call · 12 s", entry?.Preview);
 
         // A deleted line never outlives itself in the sidebar: the preview falls back to the line before it.
         await thread.Delete(EntryIds.Post("ino-journey-post"));
-        for (var attempt = 0; attempt < 50 && entry?.Preview is not "Here are your 4 open leads."; attempt++)
-        {
-            entry = await directory.Get(id.Value);
-            await Task.Delay(100, Ct);
-        }
+        entry = await AsyncWait.ForValueAsync(
+            () => directory.Get(id.Value),
+            e => e?.Preview is "Here are your 4 open leads.",
+            timeout: TimeSpan.FromSeconds(5),
+            ct: Ct);
 
         Assert.Equal("Here are your 4 open leads.", entry?.Preview);
         script.ShouldBeFinished();
     }
 
-    private static async Task<ConversationView> WaitAsync(IConversation thread, Func<ConversationView, bool> done)
-    {
-        for (var attempt = 0; attempt < 100; attempt++)
-        {
-            var view = await thread.Read();
-            if (done(view)) { return view; }
-            await Task.Delay(100, Ct);
-        }
-
-        return await thread.Read();
-    }
+    private static Task<ConversationView> WaitAsync(IConversation thread, Func<ConversationView, bool> done)
+        => AsyncWait.ForValueAsync(() => thread.Read(), done, timeout: TimeSpan.FromSeconds(10), ct: Ct);
 }

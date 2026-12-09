@@ -415,8 +415,8 @@ internal sealed class ConnectedComputeRouter(
             return false;
         }
 
-        using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        probeCts.CancelAfter(availabilityBudget);
+        using var probeTimeout = new CancellationTokenSource(availabilityBudget, _clock);
+        using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct, probeTimeout.Token);
 
         try
         {
@@ -459,8 +459,8 @@ internal sealed class ConnectedComputeRouter(
             return;
         }
 
-        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        bounded.CancelAfter(AvailabilityTimeout);
+        using var refreshTimeout = new CancellationTokenSource(AvailabilityTimeout, _clock);
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, refreshTimeout.Token);
 
         try
         {

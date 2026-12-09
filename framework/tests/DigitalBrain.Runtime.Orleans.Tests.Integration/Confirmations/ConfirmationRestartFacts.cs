@@ -1,6 +1,7 @@
 using DigitalBrain.Confirmation;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
+using DigitalBrain.Testing;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Confirmations;
 
@@ -32,17 +33,12 @@ public sealed class ConfirmationRestartFacts(StatefulSilo silo) : IClassFixture<
 
         await silo.Restart(ct);
 
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(60));
-        ConfirmationResolved? expired = null;
-        while (expired is null)
-        {
-            var page = await silo.History(brain.Value).Read(id, 0, 20, limit.Token);
-            expired = page.Signals.Select(entry => entry.Signal).OfType<ConfirmationResolved>()
-                .FirstOrDefault(signal => signal.PlanId == plan.Id);
-            if (expired is not null) { break; }
-            await Task.Delay(150, limit.Token);
-        }
+        var expired = (await AsyncWait.ForValueAsync(
+            async () => (await silo.History(brain.Value).Read(id, 0, 20, ct)).Signals.Select(entry => entry.Signal)
+                .OfType<ConfirmationResolved>().FirstOrDefault(signal => signal.PlanId == plan.Id),
+            signal => signal is not null,
+            TimeSpan.FromSeconds(60),
+            ct: ct))!;
 
         Assert.Equal(ConfirmationOutcome.Expired, expired.Outcome);
         Assert.Equal(ConfirmationDenyReason.Expired, expired.Reason);

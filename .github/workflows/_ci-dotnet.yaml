@@ -49,16 +49,30 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/setup-toolchain
-      - name: Restore & build solution
+      - name: Restore, build solution & verify OpenAPI contract
         run: |
+          dotnet sln Intochat.OS.slnx remove tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj
           dotnet restore Intochat.OS.slnx -v quiet -p:RestoreUseStaticGraphEvaluation=true
-          dotnet build Intochat.OS.slnx -c Release --no-restore -p:CodeGraphRefresh=false -p:DebugType=none
-          dotnet pack Intochat.OS.slnx -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
-      - name: Prune non-Linux native runtimes and browser tests
+          opt_flag=""
+          if [ "${{ inputs.packaging }}" != "true" ] && [ "${GITHUB_REF}" != "refs/heads/master" ]; then
+            opt_flag="-p:Optimize=false"
+          fi
+          dotnet build Intochat.OS.slnx -c Release --no-restore $opt_flag -p:CodeGraphRefresh=false -p:DebugType=none -p:OpenApiGenerateDocuments=true -p:EnableRequestDelegateGenerator=true -p:TreatWarningsAsErrors=true
+          dotnet run eng/openapi.cs -- --skip-build --configuration Release
+      - name: Pack packages (full on master/packaging, template-only on PRs)
+        run: |
+          if [ "${{ inputs.packaging }}" = "true" ] || [ "${GITHUB_REF}" = "refs/heads/master" ]; then
+            dotnet pack Intochat.OS.slnx -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
+          else
+            for pkg in DigitalBrain DigitalBrain.Simulation DigitalBrain.Testing DigitalBrain.Testing.Silo DigitalBrain.Runtime.Orleans DigitalBrain.Identity.Local; do
+              dotnet pack "framework/src/$pkg/$pkg.csproj" -c Release --no-build -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
+            done
+          fi
+      - name: Prune non-Linux native runtimes and Playwright assets
         run: |
           find artifacts/bin -mindepth 4 -maxdepth 4 -path '*/runtimes/*' -type d \
             ! -name 'linux-x64' ! -name 'linux' ! -name 'unix' -exec rm -rf {} +
-          rm -rf artifacts/bin/*/*/.playwright/node/win* artifacts/bin/*/*/.playwright/node/darwin* artifacts/bin/*.Tests.Browser
+          rm -rf artifacts/bin/*/*/.playwright
       - uses: actions/upload-artifact@v7
         with: { name: packages, path: artifacts/packages, compression-level: 1, retention-days: 1 }
       - uses: actions/upload-artifact@v7
@@ -69,18 +83,18 @@ jobs:
             artifacts/obj/*/project.assets.json
           compression-level: 1
           retention-days: 1
-      - run: rm -rf artifacts/bin/*.Tests.Unit
       - uses: actions/upload-artifact@v7
-        with: { name: compiled-artifacts, path: artifacts/bin, compression-level: 1, retention-days: 1 }
-
-  openapi:
-    name: openapi
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-toolchain
-      - run: dotnet run eng/openapi.cs
+        with:
+          name: compiled-artifacts
+          path: |
+            artifacts/bin/IntoChat.OS.Tests.Integration
+            artifacts/bin/IntoChat.OS.Tests.E2E
+            artifacts/bin/IntoChat.OS.Kernel
+            artifacts/bin/IntoChat.OS.Sandbox
+            artifacts/bin/DigitalBrain*.Tests.Integration
+            artifacts/bin/DigitalBrain.Framework.Tests.E2E
+          compression-level: 1
+          retention-days: 1
 
   test-unit:
     name: test-unit
@@ -176,6 +190,7 @@ jobs:
         with:
           artifact: compiled-artifacts
           modules: artifacts/bin/IntoChat.OS.Tests.E2E/release/IntoChat.OS.Tests.E2E.dll
+          extra-args: -- --filter-not-trait "tier=nightly"
           azurite: 'true'
 
   package-dry-run:

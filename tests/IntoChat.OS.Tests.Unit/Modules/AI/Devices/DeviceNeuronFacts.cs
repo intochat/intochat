@@ -233,32 +233,38 @@ public sealed class DeviceNeuronFacts
 
     private static async Task Eventually(Func<Task> assertion)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         Exception? last = null;
-        while (DateTime.UtcNow < deadline)
-        {
-            try
+        await AsyncWait.EventuallyAsync(
+            async () =>
             {
-                await assertion().ConfigureAwait(false);
-                return;
-            }
-            catch (Exception error)
-            {
-                last = error;
-                await Task.Delay(15, Ct).ConfigureAwait(false);
-            }
-        }
-        await assertion().ConfigureAwait(false);
-        if (last is not null)
-        {
-            throw last;
-        }
+                try { await assertion().ConfigureAwait(false); return true; }
+                catch (Exception error) { last = error; return false; }
+            },
+            TimeSpan.FromSeconds(5),
+            last?.Message,
+            ct: Ct);
     }
 
     private static Task Eventually(Action assertion) => Eventually(() => { assertion(); return Task.CompletedTask; });
 
     [Fact]
-    public async Task OneAtATime()
+    public async Task DeviceInstallQueueDeduplicationProgressResumeAndAccessGuards()
+    {
+        await OneAtATime();
+        await TwoBrainsOneDownload();
+        await UseSwitchesOnlyWhenReady();
+        await AFailedInstallKeepsTheOldModel();
+        await ProgressIsThrottledToWholePercents();
+        await ADownloadResumesAfterRestart();
+        await CancelStopsTheRuntime();
+        await ARoleModelCannotBeRemoved();
+        await UseRefusesAModelWithoutTheRolesAbility();
+        await AnotherMachineIsRefused();
+        OldStateWithoutRecentLoads();
+        await ReportRefusesNonInstallerCallers();
+    }
+
+    private static async Task OneAtATime()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -279,8 +285,7 @@ public sealed class DeviceNeuronFacts
         h.Runtime.Finish(ModelB);
     }
 
-    [Fact]
-    public async Task TwoBrainsOneDownload()
+    private static async Task TwoBrainsOneDownload()
     {
         await using var h = new Harness();
         using (h.AsPerson("owner"))
@@ -297,8 +302,7 @@ public sealed class DeviceNeuronFacts
         h.Runtime.Finish(ModelA);
     }
 
-    [Fact]
-    public async Task UseSwitchesOnlyWhenReady()
+    private static async Task UseSwitchesOnlyWhenReady()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -311,8 +315,7 @@ public sealed class DeviceNeuronFacts
         await Eventually(() => Assert.Equal((ModelRole.Chat, ModelA), Assert.Single(h.Catalog.SetRoles)));
     }
 
-    [Fact]
-    public async Task AFailedInstallKeepsTheOldModel()
+    private static async Task AFailedInstallKeepsTheOldModel()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -330,8 +333,7 @@ public sealed class DeviceNeuronFacts
         Assert.Empty(h.Catalog.SetRoles);
     }
 
-    [Fact]
-    public async Task ProgressIsThrottledToWholePercents()
+    private static async Task ProgressIsThrottledToWholePercents()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -355,8 +357,7 @@ public sealed class DeviceNeuronFacts
         Assert.InRange(downloadingSignals, 1, 101);
     }
 
-    [Fact]
-    public async Task ADownloadResumesAfterRestart()
+    private static async Task ADownloadResumesAfterRestart()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -376,8 +377,7 @@ public sealed class DeviceNeuronFacts
         h.Runtime.Finish(ModelA);
     }
 
-    [Fact]
-    public async Task CancelStopsTheRuntime()
+    private static async Task CancelStopsTheRuntime()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -391,8 +391,7 @@ public sealed class DeviceNeuronFacts
         await Eventually(async () => Assert.Equal(InstallState.Cancelled, Last(await device.Read(), ModelA)?.State));
     }
 
-    [Fact]
-    public async Task ARoleModelCannotBeRemoved()
+    private static async Task ARoleModelCannotBeRemoved()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -405,8 +404,7 @@ public sealed class DeviceNeuronFacts
         Assert.Contains("Chat", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task UseRefusesAModelWithoutTheRolesAbility()
+    private static async Task UseRefusesAModelWithoutTheRolesAbility()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -414,8 +412,7 @@ public sealed class DeviceNeuronFacts
         Assert.Contains("Hear", error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task AnotherMachineIsRefused()
+    private static async Task AnotherMachineIsRefused()
     {
         await using var h = new Harness();
         using var asOwner = h.AsPerson();
@@ -423,16 +420,14 @@ public sealed class DeviceNeuronFacts
         await Assert.ThrowsAsync<ServiceUnavailableException>(other.Read);
     }
 
-    [Fact]
-    public void OldStateWithoutRecentLoads()
+    private static void OldStateWithoutRecentLoads()
     {
         var state = JsonSerializer.Deserialize<DeviceState>("""{"queue":[]}""", new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.NotNull(state);
         Assert.Empty(state!.Recent);
     }
 
-    [Fact]
-    public async Task ReportRefusesNonInstallerCallers()
+    private static async Task ReportRefusesNonInstallerCallers()
     {
         await using var h = new Harness();
         using (h.AsPerson())

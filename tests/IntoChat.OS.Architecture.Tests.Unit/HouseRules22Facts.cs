@@ -1857,4 +1857,37 @@ public sealed class HouseRules22Facts
         static bool IsAmbientMethodName(string name) =>
             name is "Get" or "GetOptional" or "TryGetOptional" or "Implements";
     }
+
+    // Rule #24: Production Neurons & Screens may not call Thread.Sleep or finite wall-clock Task.Delay without Context.Time.
+    // (Unit, BDD, and Integration test projects enforce this at compile time via Microsoft.CodeAnalysis.BannedApiAnalyzers + eng/BannedTimeSymbols.txt.)
+    [Fact]
+    public void HouseRule24_NeuronsAndScreensUseContextTimersOrContextTime()
+    {
+        var offenders = new List<string>();
+        foreach (var (src, cls) in NeuronAndScreenClasses.Value)
+        {
+            foreach (var inv in cls.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (inv.Expression is not MemberAccessExpressionSyntax ma) { continue; }
+                var name = ma.Name.Identifier.Text;
+                var recv = ma.Expression.ToString();
+                if (name == "Sleep" && recv is "Thread" or "System.Threading.Thread")
+                {
+                    offenders.Add($"{DisplayPath(src)} ({cls.Identifier.Text}): Thread.Sleep");
+                }
+                else if (name == "Delay" && recv is "Task" or "System.Threading.Tasks.Task" && inv.ArgumentList.Arguments.Count < 3)
+                {
+                    var args = inv.ArgumentList.Arguments;
+                    var isInfinite = args.Count >= 2 && (args[0].ToString().Contains("Infinite", StringComparison.Ordinal) || args[0].ToString() == "-1");
+                    var hasTimeProvider = args.Count == 2 && !args[1].ToString().EndsWith("ct", StringComparison.OrdinalIgnoreCase) && !args[1].ToString().Contains("Token", StringComparison.Ordinal);
+                    if (!isInfinite && !hasTimeProvider)
+                    {
+                        offenders.Add($"{DisplayPath(src)} ({cls.Identifier.Text}): Task.Delay without Context.Time");
+                    }
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0, "Neurons/Screens must use Context.Timers, Context.Reminders, or Task.Delay(..., Context.Time, ct):\n" + string.Join('\n', offenders));
+    }
 }

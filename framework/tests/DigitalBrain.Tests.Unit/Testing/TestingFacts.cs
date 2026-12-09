@@ -55,7 +55,23 @@ public sealed class TestingFacts
     private static readonly NeuronId Id = new(new BrainId("alice"), "sample", "one");
 
     [Fact]
-    public async Task Harness_attaches_a_fake_context_and_runs_activation()
+    public async Task NeuronHarnessStateTimersProxiesSynapsesAndSiloFallback()
+    {
+        await Harness_attaches_a_fake_context_and_runs_activation();
+        await AssertPublished_fails_with_the_recorded_list();
+        await Harness_runs_deactivation();
+        await State_saves_loads_and_clears();
+        await Reminders_fire_on_the_attached_neuron();
+        await Reminders_without_a_neuron_throw();
+        await Timers_fire_when_time_advances();
+        await ManualTimers_record_keep_alive_until_a_one_shot_fires_or_a_timer_stops();
+        Proxies_return_registered_instances();
+        await Capability_broker_returns_registered_capabilities();
+        await Synapses_and_operations_are_recorded();
+        await SiloHost_without_the_runtime_names_the_package();
+    }
+
+    private static async Task Harness_attaches_a_fake_context_and_runs_activation()
     {
         var harness = await NeuronHarness.Create<SampleNeuron>(Id, TestContext.Current.CancellationToken);
 
@@ -64,8 +80,7 @@ public sealed class TestingFacts
         Assert.Equal(1, harness.Context.MemoryState.Saves);
     }
 
-    [Fact]
-    public async Task AssertPublished_fails_with_the_recorded_list()
+    private static async Task AssertPublished_fails_with_the_recorded_list()
     {
         var harness = await NeuronHarness.Create<SampleNeuron>(Id, TestContext.Current.CancellationToken);
 
@@ -75,16 +90,14 @@ public sealed class TestingFacts
         Assert.Throws<NeuronAssertionException>(harness.AssertNothingPublished);
     }
 
-    [Fact]
-    public async Task Harness_runs_deactivation()
+    private static async Task Harness_runs_deactivation()
     {
         var harness = await NeuronHarness.Create<SampleNeuron>(Id, TestContext.Current.CancellationToken);
         await harness.Deactivate(DeactivationCause.Idle, TestContext.Current.CancellationToken);
         Assert.Equal(DeactivationCause.Idle, harness.Neuron.Deactivated);
     }
 
-    [Fact]
-    public async Task State_saves_loads_and_clears()
+    private static async Task State_saves_loads_and_clears()
     {
         var state = new InMemoryNeuronState();
         await state.Save(new Counter { Count = 3 }, [new Pinged(3)]);
@@ -95,8 +108,7 @@ public sealed class TestingFacts
         Assert.False(state.Exists);
     }
 
-    [Fact]
-    public async Task Reminders_fire_on_the_attached_neuron()
+    private static async Task Reminders_fire_on_the_attached_neuron()
     {
         var harness = await NeuronHarness.Create<SampleNeuron>(Id, TestContext.Current.CancellationToken);
         await harness.Context.Reminders.Start("daily", TimeSpan.FromHours(1), TimeSpan.FromDays(1));
@@ -107,15 +119,13 @@ public sealed class TestingFacts
         Assert.Equal(["daily"], await harness.Context.Reminders.Names());
     }
 
-    [Fact]
-    public async Task Reminders_without_a_neuron_throw()
+    private static async Task Reminders_without_a_neuron_throw()
     {
         var reminders = new ManualReminders();
         await Assert.ThrowsAsync<InvalidOperationException>(() => reminders.Fire("x", TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public async Task Timers_fire_when_time_advances()
+    private static async Task Timers_fire_when_time_advances()
     {
         var time = new ManualTime();
         var start = time.GetUtcNow();
@@ -136,8 +146,7 @@ public sealed class TestingFacts
         Assert.Empty(await timers.Advance(TimeSpan.FromMinutes(1)));
     }
 
-    [Fact]
-    public async Task ManualTimers_record_keep_alive_until_a_one_shot_fires_or_a_timer_stops()
+    private static async Task ManualTimers_record_keep_alive_until_a_one_shot_fires_or_a_timer_stops()
     {
         var timers = new ManualTimers(new ManualTime());
         timers.Start("once", TimeSpan.FromSeconds(3), null, keepAlive: true);
@@ -151,8 +160,7 @@ public sealed class TestingFacts
         Assert.Empty(timers.KeepAliveNames);
     }
 
-    [Fact]
-    public void Proxies_return_registered_instances()
+    private static void Proxies_return_registered_instances()
     {
         var other = new NeuronId(new BrainId("alice"), "greeter", "g");
         var proxies = new FakeNeuronProxies().Register<IGreeter>(other, new Greeter());
@@ -163,15 +171,13 @@ public sealed class TestingFacts
         Assert.Contains(missing.ToString(), error.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task Capability_broker_returns_registered_capabilities()
+    private static async Task Capability_broker_returns_registered_capabilities()
     {
         var broker = new FakeCapabilityBroker().Register<IGreeter>(new Greeter());
         Assert.Equal("hi", (await broker.Resolve<IGreeter>(new BrainId("alice"), TestContext.Current.CancellationToken)).Greet());
     }
 
-    [Fact]
-    public async Task Synapses_and_operations_are_recorded()
+    private static async Task Synapses_and_operations_are_recorded()
     {
         var to = new NeuronId(new BrainId("alice"), "sink", "s");
         var synapses = new RecordingSynapses(to);
@@ -192,8 +198,7 @@ public sealed class TestingFacts
         operations.All[op.Id].Dispose();
     }
 
-    [Fact]
-    public async Task SiloHost_without_the_runtime_names_the_package()
+    private static async Task SiloHost_without_the_runtime_names_the_package()
     {
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => SiloHost.Local(ct: TestContext.Current.CancellationToken));
         Assert.Contains("DigitalBrain.Runtime.Orleans", error.Message, StringComparison.Ordinal);

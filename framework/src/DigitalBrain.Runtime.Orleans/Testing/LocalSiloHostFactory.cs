@@ -71,12 +71,17 @@ public sealed class LocalSiloHostFactory : IInProcessHostFactory
         };
         foreach (var (key, value) in options.Configuration) { values[key] = value; }
         builder.Configuration.AddInMemoryCollection(values);
+        builder.Services.Configure<HostOptions>(hostOptions => hostOptions.ShutdownTimeout = TimeSpan.FromSeconds(3));
         builder.UseRuntimeOptions(_options);
         builder.UseClusterStore(_clusterStore);
         builder.UseModuleTopology(options.Modules, []);
         builder.UseOrleans(silo =>
         {
             silo.ConfigureTopologySilo();
+            silo.Configure<OrleansSdk.Configuration.GrainCollectionOptions>(collection =>
+            {
+                collection.DeactivationTimeout = TimeSpan.FromSeconds(3);
+            });
             _configureServices?.Invoke(silo.Services);
             if (_clusterStore is Unregistered && silo.Services.Any(d => d.ServiceType == typeof(DigitalBrain.Capabilities.Identity.IIdentityDirectoryPort)))
             {

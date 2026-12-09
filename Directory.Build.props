@@ -109,19 +109,16 @@
   <ItemGroup Condition="($(MSBuildProjectName.EndsWith('.Tests')) Or $(MSBuildProjectName.Contains('.Tests.'))) And !$(MSBuildProjectName.EndsWith('.Tests.Support'))">
     <PackageReference Include="xunit.v3.mtp-v2" />
     <Using Include="Xunit" />
+    <None Include="$(MSBuildThisFileDirectory)eng/testconfig.json"
+          Condition="!Exists('$(MSBuildProjectDirectory)/testconfig.json')"
+          Link="$(AssemblyName).testconfig.json"
+          TargetPath="$(AssemblyName).testconfig.json"
+          CopyToOutputDirectory="PreserveNewest" />
     <AssemblyAttribute Include="Xunit.TraitAttribute" Condition="'$(IntoChatOSTestTier)' != 'Legacy'">
       <_Parameter1>Tier</_Parameter1>
       <_Parameter2>$(IntoChatOSTestTier)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
-
-  <PropertyGroup>
-    <CodeGraphRefresh Condition="'$(CodeGraphRefresh)' == ''">false</CodeGraphRefresh>
-    <_CodeGraphRepositoryRoot>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory).'))</_CodeGraphRepositoryRoot>
-    <_CodeGraphIndex>$([System.IO.Path]::Combine('$(_CodeGraphRepositoryRoot)', '.codegraph'))</_CodeGraphIndex>
-    <_CodeGraphStamp>$([System.IO.Path]::Combine('$(_CodeGraphIndex)', 'msbuild-refresh.stamp'))</_CodeGraphStamp>
-    <_CodeGraphCommand Condition="'$(_CodeGraphCommand)' == ''">npx -y @colbymchenry/codegraph@1.6.5</_CodeGraphCommand>
-  </PropertyGroup>
 
   <!-- Framework projects keep their own analyzer level and suppressions without changing either side's settings. -->
   <PropertyGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/framework/'))">

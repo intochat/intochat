@@ -213,6 +213,26 @@ internal static class SettingsModelsAndWebView
                 description: "Download progress and queue on this device"));
         }
 
+        sections.Add(SettingsSection("presets", "Stack Presets",
+        [
+            SettingRow(
+                "models:preset",
+                "AI stack preset",
+                "Apply a coordinated Chat, Think, Fast, Voice, and Memory role bundle in one click. Uses personal OpenAI / OpenRouter keys when configured and Azure AI Foundry deployments automatically.",
+                below: SettingsControls.ComboBox(
+                    children,
+                    state.Variables,
+                    SettingsControls.AiStackPreset,
+                    "AI stack preset",
+                    SettingsControls.ResolveAiStackPreset(state),
+                    [
+                        new ComboBoxOption(SettingsControls.PresetCustom, "Custom (individual role selections)"),
+                        new ComboBoxOption(SettingsControls.PresetDevDual, "Dev Dual Stack · DeepSeek V4.1 Flash + OpenAI Luna / o4-mini (Recommended)"),
+                        new ComboBoxOption(SettingsControls.PresetOpenAiCost, "OpenAI Cost-Effective · GPT-5.4 Mini + Luna / o4-mini + Nano / 4o-mini"),
+                        new ComboBoxOption(SettingsControls.PresetChineseCost, "Chinese Cost-Effective · DeepSeek V4.1 Flash + Kimi K3.1 Pro + GLM / Foundry"),
+                    ])),
+        ], description: "One-click role bundles optimized for cost-effective development and voice calls"));
+
         sections.Add(SettingsSection("roles", "Roles", roleRows,
             description: "Choose the model each capability uses across Ino and background neurons"));
         sections.Add(SettingsSection("inference-voice", "Inference & Voice",

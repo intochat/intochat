@@ -162,6 +162,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         await FollowChild<IFormControl, Submitted>(SettingsControls.McpAddForm);
 
         foreach (var role in Enum.GetValues<ModelRole>()) { await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.RoleKey(role)); }
+        await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.AiStackPreset);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.WebSearchProvider);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.ReasoningEffort);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.VoicePersona);

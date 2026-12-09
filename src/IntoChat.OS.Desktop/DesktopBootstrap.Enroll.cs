@@ -276,7 +276,7 @@ internal static partial class DesktopBootstrap
                 Trace.TraceWarning("Desktop single-instance IPC pipe loop encountered an error: {0}", ex.Message);
                 try
                 {
-                    await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(250), TimeProvider.System, cancellationToken).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {

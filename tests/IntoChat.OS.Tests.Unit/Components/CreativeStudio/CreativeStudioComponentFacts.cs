@@ -25,7 +25,6 @@ using IntoChat.OS.Modules.UI;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using ArtCraftWasmBundleManager = IntoChat.CreativeStudio.ArtCraftWasmBundleManager;
 
 namespace IntoChat.OS.Tests.Unit.Components.CreativeStudio;
 

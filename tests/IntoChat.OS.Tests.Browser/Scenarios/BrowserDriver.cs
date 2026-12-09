@@ -65,7 +65,16 @@ public sealed class BrowserDriver(IPage page, ScenarioRecording recording, strin
         var button = control.Locator("xpath=descendant-or-self::*[@role='button']").First;
         if (await button.CountAsync() > 0 && await button.IsVisibleAsync()) { control = button; }
         await Outline(control);
-        await control.ClickAsync(new() { Timeout = Timeout }).WaitAsync(ct);
+        try
+        {
+            await control.ClickAsync(new() { Timeout = Timeout }).WaitAsync(ct);
+        }
+        catch (TimeoutException ex) when (ex.Message.Contains("outside of the viewport", StringComparison.Ordinal))
+        {
+            // Flutter Web renders scrollables on a <canvas>, so items scrolled below the fold in flt-semantics-host
+            // cannot be scrolled into view by Playwright's HTML scroller; dispatch the semantic DOM click directly.
+            await control.DispatchEventAsync("click").WaitAsync(ct);
+        }
         // A slot child has no change stream of its own in the shell: it redraws on its refresh timer (2 s), so let one pass.
         await page.WaitForTimeoutAsync(2_500).WaitAsync(ct);
     }

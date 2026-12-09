@@ -5,28 +5,58 @@ using DigitalBrain.Contracts;
 namespace DigitalBrain.Testing.Tests.Unit.Hosting;
 
 // 04-08 Task 1: TestOS turn semantics, plus the ported os InMemoryRuntimeFacts and DeferFacts behaviours (Watch facts are gone with Phase 4).
-public sealed class TurnFacts : IAsyncLifetime
+public sealed class TurnFacts
 {
     private static readonly BrainId Brain = new("ada");
     private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(100);
-    private readonly Probe _probe = new();
-    private readonly OS _os;
 
-    public TurnFacts()
+    private static (OS Os, Probe Probe) NewHarness()
     {
-        _os = OS.Local(options => options.Services = _probe);
-        _os.Register(typeof(TurnProbe).Assembly);
+        var probe = new Probe();
+        var os = OS.Local(options => options.Services = probe);
+        os.Register(typeof(TurnProbe).Assembly);
+        return (os, probe);
     }
-
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
-
-    public ValueTask DisposeAsync() => _os.DisposeAsync();
 
     private static NeuronId Id(string type, string key = "one") => new(Brain, type, key);
 
-    // Behaviour 1
     [Fact]
-    public async Task Get_activates_the_registered_class_once_per_id_and_calls_through_the_proxy()
+    public async Task TurnSchedulingInterleavingJournalTimersAndDeactivation()
+    {
+        await RunCase((os, probe) => Get_activates_the_registered_class_once_per_id_and_calls_through_the_proxy(os));
+        await RunCase(A_plain_call_waits_for_the_turn_while_Interleaves_and_ReadOnlyCall_run_inside_it);
+        await RunCase(InterleavesWhen_interleaves_exactly_when_its_inherited_predicate_is_true);
+        await RunCase(A_Reentrant_class_interleaves_every_call);
+        await RunCase((os, _) => Save_writes_state_and_signal_as_one_journal_entry_and_state_survives_deactivation(os));
+        await RunCase(Timers_and_reminders_fire_as_turns_on_Advance_and_a_reminder_survives_deactivation);
+        await RunCase(Deactivate_runs_OnDeactivate_after_the_current_turn_and_Idle_waits_for_every_turn);
+        await RunCase((os, _) => Get_of_another_brain_throws_before_activation_and_an_unregistered_type_throws_with_its_name(os));
+    }
+
+    [Fact]
+    public async Task OneWayFifoConcurrencyCallCyclesAndDeferredWork()
+    {
+        await RunCase(A_one_way_call_returns_at_once_and_runs_behind_the_turn);
+        await RunCase(Consecutive_one_way_calls_execute_in_strict_fifo_order);
+        await RunCase(One_hundred_consecutive_one_way_calls_execute_in_strict_fifo_order);
+        await RunCase(One_hundred_consecutive_one_way_calls_from_distinct_threadpool_threads_execute_in_strict_fifo_order);
+        await RunCase(One_hundred_concurrent_one_way_tasks_execute_all_turns_without_loss);
+        await RunCase((os, _) => A_call_cycle_fails_at_the_call_timeout_on_the_TestOS_clock_instead_of_hanging(os));
+        await RunCase(A_deactivation_that_throws_still_releases_the_turn);
+        await RunCase(A_periodic_timer_ticks_on_each_Advance_and_stops_with_the_activation);
+        await RunCase(Deferred_work_runs_after_the_turn_ends);
+    }
+
+    private static async Task RunCase(Func<OS, Probe, Task> body)
+    {
+        var (os, probe) = NewHarness();
+        await using (os)
+        {
+            await body(os, probe);
+        }
+    }
+
+    private static async Task Get_activates_the_registered_class_once_per_id_and_calls_through_the_proxy(OS _os)
     {
         using var platform = TestStamp.Kernel();
         var id = Id("turn.probe");
@@ -40,8 +70,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Behaviour 2: one turn at a time, and the neutral attributes interleave.
-    [Fact]
-    public async Task A_plain_call_waits_for_the_turn_while_Interleaves_and_ReadOnlyCall_run_inside_it()
+    private static async Task A_plain_call_waits_for_the_turn_while_Interleaves_and_ReadOnlyCall_run_inside_it(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var probe = _os.Get<ITurnProbe>(Id("turn.probe"));
@@ -59,8 +88,7 @@ public sealed class TurnFacts : IAsyncLifetime
         Assert.Equal(["start:a", "quick:quick", "look:look", "end:a", "start:b", "end:b"], _probe.Log);
     }
 
-    [Fact]
-    public async Task InterleavesWhen_interleaves_exactly_when_its_inherited_predicate_is_true()
+    private static async Task InterleavesWhen_interleaves_exactly_when_its_inherited_predicate_is_true(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var probe = _os.Get<ITurnProbe>(Id("turn.when"));
@@ -80,8 +108,7 @@ public sealed class TurnFacts : IAsyncLifetime
         Assert.True(_probe.Log.ToList().IndexOf("start:plain") > _probe.Log.ToList().IndexOf("end:held"));
     }
 
-    [Fact]
-    public async Task A_Reentrant_class_interleaves_every_call()
+    private static async Task A_Reentrant_class_interleaves_every_call(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var probe = _os.Get<ITurnProbe>(Id("turn.reentrant"));
@@ -97,8 +124,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Behaviour 3
-    [Fact]
-    public async Task Save_writes_state_and_signal_as_one_journal_entry_and_state_survives_deactivation()
+    private static async Task Save_writes_state_and_signal_as_one_journal_entry_and_state_survives_deactivation(OS _os)
     {
         using var platform = TestStamp.Kernel();
         var id = Id("turn.probe");
@@ -118,8 +144,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Behaviour 4
-    [Fact]
-    public async Task Timers_and_reminders_fire_as_turns_on_Advance_and_a_reminder_survives_deactivation()
+    private static async Task Timers_and_reminders_fire_as_turns_on_Advance_and_a_reminder_survives_deactivation(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var id = Id("turn.probe");
@@ -140,8 +165,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Behaviour 5
-    [Fact]
-    public async Task Deactivate_runs_OnDeactivate_after_the_current_turn_and_Idle_waits_for_every_turn()
+    private static async Task Deactivate_runs_OnDeactivate_after_the_current_turn_and_Idle_waits_for_every_turn(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var id = Id("turn.probe");
@@ -164,8 +188,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Behaviour 6
-    [Fact]
-    public async Task Get_of_another_brain_throws_before_activation_and_an_unregistered_type_throws_with_its_name()
+    private static async Task Get_of_another_brain_throws_before_activation_and_an_unregistered_type_throws_with_its_name(OS _os)
     {
         using var platform = TestStamp.Kernel();
         var other = new NeuronId(new BrainId("bob"), "turn.probe", "one");
@@ -179,8 +202,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Ported: AOneWayCallReturnsAtOnceAndRunsBehindTheTurn
-    [Fact]
-    public async Task A_one_way_call_returns_at_once_and_runs_behind_the_turn()
+    private static async Task A_one_way_call_returns_at_once_and_runs_behind_the_turn(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var probe = _os.Get<ITurnProbe>(Id("turn.probe"));
@@ -196,8 +218,7 @@ public sealed class TurnFacts : IAsyncLifetime
         Assert.Equal(["start:w", "end:w", "note:n"], _probe.Log);
     }
 
-    [Fact]
-    public async Task Consecutive_one_way_calls_execute_in_strict_fifo_order()
+    private static async Task Consecutive_one_way_calls_execute_in_strict_fifo_order(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var probe = _os.Get<ITurnProbe>(Id("turn.probe"));
@@ -211,8 +232,7 @@ public sealed class TurnFacts : IAsyncLifetime
         Assert.Equal(expected, _probe.Log);
     }
 
-    [Fact]
-    public async Task One_hundred_consecutive_one_way_calls_execute_in_strict_fifo_order()
+    private static async Task One_hundred_consecutive_one_way_calls_execute_in_strict_fifo_order(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var probe = _os.Get<ITurnProbe>(Id("turn.probe", "fifo-100"));
@@ -227,8 +247,7 @@ public sealed class TurnFacts : IAsyncLifetime
         Assert.Equal(expected, actual);
     }
 
-    [Fact]
-    public async Task One_hundred_consecutive_one_way_calls_from_distinct_threadpool_threads_execute_in_strict_fifo_order()
+    private static async Task One_hundred_consecutive_one_way_calls_from_distinct_threadpool_threads_execute_in_strict_fifo_order(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var probe = _os.Get<ITurnProbe>(Id("turn.probe", "distinct-threads-100"));
@@ -244,8 +263,7 @@ public sealed class TurnFacts : IAsyncLifetime
         Assert.Equal(expected, actual);
     }
 
-    [Fact]
-    public async Task One_hundred_concurrent_one_way_tasks_execute_all_turns_without_loss()
+    private static async Task One_hundred_concurrent_one_way_tasks_execute_all_turns_without_loss(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var probe = _os.Get<ITurnProbe>(Id("turn.probe", "burst-100"));
@@ -267,8 +285,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Ported: ACallCycleFailsAtTheDefaultTimeoutInsteadOfHanging
-    [Fact]
-    public async Task A_call_cycle_fails_at_the_call_timeout_on_the_TestOS_clock_instead_of_hanging()
+    private static async Task A_call_cycle_fails_at_the_call_timeout_on_the_TestOS_clock_instead_of_hanging(OS _os)
     {
         using var platform = TestStamp.Kernel();
         var a = Id("turn.probe", "a");
@@ -285,8 +302,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Ported: ADeactivationThatThrowsStillReleasesTheTurn
-    [Fact]
-    public async Task A_deactivation_that_throws_still_releases_the_turn()
+    private static async Task A_deactivation_that_throws_still_releases_the_turn(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var id = Id("turn.probe");
@@ -302,8 +318,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Ported: TimersTickOnAdvanceAndStop
-    [Fact]
-    public async Task A_periodic_timer_ticks_on_each_Advance_and_stops_with_the_activation()
+    private static async Task A_periodic_timer_ticks_on_each_Advance_and_stops_with_the_activation(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         var id = Id("turn.probe");
@@ -322,8 +337,7 @@ public sealed class TurnFacts : IAsyncLifetime
     }
 
     // Ported: DeferFacts (the deferred work runs once the turn has ended, so a call back into the neuron does not wait on it)
-    [Fact]
-    public async Task Deferred_work_runs_after_the_turn_ends()
+    private static async Task Deferred_work_runs_after_the_turn_ends(OS _os, Probe _probe)
     {
         using var platform = TestStamp.Kernel();
         await _os.Get<ITurnProbe>(Id("turn.probe")).DeferEcho("x");

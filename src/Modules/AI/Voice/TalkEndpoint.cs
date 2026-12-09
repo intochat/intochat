@@ -148,7 +148,9 @@ internal static class TalkEndpoint
         IReadOnlyList<AITool>? curatedTools)
         => new()
         {
-            Model = talk.Model?.Value,
+            Model = talk.Model is { Value.Length: > 0 } m
+                ? IntoChat.OS.Modules.AI.Models.AzureFoundry.AzureFoundryProviderFactory.DeploymentNameOf(m.Value)
+                : null,
             Voice = voicePersona,
             InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
             OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),

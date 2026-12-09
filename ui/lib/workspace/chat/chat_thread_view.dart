@@ -16,6 +16,7 @@ import '../../src/design/patterns/prompt_dock.dart';
 import '../../src/design/patterns/session_patterns.dart';
 import '../../src/design/patterns/ui_avatar.dart';
 import '../../src/nodes/node_context.dart';
+import '../../src/primitives/button.dart';
 import '../../src/primitives/display_primitives.dart';
 import '../../src/primitives/icon_button.dart';
 import '../../src/theme/ui_colors.dart';
@@ -284,6 +285,10 @@ class _ChatThreadViewState extends State<ChatThreadView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeader(context, c, page, thread),
+          if (thread != null &&
+              thread.inCall &&
+              widget.callCoordinator.activeCallThreadId != thread.threadId)
+            _buildIncomingCallBanner(context, c, thread),
           if (activeError != null)
             FriendlyErrorBanner(
               key: const ValueKey('chat-thread-error-banner'),
@@ -301,6 +306,75 @@ class _ChatThreadViewState extends State<ChatThreadView> {
             ),
           Expanded(child: _buildTimeline(context, c, page, thread)),
           _buildComposerDock(context, c, page, thread),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIncomingCallBanner(
+    BuildContext context,
+    UiColors c,
+    ChatShelfThreadDto thread,
+  ) {
+    return Container(
+      key: const ValueKey('chat-thread-active-call-banner'),
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: c.surfaceCard,
+        borderRadius: BorderRadius.circular(UiRadius.card),
+        border: Border.all(color: c.done.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: [
+          Icon(LucideIcons.phoneCall, size: 16, color: c.done),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${thread.title} is in a live call — join now',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: UiType.textStyle(
+                13,
+                weight: FontWeight.w600,
+                color: c.textStrong,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          UiMixButton.preset(
+            key: const ValueKey('chat-thread-join-voice-btn'),
+            label: 'Join Voice',
+            iconData: LucideIcons.phone,
+            style: UiMixButtonStyle.primary,
+            compact: true,
+            onPressed: widget.callCoordinator.starting
+                ? null
+                : () => unawaited(
+                    widget.callCoordinator.startCall(
+                      context,
+                      thread: thread,
+                      video: false,
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 6),
+          UiMixButton.preset(
+            key: const ValueKey('chat-thread-join-video-btn'),
+            label: 'Video',
+            iconData: LucideIcons.video,
+            style: UiMixButtonStyle.secondary,
+            compact: true,
+            onPressed: widget.callCoordinator.starting
+                ? null
+                : () => unawaited(
+                    widget.callCoordinator.startCall(
+                      context,
+                      thread: thread,
+                      video: true,
+                    ),
+                  ),
+          ),
         ],
       ),
     );
@@ -346,6 +420,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           else
             UiAvatar(
               name: title,
+              imageUrl: thread.avatarUrl,
               size: 30,
               statusIcon: thread.online ? LucideIcons.lock : null,
               statusColor: c.done,
@@ -568,7 +643,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                     if (thread == null || thread.kind == ChatThreadKind.ino)
                       const UiInoTile(size: 44)
                     else
-                      UiAvatar(name: thread.title, size: 44),
+                      UiAvatar(
+                        name: thread.title,
+                        imageUrl: thread.avatarUrl,
+                        size: 44,
+                      ),
                     const SizedBox(height: 14),
                     Text(
                       thread?.title ?? 'Ino',
@@ -748,6 +827,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
       alignment: Alignment.centerLeft,
       child: UiPeerMessageBubble(
         senderName: entry.senderName,
+        senderAvatarUrl: entry.senderAvatarUrl,
         bubbleKey: ValueKey('msg-peer:${entry.id}'),
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

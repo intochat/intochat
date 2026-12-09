@@ -26,59 +26,64 @@ using IntoChat.OS.Modules.Identity;
 
 namespace IntoChat.OS.Kernel.Tests.Integration.Apps;
 
-public sealed class ShellAppsLoadFacts : IAsyncLifetime
+public sealed class ShellAppsLoadFacts(ShellAppsLoadFacts.Fixture fixture) : IClassFixture<ShellAppsLoadFacts.Fixture>
 {
-    private IInProcessHost? _host;
-
-    private IServiceProvider Services => (_host ?? throw new InvalidOperationException("Silo host is not started.")).Services;
-
-    public async ValueTask InitializeAsync()
+    public sealed class Fixture : IAsyncLifetime
     {
-        var signalAssemblies = new[]
+        private IInProcessHost? _host;
+
+        public IServiceProvider Services => (_host ?? throw new InvalidOperationException("Silo host is not started.")).Services;
+
+        public async ValueTask InitializeAsync()
         {
-            typeof(Activated).Assembly,
-            typeof(AppsModule).Assembly,
-            typeof(IApp).Assembly,
-            typeof(IdentityModule).Assembly,
-            typeof(AuthorityPlainNeurons).Assembly,
-            typeof(FlutterModule).Assembly,
-            typeof(IView).Assembly,
-        }.Distinct().ToArray();
-
-        var factory = new LocalSiloHostFactory(
-            new BrainStorageRegistration(signalAssemblies),
-            services =>
+            var signalAssemblies = new[]
             {
-                AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-                services.AddOperatingSystemBoot();
-                services.TryAddSingleton<ICapabilityConnections, EmptyCapabilityConnections>();
-                services.AddIdentityCapability<TestIdentityDirectoryPort>();
-                services.AddSingleton(sp => new FeatureCatalog(sp.GetServices<CompiledAppsRegistration>().Select(r => r.Assembly)));
-            });
+                typeof(Activated).Assembly,
+                typeof(AppsModule).Assembly,
+                typeof(IApp).Assembly,
+                typeof(IdentityModule).Assembly,
+                typeof(AuthorityPlainNeurons).Assembly,
+                typeof(FlutterModule).Assembly,
+                typeof(IView).Assembly,
+            }.Distinct().ToArray();
 
-        _host = await factory.Start(
-            new InProcessHostOptions
-            {
-                Modules =
-                [
-                    typeof(AppsModule),
-                    typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule),
-                    typeof(IdentityModule),
-                    typeof(AuthorityPlainNeurons),
-                    typeof(FlutterModule),
-                    typeof(FlameStubModule),
-                ],
-            },
-            CancellationToken.None);
-    }
+            var factory = new LocalSiloHostFactory(
+                new BrainStorageRegistration(signalAssemblies),
+                services =>
+                {
+                    AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+                    services.AddOperatingSystemBoot();
+                    services.TryAddSingleton<ICapabilityConnections, EmptyCapabilityConnections>();
+                    services.AddIdentityCapability<TestIdentityDirectoryPort>();
+                    services.AddSingleton(sp => new FeatureCatalog(sp.GetServices<CompiledAppsRegistration>().Select(r => r.Assembly)));
+                });
 
-    public async ValueTask DisposeAsync()
-    {
-        if (_host is not null)
+            _host = await factory.Start(
+                new InProcessHostOptions
+                {
+                    Modules =
+                    [
+                        typeof(AppsModule),
+                        typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule),
+                        typeof(IdentityModule),
+                        typeof(AuthorityPlainNeurons),
+                        typeof(FlutterModule),
+                        typeof(FlameStubModule),
+                    ],
+                },
+                CancellationToken.None);
+        }
+
+        public async ValueTask DisposeAsync()
         {
-            await _host.DisposeAsync();
+            if (_host is not null)
+            {
+                await _host.DisposeAsync();
+            }
         }
     }
+
+    private IServiceProvider Services => fixture.Services;
 
     [Fact]
     public async Task ShellAppsLoadFromTheirAssemblies()

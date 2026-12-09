@@ -97,6 +97,9 @@ public sealed class Person
     /// <summary>Deactivates the neuron <paramref name="id"/> in the underlying runtime.</summary>
     public Task Deactivate(NeuronId id) => _runtime.Deactivate(id);
 
+    /// <summary>Advances time on the underlying runtime.</summary>
+    public Task Elapse(TimeSpan by, CancellationToken ct = default) => _runtime.Elapse(by, ct);
+
     private static string ResolveScreenAlias(Type screenType)
         => PlainNeuronContracts.TypeOf(screenType)
             ?? screenType.GetCustomAttribute<NeuronAttribute>()?.Type

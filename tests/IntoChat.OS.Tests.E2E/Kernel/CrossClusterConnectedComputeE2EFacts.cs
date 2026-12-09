@@ -715,6 +715,11 @@ internal sealed class OsClusterInstance : IAsyncDisposable
             LocalRunDefaults.Apply(builder.Configuration);
             configure(builder);
             builder.AddIntoChatOSServer(server => server.AddOperatingSystem(OperatingSystemModules.InProcessModules));
+            builder.Services.Configure<Microsoft.Extensions.Hosting.HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(3));
+            builder.Services.Configure<Orleans.Configuration.GrainCollectionOptions>(o =>
+            {
+                o.DeactivationTimeout = TimeSpan.FromSeconds(3);
+            });
             // Each OS cluster (Hosted Cloud OS vs Local Desktop PC) has its own distinct machine identity.
             builder.Services.Replace(ServiceDescriptor.Singleton(new MachineId($"{name}-{Guid.NewGuid():N}"[..24])));
             if (createConsentedFolder)

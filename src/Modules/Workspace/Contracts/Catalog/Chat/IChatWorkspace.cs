@@ -36,7 +36,8 @@ public sealed record ChatThreadSummaryDto(
     [property: Id(14)] bool CanCall,
     [property: Id(15)] string? ActiveCallRoomId,
     [property: Id(16)] bool IsMain,
-    [property: Id(17)] bool IncludeIno = false);
+    [property: Id(17)] bool IncludeIno = false,
+    [property: Id(18), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
 
 [GenerateSerializer, Alias("chat.model-option")]
 public sealed record ChatModelOptionDto(
@@ -65,7 +66,8 @@ public sealed record ChatContactDto(
     [property: Id(4)] string? Account,
     [property: Id(5)] string? BrainId,
     [property: Id(6)] string? DirectThreadId,
-    [property: Id(7)] bool CanCall);
+    [property: Id(7)] bool CanCall,
+    [property: Id(8), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
 
 [GenerateSerializer, Alias("chat.shelf")]
 public sealed record ChatShelfDto(
@@ -120,7 +122,9 @@ public sealed record ChatMessageDto(
     [property: Id(12), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CallSummaryDto? CallSummary = null,
     [property: Id(13), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ClientMessageId = null,
     [property: Id(14), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? ToolNames = null,
-    [property: Id(15), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorText = null);
+    [property: Id(15), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorText = null,
+    [property: Id(16)] bool IsSelf = false,
+    [property: Id(17), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthorAvatarUrl = null);
 
 [GenerateSerializer, Alias("chat.presence-member")]
 public sealed record ChatPresenceMemberDto(

@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Hosting;
+using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Orleans.Configuration;
 
@@ -25,10 +26,7 @@ public sealed class TimerKeepAliveFacts
 
         var id = "b1/probe.keepalive/" + Guid.NewGuid().ToString("N");
         await NeuronHosting.Get<IKeepAliveProbe>(host.Services, NeuronId.Parse(id)).Arm("late", 3000);
-
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(30));
-        while (!KeepAliveLog.Fired.ContainsKey(id + ":late")) { await Task.Delay(100, limit.Token); }
+        await AsyncWait.EventuallyAsync(() => KeepAliveLog.Fired.ContainsKey(id + ":late"), TimeSpan.FromSeconds(30), ct: ct);
 
         Assert.Equal(1, KeepAliveLog.Fired[id + ":late"]);
     }

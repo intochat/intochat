@@ -89,7 +89,7 @@ internal sealed class SolutionFileWatcher(SolutionWorkspace workspace, TimeProvi
 
     private async Task DrainAsync(CancellationToken cancellationToken)
     {
-        using var timer = new PeriodicTimer(Settle);
+        using var timer = new PeriodicTimer(Settle, clock);
         try
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))

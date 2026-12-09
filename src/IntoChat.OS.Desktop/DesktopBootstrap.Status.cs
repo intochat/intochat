@@ -282,7 +282,7 @@ internal static partial class DesktopBootstrap
             var graceDeadline = Environment.TickCount64 + 2_000;
             while (Environment.TickCount64 < graceDeadline && checkPid(record.Pid))
             {
-                await Task.Delay(25, cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(25), TimeProvider.System, cancellationToken).ConfigureAwait(false);
             }
         }
 

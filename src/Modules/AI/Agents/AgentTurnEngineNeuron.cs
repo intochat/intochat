@@ -232,7 +232,13 @@ internal sealed class AgentTurnEngineNeuron(
 
         var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
 
+        var beforeView = view;
         var replyHandle = await conversation.BeginReply(handle, request.MessageId, ct).ConfigureAwait(true);
+        if (beforeView is not null && replyHandle.Revision == beforeView.Revision)
+        {
+            // BeginReply returned without advancing revision because the run was pre-cancelled by Stop() before BeginReply arrived.
+            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: "Stopped by caller.");
+        }
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _activeTurns[replyHandle.ReplyId] = turnCts;
         var turnCt = turnCts.Token;
@@ -247,8 +253,9 @@ internal sealed class AgentTurnEngineNeuron(
             using var serviceScope = services?.CreateScope();
             var scopedServices = serviceScope?.ServiceProvider ?? services;
             var modelInference = inference ?? scopedServices?.GetService<IModelInference>();
-            var canRunTurnLoop = scopedServices?.GetService<IChatClient>() is not null
-                || (modelInference is InferenceService && scopedServices?.GetService<ModelCatalog>() is not null);
+            var hasCatalog = scopedServices?.GetService<ModelCatalog>() is not null;
+            var canRunTurnLoop = hasCatalog
+                && (scopedServices?.GetService<IChatClient>() is not null || modelInference is InferenceService);
 
             if (canRunTurnLoop)
             {
@@ -292,12 +299,35 @@ internal sealed class AgentTurnEngineNeuron(
                     }
                     else if (capturedCaller?.For is null)
                     {
-                        var personAccount = !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
-                            ? request.OriginPersonAccount.Trim()
-                            : view?.Entries.OfType<Said>().LastOrDefault(static s => !s.Deleted && s.By is Participant.Human)?.By is Participant.Human human
-                                ? human.Account.Value
-                                : Id.Brain.Value;
-                        capturedCaller = edge.Person(personAccount, personAccount, Id.Brain);
+                        var identityClient = scopedServices!.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
+                        DigitalBrain.Capabilities.Identity.Account? directoryOwner = null;
+                        if (identityClient is not null)
+                        {
+                            try
+                            {
+                                directoryOwner = await identityClient.OwnerOfBrain(Id.Brain.Value).WaitAsync(turnCt).ConfigureAwait(true);
+                            }
+                            catch (Exception ex) when (ex is not OperationCanceledException)
+                            {
+                                Logger.LogDebug(ex, "Could not resolve directory owner for turn engine on brain {BrainId}.", Id.Brain.Value);
+                            }
+                        }
+
+                        if (directoryOwner is not null
+                            && !string.IsNullOrWhiteSpace(directoryOwner.OwnerPrincipalId)
+                            && !string.IsNullOrWhiteSpace(directoryOwner.AccountId))
+                        {
+                            capturedCaller = edge.Person(directoryOwner.OwnerPrincipalId, directoryOwner.AccountId, Id.Brain);
+                        }
+                        else
+                        {
+                            var personAccount = !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
+                                ? request.OriginPersonAccount.Trim()
+                                : view?.Entries.OfType<Said>().LastOrDefault(static s => !s.Deleted && s.By is Participant.Human)?.By is Participant.Human human
+                                    ? human.Account.Value
+                                    : Id.Brain.Value;
+                            capturedCaller = edge.Person(personAccount, personAccount, Id.Brain);
+                        }
                     }
                 }
 
@@ -336,9 +366,12 @@ internal sealed class AgentTurnEngineNeuron(
                         case AgentTurnEvent.ToolFailed toolFailed:
                             await conversation.RecordToolResult(replyHandle.ReplyId, toolFailed.CallId, toolFailed.Name, toolFailed.Message, ok: false, turnCt).ConfigureAwait(true);
                             break;
+                        case AgentTurnEvent.TurnFailed { Cancelled: true }:
+                            cancelledByStop = true;
+                            break;
                         case AgentTurnEvent.TurnFailed failed:
                             failureError = failed.Message;
-                            if (!streamedAny)
+                            if (!streamedAny && !turnCt.IsCancellationRequested)
                             {
                                 await conversation.StreamDelta(replyHandle.ReplyId, $"⚠️ {failed.Message}", turnCt).ConfigureAwait(true);
                             }
@@ -372,8 +405,14 @@ internal sealed class AgentTurnEngineNeuron(
                 }
             }
         }
-        catch (OperationCanceledException) when (turnCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (turnCts.IsCancellationRequested)
         {
+            Logger.LogDebug("AgentTurnEngineNeuron turn cancelled for {ConversationKey}.", conversationKey);
+            cancelledByStop = true;
+        }
+        catch (Exception ex) when (turnCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            Logger.LogDebug(ex, "AgentTurnEngineNeuron turn cancelled during teardown for {ConversationKey}.", conversationKey);
             cancelledByStop = true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

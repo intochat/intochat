@@ -1,15 +1,8 @@
 using System.Collections.Frozen;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
 
 namespace IntoChat.CreativeStudio;
-
-/// <summary>On-demand availability state for a studio's Rust WASM web bundle.</summary>
-public enum WasmBundleStatus
-{
-    Builtin = 0,
-    OnDemand = 1,
-    Cached = 2,
-}
 
 /// <summary>Projection of an <see cref="ArtCraftAppDescriptor"/> exposed without leaking Plugins.Contracts namespaces into Screens.</summary>
 public sealed record CreativeStudioDescriptor(

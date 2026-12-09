@@ -1,13 +1,10 @@
-using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.ArtCraft;
-using IntoChat.OS.Modules.Mcp;
 
 namespace IntoChat.OS.Modules.Apps;
 
 public static class ArtCraftEngineRunner
 {
-
     private static readonly (string[] Terms, string CmdId, string Title, string DefaultJson, string Suffix, string[] Layers)[] PhotoCommands =
     [
         (["remove background", "remove-background", "background removal", "remove the background", "cutout", "layer.removeBackground"],
@@ -55,8 +52,6 @@ public static class ArtCraftEngineRunner
     public const string McpMode = "mcp";
     public const string WasmUiMode = "wasm-ui";
 
-    // Two modes: mcp runs commands; wasm-ui shows the studio's page, and its commands still go to MCP. Any other value, the
-    // retired native-linux included, reads as mcp: a stored value is tolerated, never rewritten.
     public static string NormalizeMode(string? mode) => mode?.Trim().ToLowerInvariant() switch
     {
         "wasm" or WasmUiMode or "web" => WasmUiMode,
@@ -157,8 +152,6 @@ public static class ArtCraftEngineRunner
         return false;
     }
 
-    // The one command path: the app's command (PhotoCraft and FilmCraft by their keyword tables, every other studio by its
-    // descriptor) runs on the studio's MCP server, with the brain's workspace when the engine neuron passes it.
     internal static async Task<ArtCraftEngineResult> ExecuteAsync(
         string app,
         string? instructionOrCommand,
@@ -166,7 +159,6 @@ public static class ArtCraftEngineRunner
         string? currentDocument,
         string executionMode,
         IArtCraftStudio? studio,
-        Func<string, IMcpToolConnection?>? mcpResolver,
         Action<Exception, string>? onRecoverableError = null,
         BrainWorkspaceFiles? vfs = null)
     {
@@ -175,14 +167,17 @@ public static class ArtCraftEngineRunner
         var (command, clarification) = await ResolveCommandAsync(descriptor, instructionOrCommand, explicitParamsJson, currentDocument, vfs, onRecoverableError).ConfigureAwait(true);
         if (clarification is not null)
         {
-            return CreateClarificationResult(descriptor.Id, mode, command.InputDoc, clarification);
+            return new ArtCraftEngineResult(
+                descriptor.Id, mode, "clarification.required", "Clarification Required", "{}",
+                command.InputDoc, string.Empty, clarification, string.Empty, [],
+                IsValidCommand: false, OutputNeuronUri: null);
         }
 
-        return await RunAndPersistStudioCommandAsync(descriptor, mode, command, studio, mcpResolver, onRecoverableError, vfs).ConfigureAwait(true);
+        return await RunViaStudioAsync(descriptor, mode, command, studio, onRecoverableError, vfs).ConfigureAwait(true);
     }
 
     private readonly record struct StudioCommand(
-        string Id, string Title, string ParamsJson, string InputDoc, string OutputDoc, string[] LayersOrTracks, string InputLabel, bool IsNewGradient = false);
+        string Id, string Title, string ParamsJson, string InputDoc, string OutputDoc, string[] LayersOrTracks, string InputLabel);
 
     private static async Task<(StudioCommand Command, string? Clarification)> ResolveCommandAsync(
         ArtCraftAppDescriptor descriptor,
@@ -196,18 +191,9 @@ public static class ArtCraftEngineRunner
         {
             var isVideo = descriptor.Id == ShippedApps.FilmCraft;
             var current = await ResolveInputDocumentFromVfsAsync(instructionOrCommand, currentDocument, vfs, isVideo, onRecoverableError).ConfigureAwait(true);
-            (string CommandId, string Title, string ParamsJson, string InputDoc, string OutputDoc, string[] Items) resolved;
-            bool recognized;
-            if (isVideo)
-            {
-                recognized = TryResolveFilmCraftCommand(instructionOrCommand, explicitParamsJson, current, out var film);
-                resolved = film;
-            }
-            else
-            {
-                recognized = TryResolvePhotoCraftCommand(instructionOrCommand, explicitParamsJson, current, out var photo);
-                resolved = photo;
-            }
+            var recognized = isVideo
+                ? TryResolveFilmCraftCommand(instructionOrCommand, explicitParamsJson, current, out var resolved)
+                : TryResolvePhotoCraftCommand(instructionOrCommand, explicitParamsJson, current, out resolved);
 
             var inputLabel = isVideo ? "Sequence" : "Input";
             if (!recognized)
@@ -220,7 +206,7 @@ public static class ArtCraftEngineRunner
             var inputDoc = vfs is not null && !isNewGradient
                 ? await TryResolveExactVfsPathAsync(resolved.InputDoc, vfs, $"{descriptor.Title} input file", onRecoverableError).ConfigureAwait(true)
                 : resolved.InputDoc;
-            return (new(resolved.CommandId, resolved.Title, resolved.ParamsJson, inputDoc, resolved.OutputDoc, resolved.Items, inputLabel, isNewGradient), null);
+            return (new(resolved.CommandId, resolved.Title, resolved.ParamsJson, inputDoc, resolved.OutputDoc, resolved.Tracks, inputLabel), null);
         }
 
         var studioInput = await ResolveStudioInputDocumentAsync(descriptor, instructionOrCommand, currentDocument, vfs, onRecoverableError).ConfigureAwait(true);
@@ -244,132 +230,67 @@ public static class ArtCraftEngineRunner
             "Input"), null);
     }
 
-    private static ArtCraftEngineResult CreateClarificationResult(string appId, string mode, string inputDoc, string summary) => new(
-        appId, mode, "clarification.required", "Clarification Required", "{}",
-        inputDoc, string.Empty, summary, string.Empty, [],
-        IsValidCommand: false, OutputNeuronUri: null);
-
-    private static async Task<ArtCraftEngineResult> RunAndPersistStudioCommandAsync(
+    private static async Task<ArtCraftEngineResult> RunViaStudioAsync(
         ArtCraftAppDescriptor descriptor,
         string mode,
         StudioCommand command,
         IArtCraftStudio? studio,
-        Func<string, IMcpToolConnection?>? mcpResolver,
         Action<Exception, string>? onRecoverableError,
         BrainWorkspaceFiles? vfs)
     {
-        var (cmdId, title, paramsJson, inputDoc, outputDoc, layersOrTracks, inputLabel, isNewGradient) = command;
-        var previewUrl = string.Empty;
-
-        if (await ConnectAsync(descriptor, studio, mcpResolver, onRecoverableError).ConfigureAwait(true) is not { } mcpServer)
+        var (cmdId, title, paramsJson, inputDoc, outputDoc, layersOrTracks, inputLabel) = command;
+        if (studio is null)
         {
-            return CreateExecutionFailureResult(
-                descriptor.Id, mode, cmdId, title, paramsJson, inputDoc, outputDoc, layersOrTracks,
+            return Failure(descriptor, mode, command,
                 $"{descriptor.Title} MCP server '{descriptor.Id}-mcp' is not connected. Connect {descriptor.Title} in Settings to run '{cmdId}'.");
         }
 
-        var saveFormat = ResolveStudioFormat(descriptor.Id);
+        StudioEditResult edited;
         try
         {
-            if (saveFormat is not null)
-            {
-                var docResult = await mcpServer.Run(
-                    isNewGradient ? "doc_new" : "doc_open",
-                    isNewGradient ? "{\"width\":512,\"height\":512,\"name\":\"Gradient\"}" : JsonSerializer.Serialize(new { path = inputDoc }));
-                if (docResult.IsError)
-                {
-                    return CreateExecutionFailureResult(
-                        descriptor.Id, mode, cmdId, title, paramsJson, inputDoc, outputDoc, layersOrTracks,
-                        $"{descriptor.Title} MCP error opening document: {(string.IsNullOrWhiteSpace(docResult.Text) ? "unknown error" : docResult.Text)}");
-                }
-            }
-
-            var cmdResult = await mcpServer.Run("command_run", $"{{\"id\":\"{cmdId}\",\"params\":{paramsJson}}}");
-            if (cmdResult.IsError)
-            {
-                return CreateExecutionFailureResult(
-                    descriptor.Id, mode, cmdId, title, paramsJson, inputDoc, outputDoc, layersOrTracks,
-                    $"{descriptor.Title} MCP error running '{cmdId}': {(string.IsNullOrWhiteSpace(cmdResult.Text) ? "unknown error" : cmdResult.Text)}");
-            }
-
-            if (saveFormat is not null)
-            {
-                var previewResult = await mcpServer.Run("render_preview", "{\"format\":\"png\"}");
-                if (!previewResult.IsError && previewResult.Blobs is { Length: > 0 } blobs && !string.IsNullOrWhiteSpace(blobs[0].Data))
-                {
-                    previewUrl = $"data:{blobs[0].MediaType};base64,{blobs[0].Data}";
-                }
-                await mcpServer.Run("doc_save", JsonSerializer.Serialize(new { path = outputDoc, format = saveFormat }));
-            }
+            edited = await studio.EditDocument(descriptor.Id, inputDoc, cmdId, paramsJson, outputDoc).ConfigureAwait(true);
+        }
+        catch (Exception error) when (error is not OperationCanceledException
+            && (error.Message.Contains("no MCP server", StringComparison.OrdinalIgnoreCase)
+                || error.Message.Contains("not connected", StringComparison.OrdinalIgnoreCase)
+                || error.Message.Contains("No neuron class", StringComparison.OrdinalIgnoreCase)))
+        {
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"{descriptor.Title} studio session is not available.");
+            onRecoverableError?.Invoke(error, $"{descriptor.Title} studio session is not available.");
+            return Failure(descriptor, mode, command,
+                $"{descriptor.Title} MCP server '{descriptor.Id}-mcp' is not connected. Connect {descriptor.Title} in Settings to run '{cmdId}'.");
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"{descriptor.Title} MCP execution failed.");
             onRecoverableError?.Invoke(error, $"{descriptor.Title} MCP execution failed.");
-            return CreateExecutionFailureResult(
-                descriptor.Id, mode, cmdId, title, paramsJson, inputDoc, outputDoc, layersOrTracks,
-                $"{descriptor.Title} execution failed: {error.Message}");
+            return Failure(descriptor, mode, command, $"{descriptor.Title} execution failed: {error.Message}");
         }
 
         string? outputNeuronUri = null;
-        if (vfs is not null && !string.IsNullOrWhiteSpace(outputDoc) && saveFormat is not null && !string.IsNullOrWhiteSpace(previewUrl))
+        if (vfs is not null && !string.IsNullOrWhiteSpace(edited.OutputDocument))
         {
             try
             {
-                var bytes = DecodeDataUrlBytes(previewUrl);
-                if (bytes.Length > 0)
-                {
-                    _ = await vfs.Write(outputDoc, bytes).ConfigureAwait(true);
-                    outputNeuronUri = BrainWorkspaceFiles.Stored(outputDoc);
-                }
+                outputNeuronUri = await vfs.Located(edited.OutputDocument).ConfigureAwait(true);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not persist {descriptor.Title} output artifact to the workspace.");
-                onRecoverableError?.Invoke(error, $"Could not persist {descriptor.Title} output artifact to the workspace.");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not verify {descriptor.Title} output artifact in the workspace.");
+                onRecoverableError?.Invoke(error, $"Could not verify {descriptor.Title} output artifact in the workspace.");
             }
         }
 
-        var modeBadge = $"MCP Server ({descriptor.Id}-mcp)";
-        var summary = $"Executed `{cmdId}` ({title}) via **{modeBadge}** · {inputLabel}: `{inputDoc}` -> Output: `{outputDoc}`";
+        var summary = $"Executed `{cmdId}` ({title}) via **MCP Server ({descriptor.Id}-mcp)** · {inputLabel}: `{edited.InputDocument}` -> Output: `{edited.OutputDocument}`";
         return new ArtCraftEngineResult(
-            descriptor.Id, mode, cmdId, title, paramsJson, inputDoc, outputDoc,
-            summary, previewUrl, layersOrTracks,
+            descriptor.Id, mode, cmdId, title, paramsJson, edited.InputDocument, edited.OutputDocument,
+            summary, edited.PreviewDataUrl, layersOrTracks,
             IsValidCommand: true, OutputNeuronUri: outputNeuronUri);
     }
 
-    // The studio's MCP server, or null when the studio is not there to open a session or names no connected server.
-    private static async Task<IMcpToolConnection?> ConnectAsync(
-        ArtCraftAppDescriptor descriptor,
-        IArtCraftStudio? studio,
-        Func<string, IMcpToolConnection?>? mcpResolver,
-        Action<Exception, string>? onRecoverableError)
-    {
-        if (studio is null || mcpResolver is null) { return null; }
-        try
-        {
-            return mcpResolver((await studio.Open(descriptor.Id).ConfigureAwait(true)).McpKey);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"{descriptor.Title} studio session is not available.");
-            onRecoverableError?.Invoke(error, $"{descriptor.Title} studio session is not available.");
-            return null;
-        }
-    }
-
-    private static ArtCraftEngineResult CreateExecutionFailureResult(
-        string appId,
-        string mode,
-        string cmdId,
-        string title,
-        string paramsJson,
-        string inputDoc,
-        string outputDoc,
-        string[] layersOrTracks,
-        string summary) => new(
-        appId, mode, cmdId, title, paramsJson, inputDoc, outputDoc,
-        summary, string.Empty, layersOrTracks, IsValidCommand: false, OutputNeuronUri: null);
+    private static ArtCraftEngineResult Failure(ArtCraftAppDescriptor descriptor, string mode, StudioCommand command, string summary) => new(
+        descriptor.Id, mode, command.Id, command.Title, command.ParamsJson, command.InputDoc, command.OutputDoc,
+        summary, string.Empty, command.LayersOrTracks, IsValidCommand: false, OutputNeuronUri: null);
 
     private static async Task<string> ResolveStudioInputDocumentAsync(
         ArtCraftAppDescriptor descriptor,
@@ -458,21 +379,6 @@ public static class ArtCraftEngineRunner
         return currentDocument;
     }
 
-    private static byte[] DecodeDataUrlBytes(string? dataUrl)
-    {
-        if (!string.IsNullOrWhiteSpace(dataUrl))
-        {
-            var markerIdx = dataUrl.IndexOf(";base64,", StringComparison.OrdinalIgnoreCase);
-            if (markerIdx >= 0)
-            {
-                var base64 = dataUrl[(markerIdx + ";base64,".Length)..].Trim();
-                var buffer = new byte[(base64.Length * 3 + 3) / 4];
-                if (Convert.TryFromBase64String(base64, buffer, out var written)) { return buffer[..written]; }
-            }
-        }
-        return [];
-    }
-
     public static string? ExtractFileName(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) { return null; }
@@ -514,26 +420,4 @@ public static class ArtCraftEngineRunner
 
     private static bool ContainsAny(string text, params string[] terms)
         => terms.Any(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
-
-    private static string? ResolveStudioFormat(string studioId) => studioId.ToLowerInvariant() switch
-    {
-        "photocraft" => "png",
-        "deckcraft" => "pptx",
-        "vectorcraft" => "svg",
-        "wordcraft" => "docx",
-        "sheetcraft" => "xlsx",
-        "pdfcraft" => "pdf",
-        "audiocraft" => "wav",
-        "videocraft" => "mp4",
-        "cadcraft" or "solidcraft" => "stl",
-        "3dcraft" => "glb",
-        "fontcraft" => "ttf",
-        "mapcraft" => "geojson",
-        "musiccraft" => "mid",
-        "codecraft" => "txt",
-        "notecraft" => "md",
-        "animcraft" => "gif",
-        "bookcraft" => "epub",
-        _ => "png",
-    };
 }

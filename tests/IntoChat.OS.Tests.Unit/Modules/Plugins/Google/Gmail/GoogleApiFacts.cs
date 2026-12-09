@@ -300,9 +300,8 @@ public sealed class GoogleApiFacts
         {
             await blocked.Entered.Task.WaitAsync(TestContext.Current.CancellationToken);
             clock.Advance(TimeSpan.FromSeconds(10));
-            var completed = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
-            Assert.Same(task, completed);
-            Assert.Equal(GoogleWriteOutcome.Unknown, (await task).Outcome);
+            var result = await task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            Assert.Equal(GoogleWriteOutcome.Unknown, result.Outcome);
         }
         finally
         {
@@ -344,7 +343,7 @@ public sealed class GoogleApiFacts
         {
             Attempts++;
             Entered.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
             return Json("{}");
         }
     }
@@ -364,7 +363,7 @@ public sealed class GoogleApiFacts
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             Entered.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            await Task.Delay(Timeout.InfiniteTimeSpan, TimeProvider.System, cancellationToken);
             return 0;
         }
     }

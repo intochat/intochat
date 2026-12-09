@@ -178,11 +178,12 @@ public static class RelateDashboard
             }
 
             var parameters = body.Parameters?.ToDictionary(static kv => kv.Key, static kv => (object?)kv.Value, StringComparer.Ordinal);
+            var clock = http.RequestServices.GetKeyedService<TimeProvider>(typeof(RelateDashboard)) ?? TimeProvider.System;
             RelateQueryResult result;
             try
             {
                 result = await graph.QueryBoundedAsync(body.Cypher, parameters, new RelateQueryBounds(MaxRows, allowWrites), http.RequestAborted)
-                    .WaitAsync(limit, http.RequestAborted).ConfigureAwait(false);
+                    .WaitAsync(limit, clock, http.RequestAborted).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {

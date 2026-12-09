@@ -129,6 +129,37 @@ internal sealed class ConversationSupport(
             ? brain.Get<IThreadDirectory>(new NeuronId(targetBrain, Threads.Type, IThreadDirectory.DefaultKey))
             : context.Get<IThreadDirectory>(new BindingTarget.Offered(targetBrain, new NeuronId(targetBrain, Threads.Type, IThreadDirectory.DefaultKey)));
 
+    public async Task<string?> ResolveHostDisplayNameAsync()
+    {
+        if (context.ClassOf("os.profile") is not null)
+        {
+            try
+            {
+                using var own = OwnModuleIfForeign();
+                var profile = await brain.Get<IProfile>(new NeuronId(id.Brain, "os.profile", "profile")).Read();
+                if (!string.IsNullOrWhiteSpace(profile.DisplayName) && !string.Equals(profile.DisplayName, "User", StringComparison.Ordinal))
+                {
+                    return profile.DisplayName.Trim();
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogSwallowed(ex, "reading host profile display name for DM invite");
+            }
+        }
+
+        if (services?.GetService<IBrainOwners>() is { } owners)
+        {
+            var hostAccount = await owners.OwnerAccount(id.Brain);
+            if (!string.IsNullOrWhiteSpace(hostAccount))
+            {
+                return hostAccount.Trim();
+            }
+        }
+
+        return null;
+    }
+
     internal static Caller HostCaller(EdgeAuthority edge, string account, NeuronId thread)
         => edge.RelayedPerson(account, account, thread.Brain, via: thread, inside: true);
 
@@ -154,6 +185,52 @@ internal sealed class ConversationSupport(
             {
                 try { await DirectoryOf(member.Brain).Changed(id, state.Revision, preview); }
                 catch (UnauthorizedAccessException refused) { logger.LogSwallowed(refused, "a participant's thread directory refused the notice of a change"); }
+            }
+        }
+    }
+
+    public async Task NotifyCallActivityAsync(ConversationState state, BrainId callerBrain, string roomId, bool active, bool videoEnabled)
+    {
+        if (context.ClassOf(Threads.Type) is not null && callerBrain != id.Brain)
+        {
+            try
+            {
+                using var own = OwnModuleIfForeign();
+                await DirectoryOf(id.Brain).CallActivity(id, roomId, active, videoEnabled, callerName: null);
+            }
+            catch (Exception refused) when (refused is not OperationCanceledException)
+            {
+                logger.LogSwallowed(refused, "the host's thread directory refused the call activity notice");
+            }
+        }
+
+        if (state.Members.Length == 0) { return; }
+        IDisposable? hostScope = null;
+        if (!(context.Caller is { Brain: var b } && b == id.Brain) && services?.GetService<EdgeAuthority>() is { } edge)
+        {
+            var hostAccount = services.GetService<IBrainOwners>() is { } owners ? await owners.OwnerAccount(id.Brain) : null;
+            var resolved = !string.IsNullOrWhiteSpace(hostAccount) ? hostAccount : id.Brain.Value;
+            hostScope = edge.Enter(HostCaller(edge, resolved, id));
+        }
+        else if (context.Caller is { Brain: var sameB } && sameB == id.Brain && services?.GetService<EdgeAuthority>() is { } ownEdge)
+        {
+            var hostAccount = context.Caller.For?.Account is { Length: > 0 } a ? a : id.Brain.Value;
+            hostScope = ownEdge.Enter(HostCaller(ownEdge, hostAccount, id));
+        }
+
+        using (hostScope)
+        {
+            foreach (var member in state.Members)
+            {
+                if (member.Brain == callerBrain) { continue; }
+                try
+                {
+                    await DirectoryOf(member.Brain).CallActivity(id, roomId, active, videoEnabled, callerName: null);
+                }
+                catch (Exception refused) when (refused is not OperationCanceledException)
+                {
+                    logger.LogSwallowed(refused, "a participant's thread directory refused the call activity notice");
+                }
             }
         }
     }

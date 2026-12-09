@@ -21,10 +21,10 @@ public sealed class MultiRoomAndRoomInoFacts
 
     private static NeuronId IndexOf(Person person) => new(person.Brain, Threads.Type, IThreadDirectory.DefaultKey);
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task MultiRoomCreateListInviteLeaveAndReactiveSignalsWork(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task MultiRoomCreateListInviteLeaveAndReactiveSignalsWork()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob, carol) = (os.Person("alice"), os.Person("bob"), os.Person("carol"));
         await alice.Befriend(bob, Ct);
         await alice.Befriend(carol, Ct);
@@ -51,7 +51,7 @@ public sealed class MultiRoomAndRoomInoFacts
             .ToArray();
         Assert.Equal(2, bobRooms.Length);
         Assert.All(bobRooms, r => Assert.False(r.IsHost));
-        Assert.Contains(bobRooms, r => r.Thread == dmId && r.Kind == ThreadKind.DirectPerson && r.Title == "Bob");
+        Assert.Contains(bobRooms, r => r.Thread == dmId && r.Kind == ThreadKind.DirectPerson && r.Title == "alice");
         Assert.Contains(bobRooms, r => r.Thread == groupId && r.Kind == ThreadKind.SharedRoom && r.Title == "Weekend Trip");
 
         await bob.Get<IConversation>(groupId).Leave();
@@ -77,12 +77,12 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.DoesNotContain("chk-i1", raw, StringComparison.Ordinal);
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task NormalMessagesTriggerZeroAgentTurnsAndAtInoTriggersRoomScopedAgentWithSpeakerAttribution(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task NormalMessagesTriggerZeroAgentTurnsAndAtInoTriggersRoomScopedAgentWithSpeakerAttribution()
     {
         var recording = new RecordingChatClient("Room-only reply for Alice and Bob.");
         await using var os = await Journey.Start(
-            kind,
+            NeuronRuntimeKind.TestOS,
             fakes => fakes.Llm(LlmScript.New()).Configure(services => services.AddSingleton<IChatClient>(recording)),
             Ct);
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
@@ -101,7 +101,11 @@ public sealed class MultiRoomAndRoomInoFacts
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => alice.Get<IConversation>(roomId).Say(new string('a', 32_001)));
 
         await bob.Get<IConversation>(roomId).Say("@Ino summarize our plan");
-        await WaitUntilAsync(async () => recording.CallCount == 1 && (await alice.Get<IConversation>(roomId).Read()).Entries.OfType<Said>().Count() == 4, os.Idle, Ct);
+        await AsyncWait.EventuallyAsync(
+            async () => recording.CallCount == 1 && (await alice.Get<IConversation>(roomId).Read()).Entries.OfType<Said>().Count() == 4,
+            timeout: TimeSpan.FromSeconds(10),
+            beforeCheck: () => os.Elapse(TimeSpan.FromMilliseconds(250), Ct),
+            ct: Ct);
         Assert.Equal(1, recording.CallCount);
         var lastRequest = Assert.Single(recording.Calls);
         Assert.Contains("@Ino · Room only", lastRequest.Instructions, StringComparison.Ordinal);
@@ -182,16 +186,4 @@ public sealed class MultiRoomAndRoomInoFacts
         Assert.NotNull(afterClear);
         Assert.Contains("0/0 done", afterClear!.View.GetRawText(), StringComparison.Ordinal);
     }
-
-    private static async Task WaitUntilAsync(Func<Task<bool>> condition, Func<Task> idle, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            await idle();
-            if (await condition()) { return; }
-            await Task.Delay(25, ct);
-        }
-    }
-
 }

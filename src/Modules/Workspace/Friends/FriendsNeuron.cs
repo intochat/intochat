@@ -109,8 +109,8 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         return Task.FromResult((State.Friends ?? []).FirstOrDefault(friend => friend.Brain == brain)?.Account);
     }
 
-    public Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null)
-        => FriendsCommandService.AcceptedAsync(Host(), Context.Caller, codeHash, name, publicKeys, relayHint);
+    public Task<Friend> Accepted(string codeHash, string name, BrainPublicKeys? publicKeys = null, string? relayHint = null, string? avatarUrl = null)
+        => FriendsCommandService.AcceptedAsync(Host(), Context.Caller, codeHash, name, publicKeys, relayHint, avatarUrl);
 
     public Task Unfriended()
         => FriendsCommandService.UnfriendedAsync(Host(), Context.Caller);

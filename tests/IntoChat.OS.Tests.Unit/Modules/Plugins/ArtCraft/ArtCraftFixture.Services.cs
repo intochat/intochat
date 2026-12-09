@@ -4,7 +4,7 @@ namespace IntoChat.OS.Modules.ArtCraft.Tests;
 
 public sealed partial class ArtCraftFixture
 {
-    // A deployment that serves PhotoCraft's page but no MCP server for either app.
+    // A deployment with no ArtCraft MCP suite endpoint configured.
     private static void ConfigureBoth(IServiceCollection services)
-        => services.AddOptions<ArtCraftModuleOptions>().Configure(options => options.PhotoCraftWeb = "http://localhost:18082/");
+        => services.AddOptions<ArtCraftModuleOptions>();
 }

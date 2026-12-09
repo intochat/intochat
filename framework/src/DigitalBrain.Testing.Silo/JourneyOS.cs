@@ -74,6 +74,9 @@ public sealed class JourneyOS : IAsyncDisposable
     /// <summary>Lets queued turns, deliveries and ticks finish.</summary>
     public Task Idle() => Runtime.Idle();
 
+    /// <summary>Advances time on the underlying runtime (<see cref="TestOS"/> virtual clock or Silo clock).</summary>
+    public Task Elapse(TimeSpan by, CancellationToken ct = default) => Runtime.Elapse(by, ct);
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {

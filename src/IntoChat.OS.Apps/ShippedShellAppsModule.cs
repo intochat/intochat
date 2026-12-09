@@ -26,10 +26,11 @@ public sealed class ShippedShellAppsModule : Module
         ArgumentNullException.ThrowIfNull(services);
         DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.SoftwareEngineering.Contracts.SweSignalsJsonContext.Default);
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.CreativeStudio.CreativeStudioExperience.ToExperienceBundle()));
+        services.AddSingleton(new ShippedExperienceRegistration(IntoChat.OS.Apps.RemoveBackground.RemoveBackgroundExperience.ToExperienceBundle()));
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.SoftwareEngineering.SoftwareEngineeringExperience.ToExperienceBundle()));
         services.AddSingleton<IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
         services.AddEgressClient(
-            IntoChat.CreativeStudio.ArtCraftWasmBundleManager.EgressClientName,
+            IntoChat.OS.Modules.Apps.ArtCraftWasmBundleManager.EgressClientName,
             EgressPolicy.Public);
     }
 

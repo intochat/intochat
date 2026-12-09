@@ -465,7 +465,7 @@ internal sealed class BehaviorHostNeuron(
         }
         instance.SetScriptHandle(scriptHandle);
 
-        using var readyTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        using var readyTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2), Context.Time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, readyTimeout.Token);
         try
         {
@@ -534,12 +534,12 @@ internal sealed class BehaviorHostNeuron(
                 }
                 else if (history is not null)
                 {
-                    var page = await history.Read(after, ReadPageSize, loopCt).ConfigureAwait(true);
-                    foreach (var entry in page.Signals)
+                    await foreach (var entry in history.Watch(after, loopCt).ConfigureAwait(true))
                     {
                         var alias = SignalAliasOf(entry.Signal);
                         if (!aliases.Contains(alias, StringComparer.OrdinalIgnoreCase))
                         {
+                            after = Math.Max(after, entry.Sequence);
                             continue;
                         }
 
@@ -557,12 +557,7 @@ internal sealed class BehaviorHostNeuron(
                         }
 
                         await AckStreamAsync(instance, streamKey, aliases, alias, null, entry.Sequence, loopCt).ConfigureAwait(true);
-                    }
-
-                    after = page.Signals.Count == 0 ? Math.Max(after, page.Last) : page.Signals[^1].Sequence;
-                    if (page.Signals.Count < ReadPageSize)
-                    {
-                        await Task.Delay(TimeSpan.FromMilliseconds(15), loopCt).ConfigureAwait(true);
+                        after = Math.Max(after, entry.Sequence);
                     }
                 }
             }
@@ -1140,40 +1135,27 @@ internal sealed class BehaviorHostNeuron(
                 ?? throw new NotSupportedException("Behavior host context provides no signal history.");
             _readyTcs?.TrySetResult();
 
-            var since = cursor;
-            while (!ct.IsCancellationRequested)
+            await foreach (var entry in history.Watch(cursor, ct).ConfigureAwait(true))
             {
-                var page = await history.Read(since, ReadPageSize, ct).ConfigureAwait(true);
-                foreach (var entry in page.Signals)
+                if (!MatchesPublisher(entry.Publisher, from))
                 {
-                    if (!MatchesPublisher(entry.Publisher, from))
-                    {
-                        since = Math.Max(since, entry.Sequence);
-                        continue;
-                    }
-
-                    var alias = SignalAliasOf(entry.Signal);
-                    if (!byAlias.ContainsKey(alias))
-                    {
-                        continue;
-                    }
-
-                    yield return new BrainEvent<Signal>(
-                        entry.Sequence,
-                        entry.Publisher,
-                        entry.TraceId ?? string.Empty,
-                        entry.At,
-                        entry.Signal);
-
-                    await host.AckStreamAsync(instance, streamKey, aliases, alias, from, entry.Sequence, ct).ConfigureAwait(true);
-                    since = Math.Max(since, entry.Sequence);
+                    continue;
                 }
 
-                since = Math.Max(since, page.Signals.Count == 0 ? page.Last : page.Signals[^1].Sequence);
-                if (page.Signals.Count < ReadPageSize)
+                var alias = SignalAliasOf(entry.Signal);
+                if (!byAlias.ContainsKey(alias))
                 {
-                    await Task.Delay(TimeSpan.FromMilliseconds(15), ct).ConfigureAwait(true);
+                    continue;
                 }
+
+                yield return new BrainEvent<Signal>(
+                    entry.Sequence,
+                    entry.Publisher,
+                    entry.TraceId ?? string.Empty,
+                    entry.At,
+                    entry.Signal);
+
+                await host.AckStreamAsync(instance, streamKey, aliases, alias, from, entry.Sequence, ct).ConfigureAwait(true);
             }
         }
 

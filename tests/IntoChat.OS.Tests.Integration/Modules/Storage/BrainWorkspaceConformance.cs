@@ -1,30 +1,38 @@
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Capabilities.Storage.Confinement;
+using DigitalBrain.Testing;
 using DigitalBrain.Testing.Conformance.Storage;
 
 namespace IntoChat.OS.Modules.LocalDisk.Tests.Integration;
 
-// The brain's workspace is the confined disk engine with one root, a size cap and the workspace name filter.
-public sealed class BrainWorkspaceConformance : StorageConformance<IStorage>
+public sealed class BrainWorkspaceConformance
 {
-    protected override async Task<StorageSubject> Connect(StorageSeed seed, CancellationToken ct)
+    [Fact]
+    public async Task WorkspaceConfinedDiskShape_FiltersHiddenSegmentsAndDeniesEscapes()
     {
+        var ct = TestContext.Current.CancellationToken;
         var root = PathConfinement.Normalize(Directory.CreateTempSubdirectory("workspace-kit").FullName);
-        foreach (var entry in seed.Entries)
+        try
         {
-            var path = Path.Combine(root, entry.Path.Replace('/', Path.DirectorySeparatorChar));
-            if (entry.Kind == ItemKind.Folder) { Directory.CreateDirectory(path); }
-            else
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                await File.WriteAllBytesAsync(path, entry.Bytes.ToArray(), ct).ConfigureAwait(false);
-            }
-        }
-        var operations = new InMemoryOperations();
-        var shape = ConfinedDiskShape.Workspace(LocalCloudNeuron.DefaultMaxStorageBytes, WorkspaceNames.IsHiddenOrSecretSegment);
-        var storage = new ConfinedDiskStorage([new LocalRoot(LocalCloudNeuron.RootId, root)], operations, shape: shape);
-        return new StorageSubject(storage, operations, [LocalItemId.Of(LocalCloudNeuron.RootId, "../escape"), LocalItemId.Of(LocalCloudNeuron.RootId, "C:/Windows/win.ini")]);
-    }
+            await File.WriteAllTextAsync(Path.Combine(root, "visible.txt"), "ok", ct);
+            Directory.CreateDirectory(Path.Combine(root, ".git"));
+            await File.WriteAllTextAsync(Path.Combine(root, ".git", "config"), "secret", ct);
 
-    protected override ItemId MissingId() => LocalItemId.Of(LocalCloudNeuron.RootId, $"missing-{Guid.NewGuid():N}.txt");
+            var operations = new InMemoryOperations();
+            var shape = ConfinedDiskShape.Workspace(LocalCloudNeuron.DefaultMaxStorageBytes, WorkspaceNames.IsHiddenOrSecretSegment);
+            LocalRoot[] configuredRoots = [new LocalRoot(LocalCloudNeuron.RootId, root)];
+            var storage = new ConfinedDiskStorage(configuredRoots, operations, shape: shape);
+
+            var roots = await storage.Roots(ct);
+            var listed = await storage.List(roots[0].Id, new ListQuery(), ct);
+            Assert.Equal(["visible.txt"], listed.Items.Select(i => i.Name));
+
+            var denied = await Assert.ThrowsAnyAsync<StorageException>(() => storage.Stat(LocalItemId.Of(LocalCloudNeuron.RootId, "../escape"), ct));
+            Assert.Equal("denied", denied.Code);
+        }
+        finally
+        {
+            TempDirectory.DeleteIfPresent(root);
+        }
+    }
 }

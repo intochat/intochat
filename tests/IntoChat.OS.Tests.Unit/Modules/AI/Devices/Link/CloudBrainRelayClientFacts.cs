@@ -301,33 +301,35 @@ public sealed class CloudBrainRelayClientFacts
     public async Task DispatchReturnsNullWhenAvailabilityTimeoutElapses()
     {
         using var root = new TempDirectory("intochat-brain-relay-timeout-");
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
         var credentials = new DeviceCredentials(new PlaintextProtector(), Path.Combine(root.Path, "devices", "link.bin"));
         using var serviceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var signer = CreateSigner(serviceKey, "https://hosted-service.test/", clock);
 
         using var handler = new RecordingHandler(async (_, ct) =>
         {
-            await Task.Delay(TimeSpan.FromSeconds(10), ct);
+            await AsyncWait.UntilCancelledAsync(ct);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
         using var http = new HttpClient(handler);
-        var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
+        var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer, clock);
         var options = new StaticOptions(new DevicesOptions { Compute = new ComputeCapabilityOptions { AvailabilityTimeoutMs = 50 } });
 
-        Assert.Null(await new RelayConnectedComputeTransport(client, client, options).ExecuteAsync(
+        var execute = new RelayConnectedComputeTransport(client, client, options, clock).ExecuteAsync(
             ComputeLanes.Sandbox,
             new BrainId("ada"),
             Node("pc-1"),
             new ConnectedSandboxRequest("job-to", "ada", "app", "1.0", "sha256:x", "AQID", "run", "{}", null, null, "https://k", "tok", []),
-            Ct));
+            Ct);
+        await clock.AdvanceWhenScheduledAsync(TimeSpan.FromMilliseconds(50), ct: Ct);
+        Assert.Null(await execute);
     }
 
     [Fact]
     public async Task ReachWithinBoundsOnlyTheRelaysHeadersNotThePcsAnswer()
     {
         using var root = new TempDirectory("intochat-brain-relay-reach-");
-        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
+        var clock = new TestClock(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
         var credentials = new DeviceCredentials(new PlaintextProtector(), Path.Combine(root.Path, "devices", "link.bin"));
         using var serviceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var signer = CreateSigner(serviceKey, "https://hosted-service.test/", clock);
@@ -338,12 +340,12 @@ public sealed class CloudBrainRelayClientFacts
         // Headers come at once (the PC claimed the call); the body arrives well after reachWithin.
         using var handler = new RecordingHandler(_ =>
         {
-            var content = new StreamContent(new SlowStream(answer, TimeSpan.FromMilliseconds(300)));
+            var content = new StreamContent(new SlowStream(answer, clock, TimeSpan.FromMilliseconds(300)));
             content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         });
         using var http = new HttpClient(handler);
-        var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
+        var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer, clock);
 
         var result = await client.Call(
             new BrainId("ada"),
@@ -357,19 +359,21 @@ public sealed class CloudBrainRelayClientFacts
         // Headers that never come within reachWithin cancel the call.
         using var hanging = new RecordingHandler(async (_, ct) =>
         {
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            await AsyncWait.UntilCancelledAsync(ct);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
         using var hangingHttp = new HttpClient(hanging);
-        var hangingClient = new CloudBrainRelayClient(hangingHttp, new CloudClient(hangingHttp, credentials, clock), credentials, signer);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hangingClient.Call(
+        var hangingClient = new CloudBrainRelayClient(hangingHttp, new CloudClient(hangingHttp, credentials, clock), credentials, signer, clock);
+        var hangingCall = hangingClient.Call(
             new BrainId("ada"),
             new RemoteSynapseCall("c-hang", RemoteSynapseCapabilities.Sandbox, "{}", Streaming: false, "pc-1"),
             reachWithin: TimeSpan.FromMilliseconds(50),
-            Ct));
+            Ct);
+        await clock.AdvanceWhenScheduledAsync(TimeSpan.FromMilliseconds(50), ct: Ct);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hangingCall);
     }
 
-    private sealed class SlowStream(byte[] bytes, TimeSpan firstReadDelay) : Stream
+    private sealed class SlowStream(byte[] bytes, TestClock clock, TimeSpan firstReadAdvance) : Stream
     {
         private int _position;
 
@@ -388,7 +392,9 @@ public sealed class CloudBrainRelayClientFacts
         {
             if (_position == 0)
             {
-                await Task.Delay(firstReadDelay, cancellationToken);
+                clock.Advance(firstReadAdvance);
+                await Task.Yield();
+                cancellationToken.ThrowIfCancellationRequested();
             }
 
             var count = Math.Min(buffer.Length, bytes.Length - _position);

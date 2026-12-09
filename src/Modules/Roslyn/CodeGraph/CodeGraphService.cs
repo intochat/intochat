@@ -51,6 +51,17 @@ internal sealed class CodeGraphService(IOptions<RoslynModuleOptions> options)
     private readonly object _cacheGate = new();
     private readonly List<(string Root, RepositoryIndex Index)> _indexes = new(MaxCachedRepositories);
 
+    public Task<CodeIndexStatus> IndexRepositoryAsync(
+        string repositoryPathOrId,
+        bool force = false,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var (repoRoot, repoDisplay) = ResolveRepository(repositoryPathOrId);
+        var (snapshot, fileCount, refreshed) = GetOrRefreshIndexCore(repoRoot, cancellationToken, force);
+        return Task.FromResult(new CodeIndexStatus(repoDisplay, fileCount, snapshot.AllSymbols.Length, refreshed));
+    }
+
     public Task<CodeSymbolSearchResult> SearchSymbolsAsync(
         string repositoryPathOrId,
         string query,
@@ -361,6 +372,9 @@ internal sealed class CodeGraphService(IOptions<RoslynModuleOptions> options)
     }
 
     private RepositorySnapshot GetOrRefreshIndex(string repoRoot, CancellationToken cancellationToken)
+        => GetOrRefreshIndexCore(repoRoot, cancellationToken, force: false).Snapshot;
+
+    private (RepositorySnapshot Snapshot, int FileCount, bool Refreshed) GetOrRefreshIndexCore(string repoRoot, CancellationToken cancellationToken, bool force)
     {
         RepositoryIndex index;
         lock (_cacheGate)
@@ -385,7 +399,9 @@ internal sealed class CodeGraphService(IOptions<RoslynModuleOptions> options)
             }
         }
 
-        return index.Refresh(repoRoot, cancellationToken);
+        var before = index.FileCount;
+        var snapshot = index.Refresh(repoRoot, cancellationToken, force);
+        return (snapshot, index.FileCount, force || before == 0);
     }
 
     private static int ScoreSymbol(CodeSymbolNode symbol, string query)

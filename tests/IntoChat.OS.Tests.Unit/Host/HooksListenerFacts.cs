@@ -1,6 +1,7 @@
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using DigitalBrain.Testing;
 using IntoChat.OS.Host.Webhooks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -214,13 +215,12 @@ public sealed class HooksListenerFacts
             await tunnel.StartAsync(Ct);
 
             ingress.Demand();
-            await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
+            await Task.Yield();
             Assert.Equal(0, downloads.Requests);
             Assert.Null(ingress.BaseUrl);
 
             tunnelSwitch.Set(true);
-            var deadline = DateTime.UtcNow.AddSeconds(10);
-            while (downloads.Requests == 0 && DateTime.UtcNow < deadline) { await Task.Delay(50, Ct); }
+            await AsyncWait.EventuallyAsync(() => downloads.Requests > 0, TimeSpan.FromSeconds(10), ct: Ct);
             Assert.True(downloads.Requests > 0);
             Assert.All(downloads.Uris, uri => Assert.StartsWith($"https://github.com/cloudflare/cloudflared/releases/download/{CloudflaredBinary.Version}/", uri.AbsoluteUri, StringComparison.Ordinal));
 

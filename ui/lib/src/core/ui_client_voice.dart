@@ -61,6 +61,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     bool includeIno = true,
     String? roomId,
     bool videoEnabled = false,
+    String? hostBrain,
   }) async {
     final response = await _request(
       'POST',
@@ -71,6 +72,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
         'includeIno': includeIno,
         if (roomId != null && roomId.isNotEmpty) 'roomId': roomId,
         'videoEnabled': videoEnabled,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
       },
       timeout: const Duration(seconds: 20),
     );
@@ -89,6 +91,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     required String conversationId,
     String? displayName,
     bool? includeIno,
+    String? hostBrain,
   }) async {
     final response = await _request(
       'POST',
@@ -99,6 +102,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
         if (displayName != null && displayName.isNotEmpty)
           'displayName': displayName,
         'includeIno': ?includeIno,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
       },
       timeout: const Duration(seconds: 20),
     );
@@ -116,6 +120,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     required String roomId,
     required String conversationId,
     int ttlMinutes = 120,
+    String? hostBrain,
   }) async {
     final response = await _request(
       'POST',
@@ -123,6 +128,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
       body: <String, dynamic>{
         'conversationId': conversationId,
         'ttlMinutes': ttlMinutes,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
       },
       timeout: const Duration(seconds: 20),
     );
@@ -160,11 +166,14 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
   }
 
   /// Leaves a LiveKit peer/group call room via `POST /ai/calls/leave`.
-  Future<void> leaveCall({required String roomId}) async {
+  Future<void> leaveCall({required String roomId, String? hostBrain}) async {
     await _request(
       'POST',
       '/ai/calls/leave',
-      body: <String, dynamic>{'roomId': roomId},
+      body: <String, dynamic>{
+        'roomId': roomId,
+        if (hostBrain != null && hostBrain.isNotEmpty) 'hostBrain': hostBrain,
+      },
       timeout: const Duration(seconds: 15),
     );
   }

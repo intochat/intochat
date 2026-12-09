@@ -9,32 +9,15 @@ namespace DigitalBrain.Testing.Tests.Unit.Conformance;
 public sealed class BrokenStorageFacts
 {
     [Fact]
-    public Task Truncated_paging_fails_the_paging_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.TruncatedPage).ListPagesCoverEveryItemExactlyOnce());
-
-    [Fact]
-    public Task Known_quota_without_total_fails_the_quota_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.KnownQuotaWithoutTotal).DescribeReportsTriStateQuota());
-
-    [Fact]
-    public Task Ignored_range_fails_StreamReadRange() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.IgnoreRange).StreamReadRange());
-
-    [Fact]
-    public Task Commit_on_dispose_fails_StreamWriteAbort() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.CommitOnDispose).StreamWriteAbort());
-
-    [Fact]
-    public Task Overwrite_on_open_fails_StreamWriteConflict() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.OverwriteOnOpen).StreamWriteConflict());
-
-    [Fact]
-    public Task Silent_overwrite_fails_the_write_conflict_fact() =>
-        Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.OverwriteOnOpen).WriteConflictFailsByDefault());
-
-    [Fact]
-    public async Task The_unbroken_decorator_passes_the_same_facts()
+    public async Task DeliberatelyBrokenStorageFailsTargetedFactsWhileUnbrokenDecoratorPasses()
     {
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.TruncatedPage).ListPagesCoverEveryItemExactlyOnce());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.KnownQuotaWithoutTotal).DescribeReportsTriStateQuota());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.IgnoreRange).StreamReadRange());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.CommitOnDispose).StreamWriteAbort());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.OverwriteOnOpen).StreamWriteConflict());
+        await Assert.ThrowsAnyAsync<Exception>(() => new BrokenKit(Fault.OverwriteOnOpen).WriteConflictFailsByDefault());
+
         var kit = new BrokenKit(Fault.None);
         await kit.ListPagesCoverEveryItemExactlyOnce();
         await kit.DescribeReportsTriStateQuota();

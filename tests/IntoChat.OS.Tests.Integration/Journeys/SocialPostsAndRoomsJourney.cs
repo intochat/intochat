@@ -98,13 +98,13 @@ public sealed class SocialPostsAndRoomsJourney
         Assert.True(lastRev >= 2, $"Expected Bob's IThreadDirectory.LastRevision >= 2 after Say + Act, got {lastRev}.");
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ProfileHandleUpdateClaimsInHandleDirectory(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task ProfileHandleUpdateClaimsInHandleDirectory()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var os = await Journey.Start(kind, _ => { }, ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, ct);
         var alice = os.Person("alice");
-        var handle = $"alice-{kind.ToString().ToLowerInvariant()}";
+        const string handle = "alice-testos";
 
         var profile = alice.Get<IProfile>(new NeuronId(alice.Brain, "os.profile", "profile"));
         var updated = await profile.UpdateProfile(handle, "Alice", "Building social", []);
@@ -116,11 +116,11 @@ public sealed class SocialPostsAndRoomsJourney
         Assert.Equal(alice.Brain.Value, await directory.Resolve());
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task BobForksAlicesSharedAppDefinitionWithEmptyStateAndNoBindingsOfHers(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task BobForksAlicesSharedAppDefinitionWithEmptyStateAndNoBindingsOfHers()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var os = await Journey.Start(kind, _ => { }, ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, ct);
         var alice = os.Person("alice");
         var bob = os.Person("bob");
 

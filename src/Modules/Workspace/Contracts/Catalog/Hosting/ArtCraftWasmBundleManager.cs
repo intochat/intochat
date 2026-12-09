@@ -1,0 +1,251 @@
+using System.IO.Compression;
+using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Modules.ArtCraft;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.OS.Modules.Apps;
+
+/// <summary>Availability state for a studio's Rust WASM web bundle.</summary>
+public enum WasmBundleStatus
+{
+    Builtin = 0,
+    OnDemand = 1,
+    Cached = 2,
+}
+
+/// <summary>
+/// On-demand downloader & cache manager for ArtCraft Rust WASM release bundles
+/// (<see cref="ArtCraftAppDescriptor.WebReleaseZipUrl"/>), supporting both direct <see cref="HttpClient"/>
+/// and Brain <see cref="IEgress"/>.
+/// </summary>
+public static class ArtCraftWasmBundleManager
+{
+    public const string EgressClientName = "creative-studio.wasm";
+
+    private static readonly ILogger Log = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+    private static readonly SemaphoreSlim InstallGate = new(1, 1);
+    private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromMinutes(3) };
+
+    public sealed record BundleInstallResult(
+        bool Installed,
+        string? DirectoryPath,
+        string? Error = null,
+        WasmBundleStatus Status = WasmBundleStatus.OnDemand);
+
+    public static string GetCacheRootDirectory()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return !string.IsNullOrWhiteSpace(localAppData)
+            ? Path.Combine(localAppData, "IntoChat.OS", "artcraft-web")
+            : Path.Combine(Path.GetTempPath(), "intochat-artcraft-web");
+    }
+
+    public static string GetBundleDirectory(ArtCraftAppDescriptor descriptor, string? cacheRoot = null)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        var root = string.IsNullOrWhiteSpace(cacheRoot) ? GetCacheRootDirectory() : cacheRoot;
+        var version = string.IsNullOrWhiteSpace(descriptor.WebReleaseVersion) ? "latest" : descriptor.WebReleaseVersion;
+        return Path.Combine(root, $"{descriptor.Id}-{version}");
+    }
+
+    public static WasmBundleStatus GetBundleStatus(string studioId, string? cacheRoot = null)
+        => GetBundleStatus(ArtCraftCatalog.Get(studioId), cacheRoot);
+
+    public static WasmBundleStatus GetBundleStatus(ArtCraftAppDescriptor descriptor, string? cacheRoot = null)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        if (File.Exists(Path.Combine(GetBundleDirectory(descriptor, cacheRoot), "index.html")))
+        {
+            return WasmBundleStatus.Cached;
+        }
+
+        return string.IsNullOrWhiteSpace(descriptor.WebReleaseZipUrl)
+            ? WasmBundleStatus.Builtin
+            : WasmBundleStatus.OnDemand;
+    }
+
+    public static Task<BundleInstallResult> EnsureInstalledAsync(
+        string studioId,
+        string? cacheRoot = null,
+        IEgress? egress = null,
+        CancellationToken ct = default)
+        => EnsureInstalledCoreAsync(ArtCraftCatalog.Get(studioId), cacheRoot, httpClient: null, egress, ct);
+
+    public static Task<BundleInstallResult> EnsureInstalledAsync(
+        ArtCraftAppDescriptor descriptor,
+        string? cacheRoot = null,
+        HttpClient? httpClient = null,
+        CancellationToken ct = default)
+        => EnsureInstalledCoreAsync(descriptor, cacheRoot, httpClient, egress: null, ct);
+
+    private static async Task<BundleInstallResult> EnsureInstalledCoreAsync(
+        ArtCraftAppDescriptor descriptor,
+        string? cacheRoot,
+        HttpClient? httpClient,
+        IEgress? egress,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+
+        var targetDir = GetBundleDirectory(descriptor, cacheRoot);
+        if (File.Exists(Path.Combine(targetDir, "index.html")))
+        {
+            return new BundleInstallResult(true, targetDir, Status: WasmBundleStatus.Cached);
+        }
+
+        if (string.IsNullOrWhiteSpace(descriptor.WebReleaseZipUrl))
+        {
+            return new BundleInstallResult(false, null, $"No WASM release URL configured for '{descriptor.Title}'.", WasmBundleStatus.Builtin);
+        }
+
+        await InstallGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (File.Exists(Path.Combine(targetDir, "index.html")))
+            {
+                return new BundleInstallResult(true, targetDir, Status: WasmBundleStatus.Cached);
+            }
+
+            var parentDir = Path.GetDirectoryName(targetDir)!;
+            Directory.CreateDirectory(parentDir);
+
+            var stagingDir = Path.Combine(parentDir, $".staging-{descriptor.Id}-{Guid.NewGuid():N}");
+            var zipPath = Path.Combine(parentDir, $".download-{descriptor.Id}-{Guid.NewGuid():N}.zip");
+            try
+            {
+                using var response = await FetchZipAsync(descriptor.WebReleaseZipUrl, httpClient, egress, ct).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return new BundleInstallResult(
+                        false,
+                        null,
+                        $"Failed to download {descriptor.Title} WASM bundle (HTTP {(int)response.StatusCode}).");
+                }
+
+                await using (var fs = File.Create(zipPath))
+                {
+                    await response.Content.CopyToAsync(fs, ct).ConfigureAwait(false);
+                }
+
+                Directory.CreateDirectory(stagingDir);
+                ExtractZipSafely(zipPath, stagingDir);
+
+                var resolvedRoot = ResolveExtractedIndexRoot(stagingDir);
+                if (resolvedRoot is null)
+                {
+                    return new BundleInstallResult(false, null, $"Downloaded archive for '{descriptor.Title}' did not contain an index.html.");
+                }
+
+                if (Directory.Exists(targetDir))
+                {
+                    Directory.Delete(targetDir, recursive: true);
+                }
+
+                // Sidecars and the import check run before the bundle becomes visible under its served name.
+                ArtCraftBundleLayout.WritePrecompressed(resolvedRoot);
+                foreach (var missing in ArtCraftBundleLayout.UnresolvedImports(resolvedRoot))
+                {
+                    Log.LogWarning("{Title} {Version} imports a module its bundle does not hold: {Import}.", descriptor.Title, descriptor.WebReleaseVersion, missing);
+                }
+
+                Directory.Move(resolvedRoot, targetDir);
+                return new BundleInstallResult(true, targetDir, Status: WasmBundleStatus.Cached);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.LogWarning(ex, "Failed to install {Title} WASM bundle from {Url}.", descriptor.Title, descriptor.WebReleaseZipUrl);
+                return new BundleInstallResult(false, null, $"Failed to install {descriptor.Title} WASM bundle: {ex.Message}");
+            }
+            finally
+            {
+                TryDeleteFile(zipPath);
+                TryDeleteDirectory(stagingDir);
+            }
+        }
+        finally
+        {
+            InstallGate.Release();
+        }
+    }
+
+    private static Task<HttpResponseMessage> FetchZipAsync(
+        string url,
+        HttpClient? httpClient,
+        IEgress? egress,
+        CancellationToken ct)
+    {
+        var client = egress is not null ? egress.Client(EgressClientName) : httpClient ?? SharedHttp;
+        return client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+    }
+
+    private static void ExtractZipSafely(string zipPath, string destinationDir)
+    {
+        var fullDest = Path.GetFullPath(destinationDir);
+        if (!fullDest.EndsWith(Path.DirectorySeparatorChar))
+        {
+            fullDest += Path.DirectorySeparatorChar;
+        }
+
+        using var archive = ZipFile.OpenRead(zipPath);
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name)) { continue; }
+            var candidate = Path.GetFullPath(Path.Combine(fullDest, entry.FullName));
+            if (!candidate.StartsWith(fullDest, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Refusing path-traversal zip entry '{entry.FullName}'.");
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(candidate)!);
+            entry.ExtractToFile(candidate, overwrite: true);
+        }
+    }
+
+    private static string? ResolveExtractedIndexRoot(string stagingDir)
+    {
+        if (File.Exists(Path.Combine(stagingDir, "index.html")))
+        {
+            return stagingDir;
+        }
+
+        var subDirs = Directory.GetDirectories(stagingDir);
+        if (subDirs.Length == 1 && File.Exists(Path.Combine(subDirs[0], "index.html")))
+        {
+            return subDirs[0];
+        }
+
+        return null;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) { File.Delete(path); }
+        }
+        catch (IOException ex)
+        {
+            Log.LogDebug(ex, "Could not clean up temporary ArtCraft zip file {Path}.", path);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Log.LogDebug(ex, "Could not clean up temporary ArtCraft zip file {Path}.", path);
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) { Directory.Delete(path, recursive: true); }
+        }
+        catch (IOException ex)
+        {
+            Log.LogDebug(ex, "Could not clean up temporary ArtCraft staging directory {Path}.", path);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Log.LogDebug(ex, "Could not clean up temporary ArtCraft staging directory {Path}.", path);
+        }
+    }
+}

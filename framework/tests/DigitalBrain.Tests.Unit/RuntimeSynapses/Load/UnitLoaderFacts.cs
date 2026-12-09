@@ -8,6 +8,7 @@ using Xunit;
 
 namespace DigitalBrain.Runtime.Synapses.Tests.Unit.Load;
 
+[Collection(DigitalBrain.Testing.Tests.Unit.Host.AlcUnloadCollection.Name)]
 public sealed class UnitLoaderFacts
 {
     private static readonly SynapseCompiler CleanCompiler = new(ReferenceSet.FromDefaultContext());

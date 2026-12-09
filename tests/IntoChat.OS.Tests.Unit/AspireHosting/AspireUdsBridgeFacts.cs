@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using DigitalBrain.Testing;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Bridge;
 using IntoChat.Aspire.Hosting;
@@ -64,11 +65,7 @@ public sealed class AspireUdsBridgeFacts
         });
 
         // Wait for the snapshot to arrive over UDS.
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
-        while (DateTimeOffset.UtcNow < deadline && !store.Read().Items.Any(i => i.Name == "bridge-probe"))
-        {
-            await Task.Delay(50, clientCts.Token);
-        }
+        await AsyncWait.EventuallyAsync(() => store.Read().Items.Any(i => i.Name == "bridge-probe"), TimeSpan.FromSeconds(5), ct: clientCts.Token);
 
         Assert.True(store.Connected);
         var resource = Assert.Single(store.Read().Items, i => i.Name == "bridge-probe");
@@ -88,15 +85,11 @@ public sealed class AspireUdsBridgeFacts
         Assert.Contains("boom", failed.Message ?? "", StringComparison.Ordinal);
 
         // Stop the server -> client detects EOF disconnect immediately.
-        await server.StopAsync(CancellationToken.None);
-        var disconnectDeadline = DateTimeOffset.UtcNow.AddSeconds(5);
-        while (DateTimeOffset.UtcNow < disconnectDeadline && store.Connected)
-        {
-            await Task.Delay(50, CancellationToken.None);
-        }
+        await server.StopAsync(TestContext.Current.CancellationToken);
+        await AsyncWait.EventuallyAsync(() => !store.Connected, TimeSpan.FromSeconds(5), ct: TestContext.Current.CancellationToken);
         Assert.False(store.Connected);
 
-        await client.StopAsync(CancellationToken.None);
+        await client.StopAsync(TestContext.Current.CancellationToken);
     }
 
     // A secret this AppHost holds is masked in whatever shape it is printed: here the bare token, which no pattern matches, in a
@@ -135,11 +128,7 @@ public sealed class AspireUdsBridgeFacts
             Commands = [new ResourceCommandSnapshot("fail-me", ResourceCommandState.Enabled, "Open " + token, null, null, null, null, null, false)],
         });
 
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
-        while (DateTimeOffset.UtcNow < deadline && !store.Read().Items.Any(i => i.Name == "secret-probe"))
-        {
-            await Task.Delay(50, cts.Token);
-        }
+        await AsyncWait.EventuallyAsync(() => store.Read().Items.Any(i => i.Name == "secret-probe"), TimeSpan.FromSeconds(5), ct: cts.Token);
         var instance = Assert.Single(Assert.Single(store.Read().Items, i => i.Name == "secret-probe").Instances);
         Assert.Equal("Open " + AspireRedaction.Redacted, Assert.Single(instance.Commands).DisplayName);
 

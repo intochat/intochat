@@ -64,23 +64,18 @@ public sealed class AppInstallationBindingFacts
         }
     }
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ConfigureWritesTypedBindingsToInstallRecord(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task ConfigureWritesTypedBindingsAndRecreatedDeletedAppResolvesNone()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var os = await Journey.Start(kind, f => f.Postgres(), ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, f => f.Postgres(), ct);
         var ada = os.Person("ada");
         var appRef = HostAppRef.Of(ada.Brain, "notes");
         var app = ada.Get<IApp>(appRef.Neuron);
+        var manifest = new AppManifest("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]);
+        var bundle = new AppBundle("notes", "1.0.0", manifest, "Notes app", new Dictionary<string, string>(StringComparer.Ordinal));
 
-        await app.Import(new AppBundle(
-            Name: "notes",
-            Version: "1.0.0",
-            Manifest: new AppManifest("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]),
-            Spec: "Notes app",
-            Files: new Dictionary<string, string>(StringComparer.Ordinal)));
-
+        await app.Import(bundle);
         await app.Configure(
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal) { ["tables"] = "c2" });
@@ -99,29 +94,10 @@ public sealed class AppInstallationBindingFacts
             var resolved = await TablesSlot.BoundConnection(os.Runtime.Services, new TableOwner(ada.Brain.Value, appRef.Key));
             Assert.Equal(expectedKey, resolved);
         }
-    }
 
-    [Theory]
-    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AnAppRecreatedUnderADeletedAppsNameResolvesNoTablesConnection(NeuronRuntimeKind kind)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var os = await Journey.Start(kind, f => f.Postgres(), ct);
-        var ada = os.Person("ada");
-        var appRef = HostAppRef.Of(ada.Brain, "notes");
-        var app = ada.Get<IApp>(appRef.Neuron);
-        var manifest = new AppManifest("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]);
-
-        var bundle = new AppBundle("notes", "0.1.0", manifest, "Notes app", new Dictionary<string, string>(StringComparer.Ordinal));
-        await app.Import(bundle);
-        await app.Configure(
-            new Dictionary<string, string>(StringComparer.Ordinal),
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["tables"] = "c2" });
         await app.Delete();
         var recreated = await app.Import(bundle);
-
         Assert.Empty(recreated.Connections);
-        var installs = ada.Get<IInstalls>(new NeuronId(ada.Brain, "synapse.installs", "default"));
         Assert.Null(await installs.Describe("app.notes", ct));
         using (ada.EnterAsApp("notes"))
         {

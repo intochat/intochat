@@ -62,7 +62,8 @@ internal static class FriendsQueryService
                     Handle: handle,
                     Since: friend.Since,
                     DirectThreadId: directThreadId,
-                    HasPublicKeys: friend.PublicKeys is not null);
+                    HasPublicKeys: friend.PublicKeys is not null,
+                    AvatarUrl: friend.AvatarUrl);
             })
             .OrderBy(static e => e.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static e => e.Account.Value, StringComparer.Ordinal)

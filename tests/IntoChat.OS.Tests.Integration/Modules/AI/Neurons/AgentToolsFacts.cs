@@ -1,9 +1,9 @@
-using System.Diagnostics;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Tests.Integration.Ino;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
@@ -73,12 +73,11 @@ public sealed class AgentToolsFacts(InoSiloFixture fixture)
         await conversation.Seat("ino", new AgentDefinition { Contracts = ["IntoChat.OS.Modules.Apps.IInoFiles"] });
 
         await conversation.Say("save a note");
-        var sw = Stopwatch.StartNew();
-        while (sw.Elapsed < TimeSpan.FromSeconds(10))
-        {
-            if (await conversation.Read() is { Active: null, Runs.Length: > 0 }) { break; }
-            await Task.Delay(35, ct);
-        }
+        await AsyncWait.ForValueAsync(
+            () => conversation.Read(),
+            view => view is { Active: null, Runs.Length: > 0 },
+            timeout: TimeSpan.FromSeconds(10),
+            ct: ct);
 
         Assert.NotNull(lastOptions?.Tools);
         Assert.Contains(lastOptions!.Tools!.OfType<AIFunction>(), static t => t.Name == "files_write");

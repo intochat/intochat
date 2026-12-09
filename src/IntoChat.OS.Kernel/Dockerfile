@@ -64,6 +64,23 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
       --nologo \
     && rm -rf /src/artifacts
 
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS prebuilt
+WORKDIR /app
+
+COPY artifacts/prebuilt/silo /app/silo
+COPY artifacts/prebuilt/unithost /app/unithost
+COPY ui/build/web /app/wwwroot
+
+ENV ASPNETCORE_ENVIRONMENT=Production \
+    ASPNETCORE_URLS=http://0.0.0.0:8080 \
+    IntoChatOS__Topology=cloud \
+    DOTNET_EnableDiagnostics=0
+
+EXPOSE 8080
+
+USER $APP_UID
+ENTRYPOINT ["dotnet", "/app/silo/IntoChat.OS.Kernel.dll"]
+
 FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS final
 WORKDIR /app
 

@@ -105,17 +105,8 @@ public sealed class PresenceFacts
         return runtime;
     }
 
-    private static async Task<Presence> Eventually(INeuronRuntime runtime, Func<Presence, bool> done)
-    {
-        var presence = await Presence(runtime).Read(Ct);
-        for (var i = 0; i < 200 && !done(presence); i++)
-        {
-            await Task.Delay(50, Ct);
-            presence = await Presence(runtime).Read(Ct);
-        }
-        Assert.True(done(presence), $"The presence did not reach the expected record; last: {presence}");
-        return presence;
-    }
+    private static Task<Presence> Eventually(INeuronRuntime runtime, Func<Presence, bool> done)
+        => AsyncWait.ForValueAsync(() => Presence(runtime).Read(Ct), done, timeout: TimeSpan.FromSeconds(10), ct: Ct);
 
     private static string FocusText(string target, string tone, string reason)
         => JsonSerializer.Serialize(new { target, tone, reason, action = new { kind = "open", argument = "files" } });

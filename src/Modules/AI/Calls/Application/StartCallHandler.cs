@@ -1,3 +1,4 @@
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Calls.Domain;
@@ -107,14 +108,23 @@ internal sealed class StartCallHandler(
         bool includeIno,
         string? roomId,
         CancellationToken ct,
-        bool videoEnabled = false)
+        bool videoEnabled = false,
+        BrainId? hostBrain = null)
     {
+        var targetBrain = hostBrain ?? caller.Brain;
+        var isHostCaller = targetBrain == caller.Brain;
+        if (!isHostCaller)
+        {
+            includeIno = false;
+        }
+
         var liveKitConfigured = mediaRoom?.IsConfigured
             ?? !string.IsNullOrWhiteSpace(configuration[$"{LiveKitOptions.SectionName}:ServerUrl"]);
 
         // Unified LiveKit PeerRoom path for ALL calls (voice + video, 1:1 + group) when LiveKit is configured,
-        // or whenever multi-party / peer / video is explicitly requested.
-        if (preference == VoiceModePreference.PeerRoom
+        // or whenever multi-party / peer / video / cross-brain is explicitly requested.
+        if (!isHostCaller
+            || preference == VoiceModePreference.PeerRoom
             || !includeIno
             || videoEnabled
             || (preference != VoiceModePreference.LocalPipeline && liveKitConfigured))
@@ -123,7 +133,7 @@ internal sealed class StartCallHandler(
             if (rooms is not null)
             {
                 await rooms.ConfigureAsync(
-                    caller.Brain,
+                    targetBrain,
                     CallId.From(resolvedRoom),
                     conversationId,
                     includeIno,

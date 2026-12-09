@@ -2,76 +2,68 @@ using DigitalBrain.Modules.Options;
 
 namespace IntoChat.OS.Modules.ArtCraft;
 
-// Where each app's MCP server (Streamable HTTP) and web build are served. Hosted apps use the fixed loopback
-// ports ArtCraftCatalog names, so the brain, the containers, the Playwright app origins and a person's browser
-// all name the same URL.
+/// <summary>
+/// Configuration for the ArtCraft MCP suite and kernel-served WASM studios.
+/// One unified MCP suite server (<see cref="BaseUrl"/>) exposes every upstream studio at
+/// <c>{BaseUrl}/servers/{studioId}/mcp</c>; individual studios may still override via <see cref="McpEndpoints"/>.
+/// </summary>
 public sealed class ArtCraftModuleOptions : IModuleOptions
 {
     public static string[] HostedOrigins =>
         [.. ArtCraftCatalog.All.Select(static app => $"http://localhost:{app.DefaultWebPort}")];
 
-    public bool Host { get; set; }
+    public bool Host { get; set; } = true;
 
-    /// <summary>When true, all hosted ArtCraft containers register with Aspire <c>.WithExplicitStart()</c> so AppHost boot stays instant.</summary>
+    /// <summary>When true, the local ArtCraft MCP suite container registers with Aspire <c>.WithExplicitStart()</c>.</summary>
     public bool ExplicitStartAll { get; set; }
 
-    public Dictionary<string, string?> McpEndpoints { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    public Dictionary<string, string?> WebEndpoints { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Base URL of the unified ArtCraft MCP suite server (e.g. <c>http://intochat-prod-artcraft-mcp:8000</c>).</summary>
+    public string? BaseUrl { get; set; }
 
-    public string? PhotoCraftMcp
-    {
-        get => GetMcp("photocraft");
-        set => SetMcp("photocraft", value);
-    }
+    /// <summary>Container mount root where Brain workspaces live inside the MCP suite container (defaults to <c>/workspaces</c>).</summary>
+    public string WorkspaceMountRoot { get; set; } = ArtCraftWorkspaceMount.DefaultMountRoot;
 
-    public string? FilmCraftMcp
-    {
-        get => GetMcp("filmcraft");
-        set => SetMcp("filmcraft", value);
-    }
-
-    public string? PhotoCraftWeb
-    {
-        get => GetWeb("photocraft");
-        set => SetWeb("photocraft", value);
-    }
-
-    public string? FilmCraftWeb
-    {
-        get => GetWeb("filmcraft");
-        set => SetWeb("filmcraft", value);
-    }
-
-    // When set (e.g. ghcr.io/intochat), the apps run the prebuilt os-artcraft-<app>-<mcp|web> images tagged with the
-    // first 12 characters of the pinned ref; null builds the Dockerfiles locally.
+    /// <summary>Optional container registry prefix (e.g. <c>ghcr.io/intochat</c>); when unset, builds <c>craft-mcp.Dockerfile</c> locally.</summary>
     public string? ImageRegistry { get; set; }
 
+    /// <summary>Immutable tag for the prebuilt <c>os-artcraft-mcp</c> suite image.</summary>
+    public string ImageTag { get; set; } = "v1.0.0";
+
+    /// <summary>Optional per-studio Streamable-HTTP MCP URL overrides.</summary>
+    public Dictionary<string, string?> McpEndpoints { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? ResolveMcpUrl(StudioId studio)
+    {
+        if (McpEndpoints.TryGetValue(studio.Value, out var explicitUrl) && !string.IsNullOrWhiteSpace(explicitUrl))
+        {
+            return explicitUrl.Trim();
+        }
+
+        return !string.IsNullOrWhiteSpace(BaseUrl) && studio.Descriptor.HasUpstreamMcp
+            ? $"{BaseUrl.Trim().TrimEnd('/')}/servers/{studio.Value}/mcp"
+            : null;
+    }
+
     public string? GetMcp(string appId)
-        => McpEndpoints.TryGetValue(ArtCraftCatalog.NormalizeAppId(appId), out var url) ? url : null;
+        => StudioId.TryParse(appId, out var studio) ? ResolveMcpUrl(studio) : null;
 
     public void SetMcp(string appId, string? url)
-        => McpEndpoints[ArtCraftCatalog.NormalizeAppId(appId)] = url;
-
-    public string? GetWeb(string appId)
-        => WebEndpoints.TryGetValue(ArtCraftCatalog.NormalizeAppId(appId), out var url) ? url : null;
-
-    public void SetWeb(string appId, string? url)
-        => WebEndpoints[ArtCraftCatalog.NormalizeAppId(appId)] = url;
+        => McpEndpoints[StudioId.Parse(appId).Value] = url;
 
     public ArtCraftModuleOptions WithHostedApps()
     {
         Host = true;
-        foreach (var descriptor in ArtCraftCatalog.All)
-        {
-            McpEndpoints[descriptor.Id] = descriptor.DefaultMcpUrl;
-            WebEndpoints[descriptor.Id] = descriptor.DefaultWebUrl;
-        }
         return this;
     }
 
     public void Validate()
     {
-        foreach (var url in McpEndpoints.Values.Concat(WebEndpoints.Values))
+        if (!string.IsNullOrWhiteSpace(BaseUrl) && (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("http" or "https")))
+        {
+            throw new ArgumentException($"ArtCraft BaseUrl '{BaseUrl}' must be an absolute http(s) URL.");
+        }
+
+        foreach (var url in McpEndpoints.Values)
         {
             if (url is not null && (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))
             {
@@ -80,9 +72,9 @@ public sealed class ArtCraftModuleOptions : IModuleOptions
         }
     }
 
-    internal (string Title, string? Mcp, string? Web) For(string app)
+    internal (ArtCraftAppDescriptor Descriptor, string? McpUrl, string WebPath) For(StudioId studio)
     {
-        var descriptor = ArtCraftCatalog.Get(app);
-        return (descriptor.Title, GetMcp(descriptor.Id), GetWeb(descriptor.Id));
+        var descriptor = studio.Descriptor;
+        return (descriptor, ResolveMcpUrl(studio), descriptor.StaticWebPath);
     }
 }

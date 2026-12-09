@@ -33,7 +33,7 @@ namespace IntoChat.OS.Tests.Browser.Scenarios;
 // lets the shell sign in with the presence token. Test tier only: the production host and FlutterHostOptions are unchanged.
 public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
 {
-    private static readonly string[] DisabledModules = ["artcraft", "playwright", "postgres", "clickhouse", "azure", "roslyn", "sandbox", "webtools"];
+    public static readonly string[] DefaultDisabledModules = ["artcraft", "playwright", "postgres", "clickhouse", "azure", "roslyn", "sandbox", "webtools"];
     private readonly TestHome _home = new();
     private IDistributedApplicationTestingBuilder? _builder;
     private WebApplication? _origin;
@@ -68,7 +68,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
         {
             var bundle = await WebBundle.Ensure(TestHome.RepoRoot(), "apps/gallery/view");
             IntoChat.OS.Host.Modules.OsModule.InitializeConfigurationRoot();
-            var originPort = FreePort();
+            var originPort = WebShellOrigin.FreePort();
             Origin = $"http://127.0.0.1:{originPort}";
             var aspireDashboardUrl = $"{Origin}/aspire-dashboard-stub";
             List<string> args =
@@ -81,7 +81,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
                 $"--{ModuleConfiguration.ModuleSection("devices")}:Options:FoundryLocal:Enabled=false",
                 $"--{AspireAppState.ConfiguredUrlKey}={aspireDashboardUrl}",
             ];
-            args.AddRange(DisabledModules.Select(module => $"--{ModuleConfiguration.ModuleSection(module)}:Enabled=false"));
+            args.AddRange(DefaultDisabledModules.Select(module => $"--{ModuleConfiguration.ModuleSection(module)}:Enabled=false"));
 
             _builder = await DistributedApplicationTestingBuilder.CreateAsync<Projects.IntoChat_OS_AppHost>([.. args]);
             if (_builder.Resources.OfType<ProjectResource>().FirstOrDefault(r => r.Name == "os") is { } kernelResource)
@@ -95,7 +95,7 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
             await App.ResourceNotifications.WaitForResourceHealthyAsync("os", start.Token);
             _presence = await TestHome.ReadPresenceTokenAsync(_home.PresenceFilePath, start.Token, TimeSpan.FromMinutes(2));
             var kernel = App.GetEndpoint("os", "http").ToString().TrimEnd('/');
-            await StartOrigin(bundle, kernel);
+            _origin = await WebShellOrigin.StartAsync(Origin, bundle, kernel, start.Token);
         }
         catch
         {
@@ -105,21 +105,43 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
     }
 
     // The shell with semantics on and the presence token in the fragment, as the brain browser opens it.
-    public string Shell => $"{Origin}/?semantics=true#presence={Uri.EscapeDataString(_presence)}";
+    public string Shell => WebShellOrigin.ShellUrl(Origin, _presence);
 
     // Opens a specific app view root (e.g. "apps/gallery/view") on the same web bundle and kernel.
-    public string ShellFor(string root) => $"{Origin}/?root={Uri.EscapeDataString(root)}&semantics=true#presence={Uri.EscapeDataString(_presence)}";
+    public string ShellFor(string root) => WebShellOrigin.ShellFor(Origin, root, _presence);
 
-    private async Task StartOrigin(string bundle, string kernel)
+    public async ValueTask DisposeAsync()
+    {
+        if (_origin is not null) { try { await _origin.DisposeAsync(); } catch { /* best effort */ } }
+        if (App is not null)
+        {
+            try { using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30)); await App.StopAsync(stop.Token); } catch { /* best effort */ }
+            try { await App.DisposeAsync(); } catch { /* best effort */ }
+        }
+        if (_builder is IAsyncDisposable disposable) { try { await disposable.DisposeAsync(); } catch { /* best effort */ } }
+        _home.Dispose();
+    }
+}
+
+/// <summary>Shared YARP + static-bundle origin server for browser test fixtures.</summary>
+internal static class WebShellOrigin
+{
+    public static string ShellUrl(string origin, string presence)
+        => $"{origin}/?semantics=true#presence={Uri.EscapeDataString(presence)}";
+
+    public static string ShellFor(string origin, string root, string presence)
+        => $"{origin}/?root={Uri.EscapeDataString(root)}&semantics=true#presence={Uri.EscapeDataString(presence)}";
+
+    public static async Task<WebApplication> StartAsync(string origin, string bundle, string kernel, CancellationToken ct = default)
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls(Origin);
+        builder.WebHost.UseUrls(origin);
         builder.Logging.ClearProviders();
         builder.Services.AddHttpForwarder();
         var app = builder.Build();
         var config = JsonSerializer.Serialize(new Dictionary<string, string>
         {
-            ["INTOCHATOS_UI_BASE"] = Origin,
+            ["INTOCHATOS_UI_BASE"] = origin,
             ["INTOCHATOS_SHELL"] = "desk",
             ["INTOCHATOS_CHAT"] = "main",
         });
@@ -139,27 +161,15 @@ public sealed class WebShellHost(WarmBrowserFixture browser) : IAsyncLifetime
         app.UseRouting();
         // Keep the browser's Host: the kernel's same-origin check compares it with the Origin header.
         app.MapForwarder("/{**catch-all}", kernel, transforms => transforms.AddOriginalHost(true));
-        await app.StartAsync();
-        _origin = app;
+        await app.StartAsync(ct);
+        return app;
     }
 
-    private static int FreePort()
+    public static int FreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_origin is not null) { try { await _origin.DisposeAsync(); } catch { /* best effort */ } }
-        if (App is not null)
-        {
-            try { using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30)); await App.StopAsync(stop.Token); } catch { /* best effort */ }
-            try { await App.DisposeAsync(); } catch { /* best effort */ }
-        }
-        if (_builder is IAsyncDisposable disposable) { try { await disposable.DisposeAsync(); } catch { /* best effort */ } }
-        _home.Dispose();
     }
 }
 

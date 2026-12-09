@@ -10,9 +10,11 @@ public sealed class AwaitedConfirmations(
     IConfirmationRequests requests,
     IConfirmationInbox inbox,
     ConfirmationPolicy policy,
-    ApprovalWaiters? waiters = null) : IConfirmations
+    ApprovalWaiters? waiters = null,
+    TimeProvider? time = null) : IConfirmations
 {
     private readonly ApprovalWaiters _waiters = waiters ?? new ApprovalWaiters();
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     public ConfirmationPolicy Policy => policy;
 
@@ -44,7 +46,7 @@ public sealed class AwaitedConfirmations(
                     _waiters.Complete(plan.Id, check);
                     return check;
                 }
-                await Task.WhenAny(waitTask, Task.Delay(50, ct)).ConfigureAwait(false);
+                await Task.WhenAny(waitTask, Task.Delay(TimeSpan.FromMilliseconds(50), _time, ct)).ConfigureAwait(false);
             }
             return await waitTask.ConfigureAwait(false);
         }

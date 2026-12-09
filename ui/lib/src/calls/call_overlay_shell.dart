@@ -205,6 +205,7 @@ VoidCallback showLiveKitCallOverlay({
   bool includeIno = true,
   bool initialVideoEnabled = false,
   String? roomId,
+  String? hostBrain,
   String? inviteCode,
   String? displayName,
   VoidCallback? onClosed,
@@ -212,6 +213,7 @@ VoidCallback showLiveKitCallOverlay({
   final callController = LiveKitCallController(
     api: api,
     conversationId: conversationId,
+    hostBrain: hostBrain,
     callTitle: callTitle,
     initialVideoEnabled: initialVideoEnabled,
     displayName: displayName,
@@ -274,6 +276,9 @@ Future<({VoidCallback? closeHandle, FriendlyError? error})> executeCallLaunch({
   required bool videoEnabled,
   required bool includeIno,
   String mode = 'auto',
+  String? hostBrain,
+  String? roomId,
+  String? displayName,
   String? talkFallbackId,
   Future<TalkSocket> Function(String conversationId)? talkConnector,
   MicStream Function()? createMicStream,
@@ -325,11 +330,31 @@ Future<({VoidCallback? closeHandle, FriendlyError? error})> executeCallLaunch({
   }
 
   try {
+    if (roomId != null && roomId.trim().isNotEmpty) {
+      if (!context.mounted) return (closeHandle: null, error: null);
+      return (
+        closeHandle: showLiveKitCallOverlay(
+          context: context,
+          api: api,
+          conversationId: conversationId,
+          callTitle: callTitle,
+          roomId: roomId.trim(),
+          hostBrain: hostBrain,
+          includeIno: includeIno,
+          initialVideoEnabled: videoEnabled,
+          displayName: displayName,
+          onClosed: onClosed,
+        ),
+        error: null,
+      );
+    }
+
     final plan = await api.startCall(
       conversationId: conversationId,
       mode: mode,
       includeIno: includeIno,
       videoEnabled: videoEnabled,
+      hostBrain: hostBrain,
     );
     if (!context.mounted) return (closeHandle: null, error: null);
 
@@ -342,8 +367,10 @@ Future<({VoidCallback? closeHandle, FriendlyError? error})> executeCallLaunch({
             conversationId: conversationId,
             callTitle: callTitle,
             roomId: plan.roomId,
+            hostBrain: hostBrain,
             includeIno: plan.includeIno,
             initialVideoEnabled: videoEnabled || plan.videoEnabled,
+            displayName: displayName,
             onClosed: onClosed,
           ),
           error: null,

@@ -13,8 +13,44 @@ public sealed class TestClock : TimeProvider
     private DateTimeOffset _now;
     private long _order;
 
+    private readonly List<TimeSpan> _scheduledDueTimes = [];
+    private TaskCompletionSource _timerScheduled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     /// <summary>Starts at <paramref name="start"/>, or 2026-01-01 UTC.</summary>
     public TestClock(DateTimeOffset? start = null) => _now = start ?? new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// Waits deterministically until a timer with <paramref name="expectedDue"/> (or any positive timer when <paramref name="expectedDue"/> is null)
+    /// is registered on this clock, then optionally advances the clock by <paramref name="advanceBy"/> (defaults to the registered due time).
+    /// </summary>
+    public async Task AdvanceWhenScheduledAsync(TimeSpan? expectedDue = null, TimeSpan? advanceBy = null, CancellationToken ct = default)
+    {
+        while (true)
+        {
+            Task wait;
+            TimeSpan? matched = null;
+            lock (_gate)
+            {
+                var idx = expectedDue is { } target
+                    ? _scheduledDueTimes.IndexOf(target)
+                    : (_scheduledDueTimes.Count > 0 ? 0 : -1);
+                if (idx >= 0)
+                {
+                    matched = _scheduledDueTimes[idx];
+                    _scheduledDueTimes.RemoveAt(idx);
+                }
+                wait = _timerScheduled.Task;
+            }
+
+            if (matched is { } due)
+            {
+                Advance(advanceBy ?? expectedDue ?? due);
+                return;
+            }
+
+            await wait.WaitAsync(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+        }
+    }
 
     /// <inheritdoc />
     public override DateTimeOffset GetUtcNow()
@@ -84,6 +120,13 @@ public sealed class TestClock : TimeProvider
                 Period = period == Timeout.InfiniteTimeSpan || period <= TimeSpan.Zero ? null : period;
                 Order = ++clock._order;
                 clock._timers.Add(this);
+                if (dueTime > TimeSpan.Zero)
+                {
+                    clock._scheduledDueTimes.Add(dueTime);
+                    var signal = clock._timerScheduled;
+                    clock._timerScheduled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    signal.TrySetResult();
+                }
             }
             return true;
         }

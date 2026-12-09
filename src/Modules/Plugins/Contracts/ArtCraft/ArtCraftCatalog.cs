@@ -37,9 +37,51 @@ public sealed record ArtCraftAppDescriptor(
     public string DefaultWebUrl => $"http://localhost:{DefaultWebPort}/";
     public string DefaultMcpUrl => $"http://localhost:{DefaultMcpPort}/mcp";
     public string StaticWebPath => $"/artcraft/{Id}/index.html";
+    public StudioId Studio => StudioId.TryParse(Id, out var studio) ? studio : throw new InvalidOperationException($"Unregistered studio '{Id}'.");
+    public bool HasUpstreamMcp => !string.IsNullOrWhiteSpace(WebReleaseVersion) && Capabilities.HasFlag(ArtCraftCapabilities.McpServer);
+    public string OutputFormat
+    {
+        get
+        {
+            var ext = Path.GetExtension(DefaultOutputDocument).TrimStart('.').ToLowerInvariant();
+            return string.IsNullOrWhiteSpace(ext) ? "png" : ext;
+        }
+    }
     public string? WebReleaseZipUrl => string.IsNullOrWhiteSpace(WebReleaseVersion)
         ? null
         : $"https://github.com/storytold/{Id}/releases/download/v{WebReleaseVersion}/{Id}-web-{WebReleaseVersion}.zip";
+}
+
+/// <summary>
+/// Validated value object representing a canonical ArtCraft studio identifier from <see cref="ArtCraftCatalog"/>.
+/// </summary>
+public readonly record struct StudioId
+{
+    public string Value { get; }
+
+    private StudioId(string value) => Value = value;
+
+    public ArtCraftAppDescriptor Descriptor => ArtCraftCatalog.Get(Value);
+
+    public static StudioId Parse(string raw)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(raw);
+        return ArtCraftCatalog.Get(raw).Studio;
+    }
+
+    public static bool TryParse(string? raw, out StudioId studioId)
+    {
+        if (ArtCraftCatalog.TryGet(raw, out var descriptor))
+        {
+            studioId = new StudioId(descriptor.Id);
+            return true;
+        }
+
+        studioId = default;
+        return false;
+    }
+
+    public override string ToString() => Value ?? string.Empty;
 }
 
 /// <summary>

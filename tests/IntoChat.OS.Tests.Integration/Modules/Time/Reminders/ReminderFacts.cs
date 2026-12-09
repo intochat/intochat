@@ -4,6 +4,7 @@ using IntoChat.OS.Modules.Time.Reminders;
 using IntoChat.OS.Modules.Time.Reminders.Signals;
 using IntoChat.OS.Modules.Time.Tests;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 using Orleans;
 using Orleans.Runtime;
 using DB = DigitalBrain;
@@ -123,20 +124,40 @@ public sealed class ReminderFacts(TimeFixture fixture)
     {
         var ct = TestContext.Current.CancellationToken;
         var control = new ReminderControl();
-        var (runtime, reminder, host) = await Start("reactivate", control, ct);
-        await using var _ = runtime;
-        using var person = runtime.As(Who.Person);
-        await reminder.Start(TimeSpan.Zero, TimeSpan.FromMilliseconds(200));
-        var before = await control.NextDeliveryAsync(ct);
-        ReminderDelivery after;
-        do
+        var fakeTime = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
+        var runtime = await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(25), ct);
-            await CollectIdleActivations(runtime.Services, ct);
-            after = await control.NextDeliveryAsync(ct);
-        }
-        while (ReferenceEquals(before.Activation, after.Activation));
-        Assert.Equal(host, after.Id);
+            services.UseReminderControl(control);
+            services.UseVirtualGrainTime(fakeTime);
+        });
+        await using var _ = runtime;
+        var id = runtime.Id("reminder", "reactivate");
+        var reminder = runtime.Get<IReminder>(id);
+        var host = HostOf(id);
+        using var person = runtime.As(Who.Person);
+        await reminder.Start(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5));
+        await AsyncWait.EventuallyAsync(() =>
+        {
+            fakeTime.Advance(TimeSpan.FromSeconds(1));
+            return control.Delivered.Reader.Count > 0;
+        }, timeout: TimeSpan.FromSeconds(10), ct: ct);
+        var before = await control.NextDeliveryAsync(ct);
+
+        await runtime.Deactivate(id);
+        await CollectIdleActivations(runtime.Services, ct);
+        await AsyncWait.EventuallyAsync(() =>
+        {
+            fakeTime.Advance(TimeSpan.FromSeconds(5));
+            while (control.Delivered.Reader.TryRead(out var after))
+            {
+                if (after.Id == host && !ReferenceEquals(before.Activation, after.Activation))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }, timeout: TimeSpan.FromSeconds(15), ct: ct);
+
         await reminder.Stop();
     }
 }

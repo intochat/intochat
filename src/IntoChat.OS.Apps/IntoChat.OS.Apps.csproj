@@ -9,10 +9,12 @@
   <ItemGroup>
     <Compile Remove="Experiences/**/*.cs" />
     <Compile Remove="CreativeStudio/Scripts/**/*.cs" />
+    <Compile Remove="RemoveBackground/Scripts/**/*.cs" />
     <Compile Remove="SoftwareEngineering/Scripts/**/*.cs" />
     <EmbeddedResource Include="Experiences/**/*.cs" />
     <EmbeddedResource Include="CreativeStudio/Scripts/**/*.cs" />
     <EmbeddedResource Include="CreativeStudio/creative-studio.feature" />
+    <EmbeddedResource Include="RemoveBackground/Scripts/**/*.cs" />
     <EmbeddedResource Include="SoftwareEngineering/Scripts/**/*.cs" />
     <EmbeddedResource Include="SoftwareEngineering/*.feature" />
   </ItemGroup>

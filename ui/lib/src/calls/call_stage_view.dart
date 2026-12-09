@@ -14,8 +14,8 @@ import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import 'call_api.dart';
-import 'call_session_controller.dart';
 import 'domain/call_turn_model.dart';
+import 'livekit_call_controller.dart';
 import 'media_device_controller.dart';
 
 /// Returns true when [participant] has no active unmuted audio publication.
@@ -145,9 +145,13 @@ class _CallStageViewState extends State<CallStageView> {
     final roomId = _session.roomId;
     if (api == null || roomId == null || roomId.isEmpty) return;
     try {
+      final hostBrain = _session is LiveKitCallController
+          ? (_session as LiveKitCallController).hostBrain
+          : null;
       final invite = await api.createInvite(
         roomId: roomId,
         conversationId: _session.conversationId,
+        hostBrain: hostBrain,
       );
       final fullUrl = api.baseUri.resolve(invite.joinPath).toString();
       await Clipboard.setData(ClipboardData(text: fullUrl));

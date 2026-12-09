@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
@@ -30,13 +29,14 @@ public sealed class ConversationChatClientFacts(AiFixture fixture) : IClassFixtu
     public async Task DeltasStreamUntilTheRunCloses()
     {
         var ct = TestContext.Current.CancellationToken;
-        static async IAsyncEnumerable<ChatResponseUpdate> Stream(
+        var releaseSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async IAsyncEnumerable<ChatResponseUpdate> Stream(
             IReadOnlyList<ChatMessage> _,
             ChatOptions? __,
             [EnumeratorCancellation] CancellationToken token)
         {
             yield return new ChatResponseUpdate(ChatRole.Assistant, "Hello ");
-            await Task.Delay(120, token);
+            await releaseSecond.Task.WaitAsync(token);
             yield return new ChatResponseUpdate(ChatRole.Assistant, "there.");
         }
 
@@ -56,6 +56,7 @@ public sealed class ConversationChatClientFacts(AiFixture fixture) : IClassFixtu
             if (!string.IsNullOrEmpty(update.Text))
             {
                 chunks.Add(update.Text);
+                releaseSecond.TrySetResult();
             }
         }
 
@@ -79,7 +80,7 @@ public sealed class ConversationChatClientFacts(AiFixture fixture) : IClassFixtu
             yield return new ChatResponseUpdate(ChatRole.Assistant, "Part one. ");
             try
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                await AsyncWait.UntilCancelledAsync(token);
             }
             catch (OperationCanceledException)
             {
@@ -111,20 +112,12 @@ public sealed class ConversationChatClientFacts(AiFixture fixture) : IClassFixtu
         Assert.Equal(AgentRunStatus.Cancelled, view.Runs[^1].Status);
     }
 
-    private static async Task<ConversationView> WaitUntilIdle(IConversation conversation, int minRuns, CancellationToken ct)
-    {
-        var sw = Stopwatch.StartNew();
-        while (sw.Elapsed < Within)
-        {
-            var view = await conversation.Read();
-            if (view.Active is null && view.Runs.Length >= minRuns)
-            {
-                return view;
-            }
-            await Task.Delay(30, ct);
-        }
-        return await conversation.Read();
-    }
+    private static Task<ConversationView> WaitUntilIdle(IConversation conversation, int minRuns, CancellationToken ct)
+        => AsyncWait.ForValueAsync(
+            () => conversation.Read(),
+            view => view.Active is null && view.Runs.Length >= minRuns,
+            timeout: Within,
+            ct: ct);
 
     private async Task<INeuronRuntime> Start(StubChatClient client, CancellationToken ct)
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>

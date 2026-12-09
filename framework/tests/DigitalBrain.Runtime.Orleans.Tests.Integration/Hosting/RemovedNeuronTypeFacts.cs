@@ -150,10 +150,6 @@ public sealed class RemovedNeuronTypeFacts
 
     private static BrainLogs Logs(IInProcessHost host) => host.Services.GetRequiredService<BrainLogs>();
 
-    private static async Task HeardUntil(Func<Task<string[]>> heard, int count, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(TimeSpan.FromSeconds(20));
-        while ((await heard()).Length < count) { await Task.Delay(50, limit.Token); }
-    }
+    private static Task<string[]> HeardUntil(Func<Task<string[]>> heard, int count, CancellationToken ct)
+        => AsyncWait.ForValueAsync(heard, items => items.Length >= count, TimeSpan.FromSeconds(20), ct: ct);
 }

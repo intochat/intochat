@@ -13,6 +13,7 @@ public interface ICallRoom
     [Shared, ReadOnlyCall]
     Task<CallRoomSnapshot?> GetSnapshotAsync(CancellationToken ct = default);
 
+    [Shared]
     Task<CallRoomSnapshot> ConfigureAsync(
         string conversationId,
         bool includeIno,
@@ -34,6 +35,7 @@ public interface ICallRoom
 
     Task MarkAgentDispatchedAsync(bool dispatched, string? error = null, CancellationToken ct = default);
 
+    [Shared]
     Task<CallRoomInvite> IssueInviteAsync(
         string conversationId,
         string code,

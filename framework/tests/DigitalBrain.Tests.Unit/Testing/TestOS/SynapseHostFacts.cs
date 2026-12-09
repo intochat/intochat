@@ -94,6 +94,13 @@ public sealed class HsPayments(ISynapseCatalogSource? catalogSource = null, Unit
     }
 }
 
+[CollectionDefinition(AlcUnloadCollection.Name, DisableParallelization = true)]
+public sealed class AlcUnloadCollection
+{
+    public const string Name = "AlcUnload";
+}
+
+[Collection(AlcUnloadCollection.Name)]
 public sealed class SynapseHostFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -267,7 +274,7 @@ public sealed class SynapseHostFacts
         await using var os = Start();
         var first = await DeployApproved(os, "hs6");
 
-        await AssertRivalRefused(os, first.Hash!);
+        await Task.Run(() => AssertRivalRefused(os, first.Hash!), Ct);
         await os.Idle();
         Collect(os.Loader);
         Assert.Empty(os.Loader.Lingering());

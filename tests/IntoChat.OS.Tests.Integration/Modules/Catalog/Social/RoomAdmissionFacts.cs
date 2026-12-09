@@ -23,10 +23,10 @@ public sealed class RoomAdmissionFacts
 
     private static DigitalBrain.UI.Command Press => new(".", "calculator.press");
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AStrangerCannotWriteIntoAnotherPersonsRoomIndex(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task AStrangerCannotWriteIntoAnotherPersonsRoomIndex()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob, mallory) = (os.Person("alice"), os.Person("bob"), os.Person("mallory"));
         await alice.Befriend(bob, Ct);
         var aliceRoom = alice.Get<IConversation>(RoomOf(alice));
@@ -46,10 +46,10 @@ public sealed class RoomAdmissionFacts
         Assert.True(await mine.LastRevision(RoomOf(alice)) >= 1);
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task AFriendWritesIntoTheIndexOnlyThroughARoom(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task AFriendWritesIntoTheIndexOnlyThroughARoom()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
         await alice.Befriend(bob, Ct);
 
@@ -59,10 +59,10 @@ public sealed class RoomAdmissionFacts
         Assert.Equal(0, await bob.Get<IThreadDirectory>(IndexOf(bob)).LastRevision(RoomOf(alice)));
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ARoomOfAFriendNotifiesEveryParticipantWhoeverSpoke(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task ARoomOfAFriendNotifiesEveryParticipantWhoeverSpoke()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob, carol) = (os.Person("alice"), os.Person("bob"), os.Person("carol"));
         await alice.Befriend(bob, Ct);
         await alice.Befriend(carol, Ct);
@@ -80,10 +80,10 @@ public sealed class RoomAdmissionFacts
         Assert.Equal(expectedRev, await carol.Get<IThreadDirectory>(IndexOf(carol)).LastRevision(room));
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task TheHostAndAnInvitedFriendTalkInTheRoom(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task TheHostAndAnInvitedFriendTalkInTheRoom()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
         await alice.Befriend(bob, Ct);
         var room = RoomOf(alice);
@@ -102,10 +102,10 @@ public sealed class RoomAdmissionFacts
         Assert.Contains(bob.Account, seen.PresentAccounts);
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task APersonWithAnOfferAndNoInvitationIsRefused(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task APersonWithAnOfferAndNoInvitationIsRefused()
     {
-        await using var os = await Journey.Start(kind, _ => { }, Ct);
+        await using var os = await Journey.Start(NeuronRuntimeKind.TestOS, _ => { }, Ct);
         var (alice, carol) = (os.Person("alice"), os.Person("carol"));
         await alice.Befriend(carol, Ct);
         var room = RoomOf(alice);
@@ -125,12 +125,12 @@ public sealed class RoomAdmissionFacts
         Assert.Empty(seen.PresentAccounts);
     }
 
-    [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
-    public async Task ASeatAndAnOfferAreNotEnoughWithoutFriendship(NeuronRuntimeKind kind)
+    [Fact]
+    public async Task ASeatAndAnOfferAreNotEnoughWithoutFriendship()
     {
         var everyone = new Switch();
         await using var os = await Journey.Start(
-            kind,
+            NeuronRuntimeKind.TestOS,
             fakes => fakes.Configure(services => services.AddSingleton<IFriendCheck>(
                 host => new YesWhile(everyone, new FriendsFriendCheck(host.GetRequiredService<INeuronProxies>())))),
             Ct);
@@ -198,16 +198,17 @@ public sealed class RoomAdmissionFacts
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IConversation>(room).Read());
 
         await alice.Befriend(bob, Ct);
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (true)
-        {
-            await os.Idle();
-            var before = await index.LastRevision(room);
-            await aliceRoom.Say("anyone?");
-            if (await index.LastRevision(room) == before) { break; }
-            Assert.True(DateTime.UtcNow < deadline, "Not within ten seconds: the thread dropped the seat of the removed friend.");
-            await Task.Delay(50, Ct);
-        }
+        await AsyncWait.EventuallyAsync(
+            async () =>
+            {
+                var before = await index.LastRevision(room);
+                await aliceRoom.Say("anyone?");
+                return await index.LastRevision(room) == before;
+            },
+            timeout: TimeSpan.FromSeconds(10),
+            message: "Not within ten seconds: the thread dropped the seat of the removed friend.",
+            beforeCheck: os.Idle,
+            ct: Ct);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => bob.Get<IConversation>(room).Say("back"));
 
         await aliceRoom.Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);

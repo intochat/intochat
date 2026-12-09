@@ -9,7 +9,12 @@ internal sealed class RepositoryIndex
         new(StringComparer.Ordinal);
     private CodeGraphService.RepositorySnapshot _snapshot = new([], []);
 
-    public CodeGraphService.RepositorySnapshot Refresh(string repoRoot, CancellationToken cancellationToken)
+    public int FileCount
+    {
+        get { lock (_sync) { return _files.Count; } }
+    }
+
+    public CodeGraphService.RepositorySnapshot Refresh(string repoRoot, CancellationToken cancellationToken, bool force = false)
     {
         var discovered = EnumerateCSharpFiles(repoRoot, cancellationToken);
         lock (_sync)
@@ -20,7 +25,8 @@ internal sealed class RepositoryIndex
             foreach (var item in discovered)
             {
                 seen.Add(item.RelativePath);
-                if (!_files.TryGetValue(item.RelativePath, out var cached)
+                if (force
+                    || !_files.TryGetValue(item.RelativePath, out var cached)
                     || cached.LastWriteUtcTicks != item.Ticks
                     || cached.Length != item.Length)
                 {

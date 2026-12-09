@@ -5,109 +5,114 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn.Tests;
 
-public sealed class CodeGraphFacts : IAsyncLifetime
+public sealed class CodeGraphFacts(CodeGraphFacts.Fixture fixture) : IClassFixture<CodeGraphFacts.Fixture>
 {
-    private readonly string _rootDir = Path.Combine(Path.GetTempPath(), $"intochat-codegraph-{Guid.NewGuid():N}");
-    private readonly string _outsideDir = Path.Combine(Path.GetTempPath(), $"intochat-codegraph-outside-{Guid.NewGuid():N}");
-    private TestOS? _os;
-
-    public async ValueTask InitializeAsync()
+    public sealed class Fixture : IAsyncLifetime
     {
-        Directory.CreateDirectory(Path.Combine(_rootDir, "modules", "billing"));
-        Directory.CreateDirectory(Path.Combine(_rootDir, "bin", "Debug"));
-        Directory.CreateDirectory(Path.Combine(_rootDir, "obj", "Debug"));
-        Directory.CreateDirectory(Path.Combine(_rootDir, "node_modules", "pkg"));
-        Directory.CreateDirectory(_outsideDir);
+        public string RootDir { get; } = Path.Combine(Path.GetTempPath(), $"intochat-codegraph-{Guid.NewGuid():N}");
+        public string OutsideDir { get; } = Path.Combine(Path.GetTempPath(), $"intochat-codegraph-outside-{Guid.NewGuid():N}");
+        public TestOS Os { get; private set; } = null!;
 
-        await File.WriteAllTextAsync(
-            Path.Combine(_rootDir, "modules", "billing", "LedgerStore.cs"),
-            """
-            namespace Sample.Billing;
+        public async ValueTask InitializeAsync()
+        {
+            Directory.CreateDirectory(Path.Combine(RootDir, "modules", "billing"));
+            Directory.CreateDirectory(Path.Combine(RootDir, "bin", "Debug"));
+            Directory.CreateDirectory(Path.Combine(RootDir, "obj", "Debug"));
+            Directory.CreateDirectory(Path.Combine(RootDir, "node_modules", "pkg"));
+            Directory.CreateDirectory(OutsideDir);
 
-            public interface ILedgerStore
-            {
-                Task<decimal> ReadBalanceAsync(string accountId);
-            }
+            await File.WriteAllTextAsync(
+                Path.Combine(RootDir, "modules", "billing", "LedgerStore.cs"),
+                """
+                namespace Sample.Billing;
 
-            public sealed class LedgerStore : ILedgerStore
-            {
-                public const string DefaultCurrency = "USD";
-
-                public Task<decimal> ReadBalanceAsync(string accountId) => Task.FromResult(42m);
-            }
-            """);
-
-        await File.WriteAllTextAsync(
-            Path.Combine(_rootDir, "modules", "billing", "InvoiceService.cs"),
-            """
-            namespace Sample.Billing;
-
-            public sealed class InvoiceService(ILedgerStore store)
-            {
-                public decimal LastTotal { get; private set; }
-
-                public async Task<decimal> ComputeInvoiceTotalAsync(string accountId)
+                public interface ILedgerStore
                 {
-                    var current = await store.ReadBalanceAsync(accountId);
-                    LastTotal = NormalizeAmount(current);
-                    return LastTotal;
+                    Task<decimal> ReadBalanceAsync(string accountId);
                 }
 
-                private static decimal NormalizeAmount(decimal amount) => amount < 0 ? 0 : amount;
+                public sealed class LedgerStore : ILedgerStore
+                {
+                    public const string DefaultCurrency = "USD";
+
+                    public Task<decimal> ReadBalanceAsync(string accountId) => Task.FromResult(42m);
+                }
+                """);
+
+            await File.WriteAllTextAsync(
+                Path.Combine(RootDir, "modules", "billing", "InvoiceService.cs"),
+                """
+                namespace Sample.Billing;
+
+                public sealed class InvoiceService(ILedgerStore store)
+                {
+                    public decimal LastTotal { get; private set; }
+
+                    public async Task<decimal> ComputeInvoiceTotalAsync(string accountId)
+                    {
+                        var current = await store.ReadBalanceAsync(accountId);
+                        LastTotal = NormalizeAmount(current);
+                        return LastTotal;
+                    }
+
+                    private static decimal NormalizeAmount(decimal amount) => amount < 0 ? 0 : amount;
+                }
+                """);
+
+            // Ignored build/dependency directories that must never be indexed.
+            await File.WriteAllTextAsync(
+                Path.Combine(RootDir, "bin", "Debug", "IgnoredBinType.cs"),
+                "namespace Ignored; public sealed class IgnoredBinSymbol { }");
+            await File.WriteAllTextAsync(
+                Path.Combine(RootDir, "obj", "Debug", "IgnoredObjType.cs"),
+                "namespace Ignored; public sealed class IgnoredObjSymbol { }");
+            await File.WriteAllTextAsync(
+                Path.Combine(RootDir, "node_modules", "pkg", "IgnoredNodeSymbol.cs"),
+                "namespace Ignored; public sealed class IgnoredNodeSymbol { }");
+            await File.WriteAllTextAsync(
+                Path.Combine(OutsideDir, "SecretOutside.cs"),
+                "namespace Outside; public sealed class SecretOutsideSymbol { }");
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.Configure<RoslynModuleOptions>(opts =>
+            {
+                opts.AllowedRoots = [RootDir];
+                opts.Repositories["billing-repo"] = RootDir;
+            });
+            services.AddSingleton(TimeProvider.System);
+            services.AddSingleton<SolutionWorkspace>();
+            services.AddSingleton<CodeGraphService>();
+            services.AddSingleton<ISolutionLoader, MSBuildSolutionLoader>();
+            services.AddSingleton<CodeFixCatalog>();
+            services.AddSingleton<ChangeSetEditor>();
+
+            Os = TestOS.Local(options => options.Services = services.BuildServiceProvider());
+            Os.Register(typeof(RoslynModule).Assembly);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Os is not null)
+            {
+                await Os.DisposeAsync();
             }
-            """);
 
-        // Ignored build/dependency directories that must never be indexed.
-        await File.WriteAllTextAsync(
-            Path.Combine(_rootDir, "bin", "Debug", "IgnoredBinType.cs"),
-            "namespace Ignored; public sealed class IgnoredBinSymbol { }");
-        await File.WriteAllTextAsync(
-            Path.Combine(_rootDir, "obj", "Debug", "IgnoredObjType.cs"),
-            "namespace Ignored; public sealed class IgnoredObjSymbol { }");
-        await File.WriteAllTextAsync(
-            Path.Combine(_rootDir, "node_modules", "pkg", "IgnoredNodeSymbol.cs"),
-            "namespace Ignored; public sealed class IgnoredNodeSymbol { }");
-        await File.WriteAllTextAsync(
-            Path.Combine(_outsideDir, "SecretOutside.cs"),
-            "namespace Outside; public sealed class SecretOutsideSymbol { }");
+            if (Directory.Exists(RootDir))
+            {
+                Directory.Delete(RootDir, recursive: true);
+            }
 
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.Configure<RoslynModuleOptions>(opts =>
-        {
-            opts.AllowedRoots = [_rootDir];
-            opts.Repositories["billing-repo"] = _rootDir;
-        });
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<SolutionWorkspace>();
-        services.AddSingleton<CodeGraphService>();
-        services.AddSingleton<ISolutionLoader, MSBuildSolutionLoader>();
-        services.AddSingleton<CodeFixCatalog>();
-        services.AddSingleton<ChangeSetEditor>();
-
-        _os = TestOS.Local(options => options.Services = services.BuildServiceProvider());
-        _os.Register(typeof(RoslynModule).Assembly);
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_os is not null)
-        {
-            await _os.DisposeAsync();
-        }
-
-        if (Directory.Exists(_rootDir))
-        {
-            Directory.Delete(_rootDir, recursive: true);
-        }
-
-        if (Directory.Exists(_outsideDir))
-        {
-            Directory.Delete(_outsideDir, recursive: true);
+            if (Directory.Exists(OutsideDir))
+            {
+                Directory.Delete(OutsideDir, recursive: true);
+            }
         }
     }
 
-    private ICodeGraph Graph => _os!.Get<ICodeGraph>(new NeuronId(new BrainId("local"), "roslyn.codegraph", "roslyn/codegraph"));
+    private readonly string _rootDir = fixture.RootDir;
+    private readonly string _outsideDir = fixture.OutsideDir;
+    private ICodeGraph Graph => fixture.Os.Get<ICodeGraph>(new NeuronId(new BrainId("local"), "roslyn.codegraph", "roslyn/codegraph"));
 
     [Fact]
     public async Task SearchSymbolsFindsTypesAndMethodsAndSkipsBuildArtifacts()

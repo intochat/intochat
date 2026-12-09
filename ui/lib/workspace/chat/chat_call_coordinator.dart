@@ -68,6 +68,10 @@ class ChatCallCoordinator extends ChangeNotifier {
 
     final threadId = thread.threadId;
     final resolvedTalk = talkConnector ?? session?.client?.talk;
+    final displayName =
+        session?.profileDisplayName ??
+        session?.client?.displayName ??
+        session?.client?.principalId;
 
     try {
       final result = await executeCallLaunch(
@@ -78,6 +82,9 @@ class ChatCallCoordinator extends ChangeNotifier {
         videoEnabled: video,
         includeIno: thread.includeIno,
         mode: video ? 'video' : 'audio',
+        hostBrain: thread.hostBrainId,
+        roomId: thread.activeCallRoomId,
+        displayName: displayName,
         talkConnector: resolvedTalk,
         createMicStream: createMicStream,
         createAudioOut: createAudioOut,

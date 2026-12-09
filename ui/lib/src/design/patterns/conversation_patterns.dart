@@ -394,6 +394,7 @@ class UiPeerMessageBubble extends StatelessWidget {
   const UiPeerMessageBubble({
     super.key,
     required this.senderName,
+    this.senderAvatarUrl,
     this.body,
     this.below = const [],
     this.avatarKey,
@@ -403,6 +404,7 @@ class UiPeerMessageBubble extends StatelessWidget {
   });
 
   final String senderName;
+  final String? senderAvatarUrl;
   final Widget? body;
   final List<Widget> below;
   final Key? avatarKey;
@@ -450,7 +452,12 @@ class UiPeerMessageBubble extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 18, right: 10),
-              child: UiAvatar(key: avatarKey, name: senderName, size: 28),
+              child: UiAvatar(
+                key: avatarKey,
+                name: senderName,
+                imageUrl: senderAvatarUrl,
+                size: 28,
+              ),
             ),
             Flexible(
               child: Column(

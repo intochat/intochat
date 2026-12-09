@@ -9,83 +9,88 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Kernel.Tests.Integration;
 
-public sealed class NginxProxyFacts : IAsyncLifetime
+public sealed class NginxProxyFacts(NginxProxyFacts.Fixture fixture) : IClassFixture<NginxProxyFacts.Fixture>
 {
-    private WebApplication? _app;
-    private HttpClient? _client;
-    private string _tempDir = "";
-
-    public async ValueTask InitializeAsync()
+    public sealed class Fixture : IAsyncLifetime
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"intochat-web-shell-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-        Directory.CreateDirectory(Path.Combine(_tempDir, "artcraft", "photocraft"));
-        Directory.CreateDirectory(Path.Combine(_tempDir, "artcraft", "filmcraft"));
+        private WebApplication? _app;
 
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, "index.html"), "<html><body>shell-index</body></html>");
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, "artcraft", "photocraft", "index.html"), "<html><body>photocraft-index</body></html>");
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, "artcraft", "filmcraft", "index.html"), "<html><body>filmcraft-index</body></html>");
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, "config.json"), """{"kernelUrl":""}""");
-        await File.WriteAllTextAsync(Path.Combine(_tempDir, "artcraft", "photocraft", "studio.js"), "studio-js");
+        public HttpClient Client { get; private set; } = null!;
+        public string TempDir { get; private set; } = "";
 
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        public async ValueTask InitializeAsync()
         {
-            EnvironmentName = "Production",
-            WebRootPath = _tempDir,
-        });
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+            TempDir = Path.Combine(Path.GetTempPath(), $"intochat-web-shell-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(TempDir);
+            Directory.CreateDirectory(Path.Combine(TempDir, "artcraft", "photocraft"));
+            Directory.CreateDirectory(Path.Combine(TempDir, "artcraft", "filmcraft"));
 
-        _app = builder.Build();
-        _app.UseStaticWebShell();
-        // The studios are served by their endpoints, never raw by the static shell.
-        IntoChat.OS.Modules.Apps.ArtCraftWebEndpoints.Map(_app);
+            await File.WriteAllTextAsync(Path.Combine(TempDir, "index.html"), "<html><body>shell-index</body></html>");
+            await File.WriteAllTextAsync(Path.Combine(TempDir, "artcraft", "photocraft", "index.html"), "<html><body>photocraft-index</body></html>");
+            await File.WriteAllTextAsync(Path.Combine(TempDir, "artcraft", "filmcraft", "index.html"), "<html><body>filmcraft-index</body></html>");
+            await File.WriteAllTextAsync(Path.Combine(TempDir, "config.json"), """{"kernelUrl":""}""");
+            await File.WriteAllTextAsync(Path.Combine(TempDir, "artcraft", "photocraft", "studio.js"), "studio-js");
 
-        // The handle route's shape: it claims every three-segment path, as the Identity module's does.
-        _app.MapGet("/{handle}/{collection}/{key}", () => Results.StatusCode(StatusCodes.Status401Unauthorized));
-        _app.MapGet("/alive", () => Results.Text("alive", "text/plain"));
-        _app.MapGet("/ready", () => Results.Text("ready", "text/plain"));
-        _app.MapGet("/auth/status", (HttpContext ctx) =>
-        {
-            ctx.Response.Headers.Append("Set-Cookie", "ic_session=abc; Path=/; HttpOnly; SameSite=Lax");
-            return Results.Json(new { ok = true });
-        });
-
-        await _app.StartAsync();
-
-        var address = _app.Services.GetRequiredService<IServer>()
-            .Features.Get<IServerAddressesFeature>()!
-            .Addresses.First();
-
-        _client = new HttpClient
-        {
-            BaseAddress = new Uri(address),
-            Timeout = TimeSpan.FromSeconds(10),
-        };
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        try
-        {
-            _client?.Dispose();
-
-            if (_app is not null)
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
-                try
+                EnvironmentName = "Production",
+                WebRootPath = TempDir,
+            });
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+
+            _app = builder.Build();
+            _app.UseStaticWebShell();
+            IntoChat.OS.Modules.Apps.ArtCraftWebEndpoints.Map(_app);
+
+            _app.MapGet("/{handle}/{collection}/{key}", () => Results.StatusCode(StatusCodes.Status401Unauthorized));
+            _app.MapGet("/alive", () => Results.Text("alive", "text/plain"));
+            _app.MapGet("/ready", () => Results.Text("ready", "text/plain"));
+            _app.MapGet("/auth/status", (HttpContext ctx) =>
+            {
+                ctx.Response.Headers.Append("Set-Cookie", "ic_session=abc; Path=/; HttpOnly; SameSite=Lax");
+                return Results.Json(new { ok = true });
+            });
+
+            await _app.StartAsync();
+
+            var address = _app.Services.GetRequiredService<IServer>()
+                .Features.Get<IServerAddressesFeature>()!
+                .Addresses.First();
+
+            Client = new HttpClient
+            {
+                BaseAddress = new Uri(address),
+                Timeout = TimeSpan.FromSeconds(10),
+            };
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            try
+            {
+                Client?.Dispose();
+
+                if (_app is not null)
                 {
-                    await _app.StopAsync();
-                }
-                finally
-                {
-                    await _app.DisposeAsync();
+                    try
+                    {
+                        await _app.StopAsync();
+                    }
+                    finally
+                    {
+                        await _app.DisposeAsync();
+                    }
                 }
             }
-        }
-        finally
-        {
-            DigitalBrain.Testing.TempDirectory.DeleteIfPresent(_tempDir);
+            finally
+            {
+                DigitalBrain.Testing.TempDirectory.DeleteIfPresent(TempDir);
+            }
         }
     }
+
+    private readonly HttpClient _client = fixture.Client;
+    private readonly string _tempDir = fixture.TempDir;
 
     [Fact]
     public async Task StaticIndexServedDirectly()

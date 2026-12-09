@@ -45,6 +45,7 @@ class LiveKitCallController extends ChangeNotifier
   LiveKitCallController({
     required this.api,
     required this.conversationId,
+    this.hostBrain,
     this.callTitle = 'Call',
     this.initialVideoEnabled = true,
     this.displayName,
@@ -57,6 +58,7 @@ class LiveKitCallController extends ChangeNotifier
   final CallApi api;
   @override
   final String conversationId;
+  final String? hostBrain;
   @override
   final String callTitle;
   final bool initialVideoEnabled;
@@ -268,6 +270,7 @@ class LiveKitCallController extends ChangeNotifier
             mode: mode,
             includeIno: includeIno,
             videoEnabled: initialVideoEnabled,
+            hostBrain: hostBrain,
           );
           if (_disposed) return;
           if (plan.roomId == null || plan.roomId!.isEmpty) {
@@ -285,6 +288,7 @@ class LiveKitCallController extends ChangeNotifier
           conversationId: conversationId,
           displayName: displayName,
           includeIno: includeIno,
+          hostBrain: hostBrain,
         );
         if (_disposed) return;
       }
@@ -1017,7 +1021,7 @@ class LiveKitCallController extends ChangeNotifier
     await _cleanupRoom();
     if (activeRoomId != null && activeRoomId.isNotEmpty) {
       try {
-        await api.leaveCall(roomId: activeRoomId);
+        await api.leaveCall(roomId: activeRoomId, hostBrain: hostBrain);
       } catch (_) {
         // Best-effort server cleanup on hangup.
       }

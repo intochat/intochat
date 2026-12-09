@@ -202,6 +202,7 @@ public sealed class ModelsSettingsDomain(
         if (SettingsControls.RoleOf(key) is { } role) { return SetRoleAsync(turn, state, role, selectedId); }
         return key switch
         {
+            SettingsControls.AiStackPreset => ApplyAiStackPresetAsync(turn, state, selectedId),
             SettingsControls.WebSearchProvider => SetVariableChoiceAsync(turn, state, SettingsControls.WebSearchProviderVariable, SettingsControls.TryNormalizeSearchProvider(selectedId), static (s, v) => s with { WebSearchProvider = v }),
             SettingsControls.ReasoningEffort => SetVariableChoiceAsync(turn, state, SettingsControls.ReasoningEffortVariable, SettingsControls.TryNormalizeReasoningEffort(selectedId), static (s, v) => s with { ReasoningEffort = v }),
             SettingsControls.VoicePersona => SetVariableChoiceAsync(turn, state, SettingsControls.VoicePersonaVariable, SettingsControls.TryNormalizeVoicePersona(selectedId), static (s, v) => s with { VoicePersona = v }),
@@ -321,14 +322,166 @@ public sealed class ModelsSettingsDomain(
         }
 
         var nextDefault = role == ModelRole.Chat ? trimmed : state.Models.DefaultModel;
+        IReadOnlyList<UserVariableEntry> vars = state.Models.Variables ?? [];
+        try { vars = (await turn.UserSettings.SetVariable(SettingsControls.AiStackPresetVariable, SettingsControls.PresetCustom)).Variables ?? vars; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            turn.Log.LogDebug(ex, "Skipping ai.stack.preset reset on manual role edit.");
+            vars = SettingsRules.UpsertVariableEntry(vars, SettingsControls.AiStackPresetVariable, SettingsControls.PresetCustom);
+        }
+
         var info = await TryReadModelCatalogAsync(turn, state.Models, nextDefault);
         var baseRoles = info.Roles.Length > 0 ? info.Roles : (state.Models.Roles is { Length: > 0 } r ? r : SettingsProviderProjection.DefaultRoles(state.Models));
         var nextModels = state.Models.WithCatalog(info) with
         {
             DefaultModel = nextDefault,
+            Variables = [.. vars.Where(static v => !string.IsNullOrWhiteSpace(v.Key))],
             Roles = baseRoles.Select(row => row.Role == role ? row with { Selected = trimmed } : row).ToArray(),
         };
         return (state with { Models = nextModels }, null);
+    }
+
+    private async Task<(SettingsAppState? Next, Rejected? Rejection)> ApplyAiStackPresetAsync(
+        SettingsTurn turn,
+        SettingsAppState state,
+        string? presetId)
+    {
+        var normalized = SettingsControls.TryNormalizeAiStackPreset(presetId);
+        if (normalized is null) { return (null, null); }
+        if (string.Equals(normalized, SettingsControls.PresetCustom, StringComparison.Ordinal))
+        {
+            return await SetVariableChoiceAsync(turn, state, SettingsControls.AiStackPresetVariable, normalized, static (s, _) => s);
+        }
+
+        var catalog = turn.BrainId is { Value.Length: > 0 } ? turn.OptionalNeuron<IModelCatalog>("main") : null;
+        Dictionary<string, bool> readyById = new(StringComparer.OrdinalIgnoreCase);
+        if (catalog is not null)
+        {
+            try
+            {
+                foreach (var entry in await catalog.Availability())
+                {
+                    readyById[entry.Model.Value] = entry.Ready;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogDebug(ex, "IModelCatalog.Availability optional during preset selection.");
+            }
+        }
+
+        var assignments = ResolvePresetRoleAssignments(normalized, readyById);
+        var appliedRoles = new Dictionary<ModelRole, string>();
+        Exception? lastError = null;
+        foreach (var (role, modelId) in assignments)
+        {
+            var chosen = new ModelId(modelId);
+            var persisted = false;
+            if (catalog is not null)
+            {
+                try { await catalog.SetRole(role, chosen); persisted = true; }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    lastError = ex;
+                    turn.Log.LogDebug(ex, "IModelCatalog.SetRole failed for preset {Preset} {Role}={Model}; falling back to IUserSettings.", normalized, role, modelId);
+                }
+            }
+
+            if (!persisted)
+            {
+                try { await turn.UserSettings.SetRole(role, chosen); persisted = true; }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    lastError = ex;
+                    turn.Log.LogWarning(ex, "IUserSettings.SetRole failed for preset {Preset} {Role}={Model}.", normalized, role, modelId);
+                }
+            }
+
+            if (persisted)
+            {
+                appliedRoles[role] = modelId;
+            }
+        }
+
+        if (appliedRoles.Count == 0 && assignments.Count > 0)
+        {
+            var msg = lastError?.Message is { Length: > 0 } m ? m : "Could not apply AI stack preset.";
+            return (null, new Rejected("set-ai-preset", ["persistence-failed"], [msg]));
+        }
+
+        IReadOnlyList<UserVariableEntry> vars = state.Models.Variables ?? [];
+        try { vars = (await turn.UserSettings.SetVariable(SettingsControls.AiStackPresetVariable, normalized)).Variables ?? vars; }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            turn.Log.LogDebug(ex, "Skipping {Key} persistence.", SettingsControls.AiStackPresetVariable);
+            vars = SettingsRules.UpsertVariableEntry(vars, SettingsControls.AiStackPresetVariable, normalized);
+        }
+
+        var nextDefault = appliedRoles.TryGetValue(ModelRole.Chat, out var chatId) ? chatId : state.Models.DefaultModel;
+        var info = await TryReadModelCatalogAsync(turn, state.Models, nextDefault);
+        var baseRoles = info.Roles.Length > 0 ? info.Roles : (state.Models.Roles is { Length: > 0 } r ? r : SettingsProviderProjection.DefaultRoles(state.Models));
+        var nextModels = state.Models.WithCatalog(info) with
+        {
+            DefaultModel = nextDefault,
+            Variables = [.. vars.Where(static v => !string.IsNullOrWhiteSpace(v.Key))],
+            Roles = baseRoles.Select(row => appliedRoles.TryGetValue(row.Role, out var assigned) ? row with { Selected = assigned } : row).ToArray(),
+        };
+        var label = normalized switch
+        {
+            SettingsControls.PresetDevDual => "Dev Dual Stack (DeepSeek V4.1 Flash + OpenAI Mini / Luna)",
+            SettingsControls.PresetOpenAiCost => "OpenAI Cost-Effective Stack",
+            SettingsControls.PresetChineseCost => "Chinese Cost-Effective Stack",
+            _ => normalized,
+        };
+        return (state with { Status = $"Applied AI stack preset: {label}.", Models = nextModels }, null);
+    }
+
+    internal static IReadOnlyDictionary<ModelRole, string> ResolvePresetRoleAssignments(
+        string presetId,
+        IReadOnlyDictionary<string, bool> readyById)
+    {
+        string Pick(params string[] candidates)
+        {
+            foreach (var candidate in candidates)
+            {
+                if (readyById.TryGetValue(candidate, out var ready) && ready)
+                {
+                    return candidate;
+                }
+            }
+
+            return candidates[^1];
+        }
+
+        var voiceAndEmbed = new Dictionary<ModelRole, string>
+        {
+            [ModelRole.Talk] = Pick("gpt-realtime", "foundry/gpt-realtime"),
+            [ModelRole.Hear] = Pick("gpt-4o-mini-transcribe", "foundry/gpt-4o-mini-transcribe", "foundry/gpt-4o-transcribe"),
+            [ModelRole.Speak] = Pick("gpt-4o-mini-tts", "foundry/gpt-4o-mini-tts"),
+            [ModelRole.Embed] = Pick("text-embedding-3-small", "foundry/text-embedding-3-small"),
+        };
+
+        switch (presetId)
+        {
+            case SettingsControls.PresetOpenAiCost:
+                voiceAndEmbed[ModelRole.Chat] = Pick("gpt-5.4-mini", "foundry/gpt-5.4-mini");
+                voiceAndEmbed[ModelRole.Think] = Pick("gpt-5.6-luna", "foundry/o4-mini");
+                voiceAndEmbed[ModelRole.Fast] = Pick("gpt-5.4-nano", "foundry/gpt-4o-mini");
+                break;
+            case SettingsControls.PresetChineseCost:
+                voiceAndEmbed[ModelRole.Chat] = Pick("deepseek/deepseek-v4.1-flash", "foundry/DeepSeek-V4.1-Flash");
+                voiceAndEmbed[ModelRole.Think] = Pick("moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3", "foundry/Kimi-K3.1-Pro");
+                voiceAndEmbed[ModelRole.Fast] = Pick("z-ai/glm-5.3-flash", "minimax/minimax-m3.1-flash", "foundry/DeepSeek-V4.1-Flash");
+                break;
+            default:
+                // Dev Dual Stack: DeepSeek V4.1 Flash for fast/cheap chat + OpenAI Luna / o4-mini for deep reasoning + Nano / 4o-mini for fast routing.
+                voiceAndEmbed[ModelRole.Chat] = Pick("foundry/DeepSeek-V4.1-Flash", "deepseek/deepseek-v4.1-flash");
+                voiceAndEmbed[ModelRole.Think] = Pick("gpt-5.6-luna", "foundry/o4-mini", "foundry/Kimi-K3.1-Pro");
+                voiceAndEmbed[ModelRole.Fast] = Pick("gpt-5.4-nano", "foundry/gpt-4o-mini", "foundry/DeepSeek-V4.1-Flash");
+                break;
+        }
+
+        return voiceAndEmbed;
     }
 
     private static async Task<(SettingsAppState? Next, Rejected? Rejection)> SetVariableChoiceAsync(
