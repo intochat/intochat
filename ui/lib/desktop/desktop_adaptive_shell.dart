@@ -43,8 +43,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.onCloseWindow,
     required this.onAutoArrange,
     required this.onTogglePalette,
-    required this.onSelectPreset,
-    required this.onCycleBarLayout,
     required this.onSetAllAppsOpen,
     required this.onClearOverlays,
     required this.guestChrome,
@@ -75,8 +73,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final ValueChanged<DesktopWindowProjection> onCloseWindow;
   final VoidCallback onAutoArrange;
   final VoidCallback onTogglePalette;
-  final ValueChanged<IcStylePreset> onSelectPreset;
-  final VoidCallback onCycleBarLayout;
   final ValueChanged<bool> onSetAllAppsOpen;
   final VoidCallback onClearOverlays;
   final DesktopGuestChromeConfig guestChrome;

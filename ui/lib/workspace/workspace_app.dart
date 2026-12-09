@@ -81,8 +81,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
         writePreferences: (value) =>
             preferences.writePreferences(widget.persistenceKey, value),
       );
-  late final _localPreferences = WorkspaceLocalPreferences(store);
-
   bool get _isGuestSession => resolveIsGuestSession(
     isGuest: widget.isGuest,
     isEphemeral: widget.isEphemeral,
@@ -269,7 +267,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
           if (mounted) {
             setState(() => _presetOverride = selected);
           }
-          unawaited(_tool('theme:${selected.id}'));
         },
         onRemoteThemeMode: (mode) {
           if (mounted) setState(() => _themeMode = mode);
@@ -782,15 +779,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
           );
         case 'palette':
           setState(() => _paletteOpen = !_paletteOpen);
-        case final String preset when preset.startsWith('theme:'):
-          final id = preset.substring('theme:'.length);
-          await _localPreferences.write(PreferenceStore.localTheme, id);
-          if (mounted) {
-            setState(() {
-              _presetOverride = null;
-              _hasCustomThemeSeeds = false;
-            });
-          }
         case 'switch':
           await widget.onSwitchAccount?.call();
       }
@@ -798,6 +786,36 @@ class WorkspaceAppState extends State<WorkspaceApp>
       if (mounted) {
         _toast('Could not open that tool. Try again.', tone: UiTone.error);
       }
+    }
+  }
+
+  /// Applies a style preset or theme mode through the brain's typed appearance
+  /// aggregate. The OS bar never writes `WorkspacePreferences.theme`; it paints
+  /// the projection the brain confirms and reverts the optimistic paint when
+  /// the brain rejects the change.
+  Future<void> _applyAppearance({
+    ThemeMode? mode,
+    IcStylePreset? preset,
+  }) async {
+    final session = _session;
+    if (session == null) return;
+    final previousPreset = _presetOverride;
+    final previousMode = _themeMode;
+    if (mounted) {
+      setState(() {
+        if (preset != null) _presetOverride = preset;
+        if (mode != null) _themeMode = mode;
+      });
+    }
+    try {
+      await session.applyAppearance(mode: mode, preset: preset);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _presetOverride = previousPreset;
+        _themeMode = previousMode;
+      });
+      _toast('Could not change appearance. Try again.', tone: UiTone.error);
     }
   }
 
@@ -987,8 +1005,13 @@ class WorkspaceAppState extends State<WorkspaceApp>
                                   onTogglePalette: () => setState(
                                     () => _paletteOpen = !_paletteOpen,
                                   ),
-                                  onSelectPreset: (selected) =>
-                                      unawaited(_tool('theme:${selected.id}')),
+                                  appearanceMode:
+                                      _themeMode ?? ThemeMode.system,
+                                  onSelectPreset: (selected) => unawaited(
+                                    _applyAppearance(preset: selected),
+                                  ),
+                                  onSelectThemeMode: (mode) =>
+                                      unawaited(_applyAppearance(mode: mode)),
                                   onCycleBarLayout: () {
                                     final next =
                                         BarLayout.values[(_barLayout.index +
@@ -1000,8 +1023,8 @@ class WorkspaceAppState extends State<WorkspaceApp>
                                         session.callNeuron(
                                           'IntoChat.OS.Modules.Apps.IUserSettings',
                                           'settings',
-                                          'SetUiIdentity',
-                                          [preset.id, next.id],
+                                          'SetBarLayout',
+                                          [next.id],
                                         ),
                                       );
                                     }
@@ -1300,8 +1323,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
                       ),
                     ),
                   ),
-                  onSelectPreset: (preset) =>
-                      unawaited(_tool('theme:${preset.id}')),
                   onCycleBarLayout: () {
                     final next =
                         BarLayout.values[(_barLayout.index + 1) %
@@ -1312,8 +1333,8 @@ class WorkspaceAppState extends State<WorkspaceApp>
                         session.callNeuron(
                           'IntoChat.OS.Modules.Apps.IUserSettings',
                           'settings',
-                          'SetUiIdentity',
-                          [preset.id, next.id],
+                          'SetBarLayout',
+                          [next.id],
                         ),
                       );
                     }

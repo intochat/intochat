@@ -82,6 +82,72 @@ void main() {
       },
     );
 
+    test(
+      'an unknown stored preset resolves to Warm Paper like the C# aggregate',
+      () async {
+        final presets = <IcStylePreset>[];
+        final controller = BrainSessionController(
+          brainId: 'brain-1',
+          reconnectDelay: const Duration(hours: 1),
+          loadProjection: (_) async => const DesktopShellProjection(),
+          watchNode: (_, _) => const Stream<void>.empty(),
+          watchSignal: (_, _, _) => const Stream<Map<String, dynamic>>.empty(),
+          readContract: (contract, key, method) async {
+            if (method == 'Read' && key == 'settings') {
+              return {
+                'themeMode': 'auto',
+                'stylePreset': 'mystery-identity',
+                'barLayout': 'floating-glass',
+                'variables': const <Object>[],
+              };
+            }
+            return null;
+          },
+          onRemoteStylePreset: presets.add,
+          desktopEnabled: true,
+        );
+        addTearDown(controller.dispose);
+
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(presets, [IcStylePreset.warmPaper]);
+      },
+    );
+
+    test('the wire identities and modes mirror the C# aggregate', () {
+      expect(IcStylePreset.values.map((preset) => preset.id), [
+        'fluent-acrylic',
+        'spatial-glass',
+        'cyber-synaptic',
+        'warm-paper',
+        'fluent-warm-mica',
+        'linear-carbon',
+        'nordic-tactical',
+      ]);
+      expect(IcStylePreset.values.map((preset) => preset.wireValue), [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+      ]);
+      expect(
+        [
+          ThemeMode.system.appearanceWireValue,
+          ThemeMode.light.appearanceWireValue,
+          ThemeMode.dark.appearanceWireValue,
+        ],
+        [0, 1, 2],
+      );
+      expect(ThemeMode.system.appearanceLabel, 'Auto');
+      expect(ThemeMode.system.appearanceId, 'auto');
+      expect(ThemeMode.light.appearanceId, 'light');
+      expect(ThemeMode.dark.appearanceId, 'dark');
+    });
+
     test('each preset keeps its identity and each tone paints differently', () {
       final light = UiColors.forPreset(IcStylePreset.linearCarbon, dark: true);
       expect(light.preset, IcStylePreset.linearCarbon);

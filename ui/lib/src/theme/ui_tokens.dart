@@ -541,6 +541,10 @@ enum IcStylePreset {
   String get summary => subtitle;
   String get description => subtitle;
 
+  /// Position in the C# `StylePreset` enum, which is the JSON value of the
+  /// typed appearance aggregate's `preset` field.
+  int get wireValue => index;
+
   static IcStylePreset fromId(String? id) {
     if (id == 'intochat') return IcStylePreset.warmPaper;
     for (final p in IcStylePreset.values) {
@@ -548,6 +552,31 @@ enum IcStylePreset {
     }
     return IcStylePreset.warmPaper;
   }
+}
+
+/// The one presentation of the three appearance modes shared by the OS bar,
+/// Settings, and the typed brain appearance aggregate.
+extension IcThemeModeAppearance on ThemeMode {
+  String get appearanceLabel => switch (this) {
+    ThemeMode.light => 'Light',
+    ThemeMode.dark => 'Dark',
+    ThemeMode.system => 'Auto',
+  };
+
+  /// The id Settings stores in `os.settings` (`themeMode`).
+  String get appearanceId => switch (this) {
+    ThemeMode.light => 'light',
+    ThemeMode.dark => 'dark',
+    ThemeMode.system => 'auto',
+  };
+
+  /// Position in the C# `ThemeMode` enum (`Auto`, `Light`, `Dark`), which is
+  /// the JSON value of the typed appearance aggregate's `mode` field.
+  int get appearanceWireValue => switch (this) {
+    ThemeMode.light => 1,
+    ThemeMode.dark => 2,
+    ThemeMode.system => 0,
+  };
 }
 
 /// Desktop background tones (Settings > Desktop & Dock).

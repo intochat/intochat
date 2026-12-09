@@ -11,7 +11,8 @@ import '../core/neuron_method_caller.dart';
 import '../design/app_tile.dart' show IcAppIcon;
 import '../design/smart_app_tile_spec.dart';
 import '../nodes/node_context.dart';
-import '../theme/ui_tokens.dart' show BarLayout, DesktopTone, IcStylePreset;
+import '../theme/ui_tokens.dart'
+    show BarLayout, DesktopTone, IcStylePreset, IcThemeModeAppearance;
 import 'folded_apps.dart';
 import 'shell_activation.dart';
 
@@ -122,6 +123,9 @@ class BrainSessionController extends ChangeNotifier {
   }
 
   static const _settingsContract = 'IntoChat.OS.Modules.Apps.IUserSettings';
+  static const _appearanceContract =
+      'IntoChat.OS.Modules.Apps.IAppearanceSettings';
+  static const _appearanceKey = 'appearance';
   static const _profileContract = 'os.profile';
   static const _presenceContract = 'IntoChat.OS.Modules.Apps.IPresence';
   static const _approvalsContract =
@@ -609,6 +613,33 @@ class BrainSessionController extends ChangeNotifier {
     if (client == null) return Future.value(null);
     final scopedKey = key.startsWith('$_brainId/') ? key : '$_brainId/$key';
     return client.channel.call(_brainId, contract, scopedKey, method, const []);
+  }
+
+  /// Applies the typed brain appearance aggregate through
+  /// `IAppearanceSettings`, the one writer for style preset and theme mode.
+  ///
+  /// The current aggregate is read first and only the requested fields are
+  /// changed, so tone, language, time zone, date format, accent, density,
+  /// radius and motion survive a preset or mode selection.
+  Future<void> applyAppearance({ThemeMode? mode, IcStylePreset? preset}) async {
+    if (mode == null && preset == null) return;
+    final raw = await readContract(_appearanceContract, _appearanceKey, 'Read');
+    final current = _appearanceJson(raw);
+    if (current == null) {
+      throw StateError('Appearance settings are unavailable.');
+    }
+    if (mode != null) current['mode'] = mode.appearanceWireValue;
+    if (preset != null) current['preset'] = preset.wireValue;
+    await callNeuron(_appearanceContract, _appearanceKey, 'Apply', [current]);
+  }
+
+  static Map<String, dynamic>? _appearanceJson(Map<String, dynamic>? raw) {
+    if (raw == null) return null;
+    final value = raw['value'];
+    if (value is Map) {
+      return value.map((key, value) => MapEntry('$key', value));
+    }
+    return Map<String, dynamic>.from(raw);
   }
 
   Future<Object?> sendAction(UiAction action) {
@@ -1104,10 +1135,10 @@ class BrainSessionController extends ChangeNotifier {
     if (_disposed || epoch != _epoch) return;
     if (remotePreset != null && remotePreset != _syncedStylePreset) {
       _syncedStylePreset = remotePreset;
-      final parsed = parseStylePreset(remotePreset);
-      if (parsed != null) {
-        _onRemoteStylePresetCallback?.call(parsed);
-      }
+      // The C# aggregate resolves an unknown stored id to Warm Paper; mirror
+      // that instead of leaving the previous identity painted indefinitely.
+      final parsed = parseStylePreset(remotePreset) ?? IcStylePreset.warmPaper;
+      _onRemoteStylePresetCallback?.call(parsed);
     }
     if (remoteThemeMode != null && remoteThemeMode != _syncedThemeMode) {
       _syncedThemeMode = remoteThemeMode;

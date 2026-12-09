@@ -33,7 +33,6 @@ class CommandPalette extends StatefulWidget {
     this.apps = const [],
     this.onLaunchApp,
     this.onAskIno,
-    this.onSelectPreset,
     this.onCycleBarLayout,
   });
 
@@ -41,7 +40,6 @@ class CommandPalette extends StatefulWidget {
   final List<SmartAppTileSpec> apps;
   final ValueChanged<String>? onLaunchApp;
   final ValueChanged<String>? onAskIno;
-  final ValueChanged<IcStylePreset>? onSelectPreset;
   final VoidCallback? onCycleBarLayout;
 
   @override
@@ -82,18 +80,6 @@ class _CommandPaletteState extends State<CommandPalette> {
           onRun: () {
             widget.onClose();
             widget.onLaunchApp?.call(spec.id);
-          },
-        ),
-      for (final preset in IcStylePreset.values)
-        CommandPaletteEntry(
-          id: 'preset:${preset.name}',
-          label: 'UI Identity: ${preset.label}',
-          kind: 'Theme',
-          detail: preset.description,
-          icon: LucideIcons.palette,
-          onRun: () {
-            widget.onSelectPreset?.call(preset);
-            widget.onClose();
           },
         ),
       CommandPaletteEntry(
