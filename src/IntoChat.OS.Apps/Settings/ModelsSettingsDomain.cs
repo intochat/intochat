@@ -450,7 +450,11 @@ public sealed class ModelsSettingsDomain(
                 }
             }
 
-            return candidates[^1];
+            // None of the candidates is reported ready. Keep the stack's primary (first) provider
+            // rather than silently assigning the last, Foundry backup: a Foundry transcription model
+            // on an OpenAI-only brain has no endpoint, and Hear then looks present while every call
+            // fails. An unconfigured role is caught by readiness before a call.
+            return candidates[0];
         }
 
         var voiceAndEmbed = new Dictionary<ModelRole, string>

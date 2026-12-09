@@ -60,7 +60,7 @@ public static partial class AIHostingExtensions
             foreach (var (role, id) in map.Cloud)
             {
                 _roles[(Where.Cloud, role)] = id;
-                if (role == ModelRole.Talk || (KnownModels.Find(id.Value) is { } card && RequiresOpenAiApiKey(card)))
+                if (KnownModels.Find(id.Value) is { } card && RequiresOpenAiApiKey(card))
                 {
                     EnsureOpenAiApiKey();
                 }
@@ -68,10 +68,24 @@ public static partial class AIHostingExtensions
         }
 
         private static bool RequiresOpenAiApiKey(ModelCard card)
-            => card.Provider == AiProvider.OpenAI || card.Can.HasFlag(Abilities.Talk);
+            => card.Provider == AiProvider.OpenAI;
 
+        /// <summary>
+        /// Voice and chat on an OpenAI card cannot start without the key: the AppHost asks for it
+        /// instead of booting a kernel whose Talk/Hear calls would 401 at the first call. A
+        /// composition that already declared the secret (deployment, tests) keeps its resource.
+        /// </summary>
         private void EnsureOpenAiApiKey()
-            => _openAiApiKey ??= brain.ApplicationBuilder.AddOptionalParameter("openai-api-key", secret: true);
+        {
+            if (_openAiApiKey is not null) { return; }
+
+            var existing = brain.ApplicationBuilder.Resources
+                .OfType<ParameterResource>()
+                .FirstOrDefault(static r => string.Equals(r.Name, "openai-api-key", StringComparison.OrdinalIgnoreCase));
+            _openAiApiKey = existing is not null
+                ? brain.ApplicationBuilder.CreateResourceBuilder(existing)
+                : brain.ApplicationBuilder.AddParameter("openai-api-key", secret: true);
+        }
 
         public override void Apply<TResource>(IResourceBuilder<TResource> builder)
         {

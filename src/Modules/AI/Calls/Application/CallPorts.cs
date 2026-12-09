@@ -177,21 +177,39 @@ internal sealed class JoinCallHandler(
         // Only the call host's kernel may run the agent: the agent acts as that brain's owner
         // and spends that brain's voice credentials. A guest joining the room never dispatches it.
         var isHostJoin = callerBrain == resolvedHost;
-        var shouldStartInProcessVoice = isHostJoin && (wasEmpty || !room.AgentDispatched);
+        var shouldStartInProcessVoice = isHostJoin
+            && (wasEmpty || !room.AgentDispatched || room.IncludeIno);
         var dispatched = room.AgentDispatched;
         var dispatchError = room.AgentDispatchError;
 
         if (shouldStartInProcessVoice)
         {
-            var dispatch = await JoinInoAgentAsync(
-                resolvedHost,
-                callId,
-                conversationId,
-                room.Media == CallMediaKind.Video,
-                modelId,
-                voice,
-                scribeOnly: !room.IncludeIno,
-                ct).ConfigureAwait(false);
+            AgentDispatchResult dispatch;
+            if (room.IncludeIno && agentHost is not null)
+            {
+                // Idempotent: keeps a running assistant, replaces a scribe that served a room started
+                // without Ino, or joins a fresh room. A later join with Ino enabled must never leave a
+                // scribe in place while the room says IncludeIno.
+                dispatch = await agentHost.SummonAsync(
+                    resolvedHost,
+                    callId,
+                    conversationId,
+                    room.Media == CallMediaKind.Video,
+                    ct).ConfigureAwait(false);
+            }
+            else
+            {
+                dispatch = await JoinInoAgentAsync(
+                    resolvedHost,
+                    callId,
+                    conversationId,
+                    room.Media == CallMediaKind.Video,
+                    modelId,
+                    voice,
+                    scribeOnly: !room.IncludeIno,
+                    ct).ConfigureAwait(false);
+            }
+
             dispatched = dispatch.Dispatched;
             dispatchError = dispatch.Error;
             await rooms.MarkAgentDispatchedAsync(resolvedHost, callId, dispatched, dispatchError, ct).ConfigureAwait(false);

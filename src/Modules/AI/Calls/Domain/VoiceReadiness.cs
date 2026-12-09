@@ -13,7 +13,9 @@ internal sealed record VoiceReadiness(
     bool LocalTalkReady,
     bool DictationReady,
     string? CloudUnavailableReason,
-    string? LocalUnavailableReason);
+    string? LocalUnavailableReason,
+    bool DictationReachable = true,
+    string? DictationError = null);
 
 internal sealed record CallLaunchPlan(
     string Kind,

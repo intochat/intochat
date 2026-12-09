@@ -340,7 +340,7 @@ internal sealed class InoLiveKitSessionHost(
             conversation = neuronProxies.Get<IConversation>(new NeuronId(hostBrain, IConversation.Type, convKey));
             if (voicePreferences?.ScribeOnly == true)
             {
-                await RunScribeOnlyRoomAsync(room, hostBrain, roomId, callRecord, trackTasks, disconnectedTcs.Task, ct).ConfigureAwait(false);
+                await RunScribeOnlyRoomAsync(room, hostBrain, roomId, eventSink, callRecord, trackTasks, disconnectedTcs.Task, ct).ConfigureAwait(false);
                 return;
             }
 
@@ -529,7 +529,9 @@ internal sealed class InoLiveKitSessionHost(
                                     await RealtimeVoiceTurnEngine
                                         .SendUserPromptAndCreateResponseSafeAsync(realtimeSession, formatted, logger, token)
                                         .ConfigureAwait(false);
-                                });
+                                },
+                                onUnavailableAsync: reason =>
+                                    eventSink.PublishErrorAsync($"Transcription unavailable: {reason}", CancellationToken.None));
                             await audioBridge.PumpRemoteAudioAsync(
                                 remoteAudio,
                                 talk.InputRate,
@@ -710,6 +712,7 @@ internal sealed class InoLiveKitSessionHost(
         Room room,
         BrainId hostBrain,
         CallId roomId,
+        ICallEventSink eventSink,
         CallRecord callRecord,
         ConcurrentBag<Task> trackTasks,
         Task disconnectedTask,
@@ -753,7 +756,9 @@ internal sealed class InoLiveKitSessionHost(
                                     TrackSid: remoteAudio.Sid,
                                     SenderIdentity: utterance.ParticipantId),
                                 token).ConfigureAwait(false);
-                        });
+                        },
+                        onUnavailableAsync: reason =>
+                            eventSink.PublishErrorAsync($"Transcription unavailable: {reason}", CancellationToken.None));
                     try
                     {
                         await using var stream = AudioStream.FromTrack(remoteAudio, scribeSampleRate, numChannels: 1);

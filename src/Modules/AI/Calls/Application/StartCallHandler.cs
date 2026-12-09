@@ -6,6 +6,7 @@ using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
@@ -25,19 +26,28 @@ internal sealed class StartCallHandler(
     IMediaRoomPort? mediaRoom = null,
     IAiCredentials? credentials = null)
 {
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
+
     public async Task<VoiceReadiness> GetReadinessAsync(string brainId, CancellationToken ct)
     {
         var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
         var dictationReady = hear.Client is not null;
+        var (dictationReachable, dictationError) = hear.Client is { } hearClient
+            ? await ProbeDictationAsync(hearClient, hear.Model, ct).ConfigureAwait(false)
+            : (false, hear.Unavailable ?? "No speech-to-text model (Hear) is ready.");
         hear.Client?.Dispose();
 
         var speak = await voiceClients.Speak(brainId, ct).ConfigureAwait(false);
-        var localTalkReady = dictationReady && speak.Client is not null;
+        // The local pipeline transcribes and synthesises, so it needs a dictation endpoint that
+        // answers, not merely a resolved model.
+        var localTalkReady = dictationReady && dictationReachable && speak.Client is not null;
         var localReason = !dictationReady
             ? (hear.Unavailable ?? "No speech-to-text model (Hear) is ready.")
-            : speak.Client is null
-                ? (speak.Unavailable ?? "No text-to-speech model (Speak) is ready.")
-                : null;
+            : !dictationReachable
+                ? $"Speech-to-text did not answer: {dictationError}"
+                : speak.Client is null
+                    ? (speak.Unavailable ?? "No text-to-speech model (Speak) is ready.")
+                    : null;
         speak.Client?.Dispose();
 
         var cloudReady = !string.IsNullOrWhiteSpace(configuration["OpenAI:ApiKey"])
@@ -78,7 +88,31 @@ internal sealed class StartCallHandler(
             LocalTalkReady: localTalkReady,
             DictationReady: dictationReady,
             CloudUnavailableReason: cloudReason,
-            LocalUnavailableReason: localReason);
+            LocalUnavailableReason: localReason,
+            DictationReachable: dictationReachable,
+            DictationError: dictationError);
+    }
+
+    private static async Task<(bool Reachable, string? Error)> ProbeDictationAsync(
+        ISpeechToTextClient client,
+        ModelId? model,
+        CancellationToken ct)
+    {
+        try
+        {
+            // A one-second silent WAV proves the credential, endpoint and deployment are reachable.
+            // An empty transcript is a valid answer; a 401/404/timeout is not.
+            using var wav = Pcm16Wav.SilentProbe(16_000);
+            await client
+                .GetTextAsync(wav, new SpeechToTextOptions { ModelId = model?.Value }, ct)
+                .WaitAsync(ProbeTimeout, ct)
+                .ConfigureAwait(false);
+            return (true, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (false, ex.Message);
+        }
     }
 
     private static async Task<bool> HasProviderKeyAsync(IAiCredentials creds, string brainId, AiProvider provider, CancellationToken ct)
