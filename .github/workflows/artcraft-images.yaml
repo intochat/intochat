@@ -124,7 +124,7 @@ jobs:
           ' _ {}
           az storage blob upload-batch \
             --account-name "${STORAGE_ACCOUNT}" \
-            --auth-mode login \
+            --auth-mode key \
             --destination artcraft-web \
             --source /tmp/artcraft-web \
             --overwrite true
