@@ -19,6 +19,32 @@ Documentation lives next to the code: `docs/` for the product and `framework/doc
 - DigitalBrain lives under `framework/` in this repository. Product projects reference `framework/src/*` directly with no version pins; `framework/` may never reference anything named `IntoChat` (`FrameworkBoundaryFacts`).
 - Warnings are errors, nullable is enabled and package versions are central. Avoid boilerplate XML summaries; keep comments accurate.
 
+## Before the final push
+
+Every code change runs the repository's checks on the tree that will be pushed, not only on the file
+you touched, before the last push of a branch. `CONTRIBUTING.md` ("Checks to run before pushing")
+holds the authoritative list; the short form is:
+
+```
+dotnet format whitespace Intochat.OS.slnx --verify-no-changes
+dotnet build <each changed project> -c Release
+dotnet test --project <test project> -c Release          # the targeted facts, once
+cd ui
+dart format --output=none --set-exit-if-changed lib test
+dart analyze --fatal-infos
+flutter test --exclude-tags golden
+flutter build web --release
+```
+
+The two formatting gates fail the pull request before any test tier runs, and they are the ones a
+single test file or a single analyzer pass hides: `dart format lib test` is repo-wide, and
+`dotnet format whitespace` enforces the CRLF convention in `.editorconfig`, which newly created
+files break most often. A build of the touched projects is not a substitute for either. When a CI
+gate changes, update `CONTRIBUTING.md` and this list in the same pull request.
+
+Product assessment and documentation-only work is exempt from the test and build steps, as stated
+above; the formatting checks still apply to any file the work edits.
+
 ## New in, old out
 
 A change that introduces a new way of doing something removes the old way in the same pull request. If the old way cannot be removed yet, the pull request adds it to a tracked list with an owner and is not called done.
