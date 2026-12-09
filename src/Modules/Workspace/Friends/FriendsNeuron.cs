@@ -149,6 +149,31 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             GetLogger());
     }
 
+    [ReadOnlyCall, Interleaves]
+    public Task<FriendHandleSearch> SearchHandles(string prefix, int take = 10)
+    {
+        RequireSameBrain(PersonActs.Refused);
+        return FriendsQueryService.SearchHandlesAsync(
+            State,
+            prefix,
+            take,
+            SearchPublicProfilesAsync,
+            GetLogger());
+    }
+
+    private async Task<PublicProfileMetadata[]> SearchPublicProfilesAsync(string prefix, int take)
+    {
+        if (services.GetService(typeof(Orleans.IGrainFactory)) is not Orleans.IGrainFactory grains)
+        {
+            return [];
+        }
+
+        using var module = FriendsModuleAuthority.AsFriendsModule(services, Id.Brain);
+        return await grains.GetGrain<IMarketplace>(IMarketplace.Key)
+            .SearchPublicProfiles(prefix, take)
+            .ConfigureAwait(true);
+    }
+
     public async Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null)
     {
         var owner = await Owner();

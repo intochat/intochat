@@ -144,6 +144,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
   final _codeCtrl = TextEditingController();
   late bool _redeemMode = widget.startOnRedeem;
   String? _fieldError;
+  Timer? _searchTimer;
 
   @override
   void initState() {
@@ -153,10 +154,21 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
 
   @override
   void dispose() {
+    _searchTimer?.cancel();
     _handleCtrl.dispose();
     _noteCtrl.dispose();
     _codeCtrl.dispose();
     super.dispose();
+  }
+
+  void _onHandleChanged(String value) {
+    if (_fieldError != null) {
+      setState(() => _fieldError = null);
+    }
+    _searchTimer?.cancel();
+    _searchTimer = Timer(const Duration(milliseconds: 250), () {
+      unawaited(widget.controller.searchHandles(value));
+    });
   }
 
   Future<void> _lookup() async {
@@ -280,11 +292,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                         label: '',
                         controller: _handleCtrl,
                         placeholder: '@alice',
-                        onChanged: (_) {
-                          if (_fieldError != null) {
-                            setState(() => _fieldError = null);
-                          }
-                        },
+                        onChanged: _onHandleChanged,
                         onSubmitted: (_) => unawaited(_lookup()),
                       ),
                     ),
@@ -300,6 +308,86 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                     ),
                   ],
                 ),
+                if (ctrl.suggestions.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: c.surfaceSunk,
+                      borderRadius: BorderRadius.circular(tokens.button),
+                      border: Border.all(color: c.borderHairline),
+                    ),
+                    child: Column(
+                      children: [
+                        for (final suggestion in ctrl.suggestions)
+                          InkWell(
+                            key: ValueKey(
+                              'friend-suggestion:${suggestion.handle}',
+                            ),
+                            onTap: () {
+                              _handleCtrl.text = suggestion.atHandle;
+                              ctrl.clearLookup();
+                              unawaited(_lookup());
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  UiAvatar(
+                                    name:
+                                        suggestion.displayName ??
+                                        suggestion.handle,
+                                    imageUrl: suggestion.avatarUrl,
+                                    size: 26,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      suggestion.displayName ??
+                                          suggestion.atHandle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: UiType.textStyle(
+                                        13.5,
+                                        color: c.textStrong,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    suggestion.atHandle,
+                                    style: UiType.textStyle(
+                                      12.5,
+                                      color: c.textMuted,
+                                    ),
+                                  ),
+                                  if (suggestion.alreadyFriend) ...[
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'Friend',
+                                      style: UiType.textStyle(
+                                        11.5,
+                                        weight: FontWeight.w600,
+                                        color: c.done,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ] else if (ctrl.searching) ...[
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(
+                    minHeight: 2,
+                    color: c.accent,
+                    backgroundColor: c.surfaceSunk,
+                  ),
+                ],
                 if (lookup != null) ...[
                   const SizedBox(height: 12),
                   _LookupPreviewCard(

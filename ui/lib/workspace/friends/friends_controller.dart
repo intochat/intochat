@@ -33,6 +33,8 @@ class FriendsController extends ChangeNotifier {
   FriendlyError? _error;
   String? _notice;
   FriendHandleLookupDto? _lookupResult;
+  List<FriendHandleLookupDto> _suggestions = const [];
+  bool _searching = false;
   FriendlyError? _lookupError;
   late DateTime _now;
 
@@ -48,6 +50,8 @@ class FriendsController extends ChangeNotifier {
   FriendlyError? get error => _error;
   String? get notice => _notice;
   FriendHandleLookupDto? get lookupResult => _lookupResult;
+  List<FriendHandleLookupDto> get suggestions => _suggestions;
+  bool get searching => _searching;
   FriendlyError? get lookupError => _lookupError;
   DateTime get now => _now;
 
@@ -94,10 +98,40 @@ class FriendsController extends ChangeNotifier {
   }
 
   void clearLookup() {
-    if (_lookupResult == null && _lookupError == null) return;
+    if (_lookupResult == null && _lookupError == null && _suggestions.isEmpty) {
+      return;
+    }
     _lookupResult = null;
     _lookupError = null;
+    _suggestions = const [];
     _notify();
+  }
+
+  /// Type-ahead over public profiles: finding someone should not need the exact spelling.
+  Future<void> searchHandles(String prefix) async {
+    if (_disposed) return;
+    final clean = prefix.trim();
+    if (clean.replaceFirst(RegExp(r'^@+'), '').length < 2) {
+      if (_suggestions.isNotEmpty) {
+        _suggestions = const [];
+        _notify();
+      }
+      return;
+    }
+    _searching = true;
+    _notify();
+    try {
+      final found = await client.searchHandles(clean);
+      if (_disposed) return;
+      _suggestions = found;
+    } catch (_) {
+      if (!_disposed) _suggestions = const [];
+    } finally {
+      if (!_disposed) {
+        _searching = false;
+        _notify();
+      }
+    }
   }
 
   /// Loads the initial directory and subscribes to live `friends.changed` signals.
@@ -263,6 +297,7 @@ class FriendsController extends ChangeNotifier {
       final result = await client.lookupHandle(trimmed);
       if (_disposed) return null;
       _lookupResult = result;
+      _suggestions = const [];
       return result;
     } catch (err) {
       if (!_disposed) {

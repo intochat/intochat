@@ -56,6 +56,7 @@ public static class CatalogFamily
         public Task UpsertExperience(ExperienceBundle bundle) => WithCaller().UpsertExperience(bundle);
         public Task RemoveExperience(string experienceId) => WithCaller().RemoveExperience(experienceId);
         public Task<PublicProfileMetadata?> ReadPublicProfile(string handle) => WithCaller().ReadPublicProfile(handle);
+        public Task<PublicProfileMetadata[]> SearchPublicProfiles(string prefix, int take = 10) => WithCaller().SearchPublicProfiles(prefix, take);
         public Task UpsertPublicProfile(PublicProfileMetadata profile) => WithCaller().UpsertPublicProfile(profile);
 
         private sealed class ContextCallerAmbient : ICallerAmbient

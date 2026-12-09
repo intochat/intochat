@@ -246,6 +246,9 @@ class _FakeFriendsClient implements FriendsClient {
   Future<FriendHandleLookupDto> lookupHandle(String handle) async =>
       FriendHandleLookupDto(handle: handle, found: false);
   @override
+  Future<List<FriendHandleLookupDto>> searchHandles(String prefix) async =>
+      const [];
+  @override
   Future<FriendRequestDto> sendFriendRequest(
     String handle, {
     String? note,

@@ -79,7 +79,11 @@ public sealed record FriendHandleLookup(
     [property: Id(2)] BrainId? Brain = null,
     [property: Id(3)] string? DisplayName = null,
     [property: Id(4)] bool AlreadyFriend = false,
-    [property: Id(5)] bool HasPendingRequest = false);
+    [property: Id(5)] bool HasPendingRequest = false,
+    [property: Id(6), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null);
+
+[GenerateSerializer, Alias("friends.handle-search")]
+public sealed record FriendHandleSearch(string Prefix, FriendHandleLookup[] Results);
 
 // Facts of the roster. A neuron of the same brain that keeps something for a friend (a share, an offer, a seat in a room)
 // reacts to them; the roster calls none of those neurons.
@@ -125,6 +129,10 @@ public interface IFriends
 
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     Task<FriendHandleLookup> LookupHandle(string targetHandle);
+
+    // People whose public handle starts with the typed prefix: finding someone should not need the exact spelling.
+    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    Task<FriendHandleSearch> SearchHandles(string prefix, int take = 10);
 
     Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null);
     Task<Friend> AcceptFriendRequest(string requestId);
