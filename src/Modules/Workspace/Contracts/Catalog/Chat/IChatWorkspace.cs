@@ -41,7 +41,9 @@ public sealed record ChatThreadSummaryDto(
     // Where the call the thread is in lives; a call is hosted by whoever started it, not by the thread.
     [property: Id(19), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveCallHostBrainId = null,
     // People in the thread (humans and the assistant), read from the conversation; 0 until read.
-    [property: Id(20)] int MemberCount = 0);
+    [property: Id(20)] int MemberCount = 0,
+    // The thread's canonical identity ("host|conversations/id"), the one value every path can parse.
+    [property: Id(21), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Thread = null);
 
 [GenerateSerializer, Alias("chat.model-option")]
 public sealed record ChatModelOptionDto(

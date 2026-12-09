@@ -111,7 +111,8 @@ internal static class ChatWorkspaceQueryService
                     ActiveCallRoomId: null,
                     IsMain: false,
                     IncludeIno: view.Kind is ThreadKind.DirectAssistant or ThreadKind.Squad
-                        || view.SeatedAgents.Any(static a => string.Equals(a.AgentId, ChatAssistantDefinition.DefaultAgentId, StringComparison.OrdinalIgnoreCase))));
+                        || view.SeatedAgents.Any(static a => string.Equals(a.AgentId, ChatAssistantDefinition.DefaultAgentId, StringComparison.OrdinalIgnoreCase)),
+                    Thread: ThreadRef.From(convId).ToWire()));
 
         var messages = ChatWorkspaceDomain.ProjectMessages(
             view,
