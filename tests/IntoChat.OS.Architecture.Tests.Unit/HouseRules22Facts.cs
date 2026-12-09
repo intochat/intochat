@@ -1530,6 +1530,8 @@ public sealed class HouseRules22Facts
             // The PC end of the one device tunnel: one handler per RemoteSynapseCapabilities id (chat, sandbox, engineering, pc-resource).
             "IRemoteSynapseHandler",
             // App-internal UI seams & IntoChat.OS.UI root navigation lifecycle contracts
+            // Settings' section registry seam: SettingsApp navigates, each bounded section renders its own page.
+            "ISettingsSection",
             // The Muncly app's typed proxy over its connect-form child control (a module-internal UI seam).
             "IMunclyFormControl",
             // The Linear app's typed proxy over its API-key form child control.

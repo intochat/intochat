@@ -17,6 +17,7 @@ using DigitalBrain.Testing;
 using DigitalBrain.Testing.Conformance.Storage;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 

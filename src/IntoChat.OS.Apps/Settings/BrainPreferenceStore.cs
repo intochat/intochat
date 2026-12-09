@@ -1,9 +1,11 @@
+using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Apps.Settings;
 
 /// <summary>
 /// Persists and loads user preferences cleanly through the underlying <see cref="IUserSettings"/> store.
+/// It is also the one writer of the appearance extras through <see cref="IAppearanceSettings"/>.
 /// </summary>
 public sealed class BrainPreferenceStore(IUserSettings userSettings)
 {
@@ -13,6 +15,41 @@ public sealed class BrainPreferenceStore(IUserSettings userSettings)
     {
         _ = cancellationToken;
         return _userSettings.Read();
+    }
+
+    /// <summary>Writes one visual extra into the one appearance aggregate; false for a key that is not an appearance value.</summary>
+    public async Task<bool> ApplyAppearanceAsync(
+        IAppearanceSettings? appearance,
+        string key,
+        string value,
+        CancellationToken cancellationToken = default)
+    {
+        var storageKey = key switch
+        {
+            "accent" => AppearanceSettingsKeys.Accent,
+            "density" => AppearanceSettingsKeys.Density,
+            "radius" => AppearanceSettingsKeys.Radius,
+            "motion" => AppearanceSettingsKeys.Motion,
+            _ => null,
+        };
+        if (storageKey is null) { return false; }
+
+        if (appearance is not null)
+        {
+            var current = await appearance.Read(cancellationToken);
+            var next = key switch
+            {
+                "accent" => current with { Accent = value },
+                "density" => current with { Density = value },
+                "radius" => current with { Radius = value },
+                _ => current with { Motion = value },
+            };
+            await appearance.Apply(next, cancellationToken: cancellationToken);
+            return true;
+        }
+
+        await _userSettings.SetVariable(storageKey, value);
+        return true;
     }
 
     public async Task<UserSettingsState> SaveAsync(SettingsSavePreferences request, GeneralAppearanceState current, CancellationToken cancellationToken = default)

@@ -11,6 +11,8 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.Units;
 using IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.Mcp;

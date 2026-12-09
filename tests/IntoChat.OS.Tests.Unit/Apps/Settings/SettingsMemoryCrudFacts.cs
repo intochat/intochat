@@ -4,6 +4,7 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.Units;
 using IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.RelateDb;

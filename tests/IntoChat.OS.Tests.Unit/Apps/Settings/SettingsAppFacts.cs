@@ -8,6 +8,8 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.Units;
 using IntoChat.OS.Apps.Settings;
+using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.OS.Apps.Settings.Sections;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -546,7 +548,7 @@ public sealed class SettingsAppFacts
                 .RegisterSettingsSubScreens()
                 .Register<FakeSettingsDevice>();
             var settings = await os.Install<SettingsApp>();
-            await settings.Request("navigate", new SettingsNavigate("models"));
+            await settings.Request("navigate", new SettingsNavigate("models", SubPage: "providers"));
 
             var rendered = await settings.ReadChildJsonAsync("models", Brain);
             Assert.Contains("32 GB RAM", rendered, StringComparison.Ordinal);
@@ -629,7 +631,7 @@ public sealed class SettingsAppFacts
                 .RegisterSettingsSubScreens()
                 .Register<FakeSettingsDevice>();
             var settings = await os.Install<SettingsApp>();
-            await settings.Request("navigate", new SettingsNavigate("models"));
+            await settings.Request("navigate", new SettingsNavigate("models", SubPage: "providers"));
 
             await settings.SendChildCommandAsync($"models/{SettingsControls.InstallModel}", new Submit(new Dictionary<string, string> { ["model"] = KnownModels.Gemma4.Id.Value }), Brain);
 
@@ -782,7 +784,7 @@ public sealed class SettingsAppFacts
 
         var running = await settings.ReadChildJsonAsync("general", Brain);
         Assert.Contains("danger:stop-ino", running, StringComparison.Ordinal);
-        Assert.Contains(SettingsWorkspaceAndSystemView.CancelInoFlowsKey, running, StringComparison.Ordinal);
+        Assert.Contains(DangerSection.CancelInoFlowsKey, running, StringComparison.Ordinal);
         Assert.DoesNotContain("danger:resume-ino", running, StringComparison.Ordinal);
 
         // Step one only asks: nothing is written until the confirmation.

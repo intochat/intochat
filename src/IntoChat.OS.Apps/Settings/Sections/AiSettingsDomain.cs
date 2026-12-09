@@ -1,12 +1,12 @@
 /*
-# ModelsSettingsDomain
-Bounded AI Models, Providers, Role Assignments, Local Installs, Web Search, API Keys Vault, and Compute Billing domain slice of System Settings.
+# AiSettingsDomain
+Bounded AI Models, Providers, Role Assignments, Local Installs, Web Search, API Keys Vault, and Compute Billing domain slice.
 */
-using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Rules;
+using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -19,97 +19,7 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Apps.Settings;
-
-public sealed record ModelsBillingSettingsState(
-    string Section = "models",
-    string? SubPage = null,
-    string DefaultModel = "",
-    SettingsRoleRow[]? Roles = null,
-    SettingsProviderRow[]? Providers = null,
-    string LocalOllamaEndpoint = IntoChatOSNames.LocalOllamaEndpoint,
-    DeviceView? Device = null,
-    bool AllowClientCodeSandbox = false,
-    string? ReasoningEffort = null,
-    string? VoicePersona = null,
-    string? WebSearchProvider = null,
-    string? WebSearxngUrl = null,
-    string ComputeSpendUsd = "$0.00",
-    string ComputeBudgetUsd = "$50.00",
-    long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros,
-    bool ComputeBudgetExceeded = false,
-    string ComputeRowsSummary = "0 model(s) metered",
-    IReadOnlyDictionary<string, bool>? SecretStatuses = null,
-    IReadOnlyList<UserVariableEntry>? Variables = null,
-    bool ExternalVaultConnected = false,
-    IReadOnlyList<VaultItemSummary>? ExternalVaultItems = null,
-    bool IsCloudTopology = false)
-{
-    public ModelsBillingSettingsState()
-        : this(AllowClientCodeSandbox: ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform())
-    {
-    }
-
-    public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
-
-    [Invariant("Monthly compute budget cap is positive and within platform bounds."), JsonIgnore]
-    public Rule ValidBudgetCapInvariant => SettingsRules.ValidateBudget(MonthlyBudgetMicros);
-
-    public Decision<ModelsBillingSettingsState> ApplyBudgetCap([Sample(50_000_000L, 0L)] long monthlyBudgetMicros)
-    {
-        if (Decision.Check("set-budget", SettingsRules.ValidateBudget(monthlyBudgetMicros)) is { } rejected) { return rejected; }
-        return Decision.Accept(this with
-        {
-            Section = "billing",
-            MonthlyBudgetMicros = monthlyBudgetMicros,
-            ComputeBudgetUsd = SettingsRules.FormatUsd(monthlyBudgetMicros),
-        });
-    }
-
-    [IgnoreExplore]
-    public ModelsBillingSettingsState WithUserVariables(string section, string? subPage, UserSettingsState? user)
-    {
-        var next = this with { Section = section, SubPage = subPage };
-        if (user is null) { return next; }
-        var vars = (user.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
-        return next with
-        {
-            DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? next.DefaultModel : user.DefaultModel.Trim(),
-            Variables = vars,
-            AllowClientCodeSandbox = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.SettingsVariableKey, next.AllowClientCodeSandbox),
-            ReasoningEffort = SettingsControls.TryNormalizeReasoningEffort(vars.FirstOrDefault(v => v.Key == SettingsControls.ReasoningEffortVariable)?.Value) ?? next.ReasoningEffort,
-            VoicePersona = SettingsControls.TryNormalizeVoicePersona(vars.FirstOrDefault(v => v.Key == SettingsControls.VoicePersonaVariable)?.Value) ?? next.VoicePersona,
-        };
-    }
-
-    [IgnoreExplore]
-    public ModelsBillingSettingsState WithCatalog(
-        (SettingsRoleRow[] Roles, SettingsProviderRow[] Providers, string? AutomaticModel, string LocalEndpoint, DeviceView? Device) info,
-        bool useAutoModel = false,
-        DeviceView? deviceOverride = null) => this with
-        {
-            DefaultModel = useAutoModel && !string.IsNullOrWhiteSpace(info.AutomaticModel) ? info.AutomaticModel : DefaultModel,
-            Roles = info.Roles.Length > 0 ? info.Roles : Roles,
-            Providers = info.Providers.Length > 0 ? info.Providers : Providers,
-            LocalOllamaEndpoint = info.LocalEndpoint,
-            Device = deviceOverride ?? info.Device ?? Device,
-        };
-
-    [IgnoreExplore]
-    public ModelsBillingSettingsState WithCompute(ComputeState? compute)
-    {
-        if (compute is null) { return this; }
-        var budget = compute.MonthlyBudgetMicros > 0 ? compute.MonthlyBudgetMicros : ComputeState.DefaultMonthlyBudgetMicros;
-        return this with
-        {
-            ComputeSpendUsd = SettingsRules.FormatUsd(compute.SpentMicros),
-            ComputeBudgetUsd = SettingsRules.FormatUsd(budget),
-            MonthlyBudgetMicros = budget,
-            ComputeBudgetExceeded = compute.BudgetExceeded,
-            ComputeRowsSummary = $"{compute.Rows.Length} model(s) metered",
-        };
-    }
-}
+namespace IntoChat.OS.Apps.Settings.Sections;
 
 public sealed class ModelsSettingsDomain(
     MachineId? machineId = null,
@@ -499,10 +409,10 @@ public sealed class ModelsSettingsDomain(
         {
             if (turn.OptionalNeuron<IModelCatalog>("main") is not { } catalog)
             {
-                var fb = deviceView is not null
+                var fallback = deviceView is not null
                     ? SettingsProviderProjection.BuildProviderRows([], new Dictionary<string, ModelAvailability>(StringComparer.OrdinalIgnoreCase), deviceView, endpoint)
                     : current.Providers ?? [];
-                return (current.Roles ?? [], fb, null, endpoint, deviceView);
+                return (current.Roles ?? [], fallback, null, endpoint, deviceView);
             }
 
             var cards = await catalog.List();
@@ -522,10 +432,10 @@ public sealed class ModelsSettingsDomain(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             turn.Log.LogDebug(ex, "IModelCatalog optional.");
-            var fb = deviceView is not null
+            var fallback = deviceView is not null
                 ? SettingsProviderProjection.BuildProviderRows([], new Dictionary<string, ModelAvailability>(StringComparer.OrdinalIgnoreCase), deviceView, endpoint, current.IsCloudTopology)
                 : current.Providers ?? [];
-            return (current.Roles ?? [], fb, null, endpoint, deviceView);
+            return (current.Roles ?? [], fallback, null, endpoint, deviceView);
         }
     }
 

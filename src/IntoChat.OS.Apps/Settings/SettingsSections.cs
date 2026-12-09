@@ -1,4 +1,9 @@
+using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using DigitalBrain.UI.Commands;
+using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.OS.Apps.Settings.Sections;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
@@ -9,17 +14,18 @@ namespace IntoChat.OS.Apps.Settings;
 internal sealed record SettingsContext(
     SettingsAppState App,
     GeneralAppearanceState General,
-    SettingsChildren Children,
-    SettingsTurn? Turn = null,
-    IAppearanceSettings? Appearance = null)
-{
-    public DateTimeOffset Now => Turn?.Time.GetUtcNow() ?? DateTimeOffset.UtcNow;
-}
+    SettingsChildren Children);
+
+/// <summary>What a Settings section needs to draw its controlled UI widget neurons.</summary>
+internal sealed record SettingsChildren(
+    Func<string, ToggleSwitchProps, Node> ToggleSwitch,
+    Func<string, ComboBoxProps, Node> ComboBox,
+    Func<string, FormProps, Node> Form,
+    Func<string, CheckBoxProps, Node> CheckBox);
 
 /// <summary>One bounded Settings page. A section owns its own read model and command vocabulary.</summary>
 internal interface ISettingsSection
 {
-    string Id { get; }
     IReadOnlyList<string> Pages { get; }
     Node Render(string pageId, SettingsContext context);
 }
@@ -33,7 +39,9 @@ internal sealed class SettingsHost(IReadOnlyList<ISettingsSection> sections)
         new AppsSection(),
         new ConnectionsSection(),
         new AiSection(),
+        new DataSection(),
         new WorkspaceSection(),
+        new DangerSection(),
     ]);
 
     public Node? Render(string pageId, SettingsContext context)
@@ -50,78 +58,24 @@ internal sealed class SettingsHost(IReadOnlyList<ISettingsSection> sections)
     }
 }
 
-/// <summary>Adapter for the Devices page until its own domain exposes a descriptor model.</summary>
-internal sealed class DevicesSection : ISettingsSection
-{
-    public string Id => "devices";
-    public IReadOnlyList<string> Pages => ["devices"];
-    public Node Render(string pageId, SettingsContext context) =>
-        SettingsGeneralAndDevicesView.RenderDevicesSection(context.App.Devices, context.Children);
-}
-
-/// <summary>Adapter for the Apps pages until the domain exposes a descriptor model.</summary>
-internal sealed class AppsSection : ISettingsSection
-{
-    public string Id => "apps";
-    public IReadOnlyList<string> Pages => ["apps"];
-    public Node Render(string pageId, SettingsContext context) =>
-        AppsSettingsView.Render(context.App.Apps with { Section = "apps", SubPage = context.App.SubPage }, context.Children);
-}
-
-/// <summary>Adapter for Connections and Files.</summary>
-internal sealed class ConnectionsSection : ISettingsSection
-{
-    public string Id => "connections";
-    public IReadOnlyList<string> Pages => ["connections", "files"];
-    public Node Render(string pageId, SettingsContext context) => pageId switch
-    {
-        "files" => SettingsConnectionsAndKeysView.RenderFilesSection(context.App.Connections with { Section = pageId, SubPage = context.App.SubPage }),
-        _ => SettingsConnectionsAndKeysView.RenderConnectionsSection(
-            context.App.Connections with { Section = pageId, SubPage = context.App.SubPage }, context.App.SubPage, context.Children),
-    };
-}
-
-/// <summary>Adapter for AI, Billing and API keys until their domains expose descriptor models.</summary>
-internal sealed class AiSection : ISettingsSection
-{
-    public string Id => "ai";
-    public IReadOnlyList<string> Pages => ["models", "billing", "keys"];
-
-    public Node Render(string pageId, SettingsContext context) => pageId switch
-    {
-        "billing" => SettingsWorkspaceAndSystemView.RenderBillingSection(context.App.Models with { Section = pageId, SubPage = context.App.SubPage }),
-        "keys" => SettingsConnectionsAndKeysView.RenderKeysSection(context.App.Models with { Section = pageId, SubPage = context.App.SubPage }, context.Children),
-        _ => SettingsModelsAndWebView.RenderModelsSection(context.App.Models with { Section = pageId, SubPage = context.App.SubPage }, context.App.SubPage, context.Children),
-    };
-}
-
-/// <summary>Adapter for Team, Notifications, Keyboard and Variables.</summary>
-internal sealed class WorkspaceSection : ISettingsSection
-{
-    public string Id => "workspace";
-    public IReadOnlyList<string> Pages => ["team", "notifications", "keyboard", "variables"];
-
-    public Node Render(string pageId, SettingsContext context) => pageId switch
-    {
-        "team" => SettingsWorkspaceAndSystemView.RenderTeamSection(context.App.Workspace with { Section = pageId, SubPage = context.App.SubPage }, context.App.SubPage, context.Children),
-        "notifications" => SettingsWorkspaceAndSystemView.RenderNotificationsSection(context.App.Workspace with { Section = pageId, SubPage = context.App.SubPage }, context.Children),
-        "keyboard" => SettingsWorkspaceAndSystemView.RenderKeyboardSection(),
-        _ => SettingsWorkspaceAndSystemView.RenderVariablesSection(context.App.Workspace with { Section = pageId, SubPage = context.App.SubPage }),
-    };
-}
-
 /// <summary>The data one section returns. The renderer owns the page anatomy, so a page never hand-builds one.</summary>
 internal sealed record SettingsPageModel(
     string Id,
     string Title,
     string? Subtitle,
-    IReadOnlyList<SettingsGroupModel> Groups);
+    IReadOnlyList<SettingsGroupModel> Groups,
+    string? BackLabel = null,
+    Func<SettingsContext, Command?>? Back = null,
+    Func<SettingsContext, Node?>? Trailing = null,
+    bool Danger = false,
+    IReadOnlyList<SettingsCustomField>? Leading = null);
 
 internal sealed record SettingsGroupModel(
     string Id,
     string Title,
     IReadOnlyList<SettingsRowModel> Rows,
-    string? Description = null);
+    string? Description = null,
+    Func<SettingsContext, Node?>? Trailing = null);
 
 internal sealed record SettingsRowModel(
     string Id,
@@ -130,7 +84,11 @@ internal sealed record SettingsRowModel(
     Func<SettingsContext, Node?>? Control = null,
     Func<SettingsContext, Node?>? Below = null,
     string? Tag = null,
-    string? Icon = null);
+    string? Icon = null,
+    SettingsCustomField? Custom = null);
+
+/// <summary>A typed escape hatch for a page child that is not a setting row: a banner, a table or an approval card.</summary>
+internal sealed record SettingsCustomField(Func<SettingsContext, Node> Render);
 
 /// <summary>The one page renderer for descriptor-driven sections.</summary>
 internal static class SettingsPageRenderer
@@ -142,189 +100,249 @@ internal static class SettingsPageRenderer
             page.Id,
             page.Title,
             [
+                .. (page.Leading ?? []).Select(field => field.Render(context)),
                 .. page.Groups.Select(group => SettingsSection(
                     group.Id,
                     group.Title,
                     [
-                        .. group.Rows.Select(row => SettingRow(
-                            row.Id,
-                            row.Label,
-                            row.Detail,
-                            control: row.Control?.Invoke(context),
-                            below: row.Below?.Invoke(context),
-                            icon: row.Icon,
-                            tag: row.Tag))
+                        .. group.Rows.Select(row => row.Custom is { } custom
+                            ? custom.Render(context)
+                            : SettingRow(
+                                row.Id,
+                                row.Label,
+                                row.Detail,
+                                control: row.Control?.Invoke(context),
+                                below: row.Below?.Invoke(context),
+                                icon: row.Icon,
+                                tag: row.Tag))
                     ],
+                    trailing: group.Trailing?.Invoke(context),
                     description: group.Description))
             ],
-            line: page.Subtitle);
+            line: page.Subtitle,
+            backLabel: page.BackLabel,
+            back: page.Back?.Invoke(context),
+            trailing: page.Trailing?.Invoke(context),
+            danger: page.Danger);
     }
 }
 
-/// <summary>Owns General and Desktop &amp; Dock: every appearance value has one page and one aggregate.</summary>
-internal sealed class AppearanceSection : ISettingsSection
+/// <summary>The shell around every Settings page: the fixed section list, the search field and the modal sheets.</summary>
+internal static class SettingsShell
 {
-    private static readonly (string Id, string Label)[] AccentChoices =
-    [
-        ("default", "Default"),
-        ("cobalt", "Cobalt"),
-        ("fluent-blue", "Fluent Blue"),
-        ("terracotta", "Terracotta"),
-        ("emerald", "Emerald"),
-        ("teal", "Teal"),
-        ("amber", "Amber"),
-        ("crimson", "Crimson"),
-        ("sage", "Sage"),
-    ];
-
-    private static readonly (string Id, string Label)[] DensityChoices =
-    [
-        ("compact", "Compact"),
-        ("comfortable", "Comfortable"),
-        ("spacious", "Spacious"),
-    ];
-
-    private static readonly (string Id, string Label)[] RadiusChoices =
-    [
-        ("sharp", "Sharp"),
-        ("fluent", "Fluent"),
-        ("pill", "Pill"),
-    ];
-
-    private static readonly (string Id, string Label)[] MotionChoices =
-    [
-        ("snappy", "Snappy"),
-        ("spring", "Spring"),
-        ("reduced", "Reduced"),
-    ];
-
-    public string Id => "appearance";
-
-    public IReadOnlyList<string> Pages => ["general", "desktop"];
-
-    public Node Render(string pageId, SettingsContext context) => pageId switch
+    public static Node Render(
+        SettingsAppState state,
+        Node activeSubScreen,
+        Rejected? lastRejection,
+        SettingsChildren children)
     {
-        "desktop" => SettingsPageRenderer.Render(DesktopPage(context), context),
-        _ => SettingsPageRenderer.Render(GeneralPage(context), context),
-    };
+        var section = SettingsAppState.NormalizeSection(state.Section);
 
-    private static SettingsPageModel GeneralPage(SettingsContext context)
-    {
-        var state = context.General;
-        return new SettingsPageModel(
-            "general",
-            "General",
-            "How IntoChat looks, reads and writes dates.",
-            [
-                new SettingsGroupModel("preferences", string.Empty,
-                [
-                    new SettingsRowModel("general:theme-mode", "Appearance",
-                        "Light, dark, or follow your computer.",
-                        Control: ctx => SettingsControls.InlineComboBox(
-                            ctx.Children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
-                            [.. SettingChoices.ThemeModes.Select(static c => new ComboBoxOption(c.Id, c.Label))]),
-                        Below: _ => HStack(Space.Sm)[
-                            SettingsViewRenderer.PrefButton(state, "mode-auto", "Auto", state.ThemeMode == "auto", themeMode: "auto"),
-                            SettingsViewRenderer.PrefButton(state, "mode-light", "Light", state.ThemeMode == "light", themeMode: "light"),
-                            SettingsViewRenderer.PrefButton(state, "mode-dark", "Dark", state.ThemeMode == "dark", themeMode: "dark")
-                        ]),
-                    new SettingsRowModel("general:preview", "Today",
-                        $"Dates, times and the clock use {state.TimeZoneLabel}.",
-                        Control: ctx => MutedText($"{state.DatePreview}  {state.TimePreview}  ·  {state.Language}").Tabular().ToNode()),
-                    new SettingsRowModel("general:language", "Language", state.LanguageNote,
-                        Control: ctx => SettingsControls.InlineComboBox(
-                            ctx.Children, state.Variables, SettingsControls.Language, "Language", state.Language,
-                            ComboOptions(SettingChoices.Languages, state.Language))),
-                    new SettingsRowModel("general:time-zone", "Time zone", "Used for dates, schedules and usage reports.",
-                        Control: ctx => SettingsControls.InlineComboBox(
-                            ctx.Children, state.Variables, SettingsControls.TimeZoneChoice, "Time zone", state.TimeZone,
-                            ComboOptions(SettingChoices.TimeZones, state.TimeZone))),
-                    new SettingsRowModel("general:date-format", "Date format", "How dates appear in sessions, tables and exports.",
-                        Control: ctx => SettingsControls.InlineComboBox(
-                            ctx.Children, state.Variables, SettingsControls.DateFormatChoice, "Date format", state.DateFormat,
-                            ComboOptions(SettingChoices.DateFormats, state.DateFormat))),
-                ]),
-            ]);
-    }
-
-    private static SettingsPageModel DesktopPage(SettingsContext context)
-    {
-        var state = context.General;
-        return new SettingsPageModel(
-            "desktop",
-            "Desktop & Dock",
-            "Your desktop, the Dock and what the bar shows.",
-            [
-                new SettingsGroupModel("desktop", "Desktop",
-                [
-                    new SettingsRowModel("desktop:tone", "Desktop colour", "The plain colour behind your windows.",
-                        Below: _ => HStack(Space.Sm)[
-                            SettingsViewRenderer.PrefButton(state, "tone-cream", "Cream", state.DesktopTone == "cream", themeMode: state.ThemeMode, desktopTone: "cream"),
-                            SettingsViewRenderer.PrefButton(state, "tone-sand", "Sand", state.DesktopTone == "sand", themeMode: state.ThemeMode, desktopTone: "sand"),
-                            SettingsViewRenderer.PrefButton(state, "tone-peat", "Peat", state.DesktopTone == "peat", themeMode: state.ThemeMode, desktopTone: "peat"),
-                            SettingsViewRenderer.PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink")
-                        ]),
-                    new SettingsRowModel("desktop:style-preset", "Style", "Choose how IntoChat looks.",
-                        Control: ctx => SettingsControls.InlineComboBox(
-                            ctx.Children, state.Variables, SettingsControls.StylePreset, "Style preset", state.StylePreset,
-                            [.. SettingChoices.StylePresets.Select(static c => new ComboBoxOption(c.Id, c.Label))])),
-                    new SettingsRowModel("desktop:bar-layout", "Bar layout", "Where the system bar and Dock sit.",
-                        Control: ctx => SettingsControls.InlineComboBox(
-                            ctx.Children, state.Variables, SettingsControls.BarLayout, "Bar layout", state.BarLayout,
-                            [.. SettingChoices.BarLayouts.Select(static c => new ComboBoxOption(c.Id, c.Label))])),
-                ]),
-                new SettingsGroupModel("appearance", "Size & motion",
-                [
-                    new SettingsRowModel("desktop:density", "Density", "How much space rows and controls take.",
-                        Below: _ => Pills("density", DensityChoices, state.Density, "density")),
-                    new SettingsRowModel("desktop:radius", "Corners", "How rounded controls and surfaces are.",
-                        Below: _ => Pills("radius", RadiusChoices, state.Radius, "radius")),
-                    new SettingsRowModel("desktop:motion", "Motion", "How much animation the shell uses.",
-                        Below: _ => Pills("motion", MotionChoices, state.Motion, "motion")),
-                    new SettingsRowModel("desktop:accent", "Accent", "The colour used for actions and focus.",
-                        Below: _ => Pills("accent", AccentChoices, state.Accent, "accent")),
-                ]),
-                new SettingsGroupModel("bar", "Bar",
-                [
-                    new SettingsRowModel("desktop:bar-notifications", "Notifications",
-                        "Show approvals and mentions in the bar.",
-                        Control: ctx => SettingsControls.InlineToggle(
-                            ctx.Children, state.Variables, "bar-notifications", "Show notifications in the bar", state.ShowOsBarNotifications,
-                            Sends(new SettingsSetToggle("bar-notifications", state.ShowOsBarNotifications)))),
-                    new SettingsRowModel("desktop:bar-compute", "Tokens and compute",
-                        "Show today's token count and spend in the bar.",
-                        Control: ctx => SettingsControls.InlineToggle(
-                            ctx.Children, state.Variables, "bar-compute", "Show tokens and compute in the bar", state.ShowOsBarComputeMeter,
-                            Sends(new SettingsSetToggle("bar-compute", state.ShowOsBarComputeMeter)))),
-                    new SettingsRowModel("desktop:bar-clock", "Clock and schedule",
-                        "Show the clock and the next schedule item in the bar.",
-                        Control: ctx => SettingsControls.InlineToggle(
-                            ctx.Children, state.Variables, "bar-clock", "Show clock and schedule in the bar", state.ShowOsBarClock,
-                            Sends(new SettingsSetToggle("bar-clock", state.ShowOsBarClock)))),
-                ]),
-            ]);
-    }
-
-    private static Node Pills(string key, (string Id, string Label)[] choices, string selected, string appearanceKey) =>
-        HStack(Space.Sm, [
-            .. choices.Select(choice => (selected == choice.Id
-                    ? PrimaryButton(choice.Label)
-                    : Button(choice.Label))
-                .Key($"appearance:{key}:{choice.Id}")
-                .Small()
-                .Style(OsMixStyles.FilterPill(selected == choice.Id))
-                .Sends(new SettingsSetAppearance(appearanceKey, choice.Id))
-                .ToNode())
-        ]);
-
-    private static IReadOnlyList<ComboBoxOption> ComboOptions(IReadOnlyList<SettingChoice> choices, string? current)
-    {
-        var options = choices.Select(static c => new ComboBoxOption(c.Id, c.Label)).ToList();
-        if (!string.IsNullOrWhiteSpace(current) && !options.Any(option => string.Equals(option.Id, current, StringComparison.Ordinal)))
+        var contentChildren = new List<Node?>
         {
-            options.Insert(0, new ComboBoxOption(current, current));
+            lastRejection is not null
+                ? Banner("Invalid setting value", string.Join(" ", lastRejection.Messages), tone: "error")
+                : null,
+            !string.IsNullOrEmpty(state.Sheet)
+                ? RenderModalSheet(state, state.Sheet!, children.Form)
+                : null,
+            activeSubScreen,
+        };
+
+        // The page says where you are (its title and back link); the window says "Settings". No breadcrumb or status line on top.
+        // Settings is a control panel, not a split workspace: the section list is fixed and the
+        // body is the only pane. No resize sash, no collapse toggle.
+        return AppShell(
+            key: "settings-shell",
+            sidebar: BuildSidebar(state, section),
+            body: VStack(Space.Md, contentChildren.ToArray()),
+            toolbar: null,
+            transition: state.ActiveTransition,
+            sidebarResizable: false,
+            paneToggles: false);
+    }
+
+    private static Node BuildSidebar(SettingsAppState state, string activeSection)
+    {
+        var filtered = SettingsAppState.FilterSections(state.SearchQuery);
+        // Searching filters as you type: one field, no Search button.
+        var nodes = new List<Node?>
+        {
+            SearchField("Search settings")
+                .Key(SettingsControls.Search)
+                .NoLabel()
+                .Value(state.SearchQuery)
+                .SendsOnChange(Sends(new SettingsFilter()))
+                .ToNode(),
+        };
+
+        if (filtered.Count == 0)
+        {
+            nodes.Add(Empty(
+                "No matching sections",
+                $"Nothing matched '{state.SearchQuery}'.",
+                PrimaryButton("Show all sections")
+                    .Key("settings:empty-reset")
+                    .Sends(new SettingsClearSearch())));
+            return VStack(Space.Sm, nodes.ToArray());
         }
 
-        return options;
+        nodes.AddRange(filtered
+            .Where(static e => e.SectionId != "danger")
+            .Select(entry => (Node?)NavItem(
+                $"nav-{entry.SectionId}",
+                entry.Title,
+                entry.Icon,
+                $"navigate:{entry.SectionId}",
+                selected: activeSection == entry.SectionId,
+                command: Sends(new SettingsNavigate(entry.SectionId)))));
+
+        if (filtered.FirstOrDefault(static e => e.SectionId == "danger") is { } dangerEntry)
+        {
+            nodes.Add(Divider());
+            nodes.Add(NavItem(
+                "nav-danger",
+                dangerEntry.Title,
+                dangerEntry.Icon,
+                "navigate:danger",
+                selected: activeSection == "danger",
+                command: Sends(new SettingsNavigate("danger"))));
+        }
+
+        return VStack(Space.Sm, nodes.ToArray());
+    }
+
+    private static Node RenderModalSheet(SettingsAppState state, string sheet, Func<string, FormProps, Node>? form)
+    {
+        var (detail, formProps, extraActions) = DescribeModalSheet(sheet);
+        var dismiss = GhostButton("Dismiss", "x").Key("settings:close-sheet").Small().Sends(new SettingsNavigate(state.Section, state.SubPage, "")).ToNode();
+        Node?[] actions = extraActions is { Length: > 0 } ? [.. extraActions, dismiss] : [dismiss];
+        return Card(SheetTitle(sheet))
+            .Style(OsMixStyles.Card(elevated: true))[
+            VStack(Space.Sm, Text(detail), form?.Invoke(SettingsControls.SheetFormKey(sheet), formProps), HStack(Space.Sm, actions))
+        ];
+    }
+
+    private static string SheetTitle(string sheet) => sheet switch
+    {
+        "install-link" => "Install a Smart App",
+        "add-connection" or "google-drive" or "google_drive" => "Add a connection",
+        "ollama-config" => "Local model server",
+        "invite" => "Invite a teammate",
+        "export-archive" => "Backup and restore",
+        "confirm-delete" => "Reset this brain",
+        "conflict" => "File name conflicts",
+        _ => "Settings",
+    };
+
+    private static (string Detail, FormProps Form, Node[]? ExtraActions) DescribeModalSheet(string sheet)
+    {
+        var onSubmit = Sends(new SettingsSubmitSheet(sheet));
+        return sheet switch
+        {
+            "install-link" => (
+                "Paste a verified Smart App link (https://intochat.app/a/...) to inspect its manifest and install.",
+                new FormProps(
+                    [new FormInput("link", "Smart App link", Placeholder: "https://intochat.app/a/...", MaxLength: 512)],
+                    "Inspect & install",
+                    AutomationName: "Install Smart App from link",
+                    OnSubmit: onSubmit),
+                null),
+
+            "add-connection" or "google-drive" or "google_drive" => (
+                "Authorize an OAuth 2.0 or token-based integration through the zero-leakage Capability Broker.",
+                new FormProps(
+                    [
+                        new FormInput(
+                            "connectorId",
+                            "Connector",
+                            Value: sheet is "google-drive" or "google_drive" ? "google-drive" : "",
+                            Placeholder: "google-drive, github, gmail, salesforce",
+                            MaxLength: 64),
+                        new FormInput("connectionId", "Connection slug", Value: "main", Placeholder: "main", MaxLength: 64),
+                    ],
+                    "Connect integration",
+                    AutomationName: "Connect integration",
+                    OnSubmit: onSubmit),
+                sheet is "google-drive" or "google_drive"
+                    ? [
+                        PrimaryButton("Open OAuth sign-in", "external-link")
+                            .Key("settings:sheet:oauth-launch")
+                            .Small()
+                            .WithIntent(IntentKind.OpenWindow, "/connections/login/google-drive")
+                            .ToNode(),
+                    ]
+                    : null),
+
+            "ollama-config" => (
+                $"Configure local Ollama or LM Studio server endpoint ({IntoChatOSNames.LocalOllamaEndpoint}) and reasoning effort.",
+                new FormProps(
+                    [
+                        new FormInput("endpoint", "Local server endpoint", Value: IntoChatOSNames.LocalOllamaEndpoint, Placeholder: IntoChatOSNames.LocalOllamaEndpoint, MaxLength: 256),
+                        new FormInput("reasoningEffort", "Reasoning effort", Value: "medium", Placeholder: "default, none, low, medium, high", MaxLength: 24),
+                    ],
+                    "Save endpoint",
+                    AutomationName: "Configure local model endpoint",
+                    OnSubmit: onSubmit),
+                null),
+
+            "invite" => (
+                "Invite a teammate to this brain and assign Member or Guest permissions.",
+                new FormProps(
+                    [
+                        new FormInput("handle", "Teammate @handle", Placeholder: "@teammate", MaxLength: 33),
+                        new FormInput("role", "Role (Member or Guest)", Value: "Member", Placeholder: "Member", MaxLength: 24),
+                    ],
+                    "Send invite",
+                    AutomationName: "Invite teammate",
+                    OnSubmit: onSubmit),
+                null),
+
+            "export-archive" => (
+                "Export a portable JSON archive of this brain's settings, profile, and deployed Synapse units, or restore from JSON.",
+                new FormProps(
+                    [new FormInput("archiveJson", "Restore archive JSON (optional)", FormFieldKind.Multiline, Placeholder: "Paste portable brain archive JSON…", MaxLength: 262_144)],
+                    "Restore archive",
+                    AutomationName: "Restore brain archive",
+                    OnSubmit: onSubmit),
+                [
+                    PrimaryButton("Export fresh archive", "download")
+                        .Key("settings:sheet:export-now")
+                        .Small()
+                        .Sends(new SettingsExportBrain())
+                        .ToNode(),
+                ]),
+
+            "confirm-delete" => (
+                "Two-step confirmation required: type RESET to confirm resetting this brain and revoking active sessions.",
+                new FormProps(
+                    [new FormInput("confirmation", "Type RESET to confirm", Placeholder: "RESET", MaxLength: 16)],
+                    "Confirm reset",
+                    AutomationName: "Confirm brain reset",
+                    OnSubmit: onSubmit),
+                null),
+
+            "conflict" => (
+                "Choose how Files resolves conflicting names during uploads and moves.",
+                new FormProps(
+                    [new FormInput("policy", "Conflict policy (fail, rename, overwrite)", Value: "fail", Placeholder: "fail, rename, or overwrite", MaxLength: 24)],
+                    "Save conflict policy",
+                    AutomationName: "File conflict policy",
+                    OnSubmit: onSubmit),
+                [
+                    Button("Fail on conflict", "shield-alert").Key("settings:sheet:conflict-fail").Small().Sends(new SettingsSetConflictPolicy("fail")).ToNode(),
+                    Button("Keep both (rename)", "copy").Key("settings:sheet:conflict-rename").Small().Sends(new SettingsSetConflictPolicy("rename")).ToNode(),
+                    Button("Replace existing", "refresh-cw").Key("settings:sheet:conflict-overwrite").Small().Sends(new SettingsSetConflictPolicy("overwrite")).ToNode(),
+                ]),
+
+            _ => (
+                $"Configure {sheet} settings.",
+                new FormProps(
+                    [new FormInput("value", "Value", Placeholder: $"Enter value for {sheet}…", MaxLength: 256)],
+                    "Apply",
+                    AutomationName: $"Configure {sheet}",
+                    OnSubmit: onSubmit),
+                null),
+        };
     }
 }

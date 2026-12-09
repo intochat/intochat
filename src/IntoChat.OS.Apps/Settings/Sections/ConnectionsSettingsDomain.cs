@@ -1,8 +1,7 @@
 /*
 # ConnectionsSettingsDomain
-Bounded Connections (Catalog, GitHub Device Flow & PAT, Muncly CRM, OAuth connectors, MCP servers, Webhook Tunnel) and Files domain slice of System Settings.
+Bounded Connections (Catalog, GitHub Device Flow & PAT, Muncly CRM, OAuth connectors, MCP servers, Webhook Tunnel) domain slice.
 */
-using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
@@ -10,6 +9,7 @@ using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Kernel;
 using DigitalBrain.Rules;
 using DigitalBrain.UI.Commands;
+using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Apps;
@@ -19,88 +19,7 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace IntoChat.OS.Apps.Settings;
-
-public sealed record ConnectionsSettingsState(
-    string Section = "connections",
-    string? SubPage = null,
-    SettingsConnectionRow[]? ActiveConnections = null,
-    SettingsConnectorOffer[]? AvailableConnectors = null,
-    McpServerRow[]? McpServers = null,
-    IReadOnlyList<string>? FriendGrants = null,
-    string[]? ManagedControls = null,
-    bool? WebhooksTunnelOn = null,
-    bool WebhooksTunnelManaged = false,
-    bool WebhooksTunnelOwner = false)
-{
-    public bool IsManaged(string control) => (ManagedControls ?? []).Contains(control, StringComparer.Ordinal);
-
-    public ConnectionsSettingsState() : this("connections") { }
-
-    [JsonIgnore] public string? DeviceFlowId { get; init; }
-    [JsonIgnore] public string? DeviceFlowUserCode { get; init; }
-    [JsonIgnore] public string? DeviceFlowVerificationUri { get; init; }
-    [JsonIgnore] public string? DeviceFlowStatus { get; init; }
-
-    [Invariant("Active connection keys are non-empty and unique."), JsonIgnore]
-    public bool ValidConnectionsInvariant =>
-        (ActiveConnections ?? []).All(static c => !string.IsNullOrWhiteSpace(c.Key))
-        && (ActiveConnections ?? []).Select(static c => c.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == (ActiveConnections ?? []).Length;
-
-    [IgnoreExplore]
-    public ConnectionsSettingsState ClearDeviceFlow(string? status = null) => this with
-    {
-        DeviceFlowId = null,
-        DeviceFlowUserCode = null,
-        DeviceFlowVerificationUri = null,
-        DeviceFlowStatus = status,
-    };
-
-    [IgnoreExplore]
-    public ConnectionsSettingsState UpsertConnection(SettingsConnectionRow row)
-    {
-        var map = (ActiveConnections ?? []).Where(static r => !string.IsNullOrWhiteSpace(r.Key)).ToDictionary(static r => r.Key, StringComparer.OrdinalIgnoreCase);
-        map[row.Key] = row;
-        return this with { ActiveConnections = [.. map.Values.OrderBy(static r => r.Key, StringComparer.OrdinalIgnoreCase)] };
-    }
-
-    [IgnoreExplore]
-    public ConnectionsSettingsState UpsertMcp(McpServerRow row)
-    {
-        var map = (McpServers ?? []).Where(static r => !string.IsNullOrWhiteSpace(r.Name)).ToDictionary(static r => r.Name, StringComparer.OrdinalIgnoreCase);
-        map[row.Name] = row;
-        return this with { McpServers = [.. map.Values.OrderBy(static r => r.Name, StringComparer.Ordinal)] };
-    }
-
-    [IgnoreExplore]
-    public ConnectionsSettingsState ApplyManualRegistration(string? connectionKey, string? friendApp)
-    {
-        var active = (ActiveConnections ?? []).ToList();
-        if (!string.IsNullOrWhiteSpace(connectionKey))
-        {
-            var trimmedKey = connectionKey.Trim();
-            if (!active.Any(c => string.Equals(c.Key, trimmedKey, StringComparison.OrdinalIgnoreCase)))
-            {
-                var norm = trimmedKey.Trim('/');
-                var idx = norm.IndexOf("/connection/", StringComparison.OrdinalIgnoreCase);
-                if (idx >= 0) { norm = norm[(idx + "/connection/".Length)..]; }
-                else if (norm.StartsWith("connection/", StringComparison.OrdinalIgnoreCase)) { norm = norm["connection/".Length..]; }
-                var parts = norm.Split('/', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                var (cid, connId) = parts.Length == 2 ? (parts[0], parts[1]) : (norm, "main");
-                active.Add(new SettingsConnectionRow(trimmedKey, cid, connId, trimmedKey, ConnectionStatus.Connected));
-            }
-        }
-
-        var grants = (FriendGrants ?? []).ToList();
-        if (!string.IsNullOrWhiteSpace(friendApp))
-        {
-            var entry = $"sdk -> {friendApp.Trim()} ({(string.IsNullOrWhiteSpace(connectionKey) ? "storage@1" : connectionKey.Trim())})";
-            if (!grants.Contains(entry, StringComparer.Ordinal)) { grants.Add(entry); }
-        }
-
-        return this with { ActiveConnections = [.. active.OrderBy(static c => c.Key, StringComparer.OrdinalIgnoreCase)], FriendGrants = grants };
-    }
-}
+namespace IntoChat.OS.Apps.Settings.Sections;
 
 public sealed class ConnectionsSettingsDomain(
     TunnelSwitch? tunnel = null,

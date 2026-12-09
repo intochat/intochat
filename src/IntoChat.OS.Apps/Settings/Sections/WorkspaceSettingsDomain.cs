@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Components;
 using DigitalBrain.Rules;
+using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -13,7 +14,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
 
-namespace IntoChat.OS.Apps.Settings;
+namespace IntoChat.OS.Apps.Settings.Sections;
 
 public sealed record WorkspacePrivacySettingsState(
     string Section = "variables",

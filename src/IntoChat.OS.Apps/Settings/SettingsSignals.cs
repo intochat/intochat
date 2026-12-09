@@ -1,4 +1,5 @@
 using DigitalBrain;
+using DigitalBrain.Rules;
 using IntoChat.OS.Modules.Flutter.Compute;
 
 namespace IntoChat.OS.Apps.Settings;
@@ -113,7 +114,7 @@ public sealed record SettingsSetFriendPermission(string? Account = null, string?
 [Signal("settings.refresh-devices")]
 public sealed record SettingsRefreshDevices : Signal;
 
-// What this PC lends the brain (a device consent key of SettingsControls.DeviceToggleKeys), as the owner's own press: the consent
+// What this PC lends the brain (a device consent key), as the owner's own press: the consent
 // switch carries this command (ToggleSwitchProps.OnChange), so its change runs on the screen in the same call with IsOn added, never
 // as a reaction to the switch's Toggled (which the device link refuses: a reaction is never the person in person).
 [Signal("settings.set-device-consent")]
@@ -211,3 +212,14 @@ public sealed record SettingsSetAppearance(string Key = "", string Value = "") :
 
 [Signal("settings.submit-form")]
 public sealed record SettingsSubmitForm(string Form = "", IReadOnlyDictionary<string, string>? Values = null) : Signal;
+
+/// <summary>The outcome of a Settings command: a status line, a refusal, or a navigation target.</summary>
+public sealed record SettingsActionResult(
+    string Status,
+    Rejected? Rejection = null,
+    string? NavigateSection = null,
+    string? NavigateSubPage = null,
+    string? NavigateSheet = null)
+{
+    public static SettingsActionResult Refused(Rejected rejection) => new(string.Join(" ", rejection.Messages), rejection);
+}
