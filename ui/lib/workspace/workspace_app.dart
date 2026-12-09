@@ -267,6 +267,9 @@ class WorkspaceAppState extends State<WorkspaceApp>
         onActivate: (action) => unawaited(_activate(action)),
         onRemoteStylePreset: (selected) =>
             unawaited(_tool('theme:${selected.id}')),
+        onRemoteThemeMode: (mode) {
+          if (mounted) setState(() => _themeMode = mode);
+        },
         onRemoteBarLayout: (layout) {
           if (mounted) setState(() => _barLayout = layout);
         },
@@ -315,6 +318,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
   bool _ready = false;
   bool _paletteOpen = false;
   BarLayout _barLayout = BarLayout.floatingGlass;
+  ThemeMode? _themeMode;
   Uri? _pendingLocation;
   String? _departureRefusal;
   int _surfaceReloadEpoch = 0;
@@ -764,7 +768,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
 
   UiThemeSeeds _resolveActiveSeeds(BuildContext context) {
     final effectiveTheme = _effectiveTheme;
-    final themeMode = UiTheme.modeFor(effectiveTheme);
+    final themeMode = _themeMode ?? UiTheme.modeFor(effectiveTheme);
     final platformBrightness =
         MediaQuery.maybePlatformBrightnessOf(context) ??
         WidgetsBinding.instance.platformDispatcher.platformBrightness;

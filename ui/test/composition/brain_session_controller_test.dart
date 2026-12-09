@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
@@ -43,6 +44,8 @@ void main() {
       final brain1LoadCompleter = Completer<DesktopShellProjection>();
       final loadedBrains = <String>[];
       final remotePresets = <IcStylePreset>[];
+      final remoteThemeModes = <ThemeMode>[];
+      final remoteBarLayouts = <BarLayout>[];
 
       final controller = BrainSessionController(
         brainId: 'brain-1',
@@ -78,6 +81,9 @@ void main() {
         readContract: (contract, key, method) async {
           if (method == 'Read' && key == 'settings') {
             return {
+              'themeMode': 'dark',
+              'stylePreset': 'cyber-synaptic',
+              'barLayout': 'split-top',
               'variables': [
                 {'key': 'ino.smart', 'value': 'on'},
                 {'key': 'ui.style_preset', 'value': 'warm-paper'},
@@ -95,6 +101,8 @@ void main() {
           return null;
         },
         onRemoteStylePreset: remotePresets.add,
+        onRemoteThemeMode: remoteThemeModes.add,
+        onRemoteBarLayout: remoteBarLayouts.add,
         desktopEnabled: true,
       );
       addTearDown(controller.dispose);
@@ -102,6 +110,10 @@ void main() {
       // Allow async settings read -> presence subscription to attach for brain-1.
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
+
+      expect(remotePresets, [IcStylePreset.cyberSynaptic]);
+      expect(remoteThemeModes, [ThemeMode.dark]);
+      expect(remoteBarLayouts, [BarLayout.splitTop]);
 
       final brain1Subs = List<String>.from(openedKeys);
       expect(brain1Subs, hasLength(5));

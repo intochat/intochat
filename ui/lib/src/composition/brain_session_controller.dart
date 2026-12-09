@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
@@ -75,6 +76,7 @@ class BrainSessionController extends ChangeNotifier {
     VoiceSpeaker? speak,
     SecretStore? storeSecret,
     ValueChanged<IcStylePreset>? onRemoteStylePreset,
+    ValueChanged<ThemeMode>? onRemoteThemeMode,
     ValueChanged<BarLayout>? onRemoteBarLayout,
     void Function(Object error)? onDesktopActionError,
     BrainTelemetryDataSource? brainTelemetry,
@@ -97,6 +99,7 @@ class BrainSessionController extends ChangeNotifier {
        _speakOverride = speak,
        _storeSecretOverride = storeSecret,
        _onRemoteStylePresetCallback = onRemoteStylePreset,
+       _onRemoteThemeModeCallback = onRemoteThemeMode,
        _onRemoteBarLayoutCallback = onRemoteBarLayout,
        _onDesktopActionErrorCallback = onDesktopActionError,
        _brainTelemetryOverride = brainTelemetry {
@@ -132,6 +135,7 @@ class BrainSessionController extends ChangeNotifier {
   final VoiceSpeaker? _speakOverride;
   final SecretStore? _storeSecretOverride;
   final ValueChanged<IcStylePreset>? _onRemoteStylePresetCallback;
+  final ValueChanged<ThemeMode>? _onRemoteThemeModeCallback;
   final ValueChanged<BarLayout>? _onRemoteBarLayoutCallback;
   final void Function(Object error)? _onDesktopActionErrorCallback;
   final BrainTelemetryDataSource? _brainTelemetryOverride;
@@ -264,6 +268,7 @@ class BrainSessionController extends ChangeNotifier {
   String? _profileDisplayName;
   String? _profileAvatarUrl;
   String? _profileHandle;
+  String? _syncedThemeMode;
   String? _syncedBarLayout;
 
   String? get profileDisplayName => _profileDisplayName;
@@ -848,6 +853,7 @@ class BrainSessionController extends ChangeNotifier {
     _smart = false;
     _presenceState = null;
     _syncedStylePreset = null;
+    _syncedThemeMode = null;
     _syncedBarLayout = null;
     _notifications = const [];
     _unreadNotifications = 0;
@@ -942,6 +948,13 @@ class BrainSessionController extends ChangeNotifier {
     }, onError: (Object _) {});
   }
 
+  static ThemeMode parseThemeMode(String? raw) =>
+      switch (raw?.trim().toLowerCase()) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+
   static IcStylePreset? parseStylePreset(String? raw) =>
       switch (raw?.trim().toLowerCase()) {
         'fluent-acrylic' => IcStylePreset.fluentAcrylic,
@@ -958,6 +971,7 @@ class BrainSessionController extends ChangeNotifier {
     if (_readContractOverride == null && _client == null) return;
     var on = false;
     String? remotePreset;
+    String? remoteThemeMode;
     String? remoteBarLayout;
     try {
       final settings = await readContract(
@@ -977,6 +991,10 @@ class BrainSessionController extends ChangeNotifier {
       final presetRaw = settings?['stylePreset'] as String?;
       if (presetRaw != null && presetRaw.trim().isNotEmpty) {
         remotePreset = presetRaw.trim().toLowerCase();
+      }
+      final themeModeRaw = settings?['themeMode'] as String?;
+      if (themeModeRaw != null && themeModeRaw.trim().isNotEmpty) {
+        remoteThemeMode = themeModeRaw.trim().toLowerCase();
       }
       final barLayoutRaw = settings?['barLayout'] as String?;
       if (barLayoutRaw != null && barLayoutRaw.trim().isNotEmpty) {
@@ -1003,6 +1021,10 @@ class BrainSessionController extends ChangeNotifier {
       if (parsed != null) {
         _onRemoteStylePresetCallback?.call(parsed);
       }
+    }
+    if (remoteThemeMode != null && remoteThemeMode != _syncedThemeMode) {
+      _syncedThemeMode = remoteThemeMode;
+      _onRemoteThemeModeCallback?.call(parseThemeMode(remoteThemeMode));
     }
     if (remoteBarLayout != null && remoteBarLayout != _syncedBarLayout) {
       _syncedBarLayout = remoteBarLayout;
