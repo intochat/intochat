@@ -94,7 +94,7 @@ internal static class CallsEndpoints
                     modelId: resolvedModel,
                     voice: resolvedVoice).ConfigureAwait(false);
 
-                _ = TryNotifyConversationCallActivityAsync(brains, hostBrain, canonicalConvId, canonicalRoomId, active: true, videoEnabled: false, http.RequestServices);
+                await TryNotifyConversationCallActivityAsync(brains, hostBrain, canonicalConvId, canonicalRoomId, active: true, videoEnabled: false, http.RequestServices).ConfigureAwait(false);
                 return Results.Ok(ticket);
             }
             catch (UnauthorizedAccessException ex)
@@ -177,10 +177,6 @@ internal static class CallsEndpoints
                     ct,
                     req.VideoEnabled,
                     hostBrain: hostBrain).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(plan.RoomId))
-                {
-                    _ = TryNotifyConversationCallActivityAsync(brains, hostBrain, canonicalConvId, plan.RoomId!, active: true, videoEnabled: req.VideoEnabled, http.RequestServices);
-                }
                 return Results.Ok(plan);
             }
             catch (UnauthorizedAccessException ex)

@@ -16,6 +16,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using IntoChat.CreativeStudio;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -93,13 +94,13 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
 
     public new CreativeStudioAppState State => base.State;
     public View Render() => PreviewView(State);
-    public CreativeStudioDescriptor ActiveDescriptor => CreativeStudioCatalog.Get(State.ActiveStudioId);
+    public ArtCraftAppDescriptor ActiveDescriptor => ArtCraftCatalog.Get(State.ActiveStudioId);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
         var preferredMode = await ResolvePreferredModeAsync();
-        var descriptor = CreativeStudioCatalog.Get(State.ActiveStudioId);
+        var descriptor = ArtCraftCatalog.Get(State.ActiveStudioId);
         var resolvedUrl = ResolveEmbeddedWebUrl(descriptor, State.WebUrl);
         if (!string.Equals(State.ExecutionMode, preferredMode, StringComparison.Ordinal)
             || !string.Equals(State.WebUrl, resolvedUrl, StringComparison.Ordinal))
@@ -108,7 +109,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             {
                 ExecutionMode = preferredMode,
                 WebUrl = resolvedUrl,
-                BundleStatus = descriptor.GetBundleStatus(),
+                BundleStatus = ArtCraftWasmBundleManager.GetBundleStatus(descriptor),
                 Status = $"{descriptor.Title} ({FormatModeLabel(descriptor, preferredMode)}) · Active: {State.ActiveDocument}",
             });
         }
@@ -120,7 +121,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         ArgumentNullException.ThrowIfNull(request);
         var targetStudioId = ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
         var switched = !string.Equals(targetStudioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase);
-        var descriptor = CreativeStudioCatalog.Get(targetStudioId);
+        var descriptor = ArtCraftCatalog.Get(targetStudioId);
         var mode = CreativeStudioModes.Normalize(string.IsNullOrWhiteSpace(request.Mode) ? State.ExecutionMode : request.Mode);
         var fallbackDoc = switched && string.IsNullOrWhiteSpace(request.Document)
             ? descriptor.DefaultDocument
@@ -137,7 +138,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             webUrl = ResolveEmbeddedWebUrl(descriptor, openedWebUrl);
         }
 
-        var bundleStatus = descriptor.GetBundleStatus();
+        var bundleStatus = ArtCraftWasmBundleManager.GetBundleStatus(descriptor);
         var modeLabel = FormatModeLabel(descriptor, mode);
         var status = connected
             ? $"{descriptor.Title} tools connected ({modeLabel}) · Active: {doc}"
@@ -178,7 +179,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             next = next with
             {
                 ActiveDocument = request.Document.Trim(),
-                Status = $"{CreativeStudioCatalog.Get(next.ActiveStudioId).Title} opened {request.Document.Trim()}.",
+                Status = $"{ArtCraftCatalog.Get(next.ActiveStudioId).Title} opened {request.Document.Trim()}.",
             };
         }
 
@@ -190,7 +191,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     {
         ArgumentNullException.ThrowIfNull(request);
         var studioId = ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
-        var descriptor = CreativeStudioCatalog.Get(studioId);
+        var descriptor = ArtCraftCatalog.Get(studioId);
         var doc = string.IsNullOrWhiteSpace(request.Document)
             ? (string.Equals(studioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase) ? State.ActiveDocument : descriptor.DefaultDocument)
             : request.Document.Trim();
@@ -206,7 +207,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     {
         ArgumentNullException.ThrowIfNull(request);
         var studioId = ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
-        var descriptor = CreativeStudioCatalog.Get(studioId);
+        var descriptor = ArtCraftCatalog.Get(studioId);
         var doc = string.IsNullOrWhiteSpace(request.Document)
             ? (string.Equals(studioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase) ? State.ActiveDocument : descriptor.DefaultDocument)
             : request.Document.Trim();
@@ -237,7 +238,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             _ => "preset.warm",
         };
 
-        var descriptor = CreativeStudioCatalog.Get(studioId);
+        var descriptor = ArtCraftCatalog.Get(studioId);
         var doc = string.IsNullOrWhiteSpace(request.Document)
             ? (string.Equals(studioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase) ? State.ActiveDocument : descriptor.DefaultDocument)
             : request.Document.Trim();
@@ -274,8 +275,8 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public async Task EnsureBundle(CreativeStudioEnsureBundle request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var targetId = string.IsNullOrWhiteSpace(request.StudioId) ? State.ActiveStudioId : CreativeStudioCatalog.NormalizeStudioId(request.StudioId);
-        var descriptor = CreativeStudioCatalog.Get(targetId);
+        var targetId = string.IsNullOrWhiteSpace(request.StudioId) ? State.ActiveStudioId : ArtCraftCatalog.NormalizeAppId(request.StudioId);
+        var descriptor = ArtCraftCatalog.Get(targetId);
         var result = await ArtCraftWasmBundleManager.EnsureInstalledAsync(targetId, egress: _egress);
 
         await Show(State with
@@ -289,7 +290,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
 
     protected override Node Render(CreativeStudioAppState state)
     {
-        var descriptor = CreativeStudioCatalog.Get(state.ActiveStudioId);
+        var descriptor = ArtCraftCatalog.Get(state.ActiveStudioId);
         var mode = CreativeStudioModes.Normalize(state.ExecutionMode);
         var hidden = (state.HiddenLayerIndices ?? []).ToHashSet();
         var layers = state.LayersOrTracks ?? descriptor.DefaultLayersOrTracks;
@@ -298,7 +299,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         var studioSwitcher = HStack(
             Space.Xs,
             [
-                .. CreativeStudioCatalog.All.Select(s =>
+                .. ArtCraftCatalog.All.Select(s =>
                     (string.Equals(s.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase)
                         ? PrimaryButton(s.Title)
                         : GhostButton(s.Title))
@@ -368,9 +369,9 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         }
 
         var sidebar = VStack(Space.Md)[
-            SectionHeader("Studios", $"{CreativeStudioCatalog.All.Count} on demand"),
+            SectionHeader("Studios", $"{ArtCraftCatalog.All.Count} on demand"),
             VStack(Space.Xs, [
-                .. CreativeStudioCatalog.All.Select(s =>
+                .. ArtCraftCatalog.All.Select(s =>
                     (string.Equals(s.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase)
                         ? Button(s.Title, s.Icon)
                         : GhostButton(s.Title, s.Icon))
@@ -409,7 +410,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     }
 
     private static Node BuildNativeStudioCanvas(
-        CreativeStudioDescriptor descriptor,
+        ArtCraftAppDescriptor descriptor,
         CreativeStudioAppState state,
         string[] layers,
         CreativeStudioHistoryEntry[] history,
@@ -472,20 +473,20 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
 
     private static string ResolveTargetStudioId(string? requestedStudioId, string? requestedDocument, string currentStudioId)
     {
-        if (!string.IsNullOrWhiteSpace(requestedStudioId) && CreativeStudioCatalog.TryGet(requestedStudioId, out var explicitStudio))
+        if (!string.IsNullOrWhiteSpace(requestedStudioId) && ArtCraftCatalog.TryGet(requestedStudioId, out var explicitStudio))
         {
             return explicitStudio.Id;
         }
 
-        if (!string.IsNullOrWhiteSpace(requestedDocument) && CreativeStudioCatalog.FindByExtension(requestedDocument) is { } inferred)
+        if (!string.IsNullOrWhiteSpace(requestedDocument) && ArtCraftCatalog.FindByExtension(requestedDocument) is { } inferred)
         {
             return inferred.Id;
         }
 
-        return CreativeStudioCatalog.TryGet(currentStudioId, out var current) ? current.Id : CreativeStudioCatalog.HubStudioId;
+        return ArtCraftCatalog.TryGet(currentStudioId, out var current) ? current.Id : ArtCraftCatalog.HubId;
     }
 
-    private static string ResolveEmbeddedWebUrl(CreativeStudioDescriptor descriptor, string? candidateUrl)
+    private static string ResolveEmbeddedWebUrl(ArtCraftAppDescriptor descriptor, string? candidateUrl)
     {
         if (string.IsNullOrWhiteSpace(candidateUrl)) { return descriptor.StaticWebPath; }
         var trimmed = candidateUrl.Trim();
@@ -495,7 +496,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
             : trimmed;
     }
 
-    private static string FormatModeLabel(CreativeStudioDescriptor descriptor, string mode)
+    private static string FormatModeLabel(ArtCraftAppDescriptor descriptor, string mode)
         => CreativeStudioModes.Normalize(mode) == CreativeStudioModes.WasmUiMode
             ? "WASM Web UI"
             : $"MCP Server ({descriptor.Id}-mcp)";
@@ -541,7 +542,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         }
     }
 
-    private async Task<string> ResolveWorkspaceDocumentAsync(CreativeStudioDescriptor descriptor, string doc, bool explicitly)
+    private async Task<string> ResolveWorkspaceDocumentAsync(ArtCraftAppDescriptor descriptor, string doc, bool explicitly)
     {
         if (OptionalNeuron<IWorkspaceFiles>(WorkspaceFilesDefaults.Key) is not { } files) { return doc; }
         try
@@ -566,7 +567,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         string targetDocument,
         string mode)
     {
-        var descriptor = CreativeStudioCatalog.Get(studioId);
+        var descriptor = ArtCraftCatalog.Get(studioId);
         var normalizedMode = CreativeStudioModes.Normalize(mode);
         if (OptionalNeuron<IArtCraftEngine>("apps/artcraft-engine") is not { } engine)
         {

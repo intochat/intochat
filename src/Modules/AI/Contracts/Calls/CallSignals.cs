@@ -26,3 +26,14 @@ public sealed record CallReplySpoken(
     string ConversationKey,
     string ReplyText,
     string? TurnId = null) : Signal;
+
+/// <summary>
+/// Domain event published when a call room transitions between idle and active human participation.
+/// </summary>
+[Signal("call.room.state-changed")]
+public sealed record CallRoomStateChanged(
+    string RoomId,
+    string ConversationId,
+    bool Active,
+    bool VideoEnabled,
+    string? InitiatorName = null) : Signal;

@@ -72,9 +72,9 @@ public sealed class StudioAndCraftReactorFacts
         os.Register(typeof(CreativeStudioApp).Assembly);
         var installed = await os.Install<CreativeStudioApp>();
         var app = installed.App;
-        Assert.Equal(17, CreativeStudioCatalog.All.Count);
+        Assert.Equal(17, IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.All.Count);
 
-        foreach (var descriptor in CreativeStudioCatalog.All)
+        foreach (var descriptor in IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.All)
         {
             var initialState = CreativeStudioAppState.For(descriptor.Id);
             Assert.Equal("wasm-ui", initialState.ExecutionMode);

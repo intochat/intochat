@@ -91,7 +91,7 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
                 $"Expected fresh Brain dock [{string.Join(", ", expectedDock)}], but found [{string.Join(", ", dock)}].");
         }
 
-        foreach (var studio in CreativeStudioCatalog.All)
+        foreach (var studio in IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.All)
         {
             if (dock.Contains(studio.Id, StringComparer.OrdinalIgnoreCase))
             {

@@ -116,6 +116,15 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
         var next = ToPersistedState(room);
         using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);
+        if (isHuman && wasEmpty)
+        {
+            await Publish(new CallRoomStateChanged(
+                room.Id.Value,
+                room.ConversationId,
+                Active: true,
+                VideoEnabled: room.Media == CallMedia.Video,
+                InitiatorName: string.IsNullOrWhiteSpace(displayName) ? participantId.Trim() : displayName.Trim())).ConfigureAwait(true);
+        }
         return new CallRoomJoinResult(ToSnapshot(next, includeInvites: sameBrain), wasEmpty);
     }
 
@@ -136,8 +145,17 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
             room.MarkAgentDispatched(false, null);
         }
 
+        var hadHumans = State.Participants.Any(static p => p.IsHuman);
         using var module = sameBrain ? null : OwnModule();
         await Store(ToPersistedState(room)).ConfigureAwait(true);
+        if (hadHumans && resetDispatch)
+        {
+            await Publish(new CallRoomStateChanged(
+                room.Id.Value,
+                room.ConversationId,
+                Active: false,
+                VideoEnabled: room.Media == CallMedia.Video)).ConfigureAwait(true);
+        }
     }
 
     public async Task MarkAgentDispatchedAsync(bool dispatched, string? error = null, CancellationToken ct = default)

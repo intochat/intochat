@@ -193,6 +193,7 @@ void main() {
                   {
                     'entryId': 'e-1',
                     'role': 'user',
+                    'isSelf': true,
                     'authorId': 'acct-me',
                     'authorName': 'Vhorb',
                     'text': 'Hello Sam',

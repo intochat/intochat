@@ -34,6 +34,7 @@ public sealed record ArtCraftAppDescriptor(
     string? WebReleaseVersion = null)
 {
     public string IconKey => $"artcraft:{Id}";
+    public string McpEndpointUri => $"neuron://local/mcp/{Id}";
     public string DefaultWebUrl => $"http://localhost:{DefaultWebPort}/";
     public string DefaultMcpUrl => $"http://localhost:{DefaultMcpPort}/mcp";
     public string StaticWebPath => $"/artcraft/{Id}/index.html";

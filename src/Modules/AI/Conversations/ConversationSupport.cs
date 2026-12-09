@@ -322,7 +322,7 @@ internal sealed class ConversationSupport(
         if (entry is not Said said || said.Sender is { Kind: SenderKind.Agent } || said.By is Participant.Assistant) { return entry; }
         var accountId = said.Sender?.AccountId ?? (said.By is Participant.Human h ? h.Account.Value : "unknown");
         var displayName = said.Sender?.DisplayName ?? accountId;
-        var kind = string.Equals(accountId, viewerAccount, StringComparison.Ordinal) ? SenderKind.Self : SenderKind.Human;
+        var kind = string.Equals(accountId, viewerAccount, StringComparison.OrdinalIgnoreCase) ? SenderKind.Self : SenderKind.Human;
         return said with { Sender = new SenderIdentity(accountId, displayName, kind) };
     }
 

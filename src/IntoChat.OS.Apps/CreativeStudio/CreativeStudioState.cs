@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Rules;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.UI;
 
 namespace IntoChat.CreativeStudio;
@@ -76,7 +77,7 @@ public sealed record CreativeStudioAppState(
     WasmBundleStatus BundleStatus = WasmBundleStatus.Builtin)
 {
     public CreativeStudioAppState() : this(
-        CreativeStudioCatalog.HubStudioId,
+        ArtCraftCatalog.HubId,
         CreativeStudioModes.WasmUiMode,
         "/work/project.craft",
         "/work/project.export.png",
@@ -94,7 +95,7 @@ public sealed record CreativeStudioAppState(
     { }
 
     [Invariant("ActiveStudioId identifies a supported ArtCraft studio."), JsonIgnore]
-    public bool ValidActiveStudio => CreativeStudioCatalog.TryGet(ActiveStudioId, out _);
+    public bool ValidActiveStudio => ArtCraftCatalog.TryGet(ActiveStudioId, out _);
 
     [Invariant(CreativeStudioModes.Invariant), JsonIgnore]
     public bool ValidExecutionMode => CreativeStudioModes.IsValid(ExecutionMode);
@@ -111,7 +112,7 @@ public sealed record CreativeStudioAppState(
     public static Rule SupportedStudioRule(string? studioId) => Decision.Rule(
         "unsupported_studio",
         studioId,
-        static id => !CreativeStudioCatalog.TryGet(id, out _),
+        static id => !ArtCraftCatalog.TryGet(id, out _),
         static id => $"'{id}' is not a supported Creative Studio profile.");
 
     public Rule ValidLayerIndex(int index) => Decision.Rule(
@@ -122,13 +123,13 @@ public sealed record CreativeStudioAppState(
 
     private string[] EffectiveLayers => LayersOrTracks is { Length: > 0 }
         ? LayersOrTracks
-        : CreativeStudioCatalog.Get(ActiveStudioId).DefaultLayersOrTracks;
+        : ArtCraftCatalog.Get(ActiveStudioId).DefaultLayersOrTracks;
 
     public Decision<CreativeStudioAppState> SwitchStudio(
         [Sample("photocraft", "filmcraft", "vectorcraft", "deckcraft", "gridcraft", "unknown-studio")] string studioId)
     {
         if (Decision.Check("switch-studio", SupportedStudioRule(studioId)) is { } refusal) { return refusal; }
-        var descriptor = CreativeStudioCatalog.Get(studioId);
+        var descriptor = ArtCraftCatalog.Get(studioId);
         return Decision.Accept(For(descriptor.Id, ExecutionMode, History));
     }
 
@@ -137,7 +138,7 @@ public sealed record CreativeStudioAppState(
         => CreativeStudioModes.Switch(this, mode, static (state, next) => state with
         {
             ExecutionMode = next,
-            Status = $"Switched {CreativeStudioCatalog.Get(state.ActiveStudioId).Title} execution backend to {next}.",
+            Status = $"Switched {ArtCraftCatalog.Get(state.ActiveStudioId).Title} execution backend to {next}.",
         });
 
     public Decision<CreativeStudioAppState> ToggleLayerByIndex([Sample(0, 1, 9)] int index)
@@ -223,11 +224,11 @@ public sealed record CreativeStudioAppState(
         CreativeStudioHistoryEntry[]? history = null,
         string? cacheRoot = null)
     {
-        var descriptor = CreativeStudioCatalog.Get(studioId);
+        var descriptor = ArtCraftCatalog.Get(studioId);
         var mode = string.IsNullOrWhiteSpace(executionMode)
             ? CreativeStudioModes.WasmUiMode
             : CreativeStudioModes.Normalize(executionMode);
-        var bundleStatus = descriptor.GetBundleStatus(cacheRoot);
+        var bundleStatus = ArtCraftWasmBundleManager.GetBundleStatus(descriptor, cacheRoot);
 
         return new CreativeStudioAppState(
             descriptor.Id,

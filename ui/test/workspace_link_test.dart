@@ -150,6 +150,14 @@ void main() {
       'INV98765',
     );
     expect(
+      callInviteCodeFromUri(
+        Uri.parse(
+          'https://cloud.intochat.io/join/try-a7d2da1f6f3897298e684dd1acafd414~call-dm-ee64abc4600c4275b18bb480eff60a31.0a88f653fb912b13',
+        ),
+      ),
+      'try-a7d2da1f6f3897298e684dd1acafd414~call-dm-ee64abc4600c4275b18bb480eff60a31.0a88f653fb912b13',
+    );
+    expect(
       callInviteCodeFromUri(Uri.parse('https://os.test.intochat.io/join/bad!')),
       isNull,
     );

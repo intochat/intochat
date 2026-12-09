@@ -74,3 +74,48 @@ jobs:
           fi
           digest="$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE}:${TAG}")"
           echo "pushed ${digest}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  wasm-bundles:
+    name: artcraft-wasm-bundles
+    runs-on: ubuntu-latest
+    if: vars.AZURE_STORAGE_ACCOUNT != ''
+    timeout-minutes: 20
+    steps:
+      - name: Log in to Azure
+        if: env.AZURE_CLIENT_ID != ''
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Download, precompress, and upload ArtCraft WASM bundles to Azure Blob
+        env:
+          STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/artcraft-web
+          STUDIOS="photocraft:0.21.0 filmcraft:0.18.0 vectorcraft:0.22.0 lightcraft:0.19.0 effectcraft:0.22.0 designcraft:0.18.0 pdfcraft:0.19.0 wordcraft:0.16.0 soundcraft:0.18.0 deckcraft:0.16.0 cadcraft:0.18.0 gridcraft:0.17.0 figcraft:0.16.0 texturecraft:0.4.0 materialcraft:0.2.0"
+          for entry in ${STUDIOS}; do
+            APP="${entry%%:*}"
+            VER="${entry##*:}"
+            DEST="/tmp/artcraft-web/${APP}-${VER}"
+            mkdir -p "${DEST}"
+            curl -fsSL --retry 3 "https://github.com/storytold/${APP}/releases/download/v${VER}/${APP}-web-${VER}.zip" -o "/tmp/${APP}.zip"
+            unzip -q "/tmp/${APP}.zip" -d "${DEST}"
+            rm -f "/tmp/${APP}.zip"
+            find "${DEST}" -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.txt' \) ! -name '*.part-*' -exec sh -c '
+              for f; do
+                gzip -9 -k -f "$f"
+                brotli -q 11 -f -o "${f}.br" "$f" 2>/dev/null || true
+              done
+            ' _ {} +
+          done
+          az storage blob upload-batch \
+            --account-name "${STORAGE_ACCOUNT}" \
+            --auth-mode login \
+            --destination artcraft-web \
+            --source /tmp/artcraft-web \
+            --overwrite true

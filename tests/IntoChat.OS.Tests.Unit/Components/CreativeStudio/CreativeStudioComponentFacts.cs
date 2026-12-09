@@ -86,7 +86,6 @@ public sealed class CreativeStudioComponentFacts
 
         Assert.Equal("artcraft", installed.App.State.ActiveStudioId);
         Assert.Equal(17, ArtCraftCatalog.All.Count);
-        Assert.Equal(17, CreativeStudioCatalog.All.Count);
 
         foreach (var studio in ArtCraftCatalog.All)
         {

@@ -35,8 +35,25 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);
         var session = await Open(app, ct);
-        var server = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(session.App));
-        return await server.Run(toolName, string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson, ct);
+        return await RunWithReconnectAsync(session.App, toolName, string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson, ct);
+    }
+
+    private async Task<ToolResult> RunWithReconnectAsync(string app, string toolName, string argsJson, CancellationToken ct)
+    {
+        var server = Brain.Get<IMcpToolConnection>(IMcpToolConnection.KeyOf(app));
+        try
+        {
+            return await server.Run(toolName, argsJson, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException)
+        {
+            // artcraft-mcp may scale to zero between calls and drop its mcp-proxy session; force a fresh reconnect once.
+            var studio = StudioId.Parse(app);
+            var (descriptor, mcpUrl, _) = options.Value.For(studio);
+            if (mcpUrl is null) { throw; }
+            await server.ConnectServer(new McpConnectionConfig(mcpUrl, descriptor.Title), ct);
+            return await server.Run(toolName, argsJson, ct);
+        }
     }
 
     public async Task<StudioEditResult> EditDocument(
@@ -66,7 +83,8 @@ internal sealed class ArtCraftStudioNeuron(IOptions<ArtCraftModuleOptions> optio
         var containerOutput = ArtCraftWorkspaceMount.ToContainerPath(Id.Brain, storedOutput, mountRoot);
         var isNewGradient = string.Equals(commandId.Trim(), "layer.newFillLayer.gradient", StringComparison.Ordinal);
 
-        var openResult = await server.Run(
+        var openResult = await RunWithReconnectAsync(
+            session.App,
             isNewGradient ? "doc_new" : "doc_open",
             isNewGradient ? "{\"width\":512,\"height\":512,\"name\":\"Gradient\"}" : JsonSerializer.Serialize(new { path = containerInput }),
             ct);

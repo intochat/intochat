@@ -932,24 +932,64 @@ class LiveKitCallController extends ChangeNotifier
     }
   }
 
-  Future<void> _publishControlPayload(Map<String, dynamic> payload) async {
+  Future<void> _publishControlPayload(Map<String, dynamic> payload) =>
+      _publishTopicPayload(kInoCallControlTopic, payload);
+
+  /// Publishes a local client-side STT transcript segment to the room data
+  /// channel (`ino.call.events`) and upserts it into local live captions.
+  Future<void> publishLocalTranscript(
+    String text, {
+    bool isFinal = true,
+    String? turnId,
+  }) async {
+    if (_disposed) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    final resolvedTurnId = (turnId != null && turnId.trim().isNotEmpty)
+        ? turnId.trim()
+        : 'local-${DateTime.now().microsecondsSinceEpoch}';
+    final localName = _room?.localParticipant?.name.trim() ?? '';
+    final fallbackName = displayName?.trim() ?? '';
+    final speaker = localName.isNotEmpty
+        ? localName
+        : (fallbackName.isNotEmpty ? fallbackName : 'You');
+    _upsertCaption(
+      CallCaptionEntry(
+        turnId: resolvedTurnId,
+        speaker: speaker,
+        text: trimmed,
+        isFinal: isFinal,
+      ),
+    );
+    _safeNotify();
+    await _publishTopicPayload(kInoCallEventsTopic, {
+      'type': 'transcript',
+      'speaker': speaker,
+      'text': trimmed,
+      'isFinal': isFinal,
+      'turnId': resolvedTurnId,
+    });
+  }
+
+  Future<void> _publishTopicPayload(
+    String topic,
+    Map<String, dynamic> payload,
+  ) async {
     final bytes = utf8.encode(jsonEncode(payload));
     final publisher = dataPublisher;
     if (publisher != null) {
-      await publisher(bytes, topic: kInoCallControlTopic, reliable: true);
+      await publisher(bytes, topic: topic, reliable: true);
       return;
     }
     final local = _room?.localParticipant;
     if (local == null) return;
     try {
-      await local.publishData(
-        bytes,
-        reliable: true,
-        topic: kInoCallControlTopic,
-      );
+      await local.publishData(bytes, reliable: true, topic: topic);
     } catch (error) {
-      _inoError = 'Control message failed: $error';
-      _safeNotify();
+      if (topic == kInoCallControlTopic) {
+        _inoError = 'Control message failed: $error';
+        _safeNotify();
+      }
     }
   }
 

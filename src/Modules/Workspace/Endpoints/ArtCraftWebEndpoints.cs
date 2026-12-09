@@ -206,27 +206,41 @@ internal static partial class ArtCraftWebEndpoints
         // The page is open to anyone; only a person's session gives it a brain whose workspace it reads and saves.
         var brain = DigitalBrain.Runtime.Http.Surface.HttpCaller.Current(context) is { Actor: DigitalBrain.Access.Actor.Person } person ? person.Brain.Value : null;
 
-        var bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);
+        var bundleDir = ResolveWebRootBundleDirectory(descriptor, env);
         if (bundleDir is not null)
         {
             var diskIndex = Path.Combine(bundleDir, "index.html");
             if (File.Exists(diskIndex))
             {
                 var rawHtml = await File.ReadAllTextAsync(diskIndex, Encoding.UTF8, ct);
-                var baseHref = $"/artcraft/{descriptor.Id}/";
-                var head = new StringBuilder();
-                if (!rawHtml.Contains("<base ", StringComparison.OrdinalIgnoreCase))
-                {
-                    head.Append($"\n  <base href=\"{baseHref}\">");
-                }
+                return Results.Content(
+                    InjectBaseAndBridge(rawHtml, $"/artcraft/{descriptor.Id}/", descriptor, activeDoc, brain),
+                    "text/html; charset=utf-8",
+                    Encoding.UTF8);
+            }
+        }
 
-                if (!rawHtml.Contains("data-artcraft-vfs-bridge", StringComparison.OrdinalIgnoreCase))
-                {
-                    head.Append('\n').Append(RenderVfsBridgeScript(descriptor, activeDoc, brain));
-                }
+        if (context.RequestServices.GetService(typeof(IArtCraftWebBundleStore)) is IArtCraftWebBundleStore store
+            && await store.ReadIndexHtmlAsync(descriptor, ct).ConfigureAwait(false) is { } remoteHtml)
+        {
+            var baseHref = store.ResolvePublicBaseHref(descriptor) ?? $"/artcraft/{descriptor.Id}/";
+            return Results.Content(
+                InjectBaseAndBridge(remoteHtml, baseHref, descriptor, activeDoc, brain),
+                "text/html; charset=utf-8",
+                Encoding.UTF8);
+        }
 
-                rawHtml = IntoHead(rawHtml, head.ToString());
-                return Results.Content(rawHtml, "text/html; charset=utf-8", Encoding.UTF8);
+        bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);
+        if (bundleDir is not null)
+        {
+            var diskIndex = Path.Combine(bundleDir, "index.html");
+            if (File.Exists(diskIndex))
+            {
+                var rawHtml = await File.ReadAllTextAsync(diskIndex, Encoding.UTF8, ct);
+                return Results.Content(
+                    InjectBaseAndBridge(rawHtml, $"/artcraft/{descriptor.Id}/", descriptor, activeDoc, brain),
+                    "text/html; charset=utf-8",
+                    Encoding.UTF8);
             }
         }
 
@@ -276,27 +290,39 @@ internal static partial class ArtCraftWebEndpoints
             return await ServeStudioPageAsync(descriptor.Id, context, env, ct);
         }
 
-        var bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);
+        var bundleDir = ResolveWebRootBundleDirectory(descriptor, env);
         if (bundleDir is not null && ArtCraftBundleLayout.Resolve(bundleDir, assetPath) is { } file)
         {
-            if (!ContentTypes.TryGetContentType(file, out var contentType))
+            return ServeDiskAsset(file, assetPath, context);
+        }
+
+        if (context.RequestServices.GetService(typeof(IArtCraftWebBundleStore)) is IArtCraftWebBundleStore store)
+        {
+            if (store.ResolvePublicBaseHref(descriptor) is { } cdnBase)
             {
-                contentType = "application/octet-stream";
+                return Results.Redirect($"{cdnBase}{assetPath.Replace('\\', '/').TrimStart('/')}", permanent: false);
             }
 
-            var headers = context.Response.Headers;
-            headers.CacheControl = ArtCraftBundleLayout.CacheControl(assetPath);
-            headers.XContentTypeOptions = "nosniff";
-            headers.Vary = "Accept-Encoding";
-            // A sidecar written at install (or in the image) is sent as it is; the response compression middleware leaves an
-            // encoded response alone. PhotoCraft's gzipped wasm parts are never re-encoded: the page inflates them itself.
-            if (ArtCraftBundleLayout.Sidecar(file, context.Request.Headers.AcceptEncoding) is var (sidecar, encoding))
+            if (await store.OpenAssetAsync(descriptor, assetPath, context.Request.Headers.AcceptEncoding, ct).ConfigureAwait(false) is { } remoteAsset)
             {
-                headers.ContentEncoding = encoding;
-                return Results.File(sidecar, contentType, enableRangeProcessing: false);
-            }
+                var contentType = ResolveContentType(assetPath);
+                var headers = context.Response.Headers;
+                headers.CacheControl = ArtCraftBundleLayout.CacheControl(assetPath);
+                headers.XContentTypeOptions = "nosniff";
+                headers.Vary = "Accept-Encoding";
+                if (!string.IsNullOrWhiteSpace(remoteAsset.ContentEncoding))
+                {
+                    headers.ContentEncoding = remoteAsset.ContentEncoding;
+                }
 
-            return Results.File(file, contentType, enableRangeProcessing: true);
+                return Results.Stream(remoteAsset.Content, contentType);
+            }
+        }
+
+        bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);
+        if (bundleDir is not null && ArtCraftBundleLayout.Resolve(bundleDir, assetPath) is { } installedFile)
+        {
+            return ServeDiskAsset(installedFile, assetPath, context);
         }
 
         if (string.Equals(assetPath.Trim('/'), "fonts/manifest.txt", StringComparison.OrdinalIgnoreCase))
@@ -310,6 +336,48 @@ internal static partial class ArtCraftWebEndpoints
             ? await ServeStudioPageAsync(descriptor.Id, context, env, ct)
             : Results.NotFound();
     }
+
+    private static string InjectBaseAndBridge(
+        string rawHtml,
+        string baseHref,
+        ArtCraftAppDescriptor descriptor,
+        string activeDoc,
+        string? brain)
+    {
+        var head = new StringBuilder();
+        if (!rawHtml.Contains("<base ", StringComparison.OrdinalIgnoreCase))
+        {
+            head.Append($"\n  <base href=\"{baseHref}\">");
+        }
+
+        if (!rawHtml.Contains("data-artcraft-vfs-bridge", StringComparison.OrdinalIgnoreCase))
+        {
+            head.Append('\n').Append(RenderVfsBridgeScript(descriptor, activeDoc, brain));
+        }
+
+        return IntoHead(rawHtml, head.ToString());
+    }
+
+    private static IResult ServeDiskAsset(string file, string assetPath, HttpContext context)
+    {
+        var contentType = ResolveContentType(file);
+        var headers = context.Response.Headers;
+        headers.CacheControl = ArtCraftBundleLayout.CacheControl(assetPath);
+        headers.XContentTypeOptions = "nosniff";
+        headers.Vary = "Accept-Encoding";
+        // A sidecar written at install (or in the image) is sent as it is; the response compression middleware leaves an
+        // encoded response alone. PhotoCraft's gzipped wasm parts are never re-encoded: the page inflates them itself.
+        if (ArtCraftBundleLayout.Sidecar(file, context.Request.Headers.AcceptEncoding) is var (sidecar, encoding))
+        {
+            headers.ContentEncoding = encoding;
+            return Results.File(sidecar, contentType, enableRangeProcessing: false);
+        }
+
+        return Results.File(file, contentType, enableRangeProcessing: true);
+    }
+
+    private static string ResolveContentType(string path)
+        => ContentTypes.TryGetContentType(path, out var contentType) ? contentType : "application/octet-stream";
 
     private static async Task<string?> ResolveOrInstallWasmBundleDirectoryAsync(
         ArtCraftAppDescriptor descriptor,
@@ -330,7 +398,7 @@ internal static partial class ArtCraftWebEndpoints
         return installed.Installed ? installed.DirectoryPath : null;
     }
 
-    private static string? ResolveWasmBundleDirectory(ArtCraftAppDescriptor descriptor, IWebHostEnvironment? env)
+    private static string? ResolveWebRootBundleDirectory(ArtCraftAppDescriptor descriptor, IWebHostEnvironment? env)
     {
         var webRoot = ResolveWebRoot(env);
         if (webRoot is not null)
@@ -340,6 +408,16 @@ internal static partial class ArtCraftWebEndpoints
             {
                 return webRootDir;
             }
+        }
+
+        return null;
+    }
+
+    private static string? ResolveWasmBundleDirectory(ArtCraftAppDescriptor descriptor, IWebHostEnvironment? env)
+    {
+        if (ResolveWebRootBundleDirectory(descriptor, env) is { } webRootDir)
+        {
+            return webRootDir;
         }
 
         if (!string.IsNullOrWhiteSpace(descriptor.WebReleaseVersion))

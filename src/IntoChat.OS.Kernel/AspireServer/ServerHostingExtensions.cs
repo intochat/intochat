@@ -105,6 +105,8 @@ public static class ServerHostingExtensions
             .Distinct()
             .ToArray();
         builder.Services.TryAddSingleton<IBrainKeyCustody>(static services => new OsBrainKeyCustody(services.GetRequiredService<DigitalBrain.Identity.Local.Custody.IMasterKeyCustody>()));
+        builder.Services.AddHttpClient("artcraft-cdn");
+        builder.Services.TryAddSingleton<IntoChat.OS.Modules.Apps.IArtCraftWebBundleStore, RemoteArtCraftWebBundleStore>();
         builder.UseClusterStore(new BrainStorageRegistration(signalAssemblies));
         // Capabilities (05-07): the registry accepts the os storage binding before ConfigureTopologySilo validates every module's
         // Provides, and the kernel lists and binds connections for the runtime broker.

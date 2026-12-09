@@ -813,7 +813,7 @@ final class ChatEntryDto {
     this.optimistic = false,
   });
 
-  factory ChatEntryDto.fromJson(Map<String, dynamic> json) {
+  factory ChatEntryDto.fromJson(Map<String, dynamic> json, {String? viewerId}) {
     final role = (jsonStrOrNull(json, 'role') ?? 'assistant').toLowerCase();
     final rawSummary = pickJson(json, 'callSummary');
     final explicitKind = pickJson(json, 'kind');
@@ -828,7 +828,21 @@ final class ChatEntryDto {
       kind = ChatEntryKind.message;
     }
 
-    final isSelf = jsonBool(json, 'isSelf', fallback: role == 'user');
+    final senderId =
+        jsonStrOrNull(json, 'authorId') ?? jsonStr(json, 'senderId');
+    final trimmedViewer = viewerId?.trim() ?? '';
+    final hasExplicitSelf =
+        pickJson(json, 'isSelf') != null || pickJson(json, 'IsSelf') != null;
+    final bool isSelf;
+    if (hasExplicitSelf) {
+      isSelf = jsonBool(json, 'isSelf');
+    } else if (senderId.isNotEmpty && trimmedViewer.isNotEmpty) {
+      isSelf =
+          role == 'user' &&
+          senderId.toLowerCase() == trimmedViewer.toLowerCase();
+    } else {
+      isSelf = role == 'user' && senderId.isEmpty;
+    }
     final isIno = jsonBool(json, 'isIno', fallback: role == 'assistant');
     final errorText =
         jsonStrOrNull(json, 'errorText') ?? jsonStrOrNull(json, 'error');
@@ -838,7 +852,7 @@ final class ChatEntryDto {
       kind: kind,
       role: role,
       text: jsonStrOrNull(json, 'text') ?? jsonStr(json, 'content'),
-      senderId: jsonStrOrNull(json, 'authorId') ?? jsonStr(json, 'senderId'),
+      senderId: senderId,
       senderName:
           jsonStrOrNull(json, 'authorName') ??
           jsonStrOrNull(json, 'senderName') ??
@@ -972,7 +986,10 @@ final class ChatThreadPageDto {
     this.presence,
   });
 
-  factory ChatThreadPageDto.fromJson(Map<String, dynamic> json) {
+  factory ChatThreadPageDto.fromJson(
+    Map<String, dynamic> json, {
+    String? viewerId,
+  }) {
     final rawThread = pickJson(json, 'thread');
     final thread = rawThread is Map
         ? ChatShelfThreadDto.fromJson(Map<String, dynamic>.from(rawThread))
@@ -1015,7 +1032,8 @@ final class ChatThreadPageDto {
     return ChatThreadPageDto(
       thread: thread,
       entries: List.unmodifiable([
-        for (final e in rawEntries) ChatEntryDto.fromJson(e),
+        for (final e in rawEntries)
+          ChatEntryDto.fromJson(e, viewerId: viewerId),
       ]),
       revision: jsonInt(json, 'revision'),
       hasActiveRun: hasActiveRun || runStatus.isBusy,
@@ -1205,7 +1223,13 @@ final class BrainChatWorkspaceClient implements ChatWorkspaceClient {
         ),
       );
     }
-    return ChatThreadPageDto.fromJson(unwrapJsonPayload(raw));
+    return ChatThreadPageDto.fromJson(
+      unwrapJsonPayload(raw),
+      viewerId:
+          session.client?.accountId ??
+          session.client?.principalId ??
+          session.brainId,
+    );
   }
 
   @override

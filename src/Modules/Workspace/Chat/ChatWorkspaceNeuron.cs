@@ -64,7 +64,9 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     private IProfile? OptionalProfile => Context.ClassOf("os.profile") is not null
         ? Brain.Get<IProfile>(new NeuronId(Id.Brain, "os.profile", "profile"))
         : null;
-    private string ViewerAccount => Context.Caller?.For?.Account is { Length: > 0 } a ? a : Id.Brain.Value;
+    private string ViewerAccount =>
+        Context.Caller?.For?.Account is { Length: > 0 } a ? a
+        : (Context.Caller?.For?.Principal is { Length: > 0 } p ? p : Id.Brain.Value);
     private IModelCatalog? OptionalModelCatalog => Context.ClassOf("ai.models") is not null
         ? Brain.Get<IModelCatalog>(new NeuronId(Id.Brain, "ai.models", "main"))
         : null;
@@ -78,7 +80,8 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
             typeof(FriendAdded),
             typeof(FriendRemoved),
             typeof(FriendRequestReceived),
-            typeof(FriendsChanged));
+            typeof(FriendsChanged),
+            typeof(CallRoomStateChanged));
         await EnsureDefaultBehaviorsMountedIfPresentAsync(cancellationToken);
     }
 
@@ -113,6 +116,7 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     [On] public Task On(FriendRemoved r) => Publish(new ChatShelfChanged("friend-removed", (r ?? throw new ArgumentNullException(nameof(r))).Account.Value));
     [On] public Task On(FriendRequestReceived r) => Publish(new ChatShelfChanged("friend-request-received", (r ?? throw new ArgumentNullException(nameof(r))).RequestId));
     [On] public Task On(FriendsChanged c) => Publish(new ChatShelfChanged($"friends-{(c ?? throw new ArgumentNullException(nameof(c))).Action}", c.SubjectId));
+    [On] public Task On(CallRoomStateChanged c) => Publish(new ChatShelfChanged(c?.Active == true ? "call-started" : "call-ended", c?.ConversationId));
 
     // ── Read-Only Queries ───────────────────────────────────────────────────
 

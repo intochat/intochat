@@ -49,24 +49,22 @@ WorkspaceAppActivation? workspaceLinkActivation(Uri? location) {
 /// Extracts a shareable call invite code from `/join/{inviteCode}` (or `#/join/{inviteCode}`).
 String? callInviteCodeFromUri(Uri? location) {
   if (location == null) return null;
-  final valid = RegExp(r'^[A-Za-z0-9._-]{3,200}$');
   if (location.fragment.startsWith('/join/')) {
     final fragRoute = Uri.tryParse(location.fragment);
     if (fragRoute != null) {
-      final fragCode = fragRoute.path
-          .substring('/join/'.length)
-          .replaceAll('/', '')
-          .trim();
-      if (valid.hasMatch(fragCode)) {
-        return fragCode;
-      }
+      final fragCode = _extractJoinCode(fragRoute.path);
+      if (fragCode != null) return fragCode;
     }
   }
-  final path = location.path;
+  return _extractJoinCode(location.path);
+}
+
+final RegExp _validJoinCodePattern = RegExp(r'^[A-Za-z0-9._~-]{3,200}$');
+
+String? _extractJoinCode(String path) {
   if (!path.startsWith('/join/')) return null;
   final code = path.substring('/join/'.length).replaceAll('/', '').trim();
-  if (!valid.hasMatch(code)) return null;
-  return code;
+  return _validJoinCodePattern.hasMatch(code) ? code : null;
 }
 
 /// Wire-map projection of [workspaceLinkActivation] for callers and tests
