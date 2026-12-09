@@ -137,6 +137,16 @@ class _FakeChatClient implements ChatWorkspaceClient {
   @override
   Future<void> openThread(String threadId) async {}
   @override
+  Future<void> addMembers(String threadId, List<String> accounts) async {
+    log.add('AddMembers:$threadId:${accounts.join(',')}');
+  }
+
+  @override
+  Future<void> removeMember(String threadId, String account) async {
+    log.add('RemoveMember:$threadId:$account');
+  }
+
+  @override
   Future<void> renameThread(String threadId, String title) async {
     log.add('RenameThread:$threadId:$title');
   }

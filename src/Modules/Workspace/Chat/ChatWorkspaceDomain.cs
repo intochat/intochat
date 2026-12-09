@@ -580,7 +580,8 @@ internal static class ChatWorkspaceDomain
                 IsOnline: online.Contains(account),
                 IsTyping: IsTyping(account),
                 IsAgent: false,
-                LastSeenAt: online.Contains(account) ? now : null);
+                LastSeenAt: online.Contains(account) ? now : null,
+                IsSelf: string.Equals(account, viewerAccount, StringComparison.OrdinalIgnoreCase));
         }
 
         foreach (var account in view.PresentAccounts)
@@ -593,7 +594,8 @@ internal static class ChatWorkspaceDomain
                     IsOnline: true,
                     IsTyping: IsTyping(account),
                     IsAgent: false,
-                    LastSeenAt: now);
+                    LastSeenAt: now,
+                    IsSelf: string.Equals(account, viewerAccount, StringComparison.OrdinalIgnoreCase));
             }
         }
 

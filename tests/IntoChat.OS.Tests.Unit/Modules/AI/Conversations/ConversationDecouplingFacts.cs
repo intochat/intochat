@@ -145,6 +145,7 @@ public sealed class ConversationDecouplingFacts
         public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
         public Task<ConversationView> Read(long? sinceRevision = null) => throw new NotSupportedException();
         public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
+        public Task RemoveMember(AccountId account) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
         public Task<DigitalBrain.Units.PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command) => throw new NotSupportedException();
         public Task Here() => Task.CompletedTask;

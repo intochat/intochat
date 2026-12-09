@@ -534,6 +534,24 @@ internal sealed class ThreadDirectoryNeuron(
         await Save(nextState, new ThreadDirectoryChanged(FullKey, nextState.Revision, thread, "invited"));
     }
 
+    public async Task Removed(NeuronId thread)
+    {
+        await RequireNoticeOf(thread);
+        var entryId = Threads.EntryIdFor(Id.Brain, thread);
+        var existing = FindByThreadOrId(thread, entryId);
+        if (existing is null)
+        {
+            return;
+        }
+
+        using var scope = OwnModuleIfForeign();
+        await Write(
+            [.. Snapshot.Entries.Where(entry => entry.Thread != thread && !string.Equals(entry.Id, entryId, StringComparison.Ordinal))],
+            Snapshot.Current,
+            thread,
+            "removed");
+    }
+
     private async Task Update(string id, Func<ThreadEntry, ThreadEntry> change)
     {
         ValidId(id);

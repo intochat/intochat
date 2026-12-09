@@ -47,7 +47,7 @@ public sealed class ChatWorkspaceSiloFacts(InoSiloFixture fixture)
             Assert.True(await SiloNeurons.Get<IHandleDirectory>(fixture.Services, IHandleDirectory.IdOf(brain)).Claim(brain));
         }
 
-        // Befriend Alice <-> Bob on the real silo.
+        // Befriend Alice <-> Bob, and Alice <-> Carol, on the real silo.
         Code shortCode;
         using (fixture.AsPerson(alice))
         {
@@ -56,6 +56,15 @@ public sealed class ChatWorkspaceSiloFacts(InoSiloFixture fixture)
         using (fixture.AsPerson(bob))
         {
             await SiloNeurons.Get<IFriends>(fixture.Services, FriendsDefaults.Id(bob)).Redeem(shortCode);
+        }
+        Code carolCode;
+        using (fixture.AsPerson(alice))
+        {
+            carolCode = await SiloNeurons.Get<IFriends>(fixture.Services, FriendsDefaults.Id(alice)).MintShortCode();
+        }
+        using (fixture.AsPerson(carol))
+        {
+            await SiloNeurons.Get<IFriends>(fixture.Services, FriendsDefaults.Id(carol)).Redeem(carolCode);
         }
 
         // Watch ChatShelfChanged signals on Alice's brain via SignalLog.Live (exact gRPC Watch path).
@@ -172,6 +181,28 @@ public sealed class ChatWorkspaceSiloFacts(InoSiloFixture fixture)
             var room = JsonSerializer.Deserialize(roomJson!.Value.GetRawText(), ChatWorkspaceJsonContext.Default.ChatThreadSummaryDto)!;
             Assert.Equal(ThreadKind.SharedRoom, room.Kind);
             Assert.Equal("Design Sync", room.Title);
+
+            // 5b. Add Carol to the room: she sees it and the thread counts her; removing her drops it from her directory.
+            var roomThread = new NeuronId(new BrainId(alice), IConversation.Type, IConversation.KeyOf(ConversationId.Parse(room.Id)));
+            await surface.Call(chatAlias, aliceKey, nameof(IChatWorkspace.AddMembers), JsonSerializer.Serialize(new object[] { room.Id, new[] { carol } }), Ct);
+
+            var memberPageJson = await surface.Call(chatAlias, aliceKey, nameof(IChatWorkspace.GetThread), JsonSerializer.Serialize(new object[] { room.Id, 0L }), Ct);
+            var memberPage = JsonSerializer.Deserialize(memberPageJson!.Value.GetRawText(), ChatWorkspaceJsonContext.Default.ChatThreadPageDto)!;
+            Assert.True(memberPage.Thread.MemberCount >= 2);
+
+            using (fixture.AsPerson(carol))
+            {
+                var carolDirectory = SiloNeurons.Get<IThreadDirectory>(fixture.Services, new NeuronId(new BrainId(carol), Threads.Type, IThreadDirectory.DefaultKey));
+                Assert.Contains((await carolDirectory.List()).Entries, entry => entry.Thread == roomThread);
+            }
+
+            await surface.Call(chatAlias, aliceKey, nameof(IChatWorkspace.RemoveMember), JsonSerializer.Serialize(new object[] { room.Id, carol }), Ct);
+            await AsyncWait.EventuallyAsync(async () =>
+            {
+                using var carolScope = fixture.AsPerson(carol);
+                var carolDirectory = SiloNeurons.Get<IThreadDirectory>(fixture.Services, new NeuronId(new BrainId(carol), Threads.Type, IThreadDirectory.DefaultKey));
+                return (await carolDirectory.List()).Entries.All(entry => entry.Thread != roomThread);
+            }, timeout: TimeSpan.FromSeconds(10), ct: Ct);
 
             // 6. ClearTodaySessions clears ephemeral session while preserving main, DM, and Room.
             var clearedJson = await surface.Call(chatAlias, aliceKey, nameof(IChatWorkspace.ClearTodaySessions), "[]", Ct);

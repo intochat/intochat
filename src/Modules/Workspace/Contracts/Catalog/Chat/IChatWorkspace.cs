@@ -39,7 +39,9 @@ public sealed record ChatThreadSummaryDto(
     [property: Id(17)] bool IncludeIno = false,
     [property: Id(18), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AvatarUrl = null,
     // Where the call the thread is in lives; a call is hosted by whoever started it, not by the thread.
-    [property: Id(19), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveCallHostBrainId = null);
+    [property: Id(19), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ActiveCallHostBrainId = null,
+    // People in the thread (humans and the assistant), read from the conversation; 0 until read.
+    [property: Id(20)] int MemberCount = 0);
 
 [GenerateSerializer, Alias("chat.model-option")]
 public sealed record ChatModelOptionDto(
@@ -136,7 +138,8 @@ public sealed record ChatPresenceMemberDto(
     [property: Id(2)] bool IsOnline,
     [property: Id(3)] bool IsTyping,
     [property: Id(4)] bool IsAgent,
-    [property: Id(5)] DateTimeOffset? LastSeenAt);
+    [property: Id(5)] DateTimeOffset? LastSeenAt,
+    [property: Id(6)] bool IsSelf = false);
 
 [GenerateSerializer, Alias("chat.thread-page")]
 public sealed record ChatThreadPageDto(
@@ -197,6 +200,10 @@ public interface IChatWorkspace
     Task<ChatThreadSummaryDto> CreateDm(AccountId friendAccount, CancellationToken ct = default);
 
     Task<ChatThreadSummaryDto> CreateRoom(string title, AccountId[] friendAccounts, bool includeAssistant = true, CancellationToken ct = default);
+
+    Task<ChatThreadSummaryDto> AddMembers(string threadId, AccountId[] accounts, CancellationToken ct = default);
+
+    Task<ChatThreadSummaryDto> RemoveMember(string threadId, AccountId account, CancellationToken ct = default);
 
     Task<ChatThreadSummaryDto> OpenThread(string threadId, CancellationToken ct = default);
 

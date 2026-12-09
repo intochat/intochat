@@ -659,6 +659,31 @@ class ChatWorkspaceController extends ChangeNotifier {
     }
   }
 
+  Future<void> addMembers(String threadId, List<String> accounts) async {
+    if (accounts.isEmpty) return;
+    try {
+      await client.addMembers(threadId, accounts);
+      await refreshShelf(silent: true);
+      if (_activeThreadId == threadId) {
+        await refreshActiveThread(silent: true);
+      }
+    } catch (e) {
+      setError(e, action: 'add people to the room');
+    }
+  }
+
+  Future<void> removeMember(String threadId, String account) async {
+    try {
+      await client.removeMember(threadId, account);
+      await refreshShelf(silent: true);
+      if (_activeThreadId == threadId) {
+        await refreshActiveThread(silent: true);
+      }
+    } catch (e) {
+      setError(e, action: 'remove that person from the room');
+    }
+  }
+
   Future<void> togglePin(ChatShelfThreadDto thread) async {
     try {
       await client.setPinned(thread.threadId, !thread.pinned);
