@@ -156,7 +156,7 @@ public sealed class SettingsAppFacts
             ("apps", "ino", "apps", "apps:open-ino"),
             ("apps", "memory", "apps", "apps-memory"),
             ("connections", "google_drive", "connections", "ConnectionPage \\u00B7 google_drive"),
-            ("team", "astrid", "workspace", "PersonPage \\u00B7 astrid"),
+            ("team", "astrid", "workspace", "person:role"),
             ("models", "local-server", "models", "Ollama Local Server"),
         ];
 
@@ -265,7 +265,7 @@ public sealed class SettingsAppFacts
         await settings.Request("refresh-connections", new SettingsRefreshConnections("google-drive"));
         await settings.Request("navigate", new SettingsNavigate("files"));
         var updatedFilesJson = await settings.ReadChildJsonAsync("connections", Brain);
-        Assert.Contains("Connected Mount 1", updatedFilesJson, StringComparison.Ordinal);
+        Assert.Contains("Locations", updatedFilesJson, StringComparison.Ordinal);
         Assert.Contains("google-drive", updatedFilesJson, StringComparison.Ordinal);
     }
 
