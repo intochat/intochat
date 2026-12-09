@@ -13,8 +13,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final f = await ApplicationFixture.start(tester);
-      expect(find.byTooltip('Home'), findsOneWidget);
-      expect(find.byTooltip('Settings'), findsWidgets);
+      expect(find.text('Today'), findsWidgets);
       expect(tester.takeException(), isNull);
       await f.dispose();
     });

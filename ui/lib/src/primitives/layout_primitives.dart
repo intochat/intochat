@@ -10,6 +10,7 @@ import '../theme/ui_icon.dart';
 import '../theme/ui_shadows.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
+import 'breakpoints.dart';
 import 'style.dart';
 import 'ui_control_surface.dart';
 
@@ -558,7 +559,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
     required this.items,
     required this.selectedIndex,
     required this.onSelected,
-    this.compactBreakpoint = 640,
+    this.compactBreakpoint = UiBreakpoints.compact,
     this.railWidth = 72,
     this.barHeight = 60,
     this.leading,
@@ -584,27 +585,39 @@ final class UiAdaptiveNavBar extends StatelessWidget {
     final isCompact = MediaQuery.sizeOf(context).width < compactBreakpoint;
 
     final nav = isCompact
-        ? _buildBottomBar(c, tokens, type)
+        ? _buildBottomBar(context, c, tokens, type)
         : _buildRail(c, tokens, type);
 
     if (semanticsId == null) return nav;
     return Semantics(identifier: semanticsId, child: nav);
   }
 
-  Widget _buildBottomBar(UiColors c, UiTokens tokens, UiTypeSet type) {
+  Widget _buildBottomBar(
+    BuildContext context,
+    UiColors c,
+    UiTokens tokens,
+    UiTypeSet type,
+  ) {
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     return Box(
       key: const ValueKey('ui_adaptive_nav_bottom'),
       style: BoxStyler()
-          .height(barHeight)
           .color(UiMixTokens.surface())
-          .padding(EdgeInsetsGeometryMix.symmetric(horizontal: tokens.p8))
+          .padding(
+            EdgeInsetsGeometryMix.fromLTRB(
+              tokens.p8,
+              0,
+              tokens.p8,
+              bottomInset,
+            ),
+          )
           .border(
             BorderMix(
               top: BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
             ),
           ),
-      child: SafeArea(
-        top: false,
+      child: SizedBox(
+        height: barHeight,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
@@ -919,7 +932,7 @@ Future<T?> showUiSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
-  double compactBreakpoint = 640,
+  double compactBreakpoint = UiBreakpoints.compact,
   bool sideSheet = false,
 }) {
   final width = MediaQuery.sizeOf(context).width;

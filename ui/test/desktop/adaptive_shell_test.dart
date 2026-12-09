@@ -144,16 +144,18 @@ void main() {
       );
       expect(compactScope.seeds.density, UiDensity.spacious);
 
-      // Opening All Apps on compact presents a UiSheet bottom sheet.
+      // Apps is a page, not a sheet.
       await tester.tap(find.byKey(const ValueKey('ui_nav_item_apps')));
       await tester.pumpAndSettle();
-      expect(find.byType(UiSheet), findsOneWidget);
-      expect(find.text('All Apps'), findsWidgets);
+      expect(find.byType(UiSheet), findsNothing);
+      expect(find.text('Apps'), findsWidgets);
 
-      // Dismiss All Apps sheet and open Theme Studio sheet.
-      await tester.tapAt(const Offset(195, 40));
+      // You is a page; Theme Studio is a sheet opened from it.
+      await tester.tap(find.byKey(const ValueKey('ui_nav_item_you')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('ui_nav_item_theme')));
+      expect(find.text('You'), findsWidgets);
+      expect(find.text('Theme Studio'), findsOneWidget);
+      await tester.tap(find.text('Theme Studio'));
       await tester.pumpAndSettle();
       expect(find.byType(UiSheet), findsOneWidget);
       expect(find.byType(ThemeStudioPanel), findsOneWidget);

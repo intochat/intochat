@@ -10,6 +10,7 @@ import '../workspace/chat/chat_workspace_window.dart';
 import '../workspace/files/files_workspace_window.dart';
 import '../workspace/friends/friends_controller.dart';
 import '../workspace/shell_activation_router.dart';
+import 'compact_places.dart';
 import 'desktop_adaptive_shell.dart';
 import 'desktop_overlays.dart';
 import 'guest_status_pill.dart';
@@ -93,6 +94,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   bool _switcherOpen = false;
   int _switcherIndex = 0;
   Size? _pendingDeskSize;
+  CompactPlace _compactPlace = CompactPlace.today;
   ChatWorkspaceMode _chatInitialMode = ChatWorkspaceMode.thread;
   String? _chatInitialThreadId;
   FriendsTab? _chatInitialFriendsTab;
@@ -285,6 +287,18 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     String? settingsSection,
     String? openInput,
   }) {
+    final normalized = appId.trim().toLowerCase();
+    final isChat = const {
+      'ino',
+      'chat',
+      'friends',
+      'app.ino',
+      'app.chat',
+      'app.friends',
+    }.contains(normalized);
+    setState(() {
+      _compactPlace = isChat ? CompactPlace.chat : CompactPlace.active;
+    });
     unawaited(
       _router.launchOrFocusApp(
         appId,
@@ -626,6 +640,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             buildWindowViewHost: (window) =>
                 _buildWindowViewHost(window, keyPrefix: 'adaptive-viewport'),
             onLaunchApp: _launchOrFocusApp,
+            place: _compactPlace,
+            onSelectPlace: (place) => setState(() => _compactPlace = place),
             onOpenStage: _openStagePreview,
             onToggleShowDesktop: wc.toggleShowDesktop,
             onFocusWindow: wc.focusWindowById,

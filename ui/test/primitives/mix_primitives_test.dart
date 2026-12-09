@@ -144,6 +144,46 @@ void main() {
     });
 
     testWidgets(
+      'UiAdaptiveNavBar reserves bottom view padding outside the bar height',
+      (tester) async {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 844),
+              viewPadding: EdgeInsets.only(bottom: 34),
+            ),
+            child: MaterialApp(
+              home: Scaffold(
+                body: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SizedBox(
+                    width: 390,
+                    child: UiAdaptiveNavBar(
+                      items: const [
+                        UiNavBarItem(
+                          id: 'today',
+                          label: 'Today',
+                          icon: Icons.home_outlined,
+                        ),
+                      ],
+                      selectedIndex: 0,
+                      onSelected: (_) {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final size = tester.getSize(
+          find.byKey(const ValueKey('ui_adaptive_nav_bottom')),
+        );
+        expect(size.height, greaterThanOrEqualTo(94));
+      },
+    );
+
+    testWidgets(
       'showUiSheet opens dialog on desktop and bottom sheet on compact',
       (tester) async {
         await tester.pumpWidget(

@@ -11,7 +11,8 @@ Orleans or MCP directly.
   canvas (Markdraw), and the agent's run, tree and diff inspector. On desktop a
   stage is a split; on a phone it is one primary surface with the others one tap
   away.
-- `lib/desktop/` — the desktop shell, window manager and OS bar.
+- `lib/desktop/` — the desktop shell, window manager, OS bar and the compact
+  destinations (`Today`, `Chat`, `Active`, `Apps`, `You` in `compact_places.dart`).
 - `lib/workspace/` — the chat, files and friends workspaces.
 - `lib/src/` — the design kit, SDUI renderers, transport and theme.
 
