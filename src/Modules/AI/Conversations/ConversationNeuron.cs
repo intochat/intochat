@@ -273,7 +273,14 @@ internal sealed class ConversationNeuron(
         if (services?.GetService<IConversationTurnRouter>() is { } router)
         {
             using var moduleScope = Sup.OwnModuleIfForeign();
-            router.DispatchTurn(Brain, Id.FullKey(), State, signal, Sup.DefaultAgentId, isSharedRoomMention);
+            router.DispatchTurn(
+                Brain,
+                Id.FullKey(),
+                State.LeadAgentId,
+                State.Agents.FirstOrDefault()?.AgentId,
+                signal,
+                Sup.DefaultAgentId,
+                isSharedRoomMention);
             return;
         }
 

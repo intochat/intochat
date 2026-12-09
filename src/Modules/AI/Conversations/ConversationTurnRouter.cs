@@ -6,28 +6,15 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.AI.Conversations;
 
 /// <summary>
-/// Domain port for routing a posted user message to an agent turn without relying on a 2-second watchdog timer.
-/// </summary>
-internal interface IConversationTurnRouter
-{
-    void DispatchTurn(
-        IBrain brain,
-        string conversationKey,
-        ConversationState state,
-        UserMessagePosted signal,
-        string defaultAgentId,
-        bool isSharedRoomMention);
-}
-
-/// <summary>
-/// Direct router for hosts/tests without an external Cortex router script (<c>ino-router.cs</c>).
+/// Direct router for hosts or tests without an external Cortex router script.
 /// </summary>
 internal sealed class DirectConversationTurnRouter(ILogger<DirectConversationTurnRouter>? logger = null) : IConversationTurnRouter
 {
     public void DispatchTurn(
         IBrain brain,
         string conversationKey,
-        ConversationState state,
+        string? leadAgentId,
+        string? firstSeatedAgentId,
         UserMessagePosted signal,
         string defaultAgentId,
         bool isSharedRoomMention)
@@ -38,9 +25,9 @@ internal sealed class DirectConversationTurnRouter(ILogger<DirectConversationTur
             return;
         }
 
-        var agentId = !string.IsNullOrWhiteSpace(state.LeadAgentId)
-            ? state.LeadAgentId.Trim().TrimStart('@')
-            : (state.Agents.FirstOrDefault()?.AgentId ?? defaultAgentId);
+        var agentId = !string.IsNullOrWhiteSpace(leadAgentId)
+            ? leadAgentId.Trim().TrimStart('@')
+            : (!string.IsNullOrWhiteSpace(firstSeatedAgentId) ? firstSeatedAgentId : defaultAgentId);
         var target = signal.TargetAgentHandle?.Trim().TrimStart('@');
         if (!string.IsNullOrWhiteSpace(target)
             && (isSharedRoomMention || !string.Equals(target, agentId, StringComparison.OrdinalIgnoreCase)))
