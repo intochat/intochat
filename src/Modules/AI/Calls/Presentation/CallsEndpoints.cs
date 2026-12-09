@@ -115,26 +115,29 @@ internal static class CallsEndpoints
             }
         });
 
-        endpoints.MapGet("/ai/calls/archive", async (HttpContext http, CallArchiveGateway archive, CancellationToken ct) =>
+        endpoints.MapGet("/ai/calls/archive", async (HttpContext http, CancellationToken ct) =>
         {
             if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+            var archive = http.RequestServices.GetRequiredService<CallArchiveGateway>();
             var items = await archive.ListLocalAsync(caller.Brain, 50, ct).ConfigureAwait(false);
             return Results.Ok(items);
         });
 
-        endpoints.MapGet("/ai/calls/archive/{roomId}", async (HttpContext http, CallArchiveGateway archive, string roomId, CancellationToken ct) =>
+        endpoints.MapGet("/ai/calls/archive/{roomId}", async (HttpContext http, string roomId, CancellationToken ct) =>
         {
             if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
+            var archive = http.RequestServices.GetRequiredService<CallArchiveGateway>();
             var record = await archive
                 .ReadLocalAsync(caller.Brain, roomId.Trim(), ct)
                 .ConfigureAwait(false);
             return record is null ? Results.NotFound() : Results.Ok(record);
         });
 
-        endpoints.MapPost("/ai/calls/sync", async (HttpContext http, CallArchiveSync sync, CancellationToken ct) =>
+        endpoints.MapPost("/ai/calls/sync", async (HttpContext http, CancellationToken ct) =>
         {
             if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
 
+            var sync = http.RequestServices.GetRequiredService<CallArchiveSync>();
             var req = await http.Request.ReadFromJsonAsync<SyncCallsRequest>(ct).ConfigureAwait(false);
             var hosts = (req?.HostBrains ?? [])
                 .Where(static id => !string.IsNullOrWhiteSpace(id) && BrainId.IsValid(id.Trim()))
