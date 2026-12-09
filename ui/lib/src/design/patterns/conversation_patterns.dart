@@ -7,6 +7,7 @@ import '../../theme/ui_colors.dart';
 import '../../theme/wire_node_values.dart' show UiNodeTone;
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
+import '../../primitives/breakpoints.dart';
 import '../../primitives/display_primitives.dart';
 import 'controls.dart';
 import 'ui_avatar.dart';
@@ -143,6 +144,7 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final touch = MediaQuery.sizeOf(context).width < UiBreakpoints.compact;
     final model = widget.model?.trim();
     final showFooter =
         (model != null && model.isNotEmpty) || widget.actions.isNotEmpty;
@@ -191,7 +193,9 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
                     const Spacer(),
                     AnimatedOpacity(
                       duration: UiMotionTokens.fast,
-                      opacity: _hover || widget.keepActionsVisible ? 1 : 0,
+                      opacity: touch || _hover || widget.keepActionsVisible
+                          ? 1
+                          : 0,
                       // Faded until hover, but still reachable by keyboard and screen readers.
                       alwaysIncludeSemantics: true,
                       child: Row(

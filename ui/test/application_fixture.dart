@@ -394,9 +394,26 @@ class ApplicationFixture {
   }
 
   Future<void> menu(String label) async {
+    final you = find.byKey(const ValueKey('ui_nav_item_you'));
+    if (you.evaluate().isNotEmpty) {
+      await tester.tap(you);
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(label));
+    final key = switch (label) {
+      'Settings' => const ValueKey('account-menu-settings'),
+      'Sign out' => const ValueKey('account-menu-sign-out'),
+      'Vault & API keys' => const ValueKey('account-menu-api-keys'),
+      'Command Palette' => const ValueKey('account-menu-palette'),
+      'Download Apps' => const ValueKey('account-menu-downloads'),
+      _ => null,
+    };
+    if (key != null) {
+      await tester.tap(find.byKey(key));
+    } else {
+      await tester.tap(find.text(label).last);
+    }
     await tester.pumpAndSettle();
   }
 

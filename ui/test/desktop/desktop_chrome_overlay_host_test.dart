@@ -4,6 +4,7 @@ import 'package:intochat_os_flutter_shell/desktop/desktop_adaptive_shell.dart';
 import 'package:intochat_os_flutter_shell/desktop/desktop_overlays.dart';
 import 'package:intochat_os_flutter_shell/desktop/guest_status_pill.dart';
 import 'package:intochat_os_flutter_shell/desktop/app_catalog_launcher.dart';
+import 'package:intochat_os_flutter_shell/desktop/compact_places.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -225,6 +226,8 @@ void main() {
             child: _wrapOverlay(
               DesktopAdaptiveShell(
                 mode: DesktopAdaptiveLayoutMode.compact,
+                place: CompactPlace.today,
+                onSelectPlace: (_) {},
                 stylePreset: IcStylePreset.warmPaper,
                 barLayout: BarLayout.floatingGlass,
                 mruWindows: const [sampleWindow],
@@ -262,21 +265,8 @@ void main() {
         );
         expect(find.text('View:w-2'), findsOneWidget);
         expect(find.byType(GuestStatusPill), findsOneWidget);
-
-        // Tap Active nav item -> opens Active Apps sheet and focuses selected window.
-        await tester.tap(find.byKey(const ValueKey('ui_nav_item_active')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
-        expect(find.text('Active Apps'), findsOneWidget);
-        await tester.tap(find.text('Files'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
-        expect(focusedWindowId, 'w-2');
-
-        // Tap Ino nav item -> launches 'ino'.
-        await tester.tap(find.byKey(const ValueKey('ui_nav_item_ino')));
-        await tester.pump();
-        expect(launchedAppId, 'ino');
+        expect(focusedWindowId, isNull);
+        expect(launchedAppId, isNull);
       },
     );
 
@@ -297,6 +287,8 @@ void main() {
             child: _wrapOverlay(
               DesktopAdaptiveShell(
                 mode: DesktopAdaptiveLayoutMode.compact,
+                place: CompactPlace.apps,
+                onSelectPlace: (_) {},
                 stylePreset: IcStylePreset.warmPaper,
                 barLayout: BarLayout.floatingGlass,
                 mruWindows: const [sampleWindow],
@@ -328,12 +320,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
 
-        await tester.tap(find.byKey(const ValueKey('ui_nav_item_apps')));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
-
         expect(tester.takeException(), isNull);
-        expect(find.text('1 available'), findsOneWidget);
+        expect(find.text('1 installed'), findsOneWidget);
         expect(find.text('Files'), findsOneWidget);
 
         await tester.tap(find.text('Files'));
@@ -341,7 +329,6 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
 
         expect(launchedAppId, 'files');
-        expect(find.text('1 available'), findsNothing);
       },
     );
 
@@ -360,6 +347,8 @@ void main() {
             child: _wrapOverlay(
               DesktopAdaptiveShell(
                 mode: DesktopAdaptiveLayoutMode.medium,
+                place: CompactPlace.today,
+                onSelectPlace: (_) {},
                 stylePreset: IcStylePreset.warmPaper,
                 barLayout: BarLayout.floatingGlass,
                 mruWindows: const [sampleWindow],

@@ -5,6 +5,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../src/widgets/ino/ino_orb_v2.dart';
+import 'compact_places.dart';
 import 'desktop_overlays.dart';
 import 'today_home.dart';
 
@@ -48,6 +49,8 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.onSetThemeStudioOpen,
     required this.onClearOverlays,
     required this.guestChrome,
+    required this.place,
+    required this.onSelectPlace,
     this.onOpenStage,
     this.unreadNotifications = 0,
     this.profileMenu,
@@ -79,14 +82,17 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final ValueChanged<bool> onSetThemeStudioOpen;
   final VoidCallback onClearOverlays;
   final DesktopGuestChromeConfig guestChrome;
+  final CompactPlace place;
+  final ValueChanged<CompactPlace> onSelectPlace;
   final VoidCallback? onOpenStage;
   final int unreadNotifications;
   final Widget? profileMenu;
   final Widget? presenceLayer;
 
   List<UiNavBarItem> _buildAdaptiveNavItems() => [
+    const UiNavBarItem(id: 'today', label: 'Today', icon: LucideIcons.house),
     const UiNavBarItem(
-      id: 'ino',
+      id: 'chat',
       label: 'Chat',
       icon: LucideIcons.messageSquare,
     ),
@@ -96,76 +102,74 @@ class DesktopAdaptiveShell extends StatelessWidget {
       icon: LucideIcons.layers,
       badgeCount: visibleWindows.isNotEmpty ? visibleWindows.length : null,
     ),
-    const UiNavBarItem(
-      id: 'apps',
-      label: 'All Apps',
-      icon: LucideIcons.layoutGrid,
-    ),
-    const UiNavBarItem(
-      id: 'theme',
-      label: 'Theme',
-      icon: LucideIcons.slidersHorizontal,
-    ),
+    const UiNavBarItem(id: 'apps', label: 'Apps', icon: LucideIcons.layoutGrid),
+    const UiNavBarItem(id: 'you', label: 'You', icon: LucideIcons.user),
   ];
 
-  int _adaptiveSelectedIndex() {
-    if (themeStudioOpen) return 3;
-    if (allAppsOpen) return 2;
-    if (topWindow != null && topWindow!.appId != 'ino') return 1;
-    return 0;
-  }
+  int get _adaptiveSelectedIndex => place.index;
 
-  Widget _adaptiveTopActions() => Positioned(
-    top: 8,
-    right: 8,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          tooltip: 'Home',
-          isSelected: showDesktopOnly,
-          icon: const Icon(LucideIcons.brainCircuit),
-          onPressed: () {
-            onClearOverlays();
-            onToggleShowDesktop();
-          },
-        ),
-        IconButton(
-          tooltip: 'Settings',
-          icon: const Icon(LucideIcons.settings),
-          onPressed: () {
+  Widget _buildSinglePaneContent({
+    required BuildContext context,
+    required VoidCallback onOpenApps,
+  }) {
+    Widget today() => TodayHome(
+      apps: launcherApps,
+      windows: mruWindows,
+      presence: presenceState,
+      unreadNotifications: unreadNotifications,
+      profileMenu: profileMenu,
+      onOpenStage: onOpenStage ?? () {},
+      onOpenChat: () {
+        onClearOverlays();
+        onLaunchApp('ino');
+      },
+      onOpenApps: onOpenApps,
+      onOpenSettings: () {
+        onClearOverlays();
+        onLaunchApp('settings');
+      },
+    );
+
+    switch (place) {
+      case CompactPlace.apps:
+        return CompactAppsPage(
+          apps: launcherApps,
+          onOpenApp: onLaunchApp,
+          onOpenStage: onOpenStage ?? () {},
+        );
+      case CompactPlace.you:
+        return CompactYouPage(
+          profileMenu: profileMenu,
+          onOpenSettings: () {
             onClearOverlays();
             onLaunchApp('settings');
           },
-        ),
-        if (profileMenu != null) SizedBox(height: 32, child: profileMenu),
-      ],
-    ),
-  );
-
-  Widget _buildSinglePaneContent({required VoidCallback onOpenApps}) {
-    final activeWindow = topWindow;
-    if (activeWindow == null) {
-      return TodayHome(
-        apps: launcherApps,
-        windows: mruWindows,
-        presence: presenceState,
-        unreadNotifications: unreadNotifications,
-        profileMenu: profileMenu,
-        onOpenStage: onOpenStage ?? () {},
-        onOpenChat: () {
-          onClearOverlays();
-          onLaunchApp('ino');
-        },
-        onOpenApps: onOpenApps,
-        onOpenSettings: () {
-          onClearOverlays();
-          onLaunchApp('settings');
-        },
-      );
+          onOpenTheme: () => unawaited(showThemeStudioSheet(context)),
+          onOpenApps: onOpenApps,
+          onOpenStage: onOpenStage ?? () {},
+          onOpenPalette: onTogglePalette,
+          onOpenChat: () {
+            onClearOverlays();
+            onLaunchApp('ino');
+          },
+        );
+      case CompactPlace.active:
+        return CompactActivePage(
+          windows: mruWindows,
+          onFocus: onFocusWindow,
+          onClose: onCloseWindow,
+          onOpenStage: onOpenStage ?? () {},
+          onOpenChat: () {
+            onClearOverlays();
+            onLaunchApp('ino');
+          },
+        );
+      case CompactPlace.chat:
+      case CompactPlace.today:
+        final activeWindow = topWindow;
+        if (activeWindow != null) return buildWindowViewHost(activeWindow);
+        return today();
     }
-
-    return buildWindowViewHost(activeWindow);
   }
 
   /// Presents the Active Apps bottom sheet for compact and medium layouts.
@@ -376,16 +380,12 @@ class DesktopAdaptiveShell extends StatelessWidget {
                   children: [
                     Positioned.fill(
                       child: _buildSinglePaneContent(
-                        onOpenApps: () => unawaited(
-                          showAllAppsSheet(
-                            context: compactCtx,
-                            launcherApps: launcherApps,
-                            onLaunchApp: onLaunchApp,
-                          ),
-                        ),
+                        context: compactCtx,
+                        onOpenApps: () => onSelectPlace(CompactPlace.apps),
                       ),
                     ),
-                    if (topWindow?.appId != 'ino')
+                    if (place != CompactPlace.today &&
+                        topWindow?.appId != 'ino')
                       Positioned(
                         right: 12,
                         bottom: 12,
@@ -399,7 +399,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
                           },
                         ),
                       ),
-                    if (topWindow != null) _adaptiveTopActions(),
                     Positioned.fill(
                       child: DesktopChromeOverlayHost(guestChrome: guestChrome),
                     ),
@@ -410,31 +409,25 @@ class DesktopAdaptiveShell extends StatelessWidget {
                 compactBreakpoint: kDesktopCompactBreakpoint,
                 semanticsId: 'desktop-adaptive-nav',
                 items: _buildAdaptiveNavItems(),
-                selectedIndex: _adaptiveSelectedIndex(),
+                selectedIndex: _adaptiveSelectedIndex,
                 onSelected: (index) {
                   switch (index) {
                     case 0:
                       onClearOverlays();
-                      onLaunchApp('ino');
+                      onSelectPlace(CompactPlace.today);
                     case 1:
-                      unawaited(
-                        showActiveAppsSheet(
-                          context: compactCtx,
-                          mruWindows: mruWindows,
-                          onFocusWindow: onFocusWindow,
-                          onCloseWindow: onCloseWindow,
-                        ),
-                      );
+                      onClearOverlays();
+                      onSelectPlace(CompactPlace.chat);
+                      onLaunchApp('ino');
                     case 2:
-                      unawaited(
-                        showAllAppsSheet(
-                          context: compactCtx,
-                          launcherApps: launcherApps,
-                          onLaunchApp: onLaunchApp,
-                        ),
-                      );
+                      onClearOverlays();
+                      onSelectPlace(CompactPlace.active);
                     case 3:
-                      unawaited(showThemeStudioSheet(compactCtx));
+                      onClearOverlays();
+                      onSelectPlace(CompactPlace.apps);
+                    case 4:
+                      onClearOverlays();
+                      onSelectPlace(CompactPlace.you);
                   }
                 },
               ),
@@ -455,28 +448,25 @@ class DesktopAdaptiveShell extends StatelessWidget {
             compactBreakpoint: kDesktopCompactBreakpoint,
             semanticsId: 'desktop-adaptive-nav',
             items: _buildAdaptiveNavItems(),
-            selectedIndex: _adaptiveSelectedIndex(),
+            selectedIndex: _adaptiveSelectedIndex,
             onSelected: (index) {
               switch (index) {
                 case 0:
                   onClearOverlays();
-                  onLaunchApp('ino');
+                  onSelectPlace(CompactPlace.today);
                 case 1:
                   onClearOverlays();
-                  unawaited(
-                    showActiveAppsSheet(
-                      context: context,
-                      mruWindows: mruWindows,
-                      onFocusWindow: onFocusWindow,
-                      onCloseWindow: onCloseWindow,
-                    ),
-                  );
+                  onSelectPlace(CompactPlace.chat);
+                  onLaunchApp('ino');
                 case 2:
-                  onSetThemeStudioOpen(false);
-                  onSetAllAppsOpen(!allAppsOpen);
+                  onClearOverlays();
+                  onSelectPlace(CompactPlace.active);
                 case 3:
-                  onSetAllAppsOpen(false);
-                  onSetThemeStudioOpen(!themeStudioOpen);
+                  onClearOverlays();
+                  onSelectPlace(CompactPlace.apps);
+                case 4:
+                  onClearOverlays();
+                  onSelectPlace(CompactPlace.you);
               }
             },
           ),
@@ -485,10 +475,10 @@ class DesktopAdaptiveShell extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: _buildSinglePaneContent(
-                    onOpenApps: () => onSetAllAppsOpen(true),
+                    context: context,
+                    onOpenApps: () => onSelectPlace(CompactPlace.apps),
                   ),
                 ),
-                _adaptiveTopActions(),
                 Positioned.fill(
                   child: DesktopChromeOverlayHost(
                     presenceLayer: presenceLayer,

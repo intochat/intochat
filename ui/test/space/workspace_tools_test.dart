@@ -13,7 +13,13 @@ void main() {
     (tester) async {
       final fixture = await ApplicationFixture.start(tester);
       const path = '/brains/brain-1/apps/settings/request';
-      await tester.tap(find.byTooltip('Settings'));
+      if (find.byTooltip('Settings').evaluate().isEmpty) {
+        await tester.tap(find.byKey(const ValueKey('ui_nav_item_you')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Settings'));
+      } else {
+        await tester.tap(find.byTooltip('Settings'));
+      }
       await tester.pumpAndSettle();
       expect(fixture.server.requestsTo(path).single.body, {
         'operation': 'open',

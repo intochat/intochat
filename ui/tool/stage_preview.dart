@@ -42,14 +42,7 @@ final class _PreviewPage extends StatelessWidget {
         ),
         'today-mobile' => const _ExactFrame(
           size: Size(390, 844),
-          child: TodayHome(
-            presence: PresenceState.idle,
-            unreadNotifications: 3,
-            onOpenStage: _noop,
-            onOpenChat: _noop,
-            onOpenApps: _noop,
-            onOpenSettings: _noop,
-          ),
+          child: _TodayMobileShell(),
         ),
         'stage-desktop' => const _ExactFrame(
           size: Size(1440, 900),
@@ -142,6 +135,52 @@ final class _PreviewPage extends StatelessWidget {
 }
 
 void _noop() {}
+
+final class _TodayMobileShell extends StatelessWidget {
+  const _TodayMobileShell();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        const Expanded(
+          child: TodayHome(
+            presence: PresenceState.idle,
+            unreadNotifications: 3,
+            onOpenStage: _noop,
+            onOpenChat: _noop,
+            onOpenApps: _noop,
+            onOpenSettings: _noop,
+          ),
+        ),
+        UiAdaptiveNavBar(
+          compactBreakpoint: 600,
+          selectedIndex: 0,
+          items: const [
+            UiNavBarItem(id: 'today', label: 'Today', icon: LucideIcons.house),
+            UiNavBarItem(
+              id: 'chat',
+              label: 'Chat',
+              icon: LucideIcons.messageSquare,
+            ),
+            UiNavBarItem(
+              id: 'active',
+              label: 'Active',
+              icon: LucideIcons.layers,
+            ),
+            UiNavBarItem(
+              id: 'apps',
+              label: 'Apps',
+              icon: LucideIcons.layoutGrid,
+            ),
+            UiNavBarItem(id: 'you', label: 'You', icon: LucideIcons.user),
+          ],
+          onSelected: (_) {},
+        ),
+      ],
+    );
+  }
+}
 
 final class _ExactFrame extends StatelessWidget {
   const _ExactFrame({required this.size, required this.child});
