@@ -29,6 +29,14 @@ public static class InoBehaviorScripts
         "ino/memory-consolidator",
     ];
 
+    // Upgrade a default only while it is still a version this app shipped. A script the system authored
+    // (any other digest) wins and is never overwritten.
+    private static readonly Dictionary<string, string[]> LegacyShippedSha256 = new(StringComparer.Ordinal)
+    {
+        [MemoryImportScriptId] = ["F2CAF97402DE6A363EF1546AAA12BECFDBF22F2752FED8A8EEDB83C683A7D9E3"],
+        [RecordingsImportScriptId] = ["0C4B777AA40BFD502AC0B7D437D33D292E166B90B15A8BAAA529A74633D342C7"],
+    };
+
     public static IReadOnlyList<string> ScriptNames { get; } =
     [
         RouterScript,
@@ -82,10 +90,19 @@ public static class InoBehaviorScripts
             var source = ReadSource(fileName);
             var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
 
-            if (mountedById.TryGetValue(scriptId, out var existing) &&
-                string.Equals(existing.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
+            if (mountedById.TryGetValue(scriptId, out var existing))
             {
-                continue;
+                if (string.Equals(existing.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!LegacyShippedSha256.TryGetValue(scriptId, out var legacy) ||
+                    !legacy.Contains(existing.Sha256, StringComparer.OrdinalIgnoreCase))
+                {
+                    // Authored or otherwise newer than this seeder knows: leave it alone.
+                    continue;
+                }
             }
 
             var result = await host.Mount(scriptId, source, sha256, experienceId: ExperienceId, ct);

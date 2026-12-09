@@ -6,7 +6,18 @@ namespace IntoChat.OS.Modules.AI.Attachments;
 [Neuron("ai.attachments")]
 internal sealed class AttachmentsNeuron(FileAttachmentStore files) : Neuron, IAttachments
 {
-    public async Task<string?[][]> QuerySqlite(string attachmentId, string sql, string?[] parameters, int maxRows)
+    public async Task<string[]> Tables(string attachmentId, CancellationToken ct = default)
+    {
+        var rows = await Query(
+            attachmentId,
+            "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+            [],
+            IAttachments.MaxRows,
+            ct).ConfigureAwait(true);
+        return [.. rows.Select(static r => r[0]).Where(static n => !string.IsNullOrWhiteSpace(n)).Select(static n => n!)];
+    }
+
+    public async Task<string?[][]> Query(string attachmentId, string sql, string?[] parameters, int maxRows, CancellationToken ct = default)
     {
         RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
@@ -18,9 +29,9 @@ internal sealed class AttachmentsNeuron(FileAttachmentStore files) : Neuron, IAt
             throw new ArgumentException("Only a single SELECT statement is allowed.", nameof(sql));
         }
 
-        var meta = await files.TryReadMetadataAsync(Id.Brain, attachmentId, default).ConfigureAwait(true);
+        var meta = await files.TryReadMetadataAsync(Id.Brain, attachmentId, ct).ConfigureAwait(true);
         if (meta is null || !AttachmentValidator.IsSqliteMediaType(meta.MediaType)
-            || await files.TryResolveBlobPathAsync(Id.Brain, attachmentId, default).ConfigureAwait(true) is not { } path)
+            || await files.TryResolveBlobPathAsync(Id.Brain, attachmentId, ct).ConfigureAwait(true) is not { } path)
         {
             throw new ArgumentException($"Attachment '{attachmentId}' is not a SQLite attachment of this brain.", nameof(attachmentId));
         }
@@ -32,7 +43,7 @@ internal sealed class AttachmentsNeuron(FileAttachmentStore files) : Neuron, IAt
             Mode = SqliteOpenMode.ReadOnly,
             Pooling = false,
         }.ToString());
-        await connection.OpenAsync().ConfigureAwait(true);
+        await connection.OpenAsync(ct).ConfigureAwait(true);
         await using var command = connection.CreateCommand();
         command.CommandText = trimmed;
         command.CommandTimeout = 30;
@@ -42,8 +53,8 @@ internal sealed class AttachmentsNeuron(FileAttachmentStore files) : Neuron, IAt
         }
 
         var rows = new List<string?[]>();
-        await using var reader = await command.ExecuteReaderAsync().ConfigureAwait(true);
-        while (rows.Count < maxRows && await reader.ReadAsync().ConfigureAwait(true))
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(true);
+        while (rows.Count < maxRows && await reader.ReadAsync(ct).ConfigureAwait(true))
         {
             var row = new string?[reader.FieldCount];
             for (var c = 0; c < row.Length; c++)

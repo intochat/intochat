@@ -1,10 +1,10 @@
 using DigitalBrain;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
-
 await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
 {
     var posted = ev.Signal;
@@ -26,7 +26,7 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
     var trimmed = posted.Text.Trim();
     var hasAttachments = posted.Attachments is { Length: > 0 };
     if (string.IsNullOrWhiteSpace(trimmed) && !hasAttachments) { continue; }
-    foreach (var a in (posted.Attachments ?? []).Where(static a => a.MediaType == "application/vnd.sqlite3")) { await Brain.Publish(new ArchiveImportStep(a.Id, a.FileName, conversationKey, "", 0, 0, 0), ct); }
+    foreach (var a in posted.Attachments ?? []) { await Brain.Publish(new AttachmentStored(a.Id, a.FileName, a.MediaType, conversationKey), ct); }
     if (trimmed.StartsWith("/experience ", StringComparison.OrdinalIgnoreCase))
     {
         var rest = trimmed["/experience ".Length..].Trim();

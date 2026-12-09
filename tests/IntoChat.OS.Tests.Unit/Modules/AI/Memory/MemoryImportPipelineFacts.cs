@@ -25,13 +25,13 @@ public sealed class MemoryImportPipelineFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task InoMemoryImportScriptImportsCalendarAndPlaudArchiveStepByStep()
+    public async Task InoCalendarAndPlaudScriptsImportTheirOwnSchemasStepByStep()
     {
         var root = Directory.CreateTempSubdirectory("intochat-import-").FullName;
         try
         {
             var files = new FileAttachmentStore(Path.Combine(root, "attachments"));
-            var attachment = await SaveArchiveAsync(files, root);
+            var (calendar, plaud) = await SaveArchivesAsync(files, root);
             var index = new LocalHybridVectorMemoryIndex();
             var graph = new RecordingGraphStore();
             var services = new ServiceCollection()
@@ -60,20 +60,22 @@ public sealed class MemoryImportPipelineFacts
                 Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
             }
 
-            await using var finished = os.Brain.On<ArchiveImportFinished>(ct: Ct).GetAsyncEnumerator(Ct);
-            await os.Brain.Publish(new ArchiveImportStep(attachment.Id, attachment.FileName, "conversations/main", "", 0, 0, 0), Ct);
-            await os.Idle();
+            var workCursor = os.Brain.Get<IWorkCursor>();
 
-            Assert.True(await finished.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(20), Ct));
-            Assert.Null(finished.Current.Signal.Error);
-            Assert.Equal(5, finished.Current.Signal.Imported); // 3 meetings + 2 recordings
+            await os.Brain.Publish(new AttachmentStored(
+                calendar.Id, calendar.FileName, calendar.MediaType, "conversations/main"), Ct);
+            await WaitForCursorAsync(workCursor, InoBehaviorScripts.MemoryImportScriptId, calendar.Id);
+
+            await os.Brain.Publish(new AttachmentStored(
+                plaud.Id, plaud.FileName, plaud.MediaType, "conversations/main"), Ct);
+            await WaitForCursorAsync(workCursor, InoBehaviorScripts.RecordingsImportScriptId, plaud.Id);
 
             var meetingHits = await index.SearchAsync(Brain.Value, new PersonalMemorySearchRequest("budget review Marta"), Ct);
             Assert.Contains(meetingHits, static h => h.Kind == "calendar_meeting" && h.Title == "Budget review");
             var transcriptHits = await index.SearchAsync(Brain.Value, new PersonalMemorySearchRequest("Qdrant migration plan"), Ct);
             Assert.Contains(transcriptHits, static h => h.Kind == "transcript_chunk" && h.RecordingFileId == "rec-1");
-            Assert.Contains(graph.Mutations, static c => c.Contains("MERGE (m:Meeting", StringComparison.Ordinal));
-            Assert.Contains(graph.Mutations, static c => c.Contains("MERGE (r:Recording", StringComparison.Ordinal));
+            Assert.Contains(graph.Nodes, static c => c == "Meeting:eventId=ev-1");
+            Assert.Contains(graph.Nodes, static c => c == "Recording:fileId=rec-1");
         }
         finally
         {
@@ -144,19 +146,44 @@ public sealed class MemoryImportPipelineFacts
         Assert.Equal("gpt-4o-mini-tts", ProviderClientBuilder.DeploymentNormalizingTextToSpeechClient.Normalize(new TextToSpeechOptions { ModelId = "foundry/gpt-4o-mini-tts" })!.ModelId);
     }
 
-    private static async Task<IntoChat.OS.Modules.Flutter.Conversations.AttachmentRef> SaveArchiveAsync(FileAttachmentStore files, string root)
+    private static async Task WaitForCursorAsync(IWorkCursor cursor, string owner, string key)
     {
-        var path = Path.Combine(root, "export.sqlite");
-        await using (var db = new SqliteConnection($"Data Source={path};Pooling=False"))
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (await cursor.Get(owner, key, Ct) == 0)
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException($"Import '{owner}' did not advance its cursor for '{key}'.");
+            }
+
+            await Task.Delay(50, Ct);
+        }
+    }
+
+    private static async Task<(IntoChat.OS.Modules.Flutter.Conversations.AttachmentRef Calendar, IntoChat.OS.Modules.Flutter.Conversations.AttachmentRef Plaud)> SaveArchivesAsync(FileAttachmentStore files, string root)
+    {
+        var start = DateTimeOffset.Parse("2026-06-10T14:00:00Z").ToUnixTimeMilliseconds();
+
+        var calendarPath = Path.Combine(root, "calendar.sqlite");
+        await using (var db = new SqliteConnection($"Data Source={calendarPath};Pooling=False"))
         {
             await db.OpenAsync(Ct);
-            var start = DateTimeOffset.Parse("2026-06-10T14:00:00Z").ToUnixTimeMilliseconds();
             await using var cmd = db.CreateCommand();
             cmd.CommandText = $"""
                 CREATE TABLE events (event_ref TEXT, event_id TEXT, title TEXT, description TEXT, start_ms INTEGER, end_ms INTEGER, attendees_emails TEXT, location TEXT);
                 INSERT INTO events VALUES ('ev-1', 'e1', 'Budget review', 'Q3 numbers with Marta', {start}, {start + 3_600_000}, 'marta@example.com, jeff@example.com', NULL);
                 INSERT INTO events VALUES ('ev-2', 'e2', 'Standup', NULL, {start + 86_400_000}, {start + 86_400_000 + 900_000}, '', NULL);
                 INSERT INTO events VALUES ('ev-3', 'e3', 'Retro', NULL, {start + 172_800_000}, {start + 172_800_000 + 3_600_000}, '', 'Room 4');
+                """;
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+
+        var plaudPath = Path.Combine(root, "plaud.sqlite");
+        await using (var db = new SqliteConnection($"Data Source={plaudPath};Pooling=False"))
+        {
+            await db.OpenAsync(Ct);
+            await using var cmd = db.CreateCommand();
+            cmd.CommandText = $"""
                 CREATE TABLE recordings (file_id TEXT, name TEXT, start_at_ms INTEGER, primary_summary_md TEXT, polished_transcript_text TEXT, transcript_text TEXT);
                 INSERT INTO recordings VALUES ('rec-1', 'Budget call', {start + 120_000}, '## Action Items' || char(10) || '### @Jeff' || char(10) || '- Send the Qdrant migration plan', 'Jeff: we agreed on the Qdrant migration plan' || char(10) || 'Marta: numbers look fine', 'raw');
                 INSERT INTO recordings VALUES ('rec-2', 'Walk and talk', {start + 999_000_000}, NULL, '', 'Just thinking out loud');
@@ -164,8 +191,13 @@ public sealed class MemoryImportPipelineFacts
             await cmd.ExecuteNonQueryAsync(Ct);
         }
 
+        return (await SaveAsync(files, calendarPath, "calendar.sqlite"), await SaveAsync(files, plaudPath, "plaud.sqlite"));
+    }
+
+    private static async Task<IntoChat.OS.Modules.Flutter.Conversations.AttachmentRef> SaveAsync(FileAttachmentStore files, string path, string fileName)
+    {
         var bytes = await File.ReadAllBytesAsync(path, Ct);
-        var validated = AttachmentValidator.ValidateUpload("export.sqlite", AttachmentValidator.SqliteMediaType, bytes);
+        var validated = AttachmentValidator.ValidateUpload(fileName, AttachmentValidator.SqliteMediaType, bytes);
         var saved = await files.SaveAsync(Brain, null, validated, bytes, null, Ct);
         return new IntoChat.OS.Modules.Flutter.Conversations.AttachmentRef(saved.Id, saved.Kind, saved.FileName, saved.MediaType, saved.SizeBytes, saved.Url);
     }
@@ -186,24 +218,28 @@ public sealed class MemoryImportPipelineFacts
 
     private sealed class RecordingGraphStore : IRelateGraphStore
     {
-        public ConcurrentQueue<string> Mutations { get; } = new();
+        public ConcurrentQueue<string> Nodes { get; } = new();
+        public ConcurrentQueue<string> Relationships { get; } = new();
         public bool IsAvailable => true;
         public string? UnavailableReason => null;
 
         public Task<RelateQueryResult> QueryAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters = null, CancellationToken ct = default)
-            => QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(1000, AllowWrites: true), ct);
+            => QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(1000, AllowWrites: false), ct);
 
         public Task<RelateQueryResult> QueryBoundedAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters, RelateQueryBounds bounds, CancellationToken ct = default)
+            => Task.FromResult(new RelateQueryResult([], [], 1.0));
+
+        public Task<RelateQueryResult> UpsertNodeAsync(string label, string keyProperty, object keyValue, IReadOnlyDictionary<string, object?>? properties = null, CancellationToken ct = default)
         {
-            if (bounds.AllowWrites) { Mutations.Enqueue(cypher); }
+            Nodes.Enqueue($"{label}:{keyProperty}={keyValue}");
             return Task.FromResult(new RelateQueryResult([], [], 1.0));
         }
 
-        public Task<RelateQueryResult> UpsertNodeAsync(string label, string keyProperty, object keyValue, IReadOnlyDictionary<string, object?>? properties = null, CancellationToken ct = default)
-            => Task.FromResult(new RelateQueryResult([], [], 1.0));
-
         public Task<RelateQueryResult> UpsertRelationshipAsync(string fromLabel, string fromKeyProperty, object fromKeyValue, string relationshipType, string toLabel, string toKeyProperty, object toKeyValue, IReadOnlyDictionary<string, object?>? properties = null, CancellationToken ct = default)
-            => Task.FromResult(new RelateQueryResult([], [], 1.0));
+        {
+            Relationships.Enqueue($"{fromLabel}-[{relationshipType}]->{toLabel}");
+            return Task.FromResult(new RelateQueryResult([], [], 1.0));
+        }
 
         public Task<RelateGraphSnapshot> SnapshotAsync(int maxNodes = 250, int maxRelationships = 500, CancellationToken ct = default)
             => Task.FromResult(new RelateGraphSnapshot([], [], new Dictionary<string, int>(), IsAvailable: true));

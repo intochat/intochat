@@ -117,57 +117,7 @@ internal sealed class PersonalMemoryNeuron(
             d.Id, d.Kind, d.Title, d.Text, d.OccurredAt,
             RecordingFileId: d.RecordingFileId, MeetingEventRef: d.MeetingEventRef,
             Participants: d.Participants, Language: d.Language, Trust: "imported_history"))], ct).ConfigureAwait(true);
-        await ProjectToGraphAsync(documents, ct).ConfigureAwait(true);
         return documents.Length;
-    }
-
-    // Meetings and recordings named by indexed documents become (:Meeting)/(:Recording) nodes, which PersonBrief and ReadRecording read.
-    private async Task ProjectToGraphAsync(MemoryDocument[] documents, CancellationToken ct)
-    {
-        using var scope = EnterModuleScope();
-        if (TryGetGraph() is not { } graph) { return; }
-
-        var meetings = documents
-            .Where(static d => d.RecordingFileId is null && d.MeetingEventRef is not null)
-            .Select(static d => (object?)new Dictionary<string, object?>
-            {
-                ["eventId"] = d.MeetingEventRef,
-                ["title"] = d.Title,
-                ["startAtMs"] = d.OccurredAt?.ToUnixTimeMilliseconds(),
-                ["attendees"] = d.Participants ?? [],
-            })
-            .ToList();
-        var recordings = documents
-            .Where(static d => d.RecordingFileId is not null)
-            .DistinctBy(static d => d.RecordingFileId)
-            .Select(static d => (object?)new Dictionary<string, object?>
-            {
-                ["fileId"] = d.RecordingFileId,
-                ["title"] = d.Title,
-                ["startAtMs"] = d.OccurredAt?.ToUnixTimeMilliseconds(),
-                ["meetingId"] = d.MeetingEventRef,
-            })
-            .ToList();
-
-        if (meetings.Count > 0)
-        {
-            Require(await graph.Mutate(
-                "UNWIND $rows AS row MERGE (m:Meeting {eventId: row.eventId}) SET m.title = row.title, m.startAtMs = row.startAtMs, m.attendees = row.attendees",
-                new Dictionary<string, object?> { ["rows"] = meetings }, ct).ConfigureAwait(true));
-        }
-
-        if (recordings.Count > 0)
-        {
-            Require(await graph.Mutate(
-                "UNWIND $rows AS row MERGE (r:Recording {fileId: row.fileId}) SET r.title = row.title, r.startAtMs = row.startAtMs " +
-                "WITH r, row WHERE row.meetingId IS NOT NULL MATCH (m:Meeting {eventId: row.meetingId}) MERGE (r)-[:RECORDING_OF]->(m)",
-                new Dictionary<string, object?> { ["rows"] = recordings }, ct).ConfigureAwait(true));
-        }
-
-        static void Require(RelateQueryResult result)
-        {
-            if (!result.Succeeded) { throw new InvalidOperationException($"Memory graph update failed: {result.Error}"); }
-        }
     }
 
     public async Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default)

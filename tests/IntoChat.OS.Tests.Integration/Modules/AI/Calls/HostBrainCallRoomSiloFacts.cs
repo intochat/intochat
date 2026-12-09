@@ -1,5 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Components;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Calls;
@@ -38,9 +39,17 @@ public sealed class HostBrainCallRoomSiloFacts
         var proxies = new RuntimeNeuronProxies(os.Runtime);
         var callers = os.Runtime.Services.GetRequiredService<ICallerAmbient>();
         var edge = os.Runtime.Services.GetRequiredService<EdgeAuthority>();
-        var rooms = new NeuronCallRoomRepository(proxies, callers);
+        var friendCheck = os.Runtime.Services.GetRequiredService<IFriendCheck>();
+        var rooms = new NeuronCallRoomRepository(proxies, callers, edge, friendCheck);
         var transport = new RecordingCallTransport();
-        var config = new ConfigurationBuilder().Build();
+        // The peer-room path is only offered when a media server is configured; the room itself is a neuron,
+        // so no live LiveKit server is needed for this silo test.
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["LiveKit:ServerUrl"] = "wss://intochat-test.livekit.cloud",
+            })
+            .Build();
 
         var startHandler = new StartCallHandler(
             new StubVoiceClients(),
