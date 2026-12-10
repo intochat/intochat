@@ -123,16 +123,21 @@ public sealed class CreatorSynapseProjectionFacts
         await creator.Request("open", new CreatorOpen());
         await os.Idle();
 
-        // Default Skills Studio omits the State Graph mode tab strip; selecting an app node enters inspection mode with both modes.
-        Assert.DoesNotContain(AllNodes(creator.App.Render()).OfType<NeuronRef>(), r => r.NeuronUri.EndsWith("/" + CreatorView.GraphModeKey, StringComparison.Ordinal));
+        // Default Skills Studio mounts the Studio lens tab strip selected on 'skills'; selecting an app node switches the lens to 'brain'.
+        var initialSwitcher = Assert.Single(AllNodes(creator.App.Render()).OfType<NeuronRef>(), r => r.NeuronUri.EndsWith("/" + CreatorView.GraphModeKey, StringComparison.Ordinal));
+        Assert.Equal("skills", initialSwitcher.Props!.Value.GetProperty("selectedId").GetString());
+        Assert.Equal(
+            ["skills", "brain", "state"],
+            initialSwitcher.Props!.Value.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetString()).ToArray());
 
         // 1. Select compiled app node -> projects IUiIntrospector.ExploreStateGraph snapshot with 100% ring & [refused: ...] guard
         await creator.Request("select", new CreatorSelect(BrainGraph.NodeKey("local/apps/tasks")));
         await os.Idle();
 
         var switcher = Assert.Single(AllNodes(creator.App.Render()).OfType<NeuronRef>(), r => r.NeuronUri.EndsWith("/" + CreatorView.GraphModeKey, StringComparison.Ordinal));
+        Assert.Equal("brain", switcher.Props!.Value.GetProperty("selectedId").GetString());
         var modes = switcher.Props!.Value.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetString()).ToArray();
-        Assert.Equal(["brain", "state"], modes);
+        Assert.Equal(["skills", "brain", "state"], modes);
 
         var appScene = Assert.IsType<BrainSceneNode>(Assert.IsType<AppShellNode>(creator.App.Render().Root).Body);
         Assert.Contains(appScene.Nodes, n => n.Id == "s0" && n.Status.Contains("100%", StringComparison.Ordinal));

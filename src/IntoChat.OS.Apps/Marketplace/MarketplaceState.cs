@@ -41,6 +41,7 @@ public sealed record MarketplaceAppState(
     GalleryEntry[]? Apps = null,
     AppDetail? SelectedApp = null,
     MarketplaceConsentSheet? ConsentSheet = null,
+    string? SelectedFile = null,
     string? Status = null,
     string? Error = null)
 {
@@ -53,6 +54,7 @@ public sealed record MarketplaceAppState(
 [Signal("marketplace.set-tab")] public sealed record MarketplaceSetTab(string? Tab = null) : Signal;
 [Signal("marketplace.set-category")] public sealed record MarketplaceSetCategory(string? Category = null) : Signal;
 [Signal("marketplace.select-experience")] public sealed record MarketplaceSelectExperience(string? ExperienceId = null) : Signal;
+[Signal("marketplace.select-file")] public sealed record MarketplaceSelectFile(string? Path = null) : Signal;
 [Signal("marketplace.select-app")] public sealed record MarketplaceSelectApp(string? Publisher = null, string? Name = null) : Signal;
 [Signal("marketplace.open-experience-consent")] public sealed record MarketplaceOpenExperienceConsent(string? ExperienceId = null, string? ExpectedSha256 = null) : Signal;
 [Signal("marketplace.confirm-install-experience")] public sealed record MarketplaceConfirmInstallExperience(string? ExperienceId = null, string? ApprovedSha256 = null) : Signal;
@@ -72,6 +74,7 @@ public sealed record MarketplaceAppState(
 [JsonSerializable(typeof(MarketplaceSetTab))]
 [JsonSerializable(typeof(MarketplaceSetCategory))]
 [JsonSerializable(typeof(MarketplaceSelectExperience))]
+[JsonSerializable(typeof(MarketplaceSelectFile))]
 [JsonSerializable(typeof(MarketplaceSelectApp))]
 [JsonSerializable(typeof(MarketplaceOpenExperienceConsent))]
 [JsonSerializable(typeof(MarketplaceConfirmInstallExperience))]

@@ -47,6 +47,8 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
     _hydrateFromNode(widget.node);
   }
 
+  String _lastSyncedMarkdraw = '';
+
   void _hydrateFromNode(CanvasViewNode node) {
     if (node.revision == _lastServerRevision) {
       return;
@@ -55,6 +57,7 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
     _applyingServerState = true;
     try {
       final markdrawText = _serializeNodeToMarkdraw(node);
+      _lastSyncedMarkdraw = markdrawText;
       if (markdrawText.isNotEmpty) {
         _controller.loadFromContent(markdrawText, 'canvas.markdraw');
       }
@@ -66,12 +69,17 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
   }
 
   void _onControllerChanged() {
-    if (_applyingServerState) {
+    if (_applyingServerState || !widget.ctx.interactive) {
       return;
     }
     try {
-      final serialized = _controller.serializeScene();
-      widget.ctx.act(widget.node.key, 'canvas.sync', <String, dynamic>{
+      final serialized = _controller.serializeScene().trim();
+      if (serialized.isEmpty || serialized == _lastSyncedMarkdraw) {
+        return;
+      }
+      _lastSyncedMarkdraw = serialized;
+      final address = widget.ctx.childPath.isNotEmpty ? '.' : widget.node.key;
+      widget.ctx.act(address, 'canvas.sync', <String, dynamic>{
         'revision': widget.node.revision,
         'markdraw': serialized,
       });

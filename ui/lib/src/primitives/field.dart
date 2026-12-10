@@ -300,53 +300,66 @@ class _UiMixFieldState extends State<UiMixField> {
             ),
     );
     final helper = widget.helper;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.label.isNotEmpty) ...[
-          ExcludeSemantics(child: Text(widget.label, style: type.fieldLabel)),
-          const SizedBox(height: 6),
-        ],
-        MouseRegion(
-          onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              if (focused)
-                Positioned(
-                  left: -3,
-                  top: -3,
-                  right: -3,
-                  bottom: -3,
-                  child: IgnorePointer(
-                    child: Box(
-                      key: const ValueKey('ui_kit_field_ring'),
-                      style: BoxStyler()
-                          .borderRadius(
-                            BorderRadiusGeometryMix.circular(radius + 3),
-                          )
-                          .border(
-                            BoxBorderMix.all(
-                              BorderSideMix.color(c.focus).width(3.0),
-                            ),
-                          ),
-                    ),
-                  ),
-                ),
-              box,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fieldColumn = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: constraints.hasBoundedWidth
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
+          children: [
+            if (widget.label.isNotEmpty) ...[
+              ExcludeSemantics(
+                child: Text(widget.label, style: type.fieldLabel),
+              ),
+              const SizedBox(height: 6),
             ],
-          ),
-        ),
-        if (hasError) ...[
-          const SizedBox(height: 6),
-          Text(error, style: type.meta.copyWith(color: c.error)),
-        ] else if (helper != null) ...[
-          const SizedBox(height: 6),
-          Text(helper, style: type.meta),
-        ],
-      ],
+            MouseRegion(
+              onEnter: (_) => setState(() => _hover = true),
+              onExit: (_) => setState(() => _hover = false),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (focused)
+                    Positioned(
+                      left: -3,
+                      top: -3,
+                      right: -3,
+                      bottom: -3,
+                      child: IgnorePointer(
+                        child: Box(
+                          key: const ValueKey('ui_kit_field_ring'),
+                          style: BoxStyler()
+                              .borderRadius(
+                                BorderRadiusGeometryMix.circular(radius + 3),
+                              )
+                              .border(
+                                BoxBorderMix.all(
+                                  BorderSideMix.color(c.focus).width(3.0),
+                                ),
+                              ),
+                        ),
+                      ),
+                    ),
+                  box,
+                ],
+              ),
+            ),
+            if (hasError) ...[
+              const SizedBox(height: 6),
+              Text(error, style: type.meta.copyWith(color: c.error)),
+            ] else if (helper != null) ...[
+              const SizedBox(height: 6),
+              Text(helper, style: type.meta),
+            ],
+          ],
+        );
+        if (constraints.hasBoundedWidth) return fieldColumn;
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 280),
+          child: fieldColumn,
+        );
+      },
     );
   }
 }

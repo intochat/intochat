@@ -4,18 +4,19 @@ Role: Developer
 Shipped: true
 Operations: open, select, trace, replay, scenario, share, run, approve, reject, revoke-script, select-behavior, new-behavior, edit-behavior-feature, edit-behavior-script, toggle-script-editor, run-scenarios, hot-mount, unmount-behavior, open-share-sheet, share-sheet-step, edit-share-field, publish-experience
 
-Behavior Workbench, Plain-English Reqnroll .feature Specification Runner, Hot-Mount Host & 3D Brain Topology Studio.
-Left: Behaviors & Experiences (built-in Ino scripts, mounted IBehaviorHost scripts, + New Behavior), apps, units, and synapses.
-Center: Split Workbench (Plain-English .feature spec + C# Brain.On<T>() script & AST capabilities), 3-step ShareSheet, or BrainScene topology / Accordant StateGraphView.
-Right: 5-tab inspector on a control.tabStrip child (State, Source, Signals, State Graph, Scenarios).
+Reactive C# Skills Studio (`ISkill` + `IBehaviorHost`), Plain-English Reqnroll `.feature` Verification Runner, and 3D Brain Topology / State-Space Studio.
+Left: Segmented `My Skills` vs `Marketplace (N)` rail (`+ New`, search, `Needs Approval` / `Active Skills` / `Built-in (@ino)`), plus deep-linked graph nodes, units, and synapses.
+Center: Flagship Skills Workbench (Hero KPI strip, Causal Wiring & Consent surface, `@ino` `ApprovalCard`, tabbed `Code (C#)` | `BDD Spec (.feature)` | `Split View`), 1-Step Marketplace Publish page, or full-bleed `BrainScene` / Accordant `StateGraphView`.
+Right: 5-tab inspector on a `control.tabStrip` child (`State`, `Source`, `Signals`, `State Graph`, `Scenarios`) with `SettingsSection`/`SettingRow` and `ApprovalCard` gates.
 */
 using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
+using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
-using IntoChat.OS.Host.Primitives;
+using DigitalBrain.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
@@ -26,9 +27,7 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
-using AppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -68,24 +67,105 @@ public sealed record CreatorRevokeScript(string? Name = null) : DigitalBrain.Sig
 [Neuron("app.creator"), Screen("app.creator", Title = "Creator", Icon = "cpu", Category = "Developer")]
 public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INavigatedTo<StudioNavArgs>, INavigatedFrom
 {
-    private static readonly ILogger ConsoleLogger = NullLogger<CreatorApp>.Instance;
+    private const string ApprovalsKey = "approvals/index";
 
-    private readonly ILogger _logger;
+    public const int EdgeSignals = 20;
+    public const int MaxHops = 2000;
+    public const string AppName = ShippedApps.Creator;
+
+    private readonly ILogger<CreatorApp>? _logger;
     private readonly TimeProvider? _time;
     private readonly IIdentityClient? _identity;
     private readonly IGrainFactory? _grains;
+    private readonly TimeSpan[] _scenarioBudget;
+    private readonly Func<string, IReadOnlyDictionary<string, string>, string?, CancellationToken, Task<string>>[] _scenarioRunner;
+    private readonly HashSet<string> _running = new(StringComparer.Ordinal);
 
     public CreatorApp() : this(null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null, IIdentityClient? identity = null, IGrainFactory? grains = null)
     {
-        _logger = (ILogger?)logger ?? ConsoleLogger;
+        _logger = logger;
         _time = time;
         _identity = identity;
         _grains = grains;
-        RunScenarios = NoScenarioRuns;
+        _scenarioBudget = [TimeSpan.FromSeconds(30)];
+        _scenarioRunner = [NoScenarioRuns];
     }
+
+    public TimeSpan ScenarioBudget
+    {
+        get => _scenarioBudget[0];
+        set => _scenarioBudget[0] = value;
+    }
+
+    // The host's unit verifier runs the scenarios; a host without one says so.
+    public Func<string, IReadOnlyDictionary<string, string>, string?, CancellationToken, Task<string>> RunScenarios
+    {
+        get => _scenarioRunner[0];
+        set => _scenarioRunner[0] = value ?? NoScenarioRuns;
+    }
+
+    private static Task<string> NoScenarioRuns(string alias, IReadOnlyDictionary<string, string> files, string? scenario, CancellationToken ct)
+        => Task.FromResult("Scenario runs are not available in this brain.");
+
+    public static AppBundle Bundle => AppBundle.FromScreen<CreatorApp>(
+        "creator",
+        "4.0.0",
+        description: "Plain-English Reqnroll .feature specification workbench, C# Brain.On<T>() behavior compiler & hot-mounter, and 3D brain topology studio.",
+        operations:
+        [
+            new("open", "Show the behavior workbench or open a trace/node."),
+            new("select", "Inspect a node, an edge, a pulse, or switch Studio view/tab."),
+            new("trace", "Inspect a whole trace by its id."),
+            new("replay", "Step the replay timeline: first, prev, toggle, next, last, a step index, or stop."),
+            new("scenario", "Run a unit or behavior's scenarios and show the transcript."),
+            new("share", "Publish the inspected unit as an interactive App-Post on your profile."),
+            new("run", "Inspect an active change run pipeline and unified diff."),
+            new("approve", "Approve and promote a pending change run or hot-mount consent."),
+            new("reject", "Reject and abort a pending change run."),
+            new("revoke-script", "Revoke grants for an external C# script."),
+            new("select-behavior", "Select a built-in, mounted, saved, or draft behavior script in the workbench."),
+            new("new-behavior", "Create a new plain-English .feature + C# behavior draft."),
+            new("edit-behavior-feature", "Update the plain-English Gherkin .feature specification text."),
+            new("edit-behavior-script", "Update the C# behavior script source and re-inspect AST capabilities."),
+            new("toggle-script-editor", "Show or hide the inline C# behavior script editor."),
+            new("run-scenarios", "Deterministically parse, compile, and run the active .feature scenarios."),
+            new("hot-mount", "Compile, verify SHA-256, and hot-mount the behavior script to IBehaviorHost."),
+            new("unmount-behavior", "Drain and unmount a mounted behavior script from IBehaviorHost."),
+            new("open-share-sheet", "Open the Experience packaging and sharing sheet."),
+            new("share-sheet-step", "Navigate steps or toggle included behaviors in ShareSheet."),
+            new("edit-share-field", "Edit Experience ShareSheet metadata fields."),
+            new("publish-experience", "Package and publish the skill bundle to posts and marketplace."),
+            new("select-skill-tab", "Switch the active skill studio tab (code, spec, or split)."),
+            new("approve-skill", "Approve and hot-mount a pending skill revision on ISkill."),
+            new("set-sidebar-tab", "Switch Creator's sidebar between My Skills and Marketplace."),
+            new("search-skills", "Filter skills or Marketplace skill packages by search query."),
+            new("select-marketplace-skill", "Inspect a Marketplace skill package inside Creator."),
+            new("install-marketplace-skill", "Review and install a Marketplace skill package into this brain."),
+            new("uninstall-marketplace-skill", "Uninstall a Marketplace skill package from this brain."),
+        ],
+        sideWidth: 340d);
+
+    public new CreatorWorkspaceState State => base.State;
+
+    public View Render() => PreviewView(State);
+
+    protected override Node Render(CreatorWorkspaceState state)
+        => CreatorView.RenderNode(
+            state,
+            state.ProjectedTopology,
+            state.ProjectedApprovals,
+            state.Inspection,
+            state.ActiveTimelineHops,
+            state.ProjectedSynapses,
+            ActiveTransition,
+            state.ProjectedDeployedUnits,
+            new CreatorView.Children(
+                Child<ITabStripControl, TabStripProps>,
+                Child<ISliderControl, SliderProps>,
+                Child<IQueryTableControl, QueryTableProps>));
 
     public async Task OnNavigatedTo(NavigationArrival<StudioNavArgs> arrival, CancellationToken cancellationToken = default)
     {
@@ -132,8 +212,8 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         await RefreshAsync();
     }
 
-    // The graph mode, the preview width, the skill tab and the inspector tab are tab strip children that own nothing: Creator holds them and
-    // draws them as props.
+    // The studio lens / graph mode, preview width, skill tab and inspector tab are tab strip children that own nothing: Creator holds them
+    // and draws them as props.
     [DigitalBrain.Neurons.On]
     public async Task OnSelectionChanged(DigitalBrain.UI.Commands.SelectionChanged changed)
     {
@@ -160,7 +240,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     public async Task OnReplayScrubbed(DigitalBrain.UI.Commands.ValueChanged changed)
     {
         ArgumentNullException.ThrowIfNull(changed);
-        var steps = ReplayScript.Steps(ActiveTimelineHops);
+        var steps = ReplayScript.Steps(State.ActiveTimelineHops);
         if (steps.Length == 0)
         {
             return;
@@ -183,7 +263,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
             return;
         }
 
-        var steps = ReplayScript.Steps(ActiveTimelineHops);
+        var steps = ReplayScript.Steps(State.ActiveTimelineHops);
         var stepIndex = Array.FindIndex(steps, s => s.Sequence == sequence);
         if (stepIndex >= 0)
         {
@@ -201,123 +281,6 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
             await Trace(new CreatorTrace(traceId));
         }
     }
-
-    private ILogger Log => _logger;
-
-    private DateTimeOffset NowUtc()
-    {
-        if (_time is not null) { return _time.GetUtcNow(); }
-        try { return Context.Time.GetUtcNow(); }
-        catch (InvalidOperationException) { return TimeProvider.System.GetUtcNow(); }
-    }
-
-    private string TryBrainIdValue()
-    {
-        try { return Id.Brain.Value; }
-        catch (InvalidOperationException error)
-        {
-            Log.LogDebug(error, "Creator brain id is unavailable outside neuron activation.");
-            return string.Empty;
-        }
-    }
-
-    private const string ApprovalsKey = "approvals/index";
-
-    private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
-    private IDebuggerReads? DebuggerReads => OptionalService<IDebuggerReads>(IDebuggerReads.DefaultKey);
-    private ITraceReader? TraceReader => OptionalService<ITraceReader>(ITraceReader.DefaultKey);
-    private IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector => OptionalService<IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector>(IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey);
-    private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
-    private IMarketplace? Marketplace
-        => _grains?.GetGrain<IMarketplace>(IMarketplace.Key)
-           ?? OptionalNeuron<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
-    private IExperienceStore? ExperienceStore => OptionalService<IExperienceStore>(IExperienceStore.DefaultKey);
-    private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
-    private IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();
-    private IntoChat.OS.Modules.Behaviors.ISkill? Skill(string skillId) => OptionalService<IntoChat.OS.Modules.Behaviors.ISkill>(skillId);
-
-    private IConfirmationRequests? ConfirmationRequests
-        => OptionalService<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey);
-
-    private T? OptionalService<T>(string key) where T : class
-    {
-        try { return Brain.Get<T>(key); }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
-    }
-
-    private T? OptionalNeuron<T>(NeuronId id) where T : class
-    {
-        try
-        {
-            return Context.ClassOf(id.Type) is null ? null : Brain.Get<T>(id);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException or UnauthorizedAccessException) { return null; }
-    }
-
-    private T? OptionalSingleton<T>() where T : class
-    {
-        try { return Brain.Get<T>(); }
-        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
-    }
-
-    public const int EdgeSignals = 20;
-    public const int MaxHops = 2000;
-
-    private BrainTopology _topology = new([], []);
-    private Approval[] _approvals = [];
-    private CreatorSynapseDefinition[] _synapses = [];
-    private DigitalBrain.Units.DeployedSource[] _deployedUnits = [];
-    private readonly HashSet<string> _running = new(StringComparer.Ordinal);
-
-    private TraceHop[] ActiveTimelineHops => State.Inspection.Hops;
-
-    public TimeSpan ScenarioBudget { get; set; } = TimeSpan.FromSeconds(30);
-
-    // The host's unit verifier runs the scenarios; a host without one says so.
-    public Func<string, IReadOnlyDictionary<string, string>, string?, CancellationToken, Task<string>> RunScenarios { get; set; }
-
-    private static Task<string> NoScenarioRuns(string alias, IReadOnlyDictionary<string, string> files, string? scenario, CancellationToken ct)
-        => Task.FromResult("Scenario runs are not available in this brain.");
-
-    public const string AppName = ShippedApps.Creator;
-
-    public static AppBundle Bundle => AppBundle.FromScreen<CreatorApp>(
-        "creator",
-        "4.0.0",
-        description: "Plain-English Reqnroll .feature specification workbench, C# Brain.On<T>() behavior compiler & hot-mounter, and 3D brain topology studio.",
-        operations:
-        [
-            new("open", "Show the behavior workbench or open a trace/node."),
-            new("select", "Inspect a node, an edge, a pulse, or switch Studio view/tab."),
-            new("trace", "Inspect a whole trace by its id."),
-            new("replay", "Step the replay timeline: first, prev, toggle, next, last, a step index, or stop."),
-            new("scenario", "Run a unit or behavior's scenarios and show the transcript."),
-            new("share", "Publish the inspected unit as an interactive App-Post on your profile."),
-            new("run", "Inspect an active change run pipeline and unified diff."),
-            new("approve", "Approve and promote a pending change run or hot-mount consent."),
-            new("reject", "Reject and abort a pending change run."),
-            new("revoke-script", "Revoke grants for an external C# script."),
-            new("select-behavior", "Select a built-in, mounted, saved, or draft behavior script in the workbench."),
-            new("new-behavior", "Create a new plain-English .feature + C# behavior draft."),
-            new("edit-behavior-feature", "Update the plain-English Gherkin .feature specification text."),
-            new("edit-behavior-script", "Update the C# behavior script source and re-inspect AST capabilities."),
-            new("toggle-script-editor", "Show or hide the inline C# behavior script editor."),
-            new("run-scenarios", "Deterministically parse, compile, and run the active .feature scenarios."),
-            new("hot-mount", "Compile, verify SHA-256, and hot-mount the behavior script to IBehaviorHost."),
-            new("unmount-behavior", "Drain and unmount a mounted behavior script from IBehaviorHost."),
-            new("open-share-sheet", "Open the 3-step Experience packaging and sharing sheet."),
-            new("share-sheet-step", "Navigate between steps 1..3 or toggle included behaviors in ShareSheet."),
-            new("edit-share-field", "Edit Experience ShareSheet metadata fields."),
-            new("publish-experience", "Package and publish the skill bundle to posts and marketplace."),
-            new("select-skill-tab", "Switch the active skill studio tab (code or spec)."),
-            new("approve-skill", "Approve and hot-mount a pending skill revision on ISkill."),
-            new("set-sidebar-tab", "Switch Creator's sidebar between My Skills and Marketplace."),
-            new("search-skills", "Filter skills or Marketplace skill packages by search query."),
-            new("select-marketplace-skill", "Inspect a Marketplace skill package inside Creator."),
-            new("install-marketplace-skill", "Review and install a Marketplace skill package into this brain."),
-            new("uninstall-marketplace-skill", "Uninstall a Marketplace skill package from this brain."),
-        ],
-        sideWidth: 340d);
 
     [DigitalBrain.Neurons.On]
     public async Task Open(CreatorOpen request)
@@ -375,18 +338,27 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         }
 
         var selection = Selection.Parse(raw);
-        if (_topology.Nodes.Count == 0)
+        if (State.ProjectedTopology.Nodes.Count == 0)
         {
             await RefreshAsync();
         }
 
-        if (selection is not null && !CreatorInspectionDomain.Known(_topology, _synapses, _deployedUnits, selection))
+        if (selection is not null && !CreatorInspectionDomain.Known(
+            State.ProjectedTopology,
+            State.ProjectedSynapses,
+            State.ProjectedDeployedUnits,
+            selection))
         {
             await Show(State with
             {
                 Selected = selection,
+                ShowTopologyLens = true,
                 Transcript = null,
-                Inspection = new Inspection(selection.Kind, selection.Id) { Notice = "Not in the brain graph.", Hops = ActiveTimelineHops },
+                Inspection = new Inspection(selection.Kind, selection.Id)
+                {
+                    Notice = "Not in the brain graph.",
+                    Hops = State.ActiveTimelineHops,
+                },
             });
             return;
         }
@@ -397,7 +369,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
             return;
         }
 
-        await Show(State.SelectSelection(selection, ActiveTimelineHops.Length));
+        await Show(State.SelectSelection(selection, State.ActiveTimelineHops.Length));
         await InspectAsync();
     }
 
@@ -414,7 +386,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     public async Task Replay(CreatorReplay request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var stepCount = ReplayScript.Steps(ActiveTimelineHops).Length;
+        var stepCount = ReplayScript.Steps(State.ActiveTimelineHops).Length;
         await Show(State.StepReplay(request.Cursor, stepCount));
     }
 
@@ -460,7 +432,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         try
         {
             transcript = DebuggerReads is { } reads && await reads.Loaded(alias)
-                ? await RunScenarios(alias, await CreatorInspectionDomain.FilesAsync(InspectionContext(), alias), Blank(request.Name), budget.Token)
+                ? await RunScenarios(alias, await CreatorInspectionDomain.FilesAsync(InspectionContext(State), alias), Blank(request.Name), budget.Token)
                 : $"{alias} is not a loaded unit.";
         }
         catch (OperationCanceledException) when (budget.IsCancellationRequested)
@@ -469,7 +441,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogDebug(error, "A scenario run that fails says why in its transcript.");
+            LogSwallowed(error, "A scenario run that fails says why in its transcript.");
             transcript = $"The scenarios did not run: {error.Message}";
         }
         finally
@@ -501,7 +473,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
 
         try
         {
-            var files = await CreatorInspectionDomain.FilesAsync(InspectionContext(), alias);
+            var files = await CreatorInspectionDomain.FilesAsync(InspectionContext(State), alias);
             var csSource = string.Join("\n\n", files
                 .Where(kv => kv.Key.EndsWith(".cs", StringComparison.Ordinal))
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal)
@@ -539,7 +511,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogDebug(error, "Sharing to profile is optional when the profile neuron is not registered.");
+            LogSwallowed(error, "Sharing to profile is optional when the profile neuron is not registered.");
             await Show(State with { Status = $"Could not share {alias}: {error.Message}" });
         }
     }
@@ -561,7 +533,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     public async Task Approve(CreatorApprove request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var approvalId = Blank(request.ApprovalId) ?? _approvals.FirstOrDefault()?.PlanId;
+        var approvalId = Blank(request.ApprovalId) ?? State.ProjectedApprovals.FirstOrDefault()?.PlanId;
         if (approvalId is null) { return; }
 
         try
@@ -590,7 +562,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogDebug(error, "Approval resolution failed.");
+            LogSwallowed(error, "Approval resolution failed.");
             await Show(State with { Status = $"Could not approve {approvalId}: {error.Message}" });
         }
 
@@ -601,7 +573,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     public async Task Reject(CreatorReject request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var approvalId = Blank(request.ApprovalId) ?? _approvals.FirstOrDefault()?.PlanId;
+        var approvalId = Blank(request.ApprovalId) ?? State.ProjectedApprovals.FirstOrDefault()?.PlanId;
         if (approvalId is null) { return; }
 
         try
@@ -623,7 +595,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogDebug(error, "Reject resolution failed.");
+            LogSwallowed(error, "Reject resolution failed.");
             await Show(State with { Status = $"Could not reject {approvalId}: {error.Message}" });
         }
 
@@ -683,76 +655,12 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogDebug(error, "Revoking grants for script {Name} failed.", name);
+            LogSwallowed(error, $"Revoking grants for script '{name}' failed.");
             await Show(State with { Status = $"Could not revoke {name}: {error.Message}" });
         }
 
         await RefreshAsync();
     }
-
-    public new CreatorWorkspaceState State => base.State;
-    public View Render() => PreviewView(State);
-    protected override Node Render(CreatorWorkspaceState state)
-        => CreatorView.RenderNode(state, _topology, _approvals, state.Inspection, state.Inspection.Hops, _synapses, ActiveTransition, _deployedUnits,
-            new CreatorView.Children(Child<ITabStripControl, TabStripProps>, Child<ISliderControl, SliderProps>, Child<IQueryTableControl, QueryTableProps>));
-
-    private async Task RefreshAsync()
-    {
-        if (Approvals is { } approvals)
-        {
-            try { _approvals = [.. await approvals.Pending()]; }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Approvals are optional."); }
-        }
-        if (BehaviorHost is { } behaviorHost)
-        {
-            try
-            {
-                var mounted = await behaviorHost.ListMounted();
-                _synapses =
-                [
-                    .. mounted.Select(m => new CreatorSynapseDefinition(
-                        $"reaction:{m.ScriptId}",
-                        CreatorSynapseForm.Reaction,
-                        m.ScriptId,
-                        m.SubscribedSignals.Length > 0 ? $"Signals: {string.Join(", ", m.SubscribedSignals)}" : "Mounted C# behavior",
-                        (int)m.ProcessedCount,
-                        m.LastError is { Length: > 0 } ? "Failed" : "Succeeded")),
-                ];
-                _deployedUnits =
-                [
-                    .. mounted.Select(m => new DigitalBrain.Units.DeployedSource(
-                        m.ScriptId,
-                        m.Sha256,
-                        [m.ScriptId],
-                        m.Status == BehaviorMountStatus.Faulted ? DigitalBrain.Units.DeployStatus.Failed : DigitalBrain.Units.DeployStatus.Deployed,
-                        m.LastError,
-                        m.MountedAt ?? NowUtc())),
-                ];
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "Behavior host list is optional.");
-            }
-        }
-        if (DebuggerReads is { } reads)
-        {
-            try { _topology = await reads.Topology(); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Topology read is optional."); }
-        }
-
-        await Show(await CreatorSkillsDomain.RefreshBehaviorsAsync(SkillsContext(), State));
-    }
-
-    // Reads the selection into the stored inspection. A selection without a trace of its own keeps the last timeline.
-    private async Task InspectAsync()
-    {
-        var inspection = await CreatorInspectionDomain.InspectSelectionAsync(InspectionContext(), ActiveTimelineHops);
-        await Show(State with { Inspection = inspection, ReplayStepCount = ReplayScript.Steps(inspection.Hops).Length });
-    }
-
-    public static string? UnitAlias(string id) => CreatorInspectionDomain.UnitAlias(id);
-
-    private string? SelectedAlias() => State.Selected is { Kind: Selection.Node } node ? UnitAlias(node.Id) : null;
 
     [DigitalBrain.Neurons.On]
     public async Task SelectBehavior(CreatorSelectBehavior request)
@@ -872,38 +780,149 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     }
 
     [DigitalBrain.Neurons.On]
-    public async Task SetSidebarTab(CreatorSetSidebarTab request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        await Show(await CreatorSkillsDomain.SetSidebarTabAsync(SkillsContext(), State, request));
-    }
-
-    [DigitalBrain.Neurons.On]
     public Task SearchSkills(CreatorSearchSkills request)
     {
         ArgumentNullException.ThrowIfNull(request);
         return Show(CreatorSkillsDomain.SearchSkills(State, request));
     }
 
-    [DigitalBrain.Neurons.On]
-    public async Task SelectMarketplaceSkill(CreatorSelectMarketplaceSkill request)
+    private async Task RefreshAsync()
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await Show(await CreatorSkillsDomain.SelectMarketplaceSkillAsync(SkillsContext(), State, request));
+        var nextApprovals = State.ProjectedApprovals;
+        if (Approvals is { } approvals)
+        {
+            try { nextApprovals = [.. await approvals.Pending()]; }
+            catch (Exception error) when (error is not OperationCanceledException) { LogSwallowed(error, "Approvals are optional."); }
+        }
+
+        var nextSynapses = State.ProjectedSynapses;
+        var nextDeployedUnits = State.ProjectedDeployedUnits;
+        if (BehaviorHost is { } behaviorHost)
+        {
+            try
+            {
+                var mounted = await behaviorHost.ListMounted();
+                nextSynapses =
+                [
+                    .. mounted.Select(m => new CreatorSynapseDefinition(
+                        $"reaction:{m.ScriptId}",
+                        CreatorSynapseForm.Reaction,
+                        m.ScriptId,
+                        m.SubscribedSignals.Length > 0 ? $"Signals: {string.Join(", ", m.SubscribedSignals)}" : "Mounted C# behavior",
+                        (int)m.ProcessedCount,
+                        m.LastError is { Length: > 0 } ? "Failed" : "Succeeded")),
+                ];
+                nextDeployedUnits =
+                [
+                    .. mounted.Select(m => new DeployedSource(
+                        m.ScriptId,
+                        m.Sha256,
+                        [m.ScriptId],
+                        m.Status == BehaviorMountStatus.Faulted ? DeployStatus.Failed : DeployStatus.Deployed,
+                        m.LastError,
+                        m.MountedAt ?? NowUtc())),
+                ];
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                LogSwallowed(error, "Behavior host list is optional.");
+            }
+        }
+
+        var nextTopology = State.ProjectedTopology;
+        if (DebuggerReads is { } reads)
+        {
+            try { nextTopology = await reads.Topology(); }
+            catch (Exception error) when (error is not OperationCanceledException) { LogSwallowed(error, "Topology read is optional."); }
+        }
+
+        var projected = State with
+        {
+            ProjectedApprovals = nextApprovals,
+            ProjectedSynapses = nextSynapses,
+            ProjectedDeployedUnits = nextDeployedUnits,
+            ProjectedTopology = nextTopology,
+        };
+
+        await Show(await CreatorSkillsDomain.RefreshBehaviorsAsync(SkillsContext(), projected));
     }
 
-    [DigitalBrain.Neurons.On]
-    public async Task InstallMarketplaceSkill(CreatorInstallMarketplaceSkill request)
+    // Reads the selection into the stored inspection. A selection without a trace of its own keeps the last timeline.
+    private async Task InspectAsync()
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await Show(await CreatorSkillsDomain.InstallMarketplaceSkillAsync(SkillsContext(), State, request));
+        var inspection = await CreatorInspectionDomain.InspectSelectionAsync(InspectionContext(State), State.ActiveTimelineHops);
+        await Show(State with { Inspection = inspection, ReplayStepCount = ReplayScript.Steps(inspection.Hops).Length });
     }
 
-    [DigitalBrain.Neurons.On]
-    public async Task UninstallMarketplaceSkill(CreatorUninstallMarketplaceSkill request)
+    public static string? UnitAlias(string id) => CreatorInspectionDomain.UnitAlias(id);
+
+    private string? SelectedAlias() => State.Selected is { Kind: Selection.Node } node ? UnitAlias(node.Id) : null;
+
+    private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
+    private IDebuggerReads? DebuggerReads => OptionalService<IDebuggerReads>(IDebuggerReads.DefaultKey);
+    private ITraceReader? TraceReader => OptionalService<ITraceReader>(ITraceReader.DefaultKey);
+    private IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector
+        => OptionalService<IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector>(IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey);
+    private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
+    private IMarketplace? Marketplace
+        => _grains?.GetGrain<IMarketplace>(IMarketplace.Key)
+           ?? OptionalNeuron<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
+    private IExperienceStore? ExperienceStore => OptionalService<IExperienceStore>(IExperienceStore.DefaultKey);
+    private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
+    private IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();
+    private IntoChat.OS.Modules.Behaviors.ISkill? Skill(string skillId) => OptionalService<IntoChat.OS.Modules.Behaviors.ISkill>(skillId);
+    private IConfirmationRequests? ConfirmationRequests => OptionalService<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey);
+
+    private T? OptionalService<T>(string key) where T : class
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await Show(await CreatorSkillsDomain.UninstallMarketplaceSkillAsync(SkillsContext(), State, request));
+        try
+        {
+            return Brain.Get<T>(key);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        catch (DigitalBrain.Invocation.BindingException)
+        {
+            return null;
+        }
+    }
+
+    private T? OptionalNeuron<T>(NeuronId id) where T : class
+    {
+        try
+        {
+            return Context.ClassOf(id.Type) is null ? null : Brain.Get<T>(id);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        catch (DigitalBrain.Invocation.BindingException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private T? OptionalSingleton<T>() where T : class
+    {
+        try
+        {
+            return Brain.Get<T>();
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        catch (DigitalBrain.Invocation.BindingException)
+        {
+            return null;
+        }
     }
 
     private CreatorSkillsDomain.Context SkillsContext() => new(
@@ -917,9 +936,9 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         TryCallerAccount,
         TryBrainIdValue,
         NowUtc,
-        Log);
+        _logger);
 
-    private CreatorInspectionDomain.Context InspectionContext() => new(
+    private CreatorInspectionDomain.Context InspectionContext(CreatorWorkspaceState state) => new(
         DebuggerReads,
         TraceReader,
         UiIntrospector,
@@ -927,11 +946,17 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         OptionalService<IApp>,
         () => Id.Brain,
         TryBrainIdValue,
-        _topology,
-        _synapses,
-        _deployedUnits,
-        State,
-        Log);
+        state.ProjectedTopology,
+        state.ProjectedSynapses,
+        state.ProjectedDeployedUnits,
+        state,
+        _logger);
+
+    private DateTimeOffset NowUtc() => CurrentUtcNow(_time);
+
+    private string TryBrainIdValue()
+        => ResolveBrainId(error => _logger?.LogDebug(error, "Creator brain id is unavailable outside neuron activation."))?.Value
+            ?? string.Empty;
 
     private bool IsNonPersonCaller()
     {
@@ -949,6 +974,17 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     {
         try { return Context.Caller?.For?.Account; }
         catch (InvalidOperationException) { return null; }
+    }
+
+    private void LogSwallowed(Exception error, string message)
+    {
+        if (_logger is not null)
+        {
+            _logger.LogSwallowed(error, message);
+            return;
+        }
+
+        System.Diagnostics.Trace.TraceWarning($"{message}: {error.Message}");
     }
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

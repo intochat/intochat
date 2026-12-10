@@ -36,7 +36,9 @@ Widget renderCard(CardNode node, NodeContext ctx) => LayoutBuilder(
       style: structuredStyle,
       child: Column(
         mainAxisSize: stretch ? MainAxisSize.max : MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: constraints.hasBoundedWidth
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
         spacing: 8,
         children: [
           ...renderAll([?node.header], ctx),
@@ -127,15 +129,19 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
       final maxHeight = node.padding > 0
           ? node.padding.clamp(100.0, 1400.0)
           : 360.0;
-      return ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: SingleChildScrollView(
-          primary: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: renderAll(node.children, ctx),
+      return LayoutBuilder(
+        builder: (context, constraints) => ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxHeight),
+          child: SingleChildScrollView(
+            primary: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: constraints.hasBoundedWidth
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.start,
+              spacing: 10,
+              children: renderAll(node.children, ctx),
+            ),
           ),
         ),
       );
@@ -164,7 +170,9 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
             ),
             child: Column(
               mainAxisSize: stretch ? MainAxisSize.max : MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: constraints.hasBoundedWidth
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.start,
               spacing: 12,
               children: [
                 if (node.title case final title? when title.isNotEmpty)
@@ -309,7 +317,9 @@ Widget renderSurface(SurfaceNode node, NodeContext ctx) => Builder(
           style: structuredStyle,
           child: Column(
             mainAxisSize: stretch ? MainAxisSize.max : MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: constraints.hasBoundedWidth
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.start,
             spacing: 12,
             children: [
               if (node.title case final title? when title.isNotEmpty)

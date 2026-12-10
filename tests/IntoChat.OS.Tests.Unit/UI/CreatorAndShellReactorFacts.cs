@@ -20,6 +20,9 @@ public sealed class CreatorAndShellReactorFacts
     [Fact]
     public void CreatorWorkspaceState_AggregateExplorer_UnfoldsHealthyStateSpaceAndRuleRefusals()
     {
+        var screenGraph = AggregateExplorer<CreatorWorkspaceState>.ExploreScreen<CreatorApp>(maxStates: 24).EnsureHealthy();
+        Assert.True(screenGraph.IsHealthy, string.Join("\n", screenGraph.Violations));
+
         var graph = AggregateExplorer<CreatorWorkspaceState>.Explore(
             maxStates: 24,
             render: s => CreatorView.Render(

@@ -19,7 +19,9 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using DigitalBrain.UI.Commands;
 using DigitalBrain.Units;
+using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Linear;
@@ -156,6 +158,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
 {
     public const string AppName = "engineer";
     public const string ApproveReleaseButtonKey = "engineer-approve-release";
+    public const string ModeTabsKey = "engineer-mode-tabs";
 
     private static readonly KanbanColumnItem[] FlowColumns =
     [
@@ -209,6 +212,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
+        await FollowChild<ITabStripControl, SelectionChanged>(ModeTabsKey);
         if (_logger is not null)
         {
             await FollowOptionalAsync<IWork, WorkChanged>(IWork.DefaultKey, _logger);
@@ -217,6 +221,18 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         }
 
         await RefreshFromTwinsAsync(State, cancellationToken);
+    }
+
+    [On]
+    public Task OnModeTabChanged(SelectionChanged changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        if (SignalChild != ModeTabsKey || !Enum.TryParse<EngineerMode>(changed.Id, ignoreCase: true, out var parsed))
+        {
+            return Task.CompletedTask;
+        }
+
+        return Show(State with { Mode = parsed, StatusBanner = $"Switched to {parsed} mode." });
     }
 
     [On]
@@ -322,23 +338,60 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         var stories = state.EffectiveStories;
         var runs = state.EffectiveWorkRuns;
         var activeRuns = runs.Count(static r => string.Equals(r.Phase, "running", StringComparison.OrdinalIgnoreCase));
+        var hasReleaseCandidate = !string.IsNullOrWhiteSpace(state.ReleaseBranch) && !state.IsApproved;
 
-        var toolbar = HStack(
-            ModeButton("Flow", EngineerMode.Flow, state.Mode),
-            ModeButton("Architecture", EngineerMode.Architecture, state.Mode),
-            ModeButton("Code", EngineerMode.Code, state.Mode),
-            ModeButton("QA & Telemetry", EngineerMode.Qa, state.Mode),
-            StatusPill(activeRuns > 0 ? StatusKind.Working : StatusKind.Idle, activeRuns > 0 ? $"{activeRuns} active run(s)" : "Idle"));
+        var modeTabs = Child<ITabStripControl, TabStripProps>(
+            ModeTabsKey,
+            new TabStripProps(
+                [
+                    new(nameof(EngineerMode.Flow), "Flow"),
+                    new(nameof(EngineerMode.Architecture), "Architecture"),
+                    new(nameof(EngineerMode.Code), "Code"),
+                    new(nameof(EngineerMode.Qa), "QA & Telemetry"),
+                ],
+                AutomationName: "Engineering lens",
+                SelectedId: state.Mode.ToString()));
 
-        var storyNodes = new List<Node>(stories.Length + 2) { Text("STORIES & SCOPE") };
-        foreach (var story in stories)
-        {
-            storyNodes.Add(StoryRow(story.Identifier, story.Title, state.SelectedStoryId));
-        }
-        storyNodes.Add(Child<IChatThreadControl, ChatThreadProps>(
-            "specialist-chat",
-            new ChatThreadProps(Placeholder: $"Ask @{RoleForMode(state.Mode)} about {state.SelectedStoryId}...")));
-        var leftRail = VStack([.. storyNodes]);
+        var toolbar = HStack(Space.Sm)[
+            modeTabs,
+            StatusWord(
+                activeRuns > 0 ? StatusKind.Working : (state.IsApproved ? StatusKind.Done : StatusKind.Idle),
+                activeRuns > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"{activeRuns} active run(s)")
+                    : (state.IsApproved ? $"Released {state.ReleaseBranch}" : state.SelectedStoryId)),
+            FlexSpacer(),
+            hasReleaseCandidate
+                ? PrimaryButton($"Release {state.ReleaseBranch}", "shield-check")
+                    .Key(ApproveReleaseButtonKey)
+                    .Small()
+                    .Sends(new ApproveEngineerRelease(
+                        StoryId: state.SelectedStoryId,
+                        MilestoneSlug: state.MilestoneSlug,
+                        ReleaseBranch: state.ReleaseBranch,
+                        DevBoxId: state.DevBoxId,
+                        ReleaseCommitSha: state.ReleaseCommitSha))
+                    .ToNode()
+                : null,
+            new Button("ask-ino-engineer", "Ask @ino ↗", Intent: AppSignals.OpenApp("ino"))
+            {
+                Small = true,
+                Icon = Icons.Sparkles,
+                Style = OsMixStyles.LinkAction(),
+            }
+        ];
+
+        var leftRail = VStack(Space.Xs, [
+            SectionHeader("Stories"),
+            .. stories.Select(story => (Node)NavItem(
+                key: $"story:{story.Identifier}",
+                label: story.Title,
+                icon: StoryIcon(story.Status),
+                action: $"story:{story.Identifier}",
+                badge: story.Status,
+                subtitle: story.Identifier,
+                selected: string.Equals(story.Identifier, state.SelectedStoryId, StringComparison.OrdinalIgnoreCase),
+                command: Sends(new SelectEngineerStory(story.Identifier))))
+        ]);
 
         var kanbanCards = stories.Select(static s => new KanbanCardItem(
             s.Identifier,
@@ -357,44 +410,64 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
                 string.Create(CultureInfo.InvariantCulture, $"{r.Done}/{r.Total}"),
             ])).ToArray();
 
-        var mainStage = state.Mode switch
+        Node mainStage = state.Mode switch
         {
-            EngineerMode.Flow => VStack(
-                Text($"Flow — Kanban & Worker Lanes ({state.SelectedStoryId})"),
-                Child<IKanbanControl, KanbanProps>("kanban-board", new KanbanProps("Sprint Flow", FlowColumns, kanbanCards, SelectedCardId: state.SelectedStoryId))),
-            EngineerMode.Architecture => VStack(
-                Text($"Architecture — Live Markdraw & 5-Pillar Spec ({state.SelectedStoryId})"),
-                !string.IsNullOrWhiteSpace(state.SpecPreview) ? Card("5-Pillar Spec", state.SelectedStoryId)[MutedText(state.SpecPreview).ToNode()].ToNode() : null,
-                Child<IMarkdrawCanvas, CanvasProps>("arch-canvas", new CanvasProps())),
-            EngineerMode.Code => VStack(
-                Text($"Code — Semantic Diff & Build/Test Console ({state.SelectedStoryId})"),
-                Child<IDiffControl, CodeDiffProps>("code-diff", new CodeDiffProps())),
-            _ => VStack(
-                Text($"QA & Telemetry — Live Metrics & Verification ({state.SelectedStoryId})"),
-                LastRejection is { } rejection ? Banner("Release action refused", string.Join(" ", rejection.Messages), tone: "error") : null,
-                Child<ILiveChartControl, LiveChartProps>("qa-metrics", new LiveChartProps("Scenario Pass & OTel Span Latency", "bar")),
-                Child<IQueryTableControl, QueryTableProps>("qa-results", new QueryTableProps("Verification & Work Runs", QaColumns, Rows: qaRows))),
+            EngineerMode.Flow => Child<IKanbanControl, KanbanProps>(
+                "kanban-board",
+                new KanbanProps("Flow", FlowColumns, kanbanCards, SelectedCardId: state.SelectedStoryId)),
+            EngineerMode.Architecture => VStack(Space.Sm)[
+                HeaderBar("Architecture", $"{state.SelectedStoryId} · Live Markdraw & Specification",
+                    new Button("open-markdraw", "Open in Markdraw ↗", Intent: AppSignals.OpenApp("markdraw"))
+                    {
+                        Small = true,
+                        Icon = "pen-tool",
+                        Style = OsMixStyles.LinkAction(),
+                    }),
+                !string.IsNullOrWhiteSpace(state.SpecPreview)
+                    ? Markdown(state.SpecPreview)
+                    : null,
+                Child<IMarkdrawCanvas, CanvasProps>(
+                    "arch-canvas",
+                    new CanvasProps(Title: $"Architecture · {state.SelectedStoryId}"))
+            ],
+            EngineerMode.Code => VStack(Space.Sm)[
+                HeaderBar("Semantic Diff", $"{state.SelectedStoryId} · Workspace Changes"),
+                Child<IDiffControl, CodeDiffProps>("code-diff", new CodeDiffProps())
+            ],
+            _ => VStack(Space.Sm)[
+                HeaderBar(
+                    "QA & Release",
+                    !string.IsNullOrWhiteSpace(state.ReleaseBranch)
+                        ? $"Candidate {state.ReleaseBranch} · {state.OTelErrorSpans} error span(s)"
+                        : $"{state.SelectedStoryId} · Verification & Work Runs",
+                    !hasReleaseCandidate
+                        ? GhostButton("Approve & Release", "shield-check")
+                            .Key(ApproveReleaseButtonKey)
+                            .Small()
+                            .Disabled(string.IsNullOrWhiteSpace(state.ReleaseBranch))
+                            .Sends(new ApproveEngineerRelease(
+                                StoryId: state.SelectedStoryId,
+                                MilestoneSlug: state.MilestoneSlug,
+                                ReleaseBranch: state.ReleaseBranch,
+                                DevBoxId: state.DevBoxId,
+                                ReleaseCommitSha: state.ReleaseCommitSha))
+                            .ToNode()
+                        : null),
+                LastRejection is { } rejection
+                    ? Banner("Release action refused", string.Join(" ", rejection.Messages), tone: "error")
+                    : null,
+                Child<IQueryTableControl, QueryTableProps>(
+                    "qa-results",
+                    new QueryTableProps("Verification & Work Runs", QaColumns, Rows: qaRows))
+            ],
         };
-
-        var inspector = VStack(
-            Text("SPECIALIST INSPECTOR"),
-            Text(state.StatusBanner),
-            !string.IsNullOrWhiteSpace(state.ReleaseBranch) ? MutedText($"Candidate: {state.ReleaseBranch}").ToNode() : null,
-            PrimaryButton("Approve & Release", "shield-check")
-                .Key(ApproveReleaseButtonKey)
-                .Sends(new ApproveEngineerRelease(
-                    StoryId: state.SelectedStoryId,
-                    MilestoneSlug: state.MilestoneSlug,
-                    ReleaseBranch: state.ReleaseBranch,
-                    DevBoxId: state.DevBoxId,
-                    ReleaseCommitSha: state.ReleaseCommitSha)));
 
         return AppShell(
             "engineer-shell",
             sidebar: leftRail,
             body: mainStage,
             toolbar: toolbar,
-            inspector: inspector,
+            inspector: null,
             automationName: "Engineer");
     }
 
@@ -534,9 +607,12 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         _ => "scrum-master",
     };
 
-    private static Node ModeButton(string label, EngineerMode target, EngineerMode current)
-        => (target == current ? PrimaryButton($"● {label}") : Button(label)).Small().Sends(new SetEngineerMode(target));
-
-    private static Node StoryRow(string id, string title, string selected)
-        => Button(id == selected ? $"▸ {id} — {title}" : $"{id} — {title}").Small().Sends(new SelectEngineerStory(id));
+    private static string StoryIcon(string? status)
+        => NormalizeFlowColumn(status) switch
+        {
+            "in-progress" => "play",
+            "blocked" => "octagon-alert",
+            "done" => "circle-check",
+            _ => "circle-dot",
+        };
 }

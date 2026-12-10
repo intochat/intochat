@@ -107,4 +107,54 @@ void main() {
       expect(totalHeight, greaterThanOrEqualTo(420));
     },
   );
+
+  testWidgets(
+    'MarkdrawCanvasViewWidget does not spam POST /act on initial hydration',
+    (tester) async {
+      final actions = <UiAction>[];
+      final ctx = NodeContext(
+        view: 'owner/apps/engineer/children/arch-canvas',
+        generation: 1,
+        actNeuron: 'owner/apps/engineer',
+        childPath: 'arch-canvas',
+        childProps: const {
+          'title': 'Architecture',
+          'document': '/work/architecture.markdraw',
+          'showGrid': true,
+          'isEnabled': true,
+        },
+        send: (action) async {
+          actions.add(action);
+          return {'delivered': true};
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: UiTheme.intochat(Brightness.light),
+          home: Scaffold(
+            body: SizedBox(
+              width: 780,
+              height: 560,
+              child: NodeRenderer.render(
+                const CanvasViewNode(
+                  key: 'arch-canvas',
+                  revision: 1,
+                  elements: [],
+                  edges: [],
+                  selectedElementId: null,
+                  error: null,
+                ),
+                ctx,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(actions, isEmpty);
+      expect(ctx.actTarget('.'), 'arch-canvas');
+    },
+  );
 }

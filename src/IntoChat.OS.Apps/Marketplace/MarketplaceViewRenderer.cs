@@ -216,7 +216,7 @@ internal static class MarketplaceViewRenderer
     {
         if (string.Equals(state.SelectedKind, "experience", StringComparison.Ordinal) && state.SelectedExperience is { } bundle)
         {
-            return RenderExperienceDetail(bundle, installedMap);
+            return RenderExperienceDetail(bundle, state.SelectedFile, installedMap);
         }
 
         if (string.Equals(state.SelectedKind, "app", StringComparison.Ordinal) && state.SelectedApp is { } appDetail)
@@ -231,6 +231,7 @@ internal static class MarketplaceViewRenderer
 
     private static Node RenderExperienceDetail(
         ExperienceBundle bundle,
+        string? selectedFile,
         IReadOnlyDictionary<string, InstalledExperienceRecord> installedMap)
     {
         var manifest = bundle.Manifest;
@@ -258,6 +259,17 @@ internal static class MarketplaceViewRenderer
                     .ToButton());
             }
 
+            var firstScriptId = installed!.MountedScripts.FirstOrDefault() ?? bundle.Scripts.FirstOrDefault()?.ScriptId;
+            if (!string.IsNullOrWhiteSpace(firstScriptId))
+            {
+                actions.Add(new Button("marketplace:open-in-creator", "Edit in Creator ↗", Intent: AppSignals.OpenApp("creator", firstScriptId))
+                {
+                    Small = true,
+                    Icon = "code",
+                    Style = OsMixStyles.LinkAction(),
+                });
+            }
+
             actions.Add(DangerButton("Uninstall", "trash-2")
                 .Small()
                 .Key($"marketplace:uninstall-exp:{manifest.ExperienceId}")
@@ -265,52 +277,74 @@ internal static class MarketplaceViewRenderer
                 .ToButton());
         }
 
+        var statusKind = hasUpdate ? StatusKind.NeedsYou : isInstalled ? StatusKind.Done : StatusKind.Idle;
+        var statusLabel = hasUpdate ? "Update available" : isInstalled ? $"Installed · v{installed!.Version}" : $"v{manifest.Version} · By @{manifest.Publisher}";
+        var contractsSummary = bundle.RequiredContracts.Length == 0
+            ? "Local workspace only"
+            : string.Join(", ", bundle.RequiredContracts);
+
         var nodes = new List<Node>
         {
-            HeaderBar(manifest.Title, $"{manifest.ExperienceId} · v{manifest.Version} · {manifest.Category}", [.. actions]),
+            HeaderBar(manifest.Title, $"{manifest.ExperienceId} · SHA {ShortSha(bundle.Sha256)}", [.. actions]),
+            HStack(Space.Sm)[
+                StatusWord(statusKind, statusLabel),
+                MutedText($"Twin Rights: {contractsSummary}")
+            ],
             Text(string.IsNullOrWhiteSpace(manifest.Summary) ? "No summary provided." : manifest.Summary),
-            RecordCard(
-                "Skill Package",
-                manifest.Title,
-                [
-                    new("Skill ID", manifest.ExperienceId),
-                    new("Publisher", manifest.Publisher),
-                    new("SHA-256", bundle.Sha256),
-                    new("Status", hasUpdate ? "Update available" : isInstalled ? $"Installed (v{installed!.Version})" : "Not installed"),
-                    new("Twin Contracts", bundle.RequiredContracts.Length == 0 ? "None" : string.Join(", ", bundle.RequiredContracts)),
-                    new("Screens", bundle.ScreenAppKeys.Length == 0 ? "None" : string.Join(", ", bundle.ScreenAppKeys)),
-                ]),
         };
 
-        if (bundle.FeatureFiles.Length > 0)
+        var files = new List<(string Key, string Label, string Content, string Language)>();
+        foreach (var script in bundle.Scripts)
         {
-            nodes.Add(Divider("BDD Tests (.feature)"));
-            foreach (var feature in bundle.FeatureFiles)
-            {
-                nodes.Add(CodeBlock(feature.Path, feature.Content, language: "gherkin", maxHeight: 240));
-            }
+            var shortName = script.ScriptId.Contains('/', StringComparison.Ordinal)
+                ? script.ScriptId[(script.ScriptId.LastIndexOf('/') + 1)..]
+                : script.ScriptId;
+            files.Add(($"cs:{script.ScriptId}", $"{shortName}.cs", script.Source, "csharp"));
+        }
+        foreach (var feature in bundle.FeatureFiles)
+        {
+            files.Add(($"feature:{feature.Path}", feature.Path, feature.Content, "gherkin"));
         }
 
-        if (bundle.Scripts.Length > 0)
+        if (files.Count > 0)
         {
-            nodes.Add(Divider("C# Skills"));
-            foreach (var script in bundle.Scripts)
+            var active = files.FirstOrDefault(f => string.Equals(f.Key, selectedFile, StringComparison.Ordinal));
+            if (string.IsNullOrEmpty(active.Key))
             {
-                nodes.Add(CodeBlock(script.ScriptId, script.Source, language: "csharp", maxHeight: 280));
+                active = files[0];
             }
+
+            if (files.Count > 1)
+            {
+                nodes.Add(HStack(Space.Xs, [
+                    .. files.Select(f =>
+                    {
+                        var isCurrent = string.Equals(f.Key, active.Key, StringComparison.Ordinal);
+                        return (Node)GhostButton(f.Label, f.Language == "csharp" ? "code" : Icons.FileText)
+                            .Small()
+                            .Key($"marketplace:file:{f.Key}")
+                            .Style(OsMixStyles.FilterPill(isCurrent))
+                            .Sends(new MarketplaceSelectFile(f.Key));
+                    })
+                ]));
+            }
+
+            nodes.Add(CodeBlock(active.Label, active.Content, language: active.Language, maxHeight: 460));
         }
 
         if (bundle.OwnerRules.Length > 0)
         {
-            nodes.Add(Divider($"Seed OwnerRules (scope: experience:{manifest.ExperienceId})"));
             nodes.Add(Table(
-                "OwnerRules",
+                "Standing Rules",
                 ["Subject", "Rule", "Importance"],
                 [.. bundle.OwnerRules.Select(static r => (IReadOnlyList<string>)[r.Subject, r.RuleText, $"{r.Importance}"])]));
         }
 
         return VStack(Space.Md, [.. nodes]);
     }
+
+    private static string ShortSha(string? sha)
+        => string.IsNullOrWhiteSpace(sha) ? "none" : (sha.Length <= 12 ? sha : sha[..12]);
 
     private static Node RenderAppDetail(AppDetail detail)
     {

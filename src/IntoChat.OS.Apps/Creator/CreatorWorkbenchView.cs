@@ -1,16 +1,16 @@
 using System.Globalization;
 using DigitalBrain.Testing.Bdd;
 using DigitalBrain.UI;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Creator;
 
 /// <summary>
-/// Clean 2-pane Creator Skills Studio Stage (backed by <c>ISkill</c> + <c>IBehaviorHost</c>),
-/// embedded Marketplace Skill preview/installer, and 1-step Skill Publish card.
+/// Clean, single-purpose C# Skills Studio workbench (backed by <c>ISkill</c> + <c>IBehaviorHost</c>)
+/// and structured <see cref="SettingsPage"/> Marketplace Publish sheet.
 /// </summary>
 public static class CreatorWorkbenchView
 {
@@ -23,76 +23,54 @@ public static class CreatorWorkbenchView
             return RenderShareSheet(state);
         }
 
-        if (string.Equals(state.SidebarTab, "marketplace", StringComparison.OrdinalIgnoreCase))
-        {
-            return RenderMarketplaceSkillStage(state);
-        }
-
         var behavior = state.ActiveBehavior ?? CreatorBehaviorCatalog.BuiltInBehaviors()[0];
         var parsedFeature = CreatorBehaviorVerifier.ParseFeature(behavior.FeatureText);
-        var hasPending = behavior.PendingRevision is not null
-            || (!string.IsNullOrWhiteSpace(state.PendingMountConsentPlanId)
-                && string.Equals(state.PendingMountConsentScriptId, behavior.ScriptId, StringComparison.Ordinal));
+        var matchingReport = state.LastScenarioRun is { } r
+            && string.Equals(r.ScriptId, behavior.ScriptId, StringComparison.Ordinal)
+            ? r
+            : null;
 
-        var mountPill = hasPending
-            ? StatusPill(StatusKind.NeedsYou, "Needs Approval")
-            : behavior.IsMounted
-                ? StatusPill(
-                    behavior.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
-                    $"v{Math.Max(1, behavior.Version)} · Active")
-                : StatusPill(StatusKind.Idle, "Draft");
+        var triggersText = behavior.SubscribedSignals.Length > 0
+            ? $"On: {string.Join(", ", behavior.SubscribedSignals)}"
+            : "No signal triggers";
+        var contractsText = behavior.ScopedContracts.Length > 0
+            ? $"Twins: {string.Join(", ", behavior.ScopedContracts)}"
+            : "Local scope";
+        var subtitle = $"{behavior.ScriptId} · {triggersText} · {contractsText}";
 
-        var headerActions = new List<Node>
+        var trailing = new List<Node>();
+        if (matchingReport is not null)
         {
-            mountPill,
-            StatusPill(
+            trailing.Add(StatusWord(
+                matchingReport.Passed ? StatusKind.Done : StatusKind.Error,
+                string.Create(CultureInfo.InvariantCulture, $"{matchingReport.PassedCount}/{matchingReport.TotalCount} passed ({matchingReport.ElapsedMs:0.0} ms)")));
+        }
+        else
+        {
+            trailing.Add(StatusWord(
                 behavior.IsValid ? StatusKind.Done : StatusKind.Error,
-                behavior.IsValid ? "Valid" : $"{behavior.ValidationErrors.Length} Error(s)"),
-        };
+                behavior.IsValid
+                    ? "AST Valid"
+                    : string.Create(CultureInfo.InvariantCulture, $"{behavior.ValidationErrors.Length} Error(s)")));
+        }
 
         if (behavior.IsMounted)
         {
-            headerActions.Add(
-                GhostButton("Unmount", "power-off")
-                    .Key($"behavior-unmount:{behavior.ScriptId}")
-                    .Small()
-                    .Sends(new CreatorUnmountBehavior(behavior.ScriptId)));
+            trailing.Add(GhostButton("Unmount", "power-off")
+                .Key($"behavior-unmount:{behavior.ScriptId}")
+                .Small()
+                .Sends(new CreatorUnmountBehavior(behavior.ScriptId))
+                .ToNode());
         }
 
-        var subtitle = behavior.IsMounted && behavior.ProcessedCount > 0
-            ? $"{behavior.ScriptId} · {behavior.ProcessedCount} event(s) handled"
-            : behavior.ScriptId;
-
-        var header = HeaderBar(
-            behavior.DisplayName,
-            subtitle,
-            [.. headerActions]);
-
-        var wiringBar = RenderWiringStrip(behavior);
-        var tabBar = RenderSkillTabBar(state, parsedFeature.Scenarios.Count, controls);
-        var activeTabBody = state.SkillTab == "spec"
-            ? RenderFeatureSpecPane(behavior, parsedFeature, state.LastScenarioRun)
-            : RenderBehaviorScriptPane(state, behavior);
-
-        var sections = new List<Node> { header, wiringBar };
+        var sections = new List<Node>
+        {
+            HeaderBar(behavior.DisplayName, subtitle, [.. trailing]),
+        };
 
         if (behavior.PendingRevision is { } pending)
         {
-            var unconsented = pending.UnconsentedContracts.Length > 0
-                ? string.Join(", ", pending.UnconsentedContracts)
-                : string.Join(", ", pending.ScopedContracts);
-            sections.Add(Card(
-                "Pending Skill Update from @ino",
-                $"Requires owner approval for contracts: {unconsented}")[
-                HStack(Space.Xs)[
-                    PrimaryButton("Approve & Mount", Icons.Check)
-                        .Key("behavior-approve-pending-card")
-                        .Small()
-                        .Sends(new CreatorApproveSkill(behavior.ScriptId)),
-                    StatusPill(StatusKind.Idle, $"SHA · {ShortSha(pending.Sha256, 12)}")
-                ],
-                CodeBlock(behavior.FileName, pending.CSharpSource, "csharp", maxHeight: 200)
-            ]);
+            sections.Add(RenderPendingSkillApprovalGate(behavior, pending));
         }
 
         if (!behavior.IsValid && behavior.ValidationErrors.Length > 0)
@@ -105,245 +83,154 @@ public static class CreatorWorkbenchView
             sections.Add(Banner("Runtime Error", behavior.LastError, tone: "error"));
         }
 
-        sections.Add(tabBar);
-        sections.Add(activeTabBody);
-
-        return VStack(Space.Md, [.. sections]);
-    }
-
-    private static Node RenderWiringStrip(CreatorBehaviorEntry behavior)
-    {
-        var consented = new HashSet<string>(behavior.ConsentedContracts ?? [], StringComparer.OrdinalIgnoreCase);
-        var triggers = behavior.SubscribedSignals.Length > 0
-            ? behavior.SubscribedSignals.Select(static s => (Node)StatusPill(StatusKind.Done, $"On: {s}")).ToArray()
-            : [StatusPill(StatusKind.Idle, "No triggers")];
-
-        var contracts = behavior.ScopedContracts.Length > 0
-            ? behavior.ScopedContracts.Select(c =>
-                (Node)StatusPill(
-                    consented.Contains(c) || behavior.IsMounted ? StatusKind.Done : StatusKind.Working,
-                    $"Uses: {c}")).ToArray()
-            : [StatusPill(StatusKind.Idle, "No external twins")];
-
-        return Toolbar([
-            .. triggers,
-            MutedText("→"),
-            .. contracts,
+        sections.Add(HStack(Space.Sm)[
+            RenderSkillTabBar(state, behavior, parsedFeature.Scenarios.Count, controls),
+            FlexSpacer(),
+            state.SkillTab is "code" or "split"
+                ? GhostButton(
+                        state.ShowScriptEditor ? "Syntax View" : "Edit Code",
+                        state.ShowScriptEditor ? "eye" : "pencil")
+                    .Key("behavior-toggle-editor")
+                    .Small()
+                    .Sends(new CreatorToggleScriptEditor(!state.ShowScriptEditor))
+                    .ToNode()
+                : null
         ]);
+
+        sections.Add(state.SkillTab switch
+        {
+            "spec" => RenderFeatureSpecPane(behavior, matchingReport),
+            "split" => ResponsiveSplit(
+                RenderBehaviorScriptPane(state, behavior),
+                RenderFeatureSpecPane(behavior, matchingReport),
+                leadingExtent: 460,
+                gap: Space.Lg),
+            _ => RenderBehaviorScriptPane(state, behavior),
+        });
+
+        return VStack(Space.Sm, [.. sections]);
     }
 
-    private static Node RenderSkillTabBar(CreatorWorkspaceState state, int scenarioCount, CreatorView.Children? controls)
+    private static Node RenderPendingSkillApprovalGate(CreatorBehaviorEntry behavior, PendingSkillRevision pending)
+    {
+        var currentVer = string.Create(CultureInfo.InvariantCulture, $"v{Math.Max(1, behavior.Version)}");
+        var nextVer = string.Create(CultureInfo.InvariantCulture, $"v{Math.Max(1, behavior.Version) + 1}");
+        var requestedContracts = pending.UnconsentedContracts.Length > 0
+            ? string.Join(", ", pending.UnconsentedContracts)
+            : (pending.ScopedContracts.Length > 0 ? string.Join(", ", pending.ScopedContracts) : "Local workspace only");
+        var previousContracts = behavior.ConsentedContracts is { Length: > 0 } prev
+            ? string.Join(", ", prev)
+            : (behavior.ScopedContracts.Length > 0 ? string.Join(", ", behavior.ScopedContracts) : "None");
+        var verificationText = pending.Verification is { } v
+            ? (v.Passed
+                ? string.Create(CultureInfo.InvariantCulture, $"{v.PassedScenarios}/{v.TotalScenarios} passed ({v.ElapsedMs:0.0} ms)")
+                : string.Create(CultureInfo.InvariantCulture, $"{v.FailedScenarios} failed · {v.Summary}"))
+            : "Verified AST & compilation";
+
+        var approvalRows = new List<ApprovalRowNode>
+        {
+            new("Version", currentVer, nextVer),
+            new("SHA-256 Digest", ShortSha(behavior.MountedSha256 ?? behavior.Sha256, 12), ShortSha(pending.Sha256, 12)),
+            new("Twin Contracts", previousContracts, requestedContracts, Warn: pending.UnconsentedContracts.Length > 0),
+            new("Verification", "", verificationText, Warn: pending.Verification is { Passed: false }),
+        };
+
+        return VStack(Space.Xs)[
+            ApprovalCard(
+                key: $"pending-skill-gate:{behavior.ScriptId}",
+                id: $"skill-rev:{behavior.ScriptId}:{ShortSha(pending.Sha256, 8)}",
+                title: $"Pending Self-Programming Update · {behavior.DisplayName}",
+                summary: "@ino staged a verified C# skill revision requesting owner capability consent before hot-mounting.",
+                rows: approvalRows,
+                valueLabel: "Proposed Revision",
+                systemName: "Ino",
+                status: "pending",
+                icon: "shield-alert",
+                capabilityLabel: "Skill Consent"),
+            CodeBlock($"{behavior.FileName} (staged revision)", pending.CSharpSource, "csharp", maxHeight: 220)
+        ];
+    }
+
+    private static Node RenderSkillTabBar(
+        CreatorWorkspaceState state,
+        CreatorBehaviorEntry behavior,
+        int scenarioCount,
+        CreatorView.Children? controls)
     {
         var specLabel = scenarioCount > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"Test (.feature · {scenarioCount})")
-            : "Test (.feature)";
+            ? string.Create(CultureInfo.InvariantCulture, $"{behavior.FeatureFileName} ({scenarioCount})")
+            : behavior.FeatureFileName;
         if (controls?.TabStrip(CreatorView.SkillTabsKey, new TabStripProps(
             [
-                new("code", "Code (C#)"),
+                new("code", behavior.FileName),
                 new("spec", specLabel),
+                new("split", "Split"),
             ],
-            AutomationName: "Skill view",
+            AutomationName: "Skill files",
             SelectedId: state.SkillTab)) is { } tabStrip)
         {
             return tabStrip;
         }
 
         return HStack(Space.Xs)[
-            SkillTabButton("code", "Code (C#)", state.SkillTab != "spec"),
-            SkillTabButton("spec", specLabel, state.SkillTab == "spec")
+            SkillTabButton("code", behavior.FileName, state.SkillTab == "code"),
+            SkillTabButton("spec", specLabel, state.SkillTab == "spec"),
+            SkillTabButton("split", "Split", state.SkillTab == "split")
         ];
     }
 
     private static Node SkillTabButton(string tabId, string label, bool active)
-        => (active ? PrimaryButton(label) : GhostButton(label))
+        => GhostButton(label)
             .Key($"skill-tab:{tabId}")
             .Small()
             .Style(OsMixStyles.FilterPill(active))
             .Sends(new CreatorSelectSkillTab(tabId));
 
+    private static Node RenderBehaviorScriptPane(CreatorWorkspaceState state, CreatorBehaviorEntry behavior)
+        => state.ShowScriptEditor
+            ? MultilineField(behavior.FileName, "// await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { ... }")
+                .Key("behavior-script-editor")
+                .NoLabel()
+                .Value(behavior.CSharpSource)
+                .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId))
+            : CodeBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 560);
+
     private static Node RenderFeatureSpecPane(
         CreatorBehaviorEntry behavior,
-        GherkinFeature parsedFeature,
         CreatorScenarioRunReport? lastRun)
     {
         var children = new List<Node>();
 
-        if (lastRun is not null && string.Equals(lastRun.ScriptId, behavior.ScriptId, StringComparison.Ordinal))
+        if (lastRun is not null)
         {
-            children.Add(RenderScenarioRunCard(lastRun));
-        }
-        else if (parsedFeature.Scenarios.Count > 0)
-        {
-            var previewRows = parsedFeature.Scenarios.Select(sc =>
-                (Node)MutedText($"• {sc.Name} ({sc.Steps.Count} step(s))")).ToArray();
-            children.Add(Card("Scenarios Ready", "Click 'Test' in the top bar to run in-memory TestOS verification.")[
-                VStack(Space.Xs, previewRows)
-            ]);
+            if (!lastRun.Passed)
+            {
+                var failures = lastRun.Scenarios
+                    .Where(static s => !s.Passed)
+                    .Select(static s => $"{s.ScenarioName}: {s.Steps.FirstOrDefault(static st => !st.Passed)?.FailureMessage ?? "Failed"}")
+                    .ToArray();
+                children.Add(Banner(
+                    string.Create(CultureInfo.InvariantCulture, $"{lastRun.FailedCount} Scenario(s) Failed"),
+                    string.Join("\n", failures),
+                    tone: "error"));
+            }
+            else
+            {
+                children.Add(Banner(
+                    "All Scenarios Passed",
+                    string.Create(CultureInfo.InvariantCulture, $"{lastRun.PassedCount}/{lastRun.TotalCount} verified in {lastRun.ElapsedMs:0.0} ms on TestOS."),
+                    tone: "done"));
+            }
         }
 
         children.Add(
-            MultilineField($"BDD Test ({behavior.FeatureFileName})", "Feature: ...\n\n  Scenario: ...\n    Given ...\n    When ...\n    Then ...")
+            MultilineField(behavior.FeatureFileName, "Feature: ...\n\n  Scenario: ...\n    Given ...\n    When ...\n    Then ...")
                 .Key("behavior-feature-editor")
+                .NoLabel()
                 .Value(behavior.FeatureText)
-                .Description("Plain-English Given/When/Then BDD test verified in-memory on TestOS.")
                 .SendsOnChange(new CreatorEditBehaviorFeature(behavior.ScriptId)));
 
         return VStack(Space.Sm, [.. children]);
-    }
-
-    private static Node RenderScenarioRunCard(CreatorScenarioRunReport report)
-    {
-        var status = report.Passed ? StatusKind.Done : StatusKind.Error;
-        var summaryLabel = string.Create(
-            CultureInfo.InvariantCulture,
-            $"{report.PassedCount}/{report.TotalCount} Passed · {report.ElapsedMs:0.0}ms");
-
-        var scenarioNodes = new List<Node>(report.Scenarios.Length);
-        foreach (var sc in report.Scenarios)
-        {
-            var stepNodes = sc.Steps.Select(step =>
-            {
-                var mark = step.Passed ? "✓" : "✗";
-                var text = string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{mark} {step.Keyword} {step.Text} ({step.ElapsedMs:0.0}ms)");
-                return (Node)(step.Passed ? MutedText(text) : Text($"{text} — {step.FailureMessage}"));
-            }).ToArray();
-
-            var traceLine = sc.CausalTrace.Length > 0
-                ? (Node)HStack(Space.Xs, [.. sc.CausalTrace.Distinct(StringComparer.Ordinal).Select(sig => StatusPill(StatusKind.Idle, sig))])
-                : MutedText("No signals journaled.");
-
-            scenarioNodes.Add(Card(
-                $"{(sc.Passed ? "✓" : "✗")} {sc.ScenarioName}",
-                string.Create(CultureInfo.InvariantCulture, $"{sc.ElapsedMs:0.0}ms · {sc.Steps.Length} step(s)"))[
-                VStack(Space.Xs, stepNodes),
-                traceLine
-            ]);
-        }
-
-        return Card($"Test Results · {report.FeatureName}", summaryLabel)[
-            HStack(Space.Xs)[
-                StatusPill(status, report.Passed ? "All Passed" : $"{report.FailedCount} Failed"),
-                StatusPill(StatusKind.Idle, string.Create(CultureInfo.InvariantCulture, $"{report.ElapsedMs:0.0}ms"))
-            ],
-            VStack(Space.Xs, [.. scenarioNodes])
-        ];
-    }
-
-    private static Node RenderBehaviorScriptPane(CreatorWorkspaceState state, CreatorBehaviorEntry behavior)
-    {
-        if (state.ShowScriptEditor)
-        {
-            return MultilineField($"C# Skill ({behavior.FileName})", "// await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { ... }")
-                .Key("behavior-script-editor")
-                .Value(behavior.CSharpSource)
-                .Description("Reactive C# skill using Brain.On<TSignal>(twin?) and Brain.Get<TContract>(key).")
-                .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId));
-        }
-
-        return CodeBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 520);
-    }
-
-    private static Node RenderMarketplaceSkillStage(CreatorWorkspaceState state)
-    {
-        if (state.SelectedMarketplaceSkill is not { } bundle)
-        {
-            return Empty(
-                "Browse Marketplace Skills",
-                state.MarketplaceSkills.Length == 0
-                    ? "No skills have been published yet. Open any skill in 'My Skills' and click 'Publish' to share it."
-                    : "Select a skill package from the Marketplace list on the left to inspect its C# code, BDD test, and install it in one click.");
-        }
-
-        var manifest = bundle.Manifest;
-        var installed = state.InstalledMarketplaceSkills.FirstOrDefault(r =>
-            string.Equals(r.ExperienceId, manifest.ExperienceId, StringComparison.OrdinalIgnoreCase));
-        var isInstalled = installed is not null;
-        var hasUpdate = isInstalled && (!string.Equals(installed!.Sha256, bundle.Sha256, StringComparison.OrdinalIgnoreCase)
-            || AppVersions.Compare(manifest.Version, installed.Version) > 0);
-        var awaitingApproval = string.Equals(state.PendingMarketplaceConsentId, manifest.ExperienceId, StringComparison.OrdinalIgnoreCase);
-
-        var actions = new List<Node>();
-        if (!isInstalled || hasUpdate)
-        {
-            actions.Add(PrimaryButton(hasUpdate ? "Update Skill" : "Install Skill", "download")
-                .Key($"creator:install-mkt:{manifest.ExperienceId}")
-                .Small()
-                .Sends(new CreatorInstallMarketplaceSkill(manifest.ExperienceId))
-                .ToButton());
-        }
-
-        if (isInstalled)
-        {
-            var firstScriptId = installed!.MountedScripts.FirstOrDefault() ?? bundle.Scripts.FirstOrDefault()?.ScriptId;
-            if (!string.IsNullOrWhiteSpace(firstScriptId))
-            {
-                actions.Add(Button("Open in My Skills", "code")
-                    .Key($"creator:open-installed:{firstScriptId}")
-                    .Small()
-                    .Sends(new CreatorSelectBehavior(firstScriptId))
-                    .ToButton());
-            }
-
-            actions.Add(DangerButton("Uninstall", "trash-2")
-                .Key($"creator:uninstall-mkt:{manifest.ExperienceId}")
-                .Small()
-                .Sends(new CreatorUninstallMarketplaceSkill(manifest.ExperienceId))
-                .ToButton());
-        }
-
-        var contractPills = bundle.RequiredContracts.Length > 0
-            ? bundle.RequiredContracts.Select(static c => (Node)StatusPill(StatusKind.Working, $"Uses: {c}")).ToArray()
-            : [StatusPill(StatusKind.Idle, "No external twins")];
-
-        var sections = new List<Node>
-        {
-            HeaderBar(manifest.Title, $"{manifest.ExperienceId} · v{manifest.Version}", [.. actions]),
-            Text(string.IsNullOrWhiteSpace(manifest.Summary) ? "No description provided." : manifest.Summary),
-            Toolbar([
-                StatusPill(isInstalled ? (hasUpdate ? StatusKind.NeedsYou : StatusKind.Done) : StatusKind.Idle,
-                    hasUpdate ? "Update Available" : isInstalled ? $"Installed (v{installed!.Version})" : "Not Installed"),
-                .. contractPills,
-                FlexSpacer(),
-                StatusPill(StatusKind.Idle, $"SHA · {ShortSha(bundle.Sha256, 12)}"),
-            ]),
-        };
-
-        if (awaitingApproval)
-        {
-            var contractsText = bundle.RequiredContracts.Length == 0
-                ? "Local workspace only (no external connectors)"
-                : string.Join(", ", bundle.RequiredContracts);
-            sections.Add(Card(
-                hasUpdate ? $"Approve Update · {manifest.Title}" : $"Approve Install · {manifest.Title}",
-                $"Publisher: {manifest.Publisher} · Works through: {contractsText}")[
-                HStack(Space.Sm)[
-                    PrimaryButton(hasUpdate ? "Approve & Update Skill" : "Approve & Install Skill", "shield-check")
-                        .Key($"creator:confirm-install-mkt:{manifest.ExperienceId}")
-                        .Small()
-                        .Sends(new CreatorInstallMarketplaceSkill(manifest.ExperienceId, bundle.Sha256))
-                        .ToButton(),
-                    GhostButton("Cancel")
-                        .Key("creator:cancel-install-mkt")
-                        .Small()
-                        .Sends(new CreatorInstallMarketplaceSkill(manifest.ExperienceId, "cancel"))
-                        .ToButton()
-                ]
-            ]);
-        }
-
-        foreach (var script in bundle.Scripts)
-        {
-            sections.Add(CodeBlock(script.ScriptId + ".cs", script.Source, language: "csharp", maxHeight: 280));
-        }
-
-        foreach (var feature in bundle.FeatureFiles)
-        {
-            sections.Add(CodeBlock(feature.Path, feature.Content, language: "gherkin", maxHeight: 220));
-        }
-
-        return VStack(Space.Md, [.. sections]);
     }
 
     private static Node RenderShareSheet(CreatorWorkspaceState state)
@@ -374,79 +261,128 @@ public static class CreatorWorkbenchView
         var scriptToggles = behaviors.Select(b =>
         {
             var active = included.Contains(b.ScriptId);
-            return (Node)(active ? PrimaryButton($"✓ {b.ScriptId}", "check") : GhostButton($"+ {b.ScriptId}", "plus"))
+            return (Node)GhostButton(active ? $"✓ {b.ScriptId}" : $"+ {b.ScriptId}", active ? Icons.Check : Icons.Plus)
                 .Key($"share-toggle:{b.ScriptId}")
                 .Small()
                 .Style(OsMixStyles.FilterPill(active))
                 .Sends(new CreatorShareSheetStep(Action: $"toggle:{b.ScriptId}"));
         }).ToArray();
 
-        var bodyItems = new List<Node>
+        var pageSections = new List<Node>();
+
+        if (!string.IsNullOrWhiteSpace(sheet.Error))
         {
-            HStack(Space.Sm)[
-                TextField("Publisher", "local")
-                    .Key("share-field-publisher")
-                    .Value(sheet.PublisherHandle)
-                    .SendsOnChange(new CreatorEditShareField("publisher")),
-                TextField("Skill Package ID", "my-skill")
-                    .Key("share-field-experience")
-                    .Value(sheet.ExperienceId)
-                    .SendsOnChange(new CreatorEditShareField("experience-id")),
-                TextField("Version", "1.0.0")
-                    .Key("share-field-version")
-                    .Value(sheet.Version)
-                    .SendsOnChange(new CreatorEditShareField("version"))
-            ],
-            TextField("Title", "My Skill")
-                .Key("share-field-title")
-                .Value(sheet.Title)
-                .SendsOnChange(new CreatorEditShareField("title")),
-            MultilineField("Summary", "What does this skill do?")
-                .Key("share-field-description")
-                .Value(sheet.Description)
-                .SendsOnChange(new CreatorEditShareField("description")),
-            SectionHeader("Included Skills (.cs + .feature)"),
-            HStack(Space.Xs, scriptToggles),
-            MutedText(string.IsNullOrWhiteSpace(previewDigest)
-                ? "Select at least one skill before publishing."
-                : $"Bundle SHA-256: {ShortSha(previewDigest, 16)}"),
-        };
+            pageSections.Add(Banner("Publish Error", sheet.Error, tone: "error"));
+        }
 
         if (!string.IsNullOrWhiteSpace(sheet.PublishedPostId))
         {
-            bodyItems.Add(Banner(
+            pageSections.Add(Banner(
                 "Skill Published to Marketplace",
                 $"Published '{sheet.FullHandle}' (Post: {sheet.PublishedPostId}, SHA: {ShortSha(sheet.PublishedDigest, 12)}).",
                 tone: "done"));
         }
 
-        bodyItems.Add(HStack(Space.Xs)[
-            GhostButton("Close", "x")
-                .Key("share-close")
-                .Small()
-                .Sends(new CreatorShareSheetStep(Action: "close")),
-            FlexSpacer(),
-            PrimaryButton("Publish to Marketplace", "package")
-                .Key("share-publish")
-                .Small()
-                .Disabled(selectedEntries.Length == 0)
-                .Sends(new CreatorPublishExperienceBundle(
-                    Handle: sheet.FullHandle,
-                    Title: sheet.Title,
-                    Description: sheet.Description,
-                    Version: sheet.Version,
-                    ScriptIds: [.. selectedEntries.Select(static e => e.ScriptId)]))
-        ]);
+        pageSections.Add(SettingsSection(
+            "share-identity",
+            "Package Identity",
+            [
+                SettingRow(
+                    "share-row-publisher",
+                    "Publisher Handle",
+                    "Owner namespace under which this package is listed",
+                    below: TextField("Publisher", "local")
+                        .Key("share-field-publisher")
+                        .NoLabel()
+                        .Value(sheet.PublisherHandle)
+                        .SendsOnChange(new CreatorEditShareField("publisher")),
+                    icon: "user"),
+                SettingRow(
+                    "share-row-package-id",
+                    "Skill Package ID",
+                    "Slug identifier combined with your publisher handle",
+                    below: TextField("Skill Package ID", "my-skill")
+                        .Key("share-field-experience")
+                        .NoLabel()
+                        .Value(sheet.ExperienceId)
+                        .SendsOnChange(new CreatorEditShareField("experience-id")),
+                    icon: "package"),
+                SettingRow(
+                    "share-row-version",
+                    "Version",
+                    "Immutable release version (e.g. 1.0.0)",
+                    below: TextField("Version", "1.0.0")
+                        .Key("share-field-version")
+                        .NoLabel()
+                        .Value(sheet.Version)
+                        .SendsOnChange(new CreatorEditShareField("version")),
+                    icon: "tag"),
+                SettingRow(
+                    "share-row-title",
+                    "Display Title",
+                    "Human-readable title shown in Marketplace",
+                    below: TextField("Title", "My Skill")
+                        .Key("share-field-title")
+                        .NoLabel()
+                        .Value(sheet.Title)
+                        .SendsOnChange(new CreatorEditShareField("title"))),
+                SettingRow(
+                    "share-row-description",
+                    "Summary",
+                    "Describe triggers, Twin capabilities, and expected outcomes",
+                    below: MultilineField("Summary", "What does this skill do?")
+                        .Key("share-field-description")
+                        .NoLabel()
+                        .Value(sheet.Description)
+                        .SendsOnChange(new CreatorEditShareField("description"))),
+            ]));
 
-        return VStack(Space.Md)[
-            HeaderBar("Publish Skill to Marketplace", $"{sheet.FullHandle} · v{sheet.Version}"),
-            !string.IsNullOrWhiteSpace(sheet.Error)
-                ? Banner("Publish Error", sheet.Error, tone: "error")
-                : new Spacer(0),
-            Card("Skill Package", "Share this skill and its BDD test so anyone can install it from Marketplace.")[
-                VStack(Space.Sm, [.. bodyItems])
-            ]
-        ];
+        var digestLine = string.IsNullOrWhiteSpace(previewDigest)
+            ? "Select at least one skill before publishing."
+            : $"Bundle SHA-256: {ShortSha(previewDigest, 16)}";
+
+        pageSections.Add(SettingsSection(
+            "share-publish-footer",
+            "Included Skills & Publish",
+            [
+                SettingRow(
+                    "share-row-scripts",
+                    "Bundled Skills",
+                    "Toggle which C# skills and paired .feature specs belong in this package",
+                    control: StatusWord(
+                        selectedEntries.Length > 0 ? StatusKind.Done : StatusKind.NeedsYou,
+                        string.Create(CultureInfo.InvariantCulture, $"{selectedEntries.Length} selected")),
+                    below: HStack(Space.Xs, scriptToggles)),
+                SettingRow(
+                    "share-row-digest",
+                    "Canonical SHA-256 Digest",
+                    digestLine,
+                    icon: "shield-check",
+                    control: HStack(Space.Sm)[
+                        GhostButton("Close", "x")
+                            .Key("share-close")
+                            .Small()
+                            .Sends(new CreatorShareSheetStep(Action: "close")),
+                        PrimaryButton("Publish to Marketplace", "package")
+                            .Key("share-publish")
+                            .Small()
+                            .Disabled(selectedEntries.Length == 0)
+                            .Sends(new CreatorPublishExperienceBundle(
+                                Handle: sheet.FullHandle,
+                                Title: sheet.Title,
+                                Description: sheet.Description,
+                                Version: sheet.Version,
+                                ScriptIds: [.. selectedEntries.Select(static e => e.ScriptId)]))
+                    ]),
+            ]));
+
+        return SettingsPage(
+            key: "creator-publish-page",
+            title: "Publish Skill to Marketplace",
+            sections: pageSections,
+            line: $"{sheet.FullHandle} · v{version}",
+            backLabel: "Back to Skills",
+            back: Sends(new CreatorShareSheetStep(Action: "close")));
     }
 
     private static string ShortSha(string? sha, int length = 8)

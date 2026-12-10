@@ -550,6 +550,14 @@
         }
       },
       {
+        "name": "SyncCanvas",
+        "signal": "canvas.sync",
+        "args": {
+          "markdraw": "String",
+          "revision": "int?"
+        }
+      },
+      {
         "name": "UpdateElement",
         "signal": "control.updateElement",
         "args": {

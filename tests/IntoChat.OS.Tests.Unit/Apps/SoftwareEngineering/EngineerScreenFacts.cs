@@ -15,6 +15,7 @@ public sealed class EngineerScreenFacts
     public async Task EngineerScreenRendersAllFourModesAndHandlesModeSwitching()
     {
         await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
+        os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
         os.Register<EngineerScreen>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
@@ -25,6 +26,8 @@ public sealed class EngineerScreenFacts
 
         var initialJson = System.Text.Json.JsonSerializer.Serialize(initial);
         Assert.Contains("Flow", initialJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("specialist-chat", initialJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("SPECIALIST INSPECTOR", initialJson, StringComparison.Ordinal);
 
         await screen.Dispatch(new Command(".", "swe.engineer.set-mode", System.Text.Json.JsonSerializer.SerializeToElement(new SetEngineerMode(EngineerMode.Architecture))));
         var arch = await screen.Read();

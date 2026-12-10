@@ -787,5 +787,118 @@ void main() {
         expect(find.text('Won'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'row with flex spacer lays out nested surface, card, column, settingsSection, and field without infinite-width exceptions',
+      (tester) async {
+        tester.view.physicalSize = const Size(480, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await _host(tester, {
+          'kind': 'appShell',
+          'key': 'creator-shell',
+          'sidebar': {
+            'kind': 'column',
+            'gap': 10,
+            'children': [
+              {
+                'kind': 'row',
+                'gap': 8,
+                'children': [
+                  {
+                    'kind': 'surface',
+                    'surfaceKind': 'recessed',
+                    'padding': 5,
+                    'children': [
+                      {
+                        'kind': 'row',
+                        'gap': 4,
+                        'children': [
+                          {
+                            'kind': 'button',
+                            'key': 'tab-skills',
+                            'label': 'My Skills',
+                          },
+                          {
+                            'kind': 'button',
+                            'key': 'tab-mkt',
+                            'label': 'Marketplace (3)',
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                  {'kind': 'spacer', 'size': 0},
+                  {'kind': 'button', 'key': 'behavior-new', 'label': '+ New'},
+                ],
+              },
+              {
+                'kind': 'field',
+                'key': 'creator:skill-search',
+                'name': 'search',
+                'fieldKind': 'search',
+                'placeholder': 'Search skills…',
+              },
+            ],
+          },
+          'body': {
+            'kind': 'column',
+            'gap': 14,
+            'children': [
+              {
+                'kind': 'grid',
+                'columns': 3,
+                'gap': 10,
+                'children': [
+                  {
+                    'kind': 'statCard',
+                    'key': 'metric:skill-runtime',
+                    'label': 'Runtime Status',
+                    'value': 'Active · v1',
+                    'delta': '4 event(s) handled',
+                    'tone': 'done',
+                  },
+                  {
+                    'kind': 'statCard',
+                    'key': 'metric:skill-wiring',
+                    'label': 'Causal Wiring',
+                    'value': '1 signal(s) → 2 twin(s)',
+                    'delta': '2/2 consented',
+                    'tone': 'neutral',
+                  },
+                ],
+              },
+              {
+                'kind': 'settingsSection',
+                'key': 'share-identity',
+                'label': 'Identity & Versioning',
+                'children': [
+                  {
+                    'kind': 'settingRow',
+                    'key': 'share-row-publisher',
+                    'label': 'Publisher Handle',
+                    'help': 'Owner namespace',
+                    'control': {
+                      'kind': 'field',
+                      'key': 'share-field-publisher',
+                      'name': 'publisher',
+                      'fieldKind': 'text',
+                      'placeholder': 'local',
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        });
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('My Skills'), findsOneWidget);
+        expect(find.text('Runtime Status'), findsOneWidget);
+        expect(find.text('Publisher Handle'), findsOneWidget);
+      },
+    );
   });
 }

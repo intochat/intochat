@@ -29,7 +29,7 @@ internal static class CreatorSkillsDomain
         Func<string?> CallerAccount,
         Func<string> BrainIdValue,
         Func<DateTimeOffset> NowUtc,
-        ILogger Log);
+        ILogger? Log);
 
     public static async Task<CreatorWorkspaceState> SelectBehaviorAsync(
         Context ctx,
@@ -223,7 +223,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                ctx.Log.LogWarning(error, "ISkill.ApprovePending failed for {ScriptId}; falling back to HotMountBehavior.", scriptId);
+                LogSwallowed(ctx.Log, error, $"ISkill.ApprovePending failed for {scriptId}; falling back to HotMountBehavior.");
             }
         }
 
@@ -308,7 +308,7 @@ internal static class CreatorSkillsDomain
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    ctx.Log.LogWarning(error, "Optional confirmation request skipped for {ScriptId}.", entry.ScriptId);
+                    LogSwallowed(ctx.Log, error, $"Optional confirmation request skipped for {entry.ScriptId}.");
                 }
             }
 
@@ -347,7 +347,7 @@ internal static class CreatorSkillsDomain
                 }
                 catch (Exception skillError) when (skillError is not OperationCanceledException)
                 {
-                    ctx.Log.LogWarning(skillError, "Optional ISkill.Evolve sync skipped during HotMountBehavior for {ScriptId}.", entry.ScriptId);
+                    LogSwallowed(ctx.Log, skillError, $"Optional ISkill.Evolve sync skipped during HotMountBehavior for {entry.ScriptId}.");
                 }
             }
 
@@ -383,7 +383,7 @@ internal static class CreatorSkillsDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            ctx.Log.LogDebug(error, "Hot-mount failed for {ScriptId}.", entry.ScriptId);
+            LogSwallowed(ctx.Log, error, $"Hot-mount failed for {entry.ScriptId}.");
             return state.UpsertBehavior(inspectedEntry with { LastError = error.Message }) with
             {
                 Status = $"Hot-mount failed for {entry.ScriptId}: {error.Message}",
@@ -430,7 +430,7 @@ internal static class CreatorSkillsDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            DigitalBrain.Log.Swallow.LogSwallowed(global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreatorApp>.Instance, error, "unmounting behavior script");
+            LogSwallowed(ctx.Log, error, $"Could not unmount {scriptId}.");
             return state with { Status = $"Could not unmount {scriptId}: {error.Message}" };
         }
     }
@@ -632,7 +632,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                ctx.Log.LogWarning(error, "Marketplace experience upsert failed for {Handle}.", handle);
+                LogSwallowed(ctx.Log, error, $"Marketplace experience upsert failed for {handle}.");
                 return state with
                 {
                     ShareSheet = sheet with { IsOpen = true, Step = 3, Error = error.Message },
@@ -658,7 +658,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                ctx.Log.LogWarning(error, "Post publish failed while packaging experience {Handle}.", handle);
+                LogSwallowed(ctx.Log, error, $"Post publish failed while packaging experience {handle}.");
                 return state with
                 {
                     ShareSheet = sheet with { IsOpen = true, Step = 3, Error = error.Message },
@@ -689,181 +689,8 @@ internal static class CreatorSkillsDomain
         };
     }
 
-    public static async Task<CreatorWorkspaceState> SetSidebarTabAsync(
-        Context ctx,
-        CreatorWorkspaceState state,
-        CreatorSetSidebarTab request)
-    {
-        var next = state.SetSidebarTab(request.Tab);
-        next = await RefreshMarketplaceSkillsAsync(ctx, next);
-        if (next.SidebarTab == "marketplace"
-            && next.SelectedMarketplaceSkill is null
-            && next.MarketplaceSkills.FirstOrDefault() is { } first)
-        {
-            next = await SelectMarketplaceSkillAsync(ctx, next, new CreatorSelectMarketplaceSkill(first.ExperienceId));
-        }
-
-        return next;
-    }
-
     public static CreatorWorkspaceState SearchSkills(CreatorWorkspaceState state, CreatorSearchSkills request)
         => state with { SkillSearchQuery = request.Value?.Trim() ?? string.Empty };
-
-    public static async Task<CreatorWorkspaceState> SelectMarketplaceSkillAsync(
-        Context ctx,
-        CreatorWorkspaceState state,
-        CreatorSelectMarketplaceSkill request)
-    {
-        var expId = Blank(request.ExperienceId);
-        if (expId is null)
-        {
-            return state;
-        }
-
-        ExperienceBundle? bundle = null;
-        if (ctx.Marketplace is { } marketplace)
-        {
-            try
-            {
-                bundle = await marketplace.ReadExperience(expId);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                ctx.Log.LogWarning(error, "Could not read Marketplace skill '{ExperienceId}'.", expId);
-            }
-        }
-
-        if (bundle is null)
-        {
-            return state.SetSidebarTab("marketplace") with
-            {
-                SelectedMarketplaceSkillId = expId,
-                SelectedMarketplaceSkill = null,
-                PendingMarketplaceConsentId = null,
-                Status = $"Skill '{expId}' was not found in Marketplace.",
-            };
-        }
-
-        return state.SetSidebarTab("marketplace") with
-        {
-            SelectedMarketplaceSkillId = bundle.Manifest.ExperienceId,
-            SelectedMarketplaceSkill = bundle,
-            PendingMarketplaceConsentId = null,
-            Status = $"Marketplace · {bundle.Manifest.Title}",
-        };
-    }
-
-    public static async Task<CreatorWorkspaceState> InstallMarketplaceSkillAsync(
-        Context ctx,
-        CreatorWorkspaceState state,
-        CreatorInstallMarketplaceSkill request)
-    {
-        var expId = Blank(request.ExperienceId) ?? state.SelectedMarketplaceSkill?.Manifest.ExperienceId;
-        if (expId is null)
-        {
-            return state with { Status = "Select a Marketplace skill to install." };
-        }
-
-        if (string.Equals(request.ApprovedSha256, "cancel", StringComparison.OrdinalIgnoreCase))
-        {
-            return state with { PendingMarketplaceConsentId = null, Status = "Cancelled installation." };
-        }
-
-        var current = state;
-        if (current.SelectedMarketplaceSkill is not { } bundle
-            || !string.Equals(bundle.Manifest.ExperienceId, expId, StringComparison.OrdinalIgnoreCase))
-        {
-            current = await SelectMarketplaceSkillAsync(ctx, current, new CreatorSelectMarketplaceSkill(expId));
-            bundle = current.SelectedMarketplaceSkill;
-        }
-
-        if (bundle is null)
-        {
-            return current;
-        }
-
-        var approvedSha = Blank(request.ApprovedSha256);
-        if (approvedSha is null)
-        {
-            return current with
-            {
-                PendingMarketplaceConsentId = bundle.Manifest.ExperienceId,
-                Status = $"Review & approve '{bundle.Manifest.Title}' before installing.",
-            };
-        }
-
-        if (ctx.ExperienceStore is not { } store)
-        {
-            return current with { Status = "Skill store is unavailable in this brain." };
-        }
-
-        try
-        {
-            var outcome = await store.InstallBundle(bundle, approvedSha);
-            if (!outcome.Ok)
-            {
-                return current with
-                {
-                    PendingMarketplaceConsentId = null,
-                    Status = outcome.Message ?? $"Could not install '{expId}'.",
-                };
-            }
-
-            var refreshed = await RefreshBehaviorsAsync(ctx, current with { PendingMarketplaceConsentId = null });
-            var firstMounted = outcome.MountedScripts?.FirstOrDefault()
-                ?? bundle.Scripts.FirstOrDefault()?.ScriptId;
-            if (!string.IsNullOrWhiteSpace(firstMounted) && FindBehavior(refreshed, firstMounted) is not null)
-            {
-                refreshed = await SelectBehaviorAsync(ctx, refreshed, new CreatorSelectBehavior(firstMounted));
-            }
-
-            return refreshed with
-            {
-                Status = $"Installed skill '{bundle.Manifest.Title}' ({outcome.MountedScripts?.Length ?? 0} mounted)",
-            };
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            ctx.Log.LogWarning(error, "Marketplace skill install failed for '{ExperienceId}'.", expId);
-            return current with
-            {
-                PendingMarketplaceConsentId = null,
-                Status = $"Could not install '{expId}': {error.Message}",
-            };
-        }
-    }
-
-    public static async Task<CreatorWorkspaceState> UninstallMarketplaceSkillAsync(
-        Context ctx,
-        CreatorWorkspaceState state,
-        CreatorUninstallMarketplaceSkill request)
-    {
-        var expId = Blank(request.ExperienceId) ?? state.SelectedMarketplaceSkill?.Manifest.ExperienceId;
-        if (expId is null)
-        {
-            return state;
-        }
-
-        if (ctx.ExperienceStore is not { } store)
-        {
-            return state with { Status = "Skill store is unavailable in this brain." };
-        }
-
-        try
-        {
-            var removed = await store.UninstallExperience(expId);
-            var refreshed = await RefreshBehaviorsAsync(ctx, state with { PendingMarketplaceConsentId = null });
-            return refreshed with
-            {
-                Status = removed ? $"Uninstalled '{expId}'." : $"'{expId}' was not installed.",
-            };
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            ctx.Log.LogWarning(error, "Marketplace skill uninstall failed for '{ExperienceId}'.", expId);
-            return state with { Status = $"Could not uninstall '{expId}': {error.Message}" };
-        }
-    }
 
     public static async Task<CreatorWorkspaceState> RefreshBehaviorsAsync(Context ctx, CreatorWorkspaceState state)
     {
@@ -876,7 +703,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                ctx.Log.LogWarning(error, "Optional IBehaviorHost.ListMounted skipped.");
+                LogSwallowed(ctx.Log, error, "Optional IBehaviorHost.ListMounted skipped.");
             }
         }
 
@@ -902,49 +729,11 @@ internal static class CreatorSkillsDomain
             }
         }
 
-        var next = state with
+        return state with
         {
             Behaviors = merged,
             SelectedBehaviorId = activeId,
             Status = state.Status,
-        };
-
-        return await RefreshMarketplaceSkillsAsync(ctx, next);
-    }
-
-    public static async Task<CreatorWorkspaceState> RefreshMarketplaceSkillsAsync(Context ctx, CreatorWorkspaceState state)
-    {
-        ExperienceManifest[] marketplaceSkills = state.MarketplaceSkills;
-        InstalledExperienceRecord[] installedSkills = state.InstalledMarketplaceSkills;
-
-        if (ctx.Marketplace is { } marketplace)
-        {
-            try
-            {
-                marketplaceSkills = await marketplace.ListExperiences();
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                ctx.Log.LogWarning(error, "Optional IMarketplace.ListExperiences skipped.");
-            }
-        }
-
-        if (ctx.ExperienceStore is { } store)
-        {
-            try
-            {
-                installedSkills = await store.ListInstalled();
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                ctx.Log.LogWarning(error, "Optional IExperienceStore.ListInstalled skipped.");
-            }
-        }
-
-        return state with
-        {
-            MarketplaceSkills = marketplaceSkills,
-            InstalledMarketplaceSkills = installedSkills,
         };
     }
 
@@ -985,7 +774,7 @@ internal static class CreatorSkillsDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            ctx.Log.LogWarning(error, "Optional ISkill.Read skipped for {ScriptId}.", entry.ScriptId);
+            LogSwallowed(ctx.Log, error, $"Optional ISkill.Read skipped for {entry.ScriptId}.");
             return entry;
         }
     }
@@ -1024,7 +813,7 @@ internal static class CreatorSkillsDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                ctx.Log.LogWarning(error, "IBehaviorHost.InspectCapabilities failed for {ScriptId}; using structural fallback.", scriptId);
+                LogSwallowed(ctx.Log, error, $"IBehaviorHost.InspectCapabilities failed for {scriptId}; using structural fallback.");
             }
         }
 
@@ -1054,4 +843,15 @@ internal static class CreatorSkillsDomain
 
     private static string ShortSha(string sha)
         => string.IsNullOrEmpty(sha) ? "none" : (sha.Length <= 8 ? sha : sha[..8]);
+
+    private static void LogSwallowed(ILogger? log, Exception error, string message)
+    {
+        if (log is not null)
+        {
+            DigitalBrain.Log.Swallow.LogSwallowed(log, error, message);
+            return;
+        }
+
+        System.Diagnostics.Trace.TraceWarning($"{message}: {error.Message}");
+    }
 }

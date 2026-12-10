@@ -102,9 +102,12 @@ class _FirstSection extends InheritedWidget {
 /// A group label over one hairline panel of rows.
 Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
   final inner = ctx.deeper();
-  return Builder(
-    builder: (context) {
+  return LayoutBuilder(
+    builder: (context, constraints) {
       final c = UiColors.of(context);
+      final crossAxis = constraints.hasBoundedWidth
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start;
       final rows = [
         for (var i = 0; i < node.children.length; i++)
           _FirstRow(
@@ -113,7 +116,7 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
           ),
       ];
       final section = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: crossAxis,
         mainAxisSize: MainAxisSize.min,
         children: [
           if (node.label.trim().isNotEmpty)
@@ -134,7 +137,7 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
                 border: Border.all(color: c.borderHairline),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: crossAxis,
                 mainAxisSize: MainAxisSize.min,
                 children: rows,
               ),

@@ -28,7 +28,7 @@ internal static class CreatorInspectionDomain
         CreatorSynapseDefinition[] Synapses,
         DeployedSource[] DeployedUnits,
         CreatorWorkspaceState State,
-        ILogger Log);
+        ILogger? Log);
 
     public static async Task<Inspection> InspectSelectionAsync(Context ctx, IReadOnlyList<TraceHop> activeTimelineHops)
     {
@@ -79,7 +79,7 @@ internal static class CreatorInspectionDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                ctx.Log.LogWarning(error, "Mounted behavior lookup is optional.");
+                LogSwallowed(ctx.Log, error, "Mounted behavior lookup is optional.");
             }
         }
 
@@ -101,7 +101,7 @@ internal static class CreatorInspectionDomain
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                ctx.Log.LogWarning(error, "Export fallback for installed app bundle failed.");
+                LogSwallowed(ctx.Log, error, "Export fallback for installed app bundle failed.");
             }
         }
 
@@ -186,7 +186,7 @@ internal static class CreatorInspectionDomain
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    ctx.Log.LogWarning(error, "State read is optional.");
+                    LogSwallowed(ctx.Log, error, "State read is optional.");
                     if (!isSynapseSelection)
                     {
                         notice = $"state unavailable: {error.Message}";
@@ -218,7 +218,7 @@ internal static class CreatorInspectionDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            ctx.Log.LogWarning(error, "Failure summary read is optional.");
+            LogSwallowed(ctx.Log, error, "Failure summary read is optional.");
         }
 
         var introspected = files.Count == 0 ? await TryExploreGraphAsync(ctx, alias) : null;
@@ -252,7 +252,7 @@ internal static class CreatorInspectionDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            ctx.Log.LogWarning(error, "Optional IUiIntrospector state graph exploration skipped for {Target}.", targetName);
+            LogSwallowed(ctx.Log, error, $"Optional IUiIntrospector state graph exploration skipped for {targetName}.");
         }
 
         return null;
@@ -350,7 +350,7 @@ internal static class CreatorInspectionDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            ctx.Log.LogDebug(error, "Journal read is optional.");
+            LogSwallowed(ctx.Log, error, "Journal read is optional.");
             return new Inspection(Selection.Edge, key) { Alias = alias, Notice = $"journal unavailable: {error.Message}" };
         }
     }
@@ -376,7 +376,7 @@ internal static class CreatorInspectionDomain
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            ctx.Log.LogDebug(error, "Trace reader is optional.");
+            LogSwallowed(ctx.Log, error, "Trace reader is optional.");
             return new Inspection(Selection.Pulse, traceId) { Notice = $"trace reader unavailable: {error.Message}" };
         }
 
@@ -386,5 +386,16 @@ internal static class CreatorInspectionDomain
             Hops = hops,
             Notice = hops.Length == 0 ? $"no journal entries carry trace {traceId}" : null,
         };
+    }
+
+    private static void LogSwallowed(ILogger? log, Exception error, string message)
+    {
+        if (log is not null)
+        {
+            DigitalBrain.Log.Swallow.LogSwallowed(log, error, message);
+            return;
+        }
+
+        System.Diagnostics.Trace.TraceWarning($"{message}: {error.Message}");
     }
 }

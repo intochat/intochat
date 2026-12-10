@@ -2,7 +2,7 @@
 # Marketplace
 Role: Shell
 Shipped: true
-Operations: open, refresh, search, set-tab, set-category, select-experience, select-app, open-experience-consent, close-consent, confirm-install-experience, uninstall-experience, install-app, update-app, uninstall-app
+Operations: open, refresh, search, set-tab, set-category, select-experience, select-file, select-app, open-experience-consent, close-consent, confirm-install-experience, uninstall-experience, install-app, update-app, uninstall-app
 
 Marketplace screen for IntoChat OS: browse SHA-verified Experiences and workspace apps, inspect English .feature
 BDD specs, C# behavior scripts, and Twin rights, approve SHA-256-locked installs/updates, and uninstall cleanly.
@@ -221,8 +221,15 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
             return;
         }
 
-        var next = await SelectExperienceCoreAsync(State with { Error = null, ConsentSheet = null }, request.ExperienceId.Trim(), openConsentSha256: null);
+        var next = await SelectExperienceCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, request.ExperienceId.Trim(), openConsentSha256: null);
         await Show(next);
+    }
+
+    [On]
+    public Task SelectFile(MarketplaceSelectFile request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Show(State with { SelectedFile = string.IsNullOrWhiteSpace(request.Path) ? null : request.Path.Trim() });
     }
 
     [On]

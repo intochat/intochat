@@ -159,6 +159,74 @@ public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProp
             new CanvasSceneImported(elements.Count, edges.Count, nextRev));
     }
 
+    /// <summary>Synchronizes serialized Markdraw DSL edits from the client canvas widget without doubling child paths.</summary>
+    [On]
+    public Task Sync(SyncCanvas command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (string.IsNullOrWhiteSpace(command.Markdraw))
+        {
+            return Task.CompletedTask;
+        }
+
+        var (elements, edges) = ParseMarkdrawDsl(command.Markdraw);
+        if (elements.SequenceEqual(State.Elements) && edges.SequenceEqual(State.Edges))
+        {
+            return Task.CompletedTask;
+        }
+
+        var nextRev = State.Revision + 1;
+        return Show(
+            State with
+            {
+                Revision = nextRev,
+                Elements = elements.Take(CanvasState.MaxElements).ToArray(),
+                Edges = edges,
+                LastError = null,
+            },
+            new CanvasSceneImported(elements.Count, edges.Count, nextRev));
+    }
+
+    private static (IReadOnlyList<CanvasElement> Elements, IReadOnlyList<CanvasEdge> Edges) ParseMarkdrawDsl(string markdraw)
+    {
+        var elements = new List<CanvasElement>();
+        var edges = new List<CanvasEdge>();
+        var edgeIdx = 0;
+        var lines = markdraw.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (var line in lines)
+        {
+            var shapeMatch = MarkdrawShapeLineRegex().Match(line);
+            if (shapeMatch.Success)
+            {
+                var shape = ParseShape(shapeMatch.Groups["shape"].Value);
+                var id = shapeMatch.Groups["id"].Value;
+                var x = double.Parse(shapeMatch.Groups["x"].Value, CultureInfo.InvariantCulture);
+                var y = double.Parse(shapeMatch.Groups["y"].Value, CultureInfo.InvariantCulture);
+                var w = double.Parse(shapeMatch.Groups["w"].Value, CultureInfo.InvariantCulture);
+                var h = double.Parse(shapeMatch.Groups["h"].Value, CultureInfo.InvariantCulture);
+                var label = shapeMatch.Groups["label"].Value.Replace("\\\"", "\"", StringComparison.Ordinal);
+                elements.Add(new CanvasElement(id, shape, label, x, y, Math.Max(1, w), Math.Max(1, h), DefaultColorFor(shape)));
+                continue;
+            }
+
+            var arrowMatch = MarkdrawArrowLineRegex().Match(line);
+            if (arrowMatch.Success)
+            {
+                edgeIdx++;
+                var fromId = arrowMatch.Groups["from"].Value;
+                var toId = arrowMatch.Groups["to"].Value;
+                var label = arrowMatch.Groups["label"].Success
+                    ? arrowMatch.Groups["label"].Value.Replace("\\\"", "\"", StringComparison.Ordinal)
+                    : null;
+                edges.Add(new CanvasEdge($"edge-{edgeIdx}-{fromId}-{toId}", fromId, toId, label));
+            }
+        }
+
+        return (elements, edges);
+    }
+
     protected override View Render(CanvasState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -444,4 +512,10 @@ public sealed partial class CanvasNeuron : ControlNeuron<CanvasState, CanvasProp
 
     [GeneratedRegex(@"^(?<id>[A-Za-z0-9_\-]+)(?:\(\((?<circle>[^)]+)\)\)|\((?<round>[^)]+)\)|\{(?<diamond>[^}]+)\}|\[(?<rect>[^\]]+)\])?$", RegexOptions.Compiled)]
     private static partial Regex MermaidNodeRegex();
+
+    [GeneratedRegex(@"^(?<shape>rect|diamond|ellipse|frame|text|note|freedraw)\s+id=(?<id>[A-Za-z0-9_\-:]+)\s+at\s+(?<x>-?\d+(?:\.\d+)?),(?<y>-?\d+(?:\.\d+)?)\s+size\s+(?<w>\d+(?:\.\d+)?)x(?<h>\d+(?:\.\d+)?)\s+""(?<label>(?:\\.|[^""])*)""", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex MarkdrawShapeLineRegex();
+
+    [GeneratedRegex(@"^arrow\s+from\s+(?<from>[A-Za-z0-9_\-:]+)\s+to\s+(?<to>[A-Za-z0-9_\-:]+)(?:\s+""(?<label>(?:\\.|[^""])*)"")?", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex MarkdrawArrowLineRegex();
 }

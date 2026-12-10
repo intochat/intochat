@@ -184,7 +184,9 @@ Widget renderColumn(ColumnNode node, NodeContext ctx) {
 
         return Column(
           mainAxisSize: hasVerticalFlex ? MainAxisSize.max : MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: constraints.hasBoundedWidth
+              ? CrossAxisAlignment.stretch
+              : CrossAxisAlignment.start,
           spacing: gap,
           children: [for (var i = 0; i < children.length; i++) wrapChild(i)],
         );
