@@ -21,7 +21,7 @@ The runtime stamps the caller. The proxy never does.
 - `ISessionIssuer` writes and clears the session cookie. `SessionPrincipal.Create` builds the cookie principal.
 - `WebhookGate` decides one webhook delivery to `POST /hooks/{connector}/{hook}`: the connection's own HMAC secret, or a service assertion for `webhooks.forward` from a trusted issuer that forwards the original delivery. `IPublicIngress` is the public base URL hooks are registered under.
 
-See `src/DigitalBrain.Runtime.Http/README.md`.
+See `framework/src/DigitalBrain.Runtime.Http/README.md`.
 
 ## Sandbox for runtime-compiled units
 

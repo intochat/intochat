@@ -19,6 +19,7 @@ public sealed partial class DocumentedPathFacts
     {
         var documents = new[] { Path.Combine(Repository.Root, "OWED.md") }
             .Concat(Directory.GetFiles(Path.Combine(Repository.Root, "docs"), "*.md", SearchOption.AllDirectories))
+            .Concat(Directory.GetFiles(Path.Combine(Repository.Root, "framework", "docs"), "*.md", SearchOption.AllDirectories))
             .ToArray();
         Assert.NotEmpty(documents);
 
