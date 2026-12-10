@@ -14,7 +14,7 @@ public interface IResetFileSystem
     void Delete(string path);
 }
 
-/// <summary>Docker operations the reset needs.</summary>
+/// <summary>Docker operations the reset needs; a docker that cannot answer throws instead of reporting an empty machine.</summary>
 public interface IDockerCli
 {
     Task<IReadOnlyList<string>> ContainerNamesAsync(CancellationToken cancellationToken);
@@ -113,6 +113,20 @@ public sealed class LocalReset(
             await output.WriteLineAsync("reset refused: it only runs in the Development environment in run mode. Nothing was deleted.", cancellationToken);
             return 1;
         }
+        try
+        {
+            return await ResetAsync(flags, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Docker not answering is a failed reset: the containers and volumes may still be there, so never report success.
+            await output.WriteLineAsync($"reset failed: {ex.Message}", cancellationToken);
+            return 1;
+        }
+    }
+
+    private async Task<int> ResetAsync(string[] flags, CancellationToken cancellationToken)
+    {
         var list = flags.Contains("--list");
         var yes = flags.Contains("--yes");
         var plan = await BuildPlanAsync(flags.Contains("--include-secrets"), flags.Contains("--include-machine-id"), cancellationToken);
@@ -179,9 +193,14 @@ public sealed class RealDockerCli : IDockerCli
     {
         try
         {
-            var result = await HostProcess.RunAsync(new HostProcessRequest("docker", arguments), cancellationToken);
-            return result.ExitCode == 0 ? result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
+            // A non-zero exit means docker could not answer (daemon down, permission denied): that is a failure, not an empty list.
+            var result = await HostProcess.RunCheckedAsync(new HostProcessRequest("docker", arguments), cancellationToken);
+            return result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         }
-        catch (System.ComponentModel.Win32Exception) { return []; }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            throw new InvalidOperationException(
+                $"Command 'docker {string.Join(' ', arguments)}' did not start; is Docker installed and on PATH?", ex);
+        }
     }
 }

@@ -46,6 +46,15 @@ public sealed class LocalResetFacts
         public Task RemoveVolumeAsync(string name, CancellationToken cancellationToken) { Removed.Add("volume:" + name); return Task.CompletedTask; }
     }
 
+    // Docker that cannot answer, as RealDockerCli reports it: a failed command, never an empty list.
+    private sealed class FailingDocker(string detail) : IDockerCli
+    {
+        public Task<IReadOnlyList<string>> ContainerNamesAsync(CancellationToken cancellationToken) => throw new InvalidOperationException(detail);
+        public Task<IReadOnlyList<string>> VolumeNamesAsync(CancellationToken cancellationToken) => throw new InvalidOperationException(detail);
+        public Task RemoveContainerAsync(string name, CancellationToken cancellationToken) => throw new InvalidOperationException(detail);
+        public Task RemoveVolumeAsync(string name, CancellationToken cancellationToken) => throw new InvalidOperationException(detail);
+    }
+
     private static (LocalReset Reset, FakeFileSystem Fs, FakeDocker Docker, StringWriter Out) Make(string environment = "Development", bool runMode = true, string answer = "yes", bool interactive = true)
     {
         var fs = new FakeFileSystem();
@@ -118,5 +127,23 @@ public sealed class LocalResetFacts
         var (nonIntYes, nonIntYesFs, _, _) = Make(interactive: false);
         Assert.Equal(0, await nonIntYes.RunAsync(["--yes"], ct));
         Assert.Equal(2, nonIntYesFs.Deleted.Count);
+    }
+
+    [Fact]
+    public async Task LocalReset_ReportsFailureWhenDockerCannotAnswer()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fs = new FakeFileSystem();
+        var output = new StringWriter();
+        var reset = new LocalReset(
+            new FakeEnvironment("Development"), true, Repo, Local, Home, Hash, Secrets, fs,
+            new FailingDocker("Command 'docker ps -a' failed with exit code 1. Cannot connect to the Docker daemon."),
+            new StringReader("yes\n"), output, interactive: true);
+
+        Assert.Equal(1, await reset.RunAsync(["--yes"], ct));
+        Assert.Contains("reset failed", output.ToString());
+        Assert.Contains("Cannot connect to the Docker daemon", output.ToString());
+        Assert.DoesNotContain("Nothing to reset.", output.ToString());
+        Assert.Empty(fs.Deleted);
     }
 }
