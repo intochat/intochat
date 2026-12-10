@@ -49,8 +49,8 @@ internal static class RuntimeServicesHosting
         silo.Services.TryAddSingleton<ApprovalWaiters>();
         silo.Services.AddSingleton(new NeuronBinding(typeof(IOperations), (sp, id) => new NeuronOperations(sp, id.Brain, id.ToString())));
         silo.Services.AddSingleton(new NeuronBinding(typeof(IOperationsQuery), (sp, id) => new NeuronOperationsQuery(sp, id.Brain)));
-        silo.Services.AddSingleton(new NeuronBinding(typeof(ISignalHistory), (sp, id) => (sp.GetService<BrainSignalHistories>()
-            ?? throw new InvalidOperationException("Signal history needs BrainLog as the cluster store (BrainStorageRegistration).")).For(id.Brain)));
+        silo.Services.AddSingleton(new NeuronBinding(typeof(ISignalHistory), (sp, id) => (sp.GetService<Func<BrainId, ISignalHistory>>()
+            ?? throw new InvalidOperationException("Signal history needs BrainStorageRegistration."))(id.Brain)));
         silo.Services.AddSingleton(new NeuronBinding(typeof(IConfirmations), (sp, id) =>
         {
             var req = NeuronHosting.Get<IConfirmationRequests>(sp, IConfirmationRequests.Of(id.Brain));

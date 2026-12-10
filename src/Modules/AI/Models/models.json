@@ -10,14 +10,14 @@
       "Embed": "embeddinggemma"
     },
     "cloud": {
-      "Chat": "deepseek/deepseek-v4.1-flash",
-      "Think": "gpt-5.6-luna",
-      "Fast": "gpt-5.4-nano",
-      "Hear": "gpt-4o-transcribe",
-      "Speak": "gpt-4o-mini-tts",
-      "Talk": "gpt-realtime",
-      "Embed": "text-embedding-3-small",
-      "Image": "gpt-image-1"
+      "Chat": "foundry/DeepSeek-V4.1-Flash",
+      "Think": "foundry/o4-mini",
+      "Fast": "foundry/gpt-5.4-mini",
+      "Hear": "foundry/gpt-4o-mini-transcribe",
+      "Speak": "foundry/gpt-4o-mini-tts",
+      "Talk": "foundry/gpt-realtime",
+      "Embed": "foundry/text-embedding-3-small",
+      "Image": "foundry/gpt-image-1"
     }
   },
   "models": [

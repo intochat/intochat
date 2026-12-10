@@ -46,16 +46,16 @@ public sealed record AiFoundryOptions
     public string? ExistingResourceId { get; init; }
 
     /// <summary>Default model ID bound to <c>Roles:Cloud:Chat</c>.</summary>
-    public string ChatModel { get; init; } = "DeepSeek-V3.2";
+    public string ChatModel { get; init; } = "foundry/DeepSeek-V4.1-Flash";
 
     /// <summary>Default model ID bound to <c>Roles:Cloud:Fast</c> (Day-0 guest &amp; fast turns).</summary>
-    public string FastModel { get; init; } = "DeepSeek-V3.2";
+    public string FastModel { get; init; } = "foundry/gpt-5.4-mini";
 
     /// <summary>Default model ID bound to <c>Roles:Cloud:Think</c>.</summary>
-    public string ThinkModel { get; init; } = "DeepSeek-R1";
+    public string ThinkModel { get; init; } = "foundry/o4-mini";
 
     /// <summary>Default model ID bound to <c>Roles:Cloud:Hear</c>.</summary>
-    public string HearModel { get; init; } = "foundry/gpt-4o-transcribe";
+    public string HearModel { get; init; } = "foundry/gpt-4o-mini-transcribe";
 
     /// <summary>Default model ID bound to <c>Roles:Cloud:Speak</c>.</summary>
     public string SpeakModel { get; init; } = "foundry/gpt-4o-mini-tts";
@@ -76,8 +76,10 @@ public sealed record AiFoundryOptions
 
     public static IReadOnlyList<AiFoundryModelDeploymentSpec> DefaultDeployments { get; } =
     [
-        new("DeepSeek-V3.2", "DeepSeek", "DeepSeek-V3.2", ModelVersion: "1", SkuName: "GlobalStandard", SkuCapacity: 50),
-        new("DeepSeek-R1", "DeepSeek", "DeepSeek-R1", ModelVersion: "1", SkuName: "GlobalStandard", SkuCapacity: 30),
+        new("DeepSeek-V4.1-Flash", "DeepSeek", "DeepSeek-V4.1-Flash", ModelVersion: "2026-09-10", SkuName: "GlobalStandard", SkuCapacity: 30),
+        new("gpt-5.4-mini", "OpenAI", "gpt-5.4-mini", ModelVersion: "2026-03-17", SkuName: "DataZoneStandard", SkuCapacity: 50),
+        new("o4-mini", "OpenAI", "o4-mini", ModelVersion: "2025-04-16", SkuName: "GlobalStandard", SkuCapacity: 30),
+        new("gpt-4o-mini-transcribe", "OpenAI", "gpt-4o-mini-transcribe", ModelVersion: "2025-12-15", SkuName: "GlobalStandard", SkuCapacity: 50),
         new("gpt-4o-transcribe", "OpenAI", "gpt-4o-transcribe", ModelVersion: "2025-03-20", SkuName: "GlobalStandard", SkuCapacity: 50),
         new("gpt-4o-mini-tts", "OpenAI", "gpt-4o-mini-tts", ModelVersion: "2025-03-20", SkuName: "GlobalStandard", SkuCapacity: 50),
         new("gpt-realtime", "OpenAI", "gpt-realtime", ModelVersion: "2025-08-28", SkuName: "GlobalStandard", SkuCapacity: 20),

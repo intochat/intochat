@@ -98,7 +98,13 @@
     <PackageVersion Include="Microsoft.Orleans.Client" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Clustering.AzureStorage" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Persistence.AzureStorage" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.Persistence.AdoNet" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders.AzureStorage" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.Streaming" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.Streaming.AzureStorage" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.BroadcastChannel" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.Journaling" Version="10.4.2-alpha.1" />
+    <PackageVersion Include="Microsoft.Orleans.Journaling.AzureStorage" Version="10.4.2-alpha.1" />
     <PackageVersion Include="Microsoft.Orleans.Dashboard" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Reminders" Version="10.4.2" />
     <PackageVersion Include="Microsoft.Orleans.Sdk" Version="10.4.2" />

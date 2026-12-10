@@ -11,8 +11,8 @@ public static class SynapseObservation
 {
     /// <summary>Every synapse stored for <paramref name="brain"/> using the registered journal logs in <paramref name="services"/>.</summary>
     public static Task<ObservedWire[]> List(IServiceProvider? services, string brain, CancellationToken cancellationToken = default)
-        => services?.GetService<BrainLogs>() is { } logs
-            ? List(logs, brain, cancellationToken)
+        => services?.GetService<Storage.OrleansBrainCoordinator>() is { } coordinator
+            ? List(coordinator, brain, cancellationToken)
             : Task.FromResult<ObservedWire[]>([]);
 
     /// <summary>Live signal deliveries for <paramref name="brain"/> from the registered delivery hub in <paramref name="services"/>.</summary>
@@ -40,12 +40,12 @@ public static class SynapseObservation
     }
 
     /// <summary>Every synapse stored for <paramref name="brain"/>.</summary>
-    internal static async Task<ObservedWire[]> List(BrainLogs logs, string brain, CancellationToken cancellationToken)
+    internal static Task<ObservedWire[]> List(Storage.OrleansBrainCoordinator coordinator, string brain, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(logs);
+        ArgumentNullException.ThrowIfNull(coordinator);
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
         cancellationToken.ThrowIfCancellationRequested();
-        var log = await logs.For(brain).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var log = coordinator.For(brain);
         var rows = new List<ObservedWire>();
         foreach (var subs in log.Subscriptions.All)
         {
@@ -59,6 +59,6 @@ public static class SynapseObservation
                 }
             }
         }
-        return [.. rows.OrderBy(row => row.From, StringComparer.Ordinal).ThenBy(row => row.To, StringComparer.Ordinal).ThenBy(row => row.Signal, StringComparer.Ordinal)];
+        return Task.FromResult<ObservedWire[]>([.. rows.OrderBy(row => row.From, StringComparer.Ordinal).ThenBy(row => row.To, StringComparer.Ordinal).ThenBy(row => row.Signal, StringComparer.Ordinal)]);
     }
 }

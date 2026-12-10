@@ -90,6 +90,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         var options = AIOptionsRuntime.Read(configuration);
 
         DigitalBrain.Invocation.RuntimeProtocol.Register(Conversations.ConversationJsonContext.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(WorkJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(AiInferenceJson.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IAiCredentials, RegistrationCredentials>();

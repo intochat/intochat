@@ -29,12 +29,12 @@ internal sealed class ParticipantSpeechTranscriber(
     Func<ParticipantUtterance, CancellationToken, Task>? onUtteranceAsync = null,
     Func<string, Task>? onUnavailableAsync = null)
 {
-    private const int SilenceTailFrames = 35; // ~350ms of 10ms frames after speech ends
+    private const int SilenceTailFrames = 25; // ~250ms of 10ms frames after speech ends
     private const int MinSpeechBytes = 9_600; // ~200ms at 24kHz PCM16 mono
     private const int MaxSpeechBytes = 24_000 * 2 * 18; // ~18s max utterance chunk
 
     private readonly MemoryStream _buffer = new();
-    private readonly int _interimEveryBytes = Math.Max(16_000, sampleRate * 2 * 6 / 5); // ~1.2s
+    private readonly int _interimEveryBytes = Math.Max(8_000, sampleRate); // ~500ms (sampleRate * 2 bytes/sec * 0.5s)
     private int _silenceFrames;
     private bool _inSpeech;
     private bool _unavailableLogged;
@@ -59,6 +59,12 @@ internal sealed class ParticipantSpeechTranscriber(
                 _inSpeech = true;
                 _turnId = $"stt-{Guid.NewGuid().ToString("N")[..12]}";
                 _lastInterimBytes = 0;
+                if (onUtteranceAsync is not null)
+                {
+                    await onUtteranceAsync(
+                        new ParticipantUtterance(Speaker, participantIdentity, string.Empty, _turnId, IsFinal: false),
+                        ct).ConfigureAwait(false);
+                }
             }
 
             _silenceFrames = 0;
@@ -110,7 +116,6 @@ internal sealed class ParticipantSpeechTranscriber(
         if (_buffer.Length < MinSpeechBytes)
         {
             _buffer.SetLength(0);
-            DisposeClient();
             return;
         }
 
@@ -119,14 +124,7 @@ internal sealed class ParticipantSpeechTranscriber(
         var turnId = _turnId;
         _turnId = string.Empty;
 
-        try
-        {
-            await TranscribeAsync(pcmBytes, turnId, isFinal: true, ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            DisposeClient();
-        }
+        await TranscribeAsync(pcmBytes, turnId, isFinal: true, ct).ConfigureAwait(false);
     }
 
     private void MaybeStartInterim(int bufferedBytes, CancellationToken ct)
@@ -167,6 +165,7 @@ internal sealed class ParticipantSpeechTranscriber(
         catch (OperationCanceledException) { }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            DisposeClient();
             logger.LogWarning(ex, "Per-participant live STT failed for participant {Participant}.", participantIdentity);
             if (!_failureNotified)
             {

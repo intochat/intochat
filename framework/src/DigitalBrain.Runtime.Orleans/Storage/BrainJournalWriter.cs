@@ -95,14 +95,16 @@ public interface IBrainJournalWriter
     Task<JournalSignalPage> ReadSince(string brainId, string publisher, long cursor, int limit, CancellationToken ct);
 }
 
-internal sealed class BrainJournalWriter(BrainLogs logs) : IBrainJournalWriter
+internal sealed class BrainJournalWriter(Storage.OrleansBrainCoordinator coordinator) : IBrainJournalWriter
 {
     private static readonly JsonDocumentOptions Parse = new() { MaxDepth = 64 };
 
-    public async Task Claim(string brainId, CancellationToken ct)
+    public Task Claim(string brainId, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(brainId);
-        await logs.For(brainId).WaitAsync(ct);
+        ct.ThrowIfCancellationRequested();
+        _ = coordinator.For(brainId);
+        return Task.CompletedTask;
     }
 
     public async Task<JournalAppendResult> Append(string brainId, JournalStateWrite? state, string publisher, IReadOnlyList<JournalSignalWrite> signals, CancellationToken ct)
@@ -116,60 +118,86 @@ internal sealed class BrainJournalWriter(BrainLogs logs) : IBrainJournalWriter
             ArgumentNullException.ThrowIfNull(state.StateName, nameof(state));
             if (!Enum.IsDefined(state.Change)) { throw new ArgumentOutOfRangeException(nameof(state), "Unknown state change."); }
         }
-        var log = await logs.For(brainId).WaitAsync(ct);
-        // Validation runs before the append: a payload subscribers could not read never reaches the disk.
-        JournaledSignalPayload[] encoded = [.. signals.Select(signal => Encode(log.Payloads, signal))];
-        var change = state?.Change switch
+        var journal = coordinator.For(brainId);
+        JournaledSignalPayload[] encoded = [.. signals.Select(signal => Encode(journal.Payloads, signal))];
+        RecordWrite? recordWrite = state is null || state.Change == JournalStateChange.None
+            ? null
+            : new RecordWrite(
+                state.StateName,
+                state.Change == JournalStateChange.Write ? StateChange.Write : StateChange.Clear,
+                state.Change == JournalStateChange.Write ? state.Record : ReadOnlyMemory<byte>.Empty,
+                state.ExpectedETag,
+                state.StateType);
+
+        var ownerKey = state is not null
+            ? (NeuronId.TryParse(ExtractNeuronKey(state.GrainId), out var parsedOwner) ? Storage.OrleansBrainJournal.GrainOwnerKey(parsedOwner) : state.GrainId)
+            : publisher;
+
+        JournalAppendResult appended;
+        try
         {
-            JournalStateChange.Write => BrainRecordChange.Write,
-            JournalStateChange.Clear => BrainRecordChange.Clear,
-            _ => BrainRecordChange.None,
-        };
-        var (sequence, last) = await log.AppendEncoded(state?.GrainId ?? "", state?.StateName ?? "", state?.ExpectedETag, change,
-            change == BrainRecordChange.Write ? state!.Record.ToArray() : [], state?.StateType, publisher, encoded, null, ct);
-        var position = log.LastPosition;
+            var result = await journal.AppendRawAsync(ownerKey, recordWrite, null, publisher, encoded, ct).ConfigureAwait(false);
+            appended = new JournalAppendResult(result.Sequence, result.LastSignal, result.LastPosition);
+        }
+        catch (StaleVersionException stale)
+        {
+            throw new global::Orleans.Storage.InconsistentStateException(
+                stale.Message,
+                stale.Stored?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "",
+                stale.Expected?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "");
+        }
+
         if (signals.Count > 0 && NeuronId.TryParse(publisher, out var publisherNeuron))
         {
             var (_, causationId) = CurrentCause.Stamp();
             if (signals.Count == 1)
             {
-                using var activity = SignalTelemetry.StartPublish(publisherNeuron, signals[0].Type, last, causationId);
-                log.Fanout?.Appended(publisherNeuron, [signals[0].Type], new DigitalBrain.Kernel.Position(position));
+                using var activity = SignalTelemetry.StartPublish(publisherNeuron, signals[0].Type, appended.LastSignal, causationId);
+                journal.Fanout?.Appended(publisherNeuron, [signals[0].Type], new DigitalBrain.Kernel.Position(appended.LastPosition));
             }
             else
             {
-                var firstSeq = last - signals.Count + 1;
+                var firstSeq = appended.LastSignal - signals.Count + 1;
                 for (var i = 0; i < signals.Count; i++)
                 {
                     using (SignalTelemetry.StartPublish(publisherNeuron, signals[i].Type, firstSeq + i, causationId)) { }
                 }
-                log.Fanout?.Appended(publisherNeuron, [.. signals.Select(s => s.Type)], new DigitalBrain.Kernel.Position(position));
+                journal.Fanout?.Appended(publisherNeuron, [.. signals.Select(s => s.Type)], new DigitalBrain.Kernel.Position(appended.LastPosition));
             }
         }
-        return new JournalAppendResult(sequence, last, position);
+        return appended;
     }
 
     public async Task<JournalStoredState?> ReadState(string brainId, string grainId, string stateName, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(brainId);
-        var log = await logs.For(brainId).WaitAsync(ct);
-        return await log.Read(grainId, stateName) is { } record ? new JournalStoredState(record.Record, record.ETag, record.Type) : null;
+        var journal = coordinator.For(brainId);
+        var ownerKey = NeuronId.TryParse(ExtractNeuronKey(grainId), out var parsedOwner)
+            ? Storage.OrleansBrainJournal.GrainOwnerKey(parsedOwner)
+            : grainId;
+        var record = await journal.ReadRawRecordAsync(ownerKey, stateName, ct).ConfigureAwait(false);
+        return record is not null ? new JournalStoredState(record.Bytes, record.Version, record.StateType) : null;
     }
 
-    public async Task<JournalSignalPage> ReadSince(string brainId, long cursor, int limit, CancellationToken ct)
+    public Task<JournalSignalPage> ReadSince(string brainId, long cursor, int limit, CancellationToken ct)
     {
         SignalPage.CheckLimit(limit);
-        var log = await logs.For(brainId).WaitAsync(ct);
-        return Page(await log.BrainSignals(Math.Max(0, cursor), limit, ct));
+        ct.ThrowIfCancellationRequested();
+        var journal = coordinator.For(brainId);
+        return Task.FromResult(Page(journal.ReadStoredBrainSlice(Math.Max(0, cursor), limit)));
     }
 
-    public async Task<JournalSignalPage> ReadSince(string brainId, string publisher, long cursor, int limit, CancellationToken ct)
+    public Task<JournalSignalPage> ReadSince(string brainId, string publisher, long cursor, int limit, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrEmpty(publisher);
         SignalPage.CheckLimit(limit);
-        var log = await logs.For(brainId).WaitAsync(ct);
-        return Page(await log.PublisherSignals(publisher, Math.Max(0, cursor), limit, ct));
+        ct.ThrowIfCancellationRequested();
+        var journal = coordinator.For(brainId);
+        return Task.FromResult(Page(journal.ReadStoredPublisherSlice(publisher, Math.Max(0, cursor), limit)));
     }
+
+    private static string ExtractNeuronKey(string grainId)
+        => SynapseObservation.SubscriberOf(grainId) ?? grainId;
 
     private static JournalSignalPage Page(StoredSlice slice)
         => new(slice.Floor, slice.Last, [.. slice.Held.Select(item => new JournalSignalEntry(item.Publisher, item.Sequence, item.Position,
@@ -183,7 +211,6 @@ internal sealed class BrainJournalWriter(BrainLogs logs) : IBrainJournalWriter
         try { using var _ = JsonDocument.Parse(json, Parse); }
         catch (JsonException error) { throw new JournalPayloadException($"Signal '{signal.Type}' is not valid JSON.", error); }
         var payload = new JournaledSignalPayload(signal.Type, json);
-        // A registered alias must decode to its [Signal] record, so plain subscribers can always read it.
         if (payloads.Types.TryResolve(signal.Type, out _)) { _ = payloads.DecodeSignal(payload); }
         return payload;
     }

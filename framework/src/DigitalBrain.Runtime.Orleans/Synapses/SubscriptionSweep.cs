@@ -39,17 +39,17 @@ internal sealed partial class SubscriptionSweep(
 
     public void Sweep()
     {
-        var logs = services.GetService<BrainLogs>();
-        if (logs is null) { return; }
-        foreach (var log in logs.Opened)
+        var coordinator = services.GetService<OrleansBrainCoordinator>();
+        if (coordinator is null) { return; }
+        foreach (var journal in coordinator.Opened)
         {
             try
             {
-                log.Fanout?.Reconcile();
+                journal.Fanout?.Reconcile();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                LogSweepFailed(_logger, ex, log.BrainId);
+                LogSweepFailed(_logger, ex, journal.Brain.Value);
             }
         }
     }

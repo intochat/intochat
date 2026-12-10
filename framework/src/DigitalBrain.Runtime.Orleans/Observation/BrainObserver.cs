@@ -55,8 +55,8 @@ internal sealed class ClusterBrainObserver(IGrainFactory grains, IServiceProvide
     }
 
     public Task<ObservedWire[]> Wires(CancellationToken cancellationToken = default)
-        => services.GetService<BrainLogs>() is { } logs
-            ? SynapseObservation.List(logs, Caller().BrainId, cancellationToken)
+        => services.GetService<Storage.OrleansBrainCoordinator>() is { } coordinator
+            ? SynapseObservation.List(coordinator, Caller().BrainId, cancellationToken)
             : Task.FromResult<ObservedWire[]>([]);
 
     public async Task<System.Text.Json.JsonElement?> State(NeuronId id, CancellationToken cancellationToken = default)

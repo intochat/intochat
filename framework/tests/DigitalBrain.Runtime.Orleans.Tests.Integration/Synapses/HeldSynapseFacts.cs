@@ -283,10 +283,10 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         var script = NeuronId.Parse("b13/held.reader/legacy");
         const string source = "b13/probe.counter/legacy";
         await silo.Get<ICounter>(source).Add(1);
-        var log = await silo.Services.GetRequiredService<BrainLogs>().For("b13");
-        var before = Subscriptions.None(script).AddBrainWide(["probe.counted", "probe.held.base"], log.Last, DateTimeOffset.UtcNow, exact: true);
-        await log.Append(HeldSynapses.OwnerPrefix + script, null,
-            new RecordWrite(Subscriptions.RecordName, StateChange.Write, before.Encode(), null), "", [], ct);
+        var journal = silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b13");
+        var before = Subscriptions.None(script).AddBrainWide(["probe.counted", "probe.held.base"], journal.Last, DateTimeOffset.UtcNow, exact: true);
+        await journal.AppendRawAsync(HeldSynapses.OwnerPrefix + script,
+            new RecordWrite(Subscriptions.RecordName, StateChange.Write, before.Encode(), null), null, "", [], ct);
         await silo.Get<ICounter>(source).Add(1);
 
         var stream = new HeldStream(script, ["probe.counted"]);
@@ -303,10 +303,10 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         var ct = TestContext.Current.CancellationToken;
         var script = NeuronId.Parse("b42/held.reader/legacy");
         await silo.Get<ICounter>("b42/probe.counter/legacy").Add(1);
-        var log = await silo.Services.GetRequiredService<BrainLogs>().For("b42");
-        var before = Subscriptions.None(script).AddBrainWide(["probe.counted"], log.Last, DateTimeOffset.UtcNow, exact: true);
-        await log.Append(HeldSynapses.OwnerPrefix + script, null,
-            new RecordWrite(Subscriptions.RecordName, StateChange.Write, before.Encode(), null), "", [], ct);
+        var journal = silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b42");
+        var before = Subscriptions.None(script).AddBrainWide(["probe.counted"], journal.Last, DateTimeOffset.UtcNow, exact: true);
+        await journal.AppendRawAsync(HeldSynapses.OwnerPrefix + script,
+            new RecordWrite(Subscriptions.RecordName, StateChange.Write, before.Encode(), null), null, "", [], ct);
         await Held.Hold(new HeldStream(script, ["probe.held.base"]), 0, ct);
 
         var listed = Assert.Single(await Held.List(script.Brain, ct));
@@ -316,7 +316,7 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         await Held.Release(script, ct);
 
         Assert.Empty(await Held.List(script.Brain, ct));
-        Assert.True(log.Subscriptions.Of(script)?.Entries.IsEmpty ?? true);
+        Assert.True(journal.Subscriptions.Of(script)?.Entries.IsEmpty ?? true);
     }
 
     [Fact]
