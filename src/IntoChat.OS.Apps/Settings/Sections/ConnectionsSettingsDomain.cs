@@ -27,13 +27,11 @@ public sealed class ConnectionsSettingsDomain(
     IReadOnlyList<ConnectorDefinition>? connectorDefinitions = null)
 {
     public async Task<ConnectionsSettingsState> HydrateAsync(
-        SettingsTurn turn, ConnectionsSettingsState current, string section, string? subPage, string[]? managedControls = null)
+        SettingsTurn turn, ConnectionsSettingsState current, string[]? managedControls = null)
     {
         var view = await ProjectAsync(turn);
         return current with
         {
-            Section = section,
-            SubPage = subPage,
             ManagedControls = managedControls ?? [],
             Rows = view.Rows,
             Offers = view.Offers,
@@ -59,7 +57,7 @@ public sealed class ConnectionsSettingsDomain(
     public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> RefreshConnectionsAsync(
         SettingsTurn turn, SettingsAppState state, SettingsRefreshConnections _)
     {
-        var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.Section, state.Connections.SubPage, state.Connections.ManagedControls);
+        var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.ManagedControls);
         return (state with { Connections = refreshed }, new SettingsActionResult("Connections refreshed."));
     }
 
@@ -137,9 +135,9 @@ public sealed class ConnectionsSettingsDomain(
 
         if (commands is not null)
         {
-            var result = await commands.CompleteAsync(brain, "github", state.Connections.SubPage, flowId);
+            var result = await commands.CompleteAsync(brain, "github", state.SubPage, flowId);
             var refreshed = result.Connection is not null
-                ? await HydrateAsync(turn, state.Connections.ClearDeviceFlow(), "connections", null, state.Connections.ManagedControls)
+                ? await HydrateAsync(turn, state.Connections.ClearDeviceFlow(), state.Connections.ManagedControls)
                 : state.Connections with { DeviceFlowStatus = result.Message };
             return (state with { Connections = refreshed }, new SettingsActionResult(result.Message));
         }
@@ -154,7 +152,7 @@ public sealed class ConnectionsSettingsDomain(
             var poll = await deviceFlow.PollOnceAsync(brain, flowId);
             if (poll.Status == OAuthDevicePollStatus.Connected)
             {
-                var refreshed = await HydrateAsync(turn, state.Connections.ClearDeviceFlow(), "connections", null, state.Connections.ManagedControls);
+                var refreshed = await HydrateAsync(turn, state.Connections.ClearDeviceFlow(), state.Connections.ManagedControls);
                 return (state with { Connections = refreshed }, new SettingsActionResult("Connected via OAuth Device Flow."));
             }
             if (poll.Status == OAuthDevicePollStatus.Pending)
@@ -210,7 +208,7 @@ public sealed class ConnectionsSettingsDomain(
             }
         }
 
-        var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.Section, state.Connections.SubPage, state.Connections.ManagedControls);
+        var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.ManagedControls);
         return (state with { Connections = refreshed }, new SettingsActionResult(status));
     }
 
@@ -244,7 +242,7 @@ public sealed class ConnectionsSettingsDomain(
             }
         }
 
-        var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.Section, state.Connections.SubPage, state.Connections.ManagedControls);
+        var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.ManagedControls);
         return (state with { Connections = refreshed }, new SettingsActionResult($"Disconnected {connectorId}/{connectionId}."));
     }
 
@@ -280,7 +278,7 @@ public sealed class ConnectionsSettingsDomain(
             }
         }
 
-        var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.Section, state.Connections.SubPage, state.Connections.ManagedControls);
+        var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.ManagedControls);
         return (state with { Connections = refreshed }, new SettingsActionResult($"Disconnected MCP server '{name}'."));
     }
 
@@ -368,12 +366,12 @@ public sealed class ConnectionsSettingsDomain(
             if (commands is not null && !(string.Equals(connectorId, "mcp", StringComparison.Ordinal) && string.IsNullOrWhiteSpace(secretRef)))
             {
                 var result = await commands.ConnectAsync(new ConnectAccount(brain, connectorId, connectionId, authMethodId, target, secretRef));
-                var refreshed = await HydrateAsync(turn, state.Connections.ClearDeviceFlow(), "connections", null, state.Connections.ManagedControls);
+                var refreshed = await HydrateAsync(turn, state.Connections.ClearDeviceFlow(), state.Connections.ManagedControls);
                 return (state with { Connections = refreshed }, new SettingsActionResult(result.Message, NavigateSection: "connections"));
             }
 
             await ConnectDirectAsync(turn, brain, connectorId, connectionId, authMethodId, target, secretRef);
-            var now = await HydrateAsync(turn, state.Connections.ClearDeviceFlow(), "connections", null, state.Connections.ManagedControls);
+            var now = await HydrateAsync(turn, state.Connections.ClearDeviceFlow(), state.Connections.ManagedControls);
             var message = string.Equals(connectorId, "mcp", StringComparison.Ordinal)
                 ? $"Connected MCP server '{connectionId}'."
                 : $"Connected {connectorId}/{connectionId}.";
@@ -383,7 +381,7 @@ public sealed class ConnectionsSettingsDomain(
         {
             turn.Log.LogWarning(error, "Connecting {Connector}/{Connection} failed.", connectorId, connectionId);
             var msg = $"Could not connect {connectorId}/{connectionId}: {error.Message}";
-            var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.Section, state.Connections.SubPage, state.Connections.ManagedControls);
+            var refreshed = await HydrateAsync(turn, state.Connections, state.Connections.ManagedControls);
             return (state with { Connections = refreshed with { DeviceFlowStatus = msg } }, new SettingsActionResult(msg, NavigateSection: "connections"));
         }
     }

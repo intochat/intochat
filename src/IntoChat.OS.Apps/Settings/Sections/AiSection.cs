@@ -559,8 +559,6 @@ public sealed record SettingsProviderRow(
     string Status);
 
 public sealed record ModelsBillingSettingsState(
-    string Section = "models",
-    string? SubPage = null,
     string DefaultModel = "",
     SettingsRoleRow[]? Roles = null,
     SettingsProviderRow[]? Providers = null,
@@ -572,7 +570,6 @@ public sealed record ModelsBillingSettingsState(
     string? WebSearchProvider = null,
     string? WebSearxngUrl = null,
     string ComputeSpendUsd = "$0.00",
-    string ComputeBudgetUsd = "$50.00",
     long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros,
     bool ComputeBudgetExceeded = false,
     string ComputeRowsSummary = "0 model(s) metered",
@@ -589,6 +586,9 @@ public sealed record ModelsBillingSettingsState(
 
     public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
+    [JsonIgnore]
+    public string ComputeBudgetUsd => SettingsRules.FormatUsd(MonthlyBudgetMicros);
+
     [Invariant("Monthly compute budget cap is positive and within platform bounds."), JsonIgnore]
     public Rule ValidBudgetCapInvariant => SettingsRules.ValidateBudget(MonthlyBudgetMicros);
 
@@ -597,25 +597,22 @@ public sealed record ModelsBillingSettingsState(
         if (Decision.Check("set-budget", SettingsRules.ValidateBudget(monthlyBudgetMicros)) is { } rejected) { return rejected; }
         return Decision.Accept(this with
         {
-            Section = "billing",
             MonthlyBudgetMicros = monthlyBudgetMicros,
-            ComputeBudgetUsd = SettingsRules.FormatUsd(monthlyBudgetMicros),
         });
     }
 
     [IgnoreExplore]
-    public ModelsBillingSettingsState WithUserVariables(string section, string? subPage, UserSettingsState? user)
+    public ModelsBillingSettingsState WithUserVariables(UserSettingsState? user)
     {
-        var next = this with { Section = section, SubPage = subPage };
-        if (user is null) { return next; }
+        if (user is null) { return this; }
         var vars = (user.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
-        return next with
+        return this with
         {
-            DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? next.DefaultModel : user.DefaultModel.Trim(),
+            DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? DefaultModel : user.DefaultModel.Trim(),
             Variables = vars,
-            AllowClientCodeSandbox = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.SettingsVariableKey, next.AllowClientCodeSandbox),
-            ReasoningEffort = SettingsControls.TryNormalizeReasoningEffort(vars.FirstOrDefault(v => v.Key == SettingsControls.ReasoningEffortVariable)?.Value) ?? next.ReasoningEffort,
-            VoicePersona = SettingsControls.TryNormalizeVoicePersona(vars.FirstOrDefault(v => v.Key == SettingsControls.VoicePersonaVariable)?.Value) ?? next.VoicePersona,
+            AllowClientCodeSandbox = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.SettingsVariableKey, AllowClientCodeSandbox),
+            ReasoningEffort = SettingsControls.TryNormalizeReasoningEffort(vars.FirstOrDefault(v => v.Key == SettingsControls.ReasoningEffortVariable)?.Value) ?? ReasoningEffort,
+            VoicePersona = SettingsControls.TryNormalizeVoicePersona(vars.FirstOrDefault(v => v.Key == SettingsControls.VoicePersonaVariable)?.Value) ?? VoicePersona,
         };
     }
 
@@ -640,7 +637,6 @@ public sealed record ModelsBillingSettingsState(
         return this with
         {
             ComputeSpendUsd = SettingsRules.FormatUsd(compute.SpentMicros),
-            ComputeBudgetUsd = SettingsRules.FormatUsd(budget),
             MonthlyBudgetMicros = budget,
             ComputeBudgetExceeded = compute.BudgetExceeded,
             ComputeRowsSummary = $"{compute.Rows.Length} model(s) metered",

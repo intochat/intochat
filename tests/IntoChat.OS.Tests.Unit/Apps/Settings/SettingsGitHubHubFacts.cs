@@ -597,7 +597,7 @@ public sealed class SettingsGitHubHubFacts
     [Fact]
     public void ConnectionsHubStates_PassAggregateExplorerPreviewWithZeroViolationsAndZeroMonospace()
     {
-        var hubState = new ConnectionsSettingsState(Section: "connections", Rows:
+        var hubState = new ConnectionsSettingsState(Rows:
         [
             new ConnectionRow("owner/connection/github/main", "github", "main", "GitHub · main", "intochat/os", ConnectionStatus.Connected, null, 0, ConnectionKind.Account, [], DateTimeOffset.UnixEpoch),
             new ConnectionRow("owner/connection/mcp/muncly-crm", "mcp", "muncly-crm", "Muncly CRM", "https://mcpdemo-crm.munc.ly/api/mcp", ConnectionStatus.Connected, null, 5, ConnectionKind.ToolServer, [], DateTimeOffset.UnixEpoch),

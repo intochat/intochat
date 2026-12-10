@@ -232,8 +232,6 @@ internal sealed class ConnectionsSection : ISettingsSection
 }
 
 public sealed record ConnectionsSettingsState(
-    string Section = "connections",
-    string? SubPage = null,
     ConnectionRow[]? Rows = null,
     ConnectorOfferRow[]? Offers = null,
     string[]? ManagedControls = null,
@@ -242,8 +240,6 @@ public sealed record ConnectionsSettingsState(
     bool WebhooksTunnelOwner = false)
 {
     public bool IsManaged(string control) => (ManagedControls ?? []).Contains(control, StringComparer.Ordinal);
-
-    public ConnectionsSettingsState() : this("connections") { }
 
     [JsonIgnore] public string? DeviceFlowId { get; init; }
     [JsonIgnore] public string? DeviceFlowUserCode { get; init; }

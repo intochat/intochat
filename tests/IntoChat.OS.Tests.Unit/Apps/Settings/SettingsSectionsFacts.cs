@@ -96,7 +96,7 @@ public sealed class SettingsSectionsFacts
         {
             Section = "models",
             SubPage = string.IsNullOrEmpty(subPage) ? null : subPage,
-            Models = new ModelsBillingSettingsState(Section: "models", SubPage: string.IsNullOrEmpty(subPage) ? null : subPage),
+            Models = new ModelsBillingSettingsState(),
         };
 
         var json = Serialize(new AiSection(), state, "models");

@@ -450,12 +450,12 @@ public sealed class SettingsAppFacts
 
         // Also explore ModelsBillingSettingsState budget guard and GeneralAppearanceState preferences guard.
         var modelsGraph = AggregateExplorer<ModelsBillingSettingsState>.Explore(
-            render: s => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = s.Section, SubPage = s.SubPage, Models = s }),
+            render: s => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "models", Models = s }),
             maxStates: 24).EnsureHealthy();
         Assert.Contains(modelsGraph.RejectedTransitions, t => t.BrokenRules.Contains("valid_monthly_budget", StringComparer.Ordinal));
 
         var generalGraph = AggregateExplorer<GeneralAppearanceState>.Explore(
-            render: s => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = s.Section, General = s }),
+            render: s => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "general", General = s }),
             maxStates: 24).EnsureHealthy();
         Assert.Contains(generalGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_display_name", StringComparer.Ordinal));
         Assert.Contains(generalGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_theme", StringComparer.Ordinal));
@@ -892,7 +892,7 @@ public sealed class SettingsAppFacts
     [Fact]
     public void WebToolsPageShowsProviderKeysAndLinksToTheMcpServers()
     {
-        var state = new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools") with
+        var state = new ModelsBillingSettingsState() with
         {
             WebSearchProvider = "Searxng",
             WebSearxngUrl = "http://localhost:8080",
@@ -911,7 +911,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("Chat model", json, StringComparison.Ordinal);
 
         // The MCP servers themselves are listed, with their Remove buttons, on Connections next to the add form.
-        var connections = new ConnectionsSettingsState(Section: "connections", Rows:
+        var connections = new ConnectionsSettingsState(Rows:
         [
             new ConnectionRow("owner/connection/mcp/microsoft-learn", "mcp", "microsoft-learn", "Microsoft Learn", "https://learn.microsoft.com/api/mcp", ConnectionStatus.Connected, null, 3, ConnectionKind.ToolServer, [], DateTimeOffset.UnixEpoch),
             new ConnectionRow("owner/connection/mcp/broken", "mcp", "broken", "Broken", "https://broken.example/mcp", ConnectionStatus.Failing, "401 Unauthorized", 0, ConnectionKind.ToolServer, [], DateTimeOffset.UnixEpoch),

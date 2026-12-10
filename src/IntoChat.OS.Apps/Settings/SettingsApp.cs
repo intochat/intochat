@@ -447,7 +447,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         ArgumentNullException.ThrowIfNull(state);
         var normalized = SettingsAppState.NormalizeSection(state.Section);
         var pageId = SubScreenOf(normalized, state.SubPage) == "devices" ? "devices" : normalized;
-        var activeSlice = Sections.Render(pageId, new SettingsContext(state, state.General with { Section = normalized }, ChildBuilders))
+        var activeSlice = Sections.Render(pageId, new SettingsContext(state, state.General, ChildBuilders))
             ?? SettingsPageRenderer.Render(
                 new SettingsPageModel("unavailable", "Settings", "This page is unavailable.", []),
                 new SettingsContext(state, state.General, ChildBuilders));
@@ -477,7 +477,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         var turn = Turn;
         var normalized = SettingsAppState.NormalizeSection(next.Section);
         var target = SubScreenOf(normalized, next.SubPage);
-        if (target == "apps") { return await Apps.HydrateAsync(turn, next, State.Apps.SubPage, next.SubPage); }
+        if (target == "apps") { return await Apps.HydrateAsync(turn, next, State.SubPage, next.SubPage); }
 
         var user = await turn.TryReadUserSettingsAsync();
         var appearance = user is null ? null : await ResolveAppearanceAsync(turn, user);
@@ -488,17 +488,17 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
             "general" => next with
             {
                 General = WithAppearancePreview(
-                    await Appearance.HydrateAsync(turn, next.General, normalized, user),
+                    await Appearance.HydrateAsync(turn, next.General, user),
                     appearance,
                     turn.Time.GetUtcNow()),
             },
             "connections" => next with
             {
-                Connections = await Connections.HydrateAsync(turn, next.Connections, normalized, next.SubPage, managed),
+                Connections = await Connections.HydrateAsync(turn, next.Connections, managed),
                 Devices = await Devices.HydrateAsync(turn, next.Devices, user),
             },
             "models" => next with { Models = await Models.HydrateAsync(turn, next.Models, normalized, next.SubPage, user, resolveAutomaticModel) },
-            _ => next with { Workspace = await Workspace.HydrateAsync(turn, next.Workspace, normalized, next.SubPage, user) },
+            _ => next with { Workspace = await Workspace.HydrateAsync(turn, next.Workspace, normalized, user) },
         };
     }
 

@@ -45,7 +45,7 @@ public sealed class ModelsSettingsDomain(
         SettingsTurn turn, ModelsBillingSettingsState current, string section, string? subPage, UserSettingsState? user, bool resolveAutomaticModel = false)
     {
         var isCloud = ResolveIsCloudTopology(current);
-        var next = current.WithUserVariables(section, subPage, user) with { IsCloudTopology = isCloud };
+        var next = current.WithUserVariables(user) with { IsCloudTopology = isCloud };
         if (isCloud && user?.Variables?.Any(static v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey) != true)
         {
             next = next with { AllowClientCodeSandbox = false };

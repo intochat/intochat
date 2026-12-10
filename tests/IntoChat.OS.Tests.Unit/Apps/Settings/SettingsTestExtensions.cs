@@ -46,11 +46,11 @@ internal static class SettingsTestExtensions
         var previewState = childKey switch
         {
             "devices" => settings.App.State with { Section = "general", SubPage = "devices" },
-            "workspace" => settings.App.State with { Section = settings.App.State.Workspace.Section, SubPage = settings.App.State.Workspace.SubPage },
-            "connections" => settings.App.State with { Section = settings.App.State.Connections.Section, SubPage = settings.App.State.Connections.SubPage },
-            "models" => settings.App.State with { Section = settings.App.State.Models.Section, SubPage = settings.App.State.Models.SubPage },
-            "apps" => settings.App.State with { Section = "apps", SubPage = settings.App.State.Apps.SubPage },
-            _ => settings.App.State with { Section = settings.App.State.General.Section, SubPage = null },
+            "workspace" => settings.App.State with { Section = "variables", SubPage = null },
+            "connections" => settings.App.State with { Section = "connections", SubPage = null },
+            "models" => settings.App.State with { Section = "models", SubPage = null },
+            "apps" => settings.App.State with { Section = "apps", SubPage = null },
+            _ => settings.App.State with { Section = "general", SubPage = null },
         };
         var node = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(previewState);
         var elem = JsonSerializer.SerializeToElement(new View("Settings", node), RuntimeProtocol.OptionsFor(typeof(View)));
