@@ -80,15 +80,16 @@ public sealed class SettingsSectionsFacts
     }
 
     [Theory]
-    [InlineData("", "presets")]
-    [InlineData("", "roles")]
-    [InlineData("", "inference-voice")]
-    [InlineData("", "links")]
+    [InlineData("", "preset")]
+    [InlineData("", "ai-main")]
+    [InlineData("", "more")]
     [InlineData("providers", "providers")]
     [InlineData("providers", "installs")]
-    [InlineData("voice", "inference-voice")]
+    [InlineData("voice", "voice")]
     [InlineData("web-tools", "web-search")]
     [InlineData("web-tools", "search-keys")]
+    [InlineData("roles", "roles:language")]
+    [InlineData("roles", "roles:other")]
     public void AiPageShowsOnlyTheSelectedTab(string subPage, string group)
     {
         var state = new SettingsAppState
@@ -100,14 +101,22 @@ public sealed class SettingsSectionsFacts
 
         var json = Serialize(new AiSection(), state, "models");
 
-        Assert.Contains($"\"key\":\"ai-tabs\"", json, StringComparison.Ordinal);
+        if (subPage != "roles")
+        {
+            Assert.Contains($"\"key\":\"models:tab:models\"", json, StringComparison.Ordinal);
+        }
         Assert.Contains($"\"key\":\"{group}\"", json, StringComparison.Ordinal);
+        // A row's label appears once: the old page printed the role description again on the combo's header.
+        Assert.DoesNotContain("Default conversation", json, StringComparison.Ordinal);
 
-        string[] hidden = string.IsNullOrEmpty(subPage)
-            ? ["installs", "web-search", "search-keys"]
-            : subPage == "providers" ? ["roles", "inference-voice", "web-search"]
-            : subPage == "voice" ? ["roles", "presets", "web-search"]
-            : ["roles", "presets", "installs"];
+        string[] hidden = subPage switch
+        {
+            "providers" => ["preset", "roles:language", "web-search"],
+            "voice" => ["preset", "roles:language", "installs"],
+            "web-tools" => ["preset", "roles:language", "installs"],
+            "roles" => ["preset", "installs", "web-search"],
+            _ => ["installs", "roles:language", "web-search"],
+        };
         foreach (var absent in hidden)
         {
             Assert.DoesNotContain($"\"key\":\"{absent}\"", json, StringComparison.Ordinal);
