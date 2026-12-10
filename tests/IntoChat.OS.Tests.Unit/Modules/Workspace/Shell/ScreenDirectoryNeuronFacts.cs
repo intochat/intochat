@@ -85,6 +85,17 @@ public sealed class ScreenDirectoryNeuronFacts
             => Task.FromResult<IReadOnlyList<Approval>>(Approvals);
     }
 
+    private sealed class MockAppStore(params GalleryEntry[] entries) : IAppStore
+    {
+        public Task<IReadOnlyList<GalleryEntry>> List() => Task.FromResult<IReadOnlyList<GalleryEntry>>(entries);
+
+        public Task<AppInstallOutcome> Get(string publisher, string name) => throw new NotSupportedException();
+        public Task<AppInstallOutcome> Install(AppInstallRequest request) => throw new NotSupportedException();
+        public Task<AppInstallOutcome> Update(UpdateRequest request) => throw new NotSupportedException();
+        public Task<AppInstallOutcome> Remove(string name) => throw new NotSupportedException();
+        public Task<AppDetail?> Describe(AppRef reference) => throw new NotSupportedException();
+    }
+
     private sealed class MockConfirmationInbox(params string[] pendingPlanIds) : IConfirmationInbox, IConfirmationRequests
     {
         private readonly HashSet<string> _pending = new(pendingPlanIds, StringComparer.Ordinal);
@@ -166,6 +177,8 @@ public sealed class ScreenDirectoryNeuronFacts
         var approvals = new MockApprovals();
         proxies.Register<IWorkspace>(IWorkspace.Key(Scope), ws);
         proxies.Register<IApprovals>(IApprovals.Key(Scope), approvals);
+        proxies.Register<IAppStore>(IAppStore.Key(Scope), new MockAppStore(
+            new GalleryEntry("builtin", "intochat", "ino", "Ino", "Talk", null, Installed: true, UpdateAvailable: false, InstalledName: "ino")));
 
         var services = new ServiceCollection()
             .AddSingleton<INeuronProxies>(proxies)
