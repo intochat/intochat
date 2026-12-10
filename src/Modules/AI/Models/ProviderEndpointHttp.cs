@@ -60,7 +60,7 @@ internal static class ProviderEndpointHttp
 
     // A realtime (websocket) endpoint: the SDK dials the socket itself and offers no connect hook, so besides the literal check
     // every address the host resolves to now must be allowed; a host that does not resolve is refused. A host that rebinds between
-    // this check and the SDK's dial is not caught (recorded in OWED.md).
+    // this check and the SDK's dial is not caught.
     public static async Task<Uri> RequireRealtime(Uri endpoint, AIOptions configuration, VettedConnect.Resolver? resolve = null, CancellationToken ct = default)
     {
         Require(endpoint, configuration);

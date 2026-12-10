@@ -49,7 +49,7 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
   - Updated `RuntimeTypeInfoResolver.CreateAotFallbackTypeInfo` to return `null` for `typeof(Task)` so `DefaultJsonTypeInfoResolver` handles endpoint metadata probing cleanly.
 
 ### F. Foundry Local 2.5.0 Under Native AOT (In-Process Decision)
-- **Verdict**: **In-process** (`FoundryLocalRuntime` and `FoundryLocalHost` in `src/Modules/AI/Devices/Runtimes/FoundryLocal` call `Microsoft.AI.Foundry.Local` 2.5.0 directly). No `TrimmerRootAssembly` workaround, no out-of-process CLI fallback, and no AOT exception in `OWED.md` are required.
+- **Verdict**: **In-process** (`FoundryLocalRuntime` and `FoundryLocalHost` in `src/Modules/AI/Devices/Runtimes/FoundryLocal` call `Microsoft.AI.Foundry.Local` 2.5.0 directly). No `TrimmerRootAssembly` workaround, no out-of-process CLI fallback, and no AOT exception are required.
 - **NativeAOT Build & Publish Evidence (`win-x64`)**:
   - Standalone NativeAOT publish (`PublishAot=true`, `InvariantGlobalization=true`, `TrimmerSingleWarn=false`) rooting catalog listing, model download, load/unload, web service start/stop, execution provider discovery/registration, chat completion, and `AudioSession`: **0 IL2xxx/IL3xxx warnings** across all assemblies (`Microsoft.AI.Foundry.Local` 2.5.0 uses source-generated JSON serialization contexts).
   - Library AOT gate (`IsAotCompatible=true` on `IntoChat.OS.Contracts` and `IntoChat.OS.Modules.AI` Devices files): **0 IL2xxx/IL3xxx warnings**.
@@ -64,7 +64,7 @@ Bringing an Orleans + DigitalBrain + ASP.NET Core Minimal API + MCP server runti
   - `StartWebServiceAsync` binds on `Configuration.Web` (`Urls = "http://127.0.0.1:0"`) and exposes bound URLs through `FoundryLocalManager.Instance.Urls`.
 
 ### G. sherpa-onnx (Kokoro TTS + Silero VAD)
-- **Verdict (branch a — in-process)**: `SherpaOnnxRuntime` in `src/Modules/AI/Devices/Runtimes/SherpaOnnx` calls `org.k2fsa.sherpa.onnx` `2.0.1` directly in-process (Apache-2.0; transitively pulls `org.k2fsa.sherpa.onnx.runtime.win-x64` `2.0.1` with `sherpa-onnx-c-api.dll` + `onnxruntime.dll`). No KokoroSharp fallback and no `OWED.md` AOT exception are required.
+- **Verdict (branch a — in-process)**: `SherpaOnnxRuntime` in `src/Modules/AI/Devices/Runtimes/SherpaOnnx` calls `org.k2fsa.sherpa.onnx` `2.0.1` directly in-process (Apache-2.0; transitively pulls `org.k2fsa.sherpa.onnx.runtime.win-x64` `2.0.1` with `sherpa-onnx-c-api.dll` + `onnxruntime.dll`). No KokoroSharp fallback and no AOT exception are required.
 - **NativeAOT Build & Publish Evidence (`win-x64`)**:
   - Standalone NativeAOT publish (`net11.0`, `<PublishAot>true</PublishAot>`, `<InvariantGlobalization>true</InvariantGlobalization>`, `<TrimmerSingleWarn>false</TrimmerSingleWarn>`) rooting `OfflineTts` (`Generate` and `GenerateWithCallback`) and `VoiceActivityDetector`: **0 IL2xxx/IL3xxx warnings** (0 warnings total; native artifacts: `SherpaAot.exe` 1.8 MB, `sherpa-onnx-c-api.dll` 4.3 MB, `onnxruntime.dll` 17.8 MB).
 - **NativeAOT Runtime Verification (`IsDynamicCodeSupported == false`, no console window)**:
