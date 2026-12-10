@@ -245,7 +245,6 @@ IntoChat.OS.Modules.Apps.IInstalledModules
 IntoChat.OS.Modules.Apps.IMarketplace
 IntoChat.OS.Modules.Apps.IPresence
 IntoChat.OS.Modules.Apps.IProfile
-IntoChat.OS.Modules.Apps.IProfileContextWriter
 IntoChat.OS.Modules.Apps.ISandboxRuntimeBridge
 IntoChat.OS.Modules.Apps.ISharedWithMe
 IntoChat.OS.Modules.Apps.IUserSettings
@@ -465,7 +464,6 @@ IntoChat.OS.Modules.Microsoft.Roslyn.WorktreeCSharpEditKind
 IntoChat.OS.Modules.Microsoft.Roslyn.WorktreeDiagnostic
 IntoChat.OS.Modules.Microsoft.Roslyn.WorktreeEditSummary
 IntoChat.OS.Modules.Microsoft.Roslyn.WorktreeSymbolInfo
-IntoChat.OS.Modules.Tools.IBrainToolsConnection
 IntoChat.OS.Modules.Tools.IToolSource
 IntoChat.OS.Modules.Tools.ToolBlob
 IntoChat.OS.Modules.Tools.ToolDescriptor

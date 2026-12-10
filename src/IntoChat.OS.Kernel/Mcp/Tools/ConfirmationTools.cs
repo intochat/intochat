@@ -19,7 +19,6 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods)]
 internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
 {
-    private const int MaxPlanId = 128;
     internal const string ListName = "confirmations_list";
     internal const string DecideName = "confirmations_decide";
 
@@ -43,9 +42,9 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
         CancellationToken cancellationToken = default)
         => McpToolResults.ExecuteAsync<ConfirmationTools>(async () =>
         {
-            if (planId is not { Length: > 0 and <= MaxPlanId } || string.IsNullOrWhiteSpace(planId) || (approve is null && optionIndex is null))
+            if (!ConfirmationPlanId.IsWellFormed(planId) || (approve is null && optionIndex is null))
             {
-                throw new ArgumentException("A confirmation decision names its planId (1..128 chars) and approve or optionIndex.");
+                throw new ArgumentException($"A confirmation decision names its planId (1..{ConfirmationPlanId.MaxLength} chars) and approve or optionIndex.");
             }
 
             var stamped = RequireOwnerPerson(DecideName);

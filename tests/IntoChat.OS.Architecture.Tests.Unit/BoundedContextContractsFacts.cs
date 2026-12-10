@@ -46,7 +46,7 @@ public sealed class BoundedContextContractsFacts
         ("IntoChat.OS.Modules.Mcp", Plugins), ("IntoChat.OS.Modules.Tools", Plugins),
         ("IntoChat.OS.Modules.Microsoft.GitHub", Plugins), ("IntoChat.OS.Modules.Microsoft.Playwright", Plugins),
         ("IntoChat.OS.Modules.Salesforce", Plugins), ("IntoChat.OS.Modules.Linear", Plugins), ("IntoChat.OS.Modules.Integrations", Plugins), ("IntoChat.OS.Modules.Google", Plugins),
-        ("IntoChat.OS.Modules.Web", Plugins), ("IntoChat.OS.Modules.ArtCraft", Plugins), ("IntoChat.OS.Modules.Plugins.Connectors", Plugins),
+        ("IntoChat.OS.Modules.Web", Plugins), ("IntoChat.OS.Modules.ArtCraft", Plugins),
         ("IntoChat.Muncly", Plugins), ("IntoChat.Treg", Plugins),
         ("IntoChat.OS.Modules.Identity.Contracts", Identity),
         ("IntoChat.OS.Sandbox.Wire", SandboxWire), ("IntoChat.OS.Contracts", SandboxWire),

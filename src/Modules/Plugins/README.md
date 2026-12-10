@@ -18,6 +18,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.OS.Modules.Plugins.Contracts` (`IArtCraftStudio`, `IBrainToolsConnection`, `IBrowserPageSession`, `IBrowserSessionProvider`, `IGitHubIssueSync`, `IGitHubIssue`, `IGitHubPullRequestSync`, `IGitHubPullRequest`, `IGitHubRepoSync`, `IGitHubRepo`, `IGmail`, `IGoogleCalendar`, `IIntegrationCloudBroker`, `ILinearIssueSync`, `ILinearIssue`, `ILinearProjectSync`, `ILinearProject`, `ILinearTeamSync`, `ILinearTeam`, `IMcpConnectionSeedProvider`, `IMcpToolConnection`, `IPageTools`, `IPlaudConnector`, `IPlaywright`, `ISalesforce`, `IToolSource`, `IWebRead`, `IWebSearch`, `IWorkTree`, `IXFeed`).
+Contracts: assembly `IntoChat.OS.Modules.Plugins.Contracts` (`IArtCraftStudio`, `IBrowserPageSession`, `IBrowserSessionProvider`, `IGitHubIssueSync`, `IGitHubIssue`, `IGitHubPullRequestSync`, `IGitHubPullRequest`, `IGitHubRepoSync`, `IGitHubRepo`, `IGmail`, `IIntegrationCloudBroker`, `ILinearIssueSync`, `ILinearIssue`, `ILinearProjectSync`, `ILinearProject`, `ILinearTeamSync`, `ILinearTeam`, `IMcpConnectionSeedProvider`, `IMcpToolConnection`, `IPageTools`, `IPlaywright`, `ISalesforce`, `IToolSource`, `IWebRead`, `IWebSearch`, `IWorkTree`).
 Hosting: needs a container.
 <!-- END GENERATED -->
