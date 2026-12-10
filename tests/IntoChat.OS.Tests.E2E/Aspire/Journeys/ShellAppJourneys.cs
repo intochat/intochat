@@ -104,9 +104,17 @@ public sealed class ShellAppJourneys(OsAppHostFixture host)
             case Heading heading:
                 return (heading with { Value = newText }, true);
 
+            // A settings page's title is what the window shows above the rows.
+            case SettingsPageNode page:
+                return (page with { Title = newText }, true);
+
             // A settings section's label is the first words a person reads in Settings' sidebar.
             case SettingsSectionNode section:
                 return (section with { Label = newText }, true);
+
+            // A nav item is the sidebar entry a person clicks.
+            case NavItemNode nav:
+                return (nav with { Label = newText }, true);
 
             case SplitPane split:
                 {

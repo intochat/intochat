@@ -54,8 +54,8 @@ When a grain, contract, state, or signal identity changes, rewrite `tests/IntoCh
 
 ### Ratchets
 
-- The architecture project keeps boundary facts (framework inwardness, the Orleans reach ban, test tiers, repository layout, namespace scheme, swallow). There is no capture-all script and no pin JSON besides `ContractManifest.json`.
-- Quarantined facts: timing-dependent facts are `[Fact(Explicit = true)]` with a comment linking their GitHub issue (label `flaky`). They stay out of the PR gate; run them with `dotnet test --project <proj> -c Release -- --explicit only`. Never use `Skip` or retry attributes (`NoRetryFacts`).
+- The architecture project keeps the boundary facts no compiler and no analyzer sees yet: framework inwardness, module↔component references, test tiers, namespace scheme, path confinement, package roots, the contract manifest and the persisted-state rules. A rule that can only be checked by reading source text belongs in an analyzer (`framework/src/DigitalBrain.Analyzers`), not in this project; the text-scanning facts and their hand-maintained allowlists were deleted, and the rules they named are owed as analyzers in `OWED.md`. There is no capture-all script and no pin JSON besides `ContractManifest.json`.
+- Quarantined facts: timing-dependent facts are `[Fact(Explicit = true)]` with a comment linking their GitHub issue (label `flaky`). They stay out of the PR gate; run them with `dotnet test --project <proj> -c Release -- --explicit only`. Never use `Skip` or retry attributes: a flake is root-caused with a deterministic seam.
 
 ### New in, old out
 

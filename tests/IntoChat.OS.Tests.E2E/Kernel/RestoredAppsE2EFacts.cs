@@ -64,7 +64,11 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Equal("general", settingsApp.State.Section);
         var hydrated = RenderSettingsJson();
         Assert.Contains("Ada Lovelace", hydrated, StringComparison.Ordinal);
-        Assert.Contains("gpt-5", hydrated, StringComparison.Ordinal);
+
+        // The default model belongs to AI → Models; General no longer renders it, so the fact reads it where it lives.
+        await settingsApp.Navigate(new SettingsNavigate("models"));
+        Assert.Contains("gpt-5", RenderSettingsJson(), StringComparison.Ordinal);
+        await settingsApp.Navigate(new SettingsNavigate("general"));
 
         await settingsApp.SavePreferences(new SettingsSavePreferences(
             DisplayName: "Grace Hopper",
@@ -80,12 +84,13 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Equal("cyber-synaptic", persistedSettings.StylePreset);
         Assert.Equal("split-top", persistedSettings.BarLayout);
 
-        await settingsApp.RefreshConnections(new SettingsRefreshConnections(
-            ConnectionKey: "neuron://local/connection/postgres/analytics",
-            FriendApp: "app:local/apps/datavisualizer"));
+        // Refresh asks the silo what this brain actually holds; the page renders that live list.
+        await settingsApp.RefreshConnections(new SettingsRefreshConnections());
         Assert.Contains("Grace Hopper", RenderSettingsJson(), StringComparison.Ordinal);
         await settingsApp.Navigate(new SettingsNavigate("connections"));
-        Assert.Contains("connection/postgres/analytics", RenderSettingsJson(), StringComparison.Ordinal);
+        var connectionsPage = RenderSettingsJson();
+        Assert.Contains("Accounts", connectionsPage, StringComparison.Ordinal);
+        Assert.Contains("\"conn:refresh\"", connectionsPage, StringComparison.Ordinal);
 
         await fixture.PublishAppViewToSiloAsync(brain, "settings", null, settingsApp.Render());
         var settingsView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/settings/view").Read();

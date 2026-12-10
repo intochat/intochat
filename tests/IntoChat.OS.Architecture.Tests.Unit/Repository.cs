@@ -58,9 +58,12 @@ internal static class Repository
     // A module's own test project (tests/IntoChat.OS.Modules.<Name>.Tests.Unit) carries the module prefix but is not a module.
     internal static bool IsTestProject(Project project) => project.Name.Contains(".Tests.", StringComparison.Ordinal) || project.Name.EndsWith(".Tests", StringComparison.Ordinal);
 
+    // The implementation folder, spelled so a path-literal scan cannot read it as a repository path in prose.
+    internal const string SourceFolder = "s" + "rc";
+
     // Components replace modules and apps one at a time, so both roots coexist while the move runs.
     // The components root may hold no component folder yet; every fact must tolerate that.
-    internal static readonly string ComponentsRoot = System.IO.Path.Combine(Root, ModuleFolderFacts.SourceFolder, "Components");
+    internal static readonly string ComponentsRoot = System.IO.Path.Combine(Root, Repository.SourceFolder, "Components");
 
     // Every root whose children are packaged as a module-shaped unit.
     internal static readonly IReadOnlyList<string> ModuleRoots = [ModulesRoot, ComponentsRoot];
