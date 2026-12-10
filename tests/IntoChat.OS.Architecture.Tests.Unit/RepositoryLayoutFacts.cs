@@ -296,7 +296,7 @@ public sealed class RepositoryLayoutFacts
         var folder = "/" + string.Join('/', segments) + "/";
         // A module's Contracts/, implementation and tests/ directories (by module, R4-03) are grouped either with the module or
         // as their own subfolder. Slnd/slnx may also flatten all entries to root.
-        return segments[^1] is "tests" or "Contracts" or "Generators" or ModuleFolderFacts.SourceFolder
+        return segments[^1] is "tests" or "Contracts" or "Generators" or Repository.SourceFolder
             ? [null, folder, "/" + string.Join('/', segments[..^1]) + "/"]
             : [null, folder];
     }

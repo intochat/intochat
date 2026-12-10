@@ -205,7 +205,6 @@ public sealed class SwallowFacts
         new("IntoChat.OS.Apps/Settings/Sections/AiSettingsDomain.cs", "turn.Log.LogDebug(ex, \"IModelCatalog optional.\");"),
         new("IntoChat.OS.Apps/Settings/Sections/AiSettingsDomain.cs", "turn.Log.LogDebug(ex, \"ComputeNeuron optional.\");"),
         new("IntoChat.OS.Apps/Settings/Sections/AiSettingsDomain.cs", "turn.Log.LogDebug(ex, \"IBrainProviderKeyStatus optional.\");"),
-        new("IntoChat.OS.Apps/Settings/Sections/AiSettingsDomain.cs", "turn.Log.LogDebug(ex, \"External ICredentialVault.ListItemsAsync skipped.\");"),
         new("IntoChat.OS.Apps/Settings/Sections/AiSettingsDomain.cs", "turn.Log.LogDebug(ex, \"ISecretVaultPort.Resolve failed.\");"),
         new("IntoChat.OS.Apps/Settings/Sections/AppsSection.cs", "turn.Log.LogDebug(error, \"{App} has no settings of its own.\", app);"),
         new("IntoChat.OS.Apps/Settings/Sections/AppsSection.cs", "turn.Log.LogDebug(ex, \"Installed apps optional.\");"),

@@ -24,7 +24,7 @@ public sealed partial class EgressFacts
     internal const int FactoryClientsCap = 19;
 
     // The one OS file that may name the person's own machine: it derives the host from the bind policy (BindPolicy.IsLocal).
-    internal static readonly string OwnMachineDoor = ModuleFolderFacts.SourceFolder + "/IntoChat.OS.ServiceDefaults/ServiceDefaults/EgressHosting.cs";
+    internal static readonly string OwnMachineDoor = Repository.SourceFolder + "/IntoChat.OS.ServiceDefaults/ServiceDefaults/EgressHosting.cs";
 
     private const string OwedFile = "OWED.md";
 
@@ -185,7 +185,7 @@ public sealed partial class EgressFacts
         => line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? 0 : RawSite().Matches(line).Count;
 
     private static IEnumerable<string> SourceFiles(string root)
-        => new[] { Path.Combine(root, ModuleFolderFacts.SourceFolder), Path.Combine(root, Repository.FrameworkDirectory, ModuleFolderFacts.SourceFolder) }
+        => new[] { Path.Combine(root, Repository.SourceFolder), Path.Combine(root, Repository.FrameworkDirectory, Repository.SourceFolder) }
             .Where(Directory.Exists)
             .SelectMany(directory => Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
             .Where(path => !Relative(root, path).Split('/').Any(part => part is "obj" or "bin"));

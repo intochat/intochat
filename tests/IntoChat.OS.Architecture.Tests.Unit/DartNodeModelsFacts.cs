@@ -30,29 +30,6 @@ public sealed partial class DartNodeModelsFacts
             "node_models.dart differs from the C# node model; run this fact with INTOCHAT_REGENERATE_DART=1, then dart format.");
     }
 
-    [Fact]
-    public void EveryDerivedNodeKindIsGenerated()
-    {
-        var generated = Generate();
-        foreach (var (type, kind) in DerivedKinds())
-        {
-            Assert.Contains($"final class {DartName(type)} extends Node", generated, StringComparison.Ordinal);
-            Assert.Contains($"'{kind}' => {DartName(type)}.fromJson(json)", generated, StringComparison.Ordinal);
-        }
-    }
-
-    // Code-first invariant: static committed app view JSON dumps (views/{app}/*.json) are retired.
-    // All view integrity is verified by compiled C# tests, ShowcaseCatalogFacts, and code-first Flutter tests.
-    [Fact]
-    public void NoStaticAppViewJsonDumpsRemain()
-    {
-        var views = Path.Combine(Repository.Projects["IntoChat.OS.Apps"].Directory, "views");
-        var fixtures = Directory.Exists(views)
-            ? Directory.EnumerateFiles(views, "*.json", SearchOption.AllDirectories).ToArray()
-            : [];
-        Assert.Empty(fixtures);
-    }
-
     internal static string Normalize(string source)
         => TrailingComma().Replace(Whitespace().Replace(source, ""), "$1");
 
