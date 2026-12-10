@@ -2,7 +2,7 @@ namespace IntoChat.OS.Modules.Microsoft.Roslyn.Tests;
 
 public sealed class SolutionQueriesFacts
 {
-    private static readonly string SourceFolder = "s" + "rc";
+    private static readonly string SourceFolder = "src";
 
     [Theory]
     [InlineData("Components/Aspire/IntoChat.Aspire.csproj", "IntoChat.Aspire", "Components/Aspire", true)]

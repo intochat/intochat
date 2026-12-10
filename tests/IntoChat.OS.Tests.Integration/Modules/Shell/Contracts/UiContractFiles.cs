@@ -36,9 +36,9 @@ internal static class UiContractFiles
     // The Flutter package in ../os/ui.
     public static string DartFile(string package, string file)
     {
-        var corePath = Path.GetFullPath(Path.Combine(Root, "ui", "lib", "s" + "rc", package == "core" ? "core" : string.Empty, file));
+        var corePath = Path.GetFullPath(Path.Combine(Root, "ui", "lib", "src", package == "core" ? "core" : string.Empty, file));
         if (File.Exists(corePath)) { return corePath; }
-        return Path.GetFullPath(Path.Combine(Root, "ui", "lib", "s" + "rc", file));
+        return Path.GetFullPath(Path.Combine(Root, "ui", "lib", "src", file));
     }
 
     public static string Dart(string package, string file)

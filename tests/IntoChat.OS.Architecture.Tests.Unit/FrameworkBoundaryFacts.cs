@@ -14,7 +14,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // and the packable set is the DX-03 list. The DigitalBrain closure reaches no os or host assembly (D-09).
 public sealed partial class FrameworkBoundaryFacts
 {
-    private const string SourceSegment = "s" + "rc";
+    private const string SourceSegment = "src";
     // REQUIREMENTS DX-03, the digitalbrain packages.
     private static readonly string[] Dx03Packages =
     [
