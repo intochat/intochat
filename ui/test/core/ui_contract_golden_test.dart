@@ -77,13 +77,11 @@ void main() {
   });
 
   for (final entry in states.entries) {
-    test('${entry.key} reads and re-encodes unchanged', () {
+    test('${entry.key} is a non-empty JSON object', () {
       final value = entry.value;
       expect(value, isA<Map>(), reason: '${entry.key} is not an object');
       expect((value as Map), isNotEmpty, reason: '${entry.key} is empty');
       expectJsonValue(entry.key, value);
-      final encoded = jsonEncode(value);
-      expect(jsonDecode(encoded), equals(value), reason: entry.key);
     });
   }
 

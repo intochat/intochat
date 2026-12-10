@@ -82,6 +82,16 @@ public sealed class HostCostFacts
                 var (h50, h99, hb) = Stats(paths[1]);
                 report.AppendLine(CultureInfo.InvariantCulture, $"| {payload.Name} | typed | {t50:F2} | {t99:F2} | {tb:F0} | 1.00 | 0 |");
                 report.AppendLine(CultureInfo.InvariantCulture, $"| {payload.Name} | host | {h50:F2} | {h99:F2} | {hb:F0} | {h50 / t50:F2} | {hb - tb:F0} |");
+                if (payload.Name == "1 KiB")
+                {
+                    // One echo of a 1 KiB string must not be copied by the host hop: both paths
+                    // serialize the payload, so the host may add dispatch overhead but must stay
+                    // within twice the typed path's per-call allocation. A host hop that starts
+                    // copying or re-serializing the payload breaks this.
+                    Assert.True(
+                        hb <= tb * 2.0,
+                        string.Create(CultureInfo.InvariantCulture, $"host path allocates {hb:F0} B/echo for a 1 KiB payload, typed allocates {tb:F0} B; the 2x bound forbids a payload-copying hop"));
+                }
             }
 
             var text = report.ToString();

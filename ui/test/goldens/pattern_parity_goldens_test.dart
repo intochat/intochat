@@ -1,12 +1,37 @@
-@Tags(['golden'])
-library;
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
+
+// Reads the PNG IHDR: bytes 16-19 hold the width, 20-23 the height, both
+// big-endian. This runs on every platform, so a deleted or resized golden
+// fails even where the Windows-only pixel net is skipped.
+void _expectGoldenSize(String path, int width, int height) {
+  final file = File(path);
+  expect(file.existsSync(), isTrue, reason: 'missing golden $path');
+  final bytes = file.readAsBytesSync();
+  expect(bytes.length, greaterThanOrEqualTo(24), reason: '$path is not a PNG');
+  expect(_bigEndian(bytes, 16), width, reason: '$path width');
+  expect(_bigEndian(bytes, 20), height, reason: '$path height');
+}
+
+int _bigEndian(List<int> bytes, int offset) =>
+    (bytes[offset] << 24) |
+    (bytes[offset + 1] << 16) |
+    (bytes[offset + 2] << 8) |
+    bytes[offset + 3];
+
+// The captured RepaintBoundary is 712 px wide (the SizedBox below); its height
+// follows the pattern's content, so each golden has its own committed height.
+const _goldenSizes = <String, (int, int)>{
+  'settings_page': (712, 372),
+  'session_rows': (712, 372),
+  'conversation': (712, 372),
+  'status_and_tags': (712, 22),
+  'composer': (712, 46),
+};
 
 /// Design-parity goldens: each ported pattern drawn the way the prototype
 /// draws it (E:\intochat\design), on the warm Ink & Paper theme, light and
@@ -155,12 +180,20 @@ final _patterns = <String, Widget Function()>{
 };
 
 void main() {
+  for (final theme in ['light', 'dark']) {
+    for (final entry in _patterns.entries) {
+      final (width, height) = _goldenSizes[entry.key]!;
+      test(
+        'pattern ${entry.key} $theme golden is ${width}x$height',
+        () => _expectGoldenSize(
+          'test/goldens/pattern_${entry.key}_$theme.png',
+          width,
+          height,
+        ),
+      );
+    }
+  }
   if (!Platform.isWindows) {
-    test(
-      'pattern goldens',
-      () {},
-      skip: 'Goldens are Windows-rendered; Windows-local regression net only.',
-    );
     return;
   }
   setUpAll(_loadInter);
@@ -210,7 +243,7 @@ void main() {
         } finally {
           debugDisableShadows = true;
         }
-      });
+      }, tags: ['golden']);
     }
   }
 }
