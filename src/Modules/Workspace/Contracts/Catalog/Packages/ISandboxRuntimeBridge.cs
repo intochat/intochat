@@ -83,22 +83,11 @@ public interface ISandboxRuntimeBridge : IWorkspaceSandbox
         string payloadJson,
         CancellationToken cancellationToken = default);
 
-    Task<SandboxDispatchResult> DispatchScheduleAsync(
-        string brainId,
-        string appKey,
-        string cron,
-        CancellationToken cancellationToken = default);
-
     Task<SandboxDispatchResult> DispatchCommandAsync(
         string brainId,
         string appKey,
         string command,
         string? payloadJson = null,
-        CancellationToken cancellationToken = default);
-
-    Task<DigitalBrain.UI.View?> RenderAsync(
-        string brainId,
-        string appKey,
         CancellationToken cancellationToken = default);
 
     Task ForwardSignalAsync(

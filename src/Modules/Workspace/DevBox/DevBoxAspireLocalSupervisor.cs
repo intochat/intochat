@@ -423,6 +423,7 @@ internal sealed class DevBoxAspireLocalSupervisor(
         private readonly Lock _gate = new();
         private readonly Queue<DevBoxAspireSpan> _spans = new();
         private readonly Queue<DevBoxAspireLogLine> _logs = new();
+        private int _droppedProtobuf;
         private WebApplication? _app;
 
         public string Endpoint { get; private set; } = string.Empty;
@@ -438,7 +439,8 @@ internal sealed class DevBoxAspireLocalSupervisor(
             {
                 if (req.ContentType?.Contains("protobuf", StringComparison.OrdinalIgnoreCase) == true)
                 {
-                    return Results.Ok();
+                    RecordProtobufRejection("traces", req.ContentType);
+                    return Results.StatusCode(415);
                 }
 
                 try
@@ -449,8 +451,8 @@ internal sealed class DevBoxAspireLocalSupervisor(
                 }
                 catch (JsonException ex)
                 {
-                    logger.LogDebug(ex, "Ignored malformed OTLP trace payload.");
-                    return Results.Ok();
+                    logger.LogWarning("Rejected malformed OTLP trace payload: {Message}", ex.Message);
+                    return Results.BadRequest(new { error = "malformed telemetry" });
                 }
             });
 
@@ -458,7 +460,8 @@ internal sealed class DevBoxAspireLocalSupervisor(
             {
                 if (req.ContentType?.Contains("protobuf", StringComparison.OrdinalIgnoreCase) == true)
                 {
-                    return Results.Ok();
+                    RecordProtobufRejection("logs", req.ContentType);
+                    return Results.StatusCode(415);
                 }
 
                 try
@@ -469,8 +472,8 @@ internal sealed class DevBoxAspireLocalSupervisor(
                 }
                 catch (JsonException ex)
                 {
-                    logger.LogDebug(ex, "Ignored malformed OTLP log payload.");
-                    return Results.Ok();
+                    logger.LogWarning("Rejected malformed OTLP log payload: {Message}", ex.Message);
+                    return Results.BadRequest(new { error = "malformed telemetry" });
                 }
             });
 
@@ -562,6 +565,18 @@ internal sealed class DevBoxAspireLocalSupervisor(
                         }
                     }
                 }
+            }
+        }
+
+        private void RecordProtobufRejection(string signal, string? contentType)
+        {
+            // A receiver may drop what it cannot read; it may not answer 200 and let the exporter believe it landed.
+            var dropped = Interlocked.Increment(ref _droppedProtobuf);
+            if (dropped == 1)
+            {
+                logger.LogWarning(
+                    "OTLP {Signal} receiver rejected protobuf payload ({ContentType}); only JSON is ingested, so this session reports no telemetry for it. {Dropped} protobuf request(s) dropped.",
+                    signal, contentType, dropped);
             }
         }
 

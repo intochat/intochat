@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
 using DigitalBrain.Log;
@@ -111,12 +110,10 @@ internal static class AppPackageExtensions
 
 /// <summary>
 /// Default fallback <see cref="ISandboxRuntimeBridge"/> used in unit tests and headless silos when no external
-/// container URL is configured. Tracks deployments cleanly without executing untrusted dynamic assemblies on host.
+/// container URL is configured. Reports a synthetic view without executing untrusted dynamic assemblies on host.
 /// </summary>
 internal sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
 {
-    private readonly ConcurrentDictionary<string, (AppPackage Package, string? StateJson, string? SettingsJson)> _deployments = new(StringComparer.Ordinal);
-
     public Task<SandboxDeploymentResult> DeployPackageAsync(
         string brainId,
         AppPackage package,
@@ -135,7 +132,8 @@ internal sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
     {
         cancellationToken.ThrowIfCancellationRequested();
         _ = assemblyBytes;
-        _deployments[DeploymentKey(brainId, package.Key)] = (package, stateJson, settingsJson);
+        _ = stateJson;
+        _ = settingsJson;
         return Task.FromResult(new SandboxDeploymentResult(
             Succeeded: true,
             Error: null,
@@ -148,32 +146,12 @@ internal sealed class NullSandboxRuntimeBridge : ISandboxRuntimeBridge
     public Task<SandboxDispatchResult> DispatchSignalAsync(string brainId, string appKey, string signalName, string payloadJson, CancellationToken cancellationToken = default)
         => Task.FromResult(new SandboxDispatchResult(Handled: false, null, null, null, "External sandbox URL is not configured."));
 
-    public Task<SandboxDispatchResult> DispatchScheduleAsync(string brainId, string appKey, string cron, CancellationToken cancellationToken = default)
-        => Task.FromResult(new SandboxDispatchResult(Handled: false, null, null, null, "External sandbox URL is not configured."));
-
     public Task<SandboxDispatchResult> DispatchCommandAsync(string brainId, string appKey, string command, string? payloadJson = null, CancellationToken cancellationToken = default)
         => Task.FromResult(new SandboxDispatchResult(Handled: false, null, null, null, "External sandbox URL is not configured."));
-
-    public Task<DigitalBrain.UI.View?> RenderAsync(string brainId, string appKey, CancellationToken cancellationToken = default)
-    {
-        if (_deployments.TryGetValue(DeploymentKey(brainId, appKey), out var entry))
-        {
-            return Task.FromResult<DigitalBrain.UI.View?>(
-                new DigitalBrain.UI.View(entry.Package.Title, new DigitalBrain.UI.Column([new DigitalBrain.UI.Text(entry.Package.Summary)])));
-        }
-
-        return Task.FromResult<DigitalBrain.UI.View?>(null);
-    }
 
     public Task ForwardSignalAsync(string brainId, string signalName, string payloadJson, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 
     public Task UnloadAsync(string brainId, string appKey, CancellationToken cancellationToken = default)
-    {
-        _deployments.TryRemove(DeploymentKey(brainId, appKey), out _);
-        return Task.CompletedTask;
-    }
-
-    private static string DeploymentKey(string brainId, string appKey)
-        => new DigitalBrain.NeuronId(brainId is ['@', .. var sys] ? DigitalBrain.BrainId.System(sys) : new DigitalBrain.BrainId(brainId), "app", appKey).FullKey();
+        => Task.CompletedTask;
 }

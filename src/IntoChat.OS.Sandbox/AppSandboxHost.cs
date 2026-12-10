@@ -186,9 +186,6 @@ public sealed class AppSandboxHost
                         : JsonSerializer.Serialize(loaded.Result, loaded.Result.GetType(), IntoChatClient.JsonOptions);
                     return new DispatchAppResponse(true, resultJson, null, null);
 
-                case "render":
-                    return new DispatchAppResponse(true, null, null, null);
-
                 default:
                     return new DispatchAppResponse(
                         Handled: false,
