@@ -16,7 +16,7 @@ internal sealed class FlutterUiNeuron(IOptions<FlutterModuleOptions> options) : 
     {
         await using var client = await ConnectAsync(cancellationToken);
         var json = await client.WidgetTreeJsonAsync(summaryOnly, cancellationToken);
-        return new FlutterWidgetTree(json, DateTimeOffset.UtcNow);
+        return new FlutterWidgetTree(json, Context.Time.GetUtcNow());
     }
 
     [ReadOnlyCall]
@@ -24,7 +24,7 @@ internal sealed class FlutterUiNeuron(IOptions<FlutterModuleOptions> options) : 
     {
         await using var client = await ConnectAsync(cancellationToken);
         var errors = await client.RuntimeErrorsAsync(cancellationToken);
-        return new FlutterRuntimeErrors(errors, DateTimeOffset.UtcNow);
+        return new FlutterRuntimeErrors(errors, Context.Time.GetUtcNow());
     }
 
     public async Task<FlutterReloadResult> HotReload(CancellationToken cancellationToken = default)

@@ -13,6 +13,8 @@ public sealed partial class OneUiPathFacts
         // Non-UI neurons of the module: a chat's stored projection (rendered as view nodes by its app) and the shell's sources.
         "chat",
         "chat-index", "ui.compute", "ui.problem-reports", "ui.screens", "ui.space", "ui.workspace",
+        // The VM-service reader: a shell source (widget tree, runtime errors, hot reload), not a UI tree of its own.
+        "flutter.ui",
     ];
 
     private static readonly string[] Pending = [];

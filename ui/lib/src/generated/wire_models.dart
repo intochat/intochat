@@ -377,6 +377,10 @@ final class DesktopAppTile {
     this.launch = AppLaunch.windowed,
     this.kind = 'compiled',
     this.description,
+    this.publisher,
+    this.version,
+    this.updateAvailable = false,
+    this.capabilityCount = 0,
   });
 
   final String id;
@@ -387,6 +391,10 @@ final class DesktopAppTile {
   final AppLaunch launch;
   final String kind;
   final String? description;
+  final String? publisher;
+  final String? version;
+  final bool updateAvailable;
+  final int capabilityCount;
 
   factory DesktopAppTile.fromJson(Map<String, dynamic> json) => DesktopAppTile(
     id: _string(json['id']),
@@ -397,6 +405,10 @@ final class DesktopAppTile {
     launch: _enumOrNull(AppLaunch.values, json['launch']) ?? AppLaunch.windowed,
     kind: _stringOrNull(json['kind']) ?? 'compiled',
     description: _stringOrNull(json['description']),
+    publisher: _stringOrNull(json['publisher']),
+    version: _stringOrNull(json['version']),
+    updateAvailable: _bool(json['updateAvailable']),
+    capabilityCount: _int(json['capabilityCount']),
   );
 
   Map<String, Object?> toJson() => {
@@ -408,6 +420,10 @@ final class DesktopAppTile {
     'launch': launch.index,
     'kind': kind,
     'description': description,
+    'publisher': publisher,
+    'version': version,
+    'updateAvailable': updateAvailable,
+    'capabilityCount': capabilityCount,
   };
 }
 

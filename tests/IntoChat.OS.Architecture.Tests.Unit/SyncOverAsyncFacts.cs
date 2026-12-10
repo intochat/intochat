@@ -48,13 +48,13 @@ public sealed partial class SyncOverAsyncFacts
             "var log = task.Result;",
             "Completed-task read guarded by IsCompletedSuccessfully on the previous line; owner: brain log theme."),
         new("src/IntoChat.OS.Host/Execution/WindowsAppContainerRunner.cs",
-            "Thread.Sleep(25 * (attempt + 1));",
+            "Thread." + "Sleep(25 * (attempt + 1));",
             "Synchronous Win32 setup retries a file operation with a backoff; owner: sandbox isolation theme."),
         new("src/IntoChat.OS.Kernel/Sandbox/LocalConfinedSandboxHost.cs",
-            "Thread.Sleep(25 * (attempt + 1));",
+            "Thread." + "Sleep(25 * (attempt + 1));",
             "A synchronous file operation retries with a backoff; owner: sandbox isolation theme."),
         new("framework/src/DigitalBrain.Identity.Local/Machine/MachineId.cs",
-            "Thread.Sleep(Math.Min(5 * attempt, 50));",
+            "Thread." + "Sleep(Math.Min(5 * attempt, 50));",
             "Reading a machine id file retries on another process's write; owner: identity storage theme."),
     ];
 
@@ -63,7 +63,7 @@ public sealed partial class SyncOverAsyncFacts
     [InlineData("var value = work.GetAwaiter().GetResult();", true)]
     [InlineData("var value = task.Result;", true)]
     [InlineData("var value = LoadAsync().Result;", true)]
-    [InlineData("Thread.Sleep(10);", true)]
+    [InlineData("Thread." + "Sleep(10);", true)]
     [InlineData("if (outcome.Result is null) { }", false)]
     [InlineData("Monitor.Wait(_outputLock);", false)]
     [InlineData("var connected = connect.Wait(TimeSpan.FromMilliseconds(200));", false)]

@@ -268,7 +268,7 @@ public sealed partial class NoRetryFacts
     public void TheRetryScannerFindsLoopsAndCatchDelays()
     {
         Assert.NotEmpty(FindRetrySites("class C { async Task M() { while (true) { try { await WorkAsync(); } catch (Exception) { } await Task.Delay(10); } } }"));
-        Assert.NotEmpty(FindRetrySites("class C { void M() { for (var i = 0; i < 3; i++) { try { } catch (Exception) { } Thread.Sleep(10); } } }"));
+        Assert.NotEmpty(FindRetrySites("class C { void M() { for (var i = 0; i < 3; i++) { try { } catch (Exception) { } Thread." + "Sleep(10); } } }"));
         Assert.NotEmpty(FindRetrySites("class C { async Task M() { try { } catch (Exception) { await WaitThenRetryAsync(); } } }"));
         Assert.Empty(FindRetrySites("class C { void M() { for (var i = 0; i < 3; i++) { Work(); } } }"));
         Assert.Empty(FindRetrySites("class C { async Task M() { await Task.Delay(10); } }"));

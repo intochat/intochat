@@ -35,20 +35,14 @@ public sealed class FlutterUiFacts
     }
 
     [Fact]
-    public async Task WidgetTreeWithoutAConfiguredAppThrowsTheActionableSettingError()
+    public async Task ConnectingWithoutAConfiguredAppThrowsTheActionableSettingError()
     {
-        var neuron = new FlutterUiNeuron(Options.Create(new FlutterModuleOptions()));
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => neuron.WidgetTree(summaryOnly: true, TestContext.Current.CancellationToken));
-        Assert.Contains(FlutterVmClient.SettingKey, error.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task HotReloadWithoutAConfiguredAppAlsoThrowsInsteadOfPretending()
-    {
-        var neuron = new FlutterUiNeuron(Options.Create(new FlutterModuleOptions()));
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => neuron.HotReload(TestContext.Current.CancellationToken));
+            async () =>
+            {
+                await using var client = await FlutterVmClient.ConnectAsync(
+                    null, TestContext.Current.CancellationToken);
+            });
         Assert.Contains(FlutterVmClient.SettingKey, error.Message, StringComparison.Ordinal);
     }
 

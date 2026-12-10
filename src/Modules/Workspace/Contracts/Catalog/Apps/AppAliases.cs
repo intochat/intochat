@@ -14,11 +14,11 @@ public static class AppAliases
 
     // A name's current app id (what the workspace stores) and the screen that app shows. A retired name is
     // an app a previous build shipped and this build no longer runs; its id still names the tab a person kept.
-    public sealed record Entry(string Id, string CurrentId, string ScreenId, bool Retired = false);
+    public sealed record AppAlias(string Id, string CurrentId, string ScreenId, bool Retired = false);
 
     // The names that are not an ArtCraft studio id: an old first-party app and what replaced it, or the
     // marketplace's legacy "apps" name. ArtCraft names come from ArtCraftCatalog.All, never from this list.
-    private static readonly Entry[] Named =
+    private static readonly AppAlias[] Named =
     [
         new("widgetbook", "gallery", "app.gallery", Retired: true),
         new("vault", "settings", "app.settings", Retired: true),
@@ -30,11 +30,11 @@ public static class AppAliases
         new("apps", "marketplace", "app.marketplace"),
     ];
 
-    private static readonly FrozenDictionary<string, Entry> ByName = Build();
+    private static readonly FrozenDictionary<string, AppAlias> ByName = Build();
 
-    private static FrozenDictionary<string, Entry> Build()
+    private static FrozenDictionary<string, AppAlias> Build()
     {
-        var entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+        var entries = new Dictionary<string, AppAlias>(StringComparer.OrdinalIgnoreCase);
         // A studio keeps its own id: the workspace stores the studio a tab opened, and Creative Studio
         // mounts it. The screen it reaches is always the one Creative Studio screen.
         foreach (var studio in ArtCraftCatalog.All)
@@ -70,7 +70,7 @@ public static class AppAliases
     // Whether the OS shipped this app under a name this build no longer runs.
     public static bool IsRetired(string? id) => Lookup(Bare(id))?.Retired ?? false;
 
-    private static Entry? Lookup(string name)
+    private static AppAlias? Lookup(string name)
         => ByName.TryGetValue(name, out var entry) ? entry
             : ArtCraftCatalog.TryGet(name, out var studio) ? new(studio.Id, studio.Id, CreativeStudioScreen)
             : null;
