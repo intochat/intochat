@@ -389,8 +389,16 @@ public sealed class AppearanceDomain(BrainPreferenceStore? preferenceStore = nul
     {
         var nextGeneral = state.General.ApplyBarToggle(key, isOn);
         if (nextGeneral == state.General) { return null; }
-        await turn.TrySetToggleVariableAsync(key, isOn);
-        return state with { General = nextGeneral };
+        if (!await turn.TrySetToggleVariableAsync(key, isOn))
+        {
+            const string notSaved = "Not saved: the bar toggle could not be written to this brain.";
+            return state with
+            {
+                Status = notSaved,
+                LastRejection = new Rejected("settings.set-toggle", ["persistence-failed"], [notSaved]),
+            };
+        }
+        return state with { General = nextGeneral, LastRejection = null };
     }
 
     public static SettingsSavePreferences? BuildSelectionSave(GeneralAppearanceState general, string? key, string selectedId) => key switch

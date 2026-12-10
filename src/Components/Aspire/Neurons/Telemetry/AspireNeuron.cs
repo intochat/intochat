@@ -9,6 +9,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.State;
 using IntoChat.Aspire.Bridge;
 using IntoChat.Aspire.Domain;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Aspire;
@@ -98,6 +99,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
 
     private readonly AspireHostStore? _store;
     private readonly IAspireRuntimeBridge? _bridge;
+    private readonly ILogger<AspireNeuron> _logger;
     private readonly string? _self;
     private readonly AspireOptions _options;
 
@@ -105,12 +107,14 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         AspireHostStore? store = null,
         IAspireRuntimeBridge? bridge = null,
         AspireInstance? self = null,
-        IOptions<AspireOptions>? options = null)
+        IOptions<AspireOptions>? options = null,
+        ILogger<AspireNeuron>? logger = null)
     {
         _store = store;
         _bridge = bridge;
         _self = self?.Name;
         _options = options?.Value ?? new AspireOptions();
+        _logger = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireNeuron>.Instance;
         AspireLiveTelemetry.EnsureListener();
     }
 
@@ -223,7 +227,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireNeuron>.Instance.LogSwallowed(error, $"requesting Aspire command confirmation for '{approval.Instance.Id}:{approval.Command.Name}'");
+            _logger.LogSwallowed(error, $"requesting Aspire command confirmation for '{approval.Instance.Id}:{approval.Command.Name}'");
             var message = AspireRedaction.Text(error.Message);
             await Save(State, new AspireCommandRefused(approval.Instance.Id, approval.Command.Name, RefusalReasons.Declined, message));
             return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Declined, Message: message);
@@ -255,11 +259,20 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         }
 
         ConfirmationResult? outcome;
-        try { outcome = await Confirmations.Outcome(resolved.PlanId); }
+        try
+        {
+            outcome = await Confirmations.Outcome(resolved.PlanId);
+        }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException)
         {
-            outcome = null;
+            // The person answered, but their answer could not be read. Keep the pending command rather
+            // than record their approval as a decline, so the command stays retryable.
+            _logger.LogSwallowed(error, $"reading the person's answer for Aspire command '{pending.InstanceId}:{pending.Command}'");
+            var message = AspireRedaction.Text(error.Message);
+            await Save(State, new AspireCommandRefused(pending.InstanceId, pending.Command, RefusalReasons.Failed, message));
+            return;
         }
+
         var rest = Without(pending.PlanId);
 
         if (outcome is not { Approved: true, Skipped: false, Approver.IsHuman: true })
@@ -323,7 +336,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireNeuron>.Instance.LogSwallowed(error, $"running Aspire command '{commandName}' on '{instanceId}'");
+            _logger.LogSwallowed(error, $"running Aspire command '{commandName}' on '{instanceId}'");
             var message = AspireRedaction.Text(error.Message);
             await Save(nextState, new AspireCommandRefused(instanceId, commandName, RefusalReasons.Failed, message));
             return new AspireCommandResult(instanceId, commandName, false, RefusalReasons.Failed, Message: message, Confirmation: planId);

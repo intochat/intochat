@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using DigitalBrain.Capabilities.Http;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
 
@@ -208,22 +209,42 @@ public static class ArtCraftWasmBundleManager
         return null;
     }
 
+    // Bundle-size policy, not a domain constant: a studio web bundle is static assets served from this cache, so one
+    // hostile or corrupt release must not fill the staging disk. Raise both numbers together when a real bundle outgrows them.
+    private const long MaxUncompressedBytes = 64L * 1024 * 1024;
+    private const int MaxEntryCount = 1024;
+
     private static void ExtractZipSafely(string zipPath, string destinationDir)
     {
-        var fullDest = Path.GetFullPath(destinationDir);
-        if (!fullDest.EndsWith(Path.DirectorySeparatorChar))
+        using var archive = ZipFile.OpenRead(zipPath);
+        if (archive.Entries.Count > MaxEntryCount)
         {
-            fullDest += Path.DirectorySeparatorChar;
+            throw new InvalidDataException($"Refusing zip archive '{zipPath}': {archive.Entries.Count} entries exceed the {MaxEntryCount} entry limit.");
         }
 
-        using var archive = ZipFile.OpenRead(zipPath);
+        long declaredBytes = 0;
+        foreach (var entry in archive.Entries)
+        {
+            if (entry.Length > MaxUncompressedBytes - declaredBytes)
+            {
+                throw new InvalidDataException($"Refusing zip archive '{zipPath}': declared uncompressed size exceeds {MaxUncompressedBytes} bytes.");
+            }
+
+            declaredBytes += entry.Length;
+        }
+
         foreach (var entry in archive.Entries)
         {
             if (string.IsNullOrEmpty(entry.Name)) { continue; }
-            var candidate = Path.GetFullPath(Path.Combine(fullDest, entry.FullName));
-            if (!candidate.StartsWith(fullDest, StringComparison.OrdinalIgnoreCase))
+
+            string candidate;
+            try
             {
-                throw new InvalidDataException($"Refusing path-traversal zip entry '{entry.FullName}'.");
+                candidate = PathConfinement.ResolveUnder(destinationDir, entry.FullName, refuseLinks: true);
+            }
+            catch (ConfinementDenied denied)
+            {
+                throw new InvalidDataException($"Refusing zip entry '{entry.FullName}': {denied.Reason}.", denied);
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(candidate)!);

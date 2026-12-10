@@ -263,8 +263,16 @@ public sealed class WorkspaceSettingsDomain
     {
         var nextWorkspace = state.Workspace.ApplyNotificationToggle(key, isOn);
         if (nextWorkspace == state.Workspace) { return null; }
-        await turn.TrySetToggleVariableAsync(key, isOn);
-        return state with { Workspace = nextWorkspace };
+        if (!await turn.TrySetToggleVariableAsync(key, isOn))
+        {
+            const string notSaved = "Not saved: the notification toggle could not be written to this brain.";
+            return state with
+            {
+                Status = notSaved,
+                LastRejection = new Rejected("settings.set-toggle", ["persistence-failed"], [notSaved]),
+            };
+        }
+        return state with { Workspace = nextWorkspace, LastRejection = null };
     }
 
     private static async Task<SettingsAppState> TeamFailedStateAsync(SettingsTurn turn, SettingsAppState state, string error)
