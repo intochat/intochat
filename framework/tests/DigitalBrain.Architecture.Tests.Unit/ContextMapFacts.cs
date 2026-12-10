@@ -83,7 +83,7 @@ public sealed class ContextMapFacts
         "DigitalBrain.Units.InstallsNeuron+<OnResolved>d__7 -> DigitalBrain.Confirmation.IConfirmationRequests",
     };
 
-    // Compiler-embedded and source-generated top-level types (e.g. ToolSchemaGenerator's DigitalBrain.Generated) are not ours;
+    // Compiler-embedded and source-generated top-level types (e.g. the JSON source contexts) are not ours;
     // nested compiler-generated state machines stay included so AContextMentionsOnlyItselfAndTheContextsItMayUse still checks them.
     private static IEnumerable<Type> Ours => typeof(Signal).Assembly.GetTypes()
         .Where(type => type.Namespace is { } ns && ns.StartsWith("DigitalBrain", StringComparison.Ordinal))

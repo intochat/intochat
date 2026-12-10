@@ -9,7 +9,7 @@ A neuron is a plain class that derives from `Neuron` or `Neuron<TState>` and is 
 - Its id is a `NeuronId`: a brain, a frozen type name and a key, written `brain/type/key`.
 - It runs one turn at a time.
 - `Neuron<TState>` has persisted state. The state is an immutable record with a parameterless constructor.
-- `Save(next, signal)` writes the state and its signals as one journal entry. There is no save without a signal.
+- `Save(next, signal)` writes the state and its signals as one journal entry. `Store(next)` writes the state alone, for a change no reaction caused.
 - `Publish(signal)` publishes without a state change. `PublishEphemeral(signal)` publishes without writing to the journal.
 - `Check(operation, rules)` publishes `Rejected` and throws `RuleViolationException` when a `Rule` is broken.
 - `Get<T>(id)` returns a typed interface to another neuron of the same brain.

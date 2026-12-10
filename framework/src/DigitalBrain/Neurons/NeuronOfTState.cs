@@ -2,9 +2,10 @@
 namespace DigitalBrain.Neurons;
 
 /// <summary>
-/// A neuron with persisted state. State is immutable to user code: the only way to change it is
-/// <c>Save(next, changed)</c> or <c>Save(next, signals)</c>, which write the state and its signals as one journal entry.
-/// There is no save without a signal; <c>Publish</c> alone is for stateless reactions.
+/// A neuron with persisted state. State is immutable to user code: it changes through
+/// <c>Save(next, changed)</c> or <c>Save(next, signals)</c>, which write the state and its signals as one journal
+/// entry, or through <c>Store(next)</c>, which writes the state alone for a change no reaction caused.
+/// <c>Publish</c> alone is for stateless reactions.
 /// </summary>
 /// <typeparam name="TState">An immutable state record with a parameterless constructor for the empty state.</typeparam>
 public abstract class Neuron<TState> : Neuron, IStateInspectable where TState : class, new()
