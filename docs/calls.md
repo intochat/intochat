@@ -39,6 +39,19 @@ published again whenever a person joins, so a late joiner is not left guessing.
 origin, because a relative one resolves against whatever origin the sender's client runs on
 (localhost on a desktop build). `POST /ai/calls/join-by-invite` redeems it on the host brain.
 
+The shell has one way in besides a deep link: **⌘K → Join a call** takes the shared link or the
+bare code and enters the same overlay, through `callInviteCodeFromInput` and
+`POST /ai/calls/join-by-invite`. Nothing derives a room name from a thread id, so a link is the
+only thing that names a call.
+
+## Room size
+
+A room has no fixed ceiling. It holds whoever the host admits, and `CallRoom` counts people rather
+than refusing them. The real ceiling is the deployment's: the media server's capacity and one
+transcriber per human track. Those are reported (`VoiceReadiness`, compute telemetry) and, when a
+host wants one, set in `IntoChatOS:Calls` configuration — the refusal then names the host's own
+number. A constant in the domain is never the reason a person cannot join.
+
 ## Transcription
 
 There is one writer of transcript segments, `LiveKitTranscriptWriter`. A final segment is appended to

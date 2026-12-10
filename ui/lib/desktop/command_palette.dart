@@ -33,6 +33,7 @@ class CommandPalette extends StatefulWidget {
     this.apps = const [],
     this.onLaunchApp,
     this.onAskIno,
+    this.onJoinCall,
     this.onCycleBarLayout,
   });
 
@@ -40,6 +41,7 @@ class CommandPalette extends StatefulWidget {
   final List<SmartAppTileSpec> apps;
   final ValueChanged<String>? onLaunchApp;
   final ValueChanged<String>? onAskIno;
+  final VoidCallback? onJoinCall;
   final VoidCallback? onCycleBarLayout;
 
   @override
@@ -82,6 +84,17 @@ class _CommandPaletteState extends State<CommandPalette> {
             widget.onLaunchApp?.call(spec.id);
           },
         ),
+      CommandPaletteEntry(
+        id: 'call:join',
+        label: 'Join a call',
+        kind: 'Calls',
+        detail: 'Paste a call link or an invite code',
+        icon: LucideIcons.phoneCall,
+        onRun: () {
+          widget.onClose();
+          widget.onJoinCall?.call();
+        },
+      ),
       CommandPaletteEntry(
         id: 'bar:cycle',
         label: 'Cycle OS Bar Layout',

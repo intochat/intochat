@@ -512,6 +512,22 @@ class WorkspaceAppState extends State<WorkspaceApp>
     );
   }
 
+  Future<void> _promptJoinCall() async {
+    final navigatorContext = _navigator.currentContext;
+    if (navigatorContext == null || !mounted) return;
+    final input = await showDialog<String>(
+      context: navigatorContext,
+      builder: (_) => const _JoinCallDialog(),
+    );
+    if (!mounted || input == null) return;
+    final code = callInviteCodeFromInput(input);
+    if (code == null) {
+      _toast('Paste a call link or an invite code.', tone: UiTone.error);
+      return;
+    }
+    _handleCallInviteDeepLink(code);
+  }
+
   void _handleCallInviteDeepLink(String inviteCode) {
     final client = widget.programmingClient;
     if (client == null || !mounted) return;
@@ -789,36 +805,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
     }
   }
 
-  /// Applies a style preset or theme mode through the brain's typed appearance
-  /// aggregate. The OS bar never writes `WorkspacePreferences.theme`; it paints
-  /// the projection the brain confirms and reverts the optimistic paint when
-  /// the brain rejects the change.
-  Future<void> _applyAppearance({
-    ThemeMode? mode,
-    IcStylePreset? preset,
-  }) async {
-    final session = _session;
-    if (session == null) return;
-    final previousPreset = _presetOverride;
-    final previousMode = _themeMode;
-    if (mounted) {
-      setState(() {
-        if (preset != null) _presetOverride = preset;
-        if (mode != null) _themeMode = mode;
-      });
-    }
-    try {
-      await session.applyAppearance(mode: mode, preset: preset);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _presetOverride = previousPreset;
-        _themeMode = previousMode;
-      });
-      _toast('Could not change appearance. Try again.', tone: UiTone.error);
-    }
-  }
-
   UiThemeSeeds _resolveActiveSeeds(BuildContext context) {
     final effectiveTheme = _effectiveTheme;
     final themeMode = _themeMode ?? UiTheme.modeFor(effectiveTheme);
@@ -1005,13 +991,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
                                   onTogglePalette: () => setState(
                                     () => _paletteOpen = !_paletteOpen,
                                   ),
-                                  appearanceMode:
-                                      _themeMode ?? ThemeMode.system,
-                                  onSelectPreset: (selected) => unawaited(
-                                    _applyAppearance(preset: selected),
-                                  ),
-                                  onSelectThemeMode: (mode) =>
-                                      unawaited(_applyAppearance(mode: mode)),
                                   onCycleBarLayout: () {
                                     final next =
                                         BarLayout.values[(_barLayout.index +
@@ -1300,6 +1279,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
                 CommandPalette(
                   apps: _session?.launcherApps ?? const [],
                   onClose: () => setState(() => _paletteOpen = false),
+                  onJoinCall: () => unawaited(_promptJoinCall()),
                   onLaunchApp: (appId) {
                     if (appId == 'settings') {
                       unawaited(_activate(WorkspaceAppActivation.settings()));
@@ -1357,6 +1337,75 @@ class WorkspaceAppState extends State<WorkspaceApp>
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Paste a call link or an invite code and join the room it names.
+class _JoinCallDialog extends StatefulWidget {
+  const _JoinCallDialog();
+
+  @override
+  State<_JoinCallDialog> createState() => _JoinCallDialogState();
+}
+
+class _JoinCallDialogState extends State<_JoinCallDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _controller.text.trim();
+    if (value.isEmpty) return;
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return AlertDialog(
+      key: const ValueKey('join-call-dialog'),
+      backgroundColor: c.surfaceElevated,
+      title: const Text('Join a call'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Paste the link a friend shared, or the invite code.',
+              style: UiType.textStyle(13, color: c.textMuted),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('join-call-input'),
+              controller: _controller,
+              autofocus: true,
+              onSubmitted: (_) => _submit(),
+              decoration: const InputDecoration(
+                hintText: 'https://…/join/… or invite code',
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('join-call-cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('join-call-submit'),
+          onPressed: _submit,
+          child: const Text('Join'),
+        ),
+      ],
     );
   }
 }

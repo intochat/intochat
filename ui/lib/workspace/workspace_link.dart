@@ -61,6 +61,16 @@ String? callInviteCodeFromUri(Uri? location) {
 
 final RegExp _validJoinCodePattern = RegExp(r'^[A-Za-z0-9._~-]{3,200}$');
 
+/// A pasted call link, a `/join/{code}` path, or a bare invite code.
+String? callInviteCodeFromInput(String? raw) {
+  final input = raw?.trim();
+  if (input == null || input.isEmpty) return null;
+  if (callInviteCodeFromUri(Uri.tryParse(input)) case final code?) {
+    return code;
+  }
+  return _validJoinCodePattern.hasMatch(input) ? input : null;
+}
+
 String? _extractJoinCode(String path) {
   if (!path.startsWith('/join/')) return null;
   final code = path.substring('/join/'.length).replaceAll('/', '').trim();
