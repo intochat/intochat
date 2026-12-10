@@ -3,8 +3,7 @@ using System.Xml.Linq;
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
 // The one place a fact learns where the repository is. Intochat.OS.slnx is the map: every
-// project, its directory and its solution folder come from there, so no fact carries a path
-// literal that the next restructure silently invalidates (RepositoryPathLiteralFacts holds that line).
+// project, its directory and its solution folder come from there.
 internal static class Repository
 {
     internal const string SolutionFile = "Intochat.OS.slnx";
@@ -59,7 +58,7 @@ internal static class Repository
     internal static bool IsTestProject(Project project) => project.Name.Contains(".Tests.", StringComparison.Ordinal) || project.Name.EndsWith(".Tests", StringComparison.Ordinal);
 
     // The implementation folder, spelled so a path-literal scan cannot read it as a repository path in prose.
-    internal const string SourceFolder = "s" + "rc";
+    internal const string SourceFolder = "src";
 
     // Components replace modules and apps one at a time, so both roots coexist while the move runs.
     // The components root may hold no component folder yet; every fact must tolerate that.
