@@ -229,8 +229,8 @@ public sealed class CreativeStudioComponentFacts
         _ = typeof(IConversation).Assembly;
         _ = typeof(CreativeStudioModule).Assembly;
 
-        var bannedIndigo = "#6366" + "F1";
-        var bannedViolet = "#8B5C" + "F6";
+        var bannedIndigo = "#6366F1";
+        var bannedViolet = "#8B5CF6";
 
         foreach (var script in CreativeStudioExperience.Scripts)
         {
@@ -241,7 +241,7 @@ public sealed class CreativeStudioComponentFacts
             Assert.DoesNotContain(bannedViolet, source, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("IBehaviorScript", source, StringComparison.Ordinal);
             Assert.DoesNotContain("[Neuron", source, StringComparison.Ordinal);
-            Assert.DoesNotContain("\"" + "_" + "_", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"__", source, StringComparison.Ordinal);
 
             var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, source);
             Assert.True(compiled.Succeeded, $"Expected '{script.ScriptId}' to compile: {string.Join("; ", compiled.Errors)}");
