@@ -254,7 +254,7 @@ public static class IntoChatOSHostingExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(image);
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         return builder.AddContainer(name, image, tag)
-            .WithHttpEndpoint(port: httpPort, targetPort: 8080, name: "http")
+            .WithHttpEndpoint(port: httpPort, targetPort: IntoChatOSNames.ContainerHttpPort, name: "http")
             .WithHttpHealthCheck("/health", endpointName: "http");
     }
 

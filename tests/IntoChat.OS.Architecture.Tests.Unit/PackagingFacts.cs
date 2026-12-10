@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
@@ -82,5 +83,29 @@ public sealed partial class PackagingFacts
         var csproj = File.ReadAllText(Repository.ProjectNamed("IntoChat.OS.Kernel").Path);
         Assert.Contains("<IsPackable>true</IsPackable>", csproj, StringComparison.Ordinal);
         Assert.DoesNotContain("features", csproj, StringComparison.Ordinal);
+    }
+
+    // The image states its HTTP port twice (Dockerfile EXPOSE and ASPNETCORE_URLS) and the SDK publish profile states it
+    // again (ContainerPort), while hosting and the Pulumi stack read IntoChatOSNames.ContainerHttpPort. A change on one
+    // side fails here instead of publishing ingress to a port the image never binds.
+    [Fact]
+    public void TheContainerHttpPortMatchesTheImageAndPublishProfile()
+    {
+        var kernel = Repository.ProjectNamed("IntoChat.OS.Kernel").Directory;
+        var lines = File.ReadAllLines(Path.Combine(kernel, "Dockerfile"));
+
+        var exposed = lines.Where(line => line.StartsWith("EXPOSE ", StringComparison.Ordinal)).ToArray();
+        Assert.NotEmpty(exposed);
+        Assert.All(exposed, line => Assert.Equal($"EXPOSE {IntoChatOSNames.ContainerHttpPort}", line.Trim()));
+
+        var urls = lines
+            .Where(line => line.Contains("ASPNETCORE_URLS=", StringComparison.Ordinal))
+            .Select(line => line[(line.IndexOf("ASPNETCORE_URLS=", StringComparison.Ordinal) + "ASPNETCORE_URLS=".Length)..].Trim().TrimEnd('\\').Trim())
+            .ToArray();
+        Assert.NotEmpty(urls);
+        Assert.All(urls, value => Assert.EndsWith($":{IntoChatOSNames.ContainerHttpPort}", value, StringComparison.Ordinal));
+
+        var pubxml = File.ReadAllText(Path.Combine(kernel, "Properties", "PublishProfiles", "Container.pubxml"));
+        Assert.Contains($"<ContainerPort Include=\"{IntoChatOSNames.ContainerHttpPort}\"", pubxml, StringComparison.Ordinal);
     }
 }

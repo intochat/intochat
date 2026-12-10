@@ -474,7 +474,6 @@ public static class IntoChatOsStack
                 MaxReplicas = 1,
                 IngressEnabled = true,
                 ExternalIngress = true,
-                TargetPort = 8080,
                 RegistryServer = registryServer,
                 EnvironmentVariables = osEnv,
                 SecretReferences = secretReferences,
@@ -516,7 +515,6 @@ public static class IntoChatOsStack
                     MaxReplicas = 1,
                     IngressEnabled = true,
                     ExternalIngress = false,
-                    TargetPort = 8080,
                     RegistryServer = registryServer,
                     EnvironmentVariables = new Dictionary<string, Input<string>>(StringComparer.Ordinal)
                     {
