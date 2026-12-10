@@ -1,8 +1,12 @@
 using System.Globalization;
+using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Aspire.Hosting;
 
 namespace IntoChat.OS.LocalSetup;
 
-public sealed record PreflightOptions(LocalModelOptions Model, bool ShellEnabled, string RepositoryRoot);
+// UiPort is the AppHost's IntoChatOS:Http:UiPort when a caller already resolved it; null reads it from the probe
+// environment, then the port the AppHost binds when nothing sets it.
+public sealed record PreflightOptions(LocalModelOptions Model, bool ShellEnabled, string RepositoryRoot, int? UiPort = null);
 
 public sealed record DockerInfo(string OsType, long MemTotalBytes, int Cpus);
 
@@ -16,10 +20,14 @@ public sealed class PreflightContext(IProbeEnvironment environment, PreflightOpt
 {
     private static readonly TimeSpan HttpTimeout = TimeSpan.FromSeconds(5);
     private Task<DockerInfo?>? _docker;
+    private int? _uiPort;
 
     public IProbeEnvironment Environment { get; } = environment;
 
     public PreflightOptions Options { get; } = options;
+
+    // The UI port the AppHost serves on (DeploymentProfile.UiPortKey): explicit, else the environment's value, else the default.
+    public int UiPort => _uiPort ??= ResolveUiPort();
 
     public Task<DockerInfo?> DockerInfoAsync(CancellationToken cancellationToken) => _docker ??= LoadDockerInfoAsync(cancellationToken);
 
@@ -40,6 +48,15 @@ public sealed class PreflightContext(IProbeEnvironment environment, PreflightOpt
         {
             return null;
         }
+    }
+
+    private int ResolveUiPort()
+    {
+        if (Options.UiPort is { } explicitPort) { return explicitPort; }
+        var value = Environment.Env(ModuleConfiguration.EnvironmentName(DeploymentProfile.UiPortKey));
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var port) && port is > 0 and <= 65535
+            ? port
+            : DeploymentProfile.DefaultUiPort;
     }
 
     private async Task<DockerInfo?> LoadDockerInfoAsync(CancellationToken cancellationToken)
