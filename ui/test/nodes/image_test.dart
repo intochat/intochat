@@ -106,4 +106,36 @@ void main() {
     expect(find.text('No image preview available'), findsOneWidget);
     expect(find.byKey(const ValueKey('image:zoomIn')), findsNothing);
   });
+
+  group('resolveImageUri', () {
+    tearDown(() => IntoChatOSHostEnv.servedConfig = const {});
+
+    test('an absolute address is used as written', () {
+      expect(
+        resolveImageUri(' https://cdn.example/a.png '),
+        Uri.parse('https://cdn.example/a.png'),
+      );
+    });
+
+    test('a host path resolves against the resolved UI base', () {
+      IntoChatOSHostEnv.servedConfig = {
+        IntoChatOSHostEnv.uiBaseVariable: 'http://127.0.0.1:5199',
+      };
+
+      expect(
+        resolveImageUri('/brains/owner/image.png'),
+        Uri.parse('http://127.0.0.1:5199/brains/owner/image.png'),
+      );
+    });
+
+    test('a host path with no known base has no address', () {
+      IntoChatOSHostEnv.servedConfig = const {};
+
+      expect(resolveImageUri('/brains/owner/image.png'), isNull);
+    });
+
+    test('a relative address outside the host has no address', () {
+      expect(resolveImageUri('brains/owner/image.png'), isNull);
+    });
+  });
 }

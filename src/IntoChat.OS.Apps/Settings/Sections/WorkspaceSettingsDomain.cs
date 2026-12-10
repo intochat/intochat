@@ -17,8 +17,6 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Apps.Settings.Sections;
 
 public sealed record WorkspacePrivacySettingsState(
-    string Section = "variables",
-    string? SubPage = null,
     string DisplayName = "User",
     string DefaultModel = "",
     string StylePreset = "warm-paper",
@@ -44,22 +42,21 @@ public sealed record WorkspacePrivacySettingsState(
     public bool ValidVariablesInvariant => (Variables ?? []).All(static v => !string.IsNullOrWhiteSpace(v.Key));
 
     [IgnoreExplore]
-    public WorkspacePrivacySettingsState HydrateFromUser(string section, string? subPage, UserSettingsState? user)
+    public WorkspacePrivacySettingsState HydrateFromUser(UserSettingsState? user)
     {
-        var next = this with { Section = section, SubPage = subPage };
-        if (user is null) { return next; }
+        if (user is null) { return this; }
         var vars = (user.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
-        return next with
+        return this with
         {
-            DisplayName = string.IsNullOrWhiteSpace(user.DisplayName) ? next.DisplayName : user.DisplayName,
-            DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? next.DefaultModel : user.DefaultModel,
-            StylePreset = string.IsNullOrWhiteSpace(user.StylePreset) ? next.StylePreset : SettingChoices.NormalizeStylePreset(user.StylePreset),
-            TimeZone = string.IsNullOrWhiteSpace(user.TimeZone) ? next.TimeZone : user.TimeZone,
+            DisplayName = string.IsNullOrWhiteSpace(user.DisplayName) ? DisplayName : user.DisplayName,
+            DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? DefaultModel : user.DefaultModel,
+            StylePreset = string.IsNullOrWhiteSpace(user.StylePreset) ? StylePreset : SettingChoices.NormalizeStylePreset(user.StylePreset),
+            TimeZone = string.IsNullOrWhiteSpace(user.TimeZone) ? TimeZone : user.TimeZone,
             Variables = vars,
-            NotifyApprovals = SettingsRules.ResolveStoredBool(vars, "settings.toggle.notify-approvals", next.NotifyApprovals),
-            NotifyBackgroundJobs = SettingsRules.ResolveStoredBool(vars, "settings.toggle.notify-jobs", next.NotifyBackgroundJobs),
-            NotifyConnectionHealth = SettingsRules.ResolveStoredBool(vars, "settings.toggle.notify-connections", next.NotifyConnectionHealth),
-            QuietHoursEnabled = SettingsRules.ResolveStoredBool(vars, "settings.toggle.quiet-hours", next.QuietHoursEnabled),
+            NotifyApprovals = SettingsRules.ResolveStoredBool(vars, "settings.toggle.notify-approvals", NotifyApprovals),
+            NotifyBackgroundJobs = SettingsRules.ResolveStoredBool(vars, "settings.toggle.notify-jobs", NotifyBackgroundJobs),
+            NotifyConnectionHealth = SettingsRules.ResolveStoredBool(vars, "settings.toggle.notify-connections", NotifyConnectionHealth),
+            QuietHoursEnabled = SettingsRules.ResolveStoredBool(vars, "settings.toggle.quiet-hours", QuietHoursEnabled),
         };
     }
 
@@ -79,9 +76,9 @@ public sealed class WorkspaceSettingsDomain
     private const string ConversationType = "conversation";
 
     public async Task<WorkspacePrivacySettingsState> HydrateAsync(
-        SettingsTurn turn, WorkspacePrivacySettingsState current, string section, string? subPage, UserSettingsState? user)
+        SettingsTurn turn, WorkspacePrivacySettingsState current, string section, UserSettingsState? user)
     {
-        var next = current.HydrateFromUser(section, subPage, user);
+        var next = current.HydrateFromUser(user);
         return section switch
         {
             "notifications" => next with { PendingApprovals = await TryReadPendingApprovalsAsync(turn, next) },
@@ -102,7 +99,7 @@ public sealed class WorkspaceSettingsDomain
         var updated = await turn.UserSettings.SetVariable(key, request.Value ?? string.Empty);
         var vars = (updated.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
         return (
-            state with { Workspace = state.Workspace with { Section = "variables", Variables = vars } },
+            state with { Workspace = state.Workspace with { Variables = vars } },
             new SettingsActionResult($"Saved variable {key}.", NavigateSection: "variables"));
     }
 
@@ -118,7 +115,6 @@ public sealed class WorkspaceSettingsDomain
             var expiresAt = turn.Time.GetUtcNow().AddHours(24);
             var workspace = await SyncTeamRosterStateAsync(turn, state.Workspace with
             {
-                Section = "team",
                 ActiveFriendCode = code.Value,
                 ActiveFriendCodeExpiresAt = expiresAt,
                 TeamError = null,
@@ -148,7 +144,7 @@ public sealed class WorkspaceSettingsDomain
         try
         {
             var added = await friends.Redeem(code);
-            var workspace = await SyncTeamRosterStateAsync(turn, state.Workspace with { Section = "team", TeamError = null });
+            var workspace = await SyncTeamRosterStateAsync(turn, state.Workspace with { TeamError = null });
             var label = string.IsNullOrWhiteSpace(added.Name) ? $"@{added.Account.Value}" : added.Name;
             return (state with { Section = "team", Workspace = workspace, Status = $"Connected with {label}." }, null);
         }
@@ -177,7 +173,7 @@ public sealed class WorkspaceSettingsDomain
             await friends.Unfriend(new AccountId(account));
             await TryRevokeAllOffersAsync(turn, account);
             var clearSubPage = string.Equals(state.SubPage, account, StringComparison.OrdinalIgnoreCase) ? null : state.SubPage;
-            var workspace = await SyncTeamRosterStateAsync(turn, state.Workspace with { Section = "team", SubPage = clearSubPage, TeamError = null });
+            var workspace = await SyncTeamRosterStateAsync(turn, state.Workspace with { TeamError = null });
             return (state with { Section = "team", SubPage = clearSubPage, Workspace = workspace, Status = $"Removed {account} from People & Team." }, null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -194,7 +190,7 @@ public sealed class WorkspaceSettingsDomain
         if (string.IsNullOrWhiteSpace(raw) || !IHandleDirectory.IsValid(raw.ToLowerInvariant()))
         {
             const string err = "Handles must be 3-32 lowercase letters, digits, or hyphens.";
-            return (state with { Workspace = state.Workspace with { Section = "team", HandleLookupResult = null, TeamError = err } },
+            return (state with { Workspace = state.Workspace with { HandleLookupResult = null, TeamError = err } },
                 new SettingsActionResult(err, NavigateSection: "team"));
         }
 
@@ -212,7 +208,7 @@ public sealed class WorkspaceSettingsDomain
             ? $"@{normalized} · brain {resolvedBrain}"
             : match is not null ? $"@{normalized} · friend ({match.Brain.Value})" : $"@{normalized} not found";
 
-        return (state with { Workspace = state.Workspace with { Section = "team", HandleLookupResult = result, TeamError = null } },
+        return (state with { Workspace = state.Workspace with { HandleLookupResult = result, TeamError = null } },
             new SettingsActionResult(result, NavigateSection: "team"));
     }
 
@@ -253,7 +249,7 @@ public sealed class WorkspaceSettingsDomain
             return (state, SettingsActionResult.Refused(new Rejected("set-friend-permission", ["offer_refused"], [ex.Message])));
         }
 
-        var nextWorkspace = state.Workspace with { Section = "team", FriendConnectionGrants = await TryReadFriendOfferTokensAsync(turn), TeamError = null };
+        var nextWorkspace = state.Workspace with { FriendConnectionGrants = await TryReadFriendOfferTokensAsync(turn), TeamError = null };
         return (
             state with { Workspace = nextWorkspace },
             new SettingsActionResult($"{(request.Allowed ? "Granted" : "Revoked")} '{permission}' for {account}.", NavigateSection: "team"));
@@ -263,13 +259,21 @@ public sealed class WorkspaceSettingsDomain
     {
         var nextWorkspace = state.Workspace.ApplyNotificationToggle(key, isOn);
         if (nextWorkspace == state.Workspace) { return null; }
-        await turn.TrySetToggleVariableAsync(key, isOn);
-        return state with { Workspace = nextWorkspace };
+        if (!await turn.TrySetToggleVariableAsync(key, isOn))
+        {
+            const string notSaved = "Not saved: the notification toggle could not be written to this brain.";
+            return state with
+            {
+                Status = notSaved,
+                LastRejection = new Rejected("settings.set-toggle", ["persistence-failed"], [notSaved]),
+            };
+        }
+        return state with { Workspace = nextWorkspace, LastRejection = null };
     }
 
     private static async Task<SettingsAppState> TeamFailedStateAsync(SettingsTurn turn, SettingsAppState state, string error)
     {
-        var workspace = await SyncTeamRosterStateAsync(turn, state.Workspace with { Section = "team", TeamError = error });
+        var workspace = await SyncTeamRosterStateAsync(turn, state.Workspace with { TeamError = error });
         return state with { Section = "team", Workspace = workspace, Status = error };
     }
 

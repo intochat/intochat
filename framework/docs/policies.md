@@ -38,7 +38,7 @@ A `PolicyRule` limits one action:
 
 The neuron publishes `PolicyProposed`, `PolicyAdopted`, `PolicyRefused` and `PolicyRetired`.
 
-Source: `src/DigitalBrain/Policies/`.
+Source: `framework/src/DigitalBrain/Policies`.
 
 ## The caller
 

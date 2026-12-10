@@ -43,16 +43,17 @@ public sealed record UsageAppState(
     [Invariant("Recorded spend in micro-credits is non-negative."), JsonIgnore]
     public bool NonNegativeSpend => SpentMicros >= 0;
 
-    [Invariant("Monthly compute budget cap is positive."), JsonIgnore]
-    public bool PositiveMonthlyCap => MonthlyBudgetMicros > 0;
+    [Invariant("Monthly compute budget cap is non-negative; zero means uncapped."), JsonIgnore]
+    public bool NonNegativeMonthlyCap => MonthlyBudgetMicros >= 0;
 
     [Invariant("BudgetExceeded flag is consistent with SpentMicros and MonthlyBudgetMicros."), JsonIgnore]
-    public bool ConsistentBudgetFlag => BudgetExceeded == (SpentMicros > MonthlyBudgetMicros);
+    public bool ConsistentBudgetFlag => BudgetExceeded == ComputeLimits.Exceeds(SpentMicros, MonthlyBudgetMicros);
 
+    // The rule id is kept from the published explorer graph; zero now means "inherit", so only a negative cap is refused.
     public Rule ValidBudgetCap(long budgetMicros) =>
-        Decision.Rule("non_positive_budget", budgetMicros, static b => b <= 0, "Monthly compute cap must be greater than $0.00.");
+        Decision.Rule("non_positive_budget", budgetMicros, static b => b < 0, "Monthly compute cap cannot be negative.");
 
-    public Decision<UsageAppState> ApplyBudgetCap([Sample(10_000_000L, 50_000_000L, 200_000_000L, 0L)] long monthlyBudgetMicros)
+    public Decision<UsageAppState> ApplyBudgetCap([Sample(10_000_000L, 50_000_000L, 200_000_000L, 0L, -1L)] long monthlyBudgetMicros)
     {
         if (Decision.Check("set-budget", ValidBudgetCap(monthlyBudgetMicros)) is { } refusal) { return refusal; }
         var usd = UsageApp.FormatUsd(SpentMicros);
@@ -60,8 +61,10 @@ public sealed record UsageAppState(
         {
             FormattedUsd = usd,
             MonthlyBudgetMicros = monthlyBudgetMicros,
-            BudgetExceeded = SpentMicros > monthlyBudgetMicros,
-            Status = $"Updated monthly cap to {UsageApp.FormatUsd(monthlyBudgetMicros)}. Total: {usd}.",
+            BudgetExceeded = ComputeLimits.Exceeds(SpentMicros, monthlyBudgetMicros),
+            Status = monthlyBudgetMicros > 0
+                ? $"Updated monthly cap to {UsageApp.FormatUsd(monthlyBudgetMicros)}. Total: {usd}."
+                : $"Monthly cap inherits the deployment budget. Total: {usd}.",
         });
     }
 
@@ -69,8 +72,7 @@ public sealed record UsageAppState(
     public UsageAppState ApplySnapshot(ComputeState compute, string status)
     {
         var spent = Math.Max(0L, compute.SpentMicros);
-        var cap = compute.MonthlyBudgetMicros > 0 ? compute.MonthlyBudgetMicros : ComputeState.DefaultMonthlyBudgetMicros;
-        return new(spent, UsageApp.FormatUsd(spent), status, compute.Rows ?? [], cap, spent > cap);
+        return new(spent, UsageApp.FormatUsd(spent), status, compute.Rows ?? [], compute.MonthlyBudgetMicros, compute.BudgetExceeded);
     }
 }
 
@@ -120,7 +122,7 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
     public Task SetBudget(UsageSetBudget request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return UpdateBudgetCapAsync(request.MonthlyBudgetMicros > 0 ? request.MonthlyBudgetMicros : ComputeState.DefaultMonthlyBudgetMicros);
+        return UpdateBudgetCapAsync(request.MonthlyBudgetMicros);
     }
 
     private async Task UpdateBudgetCapAsync(long cap)
@@ -134,7 +136,9 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
         try
         {
             var compute = await computeSlot.SetBudget(cap);
-            await Show(State.ApplySnapshot(compute, $"Updated monthly cap to {FormatUsd(compute.MonthlyBudgetMicros)}. Total: {FormatUsd(compute.SpentMicros)} / {FormatUsd(compute.MonthlyBudgetMicros)}."));
+            var chosen = cap > 0 ? $"Updated monthly cap to {FormatUsd(cap)}." : "Monthly cap inherits the deployment budget.";
+            var budget = compute.MonthlyBudgetMicros > 0 ? FormatUsd(compute.MonthlyBudgetMicros) : "uncapped";
+            await Show(State.ApplySnapshot(compute, $"{chosen} Total: {FormatUsd(compute.SpentMicros)} / {budget}."));
         }
         catch (Exception ex)
         {
@@ -155,7 +159,8 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
         {
             var compute = await computeSlot.Read();
             var rows = compute.Rows ?? [];
-            await Show(State.ApplySnapshot(compute, $"{statusPrefix} Total: {FormatUsd(compute.SpentMicros)} / {FormatUsd(compute.MonthlyBudgetMicros)} across {rows.Length} surface(s)."));
+            var budget = compute.MonthlyBudgetMicros > 0 ? FormatUsd(compute.MonthlyBudgetMicros) : "uncapped";
+            await Show(State.ApplySnapshot(compute, $"{statusPrefix} Total: {FormatUsd(compute.SpentMicros)} / {budget} across {rows.Length} surface(s)."));
         }
         catch (Exception ex)
         {
@@ -170,14 +175,15 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
     protected override Node Render(UsageAppState state)
     {
         var rows = state.Rows ?? [];
-        var budgetUsd = FormatUsd(state.MonthlyBudgetMicros);
+        var capped = state.MonthlyBudgetMicros > 0;
+        var budgetUsd = capped ? FormatUsd(state.MonthlyBudgetMicros) : "Uncapped";
         var spendTone = state.BudgetExceeded ? BadgeTone.Error : BadgeTone.Accent;
 
         return VStack(Space.Md)[
             HeaderBar(
                 "Usage",
                 $"Amounts in USD · 1,000,000 micro-credits = $1.00 · Monthly Cap: {budgetUsd}",
-                StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : "Within Cap"),
+                StatusPill(state.BudgetExceeded ? StatusKind.Error : StatusKind.Done, state.BudgetExceeded ? "Over Cap" : capped ? "Within Cap" : "Uncapped"),
                 PrimaryButton("Refresh usage", Icons.RefreshCw).Key("refresh-usage").Small().Sends(new UsageRefresh())),
             Grid(3, Space.Sm)[
                 StatCard("kpi-usage-usd", "30-Day Spend", state.FormattedUsd, $"{state.SpentMicros:N0} µ-credits (Cap {budgetUsd})", spendTone, "dollar-sign"),
@@ -188,7 +194,8 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
                 HStack(Space.Sm)[
                     Button("Cap $10", "gauge").Key("cap-10").Small().Sends(new UsageSetBudget(10_000_000L)),
                     Button("Cap $50", "gauge").Key("cap-50").Small().Sends(new UsageSetBudget(50_000_000L)),
-                    Button("Cap $200", "gauge").Key("cap-200").Small().Sends(new UsageSetBudget(200_000_000L))
+                    Button("Cap $200", "gauge").Key("cap-200").Small().Sends(new UsageSetBudget(200_000_000L)),
+                    Button("Inherit deployment cap", "gauge").Key("cap-inherit").Small().Sends(new UsageSetBudget(0L))
                 ]
             ],
             rows.Length > 0

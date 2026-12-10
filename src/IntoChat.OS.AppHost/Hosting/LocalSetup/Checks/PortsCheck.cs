@@ -1,14 +1,24 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
 namespace IntoChat.OS.LocalSetup.Checks;
 
-// The fixed ports the AppHost binds on 127.0.0.1 (fronts, dashboard, Orleans endpoints), plus the shell's when it is on.
+// The ports the AppHost's launch profile binds on 127.0.0.1 (dashboard, resource service, gateway), plus the configured
+// UI port, plus the shell's three when it is on.
 public sealed partial class PortsCheck : IPreflightCheck
 {
     public const string Id = "ports";
-    public static readonly IReadOnlyList<int> FixedPorts = [5080, 15100, 17197, 21123, 21124, 22146];
-    public static readonly IReadOnlyList<int> ShellPorts = [54721, 54722, 54723];
+    // ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL, ASPIRE_DASHBOARD_OTLP_HTTP_ENDPOINT_URL, ASPIRE_DASHBOARD_MCP_ENDPOINT_URL and
+    // ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL, plus the applicationUrl, in src/IntoChat.OS.AppHost/Properties/launchSettings.json.
+    public static readonly IReadOnlyList<int> FixedPorts = [15100, 17197, 21123, 21124, 21125, 22146];
+    // The same ports ShellHostingExtensions starts the shell on, never restated.
+    private static readonly IReadOnlyList<int> ShellPorts =
+    [
+        ShellNames.FlutterDdsPort,
+        ShellNames.FlutterVmServicePort,
+        ShellNames.FlutterWebPort,
+    ];
 
     [GeneratedRegex(@"^\s*(\d+)\s+(\d+)\s*\*?\s*$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex Range();
@@ -28,7 +38,9 @@ public sealed partial class PortsCheck : IPreflightCheck
             }
         }
 
-        var ports = context.Options.ShellEnabled ? [.. FixedPorts, .. ShellPorts] : FixedPorts;
+        IReadOnlyList<int> ports = context.Options.ShellEnabled
+            ? [context.UiPort, .. FixedPorts, .. ShellPorts]
+            : [context.UiPort, .. FixedPorts];
         var results = new List<CheckResult>();
         foreach (var port in ports)
         {

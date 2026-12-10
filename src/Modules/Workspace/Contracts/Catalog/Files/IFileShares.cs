@@ -37,11 +37,7 @@ public interface IFileShares
     // The brain's owner, acting as a person. An app, an agent or a unit is refused.
     Task<WorkspaceShare> Share(string account, string path, ShareRole role);
     Task Unshare(string shareId);
-    Task UnshareAccount(string account);
     [ReadOnlyCall] Task<WorkspaceShare[]> Shares();
-
-    // This brain's friend links, when a friend is removed: every share made for that account goes.
-    [Internal] Task DropAccount(string account);
 
     // The person a share names, acting as a person from the brain they own.
     [Shared, ReadOnlyCall] Task<WorkspaceShare[]> SharedWithCaller();

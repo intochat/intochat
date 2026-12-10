@@ -631,7 +631,12 @@ public sealed class DevicesSettingsDomain(
             if (await TryCallDeviceLinkAsync(turn, change) is { } refused) { return (state, SettingsActionResult.Refused(refused)); }
         }
 
-        await turn.TrySetToggleVariableAsync(request.Key, on);
+        if (!await turn.TrySetToggleVariableAsync(request.Key, on))
+        {
+            const string notSaved = "Not saved: your device consent could not be written to this brain.";
+            return (state, SettingsActionResult.Refused(new Rejected("settings.set-device-consent", ["persistence-failed"], [notSaved])));
+        }
+
         var nextDevices = state.Devices.WithConsent(request.Key, on);
         var nextModels = request.Key == SettingsControls.AllowClientCodeSandbox ? state.Models with { AllowClientCodeSandbox = on } : state.Models;
 

@@ -134,21 +134,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     );
   }
 
-  /// The most recent individual costs for one brain, newest [take] first.
-  Future<List<ComputeCost>> readComputeRecent(
-    String brainId, {
-    int take = 50,
-  }) async {
-    final body = await _tableRequest(
-      'GET',
-      '/brains/${Uri.encodeComponent(brainId)}/compute/recent?take=$take',
-    );
-    return [
-      for (final item in body as List)
-        ComputeCost.fromJson(Map<String, dynamic>.from(item as Map)),
-    ];
-  }
-
   Future<ComputeTracePage> readComputeTrace(
     String brainId,
     String traceId, {

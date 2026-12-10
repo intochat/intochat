@@ -119,8 +119,8 @@ public sealed class SandboxEdgeJsonFacts
             new DeployAppResponse("b", "a", "1", "d", "T", "S", [new SandboxCommandDescriptor("run", "Runs")], ["s"], [], null),
             SandboxWireJsonContext.Default.DeployAppResponse);
         Golden(
-            """{"brainId":"b","appKey":"a","kind":"render","name":null,"payloadJson":null,"stateJson":null,"settingsJson":null,"kernelUrl":null,"appToken":null}""",
-            new DispatchAppRequest("b", "a", "render"),
+            """{"brainId":"b","appKey":"a","kind":"command","name":null,"payloadJson":null,"stateJson":null,"settingsJson":null,"kernelUrl":null,"appToken":null}""",
+            new DispatchAppRequest("b", "a", "command"),
             SandboxWireJsonContext.Default.DispatchAppRequest);
         Golden(
             """{"handled":false,"resultJson":null,"updatedStateJson":null,"updatedViewJson":null,"error":"boom"}""",

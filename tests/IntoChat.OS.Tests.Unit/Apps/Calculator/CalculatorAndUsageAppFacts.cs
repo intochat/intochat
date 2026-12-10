@@ -84,6 +84,11 @@ public sealed class CalculatorAndUsageAppFacts
             await usage.Request("refresh", new UsageRefresh());
             Assert.Equal(200_000_000L, usage.App.State.MonthlyBudgetMicros);
             Assert.False(usage.App.State.BudgetExceeded);
+
+            // Zero clears the brain's explicit cap; the neuron resolves it to the deployment option (uncapped here).
+            await usage.Request("set-budget", new UsageSetBudget(0L));
+            Assert.Equal(0L, usage.App.State.MonthlyBudgetMicros);
+            Assert.False(usage.App.State.BudgetExceeded);
         }
         finally
         {

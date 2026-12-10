@@ -90,7 +90,9 @@ public sealed class WorkspaceWindowsFacts
     [Fact]
     public void WorkspaceWindows_Derive_Exceeding64Views_EvictsOldestUnfocusedTab()
     {
-        // 65 views with v-50 focused
+        // 65 views with v-50 focused. The first 64 fill the 8x8 grid (w-1: v-1, v-9..v-15; ...;
+        // w-6: v-6, v-44..v-50 with v-50 active; ...), so v-65 evicts from w-1: its oldest tab that is
+        // neither focused nor active, which is v-9 because v-1 is w-1's active tab.
         var views = Enumerable.Range(1, 65)
             .Select(i => new WorkspaceViewRef($"v-{i}", $"owner/apps/app-{i}", "full", ""))
             .ToArray();
@@ -102,8 +104,19 @@ public sealed class WorkspaceWindowsFacts
         Assert.Equal(64, totalTabs);
         // Every window has at most 8 tabs
         Assert.All(windows, w => Assert.InRange(w.Tabs.Length, 1, 8));
-        // Focused view v-50 is preserved
-        Assert.Contains(windows, w => w.Tabs.Any(t => t.Id == "v-50"));
+        // Focused view v-50 is preserved, and its window keeps it active
+        var focusedWindow = Assert.Single(windows, w => w.Tabs.Any(t => t.Id == "v-50"));
+        Assert.Equal("v-50", focusedWindow.ActiveTabId);
+
+        // The victim is exactly w-1's oldest unfocused, non-active tab: v-9
+        Assert.DoesNotContain(windows.SelectMany(w => w.Tabs), t => t.Id == "v-9");
+        var firstWindow = Assert.Single(windows, w => w.Id == "w-1");
+        Assert.Equal(8, firstWindow.Tabs.Length);
+        // w-1's active tab survived and is still active
+        Assert.Contains(firstWindow.Tabs, t => t.Id == "v-1");
+        Assert.Equal("v-1", firstWindow.ActiveTabId);
+        // The inbound 65th view took the vacated slot in that window
+        Assert.Contains(firstWindow.Tabs, t => t.Id == "v-65");
     }
 
     [Fact]

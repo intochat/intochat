@@ -45,7 +45,7 @@ public sealed class ModelsSettingsDomain(
         SettingsTurn turn, ModelsBillingSettingsState current, string section, string? subPage, UserSettingsState? user, bool resolveAutomaticModel = false)
     {
         var isCloud = ResolveIsCloudTopology(current);
-        var next = current.WithUserVariables(section, subPage, user) with { IsCloudTopology = isCloud };
+        var next = current.WithUserVariables(user) with { IsCloudTopology = isCloud };
         if (isCloud && user?.Variables?.Any(static v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey) != true)
         {
             next = next with { AllowClientCodeSandbox = false };
@@ -97,7 +97,11 @@ public sealed class ModelsSettingsDomain(
 
         return (
             state with { Models = nextModels },
-            new SettingsActionResult($"Updated monthly compute cap to {nextModels.ComputeBudgetUsd}.", NavigateSection: "billing"));
+            new SettingsActionResult(
+                nextModels.MonthlyBudgetMicros > 0
+                    ? $"Updated monthly compute cap to {nextModels.ComputeBudgetUsd}."
+                    : "Monthly compute cap inherits the deployment budget.",
+                NavigateSection: "billing"));
     }
 
     public async Task<SettingsAppState> HandleInstallChangedAsync(SettingsTurn turn, SettingsAppState state)

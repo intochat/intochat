@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DigitalBrain.Invocation;
 using DigitalBrain.UI;
 
 namespace DigitalBrain.Tests.Unit;
@@ -29,9 +30,17 @@ public sealed class ViewModelFacts
     }
 
     [Fact]
-    public void Records_compare_by_value()
+    public void Records_round_trip_through_json()
     {
-        Assert.Equal(new Entry("a", "Report", null), new Entry("a", "Report", null));
-        Assert.Equal(new Toast("x"), new Toast("x"));
+        var entry = new Entry("a", "Report", "today") { Trailing = "2 KB" };
+        var entryJson = JsonSerializer.Serialize(entry, RuntimeProtocol.Json);
+        Assert.Equal(entry, JsonSerializer.Deserialize<Entry>(entryJson, RuntimeProtocol.Json));
+        Assert.NotEqual(entry, entry with { Trailing = "3 KB" });
+
+        var toast = new Toast("Saved");
+        var toastJson = JsonSerializer.Serialize<Node>(toast, RuntimeProtocol.Json);
+        Assert.Contains("\"kind\":\"toast\"", toastJson, StringComparison.Ordinal);
+        Assert.Equal(toast, JsonSerializer.Deserialize<Node>(toastJson, RuntimeProtocol.Json));
+        Assert.NotEqual<Node>(toast, new Toast("Failed"));
     }
 }

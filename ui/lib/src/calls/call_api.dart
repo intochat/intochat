@@ -156,6 +156,7 @@ final class CallTranscriptLine {
     this.at,
     this.speakerId,
     this.turnId,
+    this.isFinal = true,
   });
 
   final String speaker;
@@ -166,6 +167,9 @@ final class CallTranscriptLine {
   final String? speakerId;
   final String? turnId;
 
+  /// False while the speaker is still talking; the final version of the turn replaces it.
+  final bool isFinal;
+
   factory CallTranscriptLine.fromJson(Map<String, dynamic> json) {
     final speaker = (json['speaker'] as String?)?.trim();
     final text = (json['text'] as String?) ?? '';
@@ -175,6 +179,7 @@ final class CallTranscriptLine {
       at: json['at'] as String?,
       speakerId: json['speakerId'] as String?,
       turnId: json['turnId'] as String?,
+      isFinal: json['isFinal'] as bool? ?? true,
     );
   }
 }

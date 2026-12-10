@@ -9,7 +9,7 @@ A neuron is a plain class that derives from `Neuron` or `Neuron<TState>` and is 
 - Its id is a `NeuronId`: a brain, a frozen type name and a key, written `brain/type/key`.
 - It runs one turn at a time.
 - `Neuron<TState>` has persisted state. The state is an immutable record with a parameterless constructor.
-- `Save(next, signal)` writes the state and its signals as one journal entry. There is no save without a signal.
+- `Save(next, signal)` writes the state and its signals as one journal entry. `Store(next)` writes the state alone, for a change no reaction caused.
 - `Publish(signal)` publishes without a state change. `PublishEphemeral(signal)` publishes without writing to the journal.
 - `Check(operation, rules)` publishes `Rejected` and throws `RuleViolationException` when a `Rule` is broken.
 - `Get<T>(id)` returns a typed interface to another neuron of the same brain.
@@ -75,7 +75,7 @@ public static WeekSpend WeeklyCap(Charging s, WeekSpend t) =>
     t with { Spent = t.Spent + s.Amount };
 ```
 
-From `tests/DigitalBrain.Tests.Unit/RuntimeSynapses/Compile/SynapseCompilerFacts.cs`.
+From `framework/tests/DigitalBrain.Tests.Unit/RuntimeSynapses/Compile/SynapseCompilerFacts.cs`.
 
 ## What the build and the host check
 
@@ -93,7 +93,7 @@ The analyzer is advice. The boundary is the host: `UnitLoader` checks every buil
 - The build may declare no P/Invoke and no explicit-layout types.
 - A refused build fails the deploy with a `DB0045` diagnostic.
 
-The allow-list in short (the exact list is `AllowedApis` in `src/DigitalBrain.Simulation/RuntimeSynapses/Host/AllowedApis.cs`):
+The allow-list in short (the exact list is `AllowedApis` in `framework/src/DigitalBrain.Simulation/RuntimeSynapses/Host/AllowedApis.cs`):
 
 - Whole namespaces: `System`, `System.Collections`, `System.Collections.Generic`, `System.Collections.Immutable`,
   `System.Collections.Frozen`, `System.Linq`, `System.Text`, `System.Text.Json` (with `.Serialization` and `.Nodes`),

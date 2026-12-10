@@ -343,7 +343,15 @@ void main() {
       expect(page.presence?.onlineCount, 1);
       expect(page.entries, hasLength(3));
       expect(page.entries[0].isSelf, isTrue);
+      expect(page.entries[0].reactions, hasLength(1));
+      expect(page.entries[0].reactions.single.emoji, 'thumbs_up');
+      expect(page.entries[0].reactions.single.accounts, hasLength(2));
+      expect(page.entries[0].reactions.single.accounts, [
+        'acct-sam',
+        'acct-me',
+      ]);
       expect(page.entries[1].isIno, isTrue);
+      expect(page.entries[1].reactions, isEmpty);
       expect(page.entries[1].toolNames, ['ai_memory_search', 'web_read']);
       expect(page.entries[2].kind, ChatEntryKind.callSummary);
       expect(page.entries[2].callSummary?.roomId, 'livekit-room-42');

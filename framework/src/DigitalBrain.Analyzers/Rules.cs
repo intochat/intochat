@@ -56,11 +56,6 @@ internal static class Rules
         "'{0}' is banned in a synapse assembly (no network, disk, processes, environment, reflection, native code, dynamic or thread pool); reach the outside through a typed contract",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor ToolNameTooLong = new(
-        "DB0046", "Tool name over 64 characters",
-        "Tool name '{0}' for '{1}.{2}' is {3} characters long; tool names must be at most 64 characters",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
     // On Orleans a neuron runs on its activation's scheduler; ConfigureAwait(false) moves the rest of the method to the thread pool,
     // where it runs beside an interleaving call, an Admit or a state inspection of the same activation.
     public static readonly DiagnosticDescriptor TurnContinuation = new(

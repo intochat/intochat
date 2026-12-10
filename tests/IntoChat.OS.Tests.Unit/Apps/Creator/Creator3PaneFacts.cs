@@ -199,16 +199,35 @@ public sealed class Creator3PaneFacts
     {
         public MockInbox Inbox { get; } = new();
         public MockApprovalsNeuron Approvals { get; } = new();
+        public StubAppStore AppStore { get; } = new();
 
         public T Get<T>(NeuronId id) where T : class
         {
             if (typeof(T) == typeof(IApprovals)) { return (T)(object)Approvals; }
+            if (typeof(T) == typeof(IAppStore)) { return (T)(object)AppStore; }
             if (typeof(T) == typeof(IConfirmationInbox)) { return (T)(object)Inbox; }
             if (typeof(T) == typeof(IConfirmationRequests)) { return (T)(object)Inbox; }
             if (typeof(T) == typeof(IWorkspace)) { return (T)(object)new MockWorkspaceStub(); }
             if (typeof(T) == typeof(IView)) { return (T)(object)new MockViewStub(); }
             throw new KeyNotFoundException($"Mock neuron for {id} not configured");
         }
+    }
+
+    private sealed class StubAppStore : IAppStore
+    {
+        private static readonly IReadOnlyList<GalleryEntry> Entries =
+        [
+            new GalleryEntry("builtin", "intochat", "creator", "Creator", "Build apps", null, Installed: true, UpdateAvailable: false, InstalledName: "creator"),
+            new GalleryEntry("builtin", "intochat", "gallery", "Gallery", "Browse apps", null, Installed: true, UpdateAvailable: false, InstalledName: "gallery"),
+        ];
+
+        public Task<IReadOnlyList<GalleryEntry>> List() => Task.FromResult(Entries);
+
+        public Task<AppInstallOutcome> Get(string publisher, string name) => throw new NotSupportedException();
+        public Task<AppInstallOutcome> Install(AppInstallRequest request) => throw new NotSupportedException();
+        public Task<AppInstallOutcome> Update(UpdateRequest request) => throw new NotSupportedException();
+        public Task<AppInstallOutcome> Remove(string name) => throw new NotSupportedException();
+        public Task<AppDetail?> Describe(AppRef reference) => throw new NotSupportedException();
     }
 
     private sealed class MockViewStub : IView

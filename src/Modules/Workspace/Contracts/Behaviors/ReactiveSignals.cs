@@ -16,14 +16,6 @@ public sealed record SocialPostReceived(
     DateTimeOffset PublishedAt) : DigitalBrain.Signal;
 
 /// <summary>
-/// Typed signal emitted on a recurring schedule for reactive C# behavior scripts.
-/// </summary>
-[Signal("behaviors.cron.tick")]
-public sealed record CronTick(
-    string ScheduleId,
-    DateTimeOffset FiredAt) : DigitalBrain.Signal;
-
-/// <summary>
 /// Unified routing signal shared by Marketplace C# script skills and declarative <c>AgentAppPolicy</c> specialists.
 /// </summary>
 [Signal("behaviors.agent.routed")]

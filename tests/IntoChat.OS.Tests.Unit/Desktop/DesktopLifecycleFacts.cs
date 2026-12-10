@@ -181,7 +181,7 @@ public sealed class DesktopLifecycleFacts
             using var handler = new DelegateHttpMessageHandler(request =>
             {
                 capturedUri = request.RequestUri;
-                capturedPresenceHeader = request.Headers.TryGetValues(DesktopBootstrap.PresenceHeaderName, out var vals)
+                capturedPresenceHeader = request.Headers.TryGetValues(PresenceProof.HeaderName, out var vals)
                     ? vals.FirstOrDefault()
                     : null;
                 capturedBearerToken = request.Headers.Authorization?.Parameter;

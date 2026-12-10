@@ -16,7 +16,7 @@ internal sealed class AppsSection : ISettingsSection
 
     public Node Render(string pageId, SettingsContext context)
     {
-        var subPage = context.App.Apps.SubPage;
+        var subPage = context.App.SubPage;
         if (AppsSettingsDomain.IsBuiltInAppsPage(subPage ?? ""))
         {
             return SettingsPageRenderer.Render(AppsMemoryPage(context), context);
@@ -255,8 +255,6 @@ public sealed record MemoryUndoEntry(
     string? Agent = null);
 
 public sealed record AppsSettingsState(
-    string Section = "apps",
-    string? SubPage = null,
     AppTile[]? Apps = null,
     AppSettingsPage? Page = null,
     string ToolQuery = "",
@@ -273,8 +271,6 @@ public sealed record AppsSettingsState(
     string? MemoryNotice = null,
     bool MemoryAvailable = true)
 {
-    public AppsSettingsState() : this(Section: "apps") { }
-
     [IgnoreExplore]
     public AppsSettingsState ToggleOpenSchema(string? rowId) => this with
     {
@@ -313,7 +309,7 @@ public sealed partial class AppsSettingsDomain
     public async Task<SettingsAppState> HydrateAsync(
         SettingsTurn turn, SettingsAppState basis, string? currentSubPage, string? subPage)
     {
-        var nextApps = basis.Apps with { Section = "apps", SubPage = subPage, Apps = await TryListAppsAsync(turn, basis.Apps), Error = null };
+        var nextApps = basis.Apps with { Apps = await TryListAppsAsync(turn, basis.Apps), Error = null };
         if (string.IsNullOrWhiteSpace(subPage))
         {
             nextApps = nextApps with { Page = null, ToolQuery = "" };

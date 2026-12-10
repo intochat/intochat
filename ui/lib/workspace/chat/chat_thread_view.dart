@@ -858,6 +858,10 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                 key: ValueKey('msg-self:${entry.id}'),
                 child: SelectableText(entry.text),
               ),
+            if (entry.reactions.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _buildReactionRow(c, entry.reactions),
+            ],
           ],
         ),
       );
@@ -873,6 +877,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           modelLabel: entry.modelLabel ?? entry.modelId,
           roomOnly: isRoom && entry.roomOnly,
           toolNames: entry.toolNames,
+          reactions: entry.reactions,
           errorText: entry.errorText,
           copied: _copiedEntryId == entry.id,
           onCopy: () => unawaited(_copyEntry(entry)),
@@ -909,11 +914,36 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                 entry.text,
                 style: UiType.textStyle(14, color: c.textStrong, height: 1.45),
               ),
+            if (entry.reactions.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _buildReactionRow(c, entry.reactions),
+            ],
           ],
         ),
       ),
     );
   }
+
+  Widget _buildReactionRow(UiColors c, List<ChatReactionDto> reactions) => Wrap(
+    spacing: 4,
+    runSpacing: 4,
+    children: [
+      for (final reaction in reactions)
+        Container(
+          key: ValueKey('chat-reaction:${reaction.emoji}'),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(UiRadius.pill),
+            border: Border.all(color: c.borderHairline),
+          ),
+          child: Text(
+            '${reaction.emoji} ${reaction.accounts.length}',
+            style: UiType.textStyle(11.5, color: c.textBody),
+          ),
+        ),
+    ],
+  );
 
   Widget _buildAssistantReply(
     UiColors c, {
@@ -923,6 +953,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     bool roomOnly = false,
     bool streaming = false,
     List<String> toolNames = const [],
+    List<ChatReactionDto> reactions = const [],
     String? errorText,
     bool copied = false,
     VoidCallback? onCopy,
@@ -995,6 +1026,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           ? SelectionArea(child: UiAssistantMarkdown(text))
           : const SizedBox.shrink(),
       below: [
+        if (reactions.isNotEmpty) _buildReactionRow(c, reactions),
         if (trimmedError != null && trimmedError.isNotEmpty)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

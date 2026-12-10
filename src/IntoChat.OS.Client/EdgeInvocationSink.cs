@@ -16,7 +16,7 @@ internal sealed class EdgeInvocationSink(NeuronsEdge edge, Type contract) : IInv
         ArgumentNullException.ThrowIfNull(call);
         var arguments = JsonSerializer.SerializeToUtf8Bytes(call.Arguments, RuntimeProtocol.Json);
         var reply = await edge.Call(_contract, target.FullKey(), call.Method, arguments, cancellationToken).ConfigureAwait(false);
-        return reply.Length == 0 ? null : JsonSerializer.Deserialize<JsonElement>(reply);
+        return reply.Length == 0 ? null : JsonSerializer.Deserialize(reply, CliReplyJsonContext.Default.JsonElement);
     }
 
     public Task Post(NeuronId target, RuntimeInvocation call) => Invoke(target, call, CancellationToken.None);

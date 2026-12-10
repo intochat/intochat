@@ -304,13 +304,6 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         CancellationToken cancellationToken = default)
         => DispatchAsync(brainId, appKey, "signal", signalName, payloadJson, cancellationToken);
 
-    public Task<SandboxDispatchResult> DispatchScheduleAsync(
-        string brainId,
-        string appKey,
-        string cron,
-        CancellationToken cancellationToken = default)
-        => DispatchAsync(brainId, appKey, "schedule", cron, null, cancellationToken);
-
     public Task<SandboxDispatchResult> DispatchCommandAsync(
         string brainId,
         string appKey,
@@ -318,21 +311,6 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         string? payloadJson = null,
         CancellationToken cancellationToken = default)
         => DispatchAsync(brainId, appKey, "command", command, payloadJson, cancellationToken);
-
-    public async Task<View?> RenderAsync(
-        string brainId,
-        string appKey,
-        CancellationToken cancellationToken = default)
-    {
-        var key = DeploymentKey(brainId, appKey);
-        if (!_deployments.TryGetValue(key, out var entry))
-        {
-            return null;
-        }
-
-        var result = await DispatchAsync(brainId, appKey, "render", null, null, cancellationToken).ConfigureAwait(false);
-        return result.UpdatedView ?? entry.LatestView;
-    }
 
     public async Task ForwardSignalAsync(
         string brainId,
@@ -490,7 +468,6 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             [.. response.Commands.Select(c => c.Name)],
             response.StateJson ?? stateJson,
             settingsJson,
-            parsedView,
             normalizedScope);
         _deployments[key] = entry;
 
@@ -543,11 +520,6 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         if (existing is not null)
         {
             existing.StateJson = response.UpdatedStateJson ?? existing.StateJson;
-            if (updatedView is not null)
-            {
-                existing.LatestView = updatedView;
-            }
-
             await PublishViewAsync(existing, updatedView, cancellationToken).ConfigureAwait(false);
         }
 
@@ -614,7 +586,6 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         string[] commands,
         string? stateJson,
         string? settingsJson,
-        View? latestView,
         string[]? allowedContracts = null)
     {
         private long _viewGeneration;
@@ -627,7 +598,6 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         public string[] Commands { get; } = commands;
         public string? StateJson { get; set; } = stateJson;
         public string? SettingsJson { get; set; } = settingsJson;
-        public View? LatestView { get; set; } = latestView;
         public string[]? AllowedContracts { get; } = allowedContracts;
 
         public long NextViewGeneration() => Interlocked.Increment(ref _viewGeneration);

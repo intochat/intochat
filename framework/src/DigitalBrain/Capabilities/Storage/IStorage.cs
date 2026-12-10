@@ -127,15 +127,6 @@ public static class StorageExtensions
         return current;
     }
 
-    /// <summary>Reads a file's content resolved by its relative path.</summary>
-    public static async Task<Content> ReadByPath(this IStorage storage, string relativePath, ByteRange? range = null, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(storage);
-        var item = await storage.ResolvePath(relativePath, ct).ConfigureAwait(false)
-            ?? throw new System.IO.FileNotFoundException($"File '{relativePath}' was not found in storage.");
-        return await storage.Read(item.Id, range, ct).ConfigureAwait(false);
-    }
-
     /// <summary>Reads a whole file and decodes it as UTF-8 text resolved by its relative path.</summary>
     public static async Task<string> ReadTextByPath(this IStorage storage, string relativePath, CancellationToken ct = default)
     {

@@ -1,16 +1,9 @@
 // ignore_for_file: type=lint
 import 'package:microsoft_kiota_abstractions/microsoft_kiota_abstractions.dart';
 
-import './recent/recent_request_builder.dart';
-
 /// auto generated
 /// Builds and executes requests for operations under \brains\{brain-id}\compute
 class ComputeRequestBuilder extends BaseRequestBuilder<ComputeRequestBuilder> {
-  ///  The recent property
-  RecentRequestBuilder get recent {
-    return RecentRequestBuilder(pathParameters, requestAdapter);
-  }
-
   /// Clones the requestbuilder.
   @override
   ComputeRequestBuilder clone() {

@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading.Tasks;
 using DigitalBrain.Analyzers.Screens;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Testing;
 using Xunit;
 
@@ -40,13 +42,20 @@ public sealed class ScreenRulesFacts
 public sealed class AnalyzerSetFacts
 {
     [Fact]
-    public void All_holds_eleven_analyzers_covering_every_rule_once()
+    public void All_and_Synapses_hold_every_declared_analyzer_exactly_once()
     {
-        Assert.Equal(11, AnalyzerSet.All.Length);
-        var ids = AnalyzerSet.All.SelectMany(a => a.SupportedDiagnostics).Select(d => d.Id).ToArray();
+        var declared = typeof(AnalyzerSet).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && t.GetCustomAttribute<DiagnosticAnalyzerAttribute>() is not null)
+            .ToArray();
+        var registered = AnalyzerSet.All.Concat(AnalyzerSet.Synapses).ToArray();
+
+        Assert.NotEmpty(declared);
+        Assert.Equal(declared.Length, registered.Length);
         Assert.Equal(
-            ["DB0001", "DB0003", "DB0013", "DB0022", "DB0025", "DB0027", "DB0028", "DB0031", "DB0032", "DB0033", "DB0040"],
-            ids.Order(StringComparer.Ordinal));
+            declared.Select(t => t.FullName).OrderBy(n => n, StringComparer.Ordinal),
+            registered.Select(a => a.GetType().FullName).OrderBy(n => n, StringComparer.Ordinal));
+
+        var ids = registered.SelectMany(a => a.SupportedDiagnostics).Select(d => d.Id).ToArray();
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
         var idSet = ids.ToHashSet(StringComparer.Ordinal);
         Assert.All(ScreenRules.All, d => Assert.Contains(d.Id, idSet));

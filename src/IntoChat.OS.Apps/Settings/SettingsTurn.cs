@@ -36,9 +36,11 @@ public readonly record struct SettingsTurn(
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IUserSettings optional."); return null; }
     }
 
-    public async Task TrySetToggleVariableAsync(string key, bool isOn)
+    /// <summary>Writes one toggle; false means the brain refused the write, so the caller renders the previous value.</summary>
+    public async Task<bool> TrySetToggleVariableAsync(string key, bool isOn)
     {
         try { await UserSettings.SetVariable($"settings.toggle.{key}", isOn ? "true" : "false"); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping toggle {Key} persistence.", key); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogWarning(ex, "Could not persist toggle {Key}.", key); return false; }
+        return true;
     }
 }

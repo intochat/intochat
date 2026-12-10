@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 internal static partial class DesktopBootstrap
 {
@@ -322,8 +323,8 @@ internal static partial class DesktopBootstrap
             Content = new ByteArrayContent(payloadBytes),
         };
         request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
-        request.Headers.TryAddWithoutValidation(PresenceHeaderName, presenceToken);
-        request.Headers.TryAddWithoutValidation(CanonicalPresenceHeaderName, presenceToken);
+        request.Headers.TryAddWithoutValidation(PresenceProof.HeaderName, presenceToken);
+        request.Headers.TryAddWithoutValidation(PresenceProof.LegacyHeaderName, presenceToken);
         request.Headers.TryAddWithoutValidation("Origin", kernelUrl.GetLeftPart(UriPartial.Authority));
 
         try

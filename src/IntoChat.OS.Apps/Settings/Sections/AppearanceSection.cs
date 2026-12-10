@@ -216,7 +216,6 @@ internal sealed class AppearanceSection : ISettingsSection
 
 /// <summary>The one appearance aggregate Settings reads and writes.</summary>
 public sealed record GeneralAppearanceState(
-    string Section = "general",
     string DisplayName = "User",
     string Theme = "dark",
     string DefaultModel = "",
@@ -298,7 +297,7 @@ public sealed record GeneralAppearanceState(
     };
 
     [IgnoreExplore]
-    public GeneralAppearanceState HydrateFrom(UserSettingsState user, string? section = null, string? archiveJson = null)
+    public GeneralAppearanceState HydrateFrom(UserSettingsState user, string? archiveJson = null)
     {
         ArgumentNullException.ThrowIfNull(user);
         var trimmedName = user.DisplayName?.Trim();
@@ -316,7 +315,6 @@ public sealed record GeneralAppearanceState(
 
         return this with
         {
-            Section = string.IsNullOrWhiteSpace(section) ? Section : section,
             DisplayName = cleanName,
             Theme = cleanTheme,
             DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? DefaultModel : user.DefaultModel.Trim(),
@@ -343,15 +341,15 @@ public sealed record GeneralAppearanceState(
 /// <summary>The one writer of the appearance aggregate and the profile snapshot.</summary>
 public sealed class AppearanceDomain(BrainPreferenceStore? preferenceStore = null)
 {
-    public async Task<GeneralAppearanceState> HydrateAsync(SettingsTurn turn, GeneralAppearanceState current, string section, UserSettingsState? user)
+    public async Task<GeneralAppearanceState> HydrateAsync(SettingsTurn turn, GeneralAppearanceState current, UserSettingsState? user)
     {
-        var next = user is not null ? current.HydrateFrom(user, section: section) : current with { Section = section };
+        var next = user is not null ? current.HydrateFrom(user) : current;
         return next with { InoStopped = InoStopStatus.Of(await DangerDomain.TryReadPostureAsync(turn)), ConfirmingInoStop = false };
     }
 
     public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> ReloadPreferencesAsync(SettingsTurn turn, SettingsAppState state)
     {
-        var general = await HydrateAsync(turn, state.General, state.General.Section, await turn.TryReadUserSettingsAsync());
+        var general = await HydrateAsync(turn, state.General, await turn.TryReadUserSettingsAsync());
         return (state with { General = general }, new SettingsActionResult($"Settings ({general.DisplayName} · {general.Theme} · {general.DefaultModel})"));
     }
 
@@ -365,7 +363,7 @@ public sealed class AppearanceDomain(BrainPreferenceStore? preferenceStore = nul
         ];
         if (fields.All(static v => v is null)) { return (state, new SettingsActionResult("Nothing to save.")); }
 
-        var current = await turn.TryReadUserSettingsAsync() is { } stored ? state.General.HydrateFrom(stored, section: state.General.Section) : state.General;
+        var current = await turn.TryReadUserSettingsAsync() is { } stored ? state.General.HydrateFrom(stored) : state.General;
         var check = current.ApplyPreferences(
             request.DisplayName, request.Theme, request.DefaultModel, request.StylePreset, request.BarLayout, request.ThemeMode, request.DesktopTone);
         if (check.IsRefused) { return (state with { General = current }, SettingsActionResult.Refused(check.Rejection!)); }
@@ -389,8 +387,16 @@ public sealed class AppearanceDomain(BrainPreferenceStore? preferenceStore = nul
     {
         var nextGeneral = state.General.ApplyBarToggle(key, isOn);
         if (nextGeneral == state.General) { return null; }
-        await turn.TrySetToggleVariableAsync(key, isOn);
-        return state with { General = nextGeneral };
+        if (!await turn.TrySetToggleVariableAsync(key, isOn))
+        {
+            const string notSaved = "Not saved: the bar toggle could not be written to this brain.";
+            return state with
+            {
+                Status = notSaved,
+                LastRejection = new Rejected("settings.set-toggle", ["persistence-failed"], [notSaved]),
+            };
+        }
+        return state with { General = nextGeneral, LastRejection = null };
     }
 
     public static SettingsSavePreferences? BuildSelectionSave(GeneralAppearanceState general, string? key, string selectedId) => key switch

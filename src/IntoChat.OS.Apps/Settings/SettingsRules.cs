@@ -2,6 +2,7 @@ using System.Globalization;
 using DigitalBrain.Rules;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Settings;
@@ -13,8 +14,6 @@ namespace IntoChat.OS.Apps.Settings;
 public static class SettingsRules
 {
     public const int MaxDisplayNameLength = 64;
-    public const long MinMonthlyBudgetMicros = 1_000_000L;       // $1.00
-    public const long MaxMonthlyBudgetMicros = 10_000_000_000L;  // $10,000.00
 
     public const string DefaultMunclyCrmUrl = "https://mcpdemo-crm.munc.ly";
     public const string MunclyMcpServerName = "muncly-crm";
@@ -41,11 +40,17 @@ public static class SettingsRules
     private static Rule ChoiceRule(string code, string? value, string[] allowed, string message)
         => Decision.Rule(code, (Value: value, Allowed: allowed), static x => x.Value is not null && !x.Allowed.Contains(x.Value.Trim().ToLowerInvariant(), StringComparer.Ordinal), message);
 
+    // Zero is the "inherit the deployment cap" choice; any other value must be a usable cap.
     public static Rule ValidateBudget(long monthlyBudgetMicros) => Decision.Rule(
         "valid_monthly_budget",
         monthlyBudgetMicros,
-        static b => b < MinMonthlyBudgetMicros || b > MaxMonthlyBudgetMicros,
-        static b => $"Monthly compute cap must be between $1.00 and $10,000.00 (received {b} micro-credits).");
+        static b => b != 0 && (b < ComputeLimits.MinMonthlyBudgetMicros || b > ComputeLimits.MaxMonthlyBudgetMicros),
+        BudgetMessage);
+
+    private static string BudgetMessage(long monthlyBudgetMicros)
+        => $"Monthly compute cap must be $0.00 (inherit the deployment cap) or between "
+            + $"{FormatUsd(ComputeLimits.MinMonthlyBudgetMicros)} and {FormatUsd(ComputeLimits.MaxMonthlyBudgetMicros)} "
+            + $"(received {monthlyBudgetMicros} micro-credits).";
 
     public static Rule ValidateVariableKey(string? key) => Decision.Rule(
         "variable_key_required",

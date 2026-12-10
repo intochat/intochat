@@ -13,6 +13,7 @@ namespace IntoChat.OS.Aspire.Hosting;
 public sealed record DeploymentProfile
 {
     public const string UiPortKey = "IntoChatOS:Http:UiPort";
+    public const int DefaultUiPort = 5080;
     public const string ConfigFileKey = "IntoChatOS:ConfigFile";
 
     public required string Topology { get; init; }
@@ -20,7 +21,7 @@ public sealed record DeploymentProfile
     public bool UsesDevice => Topology is IntoChatOSNames.TopologyLocal or IntoChatOSNames.TopologyLocalCloud;
     public bool UsesCloud => Topology is IntoChatOSNames.TopologyCloud or IntoChatOSNames.TopologyLocalCloud;
     public required string Home { get; init; }
-    public int UiPort { get; init; } = 5080;
+    public int UiPort { get; init; } = DefaultUiPort;
     public bool ShellEnabled { get; init; } = true;
     public bool FrontEnabled { get; init; } = true;
     public required IReadOnlyList<string> ModuleOverrides { get; init; }
@@ -54,7 +55,7 @@ public sealed record DeploymentProfile
         {
             Topology = topology,
             Home = IntoChatOSHome.Resolve(configuration),
-            UiPort = configuration.GetValue(UiPortKey, 5080),
+            UiPort = configuration.GetValue(UiPortKey, DefaultUiPort),
             ShellEnabled = configuration.GetValue(IntoChatOSNames.ShellEnabledKey, hasLocalFlutterUi),
             FrontEnabled = configuration.GetValue(IntoChatOSNames.FrontEnabledKey, true),
             ModuleOverrides = overrides,

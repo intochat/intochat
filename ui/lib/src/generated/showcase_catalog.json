@@ -54,6 +54,16 @@
         "default": ""
       },
       {
+        "name": "sidebarResizable",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "paneToggles",
+        "type": "bool",
+        "default": true
+      },
+      {
         "name": "automationName",
         "type": "String",
         "default": ""

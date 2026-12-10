@@ -39,16 +39,16 @@ There are **zero Azure Container Apps Session Pools (`Microsoft.App/sessionPools
 3. **Optional Separate Sandbox Container App in Azure**:
    - Because `IntoChat.OS.Sandbox` has its own `src/IntoChat.OS.Sandbox/Dockerfile` and HTTP API, a deployment can also run `intochat-<env>-sandbox` as an internal-ingress Container App in `intochat-<env>-env` and set `IntoChatOS__Modules__sandbox__Options__Url=http://intochat-<env>-sandbox` if physical container-level isolation is desired in the cloud.
 
-### Azure Policy Cost Guardrails & ACA Consumption Job Devslots
+### Azure cost guardrails
 
-`PulumiStackSynthesizer` (`src/IntoChat.OS.Kernel/Install/PulumiStackSynthesizer.CostGuardrails.cs`) synthesizes subscription/environment cost guardrails and an automated cost-breaker:
+`IntoChatOsStack` (`src/IntoChat.OS.AppHost/Deployment/IntoChatOsStack.cs`) reads `COST_GUARDRAILS_ENABLED`, `COST_ALERT_EMAILS` and `COST_MONTHLY_BUDGET` into a `CostGuardrailsOptions` and passes it to `CostGuardrailsFactory.CreateGuardrails` (`framework/src/DigitalBrain.Deployment.Pulumi/Resources/CostGuardrailsFactory.cs`), which creates two resource-group-scoped resources:
 
-- **Policy Rule A (`deny-aca-session-pools`)**: Permanently denies `Microsoft.App/sessionPools` across the subscription with zero exceptions.
-- **Policy Rule B (`deny-aca-dedicated-and-runaway-scale`)**: Denies non-`Consumption` ACA workload profiles, `Microsoft.App/containerApps` exceeding `maxReplicas=2` or `cpu=1.0`, and `Microsoft.App/jobs` violating `Consumption` / `Manual` trigger / `parallelism <= 2` / `replicaTimeout <= 900` / `replicaRetryLimit == 0` / `cpu <= 2.0` / `memory <= 4Gi`.
-- **Policy Rule C (`deny-expensive-compute-and-db-skus`)**: Blocks high-cost compute and database SKUs.
-- **Cost-Breaker Runbook (`Stop-IntoChatCostBreaker`)**: Azure Automation runbook + webhook wired to stop runaway non-protected resources automatically.
-- **Optional Cloud Devslot (`DevSlotJobConfig` / `AcaJobCandidateSandbox`)**: Disabled by default (`InstallConfig.DevSlotJob`); when enabled, provisions a Policy Rule B–compliant `Microsoft.App/jobs` Consumption Job for headless Plane 2 candidate verification (Paired PC Plane 2 relay remains Tier 1 at `$0` Azure compute).
-- **Per-app inputs (`InstallConfig.Apps`, `AppDeltaConfig`)**: keyed by `os` or `cloud`. `env` entries win over every variable the plan and the modules derive for that app (a name that a Key Vault secret binds is refused), and their values are literal: `PulumiStackSynthesizer` doubles each `$`, so nothing in them becomes a Pulumi interpolation. `customDomains` (`CustomDomainConfig`: host name, managed environment certificate ARM id, `SniEnabled`) become `IngressSpec.CustomDomains`; an app with domains has them written to `configuration.ingress.customDomains` and stops ignoring that path, an app without keeps `ignoreChanges` so live bindings are left alone. A domain change does not restart a single-silo app; an env change does. ARM provisioning ignores the field and keeps the live bindings.
+- **Consumption budget (`CreateBudget`)**: an Azure `Budget` when a positive `MonthlyBudgetAmount` and at least one `AlertEmails` address are configured, notifying those addresses at each `AlertThresholdsPercent` of actual spend (default `[80, 100]`).
+- **Container Apps policy (`CreateContainerAppsConsumptionPolicy`)**: one custom policy, `deny-aca-oversized`, that denies `Microsoft.App/managedEnvironments` whose workload profile is not `Consumption`, and `Microsoft.App/containerApps` whose `maxReplicas`, `cpu` or `memory` exceeds `MaxReplicasLimit` (3), `MaxContainerCpu` (2.0) or `MaxContainerMemoryGi` (4.0).
+
+Setting `COST_GUARDRAILS_ENABLED=false` skips both; `EnforceConsumptionGuardrails` (on by default) turns the policy off on its own.
+
+The same `COST_MONTHLY_BUDGET` is the deployment-wide compute cap for every brain: the stack emits `IntoChatOS__Modules__flutter__Options__Compute__MonthlyBudgetMicros` (dollars × 1,000,000) unless the variable is absent or zero, in which case the module default of $50.00 applies. A brain that sets its own cap in Settings overrides it; setting the module option to `0` is uncapped.
 
 ---
 

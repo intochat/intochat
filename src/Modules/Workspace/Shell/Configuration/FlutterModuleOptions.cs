@@ -38,6 +38,9 @@ public sealed record FlutterModuleOptions : IModuleOptions
     // Accepts ws://, wss://, http:// or https://; a bare host appends /ws.
     [Setting(Optional = true)] public string? VmServiceUri { get; set; }
 
+    // Each brain's 30-day compute cap unless that brain sets its own; zero is uncapped.
+    [Setting] public ComputeOptions Compute { get; set; } = new();
+
     public FlutterModuleOptions RunWebApp() => WithHost(FlutterHostKind.Web);
     public FlutterModuleOptions RunDesktopApp() => WithHost(FlutterHostKind.Window);
     public FlutterModuleOptions BackendOnly() => WithHost(FlutterHostKind.None);
@@ -50,6 +53,7 @@ public sealed record FlutterModuleOptions : IModuleOptions
         if ((Hosting.ResourceName is not null && string.IsNullOrWhiteSpace(Hosting.ResourceName)) || string.IsNullOrWhiteSpace(Hosting.ShellName)
             || string.IsNullOrWhiteSpace(Hosting.ChatName))
         { throw new ArgumentException("Flutter resource, shell and chat names must be specified."); }
+        Compute?.Validate();
     }
 
     private FlutterModuleOptions WithHost(FlutterHostKind kind) { Hosting = Hosting with { Kind = kind }; return this; }

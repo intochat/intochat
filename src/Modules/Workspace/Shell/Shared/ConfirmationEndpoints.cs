@@ -14,12 +14,10 @@ namespace IntoChat.OS.Modules.Flutter;
 // '/' (a code block run's "cb-codeblocks/..."), so the route takes the rest of the path and a client escapes each segment. It is an inbox
 // answer, not a UI action: only a direct, signed-in or presence-proved person answers (ShellPresenceGate), never an app, an
 // agent or a person speaking inside a conversation. Callers: the shell (IntoChatOSUiClient.answerConfirmation) and the CLI
-// (CliCommands.Answer). Responses: 200 delivered; 400 a missing answer or a plan id that is empty or longer than 128
-// characters; 401 a caller who is not a direct person.
+// (CliCommands.Answer). Responses: 200 delivered; 400 a missing answer or a plan id that ConfirmationPlanId rejects as
+// blank or longer than ConfirmationPlanId.MaxLength; 401 a caller who is not a direct person.
 internal static class ConfirmationEndpoints
 {
-    public const int MaxPlanId = 128;
-
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -32,7 +30,7 @@ internal static class ConfirmationEndpoints
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(brain);
-        if (planId is not { Length: > 0 and <= MaxPlanId } || (input.Approve is null && input.OptionIndex is null))
+        if (!ConfirmationPlanId.IsWellFormed(planId) || (input.Approve is null && input.OptionIndex is null))
         {
             throw new ArgumentException("A confirmation answer names its plan and approve or optionIndex.");
         }

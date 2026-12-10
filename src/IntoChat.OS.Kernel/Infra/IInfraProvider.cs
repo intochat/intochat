@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using IntoChat.OS.Contracts.Infra;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 
 namespace IntoChat.OS.Kernel.Infra;
 
@@ -148,27 +149,97 @@ public sealed class DockerInfraProvider : IInfraProvider
 
 public sealed class AspireInfraProvider(IConfiguration configuration, DockerInfraProvider dockerFallback) : IInfraProvider
 {
+    private static readonly Regex SafeDatabaseName = new("^[a-z0-9_]+$", RegexOptions.CultureInvariant);
+
     public DatabaseEngine Engine => DatabaseEngine.Postgres;
 
+    // A hint that the host was started from an Aspire AppHost. It says nothing about the dependency.
     public bool IsActive =>
         string.Equals(configuration["IntoChatOS:Infra:AspireControl"], "true", StringComparison.OrdinalIgnoreCase) ||
         !string.IsNullOrWhiteSpace(configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]);
 
-    public Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult(IsActive);
-
-    public Task<DatabaseResult> CreateDatabaseAsync(string name, CancellationToken cancellationToken = default)
+    public async Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)
     {
-        var dbName = InfraDatabaseNames.Normalize(name);
-        var existing = configuration.GetConnectionString("postgres");
-        if (!string.IsNullOrWhiteSpace(existing))
+        var connectionString = configuration.GetConnectionString("postgres");
+        if (string.IsNullOrWhiteSpace(connectionString))
         {
-            return Task.FromResult(new DatabaseResult(
-                Succeeded: true,
-                Engine: DatabaseEngine.Postgres,
-                ConnectionString: $"{existing};Database={dbName}"));
+            return false;
         }
 
-        return dockerFallback.CreateDatabaseAsync(dbName, cancellationToken);
+        try
+        {
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // The driver can include connection details in its message, so only the type is traced.
+            Trace.TraceWarning($"Aspire Postgres probe failed: {error.GetType().Name}");
+            return false;
+        }
+    }
+
+    public async Task<DatabaseResult> CreateDatabaseAsync(string name, CancellationToken cancellationToken = default)
+    {
+        var dbName = InfraDatabaseNames.Normalize(name);
+        var configured = configuration.GetConnectionString("postgres");
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            return await dockerFallback.CreateDatabaseAsync(dbName, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!SafeDatabaseName.IsMatch(dbName))
+        {
+            return new DatabaseResult(
+                Succeeded: false,
+                Engine: DatabaseEngine.Postgres,
+                ConnectionString: null,
+                Error: $"Database name '{dbName}' must contain only lowercase letters, digits, and underscores.");
+        }
+
+        try
+        {
+            // CREATE DATABASE runs on the server's maintenance database, not the configured one.
+            var maintenance = new NpgsqlConnectionStringBuilder(configured) { Database = "postgres" };
+            await using (var connection = new NpgsqlConnection(maintenance.ConnectionString))
+            {
+                await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                // CREATE DATABASE cannot be parameterized; dbName is validated above.
+                await using var create = new NpgsqlCommand($"CREATE DATABASE \"{dbName}\"", connection);
+                try
+                {
+                    await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (PostgresException error) when (error.SqlState == "42P04")
+                {
+                    // Already exists, which is the requested state.
+                }
+            }
+
+            var target = new NpgsqlConnectionStringBuilder(configured) { Database = dbName };
+            return new DatabaseResult(
+                Succeeded: true,
+                Engine: DatabaseEngine.Postgres,
+                ConnectionString: target.ConnectionString);
+        }
+        catch (PostgresException error)
+        {
+            return new DatabaseResult(
+                Succeeded: false,
+                Engine: DatabaseEngine.Postgres,
+                ConnectionString: null,
+                Error: $"Failed to create Postgres database '{dbName}': {error.SqlState} {error.MessageText}");
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            // The driver can include connection details in its message, so only the type is traced.
+            Trace.TraceWarning($"Aspire Postgres create failed: {error.GetType().Name}");
+            return new DatabaseResult(
+                Succeeded: false,
+                Engine: DatabaseEngine.Postgres,
+                ConnectionString: null,
+                Error: $"Failed to create Postgres database '{dbName}': {error.GetType().Name}.");
+        }
     }
 }

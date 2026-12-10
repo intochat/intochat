@@ -199,18 +199,6 @@ public sealed class NeuronsEdge : IDisposable
     }
 }
 
-public sealed record EmptyArgs;
-public sealed record ApproveConfirmationArgs(bool Approve);
-public sealed record LinkUriArgs(string Uri);
-public sealed record LinkServerCodeArgs(string Server, string Code);
-
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(EmptyArgs))]
-[JsonSerializable(typeof(ApproveConfirmationArgs))]
-[JsonSerializable(typeof(LinkUriArgs))]
-[JsonSerializable(typeof(LinkServerCodeArgs))]
-public sealed partial class CliRequestJsonContext : JsonSerializerContext;
-
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(JsonElement))]
 public sealed partial class CliReplyJsonContext : JsonSerializerContext;

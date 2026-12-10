@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 internal static partial class DesktopBootstrap
 {
@@ -183,7 +184,6 @@ internal static partial class DesktopBootstrap
             Healthy: healthy,
             Listening: listening,
             Pid: hasRecord && pidAlive ? record.Pid : null,
-            TrackedPid: hasRecord ? record.Pid : null,
             UnitHostPid: unitHostPid,
             Port: effectivePort,
             Background: hasRecord && record.Background,
@@ -327,8 +327,8 @@ internal static partial class DesktopBootstrap
             : new HttpClient { Timeout = TimeSpan.FromMilliseconds(1_500) };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{port}/runtime/shutdown");
-        request.Headers.TryAddWithoutValidation(CanonicalPresenceHeaderName, presenceToken);
-        request.Headers.TryAddWithoutValidation(PresenceHeaderName, presenceToken);
+        request.Headers.TryAddWithoutValidation(PresenceProof.HeaderName, presenceToken);
+        request.Headers.TryAddWithoutValidation(PresenceProof.LegacyHeaderName, presenceToken);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", presenceToken);
 
         try
@@ -417,7 +417,6 @@ internal sealed record DesktopStatusSnapshot(
     bool Healthy,
     bool Listening,
     int? Pid,
-    int? TrackedPid,
     int? UnitHostPid,
     int Port,
     bool Background,

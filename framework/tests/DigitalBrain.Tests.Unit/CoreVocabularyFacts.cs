@@ -46,7 +46,11 @@ public sealed class CoreVocabularyFacts
         var from = NeuronId.Parse("b1/files/a");
         var to = NeuronId.Parse("b1/index/main");
 
-        Assert.Equal(new Wire(from, typeof(Changed), to), new Wire(from, typeof(Changed), to));
+        var wire = new Wire(from, typeof(Changed), to);
+
+        Assert.Equal(from, wire.From);
+        Assert.Equal(typeof(Changed), wire.Signal);
+        Assert.Equal(to, wire.To);
     }
 
     [Fact]

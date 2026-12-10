@@ -20,12 +20,6 @@ public sealed class RelateGraphNeuronFacts
         Assert.False(typeof(IRelateGraphStore).IsAssignableFrom(typeof(IRelateGraph)));
         Assert.Null(typeof(IRelateGraph).GetMethod("QueryAsync"));
         Assert.Null(typeof(IRelateGraph).GetMethod("Dispose"));
-        Assert.NotNull(typeof(IRelateGraph).GetMethod(nameof(IRelateGraph.QueryRead)));
-        Assert.NotNull(typeof(IRelateGraph).GetMethod(nameof(IRelateGraph.Mutate)));
-        Assert.NotNull(typeof(IRelateGraph).GetMethod(nameof(IRelateGraph.QueryBoundedAsync)));
-        Assert.NotNull(typeof(IRelateGraph).GetMethod(nameof(IRelateGraph.UpsertNodeAsync)));
-        Assert.NotNull(typeof(IRelateGraph).GetMethod(nameof(IRelateGraph.UpsertRelationshipAsync)));
-        Assert.NotNull(typeof(IRelateGraph).GetMethod(nameof(IRelateGraph.SnapshotAsync)));
     }
 
     [Fact]

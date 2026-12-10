@@ -11,8 +11,9 @@ public sealed partial class PathConfinementFacts
     [GeneratedRegex(@"\.StartsWith\(\s*[^;\n]*Path\.(?:Alt)?DirectorySeparatorChar|\.StartsWith\(\s*\w*[Rr]oot\w*\s*[,)]", RegexOptions.CultureInvariant)]
     private static partial Regex DirectPrefixCheck();
 
-    // A local built by appending a separator, then used as a StartsWith prefix.
-    [GeneratedRegex(@"\b(?<name>\w+)\s*=\s*[^;]*Path\.(?:Alt)?DirectorySeparatorChar[^;]*;", RegexOptions.CultureInvariant)]
+    // A local built by appending a separator (`prefix = ...`, `prefix += ...`), then used as a StartsWith
+    // prefix. The name is not a root name, so every local built this way is followed whichever it is called.
+    [GeneratedRegex(@"\b(?<name>\w+)\s*(?:\+)?=\s*[^;]*Path\.(?:Alt)?DirectorySeparatorChar[^;]*;", RegexOptions.CultureInvariant)]
     private static partial Regex SeparatorPrefix();
 
     [Fact]
@@ -37,6 +38,8 @@ public sealed partial class PathConfinementFacts
     [InlineData("if (!fullPath.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) { }")]
     [InlineData("var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;\nreturn full.StartsWith(prefix, c);")]
     [InlineData("while (dir.StartsWith(fullRoot, comparison)) { }")]
+    [InlineData("fullDest += Path.DirectorySeparatorChar;\nif (!full.StartsWith(fullDest, cmp)) { }")]
+    [InlineData("var guard = other;\nguard += Path.AltDirectorySeparatorChar;\nif (!candidate.StartsWith(guard)) { }")]
     public void TheDetectorCatchesTheHandRolledShapes(string source)
         => Assert.True(HandRollsConfinement(source));
 

@@ -96,19 +96,6 @@ internal sealed class FileSharesNeuron(IServiceProvider services) : Neuron<FileS
         await SyncOfferForAccountAsync(removed.Account, nextShares);
     }
 
-    public async Task UnshareAccount(string account)
-    {
-        await Owner();
-        await Remove(account);
-    }
-
-    // Kept for one release (OWED.md): a node that still runs the earlier roster calls it. The roster of this version publishes FriendRemoved.
-    public async Task DropAccount(string account)
-    {
-        if (Context.Caller?.Via is not { Type: FriendsDefaults.TypeName } via || via.Brain != Id.Brain) { throw PersonActs.Refused(); }
-        await Remove(account);
-    }
-
     // The roster removed a friend. Their shares go; until this turn runs, Admit refuses them.
     [On]
     public Task On(FriendRemoved removed)

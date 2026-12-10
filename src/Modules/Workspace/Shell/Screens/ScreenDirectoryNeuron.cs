@@ -116,8 +116,8 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
         }
 
-        // 4. Derive shipped and installed apps from the brain's app catalog (IAppStore),
-        // falling back to core shipped app ids only in minimal test hosts without IAppStore.
+        // 4. Derive shipped and installed apps from the brain's app catalog (IAppStore). A store that is
+        // absent or fails contributes no apps: an unreadable catalog is not a catalog, so nothing is guessed.
         IReadOnlyList<GalleryEntry>? catalogEntries = null;
         try
         {
@@ -125,7 +125,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogSwallowed(ex, "IAppStore could not be read for screen directory; falling back to core apps.");
+            Log.LogSwallowed(ex, "IAppStore could not be read for screen directory.");
         }
 
         if (catalogEntries is { Count: > 0 })
@@ -144,24 +144,6 @@ internal sealed partial class ScreenDirectoryNeuron(
                     summaries[appId] = new ScreenSummary(
                         AppId: appId,
                         Title: string.IsNullOrWhiteSpace(entry.Title) ? FormatTitle(appId) : entry.Title,
-                        Kind: "app",
-                        OpenInWorkspace: false,
-                        Focused: false,
-                        PendingApprovals: pendingCount,
-                        InstanceId: "main");
-                }
-            }
-        }
-        else
-        {
-            foreach (var standardApp in new[] { "ino", "gallery", "calculator", "creator", "engineer", "aspire", "orleans", "photocraft", "data", "tasks", "settings", "files" })
-            {
-                if (!summaries.ContainsKey(standardApp))
-                {
-                    var pendingCount = pendingApprovalsByApp.GetValueOrDefault(standardApp, 0);
-                    summaries[standardApp] = new ScreenSummary(
-                        AppId: standardApp,
-                        Title: FormatTitle(standardApp),
                         Kind: "app",
                         OpenInWorkspace: false,
                         Focused: false,

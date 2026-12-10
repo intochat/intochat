@@ -51,24 +51,12 @@ Future<int> _defaultEnvironmentFactory() async {
   return 0;
 }
 
-Future<bool> _isLoopbackPortOpen(int port) async {
-  try {
-    final socket = await Socket.connect(
-      InternetAddress.loopbackIPv4,
-      port,
-      timeout: const Duration(milliseconds: 200),
-    );
-    await socket.close();
-    return true;
-  } catch (_) {
-    return false;
-  }
-}
-
 /// Pure, app-agnostic URL resolver for Windows WebView2.
 /// Resolves any root-relative Kernel route (e.g. `/orleans`, `/aspire`,
-/// `/widgetbook`, `/devui/`, `/artcraft/{id}/index.html`) against the active
-/// Kernel origin without hardcoding app names or ports.
+/// `/widgetbook`, `/devui/`, `/artcraft/{id}/index.html`) against the host
+/// environment's resolved UI base, or the active authenticated
+/// [IntoChatOSUiClient]'s origin. A root-relative route with no known base is
+/// left as written, so the navigation fails and the page reports the error.
 ///
 /// When the resolved URL shares the same origin as the active authenticated
 /// [IntoChatOSUiClient], exchanges the shell session for a one-time launch
@@ -92,8 +80,6 @@ Future<String> _resolveDirectUrl(String rawUri) async {
         parsedUiBase.host.isNotEmpty &&
         (parsedUiBase.scheme == 'http' || parsedUiBase.scheme == 'https')) {
       resolved = '${parsedUiBase.origin}$trimmed';
-    } else if (await _isLoopbackPortOpen(5080)) {
-      resolved = 'http://localhost:5080$trimmed';
     }
   }
 
