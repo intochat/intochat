@@ -119,7 +119,8 @@ final class UiImage extends StatelessWidget {
 }
 
 /// The address an image [url] loads from: an http(s) URL as it is, or a path on
-/// the shell's own host (`/brains/...`); null for anything else.
+/// the shell's own host (`/brains/...`); null for anything else, including a
+/// host path when the host has no known UI base.
 Uri? resolveImageUri(String? url) {
   final raw = url?.trim() ?? '';
   if (raw.isEmpty) return null;
@@ -131,10 +132,11 @@ Uri? resolveImageUri(String? url) {
   }
   if (raw.startsWith('/')) {
     try {
-      final base = IntoChatOSHostEnv.requireUiBaseUri();
-      return base.resolve(raw);
-    } catch (_) {
-      return Uri.tryParse('http://127.0.0.1:5000$raw');
+      return IntoChatOSHostEnv.requireUiBaseUri().resolve(raw);
+    } on StateError {
+      return null;
+    } on FormatException {
+      return null;
     }
   }
   return null;
