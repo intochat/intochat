@@ -180,7 +180,7 @@ class LiveKitCallController extends ChangeNotifier
 
   @override
   bool get canSummonIno =>
-      _canSummonIno && _room != null && _answerCapable == false;
+      _canSummonIno && (!_agentDispatched || _answerCapable == false);
 
   @override
   List<CallCaptionEntry> get captions => List.unmodifiable(_captions);
@@ -189,7 +189,10 @@ class LiveKitCallController extends ChangeNotifier
 
   @override
   CallDeviceCapabilities get capabilities {
-    final hasIno = _includeIno || isInoConnected || _inoState != null;
+    // Presence comes from what the server did with the assistant, not from this client's request
+    // to include it: a joiner's ticket reports the host's dispatch, and a summoned assistant
+    // announces itself with a state event before it publishes.
+    final hasIno = _agentDispatched || isInoConnected || _inoState != null;
     final canAsk = hasIno && (_answerCapable ?? true);
     return CallDeviceCapabilities(
       canSelectMic: true,
@@ -277,7 +280,6 @@ class LiveKitCallController extends ChangeNotifier
           displayName: displayName,
         );
         if (_disposed) return;
-        _roomId = ticket.roomName;
       } else {
         String resolvedRoomId;
         if (roomId != null && roomId.trim().isNotEmpty) {
@@ -312,14 +314,7 @@ class LiveKitCallController extends ChangeNotifier
         if (_disposed) return;
       }
 
-      hostBrain = ticket.hostBrain ?? hostBrain;
-      conversationHost = ticket.conversationBrain ?? conversationHost;
-
-      handleAgentDispatchResult(
-        dispatched: ticket.agentDispatched,
-        error: ticket.agentDispatchError,
-      );
-      _canSummonIno = ticket.canSummonIno;
+      handleJoinTicket(ticket);
 
       final initialDevices = await _resolveInitialMediaDevices();
       if (_disposed) return;
@@ -358,7 +353,7 @@ class LiveKitCallController extends ChangeNotifier
       }
       _room = room;
       _connectedAt = DateTime.now();
-      await _seedTranscriptFromHistory();
+      await seedTranscriptFromHistory();
 
       try {
         await room.startAudio();
@@ -623,6 +618,23 @@ class LiveKitCallController extends ChangeNotifier
     _safeNotify();
   }
 
+  /// Applies the server's `/ai/calls/join` ticket before the room connects: the brains the server
+  /// resolved, the room the token belongs to, and whether the assistant was dispatched or is only
+  /// summonable.
+  void handleJoinTicket(RoomJoinTicket ticket) {
+    if (_disposed) return;
+    hostBrain = ticket.hostBrain ?? hostBrain;
+    conversationHost = ticket.conversationBrain ?? conversationHost;
+    if (_roomId == null || _roomId!.isEmpty) {
+      _roomId = ticket.roomName;
+    }
+    _canSummonIno = ticket.canSummonIno;
+    handleAgentDispatchResult(
+      dispatched: ticket.agentDispatched,
+      error: ticket.agentDispatchError,
+    );
+  }
+
   /// Unlocks browser audio playback on a user gesture and retries subscribed remote audio tracks.
   @override
   Future<void> enableAudioPlayback() async {
@@ -830,7 +842,7 @@ class LiveKitCallController extends ChangeNotifier
 
   /// Seeds the caption rail with the durable transcript so a late joiner or a reconnect sees the
   /// lines spoken before they arrived. Live lines then arrive on `lk.transcription`.
-  Future<void> _seedTranscriptFromHistory() async {
+  Future<void> seedTranscriptFromHistory() async {
     final roomId = _roomId;
     if (roomId == null || roomId.isEmpty || _captions.isNotEmpty) return;
     try {
@@ -853,7 +865,7 @@ class LiveKitCallController extends ChangeNotifier
                 : 'history-${_captions.length + 1}',
             speaker: line.speaker,
             text: text,
-            isFinal: true,
+            isFinal: line.isFinal,
           ),
         );
       }

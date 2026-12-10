@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/src/calls/call_api.dart';
+import 'package:intochat_os_flutter_shell/src/calls/domain/call_turn_model.dart';
 import 'package:intochat_os_flutter_shell/src/calls/livekit_call_controller.dart';
 import 'package:intochat_os_flutter_shell/src/calls/video_call_view.dart';
 import 'package:intochat_os_flutter_shell/src/chat/conversation_view.dart';
@@ -170,6 +171,94 @@ void main() {
       controller.dispose();
       expect(notifications, greaterThanOrEqualTo(1));
     });
+
+    test('offers Invite Ino from a ticket that allows summoning with no agent dispatched', () {
+      final api = CallApi(
+        baseUri: Uri.parse('http://localhost:5000'),
+        client: MockClient((_) async => http.Response('{}', 200)),
+      );
+      final controller = LiveKitCallController(
+        api: api,
+        conversationId: 'main',
+        initialVideoEnabled: false,
+      );
+      addTearDown(controller.dispose);
+
+      controller.handleJoinTicket(
+        RoomJoinTicket.fromJson(const {
+          'serverUrl': 'wss://lk.example.test',
+          'token': 'jwt-token',
+          'roomName': 'call-shared',
+          'participantIdentity': 'user-2',
+          'agentDispatched': false,
+          'canSummonIno': true,
+        }),
+      );
+
+      // No `capabilities` data event has arrived: the kernel never told this client the room can
+      // answer, and the ticket says the agent was not dispatched. Summoning is still offered.
+      expect(controller.agentDispatched, isFalse);
+      expect(controller.canSummonIno, isTrue);
+
+      final control = resolveInoControl(
+        audience: resolveCallAudience(
+          hasIno: controller.isInoConnected,
+          remoteHumanCount: 0,
+        ),
+        isInoSpeaking: controller.inoPhase == CallAgentPhase.speaking,
+        canAnswer: controller.capabilities.canAnswer,
+        canInterrupt: controller.capabilities.canInterrupt,
+        canPushToAsk: controller.capabilities.canPushToAsk,
+        pushToAskActive: controller.pushToAskActive,
+        canSummonIno: controller.canSummonIno,
+      );
+      expect(control, isA<SummonInoControl>());
+    });
+
+    test(
+      'seeds an interim transcript line as interim instead of settled',
+      () async {
+        final api = CallApi(
+          baseUri: Uri.parse('http://localhost:5000'),
+          client: MockClient((request) async {
+            expect(request.url.path, '/ai/calls/call-shared/transcript');
+            return http.Response(
+              jsonEncode([
+                {
+                  'turnId': 'turn-1',
+                  'speakerId': 'assistant',
+                  'speaker': 'Ino',
+                  'text': 'Still talking',
+                  'at': '2026-12-10T10:00:00Z',
+                  'isFinal': false,
+                },
+              ]),
+              200,
+            );
+          }),
+        );
+        final controller = LiveKitCallController(
+          api: api,
+          conversationId: 'main',
+          initialVideoEnabled: false,
+        );
+        addTearDown(controller.dispose);
+
+        controller.handleJoinTicket(
+          RoomJoinTicket.fromJson(const {
+            'serverUrl': 'wss://lk.example.test',
+            'token': 'jwt-token',
+            'roomName': 'call-shared',
+            'participantIdentity': 'user-2',
+          }),
+        );
+
+        await controller.seedTranscriptFromHistory();
+
+        expect(controller.captions, hasLength(1));
+        expect(controller.captions.single.isFinal, isFalse);
+      },
+    );
 
     test('ingests ino.call.events (state, tool, error), audio status, and publishes control', () async {
       final published =
