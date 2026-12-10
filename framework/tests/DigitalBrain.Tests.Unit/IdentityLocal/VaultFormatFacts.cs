@@ -14,17 +14,17 @@ namespace DigitalBrain.Identity.Local.Tests.Unit;
 // byte-for-byte as they did, vault v1 records must still open, and only an owner's write re-seals v1 as v2.
 public sealed class VaultFormatFacts
 {
-    private const string Root = "b53Xq3MQfSy+AcZpSuiNWWF2bkED+/uNRz2FlQ0PyX8="; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string CustodySecret = "7m2PywP3RuZbnIo9C4UlCP/R5tgQyDkxfrfu8M5c7M8N9XbY1vIygcI="; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string OwnerKey = "uJGKuRryVGci0SfeUT2VEnCSTm4NNAo2NBrplH4HM18="; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string WrappedOwnerKey = "mk4:7j/V0qoU9lNe6Sg385WsALvCchh2FhyXc5QT+qn43LF+6pu3M0kqqwzxFKPKFT7ZzLphP8rKkAsG29Z0"; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string ConfiguredMk4 = "mk4:znFXUm+zWQG1cTQdGpVlawsS0ZTN3NLU5bicZWpcieLvmciYYodK8+rIL8OxbW6xpMdmcKkpyf5BWYsi"; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string VaultV1Secret = "hGmU1Fh5M0lRmzQyLYMPrZkzD5jzDq5etuS0UwonUaD4lT9zbx0+Gfpk/Q=="; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string VaultV1Other = "sCRrNlv6sVZW1fc8mvOm1WXkoF+LW8sSkVVT97/K3sRwYTWEqWu89D3S"; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string ConnectionKeyId = "mk4:EQKpY9/dgvNYe/cyy38KiOjTlxb3+J/xB5x3PHaUQaNC3RaVkd8o6d5doO9ag7Aybdbhm91jxvSO+tPO"; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string ConnectionCipher = "Lqw+hhDdsCoiGx5CxXFe3N/b0mOealbMxSiQOeaiomsfDG8BYyTQLHAJ6cNiFIU="; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string BrainKeyId = "brain2:fybNtM8syGBrc1S2GdmYV4fA7ipzX+2+/NwBW5qxcIdVT1uILg6nBq3UW4bgZFjnraptIcEodW1aN+mt"; // gitleaks:allow (pre-OS-28 golden test fixture)
-    private const string BrainCipher = "5YlxamGeLFffYCVIE/NxpKWsqE4gN6ufdNubt890KUCFTYc0SfMtczE0"; // gitleaks:allow (pre-OS-28 golden test fixture)
+    private const string Root = "b53Xq3MQfSy+AcZpSuiNWWF2bkED+/uNRz2FlQ0PyX8="; // pre-OS-28 golden test fixture
+    private const string CustodySecret = "7m2PywP3RuZbnIo9C4UlCP/R5tgQyDkxfrfu8M5c7M8N9XbY1vIygcI="; // pre-OS-28 golden test fixture
+    private const string OwnerKey = "uJGKuRryVGci0SfeUT2VEnCSTm4NNAo2NBrplH4HM18="; // pre-OS-28 golden test fixture
+    private const string WrappedOwnerKey = "mk4:7j/V0qoU9lNe6Sg385WsALvCchh2FhyXc5QT+qn43LF+6pu3M0kqqwzxFKPKFT7ZzLphP8rKkAsG29Z0"; // pre-OS-28 golden test fixture
+    private const string ConfiguredMk4 = "mk4:znFXUm+zWQG1cTQdGpVlawsS0ZTN3NLU5bicZWpcieLvmciYYodK8+rIL8OxbW6xpMdmcKkpyf5BWYsi"; // pre-OS-28 golden test fixture
+    private const string VaultV1Secret = "hGmU1Fh5M0lRmzQyLYMPrZkzD5jzDq5etuS0UwonUaD4lT9zbx0+Gfpk/Q=="; // pre-OS-28 golden test fixture
+    private const string VaultV1Other = "sCRrNlv6sVZW1fc8mvOm1WXkoF+LW8sSkVVT97/K3sRwYTWEqWu89D3S"; // pre-OS-28 golden test fixture
+    private const string ConnectionKeyId = "mk4:EQKpY9/dgvNYe/cyy38KiOjTlxb3+J/xB5x3PHaUQaNC3RaVkd8o6d5doO9ag7Aybdbhm91jxvSO+tPO"; // pre-OS-28 golden test fixture
+    private const string ConnectionCipher = "Lqw+hhDdsCoiGx5CxXFe3N/b0mOealbMxSiQOeaiomsfDG8BYyTQLHAJ6cNiFIU="; // pre-OS-28 golden test fixture
+    private const string BrainKeyId = "brain2:fybNtM8syGBrc1S2GdmYV4fA7ipzX+2+/NwBW5qxcIdVT1uILg6nBq3UW4bgZFjnraptIcEodW1aN+mt"; // pre-OS-28 golden test fixture
+    private const string BrainCipher = "5YlxamGeLFffYCVIE/NxpKWsqE4gN6ufdNubt890KUCFTYc0SfMtczE0"; // pre-OS-28 golden test fixture
 
     private static readonly System.Text.Json.JsonSerializerOptions Web = new(System.Text.Json.JsonSerializerDefaults.Web);
     private static readonly NeuronId Alice = new(new BrainId("system"), IVault.Type, "alice");
