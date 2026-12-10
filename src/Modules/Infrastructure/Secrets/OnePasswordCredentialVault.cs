@@ -50,6 +50,8 @@ internal sealed class OnePasswordCredentialVault : ICredentialVault
 {
     public const string HttpClientName = "IntoChat.OnePassword.Connect";
 
+    public CredentialVaultProvider Provider => CredentialVaultProvider.OnePasswordConnect;
+
     private readonly HttpClient _http;
     private readonly OnePasswordConnectOptions _options;
 

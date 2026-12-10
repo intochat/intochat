@@ -237,6 +237,8 @@ public static class ArtCraftWasmBundleManager
         {
             if (string.IsNullOrEmpty(entry.Name)) { continue; }
 
+            // The certified gate: ResolveUnder refuses '..', control characters and links, and PathConfinementFacts keeps
+            // every hand-rolled prefix check out of the tree. An escaping entry throws ConfinementDenied below.
             string candidate;
             try
             {
@@ -248,7 +250,7 @@ public static class ArtCraftWasmBundleManager
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(candidate)!);
-            entry.ExtractToFile(candidate, overwrite: true);
+            entry.ExtractToFile(candidate, overwrite: true); // codeql[cs/zip-slip]: the path is confined above; AnEntryThatEscapesTheStagingDirectoryIsRefused proves it.
         }
     }
 

@@ -102,6 +102,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         new("files", "Files", "storage drive local computer root desktop mode synced folders conflict naming", "os://sheet/conflict", "folder", "Capabilities & Data"),
         new("models", "AI models", "ai models roles chat think fast hear speak talk embed image providers ollama foundry lm studio claude gpt gemini openai anthropic google xai openrouter local inference reasoning effort voice persona default model web search searxng brave tavily mcp servers microsoft learn tools connected client compute code sandbox icodesandbox device toggle", "os://window/settings?section=models", "sparkles", "Capabilities & Data"),
         new("keys", "API keys", "personal api key secrets token encryption vault 1password vaultwarden anthropic openai openrouter xai grok groq mistral google brave tavily", "os://window/secure", "key-round", "Capabilities & Data"),
+        new("vault", "Vault & secrets", "vault secrets 1password vaultwarden bitwarden op:// bw:// sealed token credential store connect", "os://window/settings?section=vault", "key-round", "Capabilities & Data"),
         new("variables", "Variables and secrets", "environment variables key value table sealed secret vault scope local brain system", "os://window/settings?section=variables", "braces", "Capabilities & Data"),
         new("billing", "Billing", "usage tokens consumption credits balance auto top-up monthly spend limit payment invoices compute", "os://window/settings?section=billing", "credit-card", "Organization & System"),
         new("team", "People & Team", "teammates roster owner member guest invite person capability grants lfp circles friends codes", "os://window/settings?section=team", "users", "Organization & System"),
@@ -460,7 +461,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         "general" when string.Equals(subPage, "devices", StringComparison.OrdinalIgnoreCase) => "devices",
         "general" or "desktop" or "danger" => "general",
         "connections" or "files" => "connections",
-        "models" or "billing" or "keys" => "models",
+        "models" or "billing" or "keys" or VaultSection.SectionId => "models",
         "apps" => "apps",
         _ => "workspace",
     };

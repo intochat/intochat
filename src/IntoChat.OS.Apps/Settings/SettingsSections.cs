@@ -39,6 +39,7 @@ internal sealed class SettingsHost(IReadOnlyList<ISettingsSection> sections)
         new AppsSection(),
         new ConnectionsSection(),
         new AiSection(),
+        new VaultSection(),
         new DataSection(),
         new WorkspaceSection(),
         new DangerSection(),

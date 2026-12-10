@@ -419,7 +419,8 @@ internal sealed class AiSection : ISettingsSection
                     hasVaultKey: source == CredentialSource.Vault));
         }).ToArray();
 
-        var vaultItems = state.ExternalVaultItems ?? [];
+        var vaultItems = state.ExternalVaults ?? [];
+        var connectedVaults = vaultItems.Count(static v => v.Connected);
         var vaultRows = new List<SettingsRowModel>
         {
             new(
@@ -433,18 +434,21 @@ internal sealed class AiSection : ISettingsSection
             new(
                 "keys:external-vault",
                 "External credential vault",
-                state.ExternalVaultConnected
-                    ? $"{vaultItems.Count} item(s) available via op:// or bw:// references."
-                    : "Optional 1Password Connect or Vaultwarden bridge (configure IntoChatOS:Secrets:OnePassword or Vaultwarden).",
-                Control: _ => StatusPill(
-                    state.ExternalVaultConnected ? StatusKind.Done : StatusKind.Idle,
-                    state.ExternalVaultConnected ? "Connected" : "Optional")),
+                connectedVaults > 0
+                    ? $"{connectedVaults} provider(s) linked; item references resolve at use."
+                    : "Link 1Password Connect or Vaultwarden on the Vault page.",
+                Control: _ => Button("Open vault", Icons.KeyRound)
+                    .Key("keys:open-vault")
+                    .Small()
+                    .Sends(new SettingsNavigate(VaultSection.SectionId))),
         };
-        if (vaultItems.Count > 0)
+        foreach (var vault in vaultItems.Where(static v => v.Items.Count > 0))
         {
-            IReadOnlyList<string>[] itemTable = [.. vaultItems.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
-            vaultRows.Add(new SettingsRowModel("keys:vault-table", "External vault items",
-                Custom: new SettingsCustomField(_ => Table("External vault items", ["Item", "Vault", "Category"], itemTable))));
+            IReadOnlyList<string>[] itemTable = [.. vault.Items.Select(static i => (IReadOnlyList<string>)[i.Title, i.VaultName, i.Category])];
+            vaultRows.Add(new SettingsRowModel(
+                $"keys:vault-table:{vault.Provider}",
+                $"{vault.Title} items",
+                Custom: new SettingsCustomField(_ => Table($"{vault.Title} items", ["Item", "Vault", "Category"], itemTable))));
         }
 
         return new SettingsPageModel(
@@ -586,6 +590,17 @@ public sealed record SettingsProviderRow(
     string Icon,
     string Status);
 
+/// <summary>One external credential-vault provider and what this brain can see from it. A provider with no registered
+/// client is still listed as not linked, so the page never hides half the story.</summary>
+public sealed record CredentialVaultStatus(
+    CredentialVaultProvider Provider,
+    string Title,
+    string ConfigSection,
+    string Scheme,
+    string Detail,
+    bool Connected,
+    IReadOnlyList<VaultItemSummary> Items);
+
 public sealed record ModelsBillingSettingsState(
     string DefaultModel = "",
     SettingsRoleRow[]? Roles = null,
@@ -603,8 +618,7 @@ public sealed record ModelsBillingSettingsState(
     string ComputeRowsSummary = "0 model(s) metered",
     IReadOnlyDictionary<string, bool>? SecretStatuses = null,
     IReadOnlyList<UserVariableEntry>? Variables = null,
-    bool ExternalVaultConnected = false,
-    IReadOnlyList<VaultItemSummary>? ExternalVaultItems = null,
+    IReadOnlyList<CredentialVaultStatus>? ExternalVaults = null,
     bool IsCloudTopology = false)
 {
     public ModelsBillingSettingsState()
