@@ -7,10 +7,10 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 
 // RENAME-01: every persisted or wire identity carries its own rename-safe, brand-neutral alias, so a later
 // namespace or product rename cannot re-identify stored data. Scope is ProductionArchitecture.Types, the same
-// scope as ContractManifest. Brand tokens are built from split literals so this file never matches the brand gate.
+// scope as ContractManifest.
 public sealed partial class AliasFacts
 {
-    private static readonly string[] BrandTokens = ["digital" + "brain", "into" + "chat"];
+    private static readonly string[] BrandTokens = ["digitalbrain", "intochat"];
 
     [GeneratedRegex(@"\.[A-Z][A-Za-z]+\.")]
     private static partial Regex NamespaceLike();

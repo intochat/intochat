@@ -39,7 +39,7 @@ public sealed class InoBehaviorScriptsFacts
             Assert.DoesNotContain("System.IO", source, StringComparison.Ordinal);
             Assert.DoesNotContain("HttpClient", source, StringComparison.Ordinal);
             Assert.DoesNotContain("GetEnvironmentVariable", source, StringComparison.Ordinal);
-            Assert.DoesNotContain("_" + "_", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("__", source, StringComparison.Ordinal);
 
             var compilation = AppPackageCompiler.Shared.CompileBehaviorScript(scriptId, source);
             Assert.True(compilation.Succeeded, $"'{fileName}' failed compilation: {string.Join("; ", compilation.Errors)}");

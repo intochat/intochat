@@ -7,7 +7,7 @@ namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;
 public sealed class ResourceNameFacts
 {
     // Aspire's own internal resource names start with a double underscore; every other resource is covered by the naming rule.
-    private static readonly string[] NotYetRenamed = ["_" + "_"];
+    private static readonly string[] NotYetRenamed = ["__"];
 
     private static IntoChatOSBuilder ComposeWithAutoOllama(string topology)
         => topology == "local"

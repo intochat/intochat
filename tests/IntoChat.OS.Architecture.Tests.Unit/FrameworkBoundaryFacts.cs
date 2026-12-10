@@ -407,7 +407,7 @@ public sealed partial class FrameworkBoundaryFacts
     [Fact]
     public void NoOsSdkProjectOrTemplatePackRemains()
     {
-        Assert.DoesNotContain(Repository.Projects.Keys, name => name.StartsWith("IntoChat.OS." + "Sdk", StringComparison.Ordinal));
+        Assert.DoesNotContain(Repository.Projects.Keys, name => name.StartsWith("IntoChat.OS.Sdk", StringComparison.Ordinal));
         Assert.False(Directory.Exists(Path.Combine(Repository.Root, "templates", "IntoChat.OS.Templates")), "the os template pack is replaced by DigitalBrain.Templates (intochat-module)");
     }
 }
