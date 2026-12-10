@@ -33,432 +33,432 @@ internal sealed class BehaviorScriptSemanticInspector(
     private static readonly string PersonOnlyAttrFullName = typeof(PersonOnlyAttribute).FullName!;
     private static readonly string SignalAttrFullName = typeof(SignalAttribute).FullName!;
 
-        public override void VisitUsingDirective(UsingDirectiveSyntax node)
+    public override void VisitUsingDirective(UsingDirectiveSyntax node)
+    {
+        if (node.NamespaceOrType is { } target)
         {
-            if (node.NamespaceOrType is { } target)
+            var symbol = semanticModel.GetSymbolInfo(target).Symbol;
+            if (symbol is INamespaceSymbol ns)
             {
-                var symbol = semanticModel.GetSymbolInfo(target).Symbol;
-                if (symbol is INamespaceSymbol ns)
+                var nsName = ns.ToDisplayString();
+                if (MatchesPrefix(nsName, ScriptSafetyPolicy.BannedNamespacePrefixes))
                 {
-                    var nsName = ns.ToDisplayString();
-                    if (MatchesPrefix(nsName, ScriptSafetyPolicy.BannedNamespacePrefixes))
-                    {
-                        errors.Add($"Forbidden namespace import '{nsName}' in behavior scripts.");
-                    }
-                    else if (NeuronContractDiscovery.IsAuthorityContract(nsName))
-                    {
-                        errors.Add($"Authority or internal namespace '{nsName}' cannot be imported in behavior scripts.");
-                    }
+                    errors.Add($"Forbidden namespace import '{nsName}' in behavior scripts.");
                 }
-                else if (symbol is INamedTypeSymbol named)
+                else if (NeuronContractDiscovery.IsAuthorityContract(nsName))
                 {
-                    CheckTypeSymbol(named);
+                    errors.Add($"Authority or internal namespace '{nsName}' cannot be imported in behavior scripts.");
                 }
             }
-
-            base.VisitUsingDirective(node);
-        }
-
-        public override void VisitClassDeclaration(ClassDeclarationSyntax node)
-        {
-            CheckDeclaredType(node);
-            CheckModifiers(node.Modifiers);
-            base.VisitClassDeclaration(node);
-        }
-
-        public override void VisitRecordDeclaration(RecordDeclarationSyntax node)
-        {
-            CheckDeclaredType(node);
-            CheckModifiers(node.Modifiers);
-            base.VisitRecordDeclaration(node);
-        }
-
-        public override void VisitStructDeclaration(StructDeclarationSyntax node)
-        {
-            CheckDeclaredType(node);
-            CheckModifiers(node.Modifiers);
-            base.VisitStructDeclaration(node);
-        }
-
-        public override void VisitMethodDeclaration(MethodDeclarationSyntax node)
-        {
-            CheckModifiers(node.Modifiers);
-            base.VisitMethodDeclaration(node);
-        }
-
-        public override void VisitLocalFunctionStatement(LocalFunctionStatementSyntax node)
-        {
-            CheckModifiers(node.Modifiers);
-            base.VisitLocalFunctionStatement(node);
-        }
-
-        public override void VisitAttribute(AttributeSyntax node)
-        {
-            if (semanticModel.GetSymbolInfo(node).Symbol is IMethodSymbol ctor)
+            else if (symbol is INamedTypeSymbol named)
             {
-                CheckTypeSymbol(ctor.ContainingType);
+                CheckTypeSymbol(named);
             }
-
-            base.VisitAttribute(node);
         }
 
-        public override void VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)
-        {
-            if (semanticModel.GetTypeInfo(node).Type is { } createdType)
-            {
-                CheckTypeSymbol(createdType);
-            }
+        base.VisitUsingDirective(node);
+    }
 
-            base.VisitObjectCreationExpression(node);
+    public override void VisitClassDeclaration(ClassDeclarationSyntax node)
+    {
+        CheckDeclaredType(node);
+        CheckModifiers(node.Modifiers);
+        base.VisitClassDeclaration(node);
+    }
+
+    public override void VisitRecordDeclaration(RecordDeclarationSyntax node)
+    {
+        CheckDeclaredType(node);
+        CheckModifiers(node.Modifiers);
+        base.VisitRecordDeclaration(node);
+    }
+
+    public override void VisitStructDeclaration(StructDeclarationSyntax node)
+    {
+        CheckDeclaredType(node);
+        CheckModifiers(node.Modifiers);
+        base.VisitStructDeclaration(node);
+    }
+
+    public override void VisitMethodDeclaration(MethodDeclarationSyntax node)
+    {
+        CheckModifiers(node.Modifiers);
+        base.VisitMethodDeclaration(node);
+    }
+
+    public override void VisitLocalFunctionStatement(LocalFunctionStatementSyntax node)
+    {
+        CheckModifiers(node.Modifiers);
+        base.VisitLocalFunctionStatement(node);
+    }
+
+    public override void VisitAttribute(AttributeSyntax node)
+    {
+        if (semanticModel.GetSymbolInfo(node).Symbol is IMethodSymbol ctor)
+        {
+            CheckTypeSymbol(ctor.ContainingType);
         }
 
-        public override void VisitImplicitObjectCreationExpression(ImplicitObjectCreationExpressionSyntax node)
-        {
-            if (semanticModel.GetTypeInfo(node).Type is { } createdType)
-            {
-                CheckTypeSymbol(createdType);
-            }
+        base.VisitAttribute(node);
+    }
 
-            base.VisitImplicitObjectCreationExpression(node);
+    public override void VisitObjectCreationExpression(ObjectCreationExpressionSyntax node)
+    {
+        if (semanticModel.GetTypeInfo(node).Type is { } createdType)
+        {
+            CheckTypeSymbol(createdType);
         }
 
-        public override void VisitTypeOfExpression(TypeOfExpressionSyntax node)
+        base.VisitObjectCreationExpression(node);
+    }
+
+    public override void VisitImplicitObjectCreationExpression(ImplicitObjectCreationExpressionSyntax node)
+    {
+        if (semanticModel.GetTypeInfo(node).Type is { } createdType)
         {
-            if (semanticModel.GetTypeInfo(node.Type).Type is { } typeofType)
+            CheckTypeSymbol(createdType);
+        }
+
+        base.VisitImplicitObjectCreationExpression(node);
+    }
+
+    public override void VisitTypeOfExpression(TypeOfExpressionSyntax node)
+    {
+        if (semanticModel.GetTypeInfo(node.Type).Type is { } typeofType)
+        {
+            CheckTypeSymbol(typeofType);
+            if (typeofType is INamedTypeSymbol { TypeKind: TypeKind.Interface } iface)
             {
-                CheckTypeSymbol(typeofType);
-                if (typeofType is INamedTypeSymbol { TypeKind: TypeKind.Interface } iface)
+                var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(iface));
+                if (resolved is not null && NeuronContractDiscovery.IsDiscoverableContract(resolved))
                 {
-                    var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(iface));
-                    if (resolved is not null && NeuronContractDiscovery.IsDiscoverableContract(resolved))
-                    {
-                        RecordScopedContract(iface);
-                    }
+                    RecordScopedContract(iface);
+                }
+            }
+        }
+
+        base.VisitTypeOfExpression(node);
+    }
+
+    public override void VisitIdentifierName(IdentifierNameSyntax node)
+    {
+        if (node.Identifier.Text == "dynamic"
+            && semanticModel.GetTypeInfo(node).Type?.TypeKind == TypeKind.Dynamic)
+        {
+            errors.Add("'dynamic' binding is restricted in behavior scripts.");
+        }
+        else if (semanticModel.GetSymbolInfo(node).Symbol is ITypeSymbol typeSym)
+        {
+            CheckTypeSymbol(typeSym);
+        }
+
+        base.VisitIdentifierName(node);
+    }
+
+    public override void VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
+    {
+        var symbol = semanticModel.GetSymbolInfo(node).Symbol;
+        if (symbol is IPropertySymbol prop)
+        {
+            CheckMemberAccess(prop.ContainingType, prop.Name);
+        }
+        else if (symbol is IFieldSymbol field)
+        {
+            CheckMemberAccess(field.ContainingType, field.Name);
+        }
+        else if (symbol is IEventSymbol ev)
+        {
+            CheckMemberAccess(ev.ContainingType, ev.Name);
+        }
+
+        base.VisitMemberAccessExpression(node);
+    }
+
+    public override void VisitInvocationExpression(InvocationExpressionSyntax node)
+    {
+        if (semanticModel.GetSymbolInfo(node).Symbol is IMethodSymbol method)
+        {
+            CheckMemberAccess(method.ContainingType, method.Name);
+
+            foreach (var typeArg in method.TypeArguments)
+            {
+                if (typeArg.TypeKind != TypeKind.TypeParameter)
+                {
+                    CheckTypeSymbol(typeArg);
                 }
             }
 
-            base.VisitTypeOfExpression(node);
-        }
-
-        public override void VisitIdentifierName(IdentifierNameSyntax node)
-        {
-            if (node.Identifier.Text == "dynamic"
-                && semanticModel.GetTypeInfo(node).Type?.TypeKind == TypeKind.Dynamic)
+            if (method.ContainingType is { } owner
+                && string.Equals(AppPackageCompiler.FullTypeName(owner), IBrainFullName, StringComparison.Ordinal))
             {
-                errors.Add("'dynamic' binding is restricted in behavior scripts.");
-            }
-            else if (semanticModel.GetSymbolInfo(node).Symbol is ITypeSymbol typeSym)
-            {
-                CheckTypeSymbol(typeSym);
-            }
-
-            base.VisitIdentifierName(node);
-        }
-
-        public override void VisitMemberAccessExpression(MemberAccessExpressionSyntax node)
-        {
-            var symbol = semanticModel.GetSymbolInfo(node).Symbol;
-            if (symbol is IPropertySymbol prop)
-            {
-                CheckMemberAccess(prop.ContainingType, prop.Name);
-            }
-            else if (symbol is IFieldSymbol field)
-            {
-                CheckMemberAccess(field.ContainingType, field.Name);
-            }
-            else if (symbol is IEventSymbol ev)
-            {
-                CheckMemberAccess(ev.ContainingType, ev.Name);
-            }
-
-            base.VisitMemberAccessExpression(node);
-        }
-
-        public override void VisitInvocationExpression(InvocationExpressionSyntax node)
-        {
-            if (semanticModel.GetSymbolInfo(node).Symbol is IMethodSymbol method)
-            {
-                CheckMemberAccess(method.ContainingType, method.Name);
-
-                foreach (var typeArg in method.TypeArguments)
+                if (method.Name == nameof(DigitalBrain.IBrain.Get) && method.TypeArguments.Length == 1)
                 {
-                    if (typeArg.TypeKind != TypeKind.TypeParameter)
+                    if (method.TypeArguments[0] is INamedTypeSymbol contractSym
+                        && contractSym.TypeKind != TypeKind.TypeParameter)
                     {
-                        CheckTypeSymbol(typeArg);
+                        RecordScopedContract(contractSym);
                     }
                 }
-
-                if (method.ContainingType is { } owner
-                    && string.Equals(AppPackageCompiler.FullTypeName(owner), IBrainFullName, StringComparison.Ordinal))
+                else if (method.Name == nameof(DigitalBrain.IBrain.On))
                 {
-                    if (method.Name == nameof(DigitalBrain.IBrain.Get) && method.TypeArguments.Length == 1)
+                    if (method.TypeArguments.Length > 0)
                     {
-                        if (method.TypeArguments[0] is INamedTypeSymbol contractSym
-                            && contractSym.TypeKind != TypeKind.TypeParameter)
+                        foreach (var typeArg in method.TypeArguments)
                         {
-                            RecordScopedContract(contractSym);
-                        }
-                    }
-                    else if (method.Name == nameof(DigitalBrain.IBrain.On))
-                    {
-                        if (method.TypeArguments.Length > 0)
-                        {
-                            foreach (var typeArg in method.TypeArguments)
+                            if (typeArg is INamedTypeSymbol sigSym
+                                && sigSym.TypeKind != TypeKind.TypeParameter)
                             {
-                                if (typeArg is INamedTypeSymbol sigSym
-                                    && sigSym.TypeKind != TypeKind.TypeParameter)
-                                {
-                                    RecordSignalAlias(sigSym);
-                                }
-                            }
-                        }
-                        else if (method.TypeArguments.Length == 0 && node.ArgumentList.Arguments.Count > 0)
-                        {
-                            foreach (var typeofExpr in node.ArgumentList.Arguments[0].Expression.DescendantNodesAndSelf().OfType<TypeOfExpressionSyntax>())
-                            {
-                                if (semanticModel.GetTypeInfo(typeofExpr.Type).Type is INamedTypeSymbol arraySigSym)
-                                {
-                                    RecordSignalAlias(arraySigSym);
-                                }
+                                RecordSignalAlias(sigSym);
                             }
                         }
                     }
+                    else if (method.TypeArguments.Length == 0 && node.ArgumentList.Arguments.Count > 0)
+                    {
+                        foreach (var typeofExpr in node.ArgumentList.Arguments[0].Expression.DescendantNodesAndSelf().OfType<TypeOfExpressionSyntax>())
+                        {
+                            if (semanticModel.GetTypeInfo(typeofExpr.Type).Type is INamedTypeSymbol arraySigSym)
+                            {
+                                RecordSignalAlias(arraySigSym);
+                            }
+                        }
+                    }
                 }
-
-                CheckContractAuthorityAndPersonOnly(method);
             }
 
-            base.VisitInvocationExpression(node);
+            CheckContractAuthorityAndPersonOnly(method);
         }
 
-        private void CheckDeclaredType(TypeDeclarationSyntax node)
+        base.VisitInvocationExpression(node);
+    }
+
+    private void CheckDeclaredType(TypeDeclarationSyntax node)
+    {
+        if (semanticModel.GetDeclaredSymbol(node) is not INamedTypeSymbol symbol)
         {
-            if (semanticModel.GetDeclaredSymbol(node) is not INamedTypeSymbol symbol)
-            {
-                return;
-            }
-
-            foreach (var attr in symbol.GetAttributes())
-            {
-                if (attr.AttributeClass is { } cls
-                    && string.Equals(AppPackageCompiler.FullTypeName(cls), NeuronAttrFullName, StringComparison.Ordinal))
-                {
-                    errors.Add($"Behavior scripts cannot declare [Neuron] class '{symbol.Name}'.");
-                }
-            }
-
-            for (var baseType = symbol.BaseType; baseType is not null; baseType = baseType.BaseType)
-            {
-                if (string.Equals(AppPackageCompiler.FullTypeName(baseType), NeuronBaseFullName, StringComparison.Ordinal))
-                {
-                    errors.Add($"Behavior scripts cannot inherit from DigitalBrain.Neurons.Neuron ('{symbol.Name}').");
-                    break;
-                }
-            }
+            return;
         }
 
-        private void CheckModifiers(SyntaxTokenList modifiers)
+        foreach (var attr in symbol.GetAttributes())
         {
-            foreach (var modifier in modifiers)
+            if (attr.AttributeClass is { } cls
+                && string.Equals(AppPackageCompiler.FullTypeName(cls), NeuronAttrFullName, StringComparison.Ordinal))
             {
-                if (modifier.IsKind(SyntaxKind.ExternKeyword))
-                {
-                    errors.Add("Extern / P/Invoke declarations are restricted in behavior scripts.");
-                }
-                else if (modifier.IsKind(SyntaxKind.UnsafeKeyword))
-                {
-                    errors.Add("Unsafe code is restricted in behavior scripts.");
-                }
+                errors.Add($"Behavior scripts cannot declare [Neuron] class '{symbol.Name}'.");
             }
         }
 
-        private void CheckMemberAccess(INamedTypeSymbol? containingType, string memberName)
+        for (var baseType = symbol.BaseType; baseType is not null; baseType = baseType.BaseType)
         {
-            if (containingType is null)
+            if (string.Equals(AppPackageCompiler.FullTypeName(baseType), NeuronBaseFullName, StringComparison.Ordinal))
             {
-                return;
-            }
-
-            CheckTypeSymbol(containingType);
-            var fullType = AppPackageCompiler.FullTypeName(containingType);
-
-            if (fullType == "System.Environment" && ScriptSafetyPolicy.BannedEnvironmentMembers.Contains(memberName))
-            {
-                errors.Add($"'System.Environment.{memberName}' is restricted in behavior scripts.");
-            }
-            else if (fullType == "System.Reflection.Assembly" && memberName.StartsWith("Load", StringComparison.Ordinal))
-            {
-                errors.Add($"'System.Reflection.Assembly.{memberName}' is restricted in behavior scripts.");
-            }
-            else if (fullType == "System.Type" && ScriptSafetyPolicy.BannedTypeMembers.Contains(memberName))
-            {
-                errors.Add($"'System.Type.{memberName}' is restricted in behavior scripts.");
-            }
-            else if (fullType == "System.Delegate" && ScriptSafetyPolicy.BannedDelegateMembers.Contains(memberName))
-            {
-                errors.Add($"'System.Delegate.{memberName}' is restricted in behavior scripts.");
-            }
-            else if (fullType == "System.Runtime.CompilerServices.RuntimeHelpers" && ScriptSafetyPolicy.BannedRuntimeHelpersMembers.Contains(memberName))
-            {
-                errors.Add($"'System.Runtime.CompilerServices.RuntimeHelpers.{memberName}' is restricted in behavior scripts.");
+                errors.Add($"Behavior scripts cannot inherit from DigitalBrain.Neurons.Neuron ('{symbol.Name}').");
+                break;
             }
         }
+    }
 
-        private void CheckTypeSymbol(ITypeSymbol type)
+    private void CheckModifiers(SyntaxTokenList modifiers)
+    {
+        foreach (var modifier in modifiers)
         {
-            if (type.TypeKind is TypeKind.Error or TypeKind.TypeParameter)
+            if (modifier.IsKind(SyntaxKind.ExternKeyword))
             {
-                return;
+                errors.Add("Extern / P/Invoke declarations are restricted in behavior scripts.");
             }
-
-            if (type is IArrayTypeSymbol array)
+            else if (modifier.IsKind(SyntaxKind.UnsafeKeyword))
             {
-                CheckTypeSymbol(array.ElementType);
-                return;
+                errors.Add("Unsafe code is restricted in behavior scripts.");
             }
+        }
+    }
 
-            if (type is IPointerTypeSymbol)
-            {
-                errors.Add("Pointer types are restricted in behavior scripts.");
-                return;
-            }
+    private void CheckMemberAccess(INamedTypeSymbol? containingType, string memberName)
+    {
+        if (containingType is null)
+        {
+            return;
+        }
 
-            if (type is not INamedTypeSymbol named)
-            {
-                return;
-            }
+        CheckTypeSymbol(containingType);
+        var fullType = AppPackageCompiler.FullTypeName(containingType);
 
-            foreach (var arg in named.TypeArguments)
-            {
-                CheckTypeSymbol(arg);
-            }
+        if (fullType == "System.Environment" && ScriptSafetyPolicy.BannedEnvironmentMembers.Contains(memberName))
+        {
+            errors.Add($"'System.Environment.{memberName}' is restricted in behavior scripts.");
+        }
+        else if (fullType == "System.Reflection.Assembly" && memberName.StartsWith("Load", StringComparison.Ordinal))
+        {
+            errors.Add($"'System.Reflection.Assembly.{memberName}' is restricted in behavior scripts.");
+        }
+        else if (fullType == "System.Type" && ScriptSafetyPolicy.BannedTypeMembers.Contains(memberName))
+        {
+            errors.Add($"'System.Type.{memberName}' is restricted in behavior scripts.");
+        }
+        else if (fullType == "System.Delegate" && ScriptSafetyPolicy.BannedDelegateMembers.Contains(memberName))
+        {
+            errors.Add($"'System.Delegate.{memberName}' is restricted in behavior scripts.");
+        }
+        else if (fullType == "System.Runtime.CompilerServices.RuntimeHelpers" && ScriptSafetyPolicy.BannedRuntimeHelpersMembers.Contains(memberName))
+        {
+            errors.Add($"'System.Runtime.CompilerServices.RuntimeHelpers.{memberName}' is restricted in behavior scripts.");
+        }
+    }
 
-            var fullName = AppPackageCompiler.FullTypeName(named);
+    private void CheckTypeSymbol(ITypeSymbol type)
+    {
+        if (type.TypeKind is TypeKind.Error or TypeKind.TypeParameter)
+        {
+            return;
+        }
 
-            if (ScriptSafetyPolicy.ForbiddenOrleansShortNames.Contains(named.Name))
-            {
-                errors.Add($"Direct Orleans reference '{fullName}' is restricted in behavior scripts.");
-                return;
-            }
+        if (type is IArrayTypeSymbol array)
+        {
+            CheckTypeSymbol(array.ElementType);
+            return;
+        }
 
-            if (fullName.StartsWith("System.IO.", StringComparison.Ordinal))
-            {
-                if (!ScriptSafetyPolicy.AllowedSystemIoTypes.Contains(fullName))
-                {
-                    errors.Add($"'{fullName}' is restricted in behavior scripts. Use scoped IBrain neuron contracts instead.");
-                }
+        if (type is IPointerTypeSymbol)
+        {
+            errors.Add("Pointer types are restricted in behavior scripts.");
+            return;
+        }
 
-                return;
-            }
+        if (type is not INamedTypeSymbol named)
+        {
+            return;
+        }
 
-            if (MatchesPrefix(fullName, ScriptSafetyPolicy.BannedTypePrefixes))
+        foreach (var arg in named.TypeArguments)
+        {
+            CheckTypeSymbol(arg);
+        }
+
+        var fullName = AppPackageCompiler.FullTypeName(named);
+
+        if (ScriptSafetyPolicy.ForbiddenOrleansShortNames.Contains(named.Name))
+        {
+            errors.Add($"Direct Orleans reference '{fullName}' is restricted in behavior scripts.");
+            return;
+        }
+
+        if (fullName.StartsWith("System.IO.", StringComparison.Ordinal))
+        {
+            if (!ScriptSafetyPolicy.AllowedSystemIoTypes.Contains(fullName))
             {
                 errors.Add($"'{fullName}' is restricted in behavior scripts. Use scoped IBrain neuron contracts instead.");
-                return;
             }
 
-            if (named.TypeKind == TypeKind.Interface)
-            {
-                var clrName = AppPackageCompiler.ClrTypeName(named);
-                var resolved = AppPackageCompiler.ResolveLoadedType(clrName);
-                if (NeuronContractDiscovery.IsAuthorityContract(fullName)
-                    || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
-                {
-                    errors.Add($"Authority or internal contract '{fullName}' cannot be referenced by behavior scripts.");
-                }
-            }
+            return;
         }
 
-        private void RecordScopedContract(INamedTypeSymbol contractSym)
+        if (MatchesPrefix(fullName, ScriptSafetyPolicy.BannedTypePrefixes))
         {
-            var fullName = AppPackageCompiler.FullTypeName(contractSym);
-            var clrName = AppPackageCompiler.ClrTypeName(contractSym);
+            errors.Add($"'{fullName}' is restricted in behavior scripts. Use scoped IBrain neuron contracts instead.");
+            return;
+        }
+
+        if (named.TypeKind == TypeKind.Interface)
+        {
+            var clrName = AppPackageCompiler.ClrTypeName(named);
             var resolved = AppPackageCompiler.ResolveLoadedType(clrName);
-
-            if (NeuronContractDiscovery.IsAuthorityContract(fullName)
-                || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
-            {
-                errors.Add($"Authority or internal contract '{fullName}' cannot be acquired by behavior scripts.");
-                return;
-            }
-
-            scopedContracts.Add(resolved is not null
-                ? NeuronContractDiscovery.CanonicalAliasOf(resolved)
-                : fullName);
-        }
-
-        private void RecordSignalAlias(INamedTypeSymbol sigSym)
-        {
-            foreach (var attr in sigSym.GetAttributes())
-            {
-                if (attr.AttributeClass is { } cls
-                    && string.Equals(AppPackageCompiler.FullTypeName(cls), SignalAttrFullName, StringComparison.Ordinal)
-                    && attr.ConstructorArguments.Length > 0
-                    && attr.ConstructorArguments[0].Value is string alias
-                    && !string.IsNullOrWhiteSpace(alias))
-                {
-                    subscribedSignals.Add(alias);
-                    return;
-                }
-            }
-
-            var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(sigSym));
-            if (resolved is not null && typeof(Signal).IsAssignableFrom(resolved))
-            {
-                subscribedSignals.Add(AppPackageCompiler.SignalAliasOf(resolved));
-                return;
-            }
-
-            subscribedSignals.Add(sigSym.Name);
-        }
-
-        private void CheckContractAuthorityAndPersonOnly(IMethodSymbol method)
-        {
-            if (method.ContainingType is not { TypeKind: TypeKind.Interface } iface)
-            {
-                return;
-            }
-
-            var fullName = AppPackageCompiler.FullTypeName(iface);
-            var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(iface));
             if (NeuronContractDiscovery.IsAuthorityContract(fullName)
                 || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
             {
                 errors.Add($"Authority or internal contract '{fullName}' cannot be referenced by behavior scripts.");
+            }
+        }
+    }
+
+    private void RecordScopedContract(INamedTypeSymbol contractSym)
+    {
+        var fullName = AppPackageCompiler.FullTypeName(contractSym);
+        var clrName = AppPackageCompiler.ClrTypeName(contractSym);
+        var resolved = AppPackageCompiler.ResolveLoadedType(clrName);
+
+        if (NeuronContractDiscovery.IsAuthorityContract(fullName)
+            || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
+        {
+            errors.Add($"Authority or internal contract '{fullName}' cannot be acquired by behavior scripts.");
+            return;
+        }
+
+        scopedContracts.Add(resolved is not null
+            ? NeuronContractDiscovery.CanonicalAliasOf(resolved)
+            : fullName);
+    }
+
+    private void RecordSignalAlias(INamedTypeSymbol sigSym)
+    {
+        foreach (var attr in sigSym.GetAttributes())
+        {
+            if (attr.AttributeClass is { } cls
+                && string.Equals(AppPackageCompiler.FullTypeName(cls), SignalAttrFullName, StringComparison.Ordinal)
+                && attr.ConstructorArguments.Length > 0
+                && attr.ConstructorArguments[0].Value is string alias
+                && !string.IsNullOrWhiteSpace(alias))
+            {
+                subscribedSignals.Add(alias);
                 return;
             }
-
-            var hasPersonOnly = method.GetAttributes()
-                .Concat(method.OriginalDefinition.GetAttributes())
-                .Any(static a => a.AttributeClass is { } cls
-                    && string.Equals(AppPackageCompiler.FullTypeName(cls), PersonOnlyAttrFullName, StringComparison.Ordinal));
-
-            if (!hasPersonOnly && resolved is not null)
-            {
-                var described = NeuronContractDiscovery.Describe(resolved);
-                hasPersonOnly = described.Methods
-                    .FirstOrDefault(m => string.Equals(m.Name, method.Name, StringComparison.Ordinal))
-                    ?.RequiresPersonApproval == true;
-            }
-
-            if (hasPersonOnly)
-            {
-                personOnlyCalls.Add($"{iface.Name}.{method.Name}");
-            }
         }
 
-        private static bool MatchesPrefix(string value, string[] prefixes)
+        var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(sigSym));
+        if (resolved is not null && typeof(Signal).IsAssignableFrom(resolved))
         {
-            foreach (var prefix in prefixes)
-            {
-                var normalizedPrefix = prefix.TrimEnd('.');
-                if (string.Equals(value, normalizedPrefix, StringComparison.Ordinal)
-                    || value.StartsWith(normalizedPrefix + ".", StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            subscribedSignals.Add(AppPackageCompiler.SignalAliasOf(resolved));
+            return;
         }
+
+        subscribedSignals.Add(sigSym.Name);
+    }
+
+    private void CheckContractAuthorityAndPersonOnly(IMethodSymbol method)
+    {
+        if (method.ContainingType is not { TypeKind: TypeKind.Interface } iface)
+        {
+            return;
+        }
+
+        var fullName = AppPackageCompiler.FullTypeName(iface);
+        var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(iface));
+        if (NeuronContractDiscovery.IsAuthorityContract(fullName)
+            || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
+        {
+            errors.Add($"Authority or internal contract '{fullName}' cannot be referenced by behavior scripts.");
+            return;
+        }
+
+        var hasPersonOnly = method.GetAttributes()
+            .Concat(method.OriginalDefinition.GetAttributes())
+            .Any(static a => a.AttributeClass is { } cls
+                && string.Equals(AppPackageCompiler.FullTypeName(cls), PersonOnlyAttrFullName, StringComparison.Ordinal));
+
+        if (!hasPersonOnly && resolved is not null)
+        {
+            var described = NeuronContractDiscovery.Describe(resolved);
+            hasPersonOnly = described.Methods
+                .FirstOrDefault(m => string.Equals(m.Name, method.Name, StringComparison.Ordinal))
+                ?.RequiresPersonApproval == true;
+        }
+
+        if (hasPersonOnly)
+        {
+            personOnlyCalls.Add($"{iface.Name}.{method.Name}");
+        }
+    }
+
+    private static bool MatchesPrefix(string value, string[] prefixes)
+    {
+        foreach (var prefix in prefixes)
+        {
+            var normalizedPrefix = prefix.TrimEnd('.');
+            if (string.Equals(value, normalizedPrefix, StringComparison.Ordinal)
+                || value.StartsWith(normalizedPrefix + ".", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

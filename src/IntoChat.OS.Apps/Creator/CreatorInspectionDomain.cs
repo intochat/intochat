@@ -118,18 +118,18 @@ internal static class CreatorInspectionDomain
         CreatorSynapseDefinition[] synapses,
         DeployedSource[] deployedUnits,
         Selection selection) => selection.Kind switch
-    {
-        Selection.Pulse => true,
-        Selection.Edge => topology.Edges.Any(e => BrainGraph.EdgeKey(e.SourceId, e.TargetId, BrainGraph.EdgeLabel(e.SignalType, e.Kind)) == selection.Id),
-        _ when selection.Id.StartsWith("draft:", StringComparison.Ordinal) => false,
-        _ when selection.Id.StartsWith(Selection.SynapsePrefix, StringComparison.Ordinal) =>
-            FindSynapseDefinition(synapses, selection.Id) is not null
-            || (UnitAlias(selection.Id) is { } synAlias && FindDeployedUnit(deployedUnits, synAlias) is not null),
-        _ => topology.Nodes.Any(n => n.Id == selection.Id)
-            || (UnitAlias(selection.Id) is { } unitAlias
-                && (FindDeployedUnit(deployedUnits, unitAlias) is not null
-                    || synapses.Any(s => string.Equals(s.Name, unitAlias, StringComparison.Ordinal)))),
-    };
+        {
+            Selection.Pulse => true,
+            Selection.Edge => topology.Edges.Any(e => BrainGraph.EdgeKey(e.SourceId, e.TargetId, BrainGraph.EdgeLabel(e.SignalType, e.Kind)) == selection.Id),
+            _ when selection.Id.StartsWith("draft:", StringComparison.Ordinal) => false,
+            _ when selection.Id.StartsWith(Selection.SynapsePrefix, StringComparison.Ordinal) =>
+                FindSynapseDefinition(synapses, selection.Id) is not null
+                || (UnitAlias(selection.Id) is { } synAlias && FindDeployedUnit(deployedUnits, synAlias) is not null),
+            _ => topology.Nodes.Any(n => n.Id == selection.Id)
+                || (UnitAlias(selection.Id) is { } unitAlias
+                    && (FindDeployedUnit(deployedUnits, unitAlias) is not null
+                        || synapses.Any(s => string.Equals(s.Name, unitAlias, StringComparison.Ordinal)))),
+        };
 
     public static string? UnitAlias(string id)
     {
