@@ -449,7 +449,6 @@ void main() {
             theme: UiTheme.dark('fluent-acrylic'),
             home: Scaffold(
               body: LiveDesktopShell(
-                stylePreset: IcStylePreset.fluentAcrylic,
                 barLayout: BarLayout.floatingGlass,
                 paletteOpen: false,
                 onTogglePalette: () {},

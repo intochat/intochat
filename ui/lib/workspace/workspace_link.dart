@@ -61,14 +61,20 @@ String? callInviteCodeFromUri(Uri? location) {
 
 final RegExp _validJoinCodePattern = RegExp(r'^[A-Za-z0-9._~-]{3,200}$');
 
-/// A pasted call link, a `/join/{code}` path, or a bare invite code.
+// A minted code is `{hostBrain}~{roomId}.{secret}`: the separator is required by
+// `CallInviteCode.TryParse`, and the secret is lowercase hex.
+final RegExp _inviteCodeShape = RegExp(
+  r'^[A-Za-z0-9._:-]{1,128}~[A-Za-z0-9._-]{1,128}\.[a-f0-9]{4,64}$',
+);
+
+/// A pasted call link, a `/join/{code}` path, or a code a host actually minted.
 String? callInviteCodeFromInput(String? raw) {
   final input = raw?.trim();
   if (input == null || input.isEmpty) return null;
   if (callInviteCodeFromUri(Uri.tryParse(input)) case final code?) {
     return code;
   }
-  return _validJoinCodePattern.hasMatch(input) ? input : null;
+  return _inviteCodeShape.hasMatch(input) ? input : null;
 }
 
 String? _extractJoinCode(String path) {
