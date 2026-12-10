@@ -275,7 +275,6 @@ void main() {
               barLayout: BarLayout.floatingGlass,
               paletteOpen: false,
               onTogglePalette: () {},
-              onSelectPreset: (_) {},
               onCycleBarLayout: () {},
               isGuest: isGuest,
               isEphemeral: isEphemeral,
