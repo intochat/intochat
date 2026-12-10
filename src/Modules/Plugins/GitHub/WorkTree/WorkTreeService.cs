@@ -42,7 +42,7 @@ public sealed class WorkTreeOptions
 /// Application service coordinating <see cref="RepositoryAllowlist"/>, <see cref="GitCommandRunner"/>,
 /// container/sandbox volume mirrors, N-parallel worktrees, Triple Git Lock verification, and <see cref="ChangePolicy"/> enforcement.
 /// </summary>
-public sealed partial class WorkTreeService : IWorkTree
+public sealed class WorkTreeService : IWorkTree
 {
     public const string AuthorName = "Ino";
     public const string AuthorEmail = "ino@intochat.io";
@@ -53,6 +53,10 @@ public sealed partial class WorkTreeService : IWorkTree
     private readonly RepositoryAllowlist _allowlist;
     private readonly GitCommandRunner _git;
     private readonly SandboxVolumeHost _volumes;
+    private readonly WorkTreeGitInspector _inspector;
+
+    internal static string? ParseGitHubOwnerRepo(string? remoteUrl)
+        => GitHubRemoteParser.ParseOwnerRepo(remoteUrl);
 
     public WorkTreeService(
         IConfiguration? configuration = null,
@@ -64,6 +68,7 @@ public sealed partial class WorkTreeService : IWorkTree
         _allowlist = new RepositoryAllowlist(configuration, _options, _logger);
         _git = new GitCommandRunner(_options, _logger);
         _volumes = new SandboxVolumeHost(_options, _logger);
+        _inspector = new WorkTreeGitInspector(_git, _logger);
     }
 
     public string HomeDirectory => _allowlist.HomeDirectory;
@@ -110,8 +115,8 @@ public sealed partial class WorkTreeService : IWorkTree
         var created = new List<WorkTreeLease>(instanceCount);
         try
         {
-            var originUrl = await TryGetOriginUrlAsync(sourcePath, ct).ConfigureAwait(false);
-            var pushUrl = await TryGetOriginUrlAsync(sourcePath, ct, push: true).ConfigureAwait(false);
+            var originUrl = await _inspector.TryGetOriginUrlAsync(sourcePath, ct).ConfigureAwait(false);
+            var pushUrl = await _inspector.TryGetOriginUrlAsync(sourcePath, ct, push: true).ConfigureAwait(false);
 
             var requestedBase = baseBranch ?? (string.IsNullOrWhiteSpace(repo.DefaultBaseBranch)
                 ? null
@@ -124,7 +129,7 @@ public sealed partial class WorkTreeService : IWorkTree
             if (repo.LocalOnly)
             {
                 githubRepo = repo.GitHubRepo ?? ParseGitHubOwnerRepo(originUrl);
-                var (localBaseBranch, localStartRef) = await ResolveLocalBaseBranchAsync(sourcePath, requestedBase, ct).ConfigureAwait(false);
+                var (localBaseBranch, localStartRef) = await _inspector.ResolveLocalBaseBranchAsync(sourcePath, requestedBase, ct).ConfigureAwait(false);
                 resolvedBaseBranch = localBaseBranch;
 
                 var localBaseShaResult = await _git.RunSourceGitAsync(sourcePath, false, ct, "rev-parse", "--verify", $"{localStartRef}^{{commit}}").ConfigureAwait(false);
@@ -139,7 +144,7 @@ public sealed partial class WorkTreeService : IWorkTree
                 }
 
                 githubRepo = repo.GitHubRepo ?? ParseGitHubOwnerRepo(originUrl);
-                var allowLocalFileTransport = IsLocalFilesystemRemote(originUrl);
+                var allowLocalFileTransport = WorkTreeGitInspector.IsLocalFilesystemRemote(originUrl);
 
                 var fetch = await _git.RunSourceGitAsync(sourcePath, allowLocalFileTransport, ct, "fetch", "origin", "--prune", "--no-tags").ConfigureAwait(false);
                 if (fetch.ExitCode != 0)
@@ -147,7 +152,7 @@ public sealed partial class WorkTreeService : IWorkTree
                     _logger.LogWarning("Non-fatal git fetch warning on {Repo}: {StdErr}", repo.Id, fetch.StdErr);
                 }
 
-                var (remoteBaseBranch, startRef) = await ResolveRemoteBaseBranchAsync(sourcePath, requestedBase, ct).ConfigureAwait(false);
+                var (remoteBaseBranch, startRef) = await _inspector.ResolveRemoteBaseBranchAsync(sourcePath, requestedBase, ct).ConfigureAwait(false);
                 resolvedBaseBranch = remoteBaseBranch;
 
                 var baseShaResult = await _git.RunSourceGitAsync(sourcePath, false, ct, "rev-parse", "--verify", $"{startRef}^{{commit}}").ConfigureAwait(false);
@@ -195,7 +200,7 @@ public sealed partial class WorkTreeService : IWorkTree
 
                 if (Directory.Exists(treePath))
                 {
-                    await RemoveWorktreeDirectoryAsync(sourcePath, treePath, ct).ConfigureAwait(false);
+                    await _inspector.RemoveWorktreeDirectoryAsync(sourcePath, treePath, ct).ConfigureAwait(false);
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(treePath)!);
@@ -222,8 +227,8 @@ public sealed partial class WorkTreeService : IWorkTree
 
                 var pointerBytes = await File.ReadAllBytesAsync(dotGitFile, ct).ConfigureAwait(false);
                 var pointerHashHex = Convert.ToHexStringLower(SHA256.HashData(pointerBytes));
-                var realGitDir = ParseRealGitDirPath(treePath, pointerBytes);
-                LockDotGitPointer(dotGitFile, attr);
+                var realGitDir = WorkTreeGitInspector.ParseRealGitDirPath(treePath, pointerBytes);
+                WorkTreeGitInspector.LockDotGitPointer(dotGitFile, attr);
 
                 var instanceRunId = instanceCount == 1
                     ? runId
@@ -253,7 +258,7 @@ public sealed partial class WorkTreeService : IWorkTree
         {
             foreach (var lease in created)
             {
-                await RemoveWorktreeDirectoryAsync(lease.SourceRepoPath, lease.TreePath, CancellationToken.None).ConfigureAwait(false);
+                await _inspector.RemoveWorktreeDirectoryAsync(lease.SourceRepoPath, lease.TreePath, CancellationToken.None).ConfigureAwait(false);
                 _volumes.CleanupLeaseVolumeDirectory(lease);
             }
 
@@ -297,13 +302,13 @@ public sealed partial class WorkTreeService : IWorkTree
             "status", "-z", "--porcelain=v1", "--no-renames", "-uall").ConfigureAwait(false);
         GitCommandRunner.EnsureSuccess(statusResult, "inspect worktree status");
 
-        var rawChangedPaths = ParsePorcelainZPaths(statusResult.StdOut);
+        var rawChangedPaths = WorkTreeGitInspector.ParsePorcelainZPaths(statusResult.StdOut);
         var baseSha = CommitSha.Parse(lease.BaseCommitSha);
 
         // Idempotent recovery: if step already committed 1 commit ahead of BaseCommitSha and working tree is clean, verify & return it.
         if (rawChangedPaths.Count == 0 && currentHead != baseSha)
         {
-            await EnsureSingleCommitAheadAsync(lease, currentHead, ct).ConfigureAwait(false);
+            await _inspector.EnsureSingleCommitAheadAsync(lease, currentHead, ct).ConfigureAwait(false);
             var existingFilesResult = await _git.RunLockedGitAsync(
                 lease,
                 false,
@@ -313,7 +318,7 @@ public sealed partial class WorkTreeService : IWorkTree
             var existingRaw = existingFilesResult.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries);
             var verifiedExisting = ResolvePolicy(lease).Enforce(lease.TreePath, existingRaw);
             await _git.VerifyCSharpFormattingAsync(lease.TreePath, verifiedExisting, ct).ConfigureAwait(false);
-            var existingDiff = await RenderUnifiedDiffAsync(lease, currentHead, ct).ConfigureAwait(false);
+            var existingDiff = await _inspector.RenderUnifiedDiffAsync(lease, currentHead, ct).ConfigureAwait(false);
             return ChangeSet.FromDiff(currentHead, verifiedExisting, existingDiff);
         }
 
@@ -337,7 +342,7 @@ public sealed partial class WorkTreeService : IWorkTree
 
         var lsStage = await _git.RunLockedGitAsync(lease, false, ct, ["ls-files", "--stage", "-z", "--", .. pathArgs]).ConfigureAwait(false);
         GitCommandRunner.EnsureSuccess(lsStage, "verify staged git index modes");
-        VerifyIndexModes(lsStage.StdOut);
+        WorkTreeGitInspector.VerifyIndexModes(lsStage.StdOut);
 
         var cleanMessage = ChangePolicy.SanitizeCommitText(commitMessage);
         if (cleanMessage.Length == 0)
@@ -361,9 +366,9 @@ public sealed partial class WorkTreeService : IWorkTree
         GitCommandRunner.EnsureSuccess(shaResult, "read committed SHA");
         var commitSha = CommitSha.Parse(shaResult.StdOut);
 
-        await EnsureSingleCommitAheadAsync(lease, commitSha, ct).ConfigureAwait(false);
+        await _inspector.EnsureSingleCommitAheadAsync(lease, commitSha, ct).ConfigureAwait(false);
 
-        var diff = await RenderUnifiedDiffAsync(lease, commitSha, ct).ConfigureAwait(false);
+        var diff = await _inspector.RenderUnifiedDiffAsync(lease, commitSha, ct).ConfigureAwait(false);
         return ChangeSet.FromDiff(commitSha, changedPaths, diff);
     }
 
@@ -388,7 +393,7 @@ public sealed partial class WorkTreeService : IWorkTree
                 $"Worktree HEAD ('{currentHead.Value}') does not match expected prior host commit ('{expectedPreviousHead.Value}').");
         }
 
-        await EnsureSingleCommitAheadAsync(lease, currentHead, ct).ConfigureAwait(false);
+        await _inspector.EnsureSingleCommitAheadAsync(lease, currentHead, ct).ConfigureAwait(false);
 
         var baseSha = CommitSha.Parse(lease.BaseCommitSha);
         var statusResult = await _git.RunLockedGitAsync(
@@ -397,7 +402,7 @@ public sealed partial class WorkTreeService : IWorkTree
             ct,
             "status", "-z", "--porcelain=v1", "--no-renames", "-uall").ConfigureAwait(false);
         GitCommandRunner.EnsureSuccess(statusResult, "inspect worktree status");
-        var rawChangedPaths = ParsePorcelainZPaths(statusResult.StdOut);
+        var rawChangedPaths = WorkTreeGitInspector.ParsePorcelainZPaths(statusResult.StdOut);
 
         var existingFilesResult = await _git.RunLockedGitAsync(
             lease,
@@ -411,7 +416,7 @@ public sealed partial class WorkTreeService : IWorkTree
         {
             var verifiedExisting = ResolvePolicy(lease).Enforce(lease.TreePath, existingRaw);
             await _git.VerifyCSharpFormattingAsync(lease.TreePath, verifiedExisting, ct).ConfigureAwait(false);
-            var existingDiff = await RenderUnifiedDiffAsync(lease, currentHead, ct).ConfigureAwait(false);
+            var existingDiff = await _inspector.RenderUnifiedDiffAsync(lease, currentHead, ct).ConfigureAwait(false);
             return ChangeSet.FromDiff(currentHead, verifiedExisting, existingDiff);
         }
 
@@ -431,7 +436,7 @@ public sealed partial class WorkTreeService : IWorkTree
 
         var lsStage = await _git.RunLockedGitAsync(lease, false, ct, ["ls-files", "--stage", "-z", "--", .. pathArgs]).ConfigureAwait(false);
         GitCommandRunner.EnsureSuccess(lsStage, "verify staged git index modes");
-        VerifyIndexModes(lsStage.StdOut);
+        WorkTreeGitInspector.VerifyIndexModes(lsStage.StdOut);
 
         var cleanMessage = ChangePolicy.SanitizeCommitText(commitMessage);
         if (cleanMessage.Length == 0)
@@ -455,7 +460,7 @@ public sealed partial class WorkTreeService : IWorkTree
         GitCommandRunner.EnsureSuccess(shaResult, "read amended commit SHA");
         var commitSha = CommitSha.Parse(shaResult.StdOut);
 
-        await EnsureSingleCommitAheadAsync(lease, commitSha, ct).ConfigureAwait(false);
+        await _inspector.EnsureSingleCommitAheadAsync(lease, commitSha, ct).ConfigureAwait(false);
 
         var finalFilesResult = await _git.RunLockedGitAsync(
             lease,
@@ -465,7 +470,7 @@ public sealed partial class WorkTreeService : IWorkTree
         GitCommandRunner.EnsureSuccess(finalFilesResult, "list amended committed files");
         var finalRaw = finalFilesResult.StdOut.Split('\0', StringSplitOptions.RemoveEmptyEntries);
         var finalPaths = policy.Enforce(lease.TreePath, finalRaw);
-        var diff = await RenderUnifiedDiffAsync(lease, commitSha, ct).ConfigureAwait(false);
+        var diff = await _inspector.RenderUnifiedDiffAsync(lease, commitSha, ct).ConfigureAwait(false);
         return ChangeSet.FromDiff(commitSha, finalPaths, diff);
     }
 
@@ -488,19 +493,19 @@ public sealed partial class WorkTreeService : IWorkTree
             throw new SecurityException($"Refusing to push branch '{branch.Value}': branch name must start with 'ino/'.");
         }
 
-        var originUrl = await TryGetOriginUrlAsync(lease.SourceRepoPath, ct).ConfigureAwait(false);
+        var originUrl = await _inspector.TryGetOriginUrlAsync(lease.SourceRepoPath, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(originUrl))
         {
             throw new InvalidOperationException($"Repository '{lease.RepositoryId}' has no 'origin' remote configured.");
         }
 
-        var pushUrl = WithoutCredentials(await TryGetOriginUrlAsync(lease.SourceRepoPath, ct, push: true).ConfigureAwait(false));
+        var pushUrl = WithoutCredentials(await _inspector.TryGetOriginUrlAsync(lease.SourceRepoPath, ct, push: true).ConfigureAwait(false));
         if (lease.OriginUrl is { } approvedUrl && !string.Equals(approvedUrl, pushUrl, StringComparison.Ordinal))
         {
             throw new SecurityException($"Refusing to push: origin now pushes to '{pushUrl}', but the approval showed '{approvedUrl}'.");
         }
 
-        var allowLocalFileTransport = IsLocalFilesystemRemote(originUrl);
+        var allowLocalFileTransport = WorkTreeGitInspector.IsLocalFilesystemRemote(originUrl);
         var targetRef = branch.RemoteRef;
 
         // Idempotent check: if origin already holds this exact approved commit on targetRef, return without failing.
@@ -512,7 +517,7 @@ public sealed partial class WorkTreeService : IWorkTree
             "--heads",
             "origin",
             branch.Value).ConfigureAwait(false);
-        if (remoteCheck.ExitCode == 0 && TryParseLsRemoteSha(remoteCheck.StdOut, targetRef, out var remoteSha))
+        if (remoteCheck.ExitCode == 0 && WorkTreeGitInspector.TryParseLsRemoteSha(remoteCheck.StdOut, targetRef, out var remoteSha))
         {
             if (remoteSha == approvedSha)
             {
@@ -534,8 +539,8 @@ public sealed partial class WorkTreeService : IWorkTree
                 $"Approved commit SHA mismatch: person approved '{approvedSha.Value}', but worktree HEAD is '{headSha.Value}'.");
         }
 
-        await EnsureSingleCommitAheadAsync(lease, headSha, ct).ConfigureAwait(false);
-        await EnsureSingleUnpushedCommitAgainstOriginAsync(lease, headSha, ct).ConfigureAwait(false);
+        await _inspector.EnsureSingleCommitAheadAsync(lease, headSha, ct).ConfigureAwait(false);
+        await _inspector.EnsureSingleUnpushedCommitAgainstOriginAsync(lease, headSha, ct).ConfigureAwait(false);
 
         var dirtyCheck = await _git.RunLockedGitAsync(lease, false, ct, "status", "--porcelain=v1", "-z", "-uall").ConfigureAwait(false);
         GitCommandRunner.EnsureSuccess(dirtyCheck, "verify clean worktree before push");
@@ -563,7 +568,7 @@ public sealed partial class WorkTreeService : IWorkTree
         ArgumentNullException.ThrowIfNull(lease);
         ArgumentException.ThrowIfNullOrWhiteSpace(prTitle);
 
-        var originUrl = await TryGetOriginUrlAsync(lease.SourceRepoPath, ct).ConfigureAwait(false);
+        var originUrl = await _inspector.TryGetOriginUrlAsync(lease.SourceRepoPath, ct).ConfigureAwait(false);
         var githubRepo = lease.GitHubRepo ?? ParseGitHubOwnerRepo(originUrl);
         if (string.IsNullOrWhiteSpace(githubRepo))
         {
@@ -587,7 +592,7 @@ public sealed partial class WorkTreeService : IWorkTree
             "--state", "all",
             "--json", "url",
             "--limit", "1").ConfigureAwait(false);
-        if (existingResult.ExitCode == 0 && TryExtractExistingPrUrl(existingResult.StdOut) is { } existingUrl)
+        if (existingResult.ExitCode == 0 && WorkTreeGitInspector.TryExtractExistingPrUrl(existingResult.StdOut) is { } existingUrl)
         {
             return existingUrl;
         }
@@ -731,7 +736,7 @@ public sealed partial class WorkTreeService : IWorkTree
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            await RemoveWorktreeDirectoryAsync(lease.SourceRepoPath, lease.TreePath, ct).ConfigureAwait(false);
+            await _inspector.RemoveWorktreeDirectoryAsync(lease.SourceRepoPath, lease.TreePath, ct).ConfigureAwait(false);
             _volumes.CleanupLeaseVolumeDirectory(lease);
         }
         finally
@@ -783,8 +788,8 @@ public sealed partial class WorkTreeService : IWorkTree
                 $"Triple Git Lock violation: '{dotGitPath}' bytes were modified during untrusted execution.");
         }
 
-        var resolvedGitDir = ParseRealGitDirPath(lease.TreePath, currentBytes);
-        if (!PathsEqual(resolvedGitDir, lease.RealGitDirPath))
+        var resolvedGitDir = WorkTreeGitInspector.ParseRealGitDirPath(lease.TreePath, currentBytes);
+        if (!WorkTreeGitInspector.PathsEqual(resolvedGitDir, lease.RealGitDirPath))
         {
             throw new SecurityException(
                 $"Triple Git Lock violation: '{dotGitPath}' points to '{resolvedGitDir}' instead of '{lease.RealGitDirPath}'.");

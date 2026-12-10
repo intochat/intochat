@@ -213,8 +213,8 @@ public sealed class ModelDecisionPolicyFacts
 
         var cloudTalk = ModelDecisionPolicy.SelectTalkBinding(roles, IntoChatOSNames.TopologyCloud);
         Assert.Null(cloudTalk.UnavailableReason);
-        Assert.Equal(KnownModels.GptRealtime.Id, cloudTalk.ModelId);
-        Assert.Equal(KnownModels.GptRealtime, cloudTalk.Card);
+        Assert.Equal(KnownModels.FoundryGptRealtime.Id, cloudTalk.ModelId);
+        Assert.Equal(KnownModels.FoundryGptRealtime, cloudTalk.Card);
 
         var localTalk = ModelDecisionPolicy.SelectTalkBinding(roles, IntoChatOSNames.TopologyLocal);
         Assert.Null(localTalk.ModelId);

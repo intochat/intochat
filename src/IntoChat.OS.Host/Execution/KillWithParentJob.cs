@@ -31,23 +31,23 @@ internal static class KillWithParentJob
 
     private static IntPtr Create()
     {
-        var job = WindowsAppContainerRunner.Native.CreateJobObjectW(IntPtr.Zero, null);
+        var job = WindowsConfinementNative.CreateJobObjectW(IntPtr.Zero, null);
         if (job == IntPtr.Zero) { throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateJobObjectW failed."); }
-        var size = Marshal.SizeOf<WindowsAppContainerRunner.Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
+        var size = Marshal.SizeOf<WindowsConfinementNative.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
         var buffer = Marshal.AllocHGlobal(size);
         try
         {
-            var limits = new WindowsAppContainerRunner.Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-            limits.BasicLimitInformation.LimitFlags = WindowsAppContainerRunner.Native.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            var limits = new WindowsConfinementNative.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+            limits.BasicLimitInformation.LimitFlags = WindowsConfinementNative.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             Marshal.StructureToPtr(limits, buffer, fDeleteOld: false);
-            WindowsAppContainerRunner.Native.CheckWin32(
-                WindowsAppContainerRunner.Native.SetInformationJobObject(job, WindowsAppContainerRunner.Native.JobObjectExtendedLimitInformation, buffer, size),
+            WindowsConfinementNative.CheckWin32(
+                WindowsConfinementNative.SetInformationJobObject(job, WindowsConfinementNative.JobObjectExtendedLimitInformation, buffer, size),
                 "SetInformationJobObject(KillOnJobClose)");
             return job;
         }
         catch
         {
-            _ = WindowsAppContainerRunner.Native.CloseHandle(job);
+            _ = WindowsConfinementNative.CloseHandle(job);
             throw;
         }
         finally

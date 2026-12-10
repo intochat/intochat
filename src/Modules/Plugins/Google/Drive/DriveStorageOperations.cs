@@ -1,85 +1,93 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
+using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Storage;
-using DigitalBrain.Operations;
 using CultureInfo = System.Globalization.CultureInfo;
 using DateTimeStyles = System.Globalization.DateTimeStyles;
 using NumberStyles = System.Globalization.NumberStyles;
 
 namespace IntoChat.OS.Modules.Google.Drive;
 
-// storage@1 of a Google Drive (05-09, D-06, D-11, D-16): ids are Drive file ids ("root" is My Drive, resolved here), lists
-// follow nextPageToken (no 200-item truncation), quota is tri-state and pooled, shortcuts are links to their target (a folder
-// shortcut lists its target; chains are not followed). Mutations are offered only when the stored OAuth grant allows them.
-internal sealed partial class DriveNeuron : IStorage
+internal sealed class DriveStorageOperations(
+    Func<DriveModuleOptions> options,
+    Func<IDisposable?> enterTrace,
+    Func<Func<Credential, CancellationToken, Task<HttpResponseMessage>>, CancellationToken, Task<HttpResponseMessage>> useCredential,
+    Func<Uri, string, string, CancellationToken, RangeHeaderValue?, HttpMethod?, HttpContent?, Task<HttpResponseMessage>> sendRequest,
+    Func<string, Task> markExpired,
+    Func<bool> canWrite)
 {
-    internal const string ShortcutType = "application/vnd.google-apps.shortcut";
+    public const string Root = "root";
+    public const string RootName = "My Drive";
+    public const string FolderType = "application/vnd.google-apps.folder";
+    public const string DocumentType = "application/vnd.google-apps.document";
+    public const string ShortcutType = "application/vnd.google-apps.shortcut";
     private const string GooglePrefix = "application/vnd.google-apps.";
-    private ItemFlags Offered => ItemFlags.Read | ItemFlags.Search | (CanWrite
-        ? ItemFlags.Write | ItemFlags.CreateFolder | ItemFlags.Rename | ItemFlags.Copy | ItemFlags.Move | ItemFlags.Trash | ItemFlags.Delete : ItemFlags.None);
+    public const int MaxDepth = 32;
     private const string ItemFields = "id,name,mimeType,size,modifiedTime,md5Checksum,trashed,parents,shortcutDetails,capabilities(canTrash,canDelete,canModifyContent,canRename,canMoveItemWithinDrive,canMoveItemOutOfDrive,canCopy,canAddChildren,canListChildren)";
 
-    async Task<StorageDescriptor> IStorage.Describe(CancellationToken ct)
+    public ItemFlags Offered => ItemFlags.Read | ItemFlags.Search | (canWrite()
+        ? ItemFlags.Write | ItemFlags.CreateFolder | ItemFlags.Rename | ItemFlags.Copy | ItemFlags.Move | ItemFlags.Trash | ItemFlags.Delete : ItemFlags.None);
+
+    public async Task<StorageDescriptor> DescribeAsync(CancellationToken ct)
     {
         Quota quota;
         try
         {
-            quota = await Storage(GoogleDriveOperations.About, "about?fields=storageQuota(limit,usage,usageInDrive,usageInDriveTrash)", null, ct,
-                async response => DriveQuota.From(await response.Content.ReadAsStringAsync(ct)));
+            quota = await StorageAsync(GoogleDriveOperations.About, "about?fields=storageQuota(limit,usage,usageInDrive,usageInDriveTrash)", null, ct,
+                async response => DriveQuota.From(await response.Content.ReadAsStringAsync(ct))).ConfigureAwait(true);
         }
         catch (StorageException) { quota = Quota.Unknown; }
         catch (HttpRequestException) { quota = Quota.Unknown; }
         return new StorageDescriptor("Google Drive", "google-drive", quota, Offered);
     }
 
-    async Task<IReadOnlyList<Item>> IStorage.Roots(CancellationToken ct)
-        => [await ((IStorage)this).Stat(new(Root), ct)];
+    public async Task<IReadOnlyList<Item>> RootsAsync(CancellationToken ct)
+        => [await StatAsync(new(Root), ct).ConfigureAwait(true)];
 
-    async Task<Page<Item>> IStorage.List(ItemId folder, ListQuery query, CancellationToken ct)
+    public async Task<Page<Item>> ListAsync(ItemId folder, ListQuery query, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var parent = await ListableFolder(folder, ct);
+        var parent = await ListableFolderAsync(folder, ct).ConfigureAwait(true);
         var q = $"'{Escape(parent)}' in parents and trashed = false";
-        return await Page(GoogleDriveOperations.List, q, OrderBy(query.Sort, query.Descending), query.PageSize, query.Cursor, folder, ct);
+        return await PageAsync(GoogleDriveOperations.List, q, OrderBy(query.Sort, query.Descending), query.PageSize, query.Cursor, folder, ct).ConfigureAwait(true);
     }
 
-    async Task<Item> IStorage.Stat(ItemId id, CancellationToken ct)
+    public async Task<Item> StatAsync(ItemId id, CancellationToken ct)
     {
-        var file = await Metadata(id, ct);
+        var file = await MetadataAsync(id, ct).ConfigureAwait(true);
         // My Drive answers with its real id; callers keep the alias they asked for.
         return id.Value == Root ? new Item(new ItemId(Root), RootName, ItemKind.Folder, null, ToItem(file).Modified, Flags(file)) : ToItem(file);
     }
 
-    async Task<Content> IStorage.Read(ItemId id, ByteRange? range, CancellationToken ct)
+    public async Task<Content> ReadAsync(ItemId id, ByteRange? range, CancellationToken ct)
     {
-        var (bytes, mediaType, total) = await ReadBytes(id, range, ct);
+        var (bytes, mediaType, total) = await ReadBytesAsync(id, range, ct).ConfigureAwait(true);
         return new Content(bytes, mediaType, total);
     }
 
-    async Task<Page<Item>> IStorage.Search(SearchQuery query, CancellationToken ct)
+    public async Task<Page<Item>> SearchAsync(SearchQuery query, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var folder = query.Within is { } within ? await ListableFolder(within, ct) : null;
+        var folder = query.Within is { } within ? await ListableFolderAsync(within, ct).ConfigureAwait(true) : null;
         var q = $"name contains '{Escape(query.Text)}' and trashed = false";
-        var page = await Page(GoogleDriveOperations.List, q, OrderBy(SortKey.FolderThenName, false), query.PageSize, query.Cursor, query.Within, ct);
+        var page = await PageAsync(GoogleDriveOperations.List, q, OrderBy(SortKey.FolderThenName, false), query.PageSize, query.Cursor, query.Within, ct).ConfigureAwait(true);
         if (folder is null) { return page; }
         var found = new List<Item>();
         foreach (var item in page.Items)
         {
-            var parents = await ((IStorage)this).Ancestors(item.Id, ct);
+            var parents = await AncestorsAsync(item.Id, ct).ConfigureAwait(true);
             if (parents.Any(parent => parent.Id.Value == folder)) { found.Add(item); }
         }
         return new(found, page.NextCursor);
     }
 
     // The folders holding an item, My Drive first, excluding the item; parents[0] at each step, at most MaxDepth deep.
-    async Task<IReadOnlyList<Item>> IStorage.Ancestors(ItemId id, CancellationToken ct)
+    public async Task<IReadOnlyList<Item>> AncestorsAsync(ItemId id, CancellationToken ct)
     {
         if (id.Value is null or Root) { return []; }
-        var rootId = (await Metadata(new ItemId(Root), ct)).GetProperty("id").GetString();
-        var file = await Metadata(id, ct);
+        var rootId = (await MetadataAsync(new ItemId(Root), ct).ConfigureAwait(true)).GetProperty("id").GetString();
+        var file = await MetadataAsync(id, ct).ConfigureAwait(true);
         var chain = new List<Item>();
         for (var depth = 0; depth < MaxDepth; depth++)
         {
@@ -90,16 +98,16 @@ internal sealed partial class DriveNeuron : IStorage
                 chain.Add(new Item(new ItemId(Root), RootName, ItemKind.Folder, null, null, ItemFlags.Read));
                 break;
             }
-            file = await Metadata(new ItemId(parentId), ct);
+            file = await MetadataAsync(new ItemId(parentId), ct).ConfigureAwait(true);
             chain.Add(ToItem(file));
         }
         chain.Reverse();
         return chain;
     }
 
-    async Task<StorageReadStream> IStorage.OpenRead(ItemId item, ByteRange? range, CancellationToken ct)
+    public async Task<StorageReadStream> OpenReadAsync(ItemId item, ByteRange? range, CancellationToken ct)
     {
-        var file = await Metadata(item, ct);
+        var file = await MetadataAsync(item, ct).ConfigureAwait(true);
         var type = file.GetProperty("mimeType").GetString() ?? "";
         if (type == FolderType || type == ShortcutType) { throw new Unsupported(item); }
         var modified = ToItem(file).Modified;
@@ -107,33 +115,29 @@ internal sealed partial class DriveNeuron : IStorage
         if (type.StartsWith(GooglePrefix, StringComparison.Ordinal))
         {
             // Google documents stream their text export; other Google formats have none.
-            var (bytes, mediaType, _) = await ReadBytes(item, range, ct);
+            var (bytes, mediaType, _) = await ReadBytesAsync(item, range, ct).ConfigureAwait(true);
             return new StorageReadStream(new MemoryStream(bytes, writable: false), bytes.Length, mediaType, hash, canSeek: false, modified);
         }
         var path = $"files/{Uri.EscapeDataString(item.Value!)}?alt=media";
-        var response = await OpenStorage(GoogleDriveOperations.Media, path, item, range, ct);
+        var response = await OpenStorageAsync(GoogleDriveOperations.Media, path, item, range, ct).ConfigureAwait(true);
         var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
         if (range is not null && response.StatusCode != HttpStatusCode.PartialContent)
         {
             // The server ignored Range and sent the whole file: cut the range here.
             using (response)
             {
-                var cut = Slice(await response.Content.ReadAsByteArrayAsync(ct), range);
+                var cut = Slice(await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(true), range);
                 return new StorageReadStream(new MemoryStream(cut, writable: false), cut.Length, contentType, hash, canSeek: false, modified);
             }
         }
-        return new StorageReadStream(new ResponseStream(response, await response.Content.ReadAsStreamAsync(ct)), response.Content.Headers.ContentLength, contentType, hash, canSeek: false, modified);
+        return new StorageReadStream(new ResponseStream(response, await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(true)), response.Content.Headers.ContentLength, contentType, hash, canSeek: false, modified);
     }
 
-    // Writes and host-local write handles live in DriveStorage.Writes.cs.
-
-    // ----- helpers -----
-
     // A folder to list: My Drive, a folder, or the target of a folder shortcut (one hop only).
-    private async Task<string> ListableFolder(ItemId folder, CancellationToken ct)
+    public async Task<string> ListableFolderAsync(ItemId folder, CancellationToken ct)
     {
         if (folder.Value is null or Root) { return Root; }
-        var file = await Metadata(folder, ct);
+        var file = await MetadataAsync(folder, ct).ConfigureAwait(true);
         var type = file.GetProperty("mimeType").GetString();
         if (type == FolderType) { return folder.Value; }
         if (type == ShortcutType && file.TryGetProperty("shortcutDetails", out var details)
@@ -143,12 +147,12 @@ internal sealed partial class DriveNeuron : IStorage
         throw new Unsupported(folder);
     }
 
-    private async Task<Page<Item>> Page(string operation, string q, string orderBy, int pageSize, string? cursor, ItemId? item, CancellationToken ct)
+    private async Task<Page<Item>> PageAsync(string operation, string q, string orderBy, int pageSize, string? cursor, ItemId? item, CancellationToken ct)
     {
         var path = $"files?q={Uri.EscapeDataString(q)}&fields={Uri.EscapeDataString($"nextPageToken,files({ItemFields})")}"
             + $"&orderBy={Uri.EscapeDataString(orderBy)}&pageSize={pageSize.ToString(CultureInfo.InvariantCulture)}"
             + (cursor is { Length: > 0 } ? $"&pageToken={Uri.EscapeDataString(cursor)}" : "");
-        using var json = await StorageJson(operation, path, item, ct);
+        using var json = await StorageJsonAsync(operation, path, item, ct).ConfigureAwait(true);
         var root = json.RootElement;
         var items = root.TryGetProperty("files", out var files) ? files.EnumerateArray().Select(ToItem).ToList() : [];
         var next = root.TryGetProperty("nextPageToken", out var token) && token.GetString() is { Length: > 0 } value ? value : null;
@@ -167,30 +171,30 @@ internal sealed partial class DriveNeuron : IStorage
         return string.Join(',', keys.Select(key => descending ? key + " desc" : key));
     }
 
-    private async Task<JsonElement> Metadata(ItemId id, CancellationToken ct)
+    public async Task<JsonElement> MetadataAsync(ItemId id, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(id.Value)) { throw new NotFound(id); }
-        using var json = await StorageJson(GoogleDriveOperations.Metadata, $"files/{Uri.EscapeDataString(id.Value)}?fields={Uri.EscapeDataString(ItemFields)}", id, ct);
+        using var json = await StorageJsonAsync(GoogleDriveOperations.Metadata, $"files/{Uri.EscapeDataString(id.Value)}?fields={Uri.EscapeDataString(ItemFields)}", id, ct).ConfigureAwait(true);
         if (json.RootElement.TryGetProperty("trashed", out var trashed) && trashed.ValueKind == JsonValueKind.True) { throw new NotFound(id); }
         return json.RootElement.Clone();
     }
 
-    private async Task<(byte[] Bytes, string MediaType, long? Total)> ReadBytes(ItemId id, ByteRange? range, CancellationToken ct)
+    private async Task<(byte[] Bytes, string MediaType, long? Total)> ReadBytesAsync(ItemId id, ByteRange? range, CancellationToken ct)
     {
-        var file = await Metadata(id, ct);
+        var file = await MetadataAsync(id, ct).ConfigureAwait(true);
         var type = file.GetProperty("mimeType").GetString() ?? "";
         if (type == FolderType || type == ShortcutType) { throw new Unsupported(id); }
         if (type == DocumentType)
         {
-            var text = await Storage(GoogleDriveOperations.Export, $"files/{Uri.EscapeDataString(id.Value!)}/export?mimeType=text%2Fplain", id, ct,
-                response => response.Content.ReadAsByteArrayAsync(ct));
+            var text = await StorageAsync(GoogleDriveOperations.Export, $"files/{Uri.EscapeDataString(id.Value!)}/export?mimeType=text%2Fplain", id, ct,
+                response => response.Content.ReadAsByteArrayAsync(ct)).ConfigureAwait(true);
             return (Slice(text, range), "text/plain", text.Length);
         }
         if (type.StartsWith(GooglePrefix, StringComparison.Ordinal)) { throw new Unsupported(id); }
         var size = ToItem(file).Size;
-        var (bytes, mediaType, partial) = await Storage(GoogleDriveOperations.Media, $"files/{Uri.EscapeDataString(id.Value!)}?alt=media", id, ct,
-            async response => (await response.Content.ReadAsByteArrayAsync(ct), response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream",
-                response.StatusCode == HttpStatusCode.PartialContent), range);
+        var (bytes, mediaType, partial) = await StorageAsync(GoogleDriveOperations.Media, $"files/{Uri.EscapeDataString(id.Value!)}?alt=media", id, ct,
+            async response => (await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(true), response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream",
+                response.StatusCode == HttpStatusCode.PartialContent), range).ConfigureAwait(true);
         // A server that ignores Range sends the whole file (200): cut it here.
         return (range is not null && !partial ? Slice(bytes, range) : bytes, mediaType, size);
     }
@@ -203,7 +207,7 @@ internal sealed partial class DriveNeuron : IStorage
         return bytes.AsSpan(offset, length).ToArray();
     }
 
-    private Item ToItem(JsonElement file)
+    public Item ToItem(JsonElement file)
     {
         var type = file.TryGetProperty("mimeType", out var mime) ? mime.GetString() : null;
         var kind = type == FolderType ? ItemKind.Folder : type == ShortcutType ? ItemKind.Link : ItemKind.File;
@@ -217,7 +221,7 @@ internal sealed partial class DriveNeuron : IStorage
     }
 
     // Item permissions are intersected with the actual grant, never inferred from deployment options.
-    private ItemFlags Flags(JsonElement file)
+    public ItemFlags Flags(JsonElement file)
     {
         var flags = ItemFlags.Read;
         var folder = file.TryGetProperty("mimeType", out var type) && type.GetString() == FolderType;
@@ -238,29 +242,29 @@ internal sealed partial class DriveNeuron : IStorage
 
     private static string Escape(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal);
 
-    private async Task<JsonDocument> StorageJson(string operation, string path, ItemId? item, CancellationToken ct) =>
-        await Storage(operation, path, item, ct, async response => await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct));
+    private async Task<JsonDocument> StorageJsonAsync(string operation, string path, ItemId? item, CancellationToken ct) =>
+        await StorageAsync(operation, path, item, ct, async response => await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(true), cancellationToken: ct).ConfigureAwait(true)).ConfigureAwait(true);
 
     // One storage@1 request: failures become typed storage errors (DriveErrors), and a refused token marks the connection expired.
-    private async Task<T> Storage<T>(string operation, string path, ItemId? item, CancellationToken ct, Func<HttpResponseMessage, Task<T>> read, ByteRange? range = null)
+    private async Task<T> StorageAsync<T>(string operation, string path, ItemId? item, CancellationToken ct, Func<HttpResponseMessage, Task<T>> read, ByteRange? range = null)
     {
-        using var response = await OpenStorage(operation, path, item, range, ct);
-        return await read(response);
+        using var response = await OpenStorageAsync(operation, path, item, range, ct).ConfigureAwait(true);
+        return await read(response).ConfigureAwait(true);
     }
 
-    private async Task<HttpResponseMessage> OpenStorage(string operation, string path, ItemId? item, ByteRange? range, CancellationToken ct)
+    public async Task<HttpResponseMessage> OpenStorageAsync(string operation, string path, ItemId? item, ByteRange? range, CancellationToken ct)
     {
-        using var trace = EnterTrace();
-        return await UseCredentialAsync(async (credential, token) =>
+        using var trace = enterTrace();
+        return await useCredential(async (credential, token) =>
         {
-            var response = await RequestAsync(new Uri(Options.Endpoint, path), operation, credential.Value, token, Range(range));
+            var response = await sendRequest(new Uri(options().Endpoint, path), operation, credential.Value, token, Range(range), null, null).ConfigureAwait(true);
             if (response.IsSuccessStatusCode) { return response; }
             using (response)
             {
-                if (response.StatusCode == HttpStatusCode.Unauthorized) { await MarkExpired("The Google Drive access token was refused. Reconnect Google Drive."); }
-                throw DriveErrors.Map(response.StatusCode, DriveErrors.ReasonOf(await response.Content.ReadAsStringAsync(token)), item);
+                if (response.StatusCode == HttpStatusCode.Unauthorized) { await markExpired("The Google Drive access token was refused. Reconnect Google Drive.").ConfigureAwait(true); }
+                throw DriveErrors.Map(response.StatusCode, DriveErrors.ReasonOf(await response.Content.ReadAsStringAsync(token).ConfigureAwait(true)), item);
             }
-        }, ct);
+        }, ct).ConfigureAwait(true);
     }
 
     private static RangeHeaderValue? Range(ByteRange? range)

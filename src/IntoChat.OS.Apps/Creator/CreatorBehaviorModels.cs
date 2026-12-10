@@ -1,11 +1,12 @@
 using DigitalBrain;
 using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Modules.Behaviors;
 
 namespace IntoChat.OS.Apps.Creator;
 
 /// <summary>
-/// A behavior unit edited, inspected, tested, or mounted inside Creator v2
-/// (pairing a plain-English Reqnroll <c>.feature</c> spec with a canonical C# <c>Brain.On&lt;T&gt;()</c> script).
+/// A reactive C# skill edited, inspected, tested, or mounted inside Creator
+/// (hydrated from <see cref="ISkill"/> and <see cref="IBehaviorHost"/>).
 /// </summary>
 [GenerateSerializer, Alias("creator.behavior-entry")]
 public sealed record CreatorBehaviorEntry(
@@ -26,7 +27,10 @@ public sealed record CreatorBehaviorEntry(
     [property: Id(14)] string? MountedSha256 = null,
     [property: Id(15)] string? LastError = null,
     [property: Id(16)] long ProcessedCount = 0,
-    [property: Id(17)] bool HasUnsavedEdits = false)
+    [property: Id(17)] bool HasUnsavedEdits = false,
+    [property: Id(18)] int Version = 1,
+    [property: Id(19)] string[]? ConsentedContracts = null,
+    [property: Id(20)] PendingSkillRevision? PendingRevision = null)
 {
     public string FileName => ScriptId.Contains('/', StringComparison.Ordinal)
         ? ScriptId[(ScriptId.LastIndexOf('/') + 1)..] + ".cs"
@@ -35,6 +39,10 @@ public sealed record CreatorBehaviorEntry(
     public string FeatureFileName => ScriptId.Contains('/', StringComparison.Ordinal)
         ? ScriptId[(ScriptId.LastIndexOf('/') + 1)..] + ".feature"
         : ScriptId + ".feature";
+
+    public bool IsSystemSkill => ScriptId.StartsWith("ino/", StringComparison.OrdinalIgnoreCase);
+
+    public bool NeedsAttention => PendingRevision is not null || MountStatus == BehaviorMountStatus.Faulted;
 }
 
 /// <summary>Deterministic execution result for a single Gherkin step.</summary>
@@ -160,3 +168,9 @@ public sealed record CreatorPublishExperienceBundle(
     string? Description = null,
     string? Version = null,
     string[]? ScriptIds = null) : Signal;
+
+[Signal("creator.select-skill-tab")]
+public sealed record CreatorSelectSkillTab(string? Tab = null) : Signal;
+
+[Signal("creator.approve-skill")]
+public sealed record CreatorApproveSkill(string? ScriptId = null) : Signal;

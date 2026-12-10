@@ -57,7 +57,7 @@ public sealed class TestOSOptions
 /// scheduling attributes say otherwise; reactions ordered per source and deduped by cursor; timers and reminders as turns.
 /// There is no background checkpoint: <see cref="ForceCheckpoint(BrainId)"/> moves the history floor.
 /// </summary>
-public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
+public sealed class TestOS : IAsyncDisposable, IBrainObserver
 {
     private static readonly Lazy<SynapseCatalog> EmptyCatalog = new(static () => SynapseCatalog.Scan());
     private static readonly ConcurrentDictionary<Assembly, SynapseCatalog> AssemblyCatalogs = new();
@@ -1041,6 +1041,26 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
                ?? (serviceType == typeof(DigitalBrain.Scripting.ISimulatedScriptRunner)
                    ? DigitalBrain.Runtime.Synapses.SimulationScriptRunner.Instance
                    : null);
+    }
+
+    /// <summary>Binds <paramref name="fake"/> as the <c>[Capability]</c> contract <typeparamref name="TCapability"/> named <paramref name="name"/>.</summary>
+    /// <exception cref="ArgumentException">The contract is not a <c>[Capability]</c> interface, or the (contract, name) pair is already bound.</exception>
+    public TestOS With<TCapability>(string name, TCapability fake) where TCapability : class
+    {
+        Capabilities.Bind(name, fake);
+        return this;
+    }
+
+    /// <summary>Binds <paramref name="fake"/> as <typeparamref name="TCapability"/> under the capability's own name.</summary>
+    /// <exception cref="ArgumentException">The contract is not a <c>[Capability]</c> interface, or it is already bound under that name.</exception>
+    public TestOS With<TCapability>(TCapability fake) where TCapability : class
+        => With(CapabilityFakes.IdOf(typeof(TCapability)).Name, fake);
+
+    /// <summary>Removes the fake bound as <typeparamref name="TCapability"/> named <paramref name="name"/>; a slot bound to it then fails closed.</summary>
+    public TestOS Without<TCapability>(string name) where TCapability : class
+    {
+        _ = Capabilities.Unbind<TCapability>(name);
+        return this;
     }
 
     private sealed class EmptyServices : IServiceProvider

@@ -19,22 +19,19 @@ using Microsoft.CodeAnalysis.Emit;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Result of compiling and validating a C# behavior script into an in-memory PE assembly.</summary>
-
-internal sealed partial class AppPackageCompiler
+/// <summary>Roslyn semantic walker enforcing <see cref="ScriptSafetyPolicy"/> and extracting <c>Brain.Get&lt;T&gt;</c> / <c>Brain.On&lt;T&gt;</c> metadata.</summary>
+internal sealed class BehaviorScriptSemanticInspector(
+    SemanticModel semanticModel,
+    HashSet<string> errors,
+    SortedSet<string> scopedContracts,
+    SortedSet<string> subscribedSignals,
+    SortedSet<string> personOnlyCalls) : CSharpSyntaxWalker
 {
-    private sealed class UserScriptSemanticInspector(
-        SemanticModel semanticModel,
-        HashSet<string> errors,
-        SortedSet<string> scopedContracts,
-        SortedSet<string> subscribedSignals,
-        SortedSet<string> personOnlyCalls) : CSharpSyntaxWalker
-    {
-        private static readonly string NeuronAttrFullName = typeof(NeuronAttribute).FullName!;
-        private static readonly string NeuronBaseFullName = typeof(Neuron).FullName!;
-        private static readonly string IBrainFullName = typeof(DigitalBrain.IBrain).FullName!;
-        private static readonly string PersonOnlyAttrFullName = typeof(PersonOnlyAttribute).FullName!;
-        private static readonly string SignalAttrFullName = typeof(SignalAttribute).FullName!;
+    private static readonly string NeuronAttrFullName = typeof(NeuronAttribute).FullName!;
+    private static readonly string NeuronBaseFullName = typeof(Neuron).FullName!;
+    private static readonly string IBrainFullName = typeof(DigitalBrain.IBrain).FullName!;
+    private static readonly string PersonOnlyAttrFullName = typeof(PersonOnlyAttribute).FullName!;
+    private static readonly string SignalAttrFullName = typeof(SignalAttribute).FullName!;
 
         public override void VisitUsingDirective(UsingDirectiveSyntax node)
         {
@@ -44,7 +41,7 @@ internal sealed partial class AppPackageCompiler
                 if (symbol is INamespaceSymbol ns)
                 {
                     var nsName = ns.ToDisplayString();
-                    if (MatchesPrefix(nsName, BannedNamespacePrefixes))
+                    if (MatchesPrefix(nsName, ScriptSafetyPolicy.BannedNamespacePrefixes))
                     {
                         errors.Add($"Forbidden namespace import '{nsName}' in behavior scripts.");
                     }
@@ -132,7 +129,7 @@ internal sealed partial class AppPackageCompiler
                 CheckTypeSymbol(typeofType);
                 if (typeofType is INamedTypeSymbol { TypeKind: TypeKind.Interface } iface)
                 {
-                    var resolved = ResolveLoadedType(ClrTypeName(iface));
+                    var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(iface));
                     if (resolved is not null && NeuronContractDiscovery.IsDiscoverableContract(resolved))
                     {
                         RecordScopedContract(iface);
@@ -192,7 +189,7 @@ internal sealed partial class AppPackageCompiler
                 }
 
                 if (method.ContainingType is { } owner
-                    && string.Equals(FullTypeName(owner), IBrainFullName, StringComparison.Ordinal))
+                    && string.Equals(AppPackageCompiler.FullTypeName(owner), IBrainFullName, StringComparison.Ordinal))
                 {
                     if (method.Name == nameof(DigitalBrain.IBrain.Get) && method.TypeArguments.Length == 1)
                     {
@@ -244,7 +241,7 @@ internal sealed partial class AppPackageCompiler
             foreach (var attr in symbol.GetAttributes())
             {
                 if (attr.AttributeClass is { } cls
-                    && string.Equals(FullTypeName(cls), NeuronAttrFullName, StringComparison.Ordinal))
+                    && string.Equals(AppPackageCompiler.FullTypeName(cls), NeuronAttrFullName, StringComparison.Ordinal))
                 {
                     errors.Add($"Behavior scripts cannot declare [Neuron] class '{symbol.Name}'.");
                 }
@@ -252,7 +249,7 @@ internal sealed partial class AppPackageCompiler
 
             for (var baseType = symbol.BaseType; baseType is not null; baseType = baseType.BaseType)
             {
-                if (string.Equals(FullTypeName(baseType), NeuronBaseFullName, StringComparison.Ordinal))
+                if (string.Equals(AppPackageCompiler.FullTypeName(baseType), NeuronBaseFullName, StringComparison.Ordinal))
                 {
                     errors.Add($"Behavior scripts cannot inherit from DigitalBrain.Neurons.Neuron ('{symbol.Name}').");
                     break;
@@ -283,9 +280,9 @@ internal sealed partial class AppPackageCompiler
             }
 
             CheckTypeSymbol(containingType);
-            var fullType = FullTypeName(containingType);
+            var fullType = AppPackageCompiler.FullTypeName(containingType);
 
-            if (fullType == "System.Environment" && BannedEnvironmentMembers.Contains(memberName))
+            if (fullType == "System.Environment" && ScriptSafetyPolicy.BannedEnvironmentMembers.Contains(memberName))
             {
                 errors.Add($"'System.Environment.{memberName}' is restricted in behavior scripts.");
             }
@@ -293,15 +290,15 @@ internal sealed partial class AppPackageCompiler
             {
                 errors.Add($"'System.Reflection.Assembly.{memberName}' is restricted in behavior scripts.");
             }
-            else if (fullType == "System.Type" && BannedTypeMembers.Contains(memberName))
+            else if (fullType == "System.Type" && ScriptSafetyPolicy.BannedTypeMembers.Contains(memberName))
             {
                 errors.Add($"'System.Type.{memberName}' is restricted in behavior scripts.");
             }
-            else if (fullType == "System.Delegate" && BannedDelegateMembers.Contains(memberName))
+            else if (fullType == "System.Delegate" && ScriptSafetyPolicy.BannedDelegateMembers.Contains(memberName))
             {
                 errors.Add($"'System.Delegate.{memberName}' is restricted in behavior scripts.");
             }
-            else if (fullType == "System.Runtime.CompilerServices.RuntimeHelpers" && BannedRuntimeHelpersMembers.Contains(memberName))
+            else if (fullType == "System.Runtime.CompilerServices.RuntimeHelpers" && ScriptSafetyPolicy.BannedRuntimeHelpersMembers.Contains(memberName))
             {
                 errors.Add($"'System.Runtime.CompilerServices.RuntimeHelpers.{memberName}' is restricted in behavior scripts.");
             }
@@ -336,9 +333,9 @@ internal sealed partial class AppPackageCompiler
                 CheckTypeSymbol(arg);
             }
 
-            var fullName = FullTypeName(named);
+            var fullName = AppPackageCompiler.FullTypeName(named);
 
-            if (ForbiddenOrleansShortNames.Contains(named.Name))
+            if (ScriptSafetyPolicy.ForbiddenOrleansShortNames.Contains(named.Name))
             {
                 errors.Add($"Direct Orleans reference '{fullName}' is restricted in behavior scripts.");
                 return;
@@ -346,7 +343,7 @@ internal sealed partial class AppPackageCompiler
 
             if (fullName.StartsWith("System.IO.", StringComparison.Ordinal))
             {
-                if (!AllowedSystemIoTypes.Contains(fullName))
+                if (!ScriptSafetyPolicy.AllowedSystemIoTypes.Contains(fullName))
                 {
                     errors.Add($"'{fullName}' is restricted in behavior scripts. Use scoped IBrain neuron contracts instead.");
                 }
@@ -354,7 +351,7 @@ internal sealed partial class AppPackageCompiler
                 return;
             }
 
-            if (MatchesPrefix(fullName, BannedTypePrefixes))
+            if (MatchesPrefix(fullName, ScriptSafetyPolicy.BannedTypePrefixes))
             {
                 errors.Add($"'{fullName}' is restricted in behavior scripts. Use scoped IBrain neuron contracts instead.");
                 return;
@@ -362,8 +359,8 @@ internal sealed partial class AppPackageCompiler
 
             if (named.TypeKind == TypeKind.Interface)
             {
-                var clrName = ClrTypeName(named);
-                var resolved = ResolveLoadedType(clrName);
+                var clrName = AppPackageCompiler.ClrTypeName(named);
+                var resolved = AppPackageCompiler.ResolveLoadedType(clrName);
                 if (NeuronContractDiscovery.IsAuthorityContract(fullName)
                     || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
                 {
@@ -374,9 +371,9 @@ internal sealed partial class AppPackageCompiler
 
         private void RecordScopedContract(INamedTypeSymbol contractSym)
         {
-            var fullName = FullTypeName(contractSym);
-            var clrName = ClrTypeName(contractSym);
-            var resolved = ResolveLoadedType(clrName);
+            var fullName = AppPackageCompiler.FullTypeName(contractSym);
+            var clrName = AppPackageCompiler.ClrTypeName(contractSym);
+            var resolved = AppPackageCompiler.ResolveLoadedType(clrName);
 
             if (NeuronContractDiscovery.IsAuthorityContract(fullName)
                 || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
@@ -395,7 +392,7 @@ internal sealed partial class AppPackageCompiler
             foreach (var attr in sigSym.GetAttributes())
             {
                 if (attr.AttributeClass is { } cls
-                    && string.Equals(FullTypeName(cls), SignalAttrFullName, StringComparison.Ordinal)
+                    && string.Equals(AppPackageCompiler.FullTypeName(cls), SignalAttrFullName, StringComparison.Ordinal)
                     && attr.ConstructorArguments.Length > 0
                     && attr.ConstructorArguments[0].Value is string alias
                     && !string.IsNullOrWhiteSpace(alias))
@@ -405,10 +402,10 @@ internal sealed partial class AppPackageCompiler
                 }
             }
 
-            var resolved = ResolveLoadedType(ClrTypeName(sigSym));
+            var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(sigSym));
             if (resolved is not null && typeof(Signal).IsAssignableFrom(resolved))
             {
-                subscribedSignals.Add(SignalAliasOf(resolved));
+                subscribedSignals.Add(AppPackageCompiler.SignalAliasOf(resolved));
                 return;
             }
 
@@ -422,8 +419,8 @@ internal sealed partial class AppPackageCompiler
                 return;
             }
 
-            var fullName = FullTypeName(iface);
-            var resolved = ResolveLoadedType(ClrTypeName(iface));
+            var fullName = AppPackageCompiler.FullTypeName(iface);
+            var resolved = AppPackageCompiler.ResolveLoadedType(AppPackageCompiler.ClrTypeName(iface));
             if (NeuronContractDiscovery.IsAuthorityContract(fullName)
                 || (resolved is not null && NeuronContractDiscovery.IsAuthorityOrInternal(resolved)))
             {
@@ -434,7 +431,7 @@ internal sealed partial class AppPackageCompiler
             var hasPersonOnly = method.GetAttributes()
                 .Concat(method.OriginalDefinition.GetAttributes())
                 .Any(static a => a.AttributeClass is { } cls
-                    && string.Equals(FullTypeName(cls), PersonOnlyAttrFullName, StringComparison.Ordinal));
+                    && string.Equals(AppPackageCompiler.FullTypeName(cls), PersonOnlyAttrFullName, StringComparison.Ordinal));
 
             if (!hasPersonOnly && resolved is not null)
             {
@@ -464,5 +461,4 @@ internal sealed partial class AppPackageCompiler
 
             return false;
         }
-    }
 }

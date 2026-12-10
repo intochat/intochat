@@ -71,7 +71,7 @@ public sealed class CreatorSkillVerifier : ISkillVerifier
     }
 }
 
-public static partial class CreatorBehaviorVerifier
+internal static class CreatorTwinScenarioBindings
 {
     private const string ScenarioTwinStateKey = "creator-scenario-twin-state";
 
@@ -79,12 +79,12 @@ public static partial class CreatorBehaviorVerifier
 
     private sealed record ScenarioTriggerGmailWakeup(string Mailbox, string HistoryId) : Signal;
 
-    private static void ConfigureTwinServices(IServiceCollection services, IConfiguration config)
+    internal static void ConfigureTwinServices(IServiceCollection services, IConfiguration config)
     {
         RoslynModule.ConfigureServices(services, config);
     }
 
-    private static void RegisterDomainTwinSteps(
+    internal static void RegisterDomainTwinSteps(
         InMemoryFeatureRunner runner,
         string scriptId,
         string csharpSource)
@@ -117,8 +117,8 @@ public static partial class CreatorBehaviorVerifier
             {
                 var prKey = args[0].Trim();
                 var eventId = args[1].Trim();
-                await EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, token).ConfigureAwait(false);
-                using (EnterOwner(ctx))
+                await CreatorBehaviorVerifier.EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, token).ConfigureAwait(false);
+                using (CreatorBehaviorVerifier.EnterOwner(ctx))
                 {
                     _ = await ctx.Brain.Get<IGitHubPullRequest>(prKey).State(token).ConfigureAwait(false);
                     await ctx.Brain.Publish(new ScenarioTriggerPrOpened(prKey, eventId), token).ConfigureAwait(false);
@@ -136,9 +136,9 @@ public static partial class CreatorBehaviorVerifier
                 var expectedText = args[2];
                 GitHubPrState? lastState = null;
 
-                var matched = await WaitUntilOrSettledAsync(ctx, async () =>
+                var matched = await CreatorBehaviorVerifier.WaitUntilOrSettledAsync(ctx, async () =>
                 {
-                    using (EnterOwner(ctx))
+                    using (CreatorBehaviorVerifier.EnterOwner(ctx))
                     {
                         lastState = await ctx.Brain.Get<IGitHubPullRequest>(prKey).State(token).ConfigureAwait(false);
                     }
@@ -176,8 +176,8 @@ public static partial class CreatorBehaviorVerifier
             {
                 var mailbox = args[0].Trim().ToLowerInvariant();
                 var historyId = args[1].Trim();
-                await EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, token).ConfigureAwait(false);
-                using (EnterOwner(ctx))
+                await CreatorBehaviorVerifier.EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, token).ConfigureAwait(false);
+                using (CreatorBehaviorVerifier.EnterOwner(ctx))
                 {
                     _ = await ctx.Brain.Get<IGmail>(mailbox).Tools(token).ConfigureAwait(false);
                     await ctx.Brain.Publish(new ScenarioTriggerGmailWakeup(mailbox, historyId), token).ConfigureAwait(false);
@@ -193,7 +193,7 @@ public static partial class CreatorBehaviorVerifier
                 var mailbox = args[0].Trim().ToLowerInvariant();
                 var expectedCount = int.Parse(args[1], CultureInfo.InvariantCulture);
                 var twinState = GetOrInitTwinScenarioState(ctx);
-                var matched = await WaitUntilOrSettledAsync(
+                var matched = await CreatorBehaviorVerifier.WaitUntilOrSettledAsync(
                     ctx,
                     () => Task.FromResult(twinState.GetDraftCount(mailbox) == expectedCount),
                     token).ConfigureAwait(false);
@@ -233,7 +233,7 @@ public static partial class CreatorBehaviorVerifier
         Directory.CreateDirectory(Path.GetDirectoryName(fullFilePath)!);
         await File.WriteAllTextAsync(fullFilePath, code, Encoding.UTF8, ct).ConfigureAwait(false);
 
-        using (EnterOwner(ctx))
+        using (CreatorBehaviorVerifier.EnterOwner(ctx))
         {
             _ = await ctx.Brain.Get<IRoslyn>(slug).Open(new OpenWorkspace(tempDir)).ConfigureAwait(false);
         }
@@ -265,7 +265,7 @@ public static partial class CreatorBehaviorVerifier
             Revision = $"rev-{number}",
         };
 
-        await EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, ct).ConfigureAwait(false);
+        await CreatorBehaviorVerifier.EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, ct).ConfigureAwait(false);
     }
 
     private static async Task SeedScenarioGmailMailboxAsync(
@@ -278,7 +278,7 @@ public static partial class CreatorBehaviorVerifier
         EnsureTwinNeuronsRegistered(ctx);
         var twinState = GetOrInitTwinScenarioState(ctx);
         twinState.ConnectedMailboxes.Add(mailbox.ToLowerInvariant());
-        await EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, ct).ConfigureAwait(false);
+        await CreatorBehaviorVerifier.EnsureBehaviorsMountedAsync(ctx, scriptId, csharpSource, includeCompanionDefaults: false, ct).ConfigureAwait(false);
     }
 
     private static void EnsureTwinNeuronsRegistered(TestOsBddContext ctx)

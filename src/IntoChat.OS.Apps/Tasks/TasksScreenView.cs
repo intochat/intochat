@@ -22,23 +22,15 @@ using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.OS.Apps.Tasks;
 
-public sealed partial class TasksApp
+internal static partial class TasksScreenView
 {
     // ── Declarative View Composition (AppShellNode + control children) ───────
 
-    public static string FieldKey(string field) => $"apps/{AppName}/{field}";
-
-    private sealed record TasksChildren(
+    internal sealed record TasksChildren(
         Func<string, TabStripProps, Node> Tabs,
         Func<string, KanbanProps, Node> Kanban,
         Func<string, StepperProps, Node> Stepper,
         Func<string, QueryTableProps, Node> Table);
-
-    private TasksChildren Children => new(
-        Child<ITabStripControl, TabStripProps>,
-        Child<IKanbanControl, KanbanProps>,
-        Child<IStepperControl, StepperProps>,
-        Child<IQueryTableControl, QueryTableProps>);
 
     private static readonly KanbanColumnItem[] BoardColumns =
     [
@@ -109,7 +101,7 @@ public sealed partial class TasksApp
         return new QueryTableProps("Tasks", TableColumns, Rows: rows, SelectedRowId: selected);
     }
 
-    private static Node RenderRootCore(
+    internal static Node RenderRootCore(
         TasksChildren controls,
         TasksWorkspaceState state,
         TaskBoard board,
@@ -130,9 +122,9 @@ public sealed partial class TasksApp
 
         var body = activeTab switch
         {
-            "table" or "list" => RenderFullBleedStage(controls.Table(TableKey, TableOf(state, visible)), lastRejection),
+            "table" or "list" => RenderFullBleedStage(controls.Table(TasksApp.TableKey, TableOf(state, visible)), lastRejection),
             "approvals" or "details" => RenderApprovalsAndDetailsTab(state, board, lastRejection, approvals, confirmations),
-            _ => RenderFullBleedStage(controls.Kanban(KanbanKey, BoardOf(state, visible)), lastRejection),
+            _ => RenderFullBleedStage(controls.Kanban(TasksApp.KanbanKey, BoardOf(state, visible)), lastRejection),
         };
 
         return BindOwner(
@@ -144,7 +136,7 @@ public sealed partial class TasksApp
                 inspector: inspector,
                 automationName: "Tasks Studio",
                 transition: transition),
-            AppOwner);
+            TasksApp.AppOwner);
     }
 
     private static Node RenderTopBar(
@@ -161,7 +153,7 @@ public sealed partial class TasksApp
 
         List<Node?> items =
         [
-            controls.Tabs(TabsKey, TabsOf(state)),
+            controls.Tabs(TasksApp.TabsKey, TabsOf(state)),
             (isAllFilter ? PrimaryButton("All") : GhostButton("All"))
                 .Key("tasks:filter:all")
                 .Small()
@@ -238,9 +230,9 @@ public sealed partial class TasksApp
         List<Node?> children =
         [
             SectionHeader("Quick Task", string.Create(CultureInfo.InvariantCulture, $"{visible.Length} visible")),
-            TextField(FieldKey("title"), "Title").Key("title").Value(state.Draft.Title)
+            TextField(TasksApp.FieldKey("title"), "Title").Key("title").Value(state.Draft.Title)
                 .SendsOnChange(new TasksEditDraft("title")),
-            TextField(FieldKey("description"), "Description").Key("description").Value(state.Draft.Description)
+            TextField(TasksApp.FieldKey("description"), "Description").Key("description").Value(state.Draft.Description)
                 .SendsOnChange(new TasksEditDraft("description")),
             PrimaryButton("Start", Icons.Plus).Key("start").Small().Sends(start),
             MutedText(statusLine),
@@ -263,7 +255,7 @@ public sealed partial class TasksApp
             SectionHeader(
                 "Inspector",
                 selectedTask?.Title ?? "Select a task"),
-            controls.Stepper(StepperKey, LifecycleOf(selectedTask)),
+            controls.Stepper(TasksApp.StepperKey, LifecycleOf(selectedTask)),
             HStack(Space.Xs)[
                 Button("Advance", "arrow-right")
                     .Key("tasks:advance")

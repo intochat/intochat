@@ -1,4 +1,5 @@
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Errors;
@@ -34,8 +35,8 @@ internal sealed record TableRetired(string Table) : DigitalBrain.Signal;
 internal sealed record TablePlaced(string Table) : DigitalBrain.Signal;
 
 [DigitalBrain.Neurons.Neuron(GrainType)]
-internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements placements, ILogger<TableNeuron>? logger = null, DigitalBrain.Access.EdgeAuthority? edge = null, GuestTables? guests = null)
-    : DigitalBrain.Neurons.Neuron<TableState>, ITable, ITableLifetime
+internal sealed class TableNeuron(ITableStore provider, ITablePlacements placements, ILogger<TableNeuron>? logger = null, DigitalBrain.Access.EdgeAuthority? edge = null, GuestTables? guests = null)
+    : DigitalBrain.Neurons.Neuron<TableState>, ITable, ITableLifetime, ITableDescriptor
 {
     public const string GrainType = "postgres.table";
 
@@ -181,6 +182,17 @@ internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements
         if (offset < 0 || limit is < 1 or > PostgresQuery.MaxRowsLimit)
         { throw new PostgresQueryException($"Offset must be nonnegative and limit must be 1–{PostgresQuery.MaxRowsLimit}."); }
         return await Tables(Pinned).PageAsync(Pinned, current.Table, current.Definition, offset, limit, CancellationToken.None);
+    }
+
+    public async Task<TableDescription> Describe(string owner)
+    {
+        if (Context.Caller is not { } caller || CallerRules.IsApp(caller, out _)) { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
+        var scope = TableOwner.Parse(owner);
+        if (scope.BrainId != BrainScope.CurrentId() || State.Owner != owner)
+        { throw new UnauthorizedAccessException("This table belongs to another brain or app."); }
+        await Tables(owner).RequireOpen();
+        var table = State.Accepted ?? throw new PostgresQueryException("This table has not finished being defined.");
+        return new(scope.AppId, FullKey, State.Placement ?? TablePlacement.Shared, table);
     }
 }
 

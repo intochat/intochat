@@ -1,8 +1,11 @@
+using MicrosoftSdk = Microsoft;
 using PlaywrightSdk = Microsoft.Playwright;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
-internal sealed partial class PlaywrightSessionProvider
+internal sealed class ManagedBrowserSessions(
+    PlaywrightModuleOptions options,
+    TimeProvider clock) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _managedGate = new(1, 1);
     private readonly Dictionary<string, ManagedWorker> _workers = new(StringComparer.Ordinal);
@@ -14,7 +17,7 @@ internal sealed partial class PlaywrightSessionProvider
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
-        options.Value.Validate();
+        options.Validate();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _shutdown.Token);
         await _managedGate.WaitAsync(linked.Token).ConfigureAwait(false);
         try
@@ -23,12 +26,12 @@ internal sealed partial class PlaywrightSessionProvider
             _reaper ??= ReapAsync();
             if (!_workers.TryGetValue(accountId, out var worker))
             {
-                if (_workers.Count >= options.Value.MaxManagedAccounts)
+                if (_workers.Count >= options.MaxManagedAccounts)
                 { throw new InvalidOperationException("Managed browser account capacity is full."); }
                 var startup = PlaywrightSdk.Playwright.CreateAsync();
                 PlaywrightSdk.IPlaywright driver;
                 try { driver = await startup.WaitAsync(linked.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { _ = DisposeLateDriverAsync(startup); throw; }
+                catch (OperationCanceledException) { _ = PlaywrightSessionProvider.DisposeLateDriverAsync(startup); throw; }
                 try
                 {
                     using var cancelled = linked.Token.Register(driver.Dispose);
@@ -36,7 +39,7 @@ internal sealed partial class PlaywrightSessionProvider
                     {
                         Headless = true,
                         ChromiumSandbox = true,
-                        ExecutablePath = options.Value.ChromiumExecutablePath,
+                        ExecutablePath = options.ChromiumExecutablePath,
                         Timeout = 15_000,
                         Proxy = new() { Server = "http://127.0.0.1:9", Bypass = "<-loopback>" },
                         Args = ["--proxy-bypass-list=<-loopback>", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-quic"],
@@ -49,10 +52,10 @@ internal sealed partial class PlaywrightSessionProvider
                 { driver.Dispose(); throw new OperationCanceledException(linked.Token); }
                 catch { driver.Dispose(); throw; }
             }
-            if (worker.Sessions.Count >= options.Value.MaxManagedSessionsPerAccount)
+            if (worker.Sessions.Count >= options.MaxManagedSessionsPerAccount)
             { throw new InvalidOperationException("Managed browser session capacity is full for this account."); }
             PlaywrightSdk.IBrowserContext? context = null;
-            PageSession? session = null;
+            PlaywrightSessionProvider.PageSession? session = null;
             var registered = false;
             try
             {
@@ -63,7 +66,7 @@ internal sealed partial class PlaywrightSessionProvider
                 // The context has one authorized page. Popup first requests also pass the context route.
                 context.Page += (_, popup) => { if (popup != page) { _ = popup.CloseAsync(); } };
                 var ownedContext = context;
-                session = new PageSession(worker.Driver, worker.Browser, page, new PlaywrightModuleOptions(),
+                session = new PlaywrightSessionProvider.PageSession(worker.Driver, worker.Browser, page, new PlaywrightModuleOptions(),
                     () => registered ? ReleaseAsync(accountId, worker, ownedContext, session!) : ownedContext.CloseAsync());
                 await session.InitializeAsync().ConfigureAwait(false);
                 await page.GotoAsync($"about:blank#intochat-os-{sessionId}").ConfigureAwait(false);
@@ -93,7 +96,7 @@ internal sealed partial class PlaywrightSessionProvider
         finally { _managedGate.Release(); }
     }
 
-    private async Task ReleaseAsync(string accountId, ManagedWorker worker, PlaywrightSdk.IBrowserContext context, PageSession session)
+    private async Task ReleaseAsync(string accountId, ManagedWorker worker, PlaywrightSdk.IBrowserContext context, PlaywrightSessionProvider.PageSession session)
     {
         // Browser shutdown already closes its contexts; a failed close needs nothing more.
         await Task.WhenAny(context.CloseAsync()).ConfigureAwait(false);
@@ -112,17 +115,17 @@ internal sealed partial class PlaywrightSessionProvider
 
     private async Task ReapAsync()
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1), _clock);
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1), clock);
         try
         {
             while (await timer.WaitForNextTickAsync(_shutdown.Token).ConfigureAwait(false))
             {
-                PageSession[] expired;
+                PlaywrightSessionProvider.PageSession[] expired;
                 await _managedGate.WaitAsync(_shutdown.Token).ConfigureAwait(false);
                 try
                 {
                     expired = _workers.Values.SelectMany(worker => worker.Sessions)
-                        .Where(page => !page.Connected || Environment.TickCount64 - page.LastActivity >= options.Value.ManagedSessionIdleTimeout.TotalMilliseconds)
+                        .Where(page => !page.Connected || Environment.TickCount64 - page.LastActivity >= options.ManagedSessionIdleTimeout.TotalMilliseconds)
                         .ToArray();
                 }
                 finally { _managedGate.Release(); }
@@ -142,7 +145,7 @@ internal sealed partial class PlaywrightSessionProvider
     {
         await _shutdown.CancelAsync().ConfigureAwait(false);
         if (_reaper is not null) { await _reaper.ConfigureAwait(false); }
-        PageSession[] sessions;
+        PlaywrightSessionProvider.PageSession[] sessions;
         await _managedGate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -158,6 +161,6 @@ internal sealed partial class PlaywrightSessionProvider
     {
         public PlaywrightSdk.IPlaywright Driver { get; } = driver;
         public PlaywrightSdk.IBrowser Browser { get; } = browser;
-        public HashSet<PageSession> Sessions { get; } = [];
+        public HashSet<PlaywrightSessionProvider.PageSession> Sessions { get; } = [];
     }
 }

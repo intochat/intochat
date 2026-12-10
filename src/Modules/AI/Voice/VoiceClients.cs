@@ -44,6 +44,7 @@ internal sealed class VoiceClients : IVoiceClients
     private readonly LocalRuntimeInventory _inventory;
     private readonly ProviderClientBuilder _clientBuilder;
     private readonly TimeProvider _clock;
+    private readonly Func<string, ModelCard, ISpeechToTextClient, CancellationToken, Task<ProbeResult>>? _hearProbe;
     private readonly ConcurrentDictionary<(string Brain, ModelRole Role, string ModelId), CachedVerdict> _verdicts = new();
 
     public VoiceClients(
@@ -71,7 +72,8 @@ internal sealed class VoiceClients : IVoiceClients
         ILoggerFactory? loggerFactory = null,
         AzureFoundryProviderFactory? foundryFactory = null,
         DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Func<string, ModelCard, ISpeechToTextClient, CancellationToken, Task<ProbeResult>>? hearProbe = null)
         : this(
             neurons,
             runtimes,
@@ -83,7 +85,8 @@ internal sealed class VoiceClients : IVoiceClients
             loggerFactory,
             foundryFactory,
             realtimeResolve,
-            clock)
+            clock,
+            hearProbe)
     {
     }
 
@@ -98,7 +101,8 @@ internal sealed class VoiceClients : IVoiceClients
         ILoggerFactory? loggerFactory = null,
         AzureFoundryProviderFactory? foundryFactory = null,
         DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        Func<string, ModelCard, ISpeechToTextClient, CancellationToken, Task<ProbeResult>>? hearProbe = null)
     {
         ArgumentNullException.ThrowIfNull(neurons);
         ArgumentNullException.ThrowIfNull(runtimes);
@@ -111,6 +115,7 @@ internal sealed class VoiceClients : IVoiceClients
         _chatFactory = chatFactory ?? (static (_, _, _, _) => Task.FromResult<IChatClient?>(null));
         _loggerFactory = loggerFactory;
         _clock = clock ?? TimeProvider.System;
+        _hearProbe = hearProbe ?? ProbeSpeechToTextAsync;
 
         _inventory = new LocalRuntimeInventory(runtimes);
         _clientBuilder = new ProviderClientBuilder(
@@ -133,7 +138,7 @@ internal sealed class VoiceClients : IVoiceClients
             ModelRole.Hear,
             Abilities.Hear,
             createClient: _clientBuilder.CreateSpeechToTextClientAsync,
-            probeAsync: ProbeSpeechToTextAsync,
+            probeAsync: _hearProbe,
             ct);
 
     public Task<Voice<ITextToSpeechClient>> Speak(string brain, CancellationToken ct)

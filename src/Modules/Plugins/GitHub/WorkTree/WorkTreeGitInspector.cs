@@ -3,12 +3,13 @@ using System.Security;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
-public sealed partial class WorkTreeService
+internal sealed class WorkTreeGitInspector(GitCommandRunner git, ILogger logger)
 {
-    private async Task<(BranchName BaseBranch, string StartRef)> ResolveRemoteBaseBranchAsync(
+    public async Task<(BranchName BaseBranch, string StartRef)> ResolveRemoteBaseBranchAsync(
         string sourcePath,
         BranchName? requestedBranch,
         CancellationToken ct)
@@ -26,7 +27,7 @@ public sealed partial class WorkTreeService
                 $"Refusing to start from base '{requestedBranch.Value}': the remote does not have branch '{requestedBranch.Value}'. Push the base first or name a branch that is on the remote.");
         }
 
-        var sym = await _git.RunSourceGitAsync(sourcePath, false, ct, "symbolic-ref", "-q", "refs/remotes/origin/HEAD").ConfigureAwait(false);
+        var sym = await git.RunSourceGitAsync(sourcePath, false, ct, "symbolic-ref", "-q", "refs/remotes/origin/HEAD").ConfigureAwait(false);
         if (sym.ExitCode == 0 && sym.StdOut.Trim() is { Length: > 0 } symRef)
         {
             const string prefix = "refs/remotes/origin/";
@@ -46,7 +47,7 @@ public sealed partial class WorkTreeService
             }
         }
 
-        var headBranch = await _git.RunSourceGitAsync(sourcePath, false, ct, "rev-parse", "--abbrev-ref", "HEAD").ConfigureAwait(false);
+        var headBranch = await git.RunSourceGitAsync(sourcePath, false, ct, "rev-parse", "--abbrev-ref", "HEAD").ConfigureAwait(false);
         if (headBranch.ExitCode == 0 && headBranch.StdOut.Trim() is { Length: > 0 } b && b != "HEAD")
         {
             var remoteRef = $"refs/remotes/origin/{b}";
@@ -59,7 +60,7 @@ public sealed partial class WorkTreeService
         throw new SecurityException("Refusing to start: origin has no remote tracking branches available as a base.");
     }
 
-    private async Task<(BranchName BaseBranch, string StartRef)> ResolveLocalBaseBranchAsync(
+    public async Task<(BranchName BaseBranch, string StartRef)> ResolveLocalBaseBranchAsync(
         string sourcePath,
         BranchName? requestedBranch,
         CancellationToken ct)
@@ -76,7 +77,7 @@ public sealed partial class WorkTreeService
                 $"Refusing to start from local base '{requestedBranch.Value}': branch '{requestedBranch.Value}' does not exist locally.");
         }
 
-        var headBranch = await _git.RunSourceGitAsync(sourcePath, false, ct, "rev-parse", "--abbrev-ref", "HEAD").ConfigureAwait(false);
+        var headBranch = await git.RunSourceGitAsync(sourcePath, false, ct, "rev-parse", "--abbrev-ref", "HEAD").ConfigureAwait(false);
         if (headBranch.ExitCode == 0 && headBranch.StdOut.Trim() is { Length: > 0 } b && b != "HEAD")
         {
             var localRef = $"refs/heads/{b}";
@@ -100,13 +101,13 @@ public sealed partial class WorkTreeService
 
     private async Task<bool> RefExistsAsync(string sourcePath, string fullRef, CancellationToken ct)
     {
-        var res = await _git.RunSourceGitAsync(sourcePath, false, ct, "show-ref", "--verify", "--quiet", fullRef).ConfigureAwait(false);
+        var res = await git.RunSourceGitAsync(sourcePath, false, ct, "show-ref", "--verify", "--quiet", fullRef).ConfigureAwait(false);
         return res.ExitCode == 0;
     }
 
-    private async Task EnsureSingleCommitAheadAsync(WorkTreeLease lease, CommitSha commitSha, CancellationToken ct)
+    public async Task EnsureSingleCommitAheadAsync(WorkTreeLease lease, CommitSha commitSha, CancellationToken ct)
     {
-        var countResult = await _git.RunLockedGitAsync(lease, false, ct, "rev-list", "--count", $"{lease.BaseCommitSha}..{commitSha.Value}").ConfigureAwait(false);
+        var countResult = await git.RunLockedGitAsync(lease, false, ct, "rev-list", "--count", $"{lease.BaseCommitSha}..{commitSha.Value}").ConfigureAwait(false);
         GitCommandRunner.EnsureSuccess(countResult, "verify commit count ahead of base");
         if (!int.TryParse(countResult.StdOut.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count != 1)
         {
@@ -115,9 +116,9 @@ public sealed partial class WorkTreeService
         }
     }
 
-    private async Task EnsureSingleUnpushedCommitAgainstOriginAsync(WorkTreeLease lease, CommitSha commitSha, CancellationToken ct)
+    public async Task EnsureSingleUnpushedCommitAgainstOriginAsync(WorkTreeLease lease, CommitSha commitSha, CancellationToken ct)
     {
-        var unpushedResult = await _git.RunLockedGitAsync(lease, false, ct, "rev-list", "--count", commitSha.Value, "--not", "--remotes=origin").ConfigureAwait(false);
+        var unpushedResult = await git.RunLockedGitAsync(lease, false, ct, "rev-list", "--count", commitSha.Value, "--not", "--remotes=origin").ConfigureAwait(false);
         GitCommandRunner.EnsureSuccess(unpushedResult, "verify unpushed commit count against origin");
         if (!int.TryParse(unpushedResult.StdOut.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count != 1)
         {
@@ -126,9 +127,9 @@ public sealed partial class WorkTreeService
         }
     }
 
-    private async Task<string> RenderUnifiedDiffAsync(WorkTreeLease lease, CommitSha commitSha, CancellationToken ct)
+    public async Task<string> RenderUnifiedDiffAsync(WorkTreeLease lease, CommitSha commitSha, CancellationToken ct)
     {
-        var diffResult = await _git.RunLockedGitAsync(
+        var diffResult = await git.RunLockedGitAsync(
             lease,
             false,
             ct,
@@ -137,19 +138,19 @@ public sealed partial class WorkTreeService
         return diffResult.StdOut;
     }
 
-    private async Task<string?> TryGetOriginUrlAsync(string sourcePath, CancellationToken ct, bool push = false)
+    public async Task<string?> TryGetOriginUrlAsync(string sourcePath, CancellationToken ct, bool push = false)
     {
         string[] getUrl = push ? ["remote", "get-url", "--push", "--all", "origin"] : ["remote", "get-url", "origin"];
-        var res = await _git.RunSourceGitAsync(sourcePath, false, ct, getUrl).ConfigureAwait(false);
+        var res = await git.RunSourceGitAsync(sourcePath, false, ct, getUrl).ConfigureAwait(false);
         return res.ExitCode == 0 && !string.IsNullOrWhiteSpace(res.StdOut) ? res.StdOut.Trim() : null;
     }
 
-    private async Task RemoveWorktreeDirectoryAsync(string sourceRepoPath, string treePath, CancellationToken ct)
+    public async Task RemoveWorktreeDirectoryAsync(string sourceRepoPath, string treePath, CancellationToken ct)
     {
         if (Directory.Exists(sourceRepoPath))
         {
-            _ = await _git.RunSourceGitAsync(sourceRepoPath, false, ct, "worktree", "remove", "--force", treePath).ConfigureAwait(false);
-            _ = await _git.RunSourceGitAsync(sourceRepoPath, false, ct, "worktree", "prune").ConfigureAwait(false);
+            _ = await git.RunSourceGitAsync(sourceRepoPath, false, ct, "worktree", "remove", "--force", treePath).ConfigureAwait(false);
+            _ = await git.RunSourceGitAsync(sourceRepoPath, false, ct, "worktree", "prune").ConfigureAwait(false);
         }
 
         if (Directory.Exists(treePath))
@@ -161,7 +162,7 @@ public sealed partial class WorkTreeService
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogSwallowed(ex, "Best-effort directory delete during worktree cleanup.");
+                logger.LogSwallowed(ex, "Best-effort directory delete during worktree cleanup.");
             }
         }
     }
@@ -181,16 +182,16 @@ public sealed partial class WorkTreeService
             }
             catch (IOException ex)
             {
-                _logger.LogSwallowed(ex, "Best-effort clear ReadOnly attribute (IO).");
+                logger.LogSwallowed(ex, "Best-effort clear ReadOnly attribute (IO).");
             }
             catch (UnauthorizedAccessException ex)
             {
-                _logger.LogSwallowed(ex, "Best-effort clear ReadOnly attribute (ACL).");
+                logger.LogSwallowed(ex, "Best-effort clear ReadOnly attribute (ACL).");
             }
         }
     }
 
-    private static void LockDotGitPointer(string dotGitFile, FileAttributes currentAttributes)
+    public static void LockDotGitPointer(string dotGitFile, FileAttributes currentAttributes)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -202,7 +203,7 @@ public sealed partial class WorkTreeService
         }
     }
 
-    private static void VerifyIndexModes(string lsFilesStageZ)
+    public static void VerifyIndexModes(string lsFilesStageZ)
     {
         foreach (var entry in lsFilesStageZ.Split('\0', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -230,7 +231,7 @@ public sealed partial class WorkTreeService
         }
     }
 
-    private static string ParseRealGitDirPath(string treePath, byte[] pointerBytes)
+    public static string ParseRealGitDirPath(string treePath, byte[] pointerBytes)
     {
         var text = Encoding.UTF8.GetString(pointerBytes).Trim();
         const string prefix = "gitdir:";
@@ -255,7 +256,7 @@ public sealed partial class WorkTreeService
         return fullGitDir;
     }
 
-    private static IReadOnlyList<string> ParsePorcelainZPaths(string porcelainZOutput)
+    public static IReadOnlyList<string> ParsePorcelainZPaths(string porcelainZOutput)
     {
         if (string.IsNullOrEmpty(porcelainZOutput))
         {
@@ -283,7 +284,7 @@ public sealed partial class WorkTreeService
         return paths;
     }
 
-    private static bool TryParseLsRemoteSha(string lsRemoteOutput, string targetRef, out CommitSha sha)
+    public static bool TryParseLsRemoteSha(string lsRemoteOutput, string targetRef, out CommitSha sha)
     {
         sha = null!;
         foreach (var line in lsRemoteOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -306,7 +307,7 @@ public sealed partial class WorkTreeService
         return false;
     }
 
-    private static string? TryExtractExistingPrUrl(string jsonOutput)
+    public static string? TryExtractExistingPrUrl(string jsonOutput)
     {
         if (string.IsNullOrWhiteSpace(jsonOutput))
         {
@@ -341,10 +342,7 @@ public sealed partial class WorkTreeService
         return null;
     }
 
-    internal static string? ParseGitHubOwnerRepo(string? remoteUrl)
-        => GitHubRemoteParser.ParseOwnerRepo(remoteUrl);
-
-    private static bool IsLocalFilesystemRemote(string? remoteUrl)
+    public static bool IsLocalFilesystemRemote(string? remoteUrl)
     {
         if (string.IsNullOrWhiteSpace(remoteUrl))
         {
@@ -365,7 +363,7 @@ public sealed partial class WorkTreeService
             || Directory.Exists(u);
     }
 
-    private static bool PathsEqual(string a, string b)
+    public static bool PathsEqual(string a, string b)
         => string.Equals(
             Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
             Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),

@@ -109,11 +109,14 @@ public sealed class VoiceClientsFacts
     [Fact]
     public async Task CloudTalkIsOpenAiRealtime()
     {
+        var openAiCloudRoles = new RoleMap(
+            KnownModels.Defaults.Device,
+            KnownModels.Defaults.Cloud.SetItem(ModelRole.Talk, KnownModels.GptRealtime.Id));
         using var caller = EnterPerson();
         var (os, clients) = CreateClients(
             topology: IntoChatOSNames.TopologyCloud,
             runtimes: [],
-            roles: KnownModels.Defaults,
+            roles: openAiCloudRoles,
             credentials: new FixedAiCredentials().Ready(AiIntegrations.IdOf(AiProvider.OpenAI), "sk-test-key"));
         await using var _ = os;
 
@@ -366,7 +369,9 @@ public sealed class VoiceClientsFacts
                 : (_, _, _) => Task.FromResult<IChatClient?>(chatClient),
             foundryFactory: foundryFactory,
             // Realtime hosts are resolved before the SDK dials them; these facts' hosts resolve to a public address.
-            realtimeResolve: static (_, _) => Task.FromResult(new[] { System.Net.IPAddress.Parse("93.184.216.34") }));
+            realtimeResolve: static (_, _) => Task.FromResult(new[] { System.Net.IPAddress.Parse("93.184.216.34") }),
+            // Unit facts use fake credentials without live cloud HTTP endpoints.
+            hearProbe: static (_, _, _, _) => Task.FromResult(new ProbeResult(true, null)));
 
         return (os, clients);
     }

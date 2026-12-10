@@ -23,7 +23,7 @@ namespace IntoChat.OS.Modules.Flutter.Screens;
 /// </summary>
 [Neuron(IScreenDirectory.TypeName, State = "screens")]
 [DigitalBrain.Access.OwnerSurface]
-internal sealed partial class ScreenDirectoryNeuron(
+internal sealed class ScreenDirectoryNeuron(
     INeuronProxies? proxies = null,
     ILogger<ScreenDirectoryNeuron>? logger = null,
     IScreenTargetResolver? targetResolver = null)
@@ -32,6 +32,13 @@ internal sealed partial class ScreenDirectoryNeuron(
     private readonly string? _brainOverride;
 
     private ILogger Log => logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenDirectoryNeuron>.Instance;
+
+    private ScreenTreeNavigator Navigator => new(
+        ResolveNeuron<IScreen>,
+        brain => ResolveNeuron<IApprovals>(IApprovals.Key(brain)),
+        brain => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brain)),
+        targetResolver,
+        Log);
 
     internal ScreenDirectoryNeuron(
         INeuronProxies? proxies,
@@ -104,7 +111,7 @@ internal sealed partial class ScreenDirectoryNeuron(
                     || string.Equals(appId, ws.FocusedViewId, StringComparison.OrdinalIgnoreCase);
                 var pendingCount = pendingApprovalsByApp.GetValueOrDefault(appId, 0);
 
-                var title = FormatTitle(appId);
+                var title = ScreenTreeNavigator.FormatTitle(appId);
                 summaries[appId] = new ScreenSummary(
                     AppId: appId,
                     Title: title,
@@ -143,7 +150,7 @@ internal sealed partial class ScreenDirectoryNeuron(
                     var pendingCount = pendingApprovalsByApp.GetValueOrDefault(appId, 0);
                     summaries[appId] = new ScreenSummary(
                         AppId: appId,
-                        Title: string.IsNullOrWhiteSpace(entry.Title) ? FormatTitle(appId) : entry.Title,
+                        Title: string.IsNullOrWhiteSpace(entry.Title) ? ScreenTreeNavigator.FormatTitle(appId) : entry.Title,
                         Kind: "app",
                         OpenInWorkspace: false,
                         Focused: false,
@@ -208,13 +215,13 @@ internal sealed partial class ScreenDirectoryNeuron(
                 if (pub is null && !resolved.IsAgentApp)
                 {
                     var appPrefix = resolvedScreenId.Type.StartsWith("app.", StringComparison.Ordinal) ? resolvedScreenId.Type[4..] : resolvedScreenId.Type;
-                    await screen.Request($"{appPrefix}.open", EmptyObject);
+                    await screen.Request($"{appPrefix}.open", ScreenTreeNavigator.EmptyObject);
                     pub = await screen.Read();
                 }
                 if (pub is not null)
                 {
                     generation = pub.Generation;
-                    viewJson = ChildKeys.Hide(await InlineChildrenAsync(pub.View));
+                    viewJson = ChildKeys.Hide(await Navigator.InlineChildrenAsync(pub.View));
                     if (resolved.IsAgentApp)
                     {
                         resolvedKind = IScreenTargetResolver.AgentAppKind;
@@ -275,11 +282,11 @@ internal sealed partial class ScreenDirectoryNeuron(
                 var isInstalled = isPending || await installs.Describe(normalizedApp, CancellationToken.None) is not null;
                 if (isInstalled)
                 {
-                    var unitApprovals = await ExtractApprovals(brainId, normalizedApp, null);
+                    var unitApprovals = await Navigator.ExtractApprovalsAsync(brainId, normalizedApp, null);
                     return new ScreenSnapshot(
                         AppId: normalizedApp,
                         InstanceId: instanceId,
-                        Title: FormatTitle(normalizedApp),
+                        Title: ScreenTreeNavigator.FormatTitle(normalizedApp),
                         Kind: "unit",
                         Generation: 0L,
                         View: null,
@@ -368,13 +375,13 @@ internal sealed partial class ScreenDirectoryNeuron(
             }
         }
 
-        var controls = ExtractNodes(viewJson);
-        var pendingApprovals = await ExtractApprovals(brainId, normalizedApp, viewJson);
+        var controls = ScreenTreeNavigator.ExtractNodes(viewJson);
+        var pendingApprovals = await Navigator.ExtractApprovalsAsync(brainId, normalizedApp, viewJson);
 
         return new ScreenSnapshot(
             AppId: normalizedApp,
             InstanceId: instanceId,
-            Title: FormatTitle(normalizedApp),
+            Title: ScreenTreeNavigator.FormatTitle(normalizedApp),
             Kind: resolvedKind,
             Generation: generation,
             View: viewObject,
@@ -402,9 +409,10 @@ internal sealed partial class ScreenDirectoryNeuron(
         try
         {
             if (generation is { } seen && seen != current.Generation) { throw new ActivationRefusedException(ActivationRefusedException.Stale); }
-            var screen = await TopScreenAsync(brainId, appId, normalizedApp, current.Kind)
+            var nav = Navigator;
+            var screen = await nav.TopScreenAsync(brainId, appId, normalizedApp, current.Kind)
                 ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
-            var (path, view, nodeKey) = await NodeViewAsync(screen.Id, screen.View, key);
+            var (path, view, nodeKey) = await nav.NodeViewAsync(screen.Id, screen.View, key);
             var node = ViewValidation.Find(view.View, nodeKey) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownNode);
             if (node.TryGetProperty("enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False)
             {
@@ -415,11 +423,11 @@ internal sealed partial class ScreenDirectoryNeuron(
                 throw new UnauthorizedAccessException("Only the OS confirmation inbox can answer a confirmation.");
             }
             // An intent is the client's to perform: no screen hears it.
-            if (!IsIntent(node))
+            if (!ScreenTreeNavigator.IsIntent(node))
             {
                 var command = view.CommandAt(nodeKey);
                 var args = value is null ? command.Args : ViewArgs.WithValue(command.Args, value);
-                await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = Through(path, command), Args = args });
+                await ResolveNeuron<IScreen>(screen.Id).Dispatch(command with { Target = ScreenTreeNavigator.Through(path, command), Args = args });
             }
             return new ScreenActionResult(true, "Action accepted.", await Read(appId, instanceId));
         }
@@ -438,3 +446,9 @@ internal sealed partial class ScreenDirectoryNeuron(
         }
     }
 }
+
+[GenerateSerializer, Alias("ui.screen-directory-state")]
+[ExportableState]
+// Holds nothing now. Id(0) was ResolvedApprovals, the ids the deleted screen approve route had answered; stored state that still
+// carries it reads with the field skipped (the inbox is the one record of an answer). Do not reuse Id(0).
+internal sealed record ScreenDirectoryState;

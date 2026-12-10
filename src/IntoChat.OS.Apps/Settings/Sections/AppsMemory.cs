@@ -298,16 +298,16 @@ internal static class AppsMemory
     }
 }
 
-/// <summary>The memory CRUD half of the Apps domain.</summary>
-public sealed partial class AppsSettingsDomain
+/// <summary>The memory CRUD collaborator of the Apps settings domain.</summary>
+internal static class AppsMemoryDomain
 {
-    public async Task<SettingsAppState> MemorySearchAsync(SettingsTurn turn, SettingsAppState state, string? query)
+    public static async Task<SettingsAppState> MemorySearchAsync(SettingsTurn turn, SettingsAppState state, string? query)
     {
         var nextApps = await LoadMemoryAsync(turn, state.Apps with { MemoryQuery = query?.Trim() ?? "", MemoryNotice = null, Error = null });
         return state with { Apps = nextApps };
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveRuleAsync(
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveRuleAsync(
         SettingsTurn turn, SettingsAppState state, SettingsMemorySaveRule req)
     {
         if (Decision.Check("memory-save-rule", SettingsRules.MemorySubjectRequiredRule(req.Subject), SettingsRules.MemoryTextRequiredRule(req.RuleText)) is { } refused)
@@ -335,7 +335,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveFactAsync(
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveFactAsync(
         SettingsTurn turn, SettingsAppState state, SettingsMemorySaveFact req)
     {
         if (Decision.Check("memory-save-fact", SettingsRules.MemorySubjectRequiredRule(req.Subject), SettingsRules.MemoryTextRequiredRule(req.Text)) is { } refused)
@@ -351,7 +351,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryDeleteAsync(
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryDeleteAsync(
         SettingsTurn turn, SettingsAppState state, SettingsMemoryDelete req)
     {
         var itemId = req.ItemId?.Trim() ?? "";
@@ -376,7 +376,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryUndoDeleteAsync(SettingsTurn turn, SettingsAppState state)
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryUndoDeleteAsync(SettingsTurn turn, SettingsAppState state)
     {
         if (state.Apps.MemoryUndo is not { } undo) { return (state, new SettingsActionResult("Nothing to undo.")); }
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory) { return MemoryUnavailable(state); }
@@ -389,7 +389,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryExportAsync(SettingsTurn turn, SettingsAppState state)
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryExportAsync(SettingsTurn turn, SettingsAppState state)
     {
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory) { return MemoryUnavailable(state); }
         var snapshot = await memory.Export();
@@ -400,7 +400,7 @@ public sealed partial class AppsSettingsDomain
             new SettingsActionResult(notice));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryBulkClearAsync(
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryBulkClearAsync(
         SettingsTurn turn, SettingsAppState state, SettingsMemoryBulkClear req)
     {
         var confirmation = string.IsNullOrWhiteSpace(req.Confirmation) ? state.Apps.MemoryClearConfirmation : req.Confirmation;
@@ -429,7 +429,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public Task<(SettingsAppState Next, SettingsActionResult Outcome)?> HandleMemorySubmittedAsync(
+    public static Task<(SettingsAppState Next, SettingsActionResult Outcome)?> HandleMemorySubmittedAsync(
         SettingsTurn turn, SettingsAppState state, string form, Func<string, string> val, Func<string, int, int> intVal)
     {
         switch (form)
@@ -466,7 +466,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = state.Apps with { Error = msg, MemoryAvailable = false } }, new SettingsActionResult(msg));
     }
 
-    private static async Task<AppsSettingsState> LoadMemoryAsync(SettingsTurn turn, AppsSettingsState basis)
+    internal static async Task<AppsSettingsState> LoadMemoryAsync(SettingsTurn turn, AppsSettingsState basis)
     {
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory)
         {

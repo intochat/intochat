@@ -6,62 +6,59 @@ using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
-public sealed partial class ModelCatalog
+/// <summary>
+/// A resolved AI role client paired with its <see cref="ResolvedModel"/>, <see cref="ModelDescriptor"/>,
+/// and canonical <see cref="ModelSelection"/>. Disposing disposes the underlying <see cref="IChatClient"/>.
+/// </summary>
+public sealed record ResolvedRoleClient(
+    IChatClient Client,
+    ResolvedModel Model,
+    ModelDescriptor Descriptor,
+    ModelSelection? Selection) : IModelRoleClient
 {
-    /// <summary>
-    /// A resolved AI role client paired with its <see cref="ResolvedModel"/>, <see cref="ModelDescriptor"/>,
-    /// and canonical <see cref="ModelSelection"/>. Disposing disposes the underlying <see cref="IChatClient"/>.
-    /// </summary>
-    public sealed record ResolvedRoleClient(
-        IChatClient Client,
-        ResolvedModel Model,
-        ModelDescriptor Descriptor,
-        ModelSelection? Selection) : IModelRoleClient
+    public void Dispose() => Client.Dispose();
+
+    /// <summary>Executes an <see cref="InferenceRequest"/> against <see cref="Client"/> using <see cref="InferenceMapping"/>.</summary>
+    public async Task<InferenceResult> GenerateAsync(InferenceRequest request, CancellationToken ct = default)
     {
-        public void Dispose() => Client.Dispose();
-
-        /// <summary>Executes an <see cref="InferenceRequest"/> against <see cref="Client"/> using <see cref="InferenceMapping"/>.</summary>
-        public async Task<InferenceResult> GenerateAsync(InferenceRequest request, CancellationToken ct = default)
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.Messages is not { Count: > 0 })
         {
-            ArgumentNullException.ThrowIfNull(request);
-            if (request.Messages is not { Count: > 0 })
-            {
-                throw new ArgumentException("At least one message is required.", nameof(request));
-            }
-
-            var (_, settings) = InferenceMapping.Merge(Selection ?? request.Model, request.Options);
-            InferenceMapping.ValidateRequest(request, Descriptor);
-            var options = InferenceMapping.CreateOptions(Model, settings, Descriptor);
-            if (request.Tools is { Count: > 0 })
-            {
-                if (request.Tools.Select(static t => t.Name).Distinct(StringComparer.Ordinal).Count() != request.Tools.Count)
-                {
-                    throw new ArgumentException("Tool names must be unique.", nameof(request));
-                }
-
-                options.Tools = request.Tools
-                    .Select(static tool => (AITool)AIFunctionFactory.CreateDeclaration(
-                        tool.Name,
-                        tool.Description,
-                        ParseParametersSchema(tool.ParametersJson)))
-                    .ToList();
-            }
-
-            var messages = request.Messages.Select(InferenceMapping.ToChatMessage).ToList();
-            var result = await Client.GetResponseAsync(messages, options, ct).ConfigureAwait(false);
-            return new InferenceResult(
-                result.Messages.Select(InferenceMapping.FromChatMessage).ToArray(),
-                result.FinishReason?.Value,
-                InferenceMapping.Usage(result.Usage),
-                result.ResponseId,
-                result.ModelId ?? Model.Model);
+            throw new ArgumentException("At least one message is required.", nameof(request));
         }
 
-        private static JsonElement ParseParametersSchema(string parametersJson)
+        var (_, settings) = InferenceMapping.Merge(Selection ?? request.Model, request.Options);
+        InferenceMapping.ValidateRequest(request, Descriptor);
+        var options = InferenceMapping.CreateOptions(Model, settings, Descriptor);
+        if (request.Tools is { Count: > 0 })
         {
-            using var doc = JsonDocument.Parse(parametersJson);
-            return doc.RootElement.Clone();
+            if (request.Tools.Select(static t => t.Name).Distinct(StringComparer.Ordinal).Count() != request.Tools.Count)
+            {
+                throw new ArgumentException("Tool names must be unique.", nameof(request));
+            }
+
+            options.Tools = request.Tools
+                .Select(static tool => (AITool)AIFunctionFactory.CreateDeclaration(
+                    tool.Name,
+                    tool.Description,
+                    ParseParametersSchema(tool.ParametersJson)))
+                .ToList();
         }
+
+        var messages = request.Messages.Select(InferenceMapping.ToChatMessage).ToList();
+        var result = await Client.GetResponseAsync(messages, options, ct).ConfigureAwait(false);
+        return new InferenceResult(
+            result.Messages.Select(InferenceMapping.FromChatMessage).ToArray(),
+            result.FinishReason?.Value,
+            InferenceMapping.Usage(result.Usage),
+            result.ResponseId,
+            result.ModelId ?? Model.Model);
+    }
+
+    private static JsonElement ParseParametersSchema(string parametersJson)
+    {
+        using var doc = JsonDocument.Parse(parametersJson);
+        return doc.RootElement.Clone();
     }
 }
 

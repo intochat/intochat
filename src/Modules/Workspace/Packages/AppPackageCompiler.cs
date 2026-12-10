@@ -40,7 +40,7 @@ internal sealed record CompiledAppPackage(
 /// restrictions via Roslyn's <see cref="SemanticModel"/>, and extracts exact capability, signal, and
 /// <c>[PersonOnly]</c> metadata.
 /// </summary>
-internal sealed partial class AppPackageCompiler
+internal sealed class AppPackageCompiler
 {
     internal static AppPackageCompiler Shared { get; } = new();
 
@@ -221,7 +221,7 @@ internal sealed partial class AppPackageCompiler
         foreach (var tree in userTrees)
         {
             var semanticModel = compilation.GetSemanticModel(tree);
-            var inspector = new UserScriptSemanticInspector(
+            var inspector = new BehaviorScriptSemanticInspector(
                 semanticModel,
                 errors,
                 scopedContracts,
@@ -339,7 +339,7 @@ internal sealed partial class AppPackageCompiler
         return chars.Length == 0 ? "BehaviorScript" : new string(chars);
     }
 
-    private static Type? ResolveLoadedType(string fullName)
+    internal static Type? ResolveLoadedType(string fullName)
     {
         var normalized = NormalizeContractName(fullName);
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -365,10 +365,10 @@ internal sealed partial class AppPackageCompiler
         return (comma >= 0 ? raw[..comma] : raw).Trim();
     }
 
-    private static string SignalAliasOf(Type signal)
+    internal static string SignalAliasOf(Type signal)
         => signal.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? signal.Name;
 
-    private static string FullTypeName(ITypeSymbol type)
+    internal static string FullTypeName(ITypeSymbol type)
     {
         if (type is INamedTypeSymbol named)
         {
@@ -387,7 +387,7 @@ internal sealed partial class AppPackageCompiler
         return type.ToDisplayString();
     }
 
-    private static string ClrTypeName(INamedTypeSymbol type)
+    internal static string ClrTypeName(INamedTypeSymbol type)
     {
         var def = type.OriginalDefinition;
         var leaf = def.Arity > 0 ? $"{def.Name}`{def.Arity}" : def.Name;

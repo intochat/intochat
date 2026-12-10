@@ -16,9 +16,10 @@ public static class CreatorView
     public const string App = "creator";
     public const string ToggleStateGraphTarget = "view:state-graph";
 
-    // Child keys of Creator's control.tabStrip selectors: the graph mode in the toolbar and the live preview's viewport width.
+    // Child keys of Creator's control.tabStrip selectors: the graph mode in the toolbar, the skill studio tab strip, and the live preview's viewport width.
     public const string GraphModeKey = "creator-graph-mode";
     public const string ViewportKey = "creator-viewport";
+    public const string SkillTabsKey = "creator-skill-tabs";
 
     // Child keys of the time-travel slider (control.slider), the inspector's tab strip (control.tabStrip) and its signals table
     // (control.queryTable). Creator owns the cursor, the tab and the rows; each child only signals the person's change.
@@ -62,10 +63,17 @@ public static class CreatorView
         ArgumentNullException.ThrowIfNull(inspection);
         ArgumentNullException.ThrowIfNull(timelineHops);
 
-        var toolbar = TopToolbar(state, timelineHops, children);
-        var left = LeftPane(state, topology, approvals, synapses, deployedUnits);
+        var isSkillsStudio = state.Selected is null
+            && !state.ShowStateGraph
+            && state.CanvasMode == "brain"
+            && timelineHops.Count == 0;
+
+        var toolbar = TopToolbar(state, timelineHops, children, isSkillsStudio);
+        var left = LeftPane(state, topology, approvals, synapses, deployedUnits, isSkillsStudio);
         var center = CenterPane(state, topology, inspection, timelineHops, children);
-        var right = CreatorInspector.Render(state, inspection, timelineHops, approvals, children);
+        var right = isSkillsStudio && approvals.Length == 0
+            ? null
+            : CreatorInspector.Render(state, inspection, timelineHops, approvals, children);
 
         return AppShell(
             key: "creator-shell",
@@ -73,51 +81,72 @@ public static class CreatorView
             body: center,
             toolbar: toolbar,
             inspector: right,
-            automationName: "Creator Behavior Workbench & Studio",
+            automationName: "Creator Skills & Brain Studio",
             transition: transition);
     }
 
-    public static Node TopToolbar(CreatorWorkspaceState state, IReadOnlyList<TraceHop> timelineHops, Children? children = null)
+    public static Node TopToolbar(
+        CreatorWorkspaceState state,
+        IReadOnlyList<TraceHop> timelineHops,
+        Children? children = null,
+        bool isSkillsStudio = false)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(timelineHops);
 
-        var activeBehavior = state.ActiveBehavior;
-        var behaviorId = activeBehavior?.ScriptId ?? CreatorBehaviorCatalog.DefaultRouterId;
-        var mountedBadge = activeBehavior is { IsMounted: true } mounted
-            ? StatusPill(
-                mounted.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
-                $"Mounted · {(mounted.MountedSha256 ?? mounted.Sha256)[..Math.Min(8, (mounted.MountedSha256 ?? mounted.Sha256).Length)]}")
-            : StatusPill(StatusKind.Idle, activeBehavior?.Origin ?? "builtin");
-
-        var behaviorActionItems = new List<Node>
-        {
-            PrimaryButton("Run Scenarios", Icons.Play)
-                .Key("behavior-run-scenarios")
-                .Small()
-                .Sends(new CreatorRunScenarios(behaviorId)),
-            Button("Hot-Mount to Brain", "zap")
-                .Key("behavior-hot-mount")
-                .Small()
-                .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)),
-            Button("Package & Share", "share-2")
-                .Key("behavior-share-experience")
-                .Small()
-                .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId)),
-            mountedBadge,
-        };
-        if (!string.IsNullOrWhiteSpace(state.Status))
-        {
-            behaviorActionItems.Add(FlexSpacer());
-            behaviorActionItems.Add(MutedText(state.Status));
-        }
-        var behaviorActionRow = HStack(Space.Xs, [.. behaviorActionItems]);
-
         var activeGraphMode = state.ShowStateGraph || state.CanvasMode == "state" ? "state" : "brain";
         var modeSwitcher = children?.TabStrip(GraphModeKey, new TabStripProps(
-            [new("brain", "Brain Graph"), new("state", "Accordant State Graph")],
-            AutomationName: "Graph mode",
+            [new("brain", "Skills & Brain"), new("state", "State Graph")],
+            AutomationName: "Studio mode",
             SelectedId: activeGraphMode));
+
+        if (isSkillsStudio)
+        {
+            var activeBehavior = state.ActiveBehavior;
+            var behaviorId = activeBehavior?.ScriptId ?? CreatorBehaviorCatalog.DefaultRouterId;
+            var hasPendingConsent = activeBehavior?.PendingRevision is not null
+                || (!string.IsNullOrWhiteSpace(state.PendingMountConsentPlanId)
+                    && string.Equals(state.PendingMountConsentScriptId, behaviorId, StringComparison.Ordinal));
+            var mountedBadge = hasPendingConsent
+                ? StatusPill(StatusKind.NeedsYou, "Needs Consent")
+                : activeBehavior is { IsMounted: true } mounted
+                    ? StatusPill(
+                        mounted.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
+                        $"v{Math.Max(1, mounted.Version)} · Mounted")
+                    : StatusPill(StatusKind.Idle, activeBehavior?.Origin ?? "draft");
+
+            var studioItems = new List<Node>
+            {
+                modeSwitcher ?? new Spacer(0),
+                mountedBadge,
+                FlexSpacer(),
+                Button("Verify Scenarios", Icons.Play)
+                    .Key("behavior-run-scenarios")
+                    .Small()
+                    .Sends(new CreatorRunScenarios(behaviorId)),
+                hasPendingConsent
+                    ? PrimaryButton("Approve & Mount", Icons.Check)
+                        .Key("behavior-approve-skill")
+                        .Small()
+                        .Sends(new CreatorApproveSkill(behaviorId))
+                    : PrimaryButton("Save & Hot-Mount", "zap")
+                        .Key("behavior-hot-mount")
+                        .Small()
+                        .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)),
+                GhostButton("Share Package", "share-2")
+                    .Key("behavior-share-experience")
+                    .Small()
+                    .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId)),
+                new Button("ask-ino-skill", "Ask @ino ↗", Intent: AppSignals.OpenApp("ino"))
+                {
+                    Small = true,
+                    Icon = Icons.Sparkles,
+                    Style = OsMixStyles.LinkAction(),
+                },
+            };
+
+            return HStack(Space.Xs, [.. studioItems]);
+        }
 
         var steps = ReplayScript.Steps(timelineHops);
         var hasEvents = steps.Length > 0;
@@ -175,9 +204,7 @@ public static class CreatorView
 
         // Extent index 8 gives the replay slider child a compact 144px inline width inside the single <=44px row.
         double[] extents = [0, 0, 0, 0, 0, 0, 0, 0, 144, 0];
-        var replayRow = new Row(items) { Gap = Space.Xs, Extents = extents };
-
-        return VStack(Space.Xs, behaviorActionRow, replayRow);
+        return new Row(items) { Gap = Space.Xs, Extents = extents };
     }
 
     // Creator owns the cursor: the slider draws it (step n of the timeline is value n) and signals where the person let go.
@@ -203,7 +230,8 @@ public static class CreatorView
         BrainTopology topology,
         Approval[] approvals,
         CreatorSynapseDefinition[]? synapses = null,
-        DigitalBrain.Units.DeployedSource[]? deployedUnits = null)
+        DigitalBrain.Units.DeployedSource[]? deployedUnits = null,
+        bool isSkillsStudio = false)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(topology);
@@ -211,71 +239,63 @@ public static class CreatorView
 
         var children = new List<Node>();
 
-        // 0. Creator v2 Behavior Scripts & Experiences
-        var behaviors = state.Behaviors.Length > 0 ? state.Behaviors : CreatorBehaviorCatalog.BuiltInBehaviors();
-        children.Add(SectionHeader("Behaviors & Experiences"));
-        children.Add(Button("+ New Behavior", Icons.Plus)
-            .Key("behavior-new")
-            .Small()
-            .Sends(new CreatorNewBehavior()));
-
-        var seenBehaviorIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var b in behaviors.Take(24))
-        {
-            if (!seenBehaviorIds.Add(b.ScriptId)) { continue; }
-            var isSelected = state.Selected is null
-                && !state.ShowStateGraph
-                && state.CanvasMode == "brain"
-                && string.Equals(state.ActiveBehavior?.ScriptId, b.ScriptId, StringComparison.Ordinal);
-            var badge = b.IsMounted
-                ? (b.MountStatus == BehaviorMountStatus.Faulted ? "Faulted" : $"Mounted · {(b.MountedSha256 ?? b.Sha256)[..Math.Min(6, (b.MountedSha256 ?? b.Sha256).Length)]}")
-                : b.Origin;
-            children.Add(NavItem(
-                key: $"behavior:{b.ScriptId}",
-                label: b.ScriptId,
-                icon: b.IsMounted ? "zap" : "file-code",
-                action: $"behavior:{b.ScriptId}",
-                selected: isSelected,
-                badge: badge,
-                command: Sends(new CreatorSelectBehavior(b.ScriptId))));
-        }
-
-        // 1. Installed Apps (Clean vertical NavItems — zero horizontal overflow!)
-        var appNodes = topology.Nodes
-            .Where(n => n.Role == BrainGraph.App)
-            .Where(n => !AppRef.TryParse(n.Id, out var a) || a.Name != App)
-            .Take(16)
+        // 0. Reactive Skills (ISkill + IBehaviorHost), grouped cleanly by Needs Attention, Custom Skills, and System (@ino).
+        var behaviors = (state.Behaviors.Length > 0 ? state.Behaviors : CreatorBehaviorCatalog.BuiltInBehaviors())
+            .DistinctBy(static b => b.ScriptId, StringComparer.Ordinal)
+            .Take(24)
             .ToArray();
 
-        children.Add(SectionHeader("Apps"));
-        if (appNodes.Length > 0)
+        children.Add(HStack(Space.Xs)[
+            SectionHeader("Skills"),
+            FlexSpacer(),
+            Button("New", Icons.Plus)
+                .Key("behavior-new")
+                .Small()
+                .Sends(new CreatorNewBehavior())
+        ]);
+
+        var attentionSkills = behaviors.Where(static b => b.NeedsAttention).ToArray();
+        var customSkills = behaviors.Where(static b => !b.NeedsAttention && !b.IsSystemSkill).ToArray();
+        var systemSkills = behaviors.Where(static b => !b.NeedsAttention && b.IsSystemSkill).ToArray();
+
+        if (attentionSkills.Length > 0)
         {
-            foreach (var node in appNodes)
+            children.Add(SectionHeader("Needs Attention"));
+            foreach (var b in attentionSkills)
             {
-                var label = node.Label.Length > 0
-                    ? node.Label
-                    : AppRef.TryParse(node.Id, out var nodeRef) ? nodeRef.Name : node.Id;
-                var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == node.Id;
-                children.Add(NavItem(
-                    key: $"app:{node.Id}",
-                    label: label,
-                    icon: Icons.LayoutGrid,
-                    action: BrainGraph.NodeKey(node.Id),
-                    selected: isSelected,
-                    command: Sends(new CreatorSelect(BrainGraph.NodeKey(node.Id)))));
+                children.Add(RenderSkillNavItem(state, b, isSkillsStudio));
             }
         }
-        else
+
+        if (customSkills.Length > 0)
         {
-            children.Add(MutedText("No external apps installed."));
+            children.Add(SectionHeader("Custom Skills"));
+            foreach (var b in customSkills)
+            {
+                children.Add(RenderSkillNavItem(state, b, isSkillsStudio));
+            }
         }
 
-        // 2. Active C# Scripts (Live Held Synapses)
-        children.Add(SectionHeader("Scripts"));
-        var scriptNodes = topology.Nodes.Where(n => n.Role == BrainGraph.Script).ToArray();
+        if (systemSkills.Length > 0)
+        {
+            children.Add(SectionHeader("System (@ino)"));
+            foreach (var b in systemSkills)
+            {
+                children.Add(RenderSkillNavItem(state, b, isSkillsStudio));
+            }
+        }
+
+        // Only include non-duplicate Brain Topology targets when present (never render Installed Apps launcher duplicates
+        // or scary inline [Revoke] buttons on every mounted script row).
+        var mountedScriptIds = new HashSet<string>(behaviors.Select(static b => b.ScriptId), StringComparer.Ordinal);
+        var scriptNodes = topology.Nodes
+            .Where(n => n.Role == BrainGraph.Script && !mountedScriptIds.Contains(n.Label))
+            .Take(12)
+            .ToArray();
         if (scriptNodes.Length > 0)
         {
-            foreach (var script in scriptNodes.Take(16))
+            children.Add(SectionHeader("Held Cursors"));
+            foreach (var script in scriptNodes)
             {
                 var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == script.Id;
                 children.Add(NavItem(
@@ -286,23 +306,12 @@ public static class CreatorView
                     selected: isSelected,
                     badge: $"{script.Cursor}/{script.Head}",
                     command: Sends(new CreatorSelect(BrainGraph.NodeKey(script.Id)))));
-                children.Add(HStack(Space.Xs)[
-                    Button("Revoke", "shield-off")
-                        .Key($"revoke-script:{script.Label}")
-                        .Small()
-                        .Sends(new CreatorRevokeScript(script.Label))
-                ]);
             }
         }
-        else
-        {
-            children.Add(MutedText("No active C# scripts connected."));
-        }
 
-        // 3. RelateDB & UI Control Neurons
         var controlNodes = topology.Nodes
             .Where(n => n.Role == BrainGraph.Control)
-            .Take(16)
+            .Take(12)
             .ToArray();
         if (topology.RelateGraph is not null || controlNodes.Length > 0)
         {
@@ -333,25 +342,21 @@ public static class CreatorView
             }
         }
 
-        // 4. Catalog & Deployed Runtime Units (Clean vertical NavItems)
         var unitNodes = topology.Nodes
             .Where(n => n.Role == BrainGraph.Unit)
-            .Take(16)
+            .Take(12)
             .ToArray();
-
         var knownAliases = new HashSet<string>(
             unitNodes.Select(n => BrainGraph.AliasOf(n.Id) ?? n.Id),
             StringComparer.Ordinal);
-
         var extraDeployed = (deployedUnits ?? [])
             .Select(u => (Unit: u, Alias: u.Aliases.FirstOrDefault() ?? u.SourceKey))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Alias) && knownAliases.Add(x.Alias))
-            .Take(16)
+            .Where(x => !string.IsNullOrWhiteSpace(x.Alias) && !mountedScriptIds.Contains(x.Alias) && knownAliases.Add(x.Alias))
+            .Take(12)
             .ToArray();
-
-        children.Add(SectionHeader("Units"));
         if (unitNodes.Length > 0 || extraDeployed.Length > 0)
         {
+            children.Add(SectionHeader("Units"));
             foreach (var node in unitNodes)
             {
                 var alias = BrainGraph.AliasOf(node.Id) ?? node.Id;
@@ -381,15 +386,15 @@ public static class CreatorView
                     command: Sends(new CreatorSelect(synKey))));
             }
         }
-        else
-        {
-            children.Add(MutedText("No runtime units installed yet."));
-        }
 
-        if (synapses is { Length: > 0 })
+        var nonBehaviorSynapses = (synapses ?? [])
+            .OrderBy(static s => s.Name, StringComparer.Ordinal)
+            .Take(8)
+            .ToArray();
+        if (nonBehaviorSynapses.Length > 0)
         {
             children.Add(SectionHeader("Synapses"));
-            foreach (var synapse in synapses.OrderBy(static s => s.Name, StringComparer.Ordinal).Take(8))
+            foreach (var synapse in nonBehaviorSynapses)
             {
                 var synTarget = $"{Selection.SynapsePrefix}{synapse.Id}";
                 var isSelectedSynapse = state.Selected is { Kind: Selection.Node } sel
@@ -408,14 +413,43 @@ public static class CreatorView
             }
         }
 
-        children.Add(HStack(Space.Xs)[
-            StatusPill(
-                approvals.Length > 0 ? StatusKind.NeedsYou : (state.IsReplayActive ? StatusKind.Working : StatusKind.Idle),
-                approvals.Length > 0 ? $"{approvals.Length} Approval(s)" : (state.IsReplayActive ? "Replay" : "Live")),
-            MutedText(state.Status)
-        ]);
+        if (approvals.Length > 0 || !string.IsNullOrWhiteSpace(state.Status))
+        {
+            children.Add(HStack(Space.Xs)[
+                StatusPill(
+                    approvals.Length > 0 ? StatusKind.NeedsYou : (state.IsReplayActive ? StatusKind.Working : StatusKind.Idle),
+                    approvals.Length > 0 ? $"{approvals.Length} Approval(s)" : (state.IsReplayActive ? "Replay" : "Live")),
+                MutedText(state.Status)
+            ]);
+        }
 
         return VStack(Space.Xs, [.. children]);
+    }
+
+    private static Node RenderSkillNavItem(CreatorWorkspaceState state, CreatorBehaviorEntry b, bool isSkillsStudio)
+    {
+        var isSelected = isSkillsStudio
+            && string.Equals(state.ActiveBehavior?.ScriptId, b.ScriptId, StringComparison.Ordinal);
+        var badge = b.PendingRevision is not null
+            ? "Consent"
+            : b.IsMounted
+                ? (b.MountStatus == BehaviorMountStatus.Faulted ? "Faulted" : $"v{Math.Max(1, b.Version)}")
+                : b.Origin;
+        var icon = b.PendingRevision is not null
+            ? Icons.Hand
+            : b.MountStatus == BehaviorMountStatus.Faulted
+                ? Icons.TriangleAlert
+                : b.IsMounted
+                    ? "zap"
+                    : "file-code";
+        return NavItem(
+            key: $"behavior:{b.ScriptId}",
+            label: b.DisplayName,
+            icon: icon,
+            action: $"behavior:{b.ScriptId}",
+            selected: isSelected,
+            badge: badge,
+            command: Sends(new CreatorSelectBehavior(b.ScriptId)));
     }
 
     public static Node CenterPane(
@@ -432,7 +466,7 @@ public static class CreatorView
 
         if (state.ShareSheet.IsOpen)
         {
-            return CreatorWorkbenchView.RenderWorkbench(state);
+            return CreatorWorkbenchView.RenderWorkbench(state, children);
         }
 
         if (state.CanvasMode == "live")
@@ -454,7 +488,7 @@ public static class CreatorView
 
         if (state.Selected is null && timelineHops.Count == 0)
         {
-            return CreatorWorkbenchView.RenderWorkbench(state);
+            return CreatorWorkbenchView.RenderWorkbench(state, children);
         }
 
         var graph = BrainGraph.Build(topology, state.Selected is { Kind: Selection.Node } node ? node.Id : null, key => Sends(new CreatorSelect(key)));

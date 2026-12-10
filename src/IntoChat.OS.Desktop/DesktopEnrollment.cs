@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
-internal static partial class DesktopBootstrap
+internal static class DesktopEnrollment
 {
     public const string EnrollProtocolScheme = "intochat";
     public const string EnrollProtocolHost = "enroll";

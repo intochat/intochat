@@ -58,7 +58,7 @@ public sealed class HostEnvironmentFacts
     {
         var builder = DistributedApplication.CreateBuilder(["--environment", "Development"]);
         var os = builder.AddIntoChatOS("os")
-            .WithAI(ai => ai.Profile(AIProfile.Cloud));
+            .WithAI(ai => ai.Cloud(c => c.Roles(r => r.Chat(KnownModels.Gpt54Mini))));
         var kernel = builder.AddExecutable("kernel", "dotnet", ".")
             .WithReference(os);
 

@@ -284,7 +284,6 @@ public sealed class EdgePresenceSecurityFacts
         public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult<Grant[]>([]);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => Task.FromResult(grant);
         public Task RevokeAsOwner(string brainId, string grantId) => Task.CompletedTask;
-        public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => Task.CompletedTask;
         public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw new NotSupportedException();
     }
 
@@ -318,7 +317,6 @@ public sealed class EdgePresenceSecurityFacts
         public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult<Grant[]>([]);
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => Task.FromResult(grant);
         public Task RevokeAsOwner(string brainId, string grantId) => Task.CompletedTask;
-        public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => Task.CompletedTask;
         public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw new NotSupportedException();
     }
 }

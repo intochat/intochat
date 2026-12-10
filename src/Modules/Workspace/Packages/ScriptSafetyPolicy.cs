@@ -19,11 +19,10 @@ using Microsoft.CodeAnalysis.Emit;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Result of compiling and validating a C# behavior script into an in-memory PE assembly.</summary>
-
-internal sealed partial class AppPackageCompiler
+/// <summary>Safety policy lists for sandboxed C# behavior scripts.</summary>
+internal static class ScriptSafetyPolicy
 {
-    private static readonly string[] BannedNamespacePrefixes =
+    internal static readonly string[] BannedNamespacePrefixes =
     [
         "System.Net",
         "System.Runtime.Loader",
@@ -40,7 +39,7 @@ internal sealed partial class AppPackageCompiler
         "System.Linq.Expressions",
     ];
 
-    private static readonly string[] BannedTypePrefixes =
+    internal static readonly string[] BannedTypePrefixes =
     [
         "System.IO.File",
         "System.IO.Directory",
@@ -77,7 +76,7 @@ internal sealed partial class AppPackageCompiler
         "Microsoft.CSharp.RuntimeBinder.",
     ];
 
-    private static readonly HashSet<string> AllowedSystemIoTypes = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> AllowedSystemIoTypes = new(StringComparer.Ordinal)
     {
         "System.IO.MemoryStream",
         "System.IO.Stream",
@@ -88,7 +87,7 @@ internal sealed partial class AppPackageCompiler
         "System.IO.IOException",
     };
 
-    private static readonly HashSet<string> BannedEnvironmentMembers = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> BannedEnvironmentMembers = new(StringComparer.Ordinal)
     {
         "GetEnvironmentVariable",
         "GetEnvironmentVariables",
@@ -97,7 +96,7 @@ internal sealed partial class AppPackageCompiler
         "FailFast",
     };
 
-    private static readonly HashSet<string> BannedTypeMembers = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> BannedTypeMembers = new(StringComparer.Ordinal)
     {
         "GetType",
         "InvokeMember",
@@ -105,19 +104,19 @@ internal sealed partial class AppPackageCompiler
         "TypeHandle",
     };
 
-    private static readonly HashSet<string> BannedDelegateMembers = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> BannedDelegateMembers = new(StringComparer.Ordinal)
     {
         "CreateDelegate",
         "DynamicInvoke",
     };
 
-    private static readonly HashSet<string> BannedRuntimeHelpersMembers = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> BannedRuntimeHelpersMembers = new(StringComparer.Ordinal)
     {
         "Box",
         "GetUninitializedObject",
     };
 
-    private static readonly HashSet<string> ForbiddenOrleansShortNames = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> ForbiddenOrleansShortNames = new(StringComparer.Ordinal)
     {
         "IGrainFactory",
         "IClusterClient",

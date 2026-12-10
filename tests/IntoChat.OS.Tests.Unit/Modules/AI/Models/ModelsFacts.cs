@@ -119,7 +119,7 @@ public sealed class ModelsFacts
 
     [Fact]
     public void TheCloudTalksThroughGptRealtime() =>
-        Assert.Equal(KnownModels.GptRealtime.Id, KnownModels.Defaults.Cloud[ModelRole.Talk]);
+        Assert.Equal(KnownModels.FoundryGptRealtime.Id, KnownModels.Defaults.Cloud[ModelRole.Talk]);
 
     [Fact]
     public void TheDeviceHasNoTalkCard() =>

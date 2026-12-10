@@ -51,7 +51,8 @@ public sealed class ParticipantSpeechTranscriberFacts
         lock (utterances) { captured = [.. utterances]; }
 
         Assert.True(captured.Length >= 3, $"expected interims and a final, got {captured.Length}");
-        Assert.All(captured, u => Assert.False(string.IsNullOrWhiteSpace(u.Text)));
+        Assert.Equal(string.Empty, captured[0].Text);
+        Assert.All(captured.Skip(1), u => Assert.False(string.IsNullOrWhiteSpace(u.Text)));
         Assert.All(captured, u => Assert.Equal(captured[0].TurnId, u.TurnId));
         Assert.Equal(captured.Length - 1, captured.Count(u => !u.IsFinal));
         Assert.True(captured[^1].IsFinal);

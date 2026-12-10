@@ -87,7 +87,7 @@ public sealed record TasksEditDraft(string? Field = null, string? Value = null) 
 
 [Neuron("app.tasks")]
 [Screen("app.tasks", Title = "Tasks", Icon = "tasks", Category = "Workspace")]
-public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedTo<TasksNavArgs>, INavigatedFrom
+public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedTo<TasksNavArgs>, INavigatedFrom
 {
     public const string AppName = "tasks";
     public const string AppOwner = "app.tasks";
@@ -168,12 +168,25 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
     public string? SelectedFlowId => _board.FlowIdOf(State.SelectedTaskId);
 
+    public static string FieldKey(string field) => $"apps/{AppName}/{field}";
+
     public View Render() => PreviewView(State);
 
-    public View RenderSide() => RenderSideCore(State, _approvals, State.Source, _board);
+    public View RenderSide() => TasksScreenView.RenderSideCore(State, _approvals, State.Source, _board);
 
     protected override Node Render(TasksWorkspaceState state)
-        => RenderRootCore(Children, state, _board, LastRejection, _approvals, _confirmations, ActiveTransition);
+        => TasksScreenView.RenderRootCore(
+            new TasksScreenView.TasksChildren(
+                Child<ITabStripControl, TabStripProps>,
+                Child<IKanbanControl, KanbanProps>,
+                Child<IStepperControl, StepperProps>,
+                Child<IQueryTableControl, QueryTableProps>),
+            state,
+            _board,
+            LastRejection,
+            _approvals,
+            _confirmations,
+            ActiveTransition);
 
     public async Task OnNavigatedTo(NavigationArrival<TasksNavArgs> arrival, CancellationToken cancellationToken = default)
     {

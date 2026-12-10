@@ -169,8 +169,8 @@ public static class BrainStorageHosting
         if (client is null) { return; }
         try
         {
-            var provider = client.GetBroadcastChannelProvider(OrleansBrainCoordinator.BroadcastProviderName);
-            var writer = provider.GetChannelWriter<BrainSignalBroadcastFrame>(ChannelId.Create("brain.signals", brainId));
+            var broadcast = client.GetBroadcastChannelProvider(OrleansBrainCoordinator.BroadcastProviderName);
+            var writer = broadcast.GetChannelWriter<BrainSignalBroadcastFrame>(ChannelId.Create("brain.signals", brainId));
             var nowMs = clock.GetUtcNow().ToUnixTimeMilliseconds();
             var (traceId, causationId) = CurrentCause.Stamp();
             foreach (var signal in signals)

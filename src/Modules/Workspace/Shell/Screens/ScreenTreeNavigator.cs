@@ -8,13 +8,19 @@ using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Flutter.Views;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Screens;
 
-internal sealed partial class ScreenDirectoryNeuron
+internal sealed class ScreenTreeNavigator(
+    Func<NeuronId, IScreen> resolveScreen,
+    Func<string, IApprovals> resolveApprovals,
+    Func<string, IConfirmationInbox> resolveInbox,
+    IScreenTargetResolver? targetResolver,
+    ILogger log)
 {
     private const int MaxChildDepth = 4;
-    private static readonly JsonElement EmptyObject = ParseElement("{}");
+    internal static readonly JsonElement EmptyObject = ParseElement("{}");
 
     private static JsonElement ParseElement(string json)
     {
@@ -24,7 +30,7 @@ internal sealed partial class ScreenDirectoryNeuron
 
     // A screen's children drawn in place for MCP and HTTP readers: each child ref is replaced by the child's view root, whose node keys
     // carry the child key path ("conversation/composer"); Act routes such a key to the child. A child that cannot be read keeps its ref.
-    private async Task<JsonElement> InlineChildrenAsync(JsonElement view)
+    public async Task<JsonElement> InlineChildrenAsync(JsonElement view)
     {
         if (!view.GetRawText().Contains("\"" + NeuronRef.ChildKind + "\"", StringComparison.Ordinal)) { return view; }
         var root = System.Text.Json.Nodes.JsonNode.Parse(view.GetRawText());
@@ -45,7 +51,7 @@ internal sealed partial class ScreenDirectoryNeuron
         {
             try
             {
-                if (await ResolveNeuron<IScreen>(child.Id).Read() is { } childView && childView.View.TryGetProperty("root", out var childRoot))
+                if (await resolveScreen(child.Id).Read() is { } childView && childView.View.TryGetProperty("root", out var childRoot))
                 {
                     // Keys first, then the child's own children, so a nested child's keys carry its whole path once.
                     var path = prefix + child.Key + "/";
@@ -60,7 +66,7 @@ internal sealed partial class ScreenDirectoryNeuron
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "Child read failed.");
+                log.LogSwallowed(ex, "Child read failed.");
             }
             return;
         }
@@ -95,18 +101,18 @@ internal sealed partial class ScreenDirectoryNeuron
                 : null;
 
     // The screen that takes the app's commands and its current view: resolved via ScreenViewResolver.
-    private async Task<(NeuronId Id, PublishedView View)?> TopScreenAsync(string brainId, string appId, string normalizedApp, string kind)
+    public async Task<(NeuronId Id, PublishedView View)?> TopScreenAsync(string brainId, string appId, string normalizedApp, string kind)
     {
         if (!DigitalBrain.BrainId.IsValid(brainId)) { return null; }
         foreach (var id in await ScreenViewResolver.ScreenCandidatesAsync(new BrainId(brainId), appId, normalizedApp, kind, targetResolver))
         {
             try
             {
-                if (await ResolveNeuron<IScreen>(id).Read() is { } view) { return (id, view); }
+                if (await resolveScreen(id).Read() is { } view) { return (id, view); }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, $"Could not read screen '{id}' to act on it.");
+                log.LogSwallowed(ex, $"Could not read screen '{id}' to act on it.");
             }
         }
         return null;
@@ -114,7 +120,7 @@ internal sealed partial class ScreenDirectoryNeuron
 
     // The view a key path's node is in: while the leading segment names a child of the view, the path descends into that child, read
     // through the top-level screen as a client reads it. Returns the child path ("" for the screen itself), its view and the node key.
-    private async Task<(string Path, PublishedView View, string Key)> NodeViewAsync(NeuronId screen, PublishedView top, string key)
+    public async Task<(string Path, PublishedView View, string Key)> NodeViewAsync(NeuronId screen, PublishedView top, string key)
     {
         var path = "";
         var view = top;
@@ -124,14 +130,14 @@ internal sealed partial class ScreenDirectoryNeuron
             var segment = rest[..slash];
             if (FindChild(view.View, segment) is null) { break; }
             path = path.Length == 0 ? segment : path + "/" + segment;
-            view = await ResolveNeuron<IScreen>(screen).ReadChild(path) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownChild);
+            view = await resolveScreen(screen).ReadChild(path) ?? throw new ActivationRefusedException(ActivationRefusedException.UnknownChild);
             rest = rest[(slash + 1)..];
         }
         return (path, view, rest);
     }
 
     // A node's command target, relative to the view it is in, as a target of the top-level screen: the child path, then the target.
-    private static string Through(string path, Command command)
+    public static string Through(string path, Command command)
     {
         if (path.Length == 0) { return command.Target; }
         if (ViewValidation.ToSelf(command)) { return path; }
@@ -139,7 +145,7 @@ internal sealed partial class ScreenDirectoryNeuron
     }
 
     // A node that only names a client-local intent and sends no command.
-    private static bool IsIntent(JsonElement node)
+    public static bool IsIntent(JsonElement node)
         => !HasObject(node, "command") && !HasObject(node, "onSubmit") && !HasObject(node, "close")
             && (HasObject(node, "intent") || node.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "intent");
 
@@ -169,7 +175,7 @@ internal sealed partial class ScreenDirectoryNeuron
         return null;
     }
 
-    private static ScreenNodeItem[] ExtractNodes(JsonElement? root)
+    public static ScreenNodeItem[] ExtractNodes(JsonElement? root)
     {
         if (root is null || root.Value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
@@ -234,7 +240,7 @@ internal sealed partial class ScreenDirectoryNeuron
         return [.. results];
     }
 
-    private async Task<ScreenApprovalItem[]> ExtractApprovals(string brain, string appId, JsonElement? root)
+    public async Task<ScreenApprovalItem[]> ExtractApprovalsAsync(string brain, string appId, JsonElement? root)
     {
         var items = new List<ScreenApprovalItem>();
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
@@ -242,7 +248,7 @@ internal sealed partial class ScreenDirectoryNeuron
         // 1. From IApprovals / IConfirmationInbox
         try
         {
-            var approvalsNeuron = ResolveNeuron<IApprovals>(IApprovals.Key(brain));
+            var approvalsNeuron = resolveApprovals(brain);
             var pending = await approvalsNeuron.Pending();
             foreach (var a in pending)
             {
@@ -257,10 +263,10 @@ internal sealed partial class ScreenDirectoryNeuron
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogSwallowed(ex, "IApprovals could not be read for approval extraction.");
+            log.LogSwallowed(ex, "IApprovals could not be read for approval extraction.");
             try
             {
-                var inbox = await ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brain)).Read();
+                var inbox = await resolveInbox(brain).Read();
                 foreach (var req in inbox.Pending)
                 {
                     if (seenIds.Add(req.PlanId))
@@ -271,7 +277,7 @@ internal sealed partial class ScreenDirectoryNeuron
             }
             catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)
             {
-                Log.LogSwallowed(inboxEx, "IConfirmationInbox could not be read for approval extraction.");
+                log.LogSwallowed(inboxEx, "IConfirmationInbox could not be read for approval extraction.");
             }
         }
 
@@ -313,15 +319,9 @@ internal sealed partial class ScreenDirectoryNeuron
         return [.. items];
     }
 
-    private static string FormatTitle(string appId)
+    public static string FormatTitle(string appId)
     {
         if (string.IsNullOrWhiteSpace(appId)) { return ""; }
         return char.ToUpperInvariant(appId[0]) + appId[1..];
     }
 }
-
-[GenerateSerializer, Alias("ui.screen-directory-state")]
-[ExportableState]
-// Holds nothing now. Id(0) was ResolvedApprovals, the ids the deleted screen approve route had answered; stored state that still
-// carries it reads with the field skipped (the inbox is the one record of an answer). Do not reuse Id(0).
-internal sealed record ScreenDirectoryState;

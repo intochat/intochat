@@ -17,6 +17,7 @@ public sealed record CreatorWorkspaceState(
 {
     public static readonly string[] InspectorTabIds = ["state", "source", "signals", "state-graph", "scenarios"];
     public static readonly string[] CanvasModeIds = ["brain", "state", "live"];
+    public static readonly string[] SkillTabIds = ["code", "spec", "activity"];
 
     public CreatorWorkspaceState() : this(null, null, null, "state", "brain", "fill", "Ready") { }
 
@@ -28,8 +29,9 @@ public sealed record CreatorWorkspaceState(
     public bool ScenarioInFlight { get; init; }
     public Inspection Inspection { get; init; } = Inspection.None;
 
-    // ── Creator v2 Behavior Workbench State ───────────────────────────────────
+    // ── Creator Skills Studio State (backed by ISkill + IBehaviorHost) ───────
     public string? SelectedBehaviorId { get; init; } = CreatorBehaviorCatalog.DefaultRouterId;
+    public string SkillTab { get; init; } = "code";
     public CreatorBehaviorEntry[] Behaviors { get; init; } = [];
     public bool ShowScriptEditor { get; init; } = true;
     public CreatorScenarioRunReport? LastScenarioRun { get; init; }
@@ -80,6 +82,14 @@ public sealed record CreatorWorkspaceState(
     [Invariant("ShareSheet step stays within 1..3."), JsonIgnore]
     public bool ValidShareSheetStep =>
         ShareSheet.Step is >= 1 and <= 3;
+
+    [Invariant("SkillTab is code, spec, or activity."), JsonIgnore]
+    public bool ValidSkillTab =>
+        SkillTab is "code" or "spec" or "activity";
+
+    [JsonIgnore]
+    public bool IsSkillsWorkbenchActive =>
+        Selected is null && !ShowStateGraph && CanvasMode == "brain" && Inspection.Hops.Length == 0;
 
     [JsonIgnore]
     public Rule RequiresSelectedNode => Decision.Rule(
@@ -244,8 +254,20 @@ public sealed record CreatorWorkspaceState(
             ShowStateGraph = false,
             CanvasMode = "brain",
             ShareSheet = ShareSheet with { IsOpen = false },
-            Status = $"Behavior · {scriptId.Trim()}",
+            Status = $"Skill · {scriptId.Trim()}",
         };
+    }
+
+    [IgnoreExplore]
+    public CreatorWorkspaceState SetSkillTab(string? tab)
+    {
+        var normalized = tab?.Trim().ToLowerInvariant() switch
+        {
+            "spec" or "feature" or "test" or "bdd" => "spec",
+            "activity" or "signals" or "runs" => "activity",
+            _ => "code",
+        };
+        return this with { SkillTab = normalized };
     }
 
     [IgnoreExplore]

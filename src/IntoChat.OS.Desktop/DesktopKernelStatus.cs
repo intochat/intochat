@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
-internal static partial class DesktopBootstrap
+internal static class DesktopKernelStatus
 {
     /// <summary>
     /// Atomically writes <c>~/.intochat/run/kernel.pid</c> via temporary sibling + <see cref="File.Move(string,string,bool)"/>
@@ -28,7 +28,7 @@ internal static partial class DesktopBootstrap
         if (!string.IsNullOrEmpty(directory))
         {
             Directory.CreateDirectory(directory);
-            RestrictDirectoryToCurrentUser(directory);
+            DesktopBootstrap.RestrictDirectoryToCurrentUser(directory);
         }
 
         using var buffer = new MemoryStream();
@@ -49,9 +49,9 @@ internal static partial class DesktopBootstrap
 
         var tempPath = fullPath + ".tmp." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + "." + RandomNumberGenerator.GetInt32(100_000).ToString(CultureInfo.InvariantCulture);
         File.WriteAllBytes(tempPath, buffer.ToArray());
-        RestrictFileToCurrentUser(tempPath);
+        DesktopBootstrap.RestrictFileToCurrentUser(tempPath);
         File.Move(tempPath, fullPath, overwrite: true);
-        RestrictFileToCurrentUser(fullPath);
+        DesktopBootstrap.RestrictFileToCurrentUser(fullPath);
     }
 
     public static bool TryReadKernelPidRecord(string pidFilePath, out int pid, out int port)
@@ -156,8 +156,8 @@ internal static partial class DesktopBootstrap
         ArgumentNullException.ThrowIfNull(layout);
         var sw = Stopwatch.StartNew();
 
-        var checkPort = isPortListening ?? IsPortListening;
-        var checkPid = isProcessAlive ?? IsProcessAlive;
+        var checkPort = isPortListening ?? DesktopBootstrap.IsPortListening;
+        var checkPid = isProcessAlive ?? DesktopBootstrap.IsProcessAlive;
 
         var hasRecord = TryReadLayoutPidRecord(layout, out var record);
         var effectivePort = hasRecord && record.Port is > 0 and <= 65535 ? record.Port : configuredPort;
@@ -166,7 +166,7 @@ internal static partial class DesktopBootstrap
         var unitHostPid = hasRecord && record.UnitHostPid is > 0 && checkPid(record.UnitHostPid.Value)
             ? record.UnitHostPid
             : null;
-        var presencePresent = ReadPresenceToken(layout.PresenceFilePath) is not null;
+        var presencePresent = DesktopBootstrap.ReadPresenceToken(layout.PresenceFilePath) is not null;
 
         var stalePidFile = hasRecord && !pidAlive && !listening;
         var healthy = listening && (!hasRecord || pidAlive);
@@ -259,13 +259,13 @@ internal static partial class DesktopBootstrap
     {
         ArgumentNullException.ThrowIfNull(layout);
 
-        var checkPort = isPortListening ?? IsPortListening;
-        var checkPid = isProcessAlive ?? IsProcessAlive;
+        var checkPort = isPortListening ?? DesktopBootstrap.IsPortListening;
+        var checkPid = isProcessAlive ?? DesktopBootstrap.IsProcessAlive;
         var killer = killProcessTree ?? KillProcessTreeById;
 
         var hasRecord = TryReadLayoutPidRecord(layout, out var record);
         var effectivePort = hasRecord && record.Port is > 0 and <= 65535 ? record.Port : configuredPort;
-        var presenceToken = ReadPresenceToken(layout.PresenceFilePath);
+        var presenceToken = DesktopBootstrap.ReadPresenceToken(layout.PresenceFilePath);
 
         var gracefulAccepted = false;
         if (presenceToken is not null && (httpHandler is not null || checkPort(effectivePort)))
@@ -307,7 +307,7 @@ internal static partial class DesktopBootstrap
         }
 
         cleaned = TryDeleteRunFile(layout.PresenceFilePath) || cleaned;
-        cleaned = TryDeleteRunFile(KernelConfigFilePath(layout)) || cleaned;
+        cleaned = TryDeleteRunFile(DesktopBootstrap.KernelConfigFilePath(layout)) || cleaned;
 
         return new DesktopStopResult(
             GracefulShutdownAccepted: gracefulAccepted,

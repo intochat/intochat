@@ -14,7 +14,7 @@ using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
-internal static partial class DesktopBootstrap
+internal static class DesktopBootstrap
 {
     public const int DefaultPort = 5080;
 
@@ -660,4 +660,59 @@ internal static partial class DesktopBootstrap
         start.ArgumentList.Add($"--presence-token={presenceToken}");
         return start;
     }
+
+    public const string EnrollProtocolScheme = DesktopEnrollment.EnrollProtocolScheme;
+    public const string EnrollProtocolHost = DesktopEnrollment.EnrollProtocolHost;
+
+    public static bool TryExtractEnrollUri(ReadOnlySpan<string> args, out string? enrollUri)
+        => DesktopEnrollment.TryExtractEnrollUri(args, out enrollUri);
+
+    public static bool TryParseEnrollUri(string? rawUri, out Uri? server, out string? code, out string? error)
+        => DesktopEnrollment.TryParseEnrollUri(rawUri, out server, out code, out error);
+
+    public static string GetSingleInstancePipeName(DesktopLayout layout)
+        => DesktopEnrollment.GetSingleInstancePipeName(layout);
+
+    public static Task<bool> TryForwardEnrollUriAsync(string pipeName, string enrollUri, TimeSpan timeout, CancellationToken cancellationToken = default)
+        => DesktopEnrollment.TryForwardEnrollUriAsync(pipeName, enrollUri, timeout, cancellationToken);
+
+    public static IDisposable StartEnrollPipeServer(string pipeName, Func<string, CancellationToken, Task<bool>> onEnrollUri, CancellationToken cancellationToken)
+        => DesktopEnrollment.StartEnrollPipeServer(pipeName, onEnrollUri, cancellationToken);
+
+    public static Task<(bool Succeeded, string? Error)> SendEnrollToKernelAsync(HttpClient http, Uri kernelUrl, string presenceToken, string enrollUri, CancellationToken cancellationToken = default)
+        => DesktopEnrollment.SendEnrollToKernelAsync(http, kernelUrl, presenceToken, enrollUri, cancellationToken);
+
+    public static void WriteKernelPidRecord(string pidFilePath, int pid, int port, int? unitHostPid = null, bool background = false)
+        => DesktopKernelStatus.WriteKernelPidRecord(pidFilePath, pid, port, unitHostPid, background);
+
+    public static bool TryReadKernelPidRecord(string pidFilePath, out int pid, out int port)
+        => DesktopKernelStatus.TryReadKernelPidRecord(pidFilePath, out pid, out port);
+
+    public static bool TryReadKernelPidRecord(string pidFilePath, out KernelPidRecord record)
+        => DesktopKernelStatus.TryReadKernelPidRecord(pidFilePath, out record);
+
+    public static bool TryReadLayoutPidRecord(DesktopLayout layout, out KernelPidRecord record)
+        => DesktopKernelStatus.TryReadLayoutPidRecord(layout, out record);
+
+    public static DesktopStatusSnapshot ProbeStatus(DesktopLayout layout, int configuredPort, Func<int, bool>? isPortListening = null, Func<int, bool>? isProcessAlive = null)
+        => DesktopKernelStatus.ProbeStatus(layout, configuredPort, isPortListening, isProcessAlive);
+
+    public static string FormatStatus(DesktopStatusSnapshot snapshot, bool textFormat = false)
+        => DesktopKernelStatus.FormatStatus(snapshot, textFormat);
+
+    public static Task<DesktopStopResult> StopRunningKernelAsync(
+        DesktopLayout layout,
+        int configuredPort,
+        HttpMessageHandler? httpHandler = null,
+        Action<int>? killProcessTree = null,
+        Func<int, bool>? isProcessAlive = null,
+        Func<int, bool>? isPortListening = null,
+        CancellationToken cancellationToken = default)
+        => DesktopKernelStatus.StopRunningKernelAsync(layout, configuredPort, httpHandler, killProcessTree, isProcessAlive, isPortListening, cancellationToken);
+
+    public static void KillProcessTreeById(int pid)
+        => DesktopKernelStatus.KillProcessTreeById(pid);
+
+    public static bool TryDeleteRunFile(string path)
+        => DesktopKernelStatus.TryDeleteRunFile(path);
 }

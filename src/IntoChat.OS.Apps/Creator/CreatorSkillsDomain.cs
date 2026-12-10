@@ -2,66 +2,85 @@ using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
+using IntoChat.OS.Modules.Behaviors;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Apps.Creator;
 
-public sealed partial class CreatorApp
+/// <summary>
+/// Stateless domain collaborator coordinating <see cref="ISkill"/>, <see cref="IBehaviorHost"/>,
+/// <see cref="CreatorBehaviorVerifier"/>, and <see cref="IMarketplace"/> packaging for <see cref="CreatorApp"/>.
+/// </summary>
+internal static class CreatorSkillsDomain
 {
-    private const string MountConsentKind = "behavior.hot-mount";
+    public const string MountConsentKind = "behavior.hot-mount";
 
-    [On]
-    public async Task SelectBehavior(CreatorSelectBehavior request)
+    internal sealed record Context(
+        IBehaviorHost? BehaviorHost,
+        Func<string, ISkill?> Skill,
+        IConfirmationRequests? ConfirmationRequests,
+        IMarketplace? Marketplace,
+        IPosts? Posts,
+        Func<bool> IsNonPersonCaller,
+        Func<string?> CallerAccount,
+        Func<string> BrainIdValue,
+        Func<DateTimeOffset> NowUtc,
+        ILogger Log);
+
+    public static async Task<CreatorWorkspaceState> SelectBehaviorAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorSelectBehavior request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
         var scriptId = Blank(request.ScriptId)
-            ?? State.ActiveBehavior?.ScriptId
+            ?? state.ActiveBehavior?.ScriptId
             ?? CreatorBehaviorCatalog.DefaultRouterId;
-        var entry = FindBehavior(scriptId);
+        var entry = FindBehavior(state, scriptId);
         if (entry is null)
         {
-            await Show(State with { Status = $"Behavior '{scriptId}' was not found." });
-            return;
+            return state with { Status = $"Behavior '{scriptId}' was not found." };
         }
 
-        var inspected = await RefreshEntryCapabilitiesAsync(entry);
-        await Show(State.UpsertBehavior(inspected).SelectBehavior(inspected.ScriptId));
+        var hydrated = await HydrateFromSkillNeuronAsync(ctx, entry);
+        var inspected = await RefreshEntryCapabilitiesAsync(ctx, hydrated);
+        return state.UpsertBehavior(inspected).SelectBehavior(inspected.ScriptId);
     }
 
-    [On]
-    public async Task NewBehavior(CreatorNewBehavior request)
+    public static async Task<CreatorWorkspaceState> NewBehaviorAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorNewBehavior request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
         var draft = CreatorBehaviorCatalog.CreateDraft(
             Blank(request.ScriptId),
             Blank(request.ExperienceId),
-            State.Behaviors.Length);
-        var inspected = await RefreshEntryCapabilitiesAsync(draft);
+            state.Behaviors.Length);
+        var inspected = await RefreshEntryCapabilitiesAsync(ctx, draft);
 
-        await Show(State.UpsertBehavior(inspected).SelectBehavior(inspected.ScriptId) with
+        return state.UpsertBehavior(inspected).SelectBehavior(inspected.ScriptId) with
         {
-            Status = $"Created draft behavior {inspected.ScriptId}",
-        });
+            Status = $"Created draft skill {inspected.ScriptId}",
+        };
     }
 
-    [On]
-    public async Task EditBehaviorFeature(CreatorEditBehaviorFeature request)
+    public static async Task<CreatorWorkspaceState?> EditBehaviorFeatureAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorEditBehaviorFeature request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
-        var scriptId = Blank(request.ScriptId) ?? State.ActiveBehavior?.ScriptId;
-        if (scriptId is null || FindBehavior(scriptId) is not { } entry)
+        var scriptId = Blank(request.ScriptId) ?? state.ActiveBehavior?.ScriptId;
+        if (scriptId is null || FindBehavior(state, scriptId) is not { } entry)
         {
-            return;
+            return null;
         }
 
         var updated = entry with
@@ -69,23 +88,24 @@ public sealed partial class CreatorApp
             FeatureText = request.Value ?? string.Empty,
             HasUnsavedEdits = true,
         };
-        await Show(State.UpsertBehavior(updated) with { Status = $"Edited {updated.FeatureFileName}" });
+        return state.UpsertBehavior(updated) with { Status = $"Edited {updated.FeatureFileName}" };
     }
 
-    [On]
-    public async Task EditBehaviorScript(CreatorEditBehaviorScript request)
+    public static async Task<CreatorWorkspaceState?> EditBehaviorScriptAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorEditBehaviorScript request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
-        var scriptId = Blank(request.ScriptId) ?? State.ActiveBehavior?.ScriptId;
-        if (scriptId is null || FindBehavior(scriptId) is not { } entry)
+        var scriptId = Blank(request.ScriptId) ?? state.ActiveBehavior?.ScriptId;
+        if (scriptId is null || FindBehavior(state, scriptId) is not { } entry)
         {
-            return;
+            return null;
         }
 
         var nextSource = request.Value ?? string.Empty;
-        var caps = await InspectCapabilitiesSafeAsync(scriptId, nextSource);
+        var caps = await InspectCapabilitiesSafeAsync(ctx, scriptId, nextSource);
         var updated = CreatorBehaviorCatalog.BuildEntry(
             entry.ScriptId,
             entry.DisplayName,
@@ -101,43 +121,39 @@ public sealed partial class CreatorApp
             MountedSha256 = entry.MountedSha256,
             LastError = entry.LastError,
             ProcessedCount = entry.ProcessedCount,
+            Version = entry.Version,
+            ConsentedContracts = entry.ConsentedContracts,
+            PendingRevision = entry.PendingRevision,
         };
 
-        await Show(State.UpsertBehavior(updated) with
+        return state.UpsertBehavior(updated) with
         {
             Status = updated.IsValid
                 ? $"AST valid · {updated.ScriptId} ({ShortSha(updated.Sha256)})"
                 : $"AST errors in {updated.ScriptId}",
-        });
+        };
     }
 
-    [On]
-    public async Task ToggleScriptEditor(CreatorToggleScriptEditor request)
+    public static async Task<CreatorWorkspaceState> ExecuteBehaviorScenariosAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorRunScenarios request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        var nextShow = request.Show ?? !State.ShowScriptEditor;
-        await Show(State with { ShowScriptEditor = nextShow });
-    }
-
-    [On]
-    public async Task ExecuteBehaviorScenarios(CreatorRunScenarios request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
         var target = Blank(request.ScriptId) is { } explicitId
-            ? FindBehavior(explicitId)
-            : State.ActiveBehavior;
+            ? FindBehavior(state, explicitId)
+            : state.ActiveBehavior;
         var scriptId = Blank(request.ScriptId)
             ?? target?.ScriptId
             ?? CreatorBehaviorCatalog.DefaultRouterId;
         var featureText = request.FeatureText ?? target?.FeatureText ?? string.Empty;
         var csharpSource = request.CSharpSource ?? target?.CSharpSource ?? string.Empty;
 
-        var capabilities = await InspectCapabilitiesSafeAsync(scriptId, csharpSource);
+        var capabilities = await InspectCapabilitiesSafeAsync(ctx, scriptId, csharpSource);
         var report = await CreatorBehaviorVerifier.RunAsync(scriptId, featureText, csharpSource, capabilities);
 
-        var nextState = State;
+        var nextState = state;
         if (target is not null)
         {
             var refreshedEntry = CreatorBehaviorCatalog.BuildEntry(
@@ -155,6 +171,9 @@ public sealed partial class CreatorApp
                 MountedSha256 = target.MountedSha256,
                 LastError = target.LastError,
                 ProcessedCount = target.ProcessedCount,
+                Version = target.Version,
+                ConsentedContracts = target.ConsentedContracts,
+                PendingRevision = target.PendingRevision,
             };
             nextState = nextState.UpsertBehavior(refreshedEntry);
         }
@@ -164,30 +183,67 @@ public sealed partial class CreatorApp
             CultureInfo.InvariantCulture,
             $"{report.PassedCount}/{report.TotalCount} scenarios passed in {report.ElapsedMs:0.0}ms");
 
-        await Show(nextState with
+        return nextState with
         {
             LastScenarioRun = report,
             Transcript = report.Summary,
             Inspection = nextState.Inspection with { ScenarioPassRate = passRate },
             Status = status,
-        });
+        };
     }
 
-    [On]
-    public async Task HotMountBehavior(CreatorHotMountBehavior request)
+    public static async Task<CreatorWorkspaceState> ApproveSkillAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorApproveSkill request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
-        var scriptId = Blank(request.ScriptId) ?? State.ActiveBehavior?.ScriptId;
-        if (scriptId is null || FindBehavior(scriptId) is not { } entry)
+        var scriptId = Blank(request.ScriptId) ?? state.ActiveBehavior?.ScriptId;
+        if (scriptId is null)
         {
-            await Show(State with { Status = "Select a behavior script to hot-mount." });
-            return;
+            return state with { Status = "Select a skill to approve." };
+        }
+
+        if (ctx.Skill(scriptId) is { } skill)
+        {
+            try
+            {
+                var outcome = await skill.ApprovePending();
+                var refreshed = await RefreshBehaviorsAsync(ctx, state);
+                return refreshed with
+                {
+                    PendingMountConsentPlanId = null,
+                    PendingMountConsentScriptId = null,
+                    Status = outcome.Mounted
+                        ? $"Approved & mounted {scriptId} v{outcome.Version} ({ShortSha(outcome.Sha256)})"
+                        : (outcome.Diagnostics.Length > 0 ? string.Join("; ", outcome.Diagnostics) : $"Could not approve {scriptId}."),
+                };
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                ctx.Log.LogWarning(error, "ISkill.ApprovePending failed for {ScriptId}; falling back to HotMountBehavior.", scriptId);
+            }
+        }
+
+        return await HotMountBehaviorAsync(ctx, state, new CreatorHotMountBehavior(scriptId));
+    }
+
+    public static async Task<CreatorWorkspaceState> HotMountBehaviorAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorHotMountBehavior request)
+    {
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
+
+        var scriptId = Blank(request.ScriptId) ?? state.ActiveBehavior?.ScriptId;
+        if (scriptId is null || FindBehavior(state, scriptId) is not { } entry)
+        {
+            return state with { Status = "Select a behavior script to hot-mount." };
         }
 
         var experienceId = Blank(request.ExperienceId) ?? entry.ExperienceId;
-        var capabilities = await InspectCapabilitiesSafeAsync(entry.ScriptId, entry.CSharpSource);
+        var capabilities = await InspectCapabilitiesSafeAsync(ctx, entry.ScriptId, entry.CSharpSource);
         var inspectedEntry = CreatorBehaviorCatalog.BuildEntry(
             entry.ScriptId,
             entry.DisplayName,
@@ -203,6 +259,9 @@ public sealed partial class CreatorApp
             MountedSha256 = entry.MountedSha256,
             LastError = entry.LastError,
             ProcessedCount = entry.ProcessedCount,
+            Version = entry.Version,
+            ConsentedContracts = entry.ConsentedContracts,
+            PendingRevision = entry.PendingRevision,
         };
 
         if (!capabilities.IsValid)
@@ -210,15 +269,13 @@ public sealed partial class CreatorApp
             var errorSummary = capabilities.ValidationErrors.Length > 0
                 ? capabilities.ValidationErrors[0]
                 : "Compilation or AST check failed.";
-            await Show(State.UpsertBehavior(inspectedEntry) with
+            return state.UpsertBehavior(inspectedEntry) with
             {
                 Status = $"Cannot mount {entry.ScriptId}: {errorSummary}",
-            });
-            return;
+            };
         }
 
-        // Non-person callers (Agent / App / delegated) must request [PersonOnly] owner capability consent first.
-        if (IsNonPersonCaller())
+        if (ctx.IsNonPersonCaller())
         {
             var planId = $"hot-mount:{entry.ScriptId}:{ShortSha(capabilities.Sha256)}";
             var rightsSummary = capabilities.ScopedContracts.Length > 0
@@ -228,7 +285,7 @@ public sealed partial class CreatorApp
                 ? string.Join(", ", capabilities.SubscribedSignals)
                 : "(no signal subscriptions)";
 
-            if (ConfirmationRequests is { } requests)
+            if (ctx.ConfirmationRequests is { } requests)
             {
                 try
                 {
@@ -250,39 +307,57 @@ public sealed partial class CreatorApp
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    Log.LogDebug(error, "Optional confirmation request skipped for {ScriptId}.", entry.ScriptId);
+                    ctx.Log.LogWarning(error, "Optional confirmation request skipped for {ScriptId}.", entry.ScriptId);
                 }
             }
 
-            await Show(State.UpsertBehavior(inspectedEntry) with
+            return state.UpsertBehavior(inspectedEntry) with
             {
                 PendingMountConsentPlanId = planId,
                 PendingMountConsentScriptId = entry.ScriptId,
                 Status = $"Owner consent required to hot-mount {entry.ScriptId} ({ShortSha(capabilities.Sha256)}).",
-            });
-            return;
+            };
         }
 
-        if (BehaviorHost is not { } host)
+        if (ctx.BehaviorHost is not { } host)
         {
-            await Show(State.UpsertBehavior(inspectedEntry) with
+            return state.UpsertBehavior(inspectedEntry) with
             {
                 Status = $"Behavior host unavailable in this brain for {entry.ScriptId}.",
-            });
-            return;
+            };
         }
 
         try
         {
+            int nextVersion = entry.Version;
+            if (ctx.Skill(entry.ScriptId) is { } skill)
+            {
+                try
+                {
+                    var outcome = await skill.Evolve(new SkillEvolutionRequest(
+                        CSharpSource: entry.CSharpSource,
+                        FeatureText: null,
+                        Title: entry.DisplayName,
+                        AutoMountWhenVerified: true));
+                    if (outcome.Mounted)
+                    {
+                        nextVersion = Math.Max(1, outcome.Version);
+                    }
+                }
+                catch (Exception skillError) when (skillError is not OperationCanceledException)
+                {
+                    ctx.Log.LogWarning(skillError, "Optional ISkill.Evolve sync skipped during HotMountBehavior for {ScriptId}.", entry.ScriptId);
+                }
+            }
+
             var mountResult = await host.Mount(entry.ScriptId, entry.CSharpSource, capabilities.Sha256, experienceId);
             if (!mountResult.Succeeded || mountResult.Manifest is null)
             {
                 var err = mountResult.Errors.Length > 0 ? string.Join("; ", mountResult.Errors) : "Mount failed.";
-                await Show(State.UpsertBehavior(inspectedEntry with { LastError = err }) with
+                return state.UpsertBehavior(inspectedEntry with { LastError = err }) with
                 {
                     Status = $"Hot-mount failed for {entry.ScriptId}: {err}",
-                });
-                return;
+                };
             }
 
             var manifest = mountResult.Manifest;
@@ -294,49 +369,51 @@ public sealed partial class CreatorApp
                 LastError = manifest.LastError,
                 ProcessedCount = manifest.ProcessedCount,
                 HasUnsavedEdits = false,
+                Version = nextVersion,
+                PendingRevision = null,
             };
 
-            await Show(State.UpsertBehavior(mountedEntry) with
+            return state.UpsertBehavior(mountedEntry) with
             {
                 PendingMountConsentPlanId = null,
                 PendingMountConsentScriptId = null,
                 Status = $"Mounted {manifest.ScriptId} ({ShortSha(manifest.Sha256)})",
-            });
+            };
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogDebug(error, "Hot-mount failed for {ScriptId}.", entry.ScriptId);
-            await Show(State.UpsertBehavior(inspectedEntry with { LastError = error.Message }) with
+            ctx.Log.LogDebug(error, "Hot-mount failed for {ScriptId}.", entry.ScriptId);
+            return state.UpsertBehavior(inspectedEntry with { LastError = error.Message }) with
             {
                 Status = $"Hot-mount failed for {entry.ScriptId}: {error.Message}",
-            });
+            };
         }
     }
 
-    [On]
-    public async Task UnmountBehavior(CreatorUnmountBehavior request)
+    public static async Task<CreatorWorkspaceState?> UnmountBehaviorAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorUnmountBehavior request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
-        var scriptId = Blank(request.ScriptId) ?? State.ActiveBehavior?.ScriptId;
+        var scriptId = Blank(request.ScriptId) ?? state.ActiveBehavior?.ScriptId;
         if (scriptId is null)
         {
-            return;
+            return null;
         }
 
-        if (BehaviorHost is not { } host)
+        if (ctx.BehaviorHost is not { } host)
         {
-            await Show(State with { Status = $"Behavior host unavailable to unmount {scriptId}." });
-            return;
+            return state with { Status = $"Behavior host unavailable to unmount {scriptId}." };
         }
 
         try
         {
             var removed = await host.Unmount(scriptId);
-            if (FindBehavior(scriptId) is { } entry)
+            if (FindBehavior(state, scriptId) is { } entry)
             {
-                await Show(State.UpsertBehavior(entry with
+                return state.UpsertBehavior(entry with
                 {
                     IsMounted = false,
                     MountStatus = null,
@@ -345,36 +422,35 @@ public sealed partial class CreatorApp
                 }) with
                 {
                     Status = removed ? $"Unmounted {scriptId}" : $"{scriptId} was not mounted.",
-                });
+                };
             }
-            else
-            {
-                await Show(State with { Status = removed ? $"Unmounted {scriptId}" : $"{scriptId} was not mounted." });
-            }
+
+            return state with { Status = removed ? $"Unmounted {scriptId}" : $"{scriptId} was not mounted." };
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             DigitalBrain.Log.Swallow.LogSwallowed(global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreatorApp>.Instance, error, "unmounting behavior script");
-            await Show(State with { Status = $"Could not unmount {scriptId}: {error.Message}" });
+            return state with { Status = $"Could not unmount {scriptId}: {error.Message}" };
         }
     }
 
-    [On]
-    public async Task OpenShareExperienceSheet(CreatorOpenShareExperienceSheet request)
+    public static async Task<CreatorWorkspaceState> OpenShareExperienceSheetAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorOpenShareExperienceSheet request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
-        var active = State.ActiveBehavior;
+        var active = state.ActiveBehavior;
         var publisher = Blank(request.Publisher)
-            ?? Blank(Context.Caller?.For?.Account)
-            ?? Blank(TryBrainIdValue())
+            ?? Blank(ctx.CallerAccount())
+            ?? Blank(ctx.BrainIdValue())
             ?? "local";
         var expId = Blank(request.ExperienceId)
             ?? Blank(active?.ExperienceId)
             ?? "custom-experience";
 
-        var included = State.Behaviors
+        var included = state.Behaviors
             .Where(b => string.Equals(b.ExperienceId, expId, StringComparison.Ordinal)
                 || string.Equals(b.ScriptId, active?.ScriptId, StringComparison.Ordinal))
             .Select(static b => b.ScriptId)
@@ -385,7 +461,7 @@ public sealed partial class CreatorApp
             included = [active.ScriptId];
         }
 
-        var (rights, signals) = AggregateRightsAndSignals(included);
+        var (rights, signals) = AggregateRightsAndSignals(state, included);
         var title = expId == "ino" ? "Ino Core Experience" : $"Experience · {expId}";
 
         var sheet = new CreatorShareSheetState(
@@ -400,24 +476,21 @@ public sealed partial class CreatorApp
             RequiredRights: rights,
             SubscribedSignals: signals);
 
-        await Show(State with
+        return state with
         {
             ShareSheet = sheet,
             Status = $"ShareSheet · {sheet.FullHandle}",
-        });
+        };
     }
 
-    [On]
-    public async Task ShareSheetStep(CreatorShareSheetStep request)
+    public static CreatorWorkspaceState ShareSheetStep(CreatorWorkspaceState state, CreatorShareSheetStep request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        var sheet = State.ShareSheet;
+        var sheet = state.ShareSheet;
         var action = Blank(request.Action);
 
         if (string.Equals(action, "close", StringComparison.OrdinalIgnoreCase))
         {
-            await Show(State with { ShareSheet = sheet with { IsOpen = false, Error = null }, Status = "Closed ShareSheet" });
-            return;
+            return state with { ShareSheet = sheet with { IsOpen = false, Error = null }, Status = "Closed ShareSheet" };
         }
 
         if (action is not null && action.StartsWith("toggle:", StringComparison.Ordinal))
@@ -429,8 +502,8 @@ public sealed partial class CreatorApp
                 list.Add(toggleId);
             }
             var nextIncluded = list.Order(StringComparer.Ordinal).ToArray();
-            var (rights, signals) = AggregateRightsAndSignals(nextIncluded);
-            await Show(State with
+            var (rights, signals) = AggregateRightsAndSignals(state, nextIncluded);
+            return state with
             {
                 ShareSheet = sheet with
                 {
@@ -440,8 +513,7 @@ public sealed partial class CreatorApp
                     SubscribedSignals = signals,
                     Error = null,
                 },
-            });
-            return;
+            };
         }
 
         var nextStep = action?.ToLowerInvariant() switch
@@ -452,8 +524,8 @@ public sealed partial class CreatorApp
             _ => sheet.Step,
         };
 
-        var (aggRights, aggSignals) = AggregateRightsAndSignals(sheet.IncludedScriptIds);
-        await Show(State with
+        var (aggRights, aggSignals) = AggregateRightsAndSignals(state, sheet.IncludedScriptIds);
+        return state with
         {
             ShareSheet = sheet with
             {
@@ -464,20 +536,18 @@ public sealed partial class CreatorApp
                 Error = null,
             },
             Status = $"ShareSheet · Step {nextStep} / 3",
-        });
+        };
     }
 
-    [On]
-    public async Task EditShareField(CreatorEditShareField request)
+    public static CreatorWorkspaceState? EditShareField(CreatorWorkspaceState state, CreatorEditShareField request)
     {
-        ArgumentNullException.ThrowIfNull(request);
         if (Blank(request.Field) is not { } field)
         {
-            return;
+            return null;
         }
 
         var value = request.Value ?? string.Empty;
-        var sheet = State.ShareSheet;
+        var sheet = state.ShareSheet;
         var next = field.ToLowerInvariant() switch
         {
             "publisher" => sheet with { PublisherHandle = value.Trim() },
@@ -488,16 +558,17 @@ public sealed partial class CreatorApp
             _ => sheet,
         };
 
-        await Show(State with { ShareSheet = next with { Error = null } });
+        return state with { ShareSheet = next with { Error = null } };
     }
 
-    [On]
-    public async Task PublishExperienceBundle(CreatorPublishExperienceBundle request)
+    public static async Task<CreatorWorkspaceState> PublishExperienceBundleAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorPublishExperienceBundle request)
     {
-        ArgumentNullException.ThrowIfNull(request);
-        await EnsureBehaviorsLoadedAsync();
+        state = await EnsureBehaviorsLoadedAsync(ctx, state);
 
-        var sheet = State.ShareSheet;
+        var sheet = state.ShareSheet;
         var handle = Blank(request.Handle) ?? sheet.FullHandle;
         var slash = handle.IndexOf('/', StringComparison.Ordinal);
         var publisher = slash > 0 ? handle[..slash] : sheet.PublisherHandle;
@@ -509,23 +580,22 @@ public sealed partial class CreatorApp
             ? explicitIds
             : (sheet.IncludedScriptIds.Length > 0
                 ? sheet.IncludedScriptIds
-                : (State.ActiveBehavior is { } ab ? [ab.ScriptId] : []));
+                : (state.ActiveBehavior is { } ab ? [ab.ScriptId] : []));
 
         var selectedEntries = scriptIds
-            .Select(FindBehavior)
+            .Select(id => FindBehavior(state, id))
             .OfType<CreatorBehaviorEntry>()
             .ToArray();
         if (selectedEntries.Length == 0)
         {
-            await Show(State with
+            return state with
             {
                 ShareSheet = sheet with { IsOpen = true, Error = "Select at least one behavior script before publishing." },
                 Status = "Experience packaging failed: no scripts selected.",
-            });
-            return;
+            };
         }
 
-        var (rights, signals) = AggregateRightsAndSignals([.. selectedEntries.Select(static e => e.ScriptId)]);
+        var (rights, signals) = AggregateRightsAndSignals(state, [.. selectedEntries.Select(static e => e.ScriptId)]);
         var expBundle = CreatorBehaviorCatalog.BuildExperienceBundle(
             publisher,
             experienceId,
@@ -534,7 +604,7 @@ public sealed partial class CreatorApp
             description,
             selectedEntries,
             rights,
-            NowUtc());
+            ctx.NowUtc());
         var digest = expBundle.Sha256;
 
         var files = new List<SharedSourceFile>(selectedEntries.Length * 2 + 1);
@@ -553,7 +623,7 @@ public sealed partial class CreatorApp
             $"Signals: {(signals.Length > 0 ? string.Join(", ", signals) : "None")}");
         files.Add(new SharedSourceFile("EXPERIENCE.txt", manifestSummary));
 
-        if (Marketplace is { } marketplace)
+        if (ctx.Marketplace is { } marketplace)
         {
             try
             {
@@ -561,18 +631,17 @@ public sealed partial class CreatorApp
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogWarning(error, "Marketplace experience upsert failed for {Handle}.", handle);
-                await Show(State with
+                ctx.Log.LogWarning(error, "Marketplace experience upsert failed for {Handle}.", handle);
+                return state with
                 {
                     ShareSheet = sheet with { IsOpen = true, Step = 3, Error = error.Message },
                     Status = $"Could not publish {handle}: {error.Message}",
-                });
-                return;
+                };
             }
         }
 
         var postId = $"exp-{experienceId}";
-        if (Posts is { } posts)
+        if (ctx.Posts is { } posts)
         {
             try
             {
@@ -584,21 +653,20 @@ public sealed partial class CreatorApp
                     Id: postId,
                     Title: title,
                     Audience: new Audience.Only([]),
-                    CreatedAt: NowUtc()));
+                    CreatedAt: ctx.NowUtc()));
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogWarning(error, "Post publish failed while packaging experience {Handle}.", handle);
-                await Show(State with
+                ctx.Log.LogWarning(error, "Post publish failed while packaging experience {Handle}.", handle);
+                return state with
                 {
                     ShareSheet = sheet with { IsOpen = true, Step = 3, Error = error.Message },
                     Status = $"Could not publish {handle}: {error.Message}",
-                });
-                return;
+                };
             }
         }
 
-        await Show(State with
+        return state with
         {
             ShareSheet = sheet with
             {
@@ -617,21 +685,13 @@ public sealed partial class CreatorApp
                 Error = null,
             },
             Status = $"Published Experience {handle} ({ShortSha(digest)})",
-        });
+        };
     }
 
-    private async Task EnsureBehaviorsLoadedAsync()
-    {
-        if (State.Behaviors.Length == 0)
-        {
-            await RefreshBehaviorsAsync();
-        }
-    }
-
-    private async Task RefreshBehaviorsAsync()
+    public static async Task<CreatorWorkspaceState> RefreshBehaviorsAsync(Context ctx, CreatorWorkspaceState state)
     {
         BehaviorScriptManifest[] mounted = [];
-        if (BehaviorHost is { } host)
+        if (ctx.BehaviorHost is { } host)
         {
             try
             {
@@ -639,12 +699,12 @@ public sealed partial class CreatorApp
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogDebug(error, "Optional IBehaviorHost.ListMounted skipped.");
+                ctx.Log.LogWarning(error, "Optional IBehaviorHost.ListMounted skipped.");
             }
         }
 
-        var merged = CreatorBehaviorCatalog.MergeCatalog(State.Behaviors, mounted);
-        var activeId = State.SelectedBehaviorId;
+        var merged = CreatorBehaviorCatalog.MergeCatalog(state.Behaviors, mounted);
+        var activeId = state.SelectedBehaviorId;
         if (string.IsNullOrWhiteSpace(activeId)
             || !merged.Any(b => string.Equals(b.ScriptId, activeId, StringComparison.Ordinal)))
         {
@@ -653,7 +713,8 @@ public sealed partial class CreatorApp
 
         if (activeId is not null && Array.Find(merged, b => string.Equals(b.ScriptId, activeId, StringComparison.Ordinal)) is { } activeEntry)
         {
-            var inspected = await RefreshEntryCapabilitiesAsync(activeEntry);
+            var hydrated = await HydrateFromSkillNeuronAsync(ctx, activeEntry);
+            var inspected = await RefreshEntryCapabilitiesAsync(ctx, hydrated);
             for (var i = 0; i < merged.Length; i++)
             {
                 if (string.Equals(merged[i].ScriptId, inspected.ScriptId, StringComparison.Ordinal))
@@ -664,17 +725,59 @@ public sealed partial class CreatorApp
             }
         }
 
-        await Show(State with
+        return state with
         {
             Behaviors = merged,
             SelectedBehaviorId = activeId,
-            Status = State.Status,
-        });
+            Status = state.Status,
+        };
     }
 
-    private async Task<CreatorBehaviorEntry> RefreshEntryCapabilitiesAsync(CreatorBehaviorEntry entry)
+    public static CreatorBehaviorEntry? FindBehavior(CreatorWorkspaceState state, string scriptId)
+        => Array.Find(state.Behaviors, b => string.Equals(b.ScriptId, scriptId, StringComparison.Ordinal));
+
+    private static async Task<CreatorWorkspaceState> EnsureBehaviorsLoadedAsync(Context ctx, CreatorWorkspaceState state)
+        => state.Behaviors.Length == 0 ? await RefreshBehaviorsAsync(ctx, state) : state;
+
+    private static async Task<CreatorBehaviorEntry> HydrateFromSkillNeuronAsync(Context ctx, CreatorBehaviorEntry entry)
     {
-        var caps = await InspectCapabilitiesSafeAsync(entry.ScriptId, entry.CSharpSource);
+        if (entry.HasUnsavedEdits || ctx.Skill(entry.ScriptId) is not { } skill)
+        {
+            return entry;
+        }
+
+        try
+        {
+            var snap = await skill.Read();
+            if (snap.Version <= 0 && snap.PendingRevision is null)
+            {
+                return entry;
+            }
+
+            return entry with
+            {
+                DisplayName = string.IsNullOrWhiteSpace(snap.Title) ? entry.DisplayName : snap.Title,
+                CSharpSource = !string.IsNullOrWhiteSpace(snap.CSharpSource)
+                    ? snap.CSharpSource
+                    : (snap.PendingRevision?.CSharpSource ?? entry.CSharpSource),
+                FeatureText = !string.IsNullOrWhiteSpace(snap.FeatureText)
+                    ? snap.FeatureText
+                    : (snap.PendingRevision?.FeatureText is { Length: > 0 } pf ? pf : entry.FeatureText),
+                Version = Math.Max(1, snap.Version),
+                ConsentedContracts = snap.ConsentedContracts,
+                PendingRevision = snap.PendingRevision,
+            };
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ctx.Log.LogWarning(error, "Optional ISkill.Read skipped for {ScriptId}.", entry.ScriptId);
+            return entry;
+        }
+    }
+
+    private static async Task<CreatorBehaviorEntry> RefreshEntryCapabilitiesAsync(Context ctx, CreatorBehaviorEntry entry)
+    {
+        var caps = await InspectCapabilitiesSafeAsync(ctx, entry.ScriptId, entry.CSharpSource);
         return CreatorBehaviorCatalog.BuildEntry(
             entry.ScriptId,
             entry.DisplayName,
@@ -690,12 +793,15 @@ public sealed partial class CreatorApp
             MountedSha256 = entry.MountedSha256,
             LastError = entry.LastError,
             ProcessedCount = entry.ProcessedCount,
+            Version = entry.Version,
+            ConsentedContracts = entry.ConsentedContracts,
+            PendingRevision = entry.PendingRevision,
         };
     }
 
-    private async Task<BehaviorCapabilities> InspectCapabilitiesSafeAsync(string scriptId, string csharpSource)
+    private static async Task<BehaviorCapabilities> InspectCapabilitiesSafeAsync(Context ctx, string scriptId, string csharpSource)
     {
-        if (BehaviorHost is { } host)
+        if (ctx.BehaviorHost is { } host)
         {
             try
             {
@@ -703,7 +809,7 @@ public sealed partial class CreatorApp
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogDebug(error, "IBehaviorHost.InspectCapabilities failed for {ScriptId}; using structural fallback.", scriptId);
+                ctx.Log.LogWarning(error, "IBehaviorHost.InspectCapabilities failed for {ScriptId}; using structural fallback.", scriptId);
             }
         }
 
@@ -720,29 +826,16 @@ public sealed partial class CreatorApp
             isValid ? [] : ["Behavior script source cannot be empty."]);
     }
 
-    private CreatorBehaviorEntry? FindBehavior(string scriptId)
-        => Array.Find(State.Behaviors, b => string.Equals(b.ScriptId, scriptId, StringComparison.Ordinal));
-
-    private bool IsNonPersonCaller()
-    {
-        try
-        {
-            return Context.Caller is { } caller && caller.Actor is not (Actor.Person or Actor.Kernel);
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
-    private (string[] Rights, string[] Signals) AggregateRightsAndSignals(string[] scriptIds)
+    private static (string[] Rights, string[] Signals) AggregateRightsAndSignals(CreatorWorkspaceState state, string[] scriptIds)
     {
         var set = new HashSet<string>(scriptIds, StringComparer.Ordinal);
-        var entries = State.Behaviors.Where(b => set.Contains(b.ScriptId)).ToArray();
+        var entries = state.Behaviors.Where(b => set.Contains(b.ScriptId)).ToArray();
         var rights = entries.SelectMany(static e => e.ScopedContracts).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         var signals = entries.SelectMany(static e => e.SubscribedSignals).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return (rights, signals);
     }
+
+    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static string ShortSha(string sha)
         => string.IsNullOrEmpty(sha) ? "none" : (sha.Length <= 8 ? sha : sha[..8]);

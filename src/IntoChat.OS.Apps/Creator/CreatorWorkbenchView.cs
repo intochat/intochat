@@ -8,12 +8,12 @@ using static IntoChat.OS.UI.Kit;
 namespace IntoChat.OS.Apps.Creator;
 
 /// <summary>
-/// Creator v2 Center Split Workbench (Plain-English Reqnroll <c>.feature</c> Specification + C# Behavior Script &amp; AST Capabilities)
+/// Full-width Creator Skills Studio Stage (backed by <c>ISkill</c> + <c>IBehaviorHost</c>)
 /// and the 3-step Experience Packaging &amp; Share Sheet.
 /// </summary>
 public static class CreatorWorkbenchView
 {
-    public static Node RenderWorkbench(CreatorWorkspaceState state)
+    public static Node RenderWorkbench(CreatorWorkspaceState state, CreatorView.Children? controls = null)
     {
         ArgumentNullException.ThrowIfNull(state);
 
@@ -24,20 +24,25 @@ public static class CreatorWorkbenchView
 
         var behavior = state.ActiveBehavior ?? CreatorBehaviorCatalog.BuiltInBehaviors()[0];
         var parsedFeature = CreatorBehaviorVerifier.ParseFeature(behavior.FeatureText);
+        var hasPending = behavior.PendingRevision is not null
+            || (!string.IsNullOrWhiteSpace(state.PendingMountConsentPlanId)
+                && string.Equals(state.PendingMountConsentScriptId, behavior.ScriptId, StringComparison.Ordinal));
 
-        var mountPill = behavior.IsMounted
-            ? StatusPill(
-                behavior.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
-                $"{behavior.MountStatus?.ToString() ?? "Mounted"} · {ShortSha(behavior.MountedSha256 ?? behavior.Sha256)}")
-            : !string.IsNullOrWhiteSpace(state.PendingMountConsentPlanId)
-                && string.Equals(state.PendingMountConsentScriptId, behavior.ScriptId, StringComparison.Ordinal)
-                ? StatusPill(StatusKind.NeedsYou, "Needs Owner Consent")
+        var mountPill = hasPending
+            ? StatusPill(StatusKind.NeedsYou, "Needs Owner Consent")
+            : behavior.IsMounted
+                ? StatusPill(
+                    behavior.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
+                    $"v{Math.Max(1, behavior.Version)} · {behavior.MountStatus?.ToString() ?? "Mounted"} · {ShortSha(behavior.MountedSha256 ?? behavior.Sha256)}")
                 : StatusPill(StatusKind.Idle, $"{behavior.Origin} · {ShortSha(behavior.Sha256)}");
 
         var headerActions = new List<Node>
         {
             mountPill,
-            GhostButton(state.ShowScriptEditor ? "Hide C# Script" : "Show C# Script", "code")
+            StatusPill(
+                behavior.IsValid ? StatusKind.Done : StatusKind.Error,
+                behavior.IsValid ? "AST Valid" : $"{behavior.ValidationErrors.Length} Error(s)"),
+            GhostButton(state.ShowScriptEditor ? "Read-Only View" : "Edit Code", "code")
                 .Key("behavior-toggle-script")
                 .Small()
                 .Sends(new CreatorToggleScriptEditor(!state.ShowScriptEditor)),
@@ -52,40 +57,115 @@ public static class CreatorWorkbenchView
                     .Sends(new CreatorUnmountBehavior(behavior.ScriptId)));
         }
 
+        var subtitle = behavior.IsMounted
+            ? $"{behavior.ScriptId} · {behavior.ProcessedCount} event(s) handled · {parsedFeature.Scenarios.Count} scenario(s)"
+            : $"{behavior.ScriptId} · {parsedFeature.Scenarios.Count} scenario(s)";
+
         var header = HeaderBar(
-            behavior.ScriptId,
-            $"Experience: {behavior.ExperienceId} · {parsedFeature.Scenarios.Count} scenario(s)",
+            behavior.DisplayName,
+            subtitle,
             [.. headerActions]);
 
-        var pane1 = RenderFeatureSpecPane(behavior, parsedFeature, state.LastScenarioRun);
-        var pane2 = RenderBehaviorScriptPane(state, behavior);
+        var wiringBar = RenderWiringStrip(behavior);
+        var tabBar = RenderSkillTabBar(state, parsedFeature.Scenarios.Count, controls);
+        var activeTabBody = state.SkillTab switch
+        {
+            "spec" => RenderFeatureSpecPane(behavior, parsedFeature, state.LastScenarioRun),
+            "activity" => RenderActivityAndPermissionsPane(behavior, state.LastScenarioRun),
+            _ => RenderBehaviorScriptPane(state, behavior),
+        };
 
-        return VStack(Space.Md)[
-            header,
-            Split(pane1, pane2, leadingExtent: 460, gap: Space.Md)
+        var sections = new List<Node> { header, wiringBar };
+
+        if (behavior.PendingRevision is { } pending)
+        {
+            var unconsented = pending.UnconsentedContracts.Length > 0
+                ? string.Join(", ", pending.UnconsentedContracts)
+                : string.Join(", ", pending.ScopedContracts);
+            sections.Add(Card(
+                "Pending Revision Staged by @ino",
+                $"Requires owner consent for contracts: {unconsented}")[
+                HStack(Space.Xs)[
+                    PrimaryButton("Approve & Hot-Mount Revision", Icons.Check)
+                        .Key("behavior-approve-pending-card")
+                        .Small()
+                        .Sends(new CreatorApproveSkill(behavior.ScriptId)),
+                    StatusPill(StatusKind.Idle, $"SHA-256 · {ShortSha(pending.Sha256, 12)}")
+                ],
+                CodeBlock(behavior.FileName, pending.CSharpSource, "csharp", maxHeight: 200)
+            ]);
+        }
+
+        if (!behavior.IsValid && behavior.ValidationErrors.Length > 0)
+        {
+            sections.Add(Banner("Compilation & Validation Errors", string.Join("\n", behavior.ValidationErrors), tone: "error"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(behavior.LastError))
+        {
+            sections.Add(Banner("Runtime Fault", behavior.LastError, tone: "error"));
+        }
+
+        sections.Add(tabBar);
+        sections.Add(activeTabBody);
+
+        return VStack(Space.Md, [.. sections]);
+    }
+
+    private static Node RenderWiringStrip(CreatorBehaviorEntry behavior)
+    {
+        var triggers = behavior.SubscribedSignals.Length > 0
+            ? behavior.SubscribedSignals.Select(static s => (Node)StatusPill(StatusKind.Done, $"On: {s}")).ToArray()
+            : [StatusPill(StatusKind.Idle, "No signal triggers")];
+
+        var contracts = behavior.ScopedContracts.Length > 0
+            ? behavior.ScopedContracts.Select(static c => (Node)StatusPill(StatusKind.Working, $"Uses: {c}")).ToArray()
+            : [StatusPill(StatusKind.Idle, "Pure signal transform")];
+
+        return Toolbar([
+            .. triggers,
+            MutedText("→"),
+            .. contracts,
+            FlexSpacer(),
+            StatusPill(StatusKind.Idle, $"SHA · {ShortSha(behavior.Sha256, 8)}"),
+        ]);
+    }
+
+    private static Node RenderSkillTabBar(CreatorWorkspaceState state, int scenarioCount, CreatorView.Children? controls)
+    {
+        var specLabel = string.Create(CultureInfo.InvariantCulture, $"Behavior Test ({scenarioCount})");
+        if (controls?.TabStrip(CreatorView.SkillTabsKey, new TabStripProps(
+            [
+                new("code", "C# Code"),
+                new("spec", specLabel),
+                new("activity", "Permissions & Activity"),
+            ],
+            AutomationName: "Skill view",
+            SelectedId: state.SkillTab)) is { } tabStrip)
+        {
+            return tabStrip;
+        }
+
+        return HStack(Space.Xs)[
+            SkillTabButton("code", "C# Code", state.SkillTab == "code"),
+            SkillTabButton("spec", specLabel, state.SkillTab == "spec"),
+            SkillTabButton("activity", "Permissions & Activity", state.SkillTab == "activity")
         ];
     }
+
+    private static Node SkillTabButton(string tabId, string label, bool active)
+        => (active ? PrimaryButton(label) : GhostButton(label))
+            .Key($"skill-tab:{tabId}")
+            .Small()
+            .Style(OsMixStyles.FilterPill(active))
+            .Sends(new CreatorSelectSkillTab(tabId));
 
     private static Node RenderFeatureSpecPane(
         CreatorBehaviorEntry behavior,
         GherkinFeature parsedFeature,
         CreatorScenarioRunReport? lastRun)
     {
-        var children = new List<Node>
-        {
-            HStack(Space.Xs)[
-                SectionHeader("Plain-English Specification", behavior.FeatureFileName),
-                FlexSpacer(),
-                StatusPill(
-                    parsedFeature.Scenarios.Count > 0 ? StatusKind.Done : StatusKind.NeedsYou,
-                    string.Create(CultureInfo.InvariantCulture, $"{parsedFeature.Scenarios.Count} Scenario(s)"))
-            ],
-            MultilineField("Specification (.feature)", "Feature: ...\n\n  Scenario: ...\n    Given ...\n    When ...\n    Then ...")
-                .Key("behavior-feature-editor")
-                .Value(behavior.FeatureText)
-                .Description("Edit plain-English Reqnroll Given/When/Then scenarios directly.")
-                .SendsOnChange(new CreatorEditBehaviorFeature(behavior.ScriptId)),
-        };
+        var children = new List<Node>();
 
         if (lastRun is not null && string.Equals(lastRun.ScriptId, behavior.ScriptId, StringComparison.Ordinal))
         {
@@ -95,10 +175,17 @@ public static class CreatorWorkbenchView
         {
             var previewRows = parsedFeature.Scenarios.Select(sc =>
                 (Node)MutedText($"• {sc.Name} ({sc.Steps.Count} step(s))")).ToArray();
-            children.Add(Card("Scenarios Ready", "Click 'Run Scenarios' in the top bar for deterministic TestOS verification.")[
+            children.Add(Card("Scenarios Ready", "Click 'Verify Scenarios' in the top bar to run in-memory TestOS verification.")[
                 VStack(Space.Xs, previewRows)
             ]);
         }
+
+        children.Add(
+            MultilineField($"Gherkin Specification ({behavior.FeatureFileName})", "Feature: ...\n\n  Scenario: ...\n    Given ...\n    When ...\n    Then ...")
+                .Key("behavior-feature-editor")
+                .Value(behavior.FeatureText)
+                .Description("Plain-English Given/When/Then BDD specification verified in-memory on TestOS.")
+                .SendsOnChange(new CreatorEditBehaviorFeature(behavior.ScriptId)));
 
         return VStack(Space.Sm, [.. children]);
     }
@@ -145,39 +232,26 @@ public static class CreatorWorkbenchView
 
     private static Node RenderBehaviorScriptPane(CreatorWorkspaceState state, CreatorBehaviorEntry behavior)
     {
-        var children = new List<Node>
-        {
-            HStack(Space.Xs)[
-                SectionHeader("C# Behavior Script", behavior.FileName),
-                FlexSpacer(),
-                StatusPill(
-                    behavior.IsValid ? StatusKind.Done : StatusKind.Error,
-                    behavior.IsValid ? "AST Valid" : $"{behavior.ValidationErrors.Length} Error(s)")
-            ],
-        };
-
         if (state.ShowScriptEditor)
         {
-            children.Add(
-                MultilineField("C# Script (Brain.On<T>())", "// Subscribe via Brain.On<UserMessagePosted>(ct: ct)")
-                    .Key("behavior-script-editor")
-                    .Value(behavior.CSharpSource)
-                    .Description("Compiled and capability-inspected by IBehaviorHost.InspectCapabilities.")
-                    .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId)));
-        }
-        else
-        {
-            children.Add(CodeBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 260));
+            return MultilineField($"C# Reactive Skill ({behavior.FileName})", "// await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { ... }")
+                .Key("behavior-script-editor")
+                .Value(behavior.CSharpSource)
+                .Description("Top-level C# behavior script using Brain.On<TSignal>(twin?) and Brain.Get<TContract>(key).")
+                .SendsOnChange(new CreatorEditBehaviorScript(behavior.ScriptId));
         }
 
-        children.Add(RenderCapabilitiesCard(behavior));
-        return VStack(Space.Sm, [.. children]);
+        return CodeBlock(behavior.FileName, behavior.CSharpSource, "csharp", maxHeight: 520);
     }
 
-    private static Node RenderCapabilitiesCard(CreatorBehaviorEntry behavior)
+    private static Node RenderActivityAndPermissionsPane(CreatorBehaviorEntry behavior, CreatorScenarioRunReport? lastRun)
     {
+        var consented = new HashSet<string>(behavior.ConsentedContracts ?? [], StringComparer.OrdinalIgnoreCase);
         var contractNodes = behavior.ScopedContracts.Length > 0
-            ? behavior.ScopedContracts.Select(c => (Node)StatusPill(StatusKind.Working, c)).ToArray()
+            ? behavior.ScopedContracts.Select(c =>
+                (Node)StatusPill(
+                    consented.Contains(c) || behavior.IsMounted ? StatusKind.Done : StatusKind.Working,
+                    consented.Contains(c) || behavior.IsMounted ? $"{c} · Consented" : c)).ToArray()
             : [MutedText("None (pure signal transform)")];
 
         var signalNodes = behavior.SubscribedSignals.Length > 0
@@ -187,15 +261,16 @@ public static class CreatorWorkbenchView
         var rows = new List<Node>
         {
             HStack(Space.Xs)[
+                StatusPill(StatusKind.Idle, $"Version · v{Math.Max(1, behavior.Version)}"),
                 StatusPill(StatusKind.Idle, $"SHA-256 · {ShortSha(behavior.Sha256, 12)}"),
                 behavior.IsMounted
                     ? StatusPill(StatusKind.Done, $"Live Mounted ({behavior.ProcessedCount} handled)")
                     : StatusPill(StatusKind.Idle, "Not Mounted")
             ],
-            SectionHeader("Scoped Contracts (Brain.Get<T>())"),
-            HStack(Space.Xs, contractNodes),
             SectionHeader("Subscribed Signals (Brain.On<T>())"),
             HStack(Space.Xs, signalNodes),
+            SectionHeader("Twin & OS Contracts (Brain.Get<T>())"),
+            HStack(Space.Xs, contractNodes),
         };
 
         if (behavior.PersonOnlyCalls.Length > 0)
@@ -204,19 +279,19 @@ public static class CreatorWorkbenchView
             rows.Add(HStack(Space.Xs, [.. behavior.PersonOnlyCalls.Select(p => StatusPill(StatusKind.NeedsYou, p))]));
         }
 
-        if (!behavior.IsValid && behavior.ValidationErrors.Length > 0)
+        var cards = new List<Node>
         {
-            rows.Add(Banner("Validation Errors", string.Join("\n", behavior.ValidationErrors), tone: "error"));
+            Card("Skill Permissions & Runtime Wiring", "Extracted deterministically via Roslyn AST capability inspection")[
+                VStack(Space.Xs, [.. rows])
+            ],
+        };
+
+        if (lastRun is not null && string.Equals(lastRun.ScriptId, behavior.ScriptId, StringComparison.Ordinal))
+        {
+            cards.Add(RenderScenarioRunCard(lastRun));
         }
 
-        if (!string.IsNullOrWhiteSpace(behavior.LastError))
-        {
-            rows.Add(Banner("Runtime Fault", behavior.LastError, tone: "error"));
-        }
-
-        return Card("AST-Inferred Capabilities", "Extracted deterministically via IBehaviorHost.InspectCapabilities")[
-            VStack(Space.Xs, [.. rows])
-        ];
+        return VStack(Space.Sm, [.. cards]);
     }
 
     private static Node RenderShareSheet(CreatorWorkspaceState state)

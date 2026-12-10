@@ -2,7 +2,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Native = IntoChat.OS.Host.Execution.WindowsAppContainerRunner.Native;
+using Native = IntoChat.OS.Host.Execution.WindowsConfinementNative;
 
 namespace IntoChat.OS.Host.Execution;
 
