@@ -293,6 +293,38 @@ public sealed class AgentTurnEngineFacts
         Assert.DoesNotContain(view.Entries.OfType<Said>(), static s => s.By is Participant.Human);
     }
 
+    [Fact]
+    public async Task ATurnCarryingAKernelStampedAuthorIsNotRefused()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<ConversationNeuron>();
+        os.Register<MemoryNeuron>();
+        os.Register<AgentTurnEngineNeuron>();
+        os.Register<FakeStreamingLlmNeuron>();
+
+        // A kernel caller carries no person and no IIdentityClient is bound, so only the routed author can supply one.
+        using var kernel = os.Edge.Enter(os.Edge.Kernel(OwnerBrain));
+        Assert.Null(os.Edge.Current?.For);
+
+        var outcome = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+            new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/stamped-author", "Hello from the routed author", "m-stamped", OriginPersonAccount: "ada"),
+            Ct);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Null(outcome.Error);
+        var view = await os.Brain.Get<IConversation>("conversations/stamped-author").Read();
+        Assert.Single(view.Entries.OfType<Said>(), static s => s.By is Participant.Assistant);
+    }
+
     [Neuron("ai.llm")]
     private sealed class FakeStreamingLlmNeuron : Neuron, ILLM
     {
