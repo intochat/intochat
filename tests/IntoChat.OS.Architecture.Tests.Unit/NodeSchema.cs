@@ -63,7 +63,7 @@ internal static class NodeSchema
     private static IEnumerable<T> Attributes<T>(Type type, PropertyInfo property) where T : Attribute
         => property.GetCustomAttributes<T>().Concat(Parameter(type, property)?.GetCustomAttributes<T>() ?? []);
 
-    // A control neuron: a concrete Screen<TState> under IntoChat.OS.Modules.UI.Controls (src/Modules/UI/Controls, one file per control).
+    // A control neuron: a concrete Screen<TState> under IntoChat.OS.Modules.UI.Controls (src/Modules/Workspace/UI/Controls, one file per control).
     internal const string ControlsNamespace = "IntoChat.OS.Modules.UI.Controls";
 
     internal static Type[] ControlNeurons() => [.. typeof(IntoChat.OS.Modules.UI.UiModule).Assembly.GetTypes()
