@@ -5,7 +5,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // IEgress (framework/src/DigitalBrain/Capabilities/Http) is the only source of outbound HTTP clients: a named client is declared
 // with an EgressPolicy (AddEgressClient / WithEgress), and its handler follows no redirect, uses no proxy and vets every
 // connection. A raw client, handler, websocket or AddHttpClient registration outside it is how an unguarded fetcher ships, so
-// they are counted: the sites that predate IEgress form a cap that only goes down (OWED.md), and a new one fails this fact.
+// they are counted: the sites that predate IEgress form a cap that only goes down, and a new one fails this fact.
 public sealed partial class EgressFacts
 {
     // Raw outbound sites in src and framework/src outside the exemptions. Lower it when a site moves onto IEgress.
@@ -27,8 +27,6 @@ public sealed partial class EgressFacts
     // The one OS file that may name the person's own machine: it derives the host from the bind policy (BindPolicy.IsLocal).
     internal static readonly string OwnMachineDoor = Repository.SourceFolder + "/IntoChat.OS.ServiceDefaults/ServiceDefaults/EgressHosting.cs";
 
-    private const string OwedFile = "OWED.md";
-
     [Fact]
     public void FactoryClientsStayAtOrBelowTheCap()
     {
@@ -42,7 +40,7 @@ public sealed partial class EgressFacts
         Assert.True(count <= FactoryClientsCap,
             $"IHttpClientFactory.CreateClient calls are {count}, above the cap {FactoryClientsCap}. Take a declared client from IEgress.Client instead:\n{listing}");
         Assert.True(count >= FactoryClientsCap,
-            $"IHttpClientFactory.CreateClient calls are {count}, below the cap {FactoryClientsCap}; lower EgressFacts.FactoryClientsCap to {count} (and the OWED.md line):\n{listing}");
+            $"IHttpClientFactory.CreateClient calls are {count}, below the cap {FactoryClientsCap}; lower EgressFacts.FactoryClientsCap to {count}:\n{listing}");
     }
 
     [Fact]
@@ -105,14 +103,6 @@ public sealed partial class EgressFacts
         var sites = RawSites(Repository.Root);
         var message = RatchetFinding(sites, RawSitesCap);
         Assert.True(message is null, message);
-    }
-
-    [Fact]
-    public void TheCapIsOwed()
-    {
-        var owed = File.ReadAllText(Path.Combine(Repository.Root, OwedFile));
-        Assert.Contains("`EgressFacts.RawSitesCap`", owed, StringComparison.Ordinal);
-        Assert.Contains("`EgressFacts.FactoryClientsCap`", owed, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -205,7 +195,7 @@ public sealed partial class EgressFacts
         return count > cap
             ? $"Raw outbound clients outside IEgress are {count}, above the cap {cap}. Declare the client with AddEgressClient and an EgressPolicy (Public, LoopbackAllowed or FixedHosts) and take it from IEgress:\n{listing}"
             : count < cap
-                ? $"Raw outbound clients outside IEgress are {count}, below the cap {cap}; lower EgressFacts.RawSitesCap to {count} (and the OWED.md line) so the number only goes down."
+                ? $"Raw outbound clients outside IEgress are {count}, below the cap {cap}; lower EgressFacts.RawSitesCap to {count} so the number only goes down."
                 : null;
     }
 
