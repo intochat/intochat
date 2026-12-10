@@ -261,6 +261,7 @@ internal sealed class AgentTurnEngineNeuron(
                     {
                         var identityClient = scopedServices!.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
                         IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwnerStamp? ownerStamp = null;
+                        Exception? ownerStampFailure = null;
                         try
                         {
                             ownerStamp = await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners
@@ -268,7 +269,7 @@ internal sealed class AgentTurnEngineNeuron(
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException)
                         {
-                            Logger.LogDebug(ex, "Could not resolve directory owner for turn engine on brain {BrainId}.", Id.Brain.Value);
+                            ownerStampFailure = ex;
                         }
 
                         if (ownerStamp is not null)
@@ -277,12 +278,13 @@ internal sealed class AgentTurnEngineNeuron(
                         }
                         else
                         {
-                            var personAccount = !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
-                                ? request.OriginPersonAccount.Trim()
-                                : view?.Entries.OfType<Said>().LastOrDefault(static s => !s.Deleted && s.By is Participant.Human)?.By is Participant.Human human
-                                    ? human.Account.Value
-                                    : Id.Brain.Value;
-                            capturedCaller = edge.Person(personAccount, personAccount, Id.Brain);
+                            // A caller with no kernel-stamped person and a brain whose directory resolves no owner has no
+                            // person behind the turn to act for; inventing one would defeat the stamped-caller check in
+                            // AgentTools.Marked, which refuses a tool call that has no person.
+                            var refusal = $"No person is behind this turn on brain '{Id.Brain.Value}': the caller carries no kernel-stamped person and the brain directory resolved no owner.";
+                            Logger.LogWarning(ownerStampFailure, "Refusing agent turn for {ConversationKey} on brain {BrainId}: {Refusal}", conversationKey, Id.Brain.Value, refusal);
+                            await conversation.FailReply(replyHandle.ReplyId, refusal, turnCt).ConfigureAwait(true);
+                            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: refusal);
                         }
                     }
                 }

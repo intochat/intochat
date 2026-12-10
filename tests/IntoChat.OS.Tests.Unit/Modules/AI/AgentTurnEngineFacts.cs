@@ -13,6 +13,7 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -252,6 +253,46 @@ public sealed class AgentTurnEngineFacts
         Assert.Equal("gpt-5.4", assistantSaid.Model?.Value);
     }
 
+    [Fact]
+    public async Task ATurnWithNoStampedPersonAndNoOwnerIsRefused()
+    {
+        EdgeAuthority? capturedEdge = null;
+        var collection = new ServiceCollection()
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton(_ => capturedEdge ?? throw new InvalidOperationException("EdgeAuthority not yet captured."));
+        collection.AddOptions<AIOptions>();
+        collection.AddSingleton<ModelCatalog>();
+        collection.AddSingleton<IChatClient, NeverCalledChatClient>();
+        var services = collection.BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        capturedEdge = os.Edge;
+        os.Register<ConversationNeuron>();
+        os.Register<MemoryNeuron>();
+        os.Register<AgentTurnEngineNeuron>();
+        os.Register<FakeStreamingLlmNeuron>();
+
+        // A kernel caller carries no person, and no IIdentityClient is bound, so no owner stamp resolves either.
+        using var kernel = os.Edge.Enter(os.Edge.Kernel(OwnerBrain));
+        Assert.Null(os.Edge.Current?.For);
+
+        var outcome = await os.Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+            new AgentTurnRequest("ino", $"{OwnerBrain.Value}/conversations/no-person", "Hello without a person", "m-no-person"),
+            Ct);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("No person is behind this turn", outcome.Error, StringComparison.Ordinal);
+        Assert.NotNull(outcome.ReplyMessageId);
+
+        var view = await os.Brain.Get<IConversation>("conversations/no-person").Read();
+        Assert.DoesNotContain(view.Entries.OfType<Said>(), static s => s.By is Participant.Human);
+    }
+
     [Neuron("ai.llm")]
     private sealed class FakeStreamingLlmNeuron : Neuron, ILLM
     {
@@ -305,5 +346,28 @@ public sealed class AgentTurnEngineFacts
 
         public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
             => Task.FromResult("""{"intent":"reply"}""");
+    }
+
+    // Only the turn-loop gate is needed here: the refusal must keep the turn from ever reaching a model call.
+    private sealed class NeverCalledChatClient : IChatClient
+    {
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default)
+            => throw new InvalidOperationException("The refusal must happen before any model call.");
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
     }
 }
