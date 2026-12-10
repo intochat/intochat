@@ -58,7 +58,6 @@ internal sealed record TargetedViewportResponse(
 [JsonSerializable(typeof(AppUiEndpoints.ActRequest))]
 [JsonSerializable(typeof(DesktopShellProjection))]
 [JsonSerializable(typeof(ComputeSummaryResponse))]
-[JsonSerializable(typeof(ComputeRow[]))]
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(DigitalBrain.UI.View))]
 [JsonSerializable(typeof(WebBrowserView))]

@@ -65,8 +65,6 @@ internal static class AppUiEndpoints
             => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
             => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
-        brainRoutes.MapGet("/compute/recent", (HttpContext http)
-            => ReadComputeRecent(BrainScope.CurrentId(), HttpCaller.Current(http)));
         brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
             => Act(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
     }
@@ -91,19 +89,6 @@ internal static class AppUiEndpoints
         return OkJson(
             new ComputeSummaryResponse(balance, state.SpentMicros, state.Rows ?? []),
             ShellUiJsonContext.Default.ComputeSummaryResponse);
-    }
-
-    internal static IResult ReadComputeRecent(string scope, DigitalBrain.Access.Caller? caller)
-    {
-        if (caller?.For?.Principal is not { Length: > 0 })
-        {
-            throw new UnauthorizedAccessException("Only a signed-in person reads compute usage.");
-        }
-        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope))
-        {
-            throw new UnauthorizedAccessException("The compute log belongs to another brain.");
-        }
-        return OkJson(Array.Empty<IntoChat.OS.Modules.Flutter.Compute.ComputeRow>(), ShellUiJsonContext.Default.ComputeRowArray);
     }
 
     internal static async Task<IResult> ReadDesktopProjection(
