@@ -1,56 +1,105 @@
 using System.Globalization;
+using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
+/// <summary>Normalized identity of a participant referenced in an email, attendee record, or speaker turn.</summary>
+public readonly record struct MemoryParticipantRef(string Key, string Name, string? Email);
+
 /// <summary>
-/// Pure DDD projection builders transforming raw Calendar and Plaud archive rows into connected
-/// graph entities (<c>:Meeting</c>, <c>:MeetingSeries</c>, <c>:Recording</c>, <c>:Person</c>,
-/// <c>:Organization</c>, <c>:Topic</c>, <c>:ActionItem</c>, <c>:Decision</c>) and speaker-attributed vector notes.
+/// Schema-driven DDD projections transforming structured Calendar and Plaud SQLite records into
+/// RelateDB graph entities (<c>:Calendar</c>, <c>:Meeting</c>, <c>:MeetingSeries</c>, <c>:Recording</c>,
+/// <c>:Person</c>, <c>:Topic</c>, <c>:ActionItem</c>, <c>:Highlight</c>) and speaker-attributed vector notes.
+/// Relies strictly on explicit schema columns, JSON payloads, and Markdown AST structure — zero domain/word blacklists.
 /// </summary>
 public static partial class MemoryArchiveProjections
 {
     public const int DefaultChunkCharacters = 1800;
 
-    private static readonly HashSet<string> PublicEmailDomains = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>
+    /// Parses an RFC-style mailbox (<c>Name &lt;user@host&gt;</c>), pipe-joined attendee (<c>user@host|Name</c>),
+    /// email address, or display name into a canonical <see cref="MemoryParticipantRef"/>.
+    /// Returns <c>null</c> for blank values or unattributed diarization slot placeholders (<c>Speaker 1</c>).
+    /// </summary>
+    public static MemoryParticipantRef? TryParseParticipant(string? raw, string? explicitDisplayName = null)
     {
-        "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
-        "icloud.com", "me.com", "mac.com", "yahoo.com", "proton.me", "protonmail.com",
-        "yandex.ru", "yandex.com", "mail.ru", "ukr.net", "i.ua",
-        "group.calendar.google.com", "resource.calendar.google.com", "calendar.google.com",
-        "example.com", "example.org", "test.local", "localhost",
-    };
+        if (string.IsNullOrWhiteSpace(raw) && string.IsNullOrWhiteSpace(explicitDisplayName))
+        {
+            return null;
+        }
 
-    private static readonly HashSet<string> NoiseMeetingTitles = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "lunch", "no book", "booked", "busy", "focus", "focus time", "hold", "block", "blocked",
-        "out of office", "ooo", "dns", "do not schedule", "commute", "break", "personal",
-    };
+        var trimmed = (raw ?? string.Empty).Trim().Trim('"', '\'');
+        var explicitName = string.IsNullOrWhiteSpace(explicitDisplayName) ? null : explicitDisplayName.Trim();
 
-    private static readonly HashSet<string> GenericSpeakerLabels = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "speaker", "speaker 1", "speaker 2", "speaker 3", "speaker 4", "speaker 5", "speaker 6",
-        "unknown", "you", "assistant", "user", "agent",
-    };
+        string? email = null;
+        string? name = explicitName;
 
-    private static readonly HashSet<string> TopicStopWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "The", "And", "For", "With", "From", "Into", "Daily", "Weekly", "Monthly", "Sync", "Call",
-        "Meeting", "Review", "Check", "Update", "Notes", "Task", "Chat", "Team", "Work", "Session",
-        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Interview", "Intro", "Follow",
-    };
+        var pipe = trimmed.IndexOf('|', StringComparison.Ordinal);
+        if (pipe > 0)
+        {
+            var left = trimmed[..pipe].Trim();
+            var right = trimmed[(pipe + 1)..].Trim();
+            if (TryNormalizeEmail(left, out var leftMail))
+            {
+                email = leftMail;
+                name ??= right.Length > 0 ? right : null;
+            }
+            else if (TryNormalizeEmail(right, out var rightMail))
+            {
+                email = rightMail;
+                name ??= left.Length > 0 ? left : null;
+            }
+        }
+        else if (trimmed.Contains('@', StringComparison.Ordinal) && !trimmed.StartsWith('@') && MailAddress.TryCreate(trimmed, out var parsedMail))
+        {
+            email = parsedMail.Address.ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(parsedMail.DisplayName))
+            {
+                name = parsedMail.DisplayName.Trim();
+            }
+        }
+        else
+        {
+            name ??= trimmed.Trim('<', '>', '@', '*', ':').Trim();
+        }
+
+        // Google Calendar resource/group synthetic calendar addresses are calendars, not people.
+        if (email is not null && email.EndsWith(".calendar.google.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (email is null && (string.IsNullOrWhiteSpace(name) || DiarizationSlotRegex().IsMatch(name)))
+        {
+            return null;
+        }
+
+        var resolvedName = !string.IsNullOrWhiteSpace(name) ? name! : HumanizeMailboxUser(email!);
+        var slug = Slugify(resolvedName);
+        if (email is null && slug.Length == 0)
+        {
+            return null;
+        }
+
+        var key = email ?? $"person:{slug}";
+        return new MemoryParticipantRef(key, resolvedName, email);
+    }
 
     /// <summary>
-    /// Projects a batch of Calendar <c>events</c> rows and optional <c>event_attendees</c> rows into
-    /// summary vector notes and a rich connected graph (<c>:Meeting</c>, <c>:MeetingSeries</c>, <c>:Person</c>, <c>:Organization</c>, <c>:Topic</c>).
+    /// Projects Calendar <c>events</c> rows and optional <c>event_attendees</c> rows using explicit schema columns:
+    /// <c>[0]=rowid, [1]=event_ref, [2]=title, [3]=description, [4]=start_ms, [5]=end_ms, [6]=attendees_emails,
+    /// [7]=organizer_email, [8]=recurring_event_id, [9]=recurring, [10]=calendar_id, [11]=calendar_name</c>.
     /// </summary>
     public static (MemoryWriteNote[] Notes, MemoryEntity[] Entities, MemoryLink[] Links) ProjectCalendarBatch(
         string?[][] eventRows,
         string?[][]? attendeeRows = null)
     {
         ArgumentNullException.ThrowIfNull(eventRows);
+
         var attendeesByRef = new Dictionary<string, List<(string Email, string? Name, bool Organizer)>>(StringComparer.Ordinal);
         foreach (var att in attendeeRows ?? [])
         {
@@ -72,44 +121,50 @@ public static partial class MemoryArchiveProjections
         {
             if (r.Length < 7 || string.IsNullOrWhiteSpace(r[1])) { continue; }
             var eventId = r[1]!;
-            var rawTitle = r[2] ?? string.Empty;
+            var rawTitle = (r[2] ?? string.Empty).Trim();
+            var title = rawTitle.Length > 0 ? rawTitle : "(untitled meeting)";
             var description = r[3] ?? string.Empty;
             var startMs = ParseLong(r[4]);
             var endMs = ParseLong(r[5]);
             var start = DateTimeOffset.FromUnixTimeMilliseconds(startMs);
             var end = DateTimeOffset.FromUnixTimeMilliseconds(endMs);
             var organizerEmail = r.Length > 7 ? r[7] : null;
-            var recurringSeriesId = r.Length > 8 && !string.IsNullOrWhiteSpace(r[8]) ? r[8]!.Trim() : RecoverRecurringSeriesKey(eventId);
+            var explicitSeriesId = r.Length > 8 && !string.IsNullOrWhiteSpace(r[8]) ? r[8]!.Trim() : null;
+            var isRecurring = (r.Length > 9 && r[9] == "1") || explicitSeriesId is not null;
+            var recurringSeriesId = explicitSeriesId ?? (isRecurring ? ExtractIcalInstanceBaseId(eventId) : null);
+            var calendarId = r.Length > 10 && !string.IsNullOrWhiteSpace(r[10]) ? r[10]!.Trim() : null;
+            var calendarName = r.Length > 11 && !string.IsNullOrWhiteSpace(r[11]) ? r[11]!.Trim() : calendarId;
 
-            var participantMap = new Dictionary<string, (string Key, string Name, string? Email, string? Org, bool IsOrganizer)>(StringComparer.OrdinalIgnoreCase);
+            var participantMap = new Dictionary<string, (MemoryParticipantRef Person, bool IsOrganizer)>(StringComparer.OrdinalIgnoreCase);
             if (attendeesByRef.TryGetValue(eventId, out var structuredAttendees))
             {
                 foreach (var (email, displayName, isOrg) in structuredAttendees)
                 {
-                    if (ParsePerson(string.IsNullOrWhiteSpace(displayName) ? email : $"{email}|{displayName}") is { } p)
+                    if (TryParseParticipant(email, displayName) is { } p)
                     {
-                        participantMap[p.Key] = (p.Key, p.Name, p.Email, p.Org, isOrg);
+                        participantMap[p.Key] = (p, isOrg);
                     }
                 }
             }
 
             foreach (var token in (r[6] ?? string.Empty).Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
-                if (ParsePerson(token) is { } p && !participantMap.ContainsKey(p.Key))
+                if (TryParseParticipant(token) is { } p && !participantMap.ContainsKey(p.Key))
                 {
                     var isOrg = !string.IsNullOrWhiteSpace(organizerEmail) && string.Equals(p.Email, organizerEmail.Trim(), StringComparison.OrdinalIgnoreCase);
-                    participantMap[p.Key] = (p.Key, p.Name, p.Email, p.Org, isOrg);
+                    participantMap[p.Key] = (p, isOrg);
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(organizerEmail) && ParsePerson(organizerEmail) is { } orgPerson && !participantMap.ContainsKey(orgPerson.Key))
+            if (!string.IsNullOrWhiteSpace(organizerEmail) && TryParseParticipant(organizerEmail) is { } orgPerson && !participantMap.ContainsKey(orgPerson.Key))
             {
-                participantMap[orgPerson.Key] = (orgPerson.Key, orgPerson.Name, orgPerson.Email, orgPerson.Org, true);
+                participantMap[orgPerson.Key] = (orgPerson, true);
             }
 
-            var title = rawTitle.Length > 0 ? rawTitle : "(untitled meeting)";
-            var peopleLabels = participantMap.Values.Select(static p => p.Email ?? p.Name).ToArray();
-            var text = $"[{start:yyyy-MM-dd HH:mm}–{end:HH:mm}Z | {string.Join(", ", peopleLabels)}]\n{title}\n{description}";
+            var peopleLabels = participantMap.Values.Select(static x => x.Person.Email ?? x.Person.Name).ToArray();
+            var text = peopleLabels.Length > 0
+                ? $"[{start:yyyy-MM-dd HH:mm}–{end:HH:mm}Z | {string.Join(", ", peopleLabels)}]\n{title}\n{description}"
+                : $"[{start:yyyy-MM-dd HH:mm}–{end:HH:mm}Z]\n{title}\n{description}";
 
             notes.Add(new MemoryWriteNote(
                 HashId("meeting", eventId),
@@ -120,21 +175,27 @@ public static partial class MemoryArchiveProjections
                 new Dictionary<string, string?>
                 {
                     [MemoryFacets.MeetingEventRef] = eventId,
-                    [MemoryFacets.Participants] = string.Join(",", participantMap.Values.Select(static p => p.Name)),
+                    [MemoryFacets.Participants] = participantMap.Count > 0
+                        ? string.Join(",", participantMap.Values.Select(static x => x.Person.Name))
+                        : null,
                 }));
-
-            // Skip cluttering the RelateDB graph with solo calendar hold blocks ("Lunch", "No book", "Booked")
-            if (IsNoiseBlock(rawTitle, participantMap.Count))
-            {
-                continue;
-            }
 
             entities[$"Meeting:{eventId}"] = new MemoryEntity("Meeting", "eventId", eventId, new Dictionary<string, object?>
             {
                 ["title"] = title,
                 ["startAtMs"] = startMs,
+                ["endAtMs"] = endMs,
                 ["startAt"] = start.ToString("O"),
             });
+
+            if (!string.IsNullOrWhiteSpace(calendarId))
+            {
+                entities[$"Calendar:{calendarId}"] = new MemoryEntity("Calendar", "calendarId", calendarId!, new Dictionary<string, object?>
+                {
+                    ["name"] = calendarName ?? calendarId,
+                });
+                links.Add(new MemoryLink("Meeting", "eventId", eventId, "IN_CALENDAR", "Calendar", "calendarId", calendarId!));
+            }
 
             if (!string.IsNullOrWhiteSpace(recurringSeriesId))
             {
@@ -145,30 +206,18 @@ public static partial class MemoryArchiveProjections
                 links.Add(new MemoryLink("Meeting", "eventId", eventId, "INSTANCE_OF", "MeetingSeries", "seriesId", recurringSeriesId!));
             }
 
-            foreach (var p in participantMap.Values)
+            foreach (var (person, isOrg) in participantMap.Values)
             {
-                entities[$"Person:{p.Key}"] = new MemoryEntity("Person", "key", p.Key, new Dictionary<string, object?>
+                entities[$"Person:{person.Key}"] = new MemoryEntity("Person", "key", person.Key, new Dictionary<string, object?>
                 {
-                    ["name"] = p.Name,
-                    ["email"] = p.Email,
+                    ["name"] = person.Name,
+                    ["email"] = person.Email,
                 });
-                links.Add(new MemoryLink("Person", "key", p.Key, p.IsOrganizer ? "ORGANIZED" : "ATTENDED", "Meeting", "eventId", eventId));
-                if (p.IsOrganizer)
+                links.Add(new MemoryLink("Person", "key", person.Key, "ATTENDED", "Meeting", "eventId", eventId));
+                if (isOrg)
                 {
-                    links.Add(new MemoryLink("Person", "key", p.Key, "ATTENDED", "Meeting", "eventId", eventId));
+                    links.Add(new MemoryLink("Person", "key", person.Key, "ORGANIZED", "Meeting", "eventId", eventId));
                 }
-
-                if (!string.IsNullOrWhiteSpace(p.Org))
-                {
-                    entities[$"Organization:{p.Org}"] = new MemoryEntity("Organization", "name", p.Org!);
-                    links.Add(new MemoryLink("Person", "key", p.Key, "AFFILIATED_WITH", "Organization", "name", p.Org!));
-                }
-            }
-
-            foreach (var topic in ExtractTopics(title, description, maxTopics: 4))
-            {
-                entities[$"Topic:{topic}"] = new MemoryEntity("Topic", "name", topic);
-                links.Add(new MemoryLink("Meeting", "eventId", eventId, "MENTIONS", "Topic", "name", topic));
             }
         }
 
@@ -176,9 +225,10 @@ public static partial class MemoryArchiveProjections
     }
 
     /// <summary>
-    /// Projects a batch of Plaud <c>recordings</c>, optional <c>transcript_segments</c>, and optional <c>content_objects</c>
-    /// (<c>OUTLINE</c>, <c>NOTE:high_light</c>, <c>MARK_MEMO</c>), cross-linking recordings to matched Calendar meetings,
-    /// speakers, organizations, topics, decisions, and assigned <c>:ActionItem</c> commitments.
+    /// Projects Plaud <c>recordings</c>, optional <c>transcript_segments</c>, and optional <c>content_objects</c>
+    /// using structured Plaud columns:
+    /// <c>recordingRows: [0]=rowid, [1]=file_id, [2]=name, [3]=start_at_ms, [4]=primary_summary_md, [5]=transcript, [6]=outline_json</c>.
+    /// <c>contentRows: [0]=file_id, [1]=content_type, [2]=note_tab_name, [3]=text_content, [4]=items_json</c>.
     /// </summary>
     public static (MemoryWriteNote[] Summaries, MemoryWriteNote[] Chunks, MemoryEntity[] Entities, MemoryLink[] Links) ProjectPlaudBatch(
         string?[][] recordingRows,
@@ -203,17 +253,17 @@ public static partial class MemoryArchiveProjections
             list.Add((seg[1] ?? "TRANSCRIPT", (int)ParseLong(seg[2]), seg[3], seg[4]!.Trim()));
         }
 
-        var extraNotesByFile = new Dictionary<string, List<(string Type, string? Tab, string Text)>>(StringComparer.Ordinal);
+        var contentsByFile = new Dictionary<string, List<(string Type, string? Tab, string? Text, string? ItemsJson)>>(StringComparer.Ordinal);
         foreach (var co in contentRows ?? [])
         {
-            if (co.Length < 4 || string.IsNullOrWhiteSpace(co[0]) || string.IsNullOrWhiteSpace(co[3])) { continue; }
+            if (co.Length < 4 || string.IsNullOrWhiteSpace(co[0])) { continue; }
             var fId = co[0]!;
-            if (!extraNotesByFile.TryGetValue(fId, out var list))
+            if (!contentsByFile.TryGetValue(fId, out var list))
             {
                 list = [];
-                extraNotesByFile[fId] = list;
+                contentsByFile[fId] = list;
             }
-            list.Add((co[1] ?? string.Empty, co[2], co[3]!.Trim()));
+            list.Add((co[1] ?? string.Empty, co[2], co[3], co.Length > 4 ? co[4] : null));
         }
 
         var summaries = new List<MemoryWriteNote>();
@@ -232,15 +282,31 @@ public static partial class MemoryArchiveProjections
                 .OrderBy(m => Math.Abs(m.AtMs - startMs))
                 .FirstOrDefault();
 
-            var title = !string.IsNullOrWhiteSpace(r[2]) ? r[2]! : matched.Title ?? "(recording)";
+            var title = !string.IsNullOrWhiteSpace(r[2]) ? r[2]!.Trim() : matched.Title ?? "(recording)";
             var meetingId = matched.EventId;
             var summaryMd = CleanPlaudMarkdown(r[4]);
+            var outlineTopics = new List<string>();
+            var markHighlights = new List<string>();
 
-            if (extraNotesByFile.TryGetValue(fileId, out var extras))
+            if (r.Length > 6 && !string.IsNullOrWhiteSpace(r[6]))
+            {
+                ParseOutlineTopicsJson(r[6]!, outlineTopics);
+            }
+
+            if (contentsByFile.TryGetValue(fileId, out var extras))
             {
                 var appendix = new StringBuilder();
-                foreach (var (cType, tab, body) in extras)
+                foreach (var (cType, tab, body, itemsJson) in extras)
                 {
+                    if (string.Equals(cType, "OUTLINE", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(itemsJson))
+                    {
+                        ParseOutlineTopicsJson(itemsJson!, outlineTopics);
+                    }
+                    else if (string.Equals(cType, "MARK_MEMO", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(itemsJson))
+                    {
+                        ParseMarkMemoJson(itemsJson!, markHighlights);
+                    }
+
                     if (cType is "OUTLINE" or "MARK_MEMO" || cType.StartsWith("NOTE:", StringComparison.OrdinalIgnoreCase))
                     {
                         var cleanExtra = CleanPlaudMarkdown(body);
@@ -256,7 +322,7 @@ public static partial class MemoryArchiveProjections
                 }
             }
 
-            var speakers = new Dictionary<string, (string Key, string Name)>(StringComparer.OrdinalIgnoreCase);
+            var speakers = new Dictionary<string, MemoryParticipantRef>(StringComparer.OrdinalIgnoreCase);
             var chunkBodies = new List<string>();
             if (segmentsByFile.TryGetValue(fileId, out var segs) && segs.Count > 0)
             {
@@ -270,9 +336,9 @@ public static partial class MemoryArchiveProjections
                 string? overlapLine = null;
                 foreach (var seg in chosen)
                 {
-                    if (ParsePerson(seg.Speaker) is { } sp)
+                    if (TryParseParticipant(seg.Speaker) is { } sp)
                     {
-                        speakers[sp.Key] = (sp.Key, sp.Name);
+                        speakers[sp.Key] = sp;
                     }
                     var formatted = string.IsNullOrWhiteSpace(seg.Speaker) ? seg.Text : $"{seg.Speaker.Trim()}: {seg.Text}";
                     if (sb.Length > 0 && sb.Length + formatted.Length + 1 > DefaultChunkCharacters)
@@ -294,8 +360,7 @@ public static partial class MemoryArchiveProjections
             }
             else if (!string.IsNullOrWhiteSpace(r[5]))
             {
-                var transcript = r[5]!;
-                chunkBodies.AddRange(ChunkOnLineBoundaries(transcript, DefaultChunkCharacters, speakers));
+                chunkBodies.AddRange(ChunkOnLineBoundaries(r[5]!, DefaultChunkCharacters, speakers));
             }
 
             var speakerNames = speakers.Values.Select(static s => s.Name).ToArray();
@@ -350,17 +415,20 @@ public static partial class MemoryArchiveProjections
                 entities[$"Person:{sp.Key}"] = new MemoryEntity("Person", "key", sp.Key, new Dictionary<string, object?>
                 {
                     ["name"] = sp.Name,
+                    ["email"] = sp.Email,
                 });
                 links.Add(new MemoryLink("Person", "key", sp.Key, "SPOKE_IN", "Recording", "fileId", fileId));
             }
 
-            foreach (var topic in ExtractTopics(title, summaryMd, maxTopics: 5))
+            // Structured chapter topics directly from Plaud's outline JSON AST (zero regex word guessing).
+            foreach (var topic in outlineTopics.Take(12))
             {
                 entities[$"Topic:{topic}"] = new MemoryEntity("Topic", "name", topic);
-                links.Add(new MemoryLink("Recording", "fileId", fileId, "MENTIONS", "Topic", "name", topic));
+                links.Add(new MemoryLink("Recording", "fileId", fileId, "COVERS_TOPIC", "Topic", "name", topic));
             }
 
-            foreach (var (assignee, actionText) in ExtractActionItems(summaryMd))
+            // Structured @Owner subheadings and markdown checkboxes/bullets from Plaud summary AST.
+            foreach (var (assignee, actionText) in ExtractMarkdownOwnerAndTaskItems(summaryMd))
             {
                 var actionId = HashId("action", fileId, assignee ?? string.Empty, actionText);
                 entities[$"ActionItem:{actionId}"] = new MemoryEntity("ActionItem", "id", actionId, new Dictionary<string, object?>
@@ -371,31 +439,138 @@ public static partial class MemoryArchiveProjections
                 });
                 links.Add(new MemoryLink("Recording", "fileId", fileId, "PRODUCED_ACTION", "ActionItem", "id", actionId));
 
-                if (ParsePerson(assignee) is { } assignedPerson)
+                if (TryParseParticipant(assignee) is { } assignedPerson)
                 {
                     entities[$"Person:{assignedPerson.Key}"] = new MemoryEntity("Person", "key", assignedPerson.Key, new Dictionary<string, object?>
                     {
                         ["name"] = assignedPerson.Name,
+                        ["email"] = assignedPerson.Email,
                     });
                     links.Add(new MemoryLink("ActionItem", "id", actionId, "ASSIGNED_TO", "Person", "key", assignedPerson.Key));
                 }
             }
 
-            foreach (var decisionText in ExtractDecisions(summaryMd, r[5]))
+            // Structured mark_memo JSON entries recorded by the user/device during the call.
+            foreach (var highlight in markHighlights.Take(12))
             {
-                var decId = HashId("decision", fileId, decisionText);
-                entities[$"Decision:{decId}"] = new MemoryEntity("Decision", "id", decId, new Dictionary<string, object?>
+                var hlId = HashId("highlight", fileId, highlight);
+                entities[$"Highlight:{hlId}"] = new MemoryEntity("Highlight", "id", hlId, new Dictionary<string, object?>
                 {
-                    ["text"] = decisionText,
+                    ["text"] = highlight,
                 });
-                links.Add(new MemoryLink("Recording", "fileId", fileId, "PRODUCED_DECISION", "Decision", "id", decId));
+                links.Add(new MemoryLink("Recording", "fileId", fileId, "HAS_HIGHLIGHT", "Highlight", "id", hlId));
             }
         }
 
         return ([.. summaries], [.. chunks], [.. entities.Values], [.. links]);
     }
 
-    private static List<string> ChunkOnLineBoundaries(string text, int maxChars, Dictionary<string, (string Key, string Name)> speakers)
+    /// <summary>
+    /// Parses explicit Markdown task items (<c>- [ ] ...</c>) and <c>### @Assignee</c> / <c>### **@Assignee**</c>
+    /// blocks emitted by structured meeting notes without natural-language word blacklists.
+    /// </summary>
+    public static (string? Assignee, string Text)[] ExtractMarkdownOwnerAndTaskItems(string? markdown)
+    {
+        if (string.IsNullOrWhiteSpace(markdown)) { return []; }
+        var results = new List<(string? Assignee, string Text)>();
+        string? currentMentionOwner = null;
+
+        foreach (var raw in markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0) { continue; }
+
+            if (line.StartsWith("## ", StringComparison.Ordinal))
+            {
+                currentMentionOwner = null;
+                continue;
+            }
+
+            if (line.StartsWith("### ", StringComparison.Ordinal))
+            {
+                var heading = line[4..].Trim().Trim('*', '_', ':').Trim();
+                // Structured Plaud owner subheadings use explicit '@Name' syntax (e.g., "### @Jeff" or "### **@Diego**").
+                currentMentionOwner = heading.StartsWith('@') && heading.Length > 1
+                    ? heading[1..].Trim('*', '_', ':', ' ')
+                    : null;
+                continue;
+            }
+
+            if (line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal))
+            {
+                var body = line[2..].Trim();
+                var isCheckbox = body.StartsWith("[ ]", StringComparison.Ordinal) || body.StartsWith("[x]", StringComparison.OrdinalIgnoreCase);
+                if (isCheckbox)
+                {
+                    body = body[3..].Trim();
+                }
+
+                if ((currentMentionOwner is not null || isCheckbox)
+                    && body.Length is >= 4 and <= 360
+                    && !results.Any(e => string.Equals(e.Text, body, StringComparison.OrdinalIgnoreCase)))
+                {
+                    results.Add((currentMentionOwner, body));
+                    if (results.Count >= 24) { break; }
+                }
+            }
+        }
+
+        return [.. results];
+    }
+
+    private static void ParseOutlineTopicsJson(string json, List<string> target)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) { return; }
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                if (el.ValueKind == JsonValueKind.Object
+                    && el.TryGetProperty("topic", out var topicProp)
+                    && topicProp.ValueKind == JsonValueKind.String)
+                {
+                    var topic = topicProp.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(topic) && !target.Contains(topic, StringComparer.OrdinalIgnoreCase))
+                    {
+                        target.Add(topic);
+                    }
+                }
+            }
+        }
+        catch (JsonException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"MemoryArchiveProjections outline JSON skipped: {ex.Message}");
+        }
+    }
+
+    private static void ParseMarkMemoJson(string json, List<string> target)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) { return; }
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                if (el.ValueKind == JsonValueKind.Object
+                    && el.TryGetProperty("mark_content", out var contentProp)
+                    && contentProp.ValueKind == JsonValueKind.String)
+                {
+                    var text = contentProp.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(text) && !target.Contains(text, StringComparer.OrdinalIgnoreCase))
+                    {
+                        target.Add(text);
+                    }
+                }
+            }
+        }
+        catch (JsonException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"MemoryArchiveProjections mark_memo JSON skipped: {ex.Message}");
+        }
+    }
+
+    private static List<string> ChunkOnLineBoundaries(string text, int maxChars, Dictionary<string, MemoryParticipantRef> speakers)
     {
         var list = new List<string>();
         var sb = new StringBuilder();
@@ -405,9 +580,11 @@ public static partial class MemoryArchiveProjections
             if (line.Length == 0) { continue; }
 
             var colon = line.IndexOf(':', StringComparison.Ordinal);
-            if (colon is > 1 and <= 36 && ParsePerson(line[..colon]) is { } sp && !line[..colon].Contains("http", StringComparison.OrdinalIgnoreCase))
+            if (colon is > 1 and <= 40
+                && !line[..colon].Contains("//", StringComparison.Ordinal)
+                && TryParseParticipant(line[..colon]) is { } sp)
             {
-                speakers[sp.Key] = (sp.Key, sp.Name);
+                speakers[sp.Key] = sp;
             }
 
             if (line.Length > maxChars)
@@ -441,160 +618,31 @@ public static partial class MemoryArchiveProjections
     }
 
     private static string CleanPlaudMarkdown(string? raw)
+        => string.IsNullOrWhiteSpace(raw) ? string.Empty : PlaudImageLinkRegex().Replace(raw, string.Empty).Trim();
+
+    /// <summary>Extracts the RFC 5545 / Google Calendar base event UID from an instance id ending in <c>_YYYYMMDDTHHMMSSZ</c>.</summary>
+    private static string? ExtractIcalInstanceBaseId(string eventId)
     {
-        if (string.IsNullOrWhiteSpace(raw)) { return string.Empty; }
-        return PlaudImageLinkRegex().Replace(raw, string.Empty).Trim();
+        var match = IcalInstanceSuffixRegex().Match(eventId);
+        return match.Success && match.Index > 4 ? eventId[..match.Index] : null;
     }
 
-    private static string? RecoverRecurringSeriesKey(string eventId)
+    private static bool TryNormalizeEmail(string value, out string normalized)
     {
-        var idx = eventId.LastIndexOf("_202", StringComparison.Ordinal);
-        return idx > 8 && eventId.EndsWith('Z') ? eventId[..idx] : null;
+        normalized = string.Empty;
+        if (!value.Contains('@', StringComparison.Ordinal) || value.StartsWith('@'))
+        {
+            return false;
+        }
+        if (!MailAddress.TryCreate(value, out var addr))
+        {
+            return false;
+        }
+        normalized = addr.Address.ToLowerInvariant();
+        return true;
     }
 
-    private static bool IsNoiseBlock(string? title, int participantCount)
-    {
-        if (participantCount > 1) { return false; }
-        var clean = (title ?? string.Empty).Trim();
-        return NoiseMeetingTitles.Contains(clean);
-    }
-
-    private static (string Key, string Name, string? Email, string? Org)? ParsePerson(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) { return null; }
-        var trimmed = raw.Trim().Trim('"', '\'', '<', '>', '@');
-        if (trimmed.Length < 2 || GenericSpeakerLabels.Contains(trimmed)) { return null; }
-
-        string? email = null;
-        string? name = null;
-        var pipe = trimmed.IndexOf('|', StringComparison.Ordinal);
-        if (pipe > 0)
-        {
-            email = trimmed[..pipe].Trim().ToLowerInvariant();
-            name = trimmed[(pipe + 1)..].Trim();
-        }
-        else if (trimmed.Contains('@', StringComparison.Ordinal))
-        {
-            email = trimmed.ToLowerInvariant();
-        }
-        else
-        {
-            name = trimmed;
-        }
-
-        if (email is not null && email.EndsWith("calendar.google.com", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var display = !string.IsNullOrWhiteSpace(name) ? name! : HumanizeEmail(email!);
-        var key = !string.IsNullOrWhiteSpace(email) ? email! : "person:" + Slugify(display);
-        string? org = null;
-        if (!string.IsNullOrWhiteSpace(email))
-        {
-            var at = email!.LastIndexOf('@');
-            if (at > 0 && at < email.Length - 1)
-            {
-                var domain = email[(at + 1)..];
-                if (!PublicEmailDomains.Contains(domain))
-                {
-                    var label = domain.Split('.', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                    if (!string.IsNullOrWhiteSpace(label) && label.Length >= 2)
-                    {
-                        org = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(label.Replace('-', ' '));
-                    }
-                }
-            }
-        }
-
-        return (key, display, email, org);
-    }
-
-    private static string[] ExtractTopics(string? title, string? body, int maxTopics)
-    {
-        var list = new List<string>();
-        foreach (Match m in TopicTokenRegex().Matches(title ?? string.Empty))
-        {
-            var val = m.Value.Trim();
-            if (val.Length is >= 3 and <= 32 && !TopicStopWords.Contains(val) && !list.Contains(val, StringComparer.OrdinalIgnoreCase))
-            {
-                list.Add(val);
-                if (list.Count >= maxTopics) { return [.. list]; }
-            }
-        }
-        foreach (Match m in TopicTokenRegex().Matches(body ?? string.Empty))
-        {
-            var val = m.Value.Trim();
-            if (val.Length is >= 3 and <= 32 && !TopicStopWords.Contains(val) && !list.Contains(val, StringComparer.OrdinalIgnoreCase))
-            {
-                list.Add(val);
-                if (list.Count >= maxTopics) { return [.. list]; }
-            }
-        }
-        return [.. list];
-    }
-
-    private static (string? Assignee, string Text)[] ExtractActionItems(string? markdown)
-    {
-        if (string.IsNullOrWhiteSpace(markdown)) { return []; }
-        var results = new List<(string? Assignee, string Text)>();
-        var inActions = false;
-        string? owner = null;
-        foreach (var raw in markdown.Split('\n'))
-        {
-            var line = raw.Trim();
-            if (line.Length == 0) { continue; }
-            if (line.StartsWith("## ", StringComparison.Ordinal))
-            {
-                var h = line[3..];
-                inActions = h.Contains("action", StringComparison.OrdinalIgnoreCase)
-                    || h.Contains("next step", StringComparison.OrdinalIgnoreCase)
-                    || h.Contains("todo", StringComparison.OrdinalIgnoreCase)
-                    || h.Contains("follow-up", StringComparison.OrdinalIgnoreCase);
-                owner = null;
-                continue;
-            }
-            if (inActions && line.StartsWith("### ", StringComparison.Ordinal))
-            {
-                owner = line[4..].Trim().TrimStart('@').Trim(':', '*', ' ');
-                continue;
-            }
-            if (inActions && (line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal)))
-            {
-                var item = line[2..].Trim();
-                if (item.StartsWith("[ ]", StringComparison.Ordinal) || item.StartsWith("[x]", StringComparison.OrdinalIgnoreCase))
-                {
-                    item = item[3..].Trim();
-                }
-                if (item.Length is >= 8 and <= 320 && !results.Any(e => string.Equals(e.Text, item, StringComparison.OrdinalIgnoreCase)))
-                {
-                    results.Add((owner, item));
-                    if (results.Count >= 16) { break; }
-                }
-            }
-        }
-        return [.. results];
-    }
-
-    private static string[] ExtractDecisions(string? summaryMd, string? transcript)
-    {
-        var list = new List<string>();
-        foreach (var source in new[] { summaryMd, transcript })
-        {
-            if (string.IsNullOrWhiteSpace(source)) { continue; }
-            foreach (var raw in source.Split(['\n', '\r', '.', '!', '?'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                if (raw.Length is >= 12 and <= 240 && DecisionCueRegex().IsMatch(raw) && !list.Contains(raw, StringComparer.OrdinalIgnoreCase))
-                {
-                    list.Add(raw.TrimStart('-', '*', ' '));
-                    if (list.Count >= 8) { return [.. list]; }
-                }
-            }
-        }
-        return [.. list];
-    }
-
-    private static string HumanizeEmail(string email)
+    private static string HumanizeMailboxUser(string email)
     {
         var at = email.IndexOf('@', StringComparison.Ordinal);
         var local = (at > 0 ? email[..at] : email).Replace('.', ' ').Replace('_', ' ').Replace('-', ' ').Trim();
@@ -621,9 +669,9 @@ public static partial class MemoryArchiveProjections
     [GeneratedRegex(@"!\?\[[^\]]*\]\(plaud://[^)]+\)|\[\]\(plaud://[^)]+\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PlaudImageLinkRegex();
 
-    [GeneratedRegex(@"\b(?:[A-Z]{2,10}|[A-Z][a-z]+(?:[A-Z][a-z0-9]+)+|(?:Salesforce|Qdrant|RelateDB|Orleans|LiveKit|Flutter|Aspire|Muncly|Plaud|Postgres|ClickHouse))\b", RegexOptions.CultureInvariant)]
-    private static partial Regex TopicTokenRegex();
+    [GeneratedRegex(@"^speaker(?:\s+\d+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DiarizationSlotRegex();
 
-    [GeneratedRegex(@"\b(?:we decided|we agreed|agreed on|agreed to|let's go with|decision:|решили|договорились)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex DecisionCueRegex();
+    [GeneratedRegex(@"_\d{8}T\d{6}Z$", RegexOptions.CultureInvariant)]
+    private static partial Regex IcalInstanceSuffixRegex();
 }

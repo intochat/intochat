@@ -10,9 +10,9 @@ Modules and components coexist. A component (see [concepts](concepts.md)) is the
 - It owns its app screens in `Screens/` and registers them from its module class, so no project in `src/IntoChat.OS.Apps` carries them.
 - Any AppHost code is in `Hosting/`, which the component's own project does not compile; the AppHost includes it through a linked item.
 - Its unit tests are in `tests/IntoChat.OS.Tests.Unit/Components/<Name>`.
-- A component's implementation project references other modules and components only through their `Contracts` projects (`ComponentFacts`); exceptions are listed there with a cap and in `OWED.md`. The reverse direction, a module referencing a component's implementation project, is intended to go through `Contracts` too but is not yet checked.
+- A component's implementation project is meant to reference other modules and components only through their `Contracts` projects, but nothing checks that direction any more: the rule went with `ComponentFacts`. The reverse direction is checked, and `ModuleBoundaryFacts` fails a module that references a component's implementation project.
 
-The module class is the same: it derives from `DigitalBrain.Modules.Module`, carries `[Module]` and keeps its id (`aspire` for `AspireModule`). The first component is `src/Components/Aspire`; copy its shape, and read `ComponentFacts` for the rules that are checked.
+The module class is the same: it derives from `DigitalBrain.Modules.Module`, carries `[Module]` and keeps its id (`aspire` for `AspireModule`). The first component is `src/Components/Aspire`; copy its shape.
 
 ## The modules
 
@@ -32,7 +32,7 @@ The kernel also carries modules of its own: `OrleansModule` and `HttpModule` (id
 
 ## How a module is added
 
-To add a component instead, create `src/Components/<Name>` in the shape of `src/Components/Aspire`; `ComponentFacts` checks the layout. The rest of this section is for a module under `src/Modules`.
+To add a component instead, create `src/Components/<Name>` in the shape of `src/Components/Aspire`; no fact checks that layout. The rest of this section is for a module under `src/Modules`.
 
 1. Create a folder under `src/Modules` with a project whose assembly name starts with `IntoChat.OS.Modules.`. The framework has a template; see [module template](../framework/docs/modules.md).
 2. Add a public module class with a parameterless constructor, the `[Module]` attribute and a static `Manifest` of type `ModuleManifest`. The manifest names what the module provides, requires and needs, and its settings and secrets.

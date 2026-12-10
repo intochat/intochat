@@ -8,9 +8,8 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 internal sealed record CachedSource(string FullPath, string Text, SyntaxTree Tree, CompilationUnitSyntax Root);
 
 /// <summary>
-/// Process-wide cache of C# source texts and parsed Roslyn syntax trees shared across all architecture tests.
-/// Eliminates redundant disk reads and repeated single-threaded Roslyn parses across HouseRules22Facts,
-/// SwallowFacts, SourceTypes, IAppSurfaceFacts, NoRetryFacts, TestTierFacts, FrameworkBoundaryFacts, and UiChildApiFacts.
+/// Process-wide cache of C# source texts and parsed Roslyn syntax trees shared across the architecture
+/// facts that still read source text: FrameworkBoundaryFacts, SwallowFacts, TestTierFacts and SourceTypes.
 /// </summary>
 internal static class SyntaxCache
 {

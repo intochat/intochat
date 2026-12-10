@@ -40,8 +40,7 @@ public static class IntoChatOSNames
     public const string LocalModelKey = "IntoChatOS:Local:Model";
     public const string LocalOllamaEndpoint = "http://localhost:11434";
     // The OS container's HTTP port: the image (Dockerfile EXPOSE and ASPNETCORE_URLS, Container.pubxml ContainerPort)
-    // and every host that publishes to it (Aspire hosting, the Pulumi stack) use this one number
-    // (PackagingFacts.TheContainerHttpPortMatchesTheImageAndPublishProfile).
+    // and every host that publishes to it (Aspire hosting, the Pulumi stack) use this one number.
     public const int ContainerHttpPort = 8080;
 
     // The modules switched off by default in local and local+cloud runs: the one list every host and the kernel read.

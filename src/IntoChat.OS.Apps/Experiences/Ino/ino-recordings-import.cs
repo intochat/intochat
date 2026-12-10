@@ -14,6 +14,9 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
     var tables = await sql.Tables(a.AttachmentId, ct);
     if (!tables.Contains("recordings", StringComparer.Ordinal)) { continue; }
     var (hasSegments, hasContents) = (tables.Contains("transcript_segments", StringComparer.Ordinal), tables.Contains("content_objects", StringComparer.Ordinal));
+    var recCols = (await sql.Query(a.AttachmentId, "SELECT name FROM pragma_table_info('recordings')", [], 64, ct))
+        .Select(static c => c[0] ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var outlineCol = recCols.Contains("outline_json") ? "outline_json" : "NULL";
     var chat = Brain.Get<IConversation>(a.ConversationKey);
     var work = Brain.Get<IWork>(); var writer = Brain.Get<IMemoryWriter>(); var graph = Brain.Get<IRelateGraph>();
     WorkSnapshot? job = null;
@@ -26,7 +29,7 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
         while (true)
         {
             var rows = await sql.Query(a.AttachmentId,
-                "SELECT rowid, file_id, COALESCE(name, ''), start_at_ms, primary_summary_md, COALESCE(NULLIF(polished_transcript_text, ''), transcript_text) FROM recordings WHERE rowid > @p0 ORDER BY rowid LIMIT @p1",
+                $"SELECT rowid, file_id, COALESCE(name, ''), start_at_ms, primary_summary_md, COALESCE(NULLIF(polished_transcript_text, ''), transcript_text), {outlineCol} FROM recordings WHERE rowid > @p0 ORDER BY rowid LIMIT @p1",
                 [Num(after), Num(Page)], Page, ct);
             if (rows.Length == 0) { break; }
             var fileIds = rows.Select(static r => r[1]).Where(static id => !string.IsNullOrWhiteSpace(id)).ToArray();
@@ -35,7 +38,7 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
                 ? await sql.Query(a.AttachmentId, $"SELECT file_id, content_type, segment_index, speaker, text FROM transcript_segments WHERE file_id IN ({ph}) ORDER BY file_id, segment_index", fileIds!, IAttachments.MaxRows, ct)
                 : null;
             var contentRows = hasContents && fileIds.Length > 0
-                ? await sql.Query(a.AttachmentId, $"SELECT file_id, content_type, note_tab_name, text_content FROM content_objects WHERE file_id IN ({ph}) AND text_content IS NOT NULL", fileIds!, 512, ct)
+                ? await sql.Query(a.AttachmentId, $"SELECT file_id, content_type, note_tab_name, text_content, items_json FROM content_objects WHERE file_id IN ({ph}) AND (text_content IS NOT NULL OR items_json IS NOT NULL)", fileIds!, 512, ct)
                 : null;
             var starts = rows.Select(static r => MemoryArchiveProjections.ParseLong(r[3])).DefaultIfEmpty().ToArray();
             var meetings = await graph.QueryRead(
