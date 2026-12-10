@@ -77,12 +77,13 @@ public sealed class MemoryImportPipelineFacts
             Assert.Contains(graph.Nodes, static c => c == "Meeting:eventId=ev-1");
             Assert.Contains(graph.Nodes, static c => c == "Recording:fileId=rec-1");
             Assert.Contains(graph.Nodes, static c => c.StartsWith("Person:key=", StringComparison.Ordinal));
+            Assert.Contains(graph.Nodes, static c => c.StartsWith("Topic:name=", StringComparison.Ordinal));
             Assert.Contains(graph.Nodes, static c => c.StartsWith("ActionItem:id=", StringComparison.Ordinal));
-            Assert.Contains(graph.Nodes, static c => c.StartsWith("Decision:id=", StringComparison.Ordinal));
             Assert.Contains(graph.Relationships, static r => r == "Person-[ATTENDED]->Meeting");
+            Assert.Contains(graph.Relationships, static r => r == "Recording-[RECORDING_OF]->Meeting");
+            Assert.Contains(graph.Relationships, static r => r == "Recording-[COVERS_TOPIC]->Topic");
             Assert.Contains(graph.Relationships, static r => r == "Recording-[PRODUCED_ACTION]->ActionItem");
             Assert.Contains(graph.Relationships, static r => r == "ActionItem-[ASSIGNED_TO]->Person");
-            Assert.Contains(graph.Relationships, static r => r == "Recording-[PRODUCED_DECISION]->Decision");
         }
         finally
         {
@@ -198,10 +199,11 @@ public sealed class MemoryImportPipelineFacts
         {
             await db.OpenAsync(Ct);
             await using var cmd = db.CreateCommand();
+            const string outlineJson = """[{"start_time":0,"end_time":60000,"topic":"Qdrant Migration Plan"}]""";
             cmd.CommandText = $"""
-                CREATE TABLE recordings (file_id TEXT, name TEXT, start_at_ms INTEGER, primary_summary_md TEXT, polished_transcript_text TEXT, transcript_text TEXT);
-                INSERT INTO recordings VALUES ('rec-1', 'Budget call', {start + 120_000}, '## Action Items' || char(10) || '### @Jeff' || char(10) || '- Send the Qdrant migration plan', 'Jeff: we agreed on the Qdrant migration plan' || char(10) || 'Marta: numbers look fine', 'raw');
-                INSERT INTO recordings VALUES ('rec-2', 'Walk and talk', {start + 999_000_000}, NULL, '', 'Just thinking out loud');
+                CREATE TABLE recordings (file_id TEXT, name TEXT, start_at_ms INTEGER, primary_summary_md TEXT, polished_transcript_text TEXT, transcript_text TEXT, outline_json TEXT);
+                INSERT INTO recordings VALUES ('rec-1', 'Budget call', {start + 120_000}, '## Action Items' || char(10) || '### @Jeff' || char(10) || '- Send the Qdrant migration plan', 'Jeff: we agreed on the Qdrant migration plan' || char(10) || 'Marta: numbers look fine', 'raw', '{outlineJson}');
+                INSERT INTO recordings VALUES ('rec-2', 'Walk and talk', {start + 999_000_000}, NULL, '', 'Just thinking out loud', NULL);
                 """;
             await cmd.ExecuteNonQueryAsync(Ct);
         }
@@ -243,6 +245,13 @@ public sealed class MemoryImportPipelineFacts
 
         public Task<RelateQueryResult> QueryBoundedAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters, RelateQueryBounds bounds, CancellationToken ct = default)
         {
+            if (!bounds.AllowWrites && cypher.Contains("MATCH (m:Meeting)", StringComparison.Ordinal))
+            {
+                var start = DateTimeOffset.Parse("2026-06-10T14:00:00Z").ToUnixTimeMilliseconds();
+                var row = new Dictionary<string, object?> { ["id"] = "ev-1", ["title"] = "Budget review", ["at"] = start };
+                return Task.FromResult(new RelateQueryResult(["id", "title", "at"], [row], 1.0));
+            }
+
             if (bounds.AllowWrites && parameters is not null && parameters.TryGetValue("rows", out var rawRows))
             {
                 var nodeMatch = System.Text.RegularExpressions.Regex.Match(cypher, @"MERGE\s+\(n:(?<label>\w+)\s+\{(?<prop>\w+):\s*row\.key\}");

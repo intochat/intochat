@@ -32,8 +32,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.OS.Kernel.Tests.E2E;
 
 /// <summary>
-/// Restores the historical E2E app workflows (DesktopStartFacts, AppsAppFacts, ShippedAppJourneys,
-/// InoChatFacts, MemoryLoopFacts, SelfImproveFacts, and Files/Storage broker journeys)
+/// Restores the historical E2E app workflows (the desktop start, the settings app, the shipped app
+/// journeys, Ino chat, the memory loop, self-improvement, and the files and storage broker journeys)
 /// against the real DigitalBrain SiloHost environment.
 /// </summary>
 [Collection(nameof(ProductHostCollection))]
@@ -55,7 +55,7 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Equal("ada", profileState.Handle);
         Assert.Equal("Analytical Engine Architect", profileState.Bio);
 
-        // 1. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
+        // 1. SettingsApp lifecycle on the real silo (the settings app's preferences and connections).
         var settingsApp = fixture.AttachSilo<SettingsApp>(brain);
         string RenderSettingsJson()
             => System.Text.Json.JsonSerializer.Serialize(settingsApp.Render(), DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(DigitalBrain.UI.View)));

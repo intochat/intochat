@@ -15,7 +15,7 @@ namespace IntoChat.OS.Host.Execution;
 [SupportedOSPlatform("windows")]
 internal sealed class WindowsAppContainerAclManager
 {
-    // Instance-scoped cache (never static, respecting StaticCacheFacts) to skip redundant ReadAndExecute grants.
+    // Instance-scoped cache (never static) to skip redundant ReadAndExecute grants.
     private readonly ConcurrentDictionary<string, byte> _aclCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILogger? _logger;
 

@@ -128,7 +128,7 @@ public sealed class RepositoryLayoutFacts
             }
             foreach (var property in project.Descendants().Where(element => element.Name.LocalName is "RootNamespace" or "AssemblyName" or "PackageId"))
             {
-                // A component's package ids follow their own rule (ComponentFacts.AComponentsPackageIdsAreIntoChatOSComponentsNames).
+                // A component's package ids are not checked: the rule that read them went with ComponentFacts.
                 if (property.Name.LocalName == "PackageId" && directory.StartsWith(componentsRoot + "/", StringComparison.Ordinal))
                 {
                     continue;

@@ -18,12 +18,6 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
 {
     private const int MaxChunkChars = 1_800;
 
-    private static readonly HashSet<string> TemporalStopWords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "what", "did", "talk", "about", "today", "yesterday", "week", "this", "last", "with", "the", "and", "from",
-        "что", "о", "чем", "мы", "говорили", "обсуждали", "сегодня", "вчера", "неделе", "этой", "прошлой",
-    };
-
     public async Task RecordInstantTurnChunkAsync(
         string brainId,
         string conversationId,
@@ -256,8 +250,9 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
             if (!string.IsNullOrWhiteSpace(query))
             {
                 var tokens = LocalHybridVectorMemoryIndex.TokenizeBilingual(query)
-                    .Where(static t => t.Length >= 3 && !TemporalStopWords.Contains(t))
-                    .Take(4)
+                    .Where(static t => t.Length >= 3)
+                    .OrderByDescending(static t => t.Length)
+                    .Take(5)
                     .ToArray();
                 foreach (var token in tokens)
                 {
@@ -357,7 +352,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
 
             foreach (var person in participants)
             {
-                if (MemoryGraphOntology.ParseParticipant(person) is { } parsed)
+                if (MemoryArchiveProjections.TryParseParticipant(person) is { } parsed)
                 {
                     await graph.UpsertNodeAsync("Person", "name", parsed.Name, new Dictionary<string, object?>
                     {
@@ -365,20 +360,11 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
                         ["email"] = parsed.Email,
                     }, ct).ConfigureAwait(false);
                     await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(parsed.Organization))
-                    {
-                        await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "AFFILIATED_WITH", "Organization", "name", parsed.Organization, ct: ct).ConfigureAwait(false);
-                    }
                 }
                 else
                 {
                     await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
                 }
-            }
-
-            foreach (var topic in MemoryGraphOntology.ExtractTopics(title, chunk.Text, maxTopics: 3))
-            {
-                await graph.UpsertRelationshipAsync("Episode", "id", epKey, "MENTIONS", "Topic", "name", topic, ct: ct).ConfigureAwait(false);
             }
 
             if (chunk.IsOwner)
@@ -427,7 +413,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
 
             foreach (var person in participants)
             {
-                if (MemoryGraphOntology.ParseParticipant(person) is { } parsed)
+                if (MemoryArchiveProjections.TryParseParticipant(person) is { } parsed)
                 {
                     await graph.UpsertNodeAsync("Person", "name", parsed.Name, new Dictionary<string, object?>
                     {
@@ -435,20 +421,11 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
                         ["email"] = parsed.Email,
                     }, ct).ConfigureAwait(false);
                     await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
-                    if (!string.IsNullOrWhiteSpace(parsed.Organization))
-                    {
-                        await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "AFFILIATED_WITH", "Organization", "name", parsed.Organization, ct: ct).ConfigureAwait(false);
-                    }
                 }
                 else
                 {
                     await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
                 }
-            }
-
-            foreach (var topic in MemoryGraphOntology.ExtractTopics(episode.Title, summaryText, maxTopics: 4))
-            {
-                await graph.UpsertRelationshipAsync("Episode", "id", epKey, "MENTIONS", "Topic", "name", topic, ct: ct).ConfigureAwait(false);
             }
 
             foreach (var dec in decisions)
