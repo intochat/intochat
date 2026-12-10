@@ -15,7 +15,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // Records of DigitalBrain.UI (AppLaunch) come from node_models.dart; Dart-only getters live in core/models/wire_model_extensions.dart.
 public sealed partial class DartWireModelsFacts
 {
-    private static readonly string Target = Path.Combine(Repository.Root, "ui", "lib", "src", "generated", "wire_models.dart");
+    private static readonly string Target = Repository.UiGenerated("wire_models.dart");
 
     // The records the shell reads; everything they hold is generated with them.
     private static readonly Type[] Roots =

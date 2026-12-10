@@ -7,7 +7,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // The file on disk must be what this generator writes; INTOCHAT_REGENERATE_DART=1 rewrites it instead.
 public sealed class DartCommandsFacts
 {
-    private static readonly string Target = Path.Combine(Repository.Root, "ui", "lib", "src", "generated", "node_commands.dart");
+    private static readonly string Target = Repository.UiGenerated("node_commands.dart");
 
     [Fact]
     public void TheDartCommandSendersAreGenerated()

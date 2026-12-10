@@ -67,6 +67,17 @@ internal static class Repository
     // Every root whose children are packaged as a module-shaped unit.
     internal static readonly IReadOnlyList<string> ModuleRoots = [ModulesRoot, ComponentsRoot];
 
+    // The Flutter app belongs to no solution project. The OS generates contract files into its package,
+    // and its own test scenarios live beside the sources: both are named here once.
+    internal static readonly string UiRoot = System.IO.Path.Combine(Root, "ui");
+
+    internal static readonly string UiLib = System.IO.Path.Combine(UiRoot, "lib");
+
+    internal static readonly string UiTestScenarios = System.IO.Path.Combine(UiRoot, "test", "scenarios");
+
+    internal static string UiGenerated(string file)
+        => System.IO.Path.Combine(UiLib, "src", "generated", file);
+
     internal static IEnumerable<string> ModuleRootSourceFiles(string pattern, Func<string, bool>? predicate = null)
         => ModuleRoots.SelectMany(root => SourceFiles(root, pattern, predicate));
 

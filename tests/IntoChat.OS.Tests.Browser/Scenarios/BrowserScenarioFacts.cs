@@ -16,7 +16,7 @@ public sealed class BrowserScenarioFacts(WebShellHost host)
     // The exported list every client driver reads (ScenarioExportFacts keeps it equal to ShowcaseScenarios.All). Evaluated in this
     // process, the data-node scenarios found no [Showcase] examples and expected their placeholder text instead (seen live).
     private static readonly IReadOnlyList<UiScenario> Scenarios =
-        ScenarioJson.Read(File.ReadAllText(Path.Combine(TestHome.RepoRoot(), "ui", "test", "scenarios", "scenarios.json")));
+        ScenarioJson.Read(File.ReadAllText(Path.Combine(TestHome.UiRoot, "test", "scenarios", "scenarios.json")));
 
     private static IEnumerable<string> SelectedNames => Scenarios.Select(scenario => scenario.Name)
         .Where(name => Environment.GetEnvironmentVariable("INTOCHAT_SCENARIOS") is not { Length: > 0 } only || only.Split(',').Contains(name));
