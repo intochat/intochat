@@ -3,6 +3,12 @@ using DigitalBrain.Signals;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Integration.Storage;
 
+[Signal("test.note")]
+public sealed record Note(string Text) : Signal;
+
+[Signal("test.count")]
+public sealed record Count(int N) : Signal;
+
 internal interface IJournalTarget : IAsyncDisposable
 {
     IBrainJournal Journal { get; }

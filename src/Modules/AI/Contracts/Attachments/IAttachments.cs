@@ -20,6 +20,12 @@ public interface IAttachments
     Task<string[]> Tables(string attachmentId, CancellationToken ct = default);
 
     /// <summary>
+    /// Lists the column names of <paramref name="table"/> inside a brain-owned SQLite attachment.
+    /// </summary>
+    [ReadOnlyCall]
+    Task<string[]> Columns(string attachmentId, string table, CancellationToken ct = default);
+
+    /// <summary>
     /// Runs one read-only SELECT (positional parameters <c>@p0</c>..<c>@pN</c>) against a brain-owned SQLite attachment.
     /// Cells are returned as text (<see langword="null"/> for SQL NULL).
     /// </summary>

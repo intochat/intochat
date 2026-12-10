@@ -97,12 +97,11 @@ public sealed class SessionQueueLimitFacts(SmallQueueSessionSilo silo) : IClassF
         for (var i = 0; i < 3; i++) { await counter.Add(1); }
 
         // Wait until all 3 journaled signals have been delivered into the session queue (filling MaxPendingSignals = 3).
-        var logs = silo.Services.GetRequiredService<BrainLogs>();
-        var log = await logs.For("b1");
+        var journal = silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b1");
         await Sessions.Until(() =>
         {
-            var entry = log.Subscriptions.Of(sessionId)?.Of(source);
-            return Task.FromResult(entry is not null && entry.Cursor.Value >= log.LastOf(source).Value && log.LastOf(source).Value > 0);
+            var entry = journal.Subscriptions.Of(sessionId)?.Of(source);
+            return Task.FromResult(entry is not null && entry.Cursor.Value >= journal.LastOf(source).Value && journal.LastOf(source).Value > 0);
         }, ct);
 
         // Offer an ephemeral signal to the full session: must not throw and must not displace queued signals.

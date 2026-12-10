@@ -62,6 +62,12 @@ public sealed record RuntimeOptions
     /// <summary>The configuration key that selects the master-key custody kind.</summary>
     public string CustodyConfigurationKey { get; init; } = "DigitalBrain:Platform:Storage:Custody";
 
+    /// <summary>
+    /// Allows <see cref="CloudStorageKey"/> (e.g. a local persistent Docker Azurite connection string) on <c>local</c> and
+    /// <c>local+cloud</c> topologies so storage engine selection is decoupled from security/surface topology.
+    /// </summary>
+    public bool AllowLocalCloudStorage { get; init; }
+
     /// <summary>Keys named after DigitalBrain, home <c>~/.digitalbrain</c>.</summary>
     public static RuntimeOptions Default { get; } = new();
 

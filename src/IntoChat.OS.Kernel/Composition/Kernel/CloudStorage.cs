@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Orleans.Configuration;
 using Orleans.Hosting;
+using Orleans.Journaling;
 using Orleans.Storage;
 
 namespace IntoChat.OS.Kernel.Composition.Kernel;
@@ -89,6 +90,29 @@ internal static class CloudStorage
             }));
         }
         silo.UseAzureTableReminderService(options => options.Configure(o => o.TableServiceClient = account.Tables()));
+
+        // Bind DurableGrain WAL over Azurite Append Blobs + Azurite Queue Streams on local Docker runs too!
+        foreach (var descriptor in services.Where(static d =>
+            d.ServiceType == typeof(IJournalStorageProvider)
+            || (d.IsKeyedService && Equals(d.ServiceKey, BrainStorageHosting.StreamProviderName))
+            || (d.ServiceType == typeof(IGrainStorage) && Equals(d.ServiceKey, "PubSubStore"))).ToArray())
+        {
+            services.Remove(descriptor);
+        }
+        silo.AddAzureBlobJournalStorage(options =>
+        {
+            options.ContainerName = $"{IntoChatOSNames.GrainStateContainer}-wal";
+            options.BlobServiceClient = account.Blobs();
+        });
+        silo.AddAzureQueueStreams(BrainStorageHosting.StreamProviderName, optionsBuilder =>
+        {
+            optionsBuilder.Configure(aq => aq.QueueServiceClient = account.Queues());
+        });
+        silo.AddAzureBlobGrainStorage("PubSubStore", options => options.Configure<IOptions<OrleansOptions>>((o, module) =>
+        {
+            o.BlobServiceClient = account.Blobs();
+            o.ContainerName = $"{module.Value.GrainStateContainer}-pubsub";
+        }));
     }
 
     private sealed class ServicesSiloBuilder(IServiceCollection services, IConfiguration? configuration) : ISiloBuilder

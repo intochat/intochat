@@ -59,14 +59,10 @@ internal sealed class OrleansNeuronActivationFactory(
             var time = serviceProvider.GetKeyedService<TimeProvider>("DigitalBrain.VirtualNeuronClock")
                 ?? (TimeProvider?)serviceProvider.GetService(typeof(TimeProvider))
                 ?? TimeProvider.System;
-            var logs = serviceProvider.GetService<BrainLogs>();
-            BrainLog? log = logs is not null ? await logs.For(id.Brain.Value).ConfigureAwait(true) : null;
-            var histories = logs is not null ? serviceProvider.GetService<BrainSignalHistories>() : null;
-            var history = (BrainSignalHistory?)histories?.For(id.Brain);
-            IBrainJournal journal = logs is not null && history is not null
-                ? new BrainLogJournal(logs, history, _ => grainId.ToString())
-                : UnregisteredJournal.Instance;
-            IJournalView view = log ?? (IJournalView)journal;
+            var coordinator = serviceProvider.GetService<OrleansBrainCoordinator>();
+            var brainJournal = coordinator?.For(id.Brain.Value);
+            IBrainJournal journal = (IBrainJournal?)brainJournal ?? UnregisteredJournal.Instance;
+            IJournalView view = (IJournalView?)brainJournal ?? (IJournalView)journal;
 
             var payloads = serviceProvider.GetService<JournalPayloads>();
             var signalTypes = payloads?.Types;
@@ -82,10 +78,10 @@ internal sealed class OrleansNeuronActivationFactory(
                 id, journal, view, consumer, signalTypeOf, neuronClassOf, time,
                 declarativeReacts, isDeclarative, activityTap, loggerFactory, cancellationToken).ConfigureAwait(true);
 
-            var nudge = CreateNudge(id, log, view, payloads, signalTypeOf, neuronClassOf, declarativeReacts, loggerFactory);
+            var nudge = CreateNudge(id, brainJournal, view, payloads, signalTypeOf, neuronClassOf, declarativeReacts, loggerFactory);
 
             var context = CreateContext(
-                id, registration, bound, time, histories, journal, nudge, delivery, ticks, defer, activityTap, loggerFactory);
+                id, registration, bound, time, brainJournal, journal, nudge, delivery, ticks, defer, activityTap, loggerFactory);
 
             NeuronAttachment.Attach(neuron, context);
             // An activation resumes stored work: it runs as the scheduler of its brain, whoever's call woke it (owner decision 3,
@@ -185,14 +181,14 @@ internal sealed class OrleansNeuronActivationFactory(
 
     private Fanout CreateNudge(
         NeuronId id,
-        BrainLog? log,
+        OrleansBrainJournal? brainJournal,
         IJournalView view,
         JournalPayloads? payloads,
         Func<string, Type?> signalTypeOf,
         Func<string, Type?> neuronClassOf,
         DeclarativeReactsIndex? declarativeReacts,
         ILoggerFactory? loggerFactory)
-        => log?.Fanout ?? new Fanout(
+        => brainJournal?.Fanout ?? new Fanout(
             view,
             new GrainNudge(grains, types, payloads, logger: loggerFactory?.CreateLogger<GrainNudge>(), units: serviceProvider.GetService<UnitResolver>()),
             signalTypeOf,
@@ -207,7 +203,7 @@ internal sealed class OrleansNeuronActivationFactory(
         NeuronRegistration registration,
         IServiceProvider boundServices,
         TimeProvider time,
-        BrainSignalHistories? histories,
+        ISignalHistory? signalHistory,
         IBrainJournal journal,
         ISignalNudge nudge,
         Delivery delivery,
@@ -250,7 +246,6 @@ internal sealed class OrleansNeuronActivationFactory(
 
         var callerAmbient = boundServices.GetService<ICallerAmbient>() ?? Access.OrleansCallerAmbient.Instance;
         var appLifetime = boundServices.GetService<IHostApplicationLifetime>();
-        var signalHistory = histories?.For(id.Brain);
 
         return new HostNeuronContext(
             id,

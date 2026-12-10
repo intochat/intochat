@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Log;
@@ -5,6 +6,7 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Models.AzureFoundry;
@@ -19,9 +21,20 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
+internal readonly record struct ProbeResult(bool Ok, string? Error);
+
+/// <summary>
+/// Probe-backed, ordered, cached voice capability resolver.
+/// Never assumes an endpoint means a deployment exists: probes Speech-to-Text candidates with a 1s silent PCM16 WAV,
+/// falls back across ordered candidates (<c>Person Override -&gt; Deployment Role -&gt; Active ModelPreset -&gt; Ready Catalog Cards</c>),
+/// and caches positive verdicts for 10 min and negative verdicts (e.g. HTTP 404 DeploymentNotFound) for 60 s.
+/// </summary>
 internal sealed class VoiceClients : IVoiceClients
 {
     internal const string TelemetrySource = "IntoChat.OS.Modules.AI.voice";
+    private static readonly TimeSpan PositiveCacheTtl = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan NegativeCacheTtl = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
 
     private readonly INeuronProxies _neurons;
     private readonly IConfiguration _configuration;
@@ -30,6 +43,8 @@ internal sealed class VoiceClients : IVoiceClients
     private readonly ILoggerFactory? _loggerFactory;
     private readonly LocalRuntimeInventory _inventory;
     private readonly ProviderClientBuilder _clientBuilder;
+    private readonly TimeProvider _clock;
+    private readonly ConcurrentDictionary<(string Brain, ModelRole Role, string ModelId), CachedVerdict> _verdicts = new();
 
     public VoiceClients(
         INeuronProxies neurons,
@@ -39,8 +54,9 @@ internal sealed class VoiceClients : IVoiceClients
         IServiceProvider services,
         ProviderPublicEndpoints? publicEndpoints = null,
         IVoiceActivityDetector? vad = null,
-        ILoggerFactory? loggerFactory = null)
-        : this(neurons, runtimes, credentials, configuration, vad, publicEndpoints, DefaultChatFactory(neurons, services), loggerFactory, foundryFactory: null)
+        ILoggerFactory? loggerFactory = null,
+        TimeProvider? clock = null)
+        : this(neurons, runtimes, credentials, configuration, vad, publicEndpoints, DefaultChatFactory(neurons, services), loggerFactory, foundryFactory: null, clock: clock)
     {
     }
 
@@ -54,7 +70,8 @@ internal sealed class VoiceClients : IVoiceClients
         Func<string, ConversationId, CancellationToken, Task<IChatClient?>>? chatFactory = null,
         ILoggerFactory? loggerFactory = null,
         AzureFoundryProviderFactory? foundryFactory = null,
-        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null)
+        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null,
+        TimeProvider? clock = null)
         : this(
             neurons,
             runtimes,
@@ -65,7 +82,8 @@ internal sealed class VoiceClients : IVoiceClients
             chatFactory is null ? null : (brain, conversation, _, ct) => chatFactory(brain, conversation, ct),
             loggerFactory,
             foundryFactory,
-            realtimeResolve)
+            realtimeResolve,
+            clock)
     {
     }
 
@@ -79,7 +97,8 @@ internal sealed class VoiceClients : IVoiceClients
         Func<string, ConversationId, Func<TalkTool, CancellationToken, Task>?, CancellationToken, Task<IChatClient?>>? chatFactory,
         ILoggerFactory? loggerFactory = null,
         AzureFoundryProviderFactory? foundryFactory = null,
-        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null)
+        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(neurons);
         ArgumentNullException.ThrowIfNull(runtimes);
@@ -91,6 +110,7 @@ internal sealed class VoiceClients : IVoiceClients
         _vad = vad;
         _chatFactory = chatFactory ?? (static (_, _, _, _) => Task.FromResult<IChatClient?>(null));
         _loggerFactory = loggerFactory;
+        _clock = clock ?? TimeProvider.System;
 
         _inventory = new LocalRuntimeInventory(runtimes);
         _clientBuilder = new ProviderClientBuilder(
@@ -108,19 +128,21 @@ internal sealed class VoiceClients : IVoiceClients
     private ILogger Logger => _loggerFactory?.CreateLogger<VoiceClients>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<VoiceClients>.Instance;
 
     public Task<Voice<ISpeechToTextClient>> Hear(string brain, CancellationToken ct)
-        => ResolveVoiceAsync(
+        => ResolveVoiceWithProbeAsync(
             brain,
             ModelRole.Hear,
-            verb: "hear",
+            Abilities.Hear,
             createClient: _clientBuilder.CreateSpeechToTextClientAsync,
+            probeAsync: ProbeSpeechToTextAsync,
             ct);
 
     public Task<Voice<ITextToSpeechClient>> Speak(string brain, CancellationToken ct)
-        => ResolveVoiceAsync(
+        => ResolveVoiceWithProbeAsync(
             brain,
             ModelRole.Speak,
-            verb: "speak",
+            Abilities.Speak,
             createClient: _clientBuilder.CreateTextToSpeechClientAsync,
+            probeAsync: null,
             ct);
 
     public async Task<TalkVoice> Talk(string brain, ConversationId conversation, CancellationToken ct)
@@ -131,13 +153,14 @@ internal sealed class VoiceClients : IVoiceClients
 
         if (selection.ModelId is { Value.Length: > 0 })
         {
-            if (selection.UnavailableReason is not null || selection.Card is null)
+            if (selection.UnavailableReason is null && selection.Card is not null)
             {
-                return new TalkVoice(null, selection.ModelId, RecordsItself: false, InputRate: 24_000,
-                    selection.UnavailableReason ?? $"{selection.ModelId.Value.Value} cannot talk in this build.");
+                var realtime = await _clientBuilder.CreateRealtimeClientAsync(brain, selection.Card, ct).ConfigureAwait(false);
+                if (realtime.Client is not null)
+                {
+                    return realtime;
+                }
             }
-
-            return await _clientBuilder.CreateRealtimeClientAsync(brain, selection.Card, ct).ConfigureAwait(false);
         }
 
         var hear = await Hear(brain, ct).ConfigureAwait(false);
@@ -171,41 +194,173 @@ internal sealed class VoiceClients : IVoiceClients
         return new TalkVoice(local, Model: null, RecordsItself: true, InputRate: 16_000, Unavailable: null);
     }
 
-    private async Task<Voice<T>> ResolveVoiceAsync<T>(
+    private async Task<Voice<T>> ResolveVoiceWithProbeAsync<T>(
         string brain,
         ModelRole role,
-        string verb,
+        Abilities ability,
         Func<string, ModelCard, CancellationToken, Task<Voice<T>>> createClient,
+        Func<string, ModelCard, T, CancellationToken, Task<ProbeResult>>? probeAsync,
         CancellationToken ct) where T : class
     {
-        var catalog = CatalogFor(brain);
-        ModelId picked;
-        try
+        var candidates = await OrderedCandidatesAsync(brain, role, ability, ct).ConfigureAwait(false);
+        if (candidates.Count == 0)
         {
-            picked = await catalog.Pick(role).WaitAsync(ct).ConfigureAwait(false);
-        }
-        catch (InvalidOperationException error)
-        {
-            var reason = await DescribeMissingRoleAsync(catalog, role, ct).ConfigureAwait(false);
-            return new Voice<T>(null, null, reason ?? error.Message);
+            var fallbackReason = await DescribeMissingRoleAsync(CatalogFor(brain), role, ct).ConfigureAwait(false);
+            return new Voice<T>(null, null, fallbackReason ?? $"No {role} model candidate is configured.");
         }
 
-        var card = KnownModels.Find(picked.Value);
-        if (card is null)
+        var now = _clock.GetUtcNow();
+        var failures = new List<string>(candidates.Count);
+
+        foreach (var card in candidates)
         {
-            var snapshot = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
-            if (snapshot.TryGetInstalled(picked.Value, out var installed))
+            var cacheKey = (brain, role, card.Id.Value);
+            if (_verdicts.TryGetValue(cacheKey, out var cached) && now < cached.ExpiresAt)
             {
-                card = installed.Card;
+                if (!cached.Ok)
+                {
+                    failures.Add($"{card.Id.Value}: {cached.Error}");
+                    continue;
+                }
+
+                var cachedBuilt = await createClient(brain, card, ct).ConfigureAwait(false);
+                if (cachedBuilt.Client is not null)
+                {
+                    return cachedBuilt;
+                }
+                _verdicts.TryRemove(cacheKey, out _);
+            }
+
+            var built = await createClient(brain, card, ct).ConfigureAwait(false);
+            if (built.Client is null)
+            {
+                failures.Add($"{card.Id.Value}: {built.Unavailable ?? "not configured"}");
+                continue;
+            }
+
+            if (probeAsync is null)
+            {
+                _verdicts[cacheKey] = new CachedVerdict(true, null, now + PositiveCacheTtl);
+                return built;
+            }
+
+            var verdict = await probeAsync(brain, card, built.Client, ct).ConfigureAwait(false);
+            if (verdict.Ok)
+            {
+                _verdicts[cacheKey] = new CachedVerdict(true, null, now + PositiveCacheTtl);
+                return built;
+            }
+
+            if (built.Client is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+            _verdicts[cacheKey] = new CachedVerdict(false, verdict.Error, now + NegativeCacheTtl);
+            failures.Add($"{card.Id.Value}: {verdict.Error}");
+        }
+
+        return new Voice<T>(null, null, $"No {role} model answered: {string.Join("; ", failures)}.");
+    }
+
+    private async Task<IReadOnlyList<ModelCard>> OrderedCandidatesAsync(
+        string brain,
+        ModelRole role,
+        Abilities ability,
+        CancellationToken ct)
+    {
+        var catalog = CatalogFor(brain);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<ModelCard>();
+        LocalRuntimeSnapshot? localSnapshot = null;
+
+        async Task TryAddIdAsync(string? rawId)
+        {
+            if (string.IsNullOrWhiteSpace(rawId) || !seen.Add(rawId.Trim())) { return; }
+            var card = KnownModels.Find(rawId.Trim());
+            if (card is null)
+            {
+                localSnapshot ??= await _inventory.ProbeAsync(ct).ConfigureAwait(false);
+                if (localSnapshot.TryGetInstalled(rawId.Trim(), out var installed))
+                {
+                    card = installed.Card;
+                }
+            }
+            if (card is not null && (card.Can & ability) == ability)
+            {
+                list.Add(card);
             }
         }
 
-        if (card is null)
+        // 1. Primary catalog Pick (person override -> explicit deployment role -> stock default)
+        try
         {
-            return new Voice<T>(null, picked, $"Model '{picked.Value}' cannot {verb} in this build.");
+            var picked = await catalog.Pick(role).WaitAsync(ct).ConfigureAwait(false);
+            await TryAddIdAsync(picked.Value).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "Primary catalog Pick for {Role} did not yield a model; evaluating ordered fallbacks.", role);
         }
 
-        return await createClient(brain, card, ct).ConfigureAwait(false);
+        // 2. Effective role map (both cloud & device candidates for the active topology)
+        try
+        {
+            var roles = await catalog.Roles().WaitAsync(ct).ConfigureAwait(false);
+            foreach (var id in RoleMaps.Candidates(roles, Topology, role))
+            {
+                await TryAddIdAsync(id.Value).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "RoleMaps enumeration for {Role} skipped.", role);
+        }
+
+        // 3. Shared ModelPreset fallback (AzureFoundryDefault on Cloud/Foundry, LocalSelfHosted on Local)
+        var preset = IntoChatOSNames.UsesLocalModuleDefaults(Topology)
+            ? ModelPreset.LocalSelfHosted
+            : ModelPreset.AzureFoundryDefault;
+        if (preset.Roles.TryGetValue(role, out var presetModel))
+        {
+            await TryAddIdAsync(presetModel.Value).ConfigureAwait(false);
+        }
+        if (role == ModelRole.Hear)
+        {
+            await TryAddIdAsync(KnownModels.FoundryGpt4oMiniTranscribe.Id.Value).ConfigureAwait(false);
+            await TryAddIdAsync(KnownModels.FoundryGpt4oTranscribe.Id.Value).ConfigureAwait(false);
+            await TryAddIdAsync(KnownModels.Gpt4oMiniTranscribe.Id.Value).ConfigureAwait(false);
+            await TryAddIdAsync(KnownModels.Gpt4oTranscribe.Id.Value).ConfigureAwait(false);
+        }
+
+        return list;
+    }
+
+    private async Task<ProbeResult> ProbeSpeechToTextAsync(
+        string brain,
+        ModelCard card,
+        ISpeechToTextClient client,
+        CancellationToken ct)
+    {
+        // Local embedded ONNX/Sherpa runtimes do not need a remote HTTP deployment check.
+        if (card.Where == Where.Device)
+        {
+            return new ProbeResult(true, null);
+        }
+
+        try
+        {
+            using var wav = Pcm16Wav.SilentProbe(16_000);
+            await client
+                .GetTextAsync(wav, new SpeechToTextOptions { ModelId = card.Id.Value }, ct)
+                .WaitAsync(ProbeTimeout, ct)
+                .ConfigureAwait(false);
+            return new ProbeResult(true, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "VoiceCapabilities Hear probe failed for brain {BrainId} model {ModelId}.", brain, card.Id.Value);
+            return new ProbeResult(false, ex.Message);
+        }
     }
 
     private IModelCatalog CatalogFor(string brain)
@@ -261,4 +416,6 @@ internal sealed class VoiceClients : IVoiceClients
             }
         };
     }
+
+    private sealed record CachedVerdict(bool Ok, string? Error, DateTimeOffset ExpiresAt);
 }

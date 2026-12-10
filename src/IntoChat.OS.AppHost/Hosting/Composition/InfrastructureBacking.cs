@@ -194,7 +194,9 @@ public sealed class InfrastructureBackingBuilder
                     {
                         Enabled = true,
                         PersistentStorage = true,
-                        DataVolume = !string.IsNullOrWhiteSpace(configuredVolume) ? configuredVolume : az.DatabaseName,
+                        DataVolume = !string.IsNullOrWhiteSpace(configuredVolume)
+                            ? configuredVolume
+                            : (!string.IsNullOrWhiteSpace(az.DatabaseName) ? az.DatabaseName : "intochat-azurite-data"),
                     });
             }
         }

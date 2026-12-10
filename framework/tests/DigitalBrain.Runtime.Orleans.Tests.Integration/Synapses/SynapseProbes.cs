@@ -133,31 +133,30 @@ public class SynapseSilo : IAsyncLifetime
 
     public Task Restart(CancellationToken ct) => _host!.Restart(ct);
 
-    public DigitalBrain.Kernel.ISignalHistory History(string brain) => Services.GetRequiredService<BrainSignalHistories>().For(new BrainId(brain));
+    public DigitalBrain.Kernel.ISignalHistory History(string brain) => Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For(brain);
 
     internal SynapseCounters Counters => Services.GetRequiredService<SynapseCounters>();
 
     internal PublishFaults Faults => Services.GetRequiredService<PublishFaults>();
 
     /// <summary>Subscriptions of <paramref name="listener"/> on the signal of <paramref name="alias"/>.</summary>
-    public async Task<int> Subscriptions(string listener, string alias)
+    public Task<int> Subscriptions(string listener, string alias)
     {
         var id = NeuronId.Parse(listener);
-        var logs = Services.GetRequiredService<BrainLogs>();
-        var log = await logs.For(id.Brain.Value);
-        var sub = log.Subscriptions.Of(id);
-        if (sub is null) { return 0; }
-        return sub.Entries.Count(e => e.Aliases.Contains(alias) || e.IsBrainWide);
+        var journal = Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For(id.Brain.Value);
+        var sub = journal.Subscriptions.Of(id);
+        if (sub is null) { return Task.FromResult(0); }
+        return Task.FromResult(sub.Entries.Count(e => e.Aliases.Contains(alias) || e.IsBrainWide));
     }
 
     /// <summary>Sends a nudge by hand, as a duplicate or forged nudge would arrive.</summary>
-    internal async Task Nudge(string publisher, long sequence, string alias)
+    internal Task Nudge(string publisher, long sequence, string alias)
     {
         var id = NeuronId.Parse(publisher);
-        var logs = Services.GetRequiredService<BrainLogs>();
-        var log = await logs.For(id.Brain.Value);
-        var position = log.PositionAt(id, sequence);
-        log.Fanout?.Appended(id, [alias], position);
+        var journal = Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For(id.Brain.Value);
+        var position = journal.PositionAt(id, sequence);
+        journal.Fanout?.Appended(id, [alias], position);
+        return Task.CompletedTask;
     }
 
     /// <summary>Deactivates every idle activation.</summary>

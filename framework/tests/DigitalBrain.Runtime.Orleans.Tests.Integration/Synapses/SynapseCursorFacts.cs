@@ -69,9 +69,10 @@ public sealed class SynapseCursorFacts(SynapseSilo silo) : IClassFixture<Synapse
         await Heard.Until(Listener, 2, ct);
         await Task.Delay(300, ct);
 
-        var record = await (await silo.Services.GetRequiredService<BrainLogs>().For("b1")).Read("neuron.host/" + Listener, Subscriptions.RecordName);
+        var record = await silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b1")
+            .ReadRawRecordAsync("neuron.host/" + Listener, Subscriptions.RecordName, ct);
         Assert.NotNull(record);
-        var sub = Subscriptions.Decode(NeuronId.Parse(Listener), record.Record);
+        var sub = Subscriptions.Decode(NeuronId.Parse(Listener), record.Bytes);
         var entry = Assert.Single(sub.Entries);
         Assert.Equal(NeuronId.Parse(Source), entry.Source);
         Assert.Equal(["probe.counted"], entry.Aliases);

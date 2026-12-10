@@ -28,5 +28,6 @@ public static class OsRuntimeOptions
         PlatformGrainStorage = "platform",
         ClusterGrainStorage = "cluster",
         GrainStateContainer = "os-state",
+        AllowLocalCloudStorage = true,
     };
 }

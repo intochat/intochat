@@ -39,9 +39,21 @@ public sealed class RelateDbModule : DigitalBrain.Modules.Module
         {
             var config = sp.GetService<IConfiguration>() ?? configuration;
             var options = sp.GetService<RuntimeOptions>() ?? runtime;
-            return new RelateGraphs(string.IsNullOrWhiteSpace(config[options.HomeKey])
-                ? null
-                : new BrainWorkspaceRoots(StateHome.Resolve(config, options).Path, Path.GetTempPath()));
+            var isCloud = !IntoChatOSNames.UsesLocalModuleDefaults(config[IntoChatOSNames.TopologyKey]);
+            Azure.Storage.Blobs.BlobContainerClient? checkpoints = null;
+            if (sp.GetKeyedService<Azure.Storage.Blobs.BlobServiceClient>(IntoChatOSNames.GrainState) is { } blobService)
+            {
+                checkpoints = blobService.GetBlobContainerClient(RelateGraphs.CheckpointContainerName);
+            }
+
+            // On Cloud (or when Blob storage is bound without a local SSD workspace), put the mmap .rl file on fast container /tmp SSD
+            // so RelateDB never mmaps over SMB/Azure Files while checkpointing durably to Blob Storage.
+            var roots = isCloud
+                ? new BrainWorkspaceRoots(Path.Combine(Path.GetTempPath(), "intochat-relate-ssd"), Path.GetTempPath())
+                : (string.IsNullOrWhiteSpace(config[options.HomeKey])
+                    ? null
+                    : new BrainWorkspaceRoots(StateHome.Resolve(config, options).Path, Path.GetTempPath()));
+            return new RelateGraphs(roots, checkpoints);
         });
     }
 }

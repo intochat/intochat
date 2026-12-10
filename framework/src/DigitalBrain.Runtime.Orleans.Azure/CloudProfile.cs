@@ -1,26 +1,21 @@
 using DigitalBrain.Modules;
+using DigitalBrain.Runtime.Orleans.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Orleans.Configuration;
 using Orleans.Hosting;
+using Orleans.Journaling;
 using Orleans.Storage;
 
 namespace DigitalBrain.Runtime.Orleans.Azure;
 
 /// <summary>
-/// Hosted in the cloud (P2-D-12 revised, P2-D-22): Azure Table clustering and reminders, Azure Blob grain storage for
-/// <c>platform</c> and every module grain store, and Key Vault secrets as configuration.
-/// One account (<see cref="RuntimeOptions.CloudStorageKey"/>) carries tables and blobs.
-/// The <c>cluster</c> store is host-bound (BrainLog); until the host registers it, it is <see cref="UnregisteredClusterStorage"/>.
+/// Hosted in the cloud: Azure Table clustering and reminders, Azure Blob grain storage for <c>platform</c> and every module grain
+/// store, Azure Queue streams (<c>BrainStreams</c>), and Azure Append-Blob WAL journaling (<c>DurableGrain</c>).
 /// </summary>
 public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
 {
-    /// <summary>The blob container holding one lease blob per brain.</summary>
-    public const string LeaseContainer = "brain-leases";
-
     private readonly HashSet<string> _reserved;
     private readonly RuntimeOptions _options;
     private readonly Action<IConfigurationBuilder, Uri>? _keyVaultSource;
@@ -187,6 +182,23 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
                 o.ContainerName = _options.GrainStateContainer;
             }));
         }
+
+        // Official Orleans DurableGrain WAL over Azure Append Blobs + Azure Queue Streams
+        silo.AddAzureBlobJournalStorage(options =>
+        {
+            options.ContainerName = $"{_options.GrainStateContainer}-wal";
+            options.BlobServiceClient = account.Blobs();
+        });
+        silo.AddAzureQueueStreams(BrainStorageHosting.StreamProviderName, optionsBuilder =>
+        {
+            optionsBuilder.Configure(aq => aq.QueueServiceClient = account.Queues());
+        });
+        silo.AddAzureBlobGrainStorage("PubSubStore", options => options.Configure(o =>
+        {
+            o.BlobServiceClient = account.Blobs();
+            o.ContainerName = $"{_options.GrainStateContainer}-pubsub";
+        }));
+
         // Replaced by the host-bound registration, which ConfigureTopologySilo runs after this.
         silo.Services.AddKeyedSingleton<IGrainStorage>(_options.ClusterGrainStorage, new UnregisteredClusterStorage());
     }
@@ -199,14 +211,6 @@ public sealed class CloudProfile : ITopologyProfile, IRuntimeOptionsHolder
         var account = CloudStorageAccount.Parse(context.Configuration[_options.CloudStorageKey], _options);
         services.TryAddSingleton(account);
         services.TryAddSingleton(TimeProvider.System);
-        services.RemoveAll<IBrainLogOwnership>();
-        services.AddSingleton(sp => new BlobLeaseBrainLogOwnership(
-            sp.GetRequiredService<CloudStorageAccount>().Blobs().GetBlobContainerClient(LeaseContainer),
-            sp.GetRequiredService<TimeProvider>(),
-            sp.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance,
-            BlobLeaseBrainLogOwnership.DefaultClaimTimeout,
-            BlobLeaseBrainLogOwnership.DefaultWriteTimeout));
-        services.AddSingleton<IBrainLogOwnership>(sp => sp.GetRequiredService<BlobLeaseBrainLogOwnership>());
     }
 
     private static string EnvironmentName(string key) => key.Replace(":", "__", StringComparison.Ordinal);

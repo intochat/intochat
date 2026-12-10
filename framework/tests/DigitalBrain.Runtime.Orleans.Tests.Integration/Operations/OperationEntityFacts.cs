@@ -117,7 +117,7 @@ public sealed class OperationSilo : IAsyncLifetime
     /// <summary>The signals the entity of <paramref name="id"/> journaled, in order.</summary>
     internal async Task<List<Signal>> Signals(string brain, OperationId id, CancellationToken ct)
     {
-        var history = Services.GetRequiredService<BrainSignalHistories>().For(new BrainId(brain));
+        var history = Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For(brain);
         var page = await history.Read(new NeuronId(new BrainId(brain), OperationNeuron.NeuronType, id.Value), 0, SignalPage.MaxLimit, ct);
         return [.. page.Signals.Select(item => item.Signal)];
     }

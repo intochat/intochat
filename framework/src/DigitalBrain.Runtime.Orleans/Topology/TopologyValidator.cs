@@ -88,7 +88,11 @@ public static class TopologyValidator
             new TopologyIssue(setting.Key, $"is retired and not read; use {setting.Replacement}.")));
 
         var hasCloudKeys = configuration.AsEnumerable()
-            .Any(pair => pair.Value is not null && pair.Key.StartsWith(options.CloudSectionPrefix, StringComparison.OrdinalIgnoreCase));
+            .Any(pair => pair.Value is not null
+                && pair.Key.StartsWith(options.CloudSectionPrefix, StringComparison.OrdinalIgnoreCase)
+                && !(options.AllowLocalCloudStorage
+                    && (string.Equals(pair.Key, options.CloudStorageKey, StringComparison.OrdinalIgnoreCase)
+                        || pair.Key.StartsWith($"{options.CloudStorageKey}:", StringComparison.OrdinalIgnoreCase))));
 
         Topology topology;
         var raw = configuration[options.TopologyKey];
@@ -121,6 +125,10 @@ public static class TopologyValidator
             var set = configuration[key] is not null;
             if (set && topology != Topology.Cloud)
             {
+                if (options.AllowLocalCloudStorage && key == options.CloudStorageKey)
+                {
+                    continue;
+                }
                 issues.Add(new TopologyIssue(key, "requires Topology=cloud."));
             }
             else if (!set && topology == Topology.Cloud && key == options.CloudStorageKey)

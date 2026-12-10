@@ -2,6 +2,9 @@ using System.Collections;
 using System.Diagnostics;
 using System.Text.Json;
 using Ambystech.Relate;
+using Azure;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
 
@@ -17,11 +20,19 @@ internal sealed class RelateGraphService : IRelateGraphStore
     private static readonly ILogger Logger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<RelateGraphService>.Instance;
 
     private readonly object _gate = new();
-    private readonly RelateDatabase? _database;
+    private readonly string? _storePath;
+    private readonly BlobClient? _checkpointBlob;
+    private readonly BlobContainerClient? _checkpointContainer;
+    private RelateDatabase? _database;
+    private Azure.ETag? _checkpointEtag;
+    private volatile bool _dirty;
     private bool _disposed;
 
-    public RelateGraphService(string? storePath = null)
+    public RelateGraphService(string? storePath = null, BlobClient? checkpointBlob = null, BlobContainerClient? checkpointContainer = null)
     {
+        _storePath = storePath;
+        _checkpointBlob = checkpointBlob;
+        _checkpointContainer = checkpointContainer;
         var uri = string.IsNullOrWhiteSpace(storePath) ? RelateDatabase.InMemory : storePath;
         try
         {
@@ -32,6 +43,8 @@ internal sealed class RelateGraphService : IRelateGraphStore
                 {
                     Directory.CreateDirectory(directory);
                 }
+
+                HydrateFromBlobIfMissing(uri);
             }
 
             _database = RelateDatabase.Open(uri);
@@ -110,6 +123,7 @@ internal sealed class RelateGraphService : IRelateGraphStore
                         return RunRolledBack(session, cypher, normalizedParams, bounds.MaxRows, sw, activity);
                     }
                     var result = session.ExecuteWrite(tx => tx.Run(cypher, normalizedParams), maxRetries: 0);
+                    _dirty = true;
                     return Materialize(result, bounds.MaxRows, sw, activity);
                 }
             }, ct).ConfigureAwait(false);
@@ -413,6 +427,10 @@ internal sealed class RelateGraphService : IRelateGraphStore
                         ? result.Summary.ElapsedMilliseconds
                         : sw.Elapsed.TotalMilliseconds;
                     var counters = result.Summary.Counters;
+                    if (counters.NodesCreated > 0 || counters.NodesDeleted > 0 || counters.RelationshipsCreated > 0 || counters.RelationshipsDeleted > 0 || counters.PropertiesSet > 0)
+                    {
+                        _dirty = true;
+                    }
 
                     activity?.SetTag("db.relatedb.elapsed_ms", elapsed);
                     activity?.SetTag("db.relatedb.rows_returned", rows.Count);
@@ -566,8 +584,105 @@ internal sealed class RelateGraphService : IRelateGraphStore
         return true;
     }
 
+    private void HydrateFromBlobIfMissing(string localPath)
+    {
+        if (_checkpointBlob is null) { return; }
+        try
+        {
+            if (File.Exists(localPath) && new FileInfo(localPath).Length > 0)
+            {
+                if (_checkpointBlob.Exists())
+                {
+                    _checkpointEtag = _checkpointBlob.GetProperties().Value.ETag;
+                }
+                return;
+            }
+
+            if (!_checkpointBlob.Exists()) { return; }
+            var tmp = $"{localPath}.hydrate.tmp";
+            var response = _checkpointBlob.DownloadTo(tmp);
+            File.Move(tmp, localPath, overwrite: true);
+            _checkpointEtag = response.Headers.ETag;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogSwallowed(ex, "RelateDB Blob checkpoint hydration skipped.");
+        }
+    }
+
+    internal async Task FlushCheckpointToBlobAsync(CancellationToken ct = default)
+    {
+        if (_checkpointBlob is null || string.IsNullOrWhiteSpace(_storePath) || !_dirty)
+        {
+            return;
+        }
+
+        var snapshotTemp = $"{_storePath}.checkpoint.tmp";
+        try
+        {
+            lock (_gate)
+            {
+                if (_disposed || !_dirty || !File.Exists(_storePath)) { return; }
+                // Safely close mmap handle briefly, copy clean .rl bytes to temp file, and reopen immediately on local SSD.
+                _database?.Dispose();
+                _database = null;
+                try
+                {
+                    File.Copy(_storePath, snapshotTemp, overwrite: true);
+                    _dirty = false;
+                }
+                finally
+                {
+                    _database = RelateDatabase.Open(_storePath);
+                }
+            }
+
+            if (_checkpointContainer is not null)
+            {
+                await _checkpointContainer.CreateIfNotExistsAsync(cancellationToken: ct).ConfigureAwait(false);
+            }
+            var options = new BlobUploadOptions();
+            if (_checkpointEtag is { } etag)
+            {
+                options.Conditions = new BlobRequestConditions { IfMatch = etag };
+            }
+
+            await using var fs = new FileStream(snapshotTemp, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var uploaded = await _checkpointBlob.UploadAsync(fs, options, ct).ConfigureAwait(false);
+            _checkpointEtag = uploaded.Value.ETag;
+        }
+        catch (RequestFailedException conflict) when (conflict.Status == 412)
+        {
+            // ETag conflict: refresh remote ETag and keep dirty flag so the next tick reconciles.
+            _dirty = true;
+            try
+            {
+                var props = await _checkpointBlob.GetPropertiesAsync(cancellationToken: ct).ConfigureAwait(false);
+                _checkpointEtag = props.Value.ETag;
+            }
+            catch (Exception inner) when (inner is not OperationCanceledException)
+            {
+                Logger.LogSwallowed(inner, "Refreshing RelateDB checkpoint ETag failed.");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _dirty = true;
+            Logger.LogSwallowed(ex, "RelateDB Blob checkpoint upload failed.");
+        }
+        finally
+        {
+            try { if (File.Exists(snapshotTemp)) { File.Delete(snapshotTemp); } }
+            catch (Exception cleanupEx) { Logger.LogSwallowed(cleanupEx, "Cleaning RelateDB checkpoint temp file."); }
+        }
+    }
+
     public void Dispose()
     {
+        if (_dirty && _checkpointBlob is not null)
+        {
+            FlushCheckpointToBlobAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
         lock (_gate)
         {
             if (_disposed)

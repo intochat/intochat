@@ -23,7 +23,7 @@ public sealed class StatefulSilo : IAsyncLifetime
 
     public T Get<T>(string id) where T : class => NeuronHosting.Get<T>(Services, NeuronId.Parse(id));
 
-    public ISignalHistory History(string brain) => Services.GetRequiredService<BrainSignalHistories>().For(NeuronId.Parse(brain + "/x/y").Brain);
+    public ISignalHistory History(string brain) => Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For(NeuronId.Parse(brain + "/x/y").Brain.Value);
 
     public Task Restart(CancellationToken ct) => _host!.Restart(ct);
 
@@ -64,10 +64,10 @@ public sealed class HostStateFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         Assert.Equal(2, await counter.Add(2));
         Assert.Equal(5, await counter.Add(3));
 
-        var logs = silo.Services.GetRequiredService<BrainLogs>();
-        var record = await (await logs.For("b1")).Read("neuron.host/b1/probe.counter/save", "count");
+        var coordinator = silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>();
+        var record = await coordinator.For("b1").ReadRawRecordAsync("neuron.host/b1/probe.counter/save", "count", ct);
         Assert.NotNull(record);
-        Assert.Equal(5, JournalPayloads.DecodeState<CounterState>(record.Record)!.Value);
+        Assert.Equal(5, JournalPayloads.DecodeState<CounterState>(record.Bytes)!.Value);
         var page = await silo.History("b1").Read(NeuronId.Parse("b1/probe.counter/save"), 0, 10, ct);
         Assert.Equal([2, 5], page.Signals.Select(signal => ((Counted)signal.Signal).Value));
         Assert.Equal([1L, 2L], page.Signals.Select(signal => signal.Sequence));
