@@ -469,184 +469,45 @@ internal sealed class DevBoxRoslynService(ILogger<DevBoxRoslynService>? logger =
                 }
 
             case RoslynWorktreeEditKind.CreateTypeFile:
-                {
-                    var nsName = RequireNonBlank(edit.NamespaceName, nameof(edit.NamespaceName));
-                    var typeName = RequireNonBlank(edit.TypeName, nameof(edit.TypeName));
-                    if (!SyntaxFacts.IsValidIdentifier(typeName))
-                    {
-                        throw new ArgumentException($"'{typeName}' is not a valid C# type identifier.");
-                    }
-
-                    var typeDecl = BuildTypeDeclaration(edit.TypeKind ?? "class", typeName, edit.BaseTypes, edit.Source);
-                    var nsDecl = SyntaxFactory.FileScopedNamespaceDeclaration(SyntaxFactory.ParseName(nsName)).AddMembers(typeDecl);
-                    var unit = SyntaxFactory.CompilationUnit().AddMembers(nsDecl);
-                    if (!string.IsNullOrWhiteSpace(edit.MemberName))
-                    {
-                        foreach (var u in edit.MemberName.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                        {
-                            unit = unit.AddUsings(SyntaxFactory.UsingDirective(SyntaxFactory.ParseName(u)));
-                        }
-                    }
-
-                    return FormatCleanCSharp(unit);
-                }
+                return CSharpAstEditor.CreateTypeFile(
+                    ParseOptions,
+                    edit.NamespaceName,
+                    edit.TypeKind,
+                    edit.TypeName,
+                    edit.BaseTypes,
+                    edit.Source,
+                    edit.MemberName);
 
             case RoslynWorktreeEditKind.AddUsing:
-                {
-                    if (!fileExists)
-                    {
-                        throw new InvalidOperationException($"C# file '{relPath}' does not exist.");
-                    }
-
-                    var nsName = RequireNonBlank(edit.NamespaceName, nameof(edit.NamespaceName));
-                    var root = CSharpSyntaxTree.ParseText(currentSource, ParseOptions, path: relPath).GetCompilationUnitRoot();
-                    if (root.Usings.Any(u => string.Equals(u.Name?.ToString(), nsName, StringComparison.Ordinal)))
-                    {
-                        return currentSource;
-                    }
-
-                    var updatedUsings = root.Usings
-                        .Append(SyntaxFactory.UsingDirective(SyntaxFactory.ParseName(nsName)))
-                        .OrderBy(static u => u.Name?.ToString(), StringComparer.Ordinal)
-                        .ToArray();
-                    return FormatCleanCSharp(root.WithUsings(SyntaxFactory.List(updatedUsings)));
-                }
+                return CSharpAstEditor.AddUsing(
+                    ParseOptions,
+                    relPath,
+                    currentSource,
+                    fileExists,
+                    edit.NamespaceName);
 
             case RoslynWorktreeEditKind.AddOrReplaceMember:
-                {
-                    if (!fileExists)
-                    {
-                        throw new InvalidOperationException($"C# file '{relPath}' does not exist.");
-                    }
-
-                    var typeName = RequireNonBlank(edit.TypeName, nameof(edit.TypeName));
-                    var memberSource = RequireNonBlank(edit.Source, nameof(edit.Source));
-                    var root = CSharpSyntaxTree.ParseText(currentSource, ParseOptions, path: relPath).GetCompilationUnitRoot();
-                    var targetType = root.DescendantNodes()
-                        .OfType<TypeDeclarationSyntax>()
-                        .FirstOrDefault(t => string.Equals(t.Identifier.Text, typeName, StringComparison.Ordinal))
-                        ?? throw new InvalidOperationException($"Type '{typeName}' was not found in '{relPath}'.");
-
-                    var parsedMember = SyntaxFactory.ParseMemberDeclaration(memberSource, 0, ParseOptions);
-                    if (parsedMember is null || parsedMember.ContainsDiagnostics)
-                    {
-                        throw new InvalidOperationException("Member source is not a syntactically valid C# member declaration.");
-                    }
-
-                    parsedMember = parsedMember.WithAdditionalAnnotations(Formatter.Annotation);
-                    var memberId = edit.MemberName ?? TryGetMemberIdentifier(parsedMember);
-                    var existing = memberId is null
-                        ? null
-                        : targetType.Members.FirstOrDefault(m => string.Equals(TryGetMemberIdentifier(m), memberId, StringComparison.Ordinal));
-
-                    if (targetType is RecordDeclarationSyntax rec && rec.OpenBraceToken.IsKind(SyntaxKind.None))
-                    {
-                        var opened = rec
-                            .WithSemicolonToken(default)
-                            .WithOpenBraceToken(SyntaxFactory.Token(SyntaxKind.OpenBraceToken))
-                            .WithCloseBraceToken(SyntaxFactory.Token(SyntaxKind.CloseBraceToken))
-                            .AddMembers(parsedMember);
-                        return FormatCleanCSharp(root.ReplaceNode(targetType, opened));
-                    }
-
-                    var nextType = existing is not null
-                        ? targetType.ReplaceNode(existing, parsedMember)
-                        : targetType.AddMembers(parsedMember);
-                    return FormatCleanCSharp(root.ReplaceNode(targetType, nextType));
-                }
+                return CSharpAstEditor.AddOrReplaceMember(
+                    ParseOptions,
+                    relPath,
+                    currentSource,
+                    fileExists,
+                    edit.TypeName,
+                    edit.MemberName,
+                    edit.Source);
 
             case RoslynWorktreeEditKind.RemoveMember:
-                {
-                    if (!fileExists)
-                    {
-                        throw new InvalidOperationException($"C# file '{relPath}' does not exist.");
-                    }
-
-                    var typeName = RequireNonBlank(edit.TypeName, nameof(edit.TypeName));
-                    var memberName = RequireNonBlank(edit.MemberName, nameof(edit.MemberName));
-                    var root = CSharpSyntaxTree.ParseText(currentSource, ParseOptions, path: relPath).GetCompilationUnitRoot();
-                    var targetType = root.DescendantNodes()
-                        .OfType<TypeDeclarationSyntax>()
-                        .FirstOrDefault(t => string.Equals(t.Identifier.Text, typeName, StringComparison.Ordinal))
-                        ?? throw new InvalidOperationException($"Type '{typeName}' was not found in '{relPath}'.");
-
-                    var existing = targetType.Members.FirstOrDefault(m => string.Equals(TryGetMemberIdentifier(m), memberName, StringComparison.Ordinal))
-                        ?? throw new InvalidOperationException($"Member '{memberName}' was not found on '{typeName}' in '{relPath}'.");
-
-                    var nextType = targetType.RemoveNode(existing, SyntaxRemoveOptions.KeepNoTrivia)!;
-                    return FormatCleanCSharp(root.ReplaceNode(targetType, nextType));
-                }
+                return CSharpAstEditor.RemoveMember(
+                    ParseOptions,
+                    relPath,
+                    currentSource,
+                    fileExists,
+                    edit.TypeName,
+                    edit.MemberName);
 
             default:
                 throw new InvalidOperationException($"Unsupported C# edit kind '{edit.Kind}'.");
         }
-    }
-
-    private static TypeDeclarationSyntax BuildTypeDeclaration(string typeKind, string typeName, string? baseTypes, string? bodyMembersSource)
-    {
-        var id = SyntaxFactory.Identifier(typeName);
-        var pub = SyntaxFactory.Token(SyntaxKind.PublicKeyword);
-        TypeDeclarationSyntax decl = typeKind.Trim().ToLowerInvariant() switch
-        {
-            "interface" => SyntaxFactory.InterfaceDeclaration(id).AddModifiers(pub),
-            "record" => SyntaxFactory.RecordDeclaration(SyntaxFactory.Token(SyntaxKind.RecordKeyword), id)
-                .AddModifiers(pub, SyntaxFactory.Token(SyntaxKind.SealedKeyword))
-                .WithOpenBraceToken(SyntaxFactory.Token(SyntaxKind.OpenBraceToken))
-                .WithCloseBraceToken(SyntaxFactory.Token(SyntaxKind.CloseBraceToken)),
-            "struct" => SyntaxFactory.StructDeclaration(id).AddModifiers(pub, SyntaxFactory.Token(SyntaxKind.ReadOnlyKeyword)),
-            _ => SyntaxFactory.ClassDeclaration(id).AddModifiers(pub, SyntaxFactory.Token(SyntaxKind.SealedKeyword)),
-        };
-
-        if (!string.IsNullOrWhiteSpace(baseTypes))
-        {
-            var list = SyntaxFactory.BaseList(
-                SyntaxFactory.SeparatedList<BaseTypeSyntax>(
-                    baseTypes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                        .Select(static b => SyntaxFactory.SimpleBaseType(SyntaxFactory.ParseTypeName(b)))));
-            decl = decl switch
-            {
-                ClassDeclarationSyntax c => c.WithBaseList(list),
-                InterfaceDeclarationSyntax i => i.WithBaseList(list),
-                RecordDeclarationSyntax r => r.WithBaseList(list),
-                StructDeclarationSyntax s => s.WithBaseList(list),
-                _ => decl,
-            };
-        }
-
-        if (!string.IsNullOrWhiteSpace(bodyMembersSource))
-        {
-            var wrapped = CSharpSyntaxTree.ParseText($"class _Holder_ {{\n{bodyMembersSource}\n}}", ParseOptions)
-                .GetCompilationUnitRoot();
-            var holder = wrapped.DescendantNodes().OfType<ClassDeclarationSyntax>().FirstOrDefault();
-            if (holder is not null && holder.Members.Count > 0)
-            {
-                decl = decl.AddMembers([.. holder.Members]);
-            }
-        }
-
-        return decl;
-    }
-
-    private static string? TryGetMemberIdentifier(MemberDeclarationSyntax member) => member switch
-    {
-        MethodDeclarationSyntax m => m.Identifier.Text,
-        PropertyDeclarationSyntax p => p.Identifier.Text,
-        FieldDeclarationSyntax f => f.Declaration.Variables.FirstOrDefault()?.Identifier.Text,
-        EventFieldDeclarationSyntax ef => ef.Declaration.Variables.FirstOrDefault()?.Identifier.Text,
-        EventDeclarationSyntax e => e.Identifier.Text,
-        BaseTypeDeclarationSyntax t => t.Identifier.Text,
-        _ => null,
-    };
-
-    private static string FormatCleanCSharp(SyntaxNode node)
-    {
-        using var adhoc = new AdhocWorkspace();
-#pragma warning disable RS0030
-        var formatted = Formatter.Format(node.NormalizeWhitespace(), adhoc);
-#pragma warning restore RS0030
-        var raw = formatted.ToFullString().Replace("\r\n", "\n", StringComparison.Ordinal);
-        var lines = raw.Split('\n').Select(static line => line.TrimEnd(' ', '\t'));
-        return string.Join('\n', lines).TrimEnd('\n') + "\n";
     }
 
     private static string ExtractSignature(MemberDeclarationSyntax node)

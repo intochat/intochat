@@ -241,7 +241,5 @@ public sealed class RelateGraphNeuronFacts
         public Task<Grant[]> ListGrants(string brainScopeId) => throw new NotImplementedException();
         public Task<Grant> GrantAsOwner(string brainId, Grant grant) => throw new NotImplementedException();
         public Task RevokeAsOwner(string brainId, string grantId) => throw new NotImplementedException();
-        [Obsolete("Use RevokeAsOwner with grantId")]
-        public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => throw new NotImplementedException();
     }
 }

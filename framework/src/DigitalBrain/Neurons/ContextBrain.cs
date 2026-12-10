@@ -146,27 +146,7 @@ internal static class BrainSignalStream
     }
 
     public static bool MatchesPublisher(NeuronId publisher, string? from)
-    {
-        if (string.IsNullOrWhiteSpace(from))
-        {
-            return true;
-        }
-        if (string.Equals(publisher.ToString(), from, StringComparison.Ordinal))
-        {
-            return true;
-        }
-        if (string.Equals(publisher.Key, from, StringComparison.Ordinal)
-            || string.Equals(publisher.Type, from, StringComparison.Ordinal))
-        {
-            return true;
-        }
-        if (from.IndexOf('/') > 0)
-        {
-            return string.Equals($"{publisher.Brain.Value}/{publisher.Key}", from, StringComparison.Ordinal)
-                || string.Equals($"{publisher.Type}/{publisher.Key}", from, StringComparison.Ordinal);
-        }
-        return false;
-    }
+        => BrainSourceFilter.Matches(publisher, from);
 
     private static async IAsyncEnumerable<BrainEvent<TSignal>> StreamTyped<TSignal>(
         ISignalHistory history,

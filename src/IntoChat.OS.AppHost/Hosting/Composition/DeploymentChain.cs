@@ -173,61 +173,6 @@ public static class DeploymentChain
         return builder.ApplyTo(os, profile);
     }
 
-    [Obsolete("Use WithInfrastructure(infra => infra.Postgres(...)) instead.")]
-    public static IntoChatOSBuilder WithPostgres(this IntoChatOSBuilder os, string databaseName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(databaseName);
-        var profile = RequireProfile(os, nameof(WithPostgres));
-        return profile.IsEnabled("postgres")
-            ? os.WithModule<PostgresModule, PostgresModuleOptions>(new PostgresModuleOptions().WithPostgres(options => options.DatabaseName = databaseName))
-            : os;
-    }
-
-    [Obsolete("Use WithInfrastructure(infra => infra.ClickHouse(...)) instead.")]
-    public static IntoChatOSBuilder WithClickHouse(this IntoChatOSBuilder os)
-    {
-        var profile = RequireProfile(os, nameof(WithClickHouse));
-        return profile.IsEnabled("clickhouse")
-            ? os.WithModule<ClickHouseModule, ClickHouseModuleOptions>(new ClickHouseModuleOptions().WithClickHouse())
-            : os;
-    }
-
-    [Obsolete("GitHub is auto-discovered by OperatingSystemModules; no AppHost composition call is required.")]
-    public static IntoChatOSBuilder WithGitHub(this IntoChatOSBuilder os)
-    {
-        var profile = RequireProfile(os, nameof(WithGitHub));
-        return profile.IsEnabled("github")
-            ? os.WithModule<GitHubModule>()
-            : os;
-    }
-
-    [Obsolete("Use WithInfrastructure(infra => infra.Playwright(...)) instead.")]
-    public static IntoChatOSBuilder WithPlaywright(this IntoChatOSBuilder os)
-    {
-        var profile = RequireProfile(os, nameof(WithPlaywright));
-        return profile.IsEnabled("playwright")
-            ? os.WithModule<PlaywrightModule, PlaywrightModuleOptions>(playwright => playwright.AppOrigins = ArtCraftModuleOptions.HostedOrigins)
-            : os;
-    }
-
-    [Obsolete("Use WithInfrastructure(infra => infra.ArtCraft(...)) instead.")]
-    public static IntoChatOSBuilder WithArtCraft(this IntoChatOSBuilder os)
-    {
-        var profile = RequireProfile(os, nameof(WithArtCraft));
-        return profile.IsEnabled("artcraft")
-            ? os.WithHosting<ArtCraftModuleHosting, ArtCraftModuleOptions>(artcraft => artcraft.WithHostedApps())
-            : os;
-    }
-
-    [Obsolete("Use WithInfrastructure(infra => infra.Sandbox(...)) instead.")]
-    public static IntoChatOSBuilder WithSandbox(this IntoChatOSBuilder os)
-    {
-        var profile = RequireProfile(os, nameof(WithSandbox));
-        return profile.IsEnabled(SandboxModuleHosting.ModuleName)
-            ? os.WithHosting<SandboxModuleHosting>()
-            : os;
-    }
-
     private static DeploymentProfile RequireProfile(IntoChatOSBuilder os, string member)
     {
         ArgumentNullException.ThrowIfNull(os);

@@ -150,4 +150,31 @@ public sealed class AppPackageCompilerFacts
         var runner = os.Services.GetService(typeof(DigitalBrain.Scripting.ISimulatedScriptRunner));
         Assert.NotNull(runner);
     }
+
+    [Fact]
+    public void CompilesObjectScopedMultiSignalBehaviorScript_AndExtractsAllContractsAndSignalAliases()
+    {
+        const string source = """
+            using IntoChat.OS.Modules.Google.Gmail;
+            using IntoChat.OS.Modules.Microsoft.GitHub;
+            using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
+
+            var repo = Brain.Get<IGitHubRepo>("intochat/intochat");
+            var supportEmail = Brain.Get<IGmail>("support@intochat.io");
+
+            _ = Brain.On<MailReceived>(supportEmail, ct);
+            await foreach (var ev in Brain.On<GitHubPrOpened, GitHubPrSynchronized>(repo, ct))
+            {
+                _ = ev;
+            }
+            """;
+
+        var result = _compiler.CompileBehaviorScript("object-scoped-multi-signal", source);
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        Assert.Contains("github.repo", result.Capabilities.ScopedContracts);
+        Assert.Contains("gmail", result.Capabilities.ScopedContracts);
+        Assert.Contains("github.pr.opened", result.Capabilities.SubscribedSignals);
+        Assert.Contains("github.pr.synchronized", result.Capabilities.SubscribedSignals);
+        Assert.Contains("gmail.mail-received", result.Capabilities.SubscribedSignals);
+    }
 }

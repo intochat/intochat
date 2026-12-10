@@ -116,6 +116,10 @@ public static class ServerHostingExtensions
             [.. modules.SelectMany(static module => module.TopologyProfiles)]);
         builder.UseOrleans(silo =>
         {
+            // When running local topology backed by Azurite (IntoChatOS:Cloud:Storage), bind Azure Blob GrainStorage,
+            // AzureBlobJournalStorage ("Default"), and AzureQueueStreams BEFORE ConfigureTopologySilo runs BrainStorageHosting,
+            // so Orleans.Journaling never registers VolatileJournalStorageProvider first.
+            IntoChat.OS.Kernel.Composition.Kernel.CloudStorage.PreConfigureAzuriteSilo(silo);
             // The topology first; it runs the host-bound cluster store (BrainLog) last, then the legacy store and journal of
             // the unmigrated Framework neurons compose over the same logs, then the modules.
             TopologyHosting.ConfigureTopologySilo(silo);

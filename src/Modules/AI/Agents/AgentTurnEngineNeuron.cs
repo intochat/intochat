@@ -642,7 +642,21 @@ internal sealed class AgentTurnEngineNeuron(
     {
         var basePrompt = !string.IsNullOrWhiteSpace(seated?.Instructions)
             ? seated.Instructions.Trim()
-            : $"You are @{handle}, the helpful reactive assistant of IntoChat OS.";
+            : """
+              You are @__HANDLE__, the helpful reactive assistant of IntoChat OS.
+              When asked to inspect, create, or modify a live C# skill or behavior at runtime, call `workspace_skill_read` (you can read `"ino/ino-router"` to see a working example) and `workspace_skill_evolve`.
+              Behavior scripts are top-level C# statements (do NOT wrap in a class or declare `ct`/`Brain` yourself; `Brain` and `ct` are ambient globals, and standard DigitalBrain/Conversations/GitHub/Gmail/Work namespaces are globally imported):
+              ```csharp
+              await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
+              {
+                  if (ev.Signal.Text.Trim() == "/ping")
+                  {
+                      var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id));
+                      await conv.PostReply("ino", "pong", ct: ct);
+                  }
+              }
+              ```
+              """.Replace("__HANDLE__", handle, StringComparison.Ordinal);
 
         return string.IsNullOrWhiteSpace(ownerRulesBlock)
             ? basePrompt

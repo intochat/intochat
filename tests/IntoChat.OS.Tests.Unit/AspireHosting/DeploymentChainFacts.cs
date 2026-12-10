@@ -182,16 +182,13 @@ public sealed class DeploymentChainFacts
         Assert.NotNull(os.Reminders);
         Assert.Contains(os.ApplicationBuilder.Resources, static r => r.Name == "Modules-storage");
         Assert.Contains(os.ApplicationBuilder.Resources, static r => r.Name == "Modules-grainstate");
-    }
 
-    [Fact]
-    public void LegacyObsoleteShimsRemainCompatibleForExternalHosts()
-    {
-#pragma warning disable CS0618
-        var os = Os("cloud").WithPostgres("intochat_os").WithGitHub();
-        Assert.Equal("intochat_os", os.Settings["IntoChatOS:Modules:postgres:Options:hosting:databaseName"]);
-        Assert.Contains("github", os.Modules);
-        Assert.Throws<InvalidOperationException>(() => Os("cloud").WithGitHub().WithGitHub());
-#pragma warning restore CS0618
+        var storageResource = Assert.IsType<global::Aspire.Hosting.Azure.AzureStorageResource>(os.Storage!.Resource);
+        var fullCs = IntoChat.OS.Modules.Microsoft.Orleans.OrleansModuleHosting
+            .EmulatorAccountConnectionString(storageResource, os.GrainState!.Resource)
+            .ValueExpression;
+        Assert.Contains("BlobEndpoint=", fullCs, StringComparison.Ordinal);
+        Assert.Contains("QueueEndpoint=", fullCs, StringComparison.Ordinal);
+        Assert.Contains("TableEndpoint=", fullCs, StringComparison.Ordinal);
     }
 }

@@ -10,7 +10,7 @@ internal sealed record Subscription(NeuronId? Source, ImmutableSortedSet<string>
     public bool IsBrainWide => Source is null;
 
     public bool Covers(NeuronId subscriber, NeuronId publisher)
-        => Source is null || Source == publisher;
+        => Source is null || BrainSourceFilter.MatchesNeuronId(publisher, Source.Value);
 
     // The one alias rule of every subscription: a held alias wants its own signals and those whose type derives from its type.
     public bool Wants(NeuronId subscriber, NeuronId publisher, string alias, Func<string, Type?> typeOf)

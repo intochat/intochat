@@ -95,6 +95,13 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
         services.AddSingleton<IWebhookReceiver, GitHubHookReceiver>();
         services.TryAddSingleton<IGitHubHookApi, GitHubHookApi>();
         services.AddOsEgressHost(configuration);
+        services.AddEgressClient(GitHubRepositorySource.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
+            .ConfigureHttpClient(static client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(20);
+                client.MaxResponseContentBufferSize = 2_097_152;
+            })
+            .AddHttpMessageHandler(() => new IntoChat.OS.Modules.Infrastructure.Contracts.Http.BoundedResponseDelegatingHandler(maxBytes: 2_097_152));
         services.AddEgressClient(GitHubHookApi.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
             .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddHostedService<GitHubHooks>();

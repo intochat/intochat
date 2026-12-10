@@ -136,23 +136,25 @@ public sealed class BrainGetAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeOn(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation, IMethodSymbol method)
     {
-        if (method.TypeArguments.Length == 1)
+        if (method.TypeArguments.Length > 0)
         {
-            var signal = method.TypeArguments[0];
-            if (signal.TypeKind is TypeKind.TypeParameter or TypeKind.Error)
+            foreach (var signal in method.TypeArguments)
             {
-                return;
-            }
+                if (signal.TypeKind is TypeKind.TypeParameter or TypeKind.Error)
+                {
+                    continue;
+                }
 
-            if (!Rules.IsOrDerivesFrom(signal, Rules.SignalType))
-            {
-                context.ReportDiagnostic(Diagnostic.Create(
-                    Rules.BrainGetContract,
-                    invocation.GetLocation(),
-                    EnclosingName(context),
-                    signal.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
-                    "On",
-                    "type argument must derive from DigitalBrain.Signal"));
+                if (!Rules.IsOrDerivesFrom(signal, Rules.SignalType))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        Rules.BrainGetContract,
+                        invocation.GetLocation(),
+                        EnclosingName(context),
+                        signal.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat),
+                        "On",
+                        "type argument must derive from DigitalBrain.Signal"));
+                }
             }
             return;
         }

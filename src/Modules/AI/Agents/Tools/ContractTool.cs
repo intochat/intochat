@@ -10,7 +10,7 @@ internal sealed class ContractTool : AIFunction
 {
     private static readonly string[] RelativeKeyPrefixes =
     [
-        "code-orchestration/", "connection/", "diagnostics/", "apps/", "context/", "runs/", "flows/", "roslyn/",
+        "code-orchestration/", "connection/", "diagnostics/", "apps/", "context/", "runs/", "flows/", "roslyn/", "ino/", "custom/", "skills/",
     ];
 
     private readonly Func<string, string, string, string, CancellationToken, Task<object?>> _invoke;

@@ -113,6 +113,7 @@ public static class AppAgentContractPolicy
         "IntoChat.OS.Modules.Web.IWebRead",
         "IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph",
         "IntoChat.OS.Modules.Flutter.IFlutter",
+        typeof(Behaviors.ISkill).FullName!,
         typeof(Behaviors.IBehaviorAuthoring).FullName!,
         typeof(Behaviors.ILiveChartWriter).FullName!,
     ];

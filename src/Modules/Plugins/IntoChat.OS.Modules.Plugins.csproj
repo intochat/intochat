@@ -18,7 +18,6 @@
     <PackageReference Include="Microsoft.Playwright" />
     <PackageReference Include="MimeKit.Core" />
     <PackageReference Include="ModelContextProtocol.Core" />
-    <PackageReference Include="Octokit" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
