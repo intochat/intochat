@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
+using IntoChat.OS.Tests.Support;
 
 namespace IntoChat.OS.Modules.Flutter.Tests.Integration.Contracts;
 
@@ -9,15 +10,13 @@ namespace IntoChat.OS.Modules.Flutter.Tests.Integration.Contracts;
 // through the solution by project name, never by a path literal.
 internal static class UiContractFiles
 {
-    private const string SolutionFile = "Intochat.OS.slnx";
-
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public static string Root { get; } = FindRoot();
+    public static string Root { get; } = TestHome.RepoRoot();
 
     public static string DirectoryOf(string project)
     {
-        var entry = XDocument.Load(Path.Combine(Root, SolutionFile)).Descendants("Project")
+        var entry = XDocument.Load(Path.Combine(Root, TestHome.SolutionFile)).Descendants("Project")
             .Select(element => element.Attribute("Path")!.Value.Replace('\\', '/'))
             .Single(path => Path.GetFileNameWithoutExtension(path) == project);
         return Path.GetFullPath(Path.Combine(Root, Path.GetDirectoryName(entry)!));
@@ -25,7 +24,7 @@ internal static class UiContractFiles
 
     // Every project directory the solution lists (found through the solution, never by a path literal).
     public static IEnumerable<string> ProductionSourceDirectories()
-        => XDocument.Load(Path.Combine(Root, SolutionFile)).Descendants("Project")
+        => XDocument.Load(Path.Combine(Root, TestHome.SolutionFile)).Descendants("Project")
             .Select(element => element.Attribute("Path")!.Value.Replace('\\', '/'))
             .Select(path => Path.GetFullPath(Path.Combine(Root, Path.GetDirectoryName(path)!)))
             .Where(Directory.Exists)
@@ -33,12 +32,13 @@ internal static class UiContractFiles
 
     public static string TestProject => DirectoryOf("IntoChat.OS.Modules.Flutter.Tests.Integration");
 
-    // The Flutter package in ../os/ui.
+    // The Flutter package in the repository's ui/ folder.
     public static string DartFile(string package, string file)
     {
-        var corePath = Path.GetFullPath(Path.Combine(Root, "ui", "lib", "src", package == "core" ? "core" : string.Empty, file));
+        var packageRoot = Path.Combine(TestHome.UiRoot, "lib", "src");
+        var corePath = Path.GetFullPath(Path.Combine(packageRoot, package == "core" ? "core" : string.Empty, file));
         if (File.Exists(corePath)) { return corePath; }
-        return Path.GetFullPath(Path.Combine(Root, "ui", "lib", "src", file));
+        return Path.GetFullPath(Path.Combine(packageRoot, file));
     }
 
     public static string Dart(string package, string file)
@@ -48,11 +48,4 @@ internal static class UiContractFiles
 
     public static void Write(string relative, JsonNode node)
         => File.WriteAllText(Path.Combine(TestProject, relative), node.ToJsonString(Indented).ReplaceLineEndings("\n") + "\n");
-
-    private static string FindRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, SolutionFile))) { directory = directory.Parent; }
-        return directory?.FullName ?? throw new InvalidOperationException($"{SolutionFile} was not found above {AppContext.BaseDirectory}.");
-    }
 }

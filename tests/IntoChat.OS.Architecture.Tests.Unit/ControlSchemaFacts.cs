@@ -43,7 +43,7 @@ public sealed class ControlSchemaFacts
     [Fact]
     public void No_view_sends_the_method_name_command()
     {
-        var scenarios = Path.Combine(Repository.Root, "ui", "test", "scenarios", "views");
+        var scenarios = Path.Combine(Repository.UiTestScenarios, "views");
         var offenders = Directory.Exists(scenarios)
             ? Directory.EnumerateFiles(scenarios, "*.json", SearchOption.AllDirectories)
                 .Where(file => File.ReadAllText(file).Contains("\"ui.command\"", StringComparison.Ordinal))
