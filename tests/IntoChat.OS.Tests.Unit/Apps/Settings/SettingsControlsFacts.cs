@@ -162,24 +162,37 @@ public sealed class SettingsControlsFacts
                 .Where(node => node.GetProperty("neuronUri").GetString()!.Contains("/control.comboBox/", StringComparison.Ordinal))
                 .Select(node => { var uri = node.GetProperty("neuronUri").GetString()!; return uri[(uri.LastIndexOf('/') + 1)..]; })
                 .ToArray();
-            string[] expectedCombos = [SettingsControls.AiStackPreset, .. Enum.GetValues<ModelRole>().Select(SettingsControls.RoleKey), SettingsControls.ReasoningEffort, SettingsControls.VoicePersona];
+            string[] expectedCombos =
+            [
+                SettingsControls.AiStackPreset,
+                SettingsControls.RoleKey(ModelRole.Chat),
+                SettingsControls.RoleKey(ModelRole.Think),
+                SettingsControls.RoleKey(ModelRole.Fast),
+                SettingsControls.ReasoningEffort,
+            ];
             Assert.Equal(expectedCombos, comboSlotKeys);
 
+            await Send(settings, $"models/{SettingsControls.ReasoningEffort}", new DigitalBrain.UI.Commands.Select("low"));
+            await Send(settings, $"models/{SettingsControls.RoleKey(ModelRole.Think)}", new DigitalBrain.UI.Commands.Select("claude-opus-5"));
+            var stored = await ReadUserSettingsAsync(os);
+            Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.ReasoningEffortVariable && v.Value == "low");
+            Assert.Contains(stored.Roles ?? [], role => role.Role == ModelRole.Think && role.Model.Value == "claude-opus-5");
+
+            await settings.Request("navigate", new SettingsNavigate("models", SubPage: "voice"));
+            var voiceView = await settings.ReadChildViewAsync("models", Brain);
+            Assert.Contains(Slots(voiceView.View), node =>
+                node.GetProperty("neuronUri").GetString()!.EndsWith($"/{SettingsControls.VoicePersona}", StringComparison.Ordinal));
+            await Send(settings, $"models/{SettingsControls.VoicePersona}", new DigitalBrain.UI.Commands.Select("Kore"));
+            Assert.Contains((await ReadUserSettingsAsync(os)).Variables ?? [], static v => v.Key == SettingsControls.VoicePersonaVariable && v.Value == "Kore");
+
+            // The roles that are not the main three live on the Model roles page.
+            await settings.Request("navigate", new SettingsNavigate("models", SubPage: "roles"));
+            var rolesView = await settings.ReadChildViewAsync("models", Brain);
             var hearKey = SettingsControls.RoleKey(ModelRole.Hear);
-            var hearSlot = Slots(modelsView.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith($"/{hearKey}", StringComparison.Ordinal));
+            var hearSlot = Slots(rolesView.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith($"/{hearKey}", StringComparison.Ordinal));
             var hearOptions = hearSlot.GetProperty("props").GetProperty("options").EnumerateArray().Select(o => o.GetProperty("id").GetString()!).ToArray();
             Assert.NotEmpty(hearOptions);
             Assert.All(hearOptions, id => Assert.True(KnownModels.Find(id)!.Can.HasFlag(Abilities.Hear)));
-
-            await Send(settings, $"models/{SettingsControls.ReasoningEffort}", new DigitalBrain.UI.Commands.Select("low"));
-            await Send(settings, $"models/{SettingsControls.VoicePersona}", new DigitalBrain.UI.Commands.Select("Kore"));
-            var stored = await ReadUserSettingsAsync(os);
-            Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.ReasoningEffortVariable && v.Value == "low");
-            Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.VoicePersonaVariable && v.Value == "Kore");
-
-            await Send(settings, $"models/{SettingsControls.RoleKey(ModelRole.Think)}", new DigitalBrain.UI.Commands.Select("claude-opus-5"));
-            var afterRole = await ReadUserSettingsAsync(os);
-            Assert.Contains(afterRole.Roles ?? [], role => role.Role == ModelRole.Think && role.Model.Value == "claude-opus-5");
 
             foreach (var allow in new[] { false, true })
             {

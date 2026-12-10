@@ -4,6 +4,7 @@ using DigitalBrain;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Settings.Fields;
+using IntoChat.OS.Apps.Settings.Model;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
@@ -29,46 +30,54 @@ internal sealed class AiSection : ISettingsSection
     {
         "keys" => SettingsPageRenderer.Render(KeysPage(context), context),
         "billing" => SettingsPageRenderer.Render(BillingPage(context), context),
-        _ => SettingsPageRenderer.Render(
-            string.Equals(context.App.SubPage, "local-server", StringComparison.OrdinalIgnoreCase)
-                ? LocalServerPage(context)
-                : ModelsPage(context),
-            context),
+        _ => RenderModelsPage(context),
     };
 
-    private static SettingsPageModel ModelsPage(SettingsContext context)
+    // One tab strip, one page per tab, one page for the roles that are not the main three.
+    private static Node RenderModelsPage(SettingsContext context)
     {
+        var subPage = context.App.SubPage?.Trim().ToLowerInvariant();
+        if (string.Equals(subPage, "roles", StringComparison.Ordinal))
+        {
+            return SettingsPageRenderer.Render(RolesPage(context), context);
+        }
+
+        if (string.Equals(subPage, "local-server", StringComparison.Ordinal))
+        {
+            return SettingsPageRenderer.Render(LocalServerPage(context), context);
+        }
+
         var state = context.App.Models;
-        var selectedTab = SelectedTab(context.App.SubPage);
-        var groups = new List<SettingsGroupModel> { TabsGroup(selectedTab) };
-        groups.AddRange(VisibleGroups(state, selectedTab));
-        return new SettingsPageModel(
-            "models",
-            "AI models",
-            "Models, providers, voice and web tools.",
-            groups);
+        return SettingsPageRenderer.Render(
+            SelectedTab(subPage) switch
+            {
+                "providers" => ModelsShell(ProvidersGroups(state), subPage),
+                "voice" => ModelsShell([SettingsFields.Group("voice", "Voice", context, [VoiceField(state)])], subPage),
+                "web-tools" => ModelsShell([WebSearchGroup(state), SearchKeysGroup(state)], subPage),
+                _ => ModelsShell([PresetGroup(context), ModelsGroup(context), MoreGroup(context)], subPage),
+            },
+            context);
     }
+
+    private static SettingsPageModel ModelsShell(
+        IReadOnlyList<SettingsGroupModel> groups,
+        string? subPage) => new(
+        "models",
+        "AI models",
+        "Models, voice and tools.",
+        groups,
+        Leading: [new SettingsCustomField(_ => TabStrip(SelectedTab(subPage)))]);
 
     private static string SelectedTab(string? subPage)
         => !string.IsNullOrWhiteSpace(subPage) && Tabs.Contains(subPage.Trim().ToLowerInvariant(), StringComparer.Ordinal)
             ? subPage.Trim().ToLowerInvariant()
             : "models";
 
-    private static SettingsGroupModel TabsGroup(string selectedTab) =>
-        new("ai-tabs", string.Empty,
-        [
-            new SettingsRowModel("models:tabs", string.Empty,
-                Below: _ => HStack(Space.Sm)[
-                    AiTab("models", "Models", selectedTab),
-                    AiTab("providers", "Providers", selectedTab),
-                    AiTab("voice", "Voice", selectedTab),
-                    Button("Web & tools", "globe")
-                        .Key("models:tab:web")
-                        .Small()
-                        .Style(OsMixStyles.FilterPill(selectedTab == "web-tools"))
-                        .Sends(new SettingsNavigate("models", "web-tools"))
-                ]),
-        ]);
+    private static Node TabStrip(string selectedTab) => HStack(Space.Sm)[
+        AiTab("models", "Models", selectedTab),
+        AiTab("providers", "Providers", selectedTab),
+        AiTab("voice", "Voice", selectedTab),
+        AiTab("web-tools", "Web & tools", selectedTab)];
 
     private static Node AiTab(string id, string label, string selectedTab) =>
         (selectedTab == id ? PrimaryButton(label) : Button(label))
@@ -78,17 +87,146 @@ internal sealed class AiSection : ISettingsSection
             .Sends(new SettingsNavigate("models", id))
             .ToNode();
 
-    private static IEnumerable<SettingsGroupModel> VisibleGroups(ModelsBillingSettingsState state, string selectedTab) => selectedTab switch
+    private static SettingsGroupModel PresetGroup(SettingsContext context) => SettingsFields.Group(
+        "preset",
+        "Preset",
+        context,
+        [
+            new ChoiceField(
+                "models:preset",
+                "Start from a preset",
+                "Applies one coordinated set of models.",
+                SettingsControls.AiStackPreset,
+                SettingsControls.ResolveAiStackPreset(context.App.Models),
+                [
+                    new ComboBoxOption(SettingsControls.PresetCustom, "Custom"),
+                    new ComboBoxOption(SettingsControls.PresetDevDual, "Dev Dual Stack"),
+                    new ComboBoxOption(SettingsControls.PresetOpenAiCost, "OpenAI Cost-Effective"),
+                    new ComboBoxOption(SettingsControls.PresetChineseCost, "Chinese Cost-Effective"),
+                ],
+                Managed: SettingsRules.IsManaged(context.App.Models.Variables, SettingsControls.AiStackPreset)),
+        ]);
+
+    private static SettingsGroupModel ModelsGroup(SettingsContext context) => SettingsFields.Group(
+        "ai-main",
+        "Models",
+        context,
+        [
+            RoleField(context, ModelRole.Chat, "Conversation", "The model you talk to."),
+            RoleField(context, ModelRole.Think, "Hard thinking", "Planning, engineering and long tasks."),
+            RoleField(context, ModelRole.Fast, "Quick tasks", "Titles, routing and classification."),
+            new ChoiceField(
+                "models:reasoning",
+                "Reasoning effort",
+                "How hard reasoning models think.",
+                SettingsControls.ReasoningEffort,
+                SettingsControls.ResolveReasoningEffort(context.App.Models),
+                [
+                    new ComboBoxOption("default", "Default"),
+                    new ComboBoxOption("none", "None"),
+                    new ComboBoxOption("low", "Low"),
+                    new ComboBoxOption("medium", "Medium"),
+                    new ComboBoxOption("high", "High"),
+                ],
+                Managed: SettingsRules.IsManaged(context.App.Models.Variables, SettingsControls.ReasoningEffort)),
+        ],
+        description: "Captioning, speech, memory and images are on Model roles.");
+
+    private static SettingsGroupModel MoreGroup(SettingsContext context) => SettingsFields.Group(
+        "more",
+        "More",
+        context,
+        [
+            new ActionField(
+                "models:roles",
+                "Model roles",
+                "Captioning, speech, voice-to-voice, memory and images.",
+                _ => Button("Open roles", Icons.Sliders)
+                    .Key("models:open-roles")
+                    .Small()
+                    .Sends(new SettingsNavigate("models", "roles"))
+                    .ToNode()),
+            new ActionField(
+                "models:providers",
+                "Providers",
+                "Which model services this brain can reach.",
+                _ => Button("Open providers", "server")
+                    .Key("models:open-providers")
+                    .Small()
+                    .Sends(new SettingsNavigate("models", "providers"))
+                    .ToNode()),
+            new ActionField(
+                "models:keys",
+                "API keys",
+                "Seal provider keys in this brain's vault.",
+                _ => Button("Open keys & vault", Icons.KeyRound)
+                    .Key("models:open-keys")
+                    .Small()
+                    .Sends(new SettingsNavigate("keys"))
+                    .ToNode()),
+        ]);
+
+    private static SettingsPageModel RolesPage(SettingsContext context) => new(
+        "models",
+        "Model roles",
+        "Every job Ino can send to a model.",
+        [
+            SettingsFields.Group(
+                "roles:language",
+                "Language",
+                context,
+                [
+                    RoleField(context, ModelRole.Hear, "Captioning (speech to text)", "Transcribes every person in a call."),
+                    RoleField(context, ModelRole.Speak, "Ino's speech (text to speech)", "How Ino sounds when speaking."),
+                    RoleField(context, ModelRole.Talk, "Realtime voice", "Voice-to-voice conversation."),
+                ]),
+            SettingsFields.Group(
+                "roles:other",
+                "Memory and images",
+                context,
+                [
+                    RoleField(context, ModelRole.Embed, "Memory recall", "Finds related memory."),
+                    RoleField(context, ModelRole.Image, "Images", "Generates images."),
+                ]),
+        ],
+        BackLabel: "Back to AI models",
+        Back: _ => Sends(new SettingsGoBack()));
+
+    private static ChoiceField RoleField(SettingsContext context, ModelRole role, string label, string help)
     {
-        "providers" => InstallsAllowed(state)
-            ? [ProvidersGroup(state), InstallsGroup(state)]
-            : [ProvidersGroup(state)],
-        "voice" => [InferenceVoiceGroup(state)],
-        "web-tools" => [WebSearchGroup(state), SearchKeysGroup(state)],
-        _ => [PresetsGroup(state), RolesGroup(state), InferenceVoiceGroup(state), LinksGroup(state)],
-    };
+        var state = context.App.Models;
+        var rolesByKey = (state.Roles ?? []).ToDictionary(static row => row.Role);
+        var row = rolesByKey.TryGetValue(role, out var existing) ? existing : SettingsProviderProjection.DefaultRoleRow(role, state);
+        var options = row.Choices
+            .Select(static choice => new ComboBoxOption(
+                choice.Id,
+                !choice.Available && !string.IsNullOrWhiteSpace(choice.Reason) ? $"{choice.Label} · {choice.Reason}" : choice.Label))
+            .ToArray();
+        var key = SettingsControls.RoleKey(role);
+        var selected = row.Selected ?? (role == ModelRole.Chat ? state.DefaultModel : null);
+        return new ChoiceField(
+            $"models:role:{role}",
+            label,
+            help,
+            key,
+            selected,
+            options,
+            Managed: SettingsRules.IsManaged(state.Variables, key));
+    }
+
+    private static ChoiceField VoiceField(ModelsBillingSettingsState state) => new(
+        "models:voice",
+        "Ino's voice",
+        "Used in calls and read-aloud.",
+        SettingsControls.VoicePersona,
+        SettingsControls.ResolveVoicePersona(state),
+        VoiceOptions(state),
+        Managed: SettingsRules.IsManaged(state.Variables, SettingsControls.VoicePersona));
 
     private static bool InstallsAllowed(ModelsBillingSettingsState state) => !state.IsCloudTopology;
+
+    private static IReadOnlyList<SettingsGroupModel> ProvidersGroups(ModelsBillingSettingsState state) =>
+        InstallsAllowed(state) ? [ProvidersGroup(state), InstallsGroup(state)] : [ProvidersGroup(state)];
 
     private static SettingsGroupModel ProvidersGroup(ModelsBillingSettingsState state)
     {
@@ -159,110 +297,6 @@ internal sealed class AiSection : ISettingsSection
 
         return new SettingsGroupModel("installs", "Local installs", rows);
     }
-
-    private static SettingsGroupModel PresetsGroup(ModelsBillingSettingsState state) =>
-        new("presets", "Preset",
-        [
-            new SettingsRowModel(
-                "models:preset",
-                "Preset",
-                "Apply a coordinated set of models in one step.",
-                Control: ctx => SettingsControls.InlineComboBox(
-                    ctx.Children,
-                    state.Variables,
-                    SettingsControls.AiStackPreset,
-                    "Preset",
-                    SettingsControls.ResolveAiStackPreset(state),
-                    [
-                        new ComboBoxOption(SettingsControls.PresetCustom, "Custom"),
-                        new ComboBoxOption(SettingsControls.PresetDevDual, "Dev Dual Stack"),
-                        new ComboBoxOption(SettingsControls.PresetOpenAiCost, "OpenAI Cost-Effective"),
-                        new ComboBoxOption(SettingsControls.PresetChineseCost, "Chinese Cost-Effective"),
-                    ])),
-        ]);
-
-    private static SettingsGroupModel RolesGroup(ModelsBillingSettingsState state)
-    {
-        var rolesByKey = (state.Roles ?? []).ToDictionary(static row => row.Role);
-        var rows = Enum.GetValues<ModelRole>()
-            .Select(role =>
-            {
-                var row = rolesByKey.TryGetValue(role, out var existing) ? existing : SettingsProviderProjection.DefaultRoleRow(role, state);
-                var options = row.Choices.Select(static opt =>
-                {
-                    var label = !opt.Available && !string.IsNullOrWhiteSpace(opt.Reason) ? $"{opt.Label} · {opt.Reason}" : opt.Label;
-                    return new ComboBoxOption(opt.Id, label);
-                }).ToArray();
-                var selected = row.Selected ?? (role == ModelRole.Chat ? state.DefaultModel : null);
-                return new SettingsRowModel(
-                    $"models:role:{role}",
-                    role.ToString(),
-                    RoleDescription(role),
-                    Below: ctx => SettingsControls.ComboBox(ctx.Children, state.Variables, SettingsControls.RoleKey(role), $"{role} — {RoleDescription(role)}", selected, options));
-            })
-            .ToList();
-        return new SettingsGroupModel("roles", "Roles", rows);
-    }
-
-    private static SettingsGroupModel InferenceVoiceGroup(ModelsBillingSettingsState state) =>
-        new("inference-voice", "Voice and reasoning",
-        [
-            new SettingsRowModel("models:reasoning", "Reasoning effort", "How hard reasoning models think.",
-                Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
-                [
-                    new ComboBoxOption("default", "Default"),
-                    new ComboBoxOption("none", "None"),
-                    new ComboBoxOption("low", "Low"),
-                    new ComboBoxOption("medium", "Medium"),
-                    new ComboBoxOption("high", "High"),
-                ])),
-            new SettingsRowModel("models:voice", "Voice", "The voice you hear in calls.",
-                Control: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state), VoiceOptions(state))),
-        ]);
-
-    private static SettingsGroupModel LinksGroup(ModelsBillingSettingsState state) =>
-        new("links", "More",
-        [
-            new SettingsRowModel("models:links-row", state.IsCloudTopology ? "API keys, web search & paired devices" : "Local server, web search & keys",
-                Below: _ => HStack(Space.Sm, LinkButtons(state))),
-        ]);
-
-    private static Node[] LinkButtons(ModelsBillingSettingsState state) => state.IsCloudTopology
-        ?
-        [
-            PrimaryButton("API keys & vault", Icons.KeyRound)
-                .Key("models:open-keys")
-                .Small()
-                .Sends(new SettingsNavigate("keys")),
-            Button("Web & tools", "globe")
-                .Key("models:web-tools")
-                .Small()
-                .Sends(new SettingsNavigate("models", "web-tools")),
-            Button("Link local PC (Devices)", "monitor")
-                .Key("models:open-devices")
-                .Small()
-                .Sends(new SettingsNavigate("devices")),
-        ]
-        :
-        [
-            PrimaryButton("Local server (Ollama)", "cpu")
-                .Key("models:local-server")
-                .Small()
-                .Sends(new SettingsNavigate("models", "local-server")),
-            Button("Web & tools", "globe")
-                .Key("models:web-tools")
-                .Small()
-                .Sends(new SettingsNavigate("models", "web-tools")),
-            Button("Configure endpoint sheet", Icons.Sliders)
-                .Key("models:endpoint-sheet")
-                .Small()
-                .Sends(new SettingsNavigate("models", "", "ollama-config")),
-            Button("API keys & vault", Icons.KeyRound)
-                .Key("models:open-keys")
-                .Small()
-                .Sends(new SettingsNavigate("keys")),
-        ];
-
     private static SettingsGroupModel WebSearchGroup(ModelsBillingSettingsState state)
     {
         var selectedProvider = SettingsControls.ResolveWebSearchProvider(state);
@@ -504,19 +538,6 @@ internal sealed class AiSection : ISettingsSection
         InstallState.Queued or InstallState.Downloading or InstallState.Verifying => StatusKind.Working,
         InstallState.Failed => StatusKind.Error,
         _ => StatusKind.Idle,
-    };
-
-    private static string RoleDescription(ModelRole role) => role switch
-    {
-        ModelRole.Chat => "Default conversation",
-        ModelRole.Think => "Hard tasks, Engineer, planning",
-        ModelRole.Fast => "Titles, routing, System One",
-        ModelRole.Hear => "Speech → text",
-        ModelRole.Speak => "Text → speech",
-        ModelRole.Talk => "Realtime voice-to-voice",
-        ModelRole.Embed => "Memory recall",
-        ModelRole.Image => "Image generation",
-        _ => role.ToString(),
     };
 }
 
