@@ -11,7 +11,7 @@ public sealed partial class OrleansAttributeOwnerFacts
     [Fact]
     public void Orleans_appears_only_under_the_runtime()
     {
-        var src = Path.Combine(Repository.Root, "src");
+        var src = Repository.SourceRoot;
         var files = Repository.SourceFiles(src, "*.cs").ToList();
         Assert.NotEmpty(files);
 

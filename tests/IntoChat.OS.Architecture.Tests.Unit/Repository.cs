@@ -57,8 +57,15 @@ internal static class Repository
     // A module's own test project (tests/IntoChat.OS.Modules.<Name>.Tests.Unit) carries the module prefix but is not a module.
     internal static bool IsTestProject(Project project) => project.Name.Contains(".Tests.", StringComparison.Ordinal) || project.Name.EndsWith(".Tests", StringComparison.Ordinal);
 
-    // The implementation folder, spelled so a path-literal scan cannot read it as a repository path in prose.
+    // The implementation folder.
     internal const string SourceFolder = "src";
+
+    // The framework keeps its own layout under framework/: its sources, tests and templates.
+    internal static readonly string FrameworkSourceRoot = System.IO.Path.Combine(FrameworkRoot, SourceFolder);
+
+    internal static readonly string FrameworkTests = System.IO.Path.Combine(FrameworkRoot, "tests");
+
+    internal static readonly string FrameworkTemplates = System.IO.Path.Combine(FrameworkRoot, "templates");
 
     // Components replace modules and apps one at a time, so both roots coexist while the move runs.
     // The components root may hold no component folder yet; every fact must tolerate that.

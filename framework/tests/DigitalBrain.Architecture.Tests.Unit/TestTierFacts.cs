@@ -35,8 +35,8 @@ public sealed partial class TestTierFacts
                 $"{project.Name} does not end with .Tests.Unit, .Tests.Integration, or .Tests.E2E.");
         }
 
-        var onDiskTestProjects = Repository.SourceFiles(Path.Combine(Repository.Root, "tests"), "*.csproj")
-            .Concat(Repository.SourceFiles(Path.Combine(Repository.Root, "examples"), "*.csproj")
+        var onDiskTestProjects = Repository.SourceFiles(Repository.TestRoot, "*.csproj")
+            .Concat(Repository.SourceFiles(Repository.ExamplesRoot, "*.csproj")
                 .Where(p => Path.GetFileNameWithoutExtension(p).Contains(".Tests.", StringComparison.Ordinal)))
             .Select(Path.GetFileNameWithoutExtension)
             .OfType<string>()

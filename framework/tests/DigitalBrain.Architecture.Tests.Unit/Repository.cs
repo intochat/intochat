@@ -20,6 +20,17 @@ internal static class Repository
         .Select(relative => new Project(System.IO.Path.GetFileNameWithoutExtension(relative), System.IO.Path.GetFullPath(System.IO.Path.Combine(Root, relative))))
         .ToDictionary(project => project.Name, StringComparer.Ordinal);
 
+    // The solution sits at the framework root; its layout folders are named here once so no fact restates them.
+    internal static readonly string SourceRoot = System.IO.Path.Combine(Root, "src");
+
+    internal static readonly string TestRoot = System.IO.Path.Combine(Root, "tests");
+
+    internal static readonly string DocsRoot = System.IO.Path.Combine(Root, "docs");
+
+    internal static readonly string TemplatesRoot = System.IO.Path.Combine(Root, "templates");
+
+    internal static readonly string ExamplesRoot = System.IO.Path.Combine(Root, "examples");
+
     internal static Project ProjectNamed(string name)
         => Projects.TryGetValue(name, out var project) ? project
             : throw new KeyNotFoundException($"{name} is not a project in {SolutionFile}.");

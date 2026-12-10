@@ -32,7 +32,7 @@ public sealed class IntoChatOsDeploymentFacts
     {
         var dirs = new[]
         {
-            Path.Combine(Repository.FrameworkRoot, Repository.SourceFolder, "DigitalBrain.Deployment.Pulumi"),
+            Path.Combine(Repository.FrameworkSourceRoot, "DigitalBrain.Deployment.Pulumi"),
             Path.Combine(Repository.ProjectNamed("IntoChat.OS.AppHost").Directory, "Deployment"),
             Path.Combine(Repository.ProjectNamed("IntoChat.OS.AppHost").Directory, "Hosting", "Pipelines"),
         };

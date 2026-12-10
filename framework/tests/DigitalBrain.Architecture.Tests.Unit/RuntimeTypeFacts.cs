@@ -23,7 +23,7 @@ public sealed partial class RuntimeTypeFacts
 
     private static JsonElement Manifest()
     {
-        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repository.Root, "tests", "DigitalBrain.Architecture.Tests.Unit", "ContractManifest.json")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repository.TestRoot, "DigitalBrain.Architecture.Tests.Unit", "ContractManifest.json")));
         return manifest.RootElement.Clone();
     }
 
@@ -31,7 +31,7 @@ public sealed partial class RuntimeTypeFacts
         => new(Manifest().GetProperty("runtime").GetProperty(kind).EnumerateArray().Select(item => item.GetString()!), StringComparer.Ordinal);
 
     private static IEnumerable<string> Files()
-        => Scanned.SelectMany(name => Repository.SourceFiles(Path.Combine(Repository.Root, "src", name), "*.cs"));
+        => Scanned.SelectMany(name => Repository.SourceFiles(Path.Combine(Repository.SourceRoot, name), "*.cs"));
 
     // Source without comment lines: doc text such as <c>[Signal(alias)]</c> is not a declaration.
     private static string Code(string path)
@@ -121,8 +121,8 @@ public sealed partial class RuntimeTypeFacts
     [Fact]
     public void No_topology_class_registers_the_test_hooks()
     {
-        var topology = Repository.SourceFiles(Path.Combine(Repository.Root, "src", "DigitalBrain.Runtime.Orleans", "Topology"), "*.cs")
-            .Concat(Repository.SourceFiles(Path.Combine(Repository.Root, "src", "DigitalBrain.Runtime.Orleans.Azure"), "*.cs"))
+        var topology = Repository.SourceFiles(Path.Combine(Repository.SourceRoot, "DigitalBrain.Runtime.Orleans", "Topology"), "*.cs")
+            .Concat(Repository.SourceFiles(Path.Combine(Repository.SourceRoot, "DigitalBrain.Runtime.Orleans.Azure"), "*.cs"))
             .ToList();
         Assert.NotEmpty(topology);
         var offenders = topology.Where(path => HookPattern().IsMatch(File.ReadAllText(path))).Select(Path.GetFileName).ToList();

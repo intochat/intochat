@@ -11,12 +11,13 @@ public sealed partial class EgressFacts
     // Raw outbound sites in src and framework/src outside the exemptions. Lower it when a site moves onto IEgress.
     internal const int RawSitesCap = 40;
 
-    // Where a raw site is the point, not a gap.
+    // Where a raw site is the point, not a gap. The framework's own source root is the one owner of the
+    // "framework/src" prefix these keys carry.
     internal static readonly IReadOnlyDictionary<string, string> Exemptions = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["framework/src/DigitalBrain/Capabilities/Http/"] = "IEgress itself: the one place an outbound handler and client are built.",
-        ["framework/src/DigitalBrain.Testing/"] = "Test infrastructure: HandlerEgress stands a stub handler in for the network.",
-        ["framework/src/DigitalBrain/Capabilities/Compute/Metering/MeteredHttpClients.cs"] = "Registers a metered name; WithEgress puts it under a policy.",
+        [FrameworkPath("DigitalBrain/Capabilities/Http") + "/"] = "IEgress itself: the one place an outbound handler and client are built.",
+        [FrameworkPath("DigitalBrain.Testing") + "/"] = "Test infrastructure: HandlerEgress stands a stub handler in for the network.",
+        [FrameworkPath("DigitalBrain/Capabilities/Compute/Metering/MeteredHttpClients.cs")] = "Registers a metered name; WithEgress puts it under a policy.",
     };
 
     // IHttpClientFactory.CreateClient calls outside IEgress: a factory hands any name a client, declared or not, so each one is a
@@ -76,7 +77,7 @@ public sealed partial class EgressFacts
     [InlineData("var host = EgressHost.Hosted;", false)]
     public void TheOwnMachineRuleFlagsAPickedHost(string line, bool flagged) => Assert.Equal(flagged, OwnMachine().IsMatch(line));
 
-    private static readonly string[] OwnMachineExempt = ["framework/src/DigitalBrain/Capabilities/Http/", "framework/src/DigitalBrain.Testing/"];
+    private static readonly string[] OwnMachineExempt = [FrameworkPath("DigitalBrain/Capabilities/Http") + "/", FrameworkPath("DigitalBrain.Testing") + "/"];
 
     internal static int CountFactoryClient(string line)
         => line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? 0 : FactoryClient().Matches(line).Count;
@@ -191,6 +192,11 @@ public sealed partial class EgressFacts
             .Where(path => !Relative(root, path).Split('/').Any(part => part is "obj" or "bin"));
 
     private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    // A path under the framework's source root, spelled the way Relative(root, ...) spells the files it is
+    // compared with, so the exemption keys follow the tree instead of restating it.
+    private static string FrameworkPath(string relative)
+        => Relative(Repository.Root, Path.Combine(Repository.FrameworkSourceRoot, relative));
 
     private static string? RatchetFinding(IReadOnlyList<(string File, int Count)> sites, int cap)
     {
