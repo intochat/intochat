@@ -23,6 +23,7 @@ internal static class CreatorSkillsDomain
         Func<string, ISkill?> Skill,
         IConfirmationRequests? ConfirmationRequests,
         IMarketplace? Marketplace,
+        IExperienceStore? ExperienceStore,
         IPosts? Posts,
         Func<bool> IsNonPersonCaller,
         Func<string?> CallerAccount,
@@ -688,6 +689,182 @@ internal static class CreatorSkillsDomain
         };
     }
 
+    public static async Task<CreatorWorkspaceState> SetSidebarTabAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorSetSidebarTab request)
+    {
+        var next = state.SetSidebarTab(request.Tab);
+        next = await RefreshMarketplaceSkillsAsync(ctx, next);
+        if (next.SidebarTab == "marketplace"
+            && next.SelectedMarketplaceSkill is null
+            && next.MarketplaceSkills.FirstOrDefault() is { } first)
+        {
+            next = await SelectMarketplaceSkillAsync(ctx, next, new CreatorSelectMarketplaceSkill(first.ExperienceId));
+        }
+
+        return next;
+    }
+
+    public static CreatorWorkspaceState SearchSkills(CreatorWorkspaceState state, CreatorSearchSkills request)
+        => state with { SkillSearchQuery = request.Value?.Trim() ?? string.Empty };
+
+    public static async Task<CreatorWorkspaceState> SelectMarketplaceSkillAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorSelectMarketplaceSkill request)
+    {
+        var expId = Blank(request.ExperienceId);
+        if (expId is null)
+        {
+            return state;
+        }
+
+        ExperienceBundle? bundle = null;
+        if (ctx.Marketplace is { } marketplace)
+        {
+            try
+            {
+                bundle = await marketplace.ReadExperience(expId);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                ctx.Log.LogWarning(error, "Could not read Marketplace skill '{ExperienceId}'.", expId);
+            }
+        }
+
+        if (bundle is null)
+        {
+            return state.SetSidebarTab("marketplace") with
+            {
+                SelectedMarketplaceSkillId = expId,
+                SelectedMarketplaceSkill = null,
+                PendingMarketplaceConsentId = null,
+                Status = $"Skill '{expId}' was not found in Marketplace.",
+            };
+        }
+
+        return state.SetSidebarTab("marketplace") with
+        {
+            SelectedMarketplaceSkillId = bundle.Manifest.ExperienceId,
+            SelectedMarketplaceSkill = bundle,
+            PendingMarketplaceConsentId = null,
+            Status = $"Marketplace · {bundle.Manifest.Title}",
+        };
+    }
+
+    public static async Task<CreatorWorkspaceState> InstallMarketplaceSkillAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorInstallMarketplaceSkill request)
+    {
+        var expId = Blank(request.ExperienceId) ?? state.SelectedMarketplaceSkill?.Manifest.ExperienceId;
+        if (expId is null)
+        {
+            return state with { Status = "Select a Marketplace skill to install." };
+        }
+
+        if (string.Equals(request.ApprovedSha256, "cancel", StringComparison.OrdinalIgnoreCase))
+        {
+            return state with { PendingMarketplaceConsentId = null, Status = "Cancelled installation." };
+        }
+
+        var current = state;
+        if (current.SelectedMarketplaceSkill is not { } bundle
+            || !string.Equals(bundle.Manifest.ExperienceId, expId, StringComparison.OrdinalIgnoreCase))
+        {
+            current = await SelectMarketplaceSkillAsync(ctx, current, new CreatorSelectMarketplaceSkill(expId));
+            bundle = current.SelectedMarketplaceSkill;
+        }
+
+        if (bundle is null)
+        {
+            return current;
+        }
+
+        var approvedSha = Blank(request.ApprovedSha256);
+        if (approvedSha is null)
+        {
+            return current with
+            {
+                PendingMarketplaceConsentId = bundle.Manifest.ExperienceId,
+                Status = $"Review & approve '{bundle.Manifest.Title}' before installing.",
+            };
+        }
+
+        if (ctx.ExperienceStore is not { } store)
+        {
+            return current with { Status = "Skill store is unavailable in this brain." };
+        }
+
+        try
+        {
+            var outcome = await store.InstallBundle(bundle, approvedSha);
+            if (!outcome.Ok)
+            {
+                return current with
+                {
+                    PendingMarketplaceConsentId = null,
+                    Status = outcome.Message ?? $"Could not install '{expId}'.",
+                };
+            }
+
+            var refreshed = await RefreshBehaviorsAsync(ctx, current with { PendingMarketplaceConsentId = null });
+            var firstMounted = outcome.MountedScripts?.FirstOrDefault()
+                ?? bundle.Scripts.FirstOrDefault()?.ScriptId;
+            if (!string.IsNullOrWhiteSpace(firstMounted) && FindBehavior(refreshed, firstMounted) is not null)
+            {
+                refreshed = await SelectBehaviorAsync(ctx, refreshed, new CreatorSelectBehavior(firstMounted));
+            }
+
+            return refreshed with
+            {
+                Status = $"Installed skill '{bundle.Manifest.Title}' ({outcome.MountedScripts?.Length ?? 0} mounted)",
+            };
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ctx.Log.LogWarning(error, "Marketplace skill install failed for '{ExperienceId}'.", expId);
+            return current with
+            {
+                PendingMarketplaceConsentId = null,
+                Status = $"Could not install '{expId}': {error.Message}",
+            };
+        }
+    }
+
+    public static async Task<CreatorWorkspaceState> UninstallMarketplaceSkillAsync(
+        Context ctx,
+        CreatorWorkspaceState state,
+        CreatorUninstallMarketplaceSkill request)
+    {
+        var expId = Blank(request.ExperienceId) ?? state.SelectedMarketplaceSkill?.Manifest.ExperienceId;
+        if (expId is null)
+        {
+            return state;
+        }
+
+        if (ctx.ExperienceStore is not { } store)
+        {
+            return state with { Status = "Skill store is unavailable in this brain." };
+        }
+
+        try
+        {
+            var removed = await store.UninstallExperience(expId);
+            var refreshed = await RefreshBehaviorsAsync(ctx, state with { PendingMarketplaceConsentId = null });
+            return refreshed with
+            {
+                Status = removed ? $"Uninstalled '{expId}'." : $"'{expId}' was not installed.",
+            };
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ctx.Log.LogWarning(error, "Marketplace skill uninstall failed for '{ExperienceId}'.", expId);
+            return state with { Status = $"Could not uninstall '{expId}': {error.Message}" };
+        }
+    }
+
     public static async Task<CreatorWorkspaceState> RefreshBehaviorsAsync(Context ctx, CreatorWorkspaceState state)
     {
         BehaviorScriptManifest[] mounted = [];
@@ -725,11 +902,49 @@ internal static class CreatorSkillsDomain
             }
         }
 
-        return state with
+        var next = state with
         {
             Behaviors = merged,
             SelectedBehaviorId = activeId,
             Status = state.Status,
+        };
+
+        return await RefreshMarketplaceSkillsAsync(ctx, next);
+    }
+
+    public static async Task<CreatorWorkspaceState> RefreshMarketplaceSkillsAsync(Context ctx, CreatorWorkspaceState state)
+    {
+        ExperienceManifest[] marketplaceSkills = state.MarketplaceSkills;
+        InstalledExperienceRecord[] installedSkills = state.InstalledMarketplaceSkills;
+
+        if (ctx.Marketplace is { } marketplace)
+        {
+            try
+            {
+                marketplaceSkills = await marketplace.ListExperiences();
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                ctx.Log.LogWarning(error, "Optional IMarketplace.ListExperiences skipped.");
+            }
+        }
+
+        if (ctx.ExperienceStore is { } store)
+        {
+            try
+            {
+                installedSkills = await store.ListInstalled();
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                ctx.Log.LogWarning(error, "Optional IExperienceStore.ListInstalled skipped.");
+            }
+        }
+
+        return state with
+        {
+            MarketplaceSkills = marketplaceSkills,
+            InstalledMarketplaceSkills = installedSkills,
         };
     }
 

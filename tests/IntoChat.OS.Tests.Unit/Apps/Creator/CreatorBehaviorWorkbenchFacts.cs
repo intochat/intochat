@@ -249,6 +249,73 @@ public sealed class CreatorBehaviorWorkbenchFacts
         Assert.Equal("// local unsaved edit", kept.CSharpSource);
     }
 
+    [Fact]
+    public async Task Creator_MarketplaceTab_BrowsesInstallsAndSyncsSkillIntoISkillRegistry()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
+        var creator = await os.Install<CreatorApp>();
+
+        // 1. Create a custom skill with a BDD .feature test and publish it to Marketplace.
+        await DispatchAsync(creator, new CreatorNewBehavior("custom/pr-naming-guard", "pr-naming-guard"));
+        const string featureSpec = """
+            Feature: Explicit PR Variable Naming
+              Scenario: PR review verifies explicit variable names
+                Given a pull request is opened
+                Then variable naming is checked
+            """;
+        const string csharpSkill = """
+            using DigitalBrain;
+            using IntoChat.OS.Modules.Flutter.Conversations;
+
+            await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
+            {
+                if (ev.Signal.Text == "ping") { }
+            }
+            """;
+        await DispatchAsync(creator, new CreatorEditBehaviorFeature("custom/pr-naming-guard", featureSpec));
+        await DispatchAsync(creator, new CreatorEditBehaviorScript("custom/pr-naming-guard", csharpSkill));
+        await DispatchAsync(creator, new CreatorOpenShareExperienceSheet("pr-naming-guard", "local"));
+        await DispatchAsync(creator, new CreatorPublishExperienceBundle(
+            Handle: "local/pr-naming-guard",
+            Title: "PR Naming Guard",
+            Description: "Checks explicit variable and function names on PRs",
+            Version: "1.0.0",
+            ScriptIds: ["custom/pr-naming-guard"]));
+
+        Assert.Null(creator.App.State.ShareSheet.Error);
+
+        // 2. Switch Creator's left sidebar to Marketplace -> browse and select the published skill package.
+        await DispatchAsync(creator, new CreatorSetSidebarTab("marketplace"));
+        Assert.Equal("marketplace", creator.App.State.SidebarTab);
+        Assert.Contains(creator.App.State.MarketplaceSkills, m => m.ExperienceId == "local/pr-naming-guard" && m.Title == "PR Naming Guard");
+
+        await DispatchAsync(creator, new CreatorSelectMarketplaceSkill("local/pr-naming-guard"));
+        Assert.NotNull(creator.App.State.SelectedMarketplaceSkill);
+        var bundleSha = creator.App.State.SelectedMarketplaceSkill!.Sha256;
+
+        // 3. Click Install -> opens inline approval -> confirm with SHA-256 -> mounts on IBehaviorHost AND syncs ISkill!
+        await DispatchAsync(creator, new CreatorInstallMarketplaceSkill("local/pr-naming-guard"));
+        Assert.Equal("local/pr-naming-guard", creator.App.State.PendingMarketplaceConsentId);
+
+        await DispatchAsync(creator, new CreatorInstallMarketplaceSkill("local/pr-naming-guard", bundleSha));
+        Assert.Null(creator.App.State.PendingMarketplaceConsentId);
+        Assert.Equal("skills", creator.App.State.SidebarTab);
+        Assert.Equal("custom/pr-naming-guard", creator.App.State.SelectedBehaviorId);
+
+        var host = os.ForBrain(Brain).Get<IBehaviorHost>();
+        Assert.Contains(await host.ListMounted(ct), m => m.ScriptId == "custom/pr-naming-guard");
+
+        var skill = os.ForBrain(Brain).Get<IntoChat.OS.Modules.Behaviors.ISkill>("custom/pr-naming-guard");
+        var snapshot = await skill.Read(ct);
+        Assert.True(snapshot.Version >= 1);
+        Assert.True(snapshot.IsMounted);
+        Assert.Equal("PR Naming Guard", snapshot.Title);
+        Assert.Contains("Explicit PR Variable Naming", snapshot.FeatureText, StringComparison.Ordinal);
+        Assert.Contains("Brain.On<UserMessagePosted>", snapshot.CSharpSource, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<string> AllStrings(object? value) => value switch
     {
         null => [],

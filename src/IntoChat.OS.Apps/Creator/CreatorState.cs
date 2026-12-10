@@ -17,7 +17,8 @@ public sealed record CreatorWorkspaceState(
 {
     public static readonly string[] InspectorTabIds = ["state", "source", "signals", "state-graph", "scenarios"];
     public static readonly string[] CanvasModeIds = ["brain", "state", "live"];
-    public static readonly string[] SkillTabIds = ["code", "spec", "activity"];
+    public static readonly string[] SkillTabIds = ["code", "spec"];
+    public static readonly string[] SidebarTabIds = ["skills", "marketplace"];
 
     public CreatorWorkspaceState() : this(null, null, null, "state", "brain", "fill", "Ready") { }
 
@@ -29,10 +30,17 @@ public sealed record CreatorWorkspaceState(
     public bool ScenarioInFlight { get; init; }
     public Inspection Inspection { get; init; } = Inspection.None;
 
-    // ── Creator Skills Studio State (backed by ISkill + IBehaviorHost) ───────
+    // ── Creator Skills & Marketplace Studio State (backed by ISkill + IBehaviorHost + IMarketplace) ──
+    public string SidebarTab { get; init; } = "skills";
+    public string SkillSearchQuery { get; init; } = string.Empty;
     public string? SelectedBehaviorId { get; init; } = CreatorBehaviorCatalog.DefaultRouterId;
     public string SkillTab { get; init; } = "code";
     public CreatorBehaviorEntry[] Behaviors { get; init; } = [];
+    public ExperienceManifest[] MarketplaceSkills { get; init; } = [];
+    public InstalledExperienceRecord[] InstalledMarketplaceSkills { get; init; } = [];
+    public string? SelectedMarketplaceSkillId { get; init; }
+    public ExperienceBundle? SelectedMarketplaceSkill { get; init; }
+    public string? PendingMarketplaceConsentId { get; init; }
     public bool ShowScriptEditor { get; init; } = true;
     public CreatorScenarioRunReport? LastScenarioRun { get; init; }
     public CreatorShareSheetState ShareSheet { get; init; } = new();
@@ -83,9 +91,13 @@ public sealed record CreatorWorkspaceState(
     public bool ValidShareSheetStep =>
         ShareSheet.Step is >= 1 and <= 3;
 
-    [Invariant("SkillTab is code, spec, or activity."), JsonIgnore]
+    [Invariant("SkillTab is code or spec."), JsonIgnore]
     public bool ValidSkillTab =>
-        SkillTab is "code" or "spec" or "activity";
+        SkillTab is "code" or "spec";
+
+    [Invariant("SidebarTab is skills or marketplace."), JsonIgnore]
+    public bool ValidSidebarTab =>
+        SidebarTab is "skills" or "marketplace";
 
     [JsonIgnore]
     public bool IsSkillsWorkbenchActive =>
@@ -249,7 +261,11 @@ public sealed record CreatorWorkspaceState(
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
         return this with
         {
+            SidebarTab = "skills",
             SelectedBehaviorId = scriptId.Trim(),
+            SelectedMarketplaceSkillId = null,
+            SelectedMarketplaceSkill = null,
+            PendingMarketplaceConsentId = null,
             Selected = null,
             ShowStateGraph = false,
             CanvasMode = "brain",
@@ -259,12 +275,28 @@ public sealed record CreatorWorkspaceState(
     }
 
     [IgnoreExplore]
+    public CreatorWorkspaceState SetSidebarTab(string? tab)
+    {
+        var normalized = string.Equals(tab?.Trim(), "marketplace", StringComparison.OrdinalIgnoreCase)
+            ? "marketplace"
+            : "skills";
+        return this with
+        {
+            SidebarTab = normalized,
+            PendingMarketplaceConsentId = null,
+            Selected = null,
+            ShowStateGraph = false,
+            CanvasMode = "brain",
+            ShareSheet = ShareSheet with { IsOpen = false },
+        };
+    }
+
+    [IgnoreExplore]
     public CreatorWorkspaceState SetSkillTab(string? tab)
     {
         var normalized = tab?.Trim().ToLowerInvariant() switch
         {
             "spec" or "feature" or "test" or "bdd" => "spec",
-            "activity" or "signals" or "runs" => "activity",
             _ => "code",
         };
         return this with { SkillTab = normalized };

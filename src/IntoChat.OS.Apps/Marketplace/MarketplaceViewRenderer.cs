@@ -31,7 +31,7 @@ internal static class MarketplaceViewRenderer
 
         var topSection = new List<Node>
         {
-            HeaderBar("Marketplace", "Browse and install apps and experiences for your workspace.", [.. headerActions]),
+            HeaderBar("Marketplace", "Browse and install skills and apps for your workspace.", [.. headerActions]),
         };
 
         if (!string.IsNullOrWhiteSpace(state.Error))
@@ -49,14 +49,14 @@ internal static class MarketplaceViewRenderer
         }
 
         var filterBar = VStack(Space.Sm)[
-            SearchField("Search apps and experiences…")
+            SearchField("Search skills and apps…")
                 .Key("marketplace:search")
                 .NoLabel()
                 .Value(state.SearchQuery)
                 .SendsOnChange(Sends(new MarketplaceSearch())),
             HStack(Space.Xs)[
                 TabPill("all", "All", state.Tab),
-                TabPill("experiences", $"Experiences ({experiences.Length})", state.Tab),
+                TabPill("experiences", $"Skills ({experiences.Length})", state.Tab),
                 TabPill("apps", $"Apps ({apps.Length})", state.Tab)
             ]
         ];
@@ -67,7 +67,7 @@ internal static class MarketplaceViewRenderer
             var expRows = new List<Node>();
             if (filteredExperiences.Length == 0)
             {
-                expRows.Add(MutedText("No matching Experiences found.").ToNode());
+                expRows.Add(MutedText("No matching skills found.").ToNode());
             }
             else
             {
@@ -84,7 +84,7 @@ internal static class MarketplaceViewRenderer
                     expRows.Add(SettingRow(
                         $"marketplace:exp:{exp.ExperienceId}",
                         exp.Title,
-                        $"{exp.ExperienceId} · {exp.ScriptCount} script(s) · {exp.FeatureCount} spec(s)",
+                        $"{exp.ExperienceId} · {exp.ScriptCount} skill(s) · {exp.FeatureCount} test(s)",
                         control: HStack(Space.Xs)[
                             StatusPill(badgeKind, badgeText),
                             (selected ? PrimaryButton("Inspect") : Button("Inspect"))
@@ -96,7 +96,7 @@ internal static class MarketplaceViewRenderer
                 }
             }
 
-            listItems.Add(SettingsSection("experiences", "Experiences", expRows,
+            listItems.Add(SettingsSection("experiences", "Skills", expRows,
                 trailing: Text($"{filteredExperiences.Length}").Muted().Tabular().ToNode()));
         }
 
@@ -178,7 +178,7 @@ internal static class MarketplaceViewRenderer
 
         Node confirmButton = sheet.Kind switch
         {
-            "experience" => PrimaryButton(sheet.IsUpdate ? "Approve & Update Experience" : "Approve & Install Experience", "shield-check")
+            "experience" => PrimaryButton(sheet.IsUpdate ? "Approve & Update Skill" : "Approve & Install Skill", "shield-check")
                 .Small()
                 .Key("marketplace:consent-confirm-exp")
                 .Sends(new MarketplaceConfirmInstallExperience(sheet.TargetId, sheet.ApprovedToken))
@@ -225,8 +225,8 @@ internal static class MarketplaceViewRenderer
         }
 
         return Empty(
-            "Select an Experience or App",
-            "Inspect English .feature BDD specs, C# Behavior Scripts, and required Twin rights before installing.");
+            "Select a Skill or App",
+            "Inspect C# skill code, .feature BDD tests, and required Twin contracts before installing.");
     }
 
     private static Node RenderExperienceDetail(
@@ -241,7 +241,7 @@ internal static class MarketplaceViewRenderer
         var actions = new List<Node>();
         if (!isInstalled)
         {
-            actions.Add(PrimaryButton("Install Experience", "download")
+            actions.Add(PrimaryButton("Install Skill", "download")
                 .Small()
                 .Key($"marketplace:install-exp:{manifest.ExperienceId}")
                 .Sends(new MarketplaceOpenExperienceConsent(manifest.ExperienceId, bundle.Sha256))
@@ -251,7 +251,7 @@ internal static class MarketplaceViewRenderer
         {
             if (hasUpdate)
             {
-                actions.Add(PrimaryButton("Update Experience", "arrow-up-circle")
+                actions.Add(PrimaryButton("Update Skill", "arrow-up-circle")
                     .Small()
                     .Key($"marketplace:update-exp:{manifest.ExperienceId}")
                     .Sends(new MarketplaceOpenExperienceConsent(manifest.ExperienceId, bundle.Sha256))
@@ -270,10 +270,10 @@ internal static class MarketplaceViewRenderer
             HeaderBar(manifest.Title, $"{manifest.ExperienceId} · v{manifest.Version} · {manifest.Category}", [.. actions]),
             Text(string.IsNullOrWhiteSpace(manifest.Summary) ? "No summary provided." : manifest.Summary),
             RecordCard(
-                "Bundle Manifest",
+                "Skill Package",
                 manifest.Title,
                 [
-                    new("Experience ID", manifest.ExperienceId),
+                    new("Skill ID", manifest.ExperienceId),
                     new("Publisher", manifest.Publisher),
                     new("SHA-256", bundle.Sha256),
                     new("Status", hasUpdate ? "Update available" : isInstalled ? $"Installed (v{installed!.Version})" : "Not installed"),
@@ -284,7 +284,7 @@ internal static class MarketplaceViewRenderer
 
         if (bundle.FeatureFiles.Length > 0)
         {
-            nodes.Add(Divider("BDD Specifications (.feature)"));
+            nodes.Add(Divider("BDD Tests (.feature)"));
             foreach (var feature in bundle.FeatureFiles)
             {
                 nodes.Add(CodeBlock(feature.Path, feature.Content, language: "gherkin", maxHeight: 240));
@@ -293,7 +293,7 @@ internal static class MarketplaceViewRenderer
 
         if (bundle.Scripts.Length > 0)
         {
-            nodes.Add(Divider("C# Behavior Scripts"));
+            nodes.Add(Divider("C# Skills"));
             foreach (var script in bundle.Scripts)
             {
                 nodes.Add(CodeBlock(script.ScriptId, script.Source, language: "csharp", maxHeight: 280));

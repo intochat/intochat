@@ -231,6 +231,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     private IMarketplace? Marketplace
         => _grains?.GetGrain<IMarketplace>(IMarketplace.Key)
            ?? OptionalNeuron<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
+    private IExperienceStore? ExperienceStore => OptionalService<IExperienceStore>(IExperienceStore.DefaultKey);
     private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
     private IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();
     private IntoChat.OS.Modules.Behaviors.ISkill? Skill(string skillId) => OptionalService<IntoChat.OS.Modules.Behaviors.ISkill>(skillId);
@@ -307,9 +308,14 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
             new("open-share-sheet", "Open the 3-step Experience packaging and sharing sheet."),
             new("share-sheet-step", "Navigate between steps 1..3 or toggle included behaviors in ShareSheet."),
             new("edit-share-field", "Edit Experience ShareSheet metadata fields."),
-            new("publish-experience", "Package and publish the Experience bundle to posts and marketplace."),
-            new("select-skill-tab", "Switch the active skill studio tab (code, spec, or activity)."),
+            new("publish-experience", "Package and publish the skill bundle to posts and marketplace."),
+            new("select-skill-tab", "Switch the active skill studio tab (code or spec)."),
             new("approve-skill", "Approve and hot-mount a pending skill revision on ISkill."),
+            new("set-sidebar-tab", "Switch Creator's sidebar between My Skills and Marketplace."),
+            new("search-skills", "Filter skills or Marketplace skill packages by search query."),
+            new("select-marketplace-skill", "Inspect a Marketplace skill package inside Creator."),
+            new("install-marketplace-skill", "Review and install a Marketplace skill package into this brain."),
+            new("uninstall-marketplace-skill", "Uninstall a Marketplace skill package from this brain."),
         ],
         sideWidth: 340d);
 
@@ -865,11 +871,47 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
         await Show(await CreatorSkillsDomain.PublishExperienceBundleAsync(SkillsContext(), State, request));
     }
 
+    [DigitalBrain.Neurons.On]
+    public async Task SetSidebarTab(CreatorSetSidebarTab request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await Show(await CreatorSkillsDomain.SetSidebarTabAsync(SkillsContext(), State, request));
+    }
+
+    [DigitalBrain.Neurons.On]
+    public Task SearchSkills(CreatorSearchSkills request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Show(CreatorSkillsDomain.SearchSkills(State, request));
+    }
+
+    [DigitalBrain.Neurons.On]
+    public async Task SelectMarketplaceSkill(CreatorSelectMarketplaceSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await Show(await CreatorSkillsDomain.SelectMarketplaceSkillAsync(SkillsContext(), State, request));
+    }
+
+    [DigitalBrain.Neurons.On]
+    public async Task InstallMarketplaceSkill(CreatorInstallMarketplaceSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await Show(await CreatorSkillsDomain.InstallMarketplaceSkillAsync(SkillsContext(), State, request));
+    }
+
+    [DigitalBrain.Neurons.On]
+    public async Task UninstallMarketplaceSkill(CreatorUninstallMarketplaceSkill request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await Show(await CreatorSkillsDomain.UninstallMarketplaceSkillAsync(SkillsContext(), State, request));
+    }
+
     private CreatorSkillsDomain.Context SkillsContext() => new(
         BehaviorHost,
         Skill,
         ConfirmationRequests,
         Marketplace,
+        ExperienceStore,
         Posts,
         IsNonPersonCaller,
         TryCallerAccount,

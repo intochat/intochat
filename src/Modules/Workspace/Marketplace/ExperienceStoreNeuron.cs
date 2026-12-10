@@ -90,7 +90,7 @@ internal sealed class ExperienceStoreNeuron(AppInstaller? installer = null, Mark
 
         var scopedHost = Context.ClassOf("behavior.host") is not null ? Brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey) : null;
         var uninstalled = installer is not null
-            ? await installer.UninstallExperience(normalized, existing, CancellationToken.None, scopedHost).ConfigureAwait(true)
+            ? await installer.UninstallExperience(normalized, existing, CancellationToken.None, scopedHost, Context.Caller).ConfigureAwait(true)
             : existing is not null;
 
         if (existing is null && !uninstalled)
@@ -108,7 +108,10 @@ internal sealed class ExperienceStoreNeuron(AppInstaller? installer = null, Mark
     private async Task<ExperienceInstallOutcome> InstallBundleCoreAsync(ExperienceBundle bundle, string approvedSha256)
     {
         var scopedHost = Context.ClassOf("behavior.host") is not null ? Brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey) : null;
-        var outcome = await installer!.InstallExperience(bundle, approvedSha256, CancellationToken.None, scopedHost).ConfigureAwait(true);
+        Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
+            ? skillId => Brain.Get<IntoChat.OS.Modules.Behaviors.ISkill>(IntoChat.OS.Modules.Apps.Scripts.IScriptCursor.Name(skillId))
+            : null;
+        var outcome = await installer!.InstallExperience(bundle, approvedSha256, CancellationToken.None, scopedHost, Context.Caller, skillResolver).ConfigureAwait(true);
         if (!outcome.Ok || string.IsNullOrWhiteSpace(outcome.InstalledSha256))
         {
             return outcome;

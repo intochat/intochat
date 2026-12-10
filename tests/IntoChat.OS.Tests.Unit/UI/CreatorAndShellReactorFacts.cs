@@ -50,7 +50,10 @@ public sealed class CreatorAndShellReactorFacts
         await creator.Request("open", new CreatorOpen());
         Assert.False(creator.App.State.ShowStateGraph);
 
-        // The graph mode is a control.tabStrip child: a select sent through Creator switches the mode and is drawn back as its prop.
+        // Deep-linking to a unit enters inspection mode where the graph mode control.tabStrip child switches between Brain and State Graph.
+        await creator.Request("select", new CreatorSelect(BrainGraph.NodeKey("local/ctr/default")));
+        await os.Idle();
+
         var switcher = Assert.Single(AllNodes(creator.App.Render()).OfType<NeuronRef>(), r => r.NeuronUri.EndsWith("/" + CreatorView.GraphModeKey, StringComparison.Ordinal));
         Assert.Equal("brain", switcher.Props!.Value.GetProperty("selectedId").GetString());
         Assert.Contains(switcher.Props!.Value.GetProperty("items").EnumerateArray(), item => item.GetProperty("id").GetString() == "state");

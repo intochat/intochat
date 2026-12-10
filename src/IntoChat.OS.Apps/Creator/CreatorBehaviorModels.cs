@@ -174,3 +174,20 @@ public sealed record CreatorSelectSkillTab(string? Tab = null) : Signal;
 
 [Signal("creator.approve-skill")]
 public sealed record CreatorApproveSkill(string? ScriptId = null) : Signal;
+
+[Signal("creator.set-sidebar-tab")]
+public sealed record CreatorSetSidebarTab(string? Tab = null) : Signal;
+
+[Signal("creator.search-skills")]
+public sealed record CreatorSearchSkills(string? Value = null) : Signal;
+
+[Signal("creator.select-marketplace-skill")]
+public sealed record CreatorSelectMarketplaceSkill(string? ExperienceId = null) : Signal;
+
+[Signal("creator.install-marketplace-skill")]
+public sealed record CreatorInstallMarketplaceSkill(
+    string? ExperienceId = null,
+    string? ApprovedSha256 = null) : Signal;
+
+[Signal("creator.uninstall-marketplace-skill")]
+public sealed record CreatorUninstallMarketplaceSkill(string? ExperienceId = null) : Signal;

@@ -81,7 +81,7 @@ public static class CreatorView
             body: center,
             toolbar: toolbar,
             inspector: right,
-            automationName: "Creator Skills & Brain Studio",
+            automationName: "Creator Skills Studio",
             transition: transition);
     }
 
@@ -94,33 +94,41 @@ public static class CreatorView
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(timelineHops);
 
-        var activeGraphMode = state.ShowStateGraph || state.CanvasMode == "state" ? "state" : "brain";
-        var modeSwitcher = children?.TabStrip(GraphModeKey, new TabStripProps(
-            [new("brain", "Skills & Brain"), new("state", "State Graph")],
-            AutomationName: "Studio mode",
-            SelectedId: activeGraphMode));
-
         if (isSkillsStudio)
         {
+            if (string.Equals(state.SidebarTab, "marketplace", StringComparison.OrdinalIgnoreCase))
+            {
+                var count = state.MarketplaceSkills.Length;
+                return HStack(Space.Xs)[
+                    StatusPill(StatusKind.Idle, $"{count} Marketplace Skill(s)"),
+                    FlexSpacer(),
+                    new Button("ask-ino-skill", "Ask @ino ↗", Intent: AppSignals.OpenApp("ino"))
+                    {
+                        Small = true,
+                        Icon = Icons.Sparkles,
+                        Style = OsMixStyles.LinkAction(),
+                    }
+                ];
+            }
+
             var activeBehavior = state.ActiveBehavior;
             var behaviorId = activeBehavior?.ScriptId ?? CreatorBehaviorCatalog.DefaultRouterId;
             var hasPendingConsent = activeBehavior?.PendingRevision is not null
                 || (!string.IsNullOrWhiteSpace(state.PendingMountConsentPlanId)
                     && string.Equals(state.PendingMountConsentScriptId, behaviorId, StringComparison.Ordinal));
             var mountedBadge = hasPendingConsent
-                ? StatusPill(StatusKind.NeedsYou, "Needs Consent")
+                ? StatusPill(StatusKind.NeedsYou, "Needs Approval")
                 : activeBehavior is { IsMounted: true } mounted
                     ? StatusPill(
                         mounted.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
-                        $"v{Math.Max(1, mounted.Version)} · Mounted")
-                    : StatusPill(StatusKind.Idle, activeBehavior?.Origin ?? "draft");
+                        $"Active · v{Math.Max(1, mounted.Version)}")
+                    : StatusPill(StatusKind.Idle, "Draft");
 
             var studioItems = new List<Node>
             {
-                modeSwitcher ?? new Spacer(0),
                 mountedBadge,
                 FlexSpacer(),
-                Button("Verify Scenarios", Icons.Play)
+                Button("Test", Icons.Play)
                     .Key("behavior-run-scenarios")
                     .Small()
                     .Sends(new CreatorRunScenarios(behaviorId)),
@@ -129,11 +137,11 @@ public static class CreatorView
                         .Key("behavior-approve-skill")
                         .Small()
                         .Sends(new CreatorApproveSkill(behaviorId))
-                    : PrimaryButton("Save & Hot-Mount", "zap")
+                    : PrimaryButton("Mount", "zap")
                         .Key("behavior-hot-mount")
                         .Small()
                         .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)),
-                GhostButton("Share Package", "share-2")
+                GhostButton("Publish", "share-2")
                     .Key("behavior-share-experience")
                     .Small()
                     .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId)),
@@ -147,6 +155,12 @@ public static class CreatorView
 
             return HStack(Space.Xs, [.. studioItems]);
         }
+
+        var activeGraphMode = state.ShowStateGraph || state.CanvasMode == "state" ? "state" : "brain";
+        var modeSwitcher = children?.TabStrip(GraphModeKey, new TabStripProps(
+            [new("brain", "Brain"), new("state", "State Graph")],
+            AutomationName: "Studio mode",
+            SelectedId: activeGraphMode));
 
         var steps = ReplayScript.Steps(timelineHops);
         var hasEvents = steps.Length > 0;
@@ -238,15 +252,14 @@ public static class CreatorView
         ArgumentNullException.ThrowIfNull(approvals);
 
         var children = new List<Node>();
-
-        // 0. Reactive Skills (ISkill + IBehaviorHost), grouped cleanly by Needs Attention, Custom Skills, and System (@ino).
-        var behaviors = (state.Behaviors.Length > 0 ? state.Behaviors : CreatorBehaviorCatalog.BuiltInBehaviors())
-            .DistinctBy(static b => b.ScriptId, StringComparer.Ordinal)
-            .Take(24)
-            .ToArray();
+        var isMarketplaceTab = string.Equals(state.SidebarTab, "marketplace", StringComparison.OrdinalIgnoreCase);
+        var marketplaceLabel = state.MarketplaceSkills.Length > 0
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Marketplace ({state.MarketplaceSkills.Length})")
+            : "Marketplace";
 
         children.Add(HStack(Space.Xs)[
-            SectionHeader("Skills"),
+            SidebarTabPill("skills", "My Skills", !isMarketplaceTab && isSkillsStudio),
+            SidebarTabPill("marketplace", marketplaceLabel, isMarketplaceTab && isSkillsStudio),
             FlexSpacer(),
             Button("New", Icons.Plus)
                 .Key("behavior-new")
@@ -254,13 +267,36 @@ public static class CreatorView
                 .Sends(new CreatorNewBehavior())
         ]);
 
+        children.Add(SearchField(isMarketplaceTab ? "Search Marketplace skills…" : "Search skills…")
+            .Key("creator:skill-search")
+            .NoLabel()
+            .Value(state.SkillSearchQuery)
+            .SendsOnChange(Sends(new CreatorSearchSkills())));
+
+        if (isSkillsStudio && isMarketplaceTab)
+        {
+            RenderMarketplaceSidebar(state, children);
+            return VStack(Space.Xs, [.. children]);
+        }
+
+        // Reactive Skills (ISkill + IBehaviorHost), grouped cleanly by Needs Approval, My Skills, and Built-in (@ino).
+        var query = state.SkillSearchQuery?.Trim() ?? string.Empty;
+        var behaviors = (state.Behaviors.Length > 0 ? state.Behaviors : CreatorBehaviorCatalog.BuiltInBehaviors())
+            .DistinctBy(static b => b.ScriptId, StringComparer.Ordinal)
+            .Where(b => query.Length == 0
+                || b.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || b.ScriptId.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || b.ExperienceId.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Take(32)
+            .ToArray();
+
         var attentionSkills = behaviors.Where(static b => b.NeedsAttention).ToArray();
         var customSkills = behaviors.Where(static b => !b.NeedsAttention && !b.IsSystemSkill).ToArray();
         var systemSkills = behaviors.Where(static b => !b.NeedsAttention && b.IsSystemSkill).ToArray();
 
         if (attentionSkills.Length > 0)
         {
-            children.Add(SectionHeader("Needs Attention"));
+            children.Add(SectionHeader("Needs Approval"));
             foreach (var b in attentionSkills)
             {
                 children.Add(RenderSkillNavItem(state, b, isSkillsStudio));
@@ -269,7 +305,7 @@ public static class CreatorView
 
         if (customSkills.Length > 0)
         {
-            children.Add(SectionHeader("Custom Skills"));
+            children.Add(SectionHeader("My Skills"));
             foreach (var b in customSkills)
             {
                 children.Add(RenderSkillNavItem(state, b, isSkillsStudio));
@@ -278,18 +314,34 @@ public static class CreatorView
 
         if (systemSkills.Length > 0)
         {
-            children.Add(SectionHeader("System (@ino)"));
+            children.Add(SectionHeader("Built-in (@ino)"));
             foreach (var b in systemSkills)
             {
                 children.Add(RenderSkillNavItem(state, b, isSkillsStudio));
             }
         }
 
-        // Only include non-duplicate Brain Topology targets when present (never render Installed Apps launcher duplicates
-        // or scary inline [Revoke] buttons on every mounted script row).
-        var mountedScriptIds = new HashSet<string>(behaviors.Select(static b => b.ScriptId), StringComparer.Ordinal);
+        if (behaviors.Length == 0)
+        {
+            children.Add(MutedText("No matching skills.").ToNode());
+        }
+
+        if (isSkillsStudio)
+        {
+            if (approvals.Length > 0)
+            {
+                children.Add(StatusPill(StatusKind.NeedsYou, $"{approvals.Length} Approval(s)"));
+            }
+
+            return VStack(Space.Xs, [.. children]);
+        }
+
+        // Deep-linked inspection mode only (when a specific graph node, unit, or trace was explicitly opened):
+        var mountedScriptIds = new HashSet<string>(
+            (state.Behaviors.Length > 0 ? state.Behaviors : CreatorBehaviorCatalog.BuiltInBehaviors()).Select(static b => b.ScriptId),
+            StringComparer.Ordinal);
         var scriptNodes = topology.Nodes
-            .Where(n => n.Role == BrainGraph.Script && !mountedScriptIds.Contains(n.Label))
+            .Where(n => n.Role == BrainGraph.Script && !IsInternalOrMountedScriptNode(n.Label, mountedScriptIds))
             .Take(12)
             .ToArray();
         if (scriptNodes.Length > 0)
@@ -429,11 +481,12 @@ public static class CreatorView
     private static Node RenderSkillNavItem(CreatorWorkspaceState state, CreatorBehaviorEntry b, bool isSkillsStudio)
     {
         var isSelected = isSkillsStudio
+            && !string.Equals(state.SidebarTab, "marketplace", StringComparison.OrdinalIgnoreCase)
             && string.Equals(state.ActiveBehavior?.ScriptId, b.ScriptId, StringComparison.Ordinal);
         var badge = b.PendingRevision is not null
-            ? "Consent"
+            ? "Approve"
             : b.IsMounted
-                ? (b.MountStatus == BehaviorMountStatus.Faulted ? "Faulted" : $"v{Math.Max(1, b.Version)}")
+                ? (b.MountStatus == BehaviorMountStatus.Faulted ? "Error" : $"v{Math.Max(1, b.Version)}")
                 : b.Origin;
         var icon = b.PendingRevision is not null
             ? Icons.Hand
@@ -442,14 +495,88 @@ public static class CreatorView
                 : b.IsMounted
                     ? "zap"
                     : "file-code";
+        var shortLabel = b.IsSystemSkill && string.Equals(b.DisplayName, b.ScriptId, StringComparison.OrdinalIgnoreCase)
+            ? b.ScriptId["ino/".Length..]
+            : b.DisplayName;
         return NavItem(
             key: $"behavior:{b.ScriptId}",
-            label: b.DisplayName,
+            label: shortLabel,
             icon: icon,
             action: $"behavior:{b.ScriptId}",
             selected: isSelected,
             badge: badge,
             command: Sends(new CreatorSelectBehavior(b.ScriptId)));
+    }
+
+    private static void RenderMarketplaceSidebar(CreatorWorkspaceState state, List<Node> children)
+    {
+        var query = state.SkillSearchQuery?.Trim() ?? string.Empty;
+        var installedMap = state.InstalledMarketplaceSkills
+            .ToDictionary(static r => r.ExperienceId, StringComparer.OrdinalIgnoreCase);
+        var listings = state.MarketplaceSkills
+            .Where(m => query.Length == 0
+                || m.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || m.Summary.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || m.ExperienceId.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || m.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        children.Add(SectionHeader("Marketplace Skills"));
+        if (listings.Length == 0)
+        {
+            children.Add(MutedText("No skills published yet. Publish any skill with 'Publish' to share it.").ToNode());
+            return;
+        }
+
+        foreach (var item in listings)
+        {
+            var isInstalled = installedMap.TryGetValue(item.ExperienceId, out var inst);
+            var hasUpdate = isInstalled && (!string.Equals(inst!.Sha256, item.Sha256, StringComparison.OrdinalIgnoreCase)
+                || AppVersions.Compare(item.Version, inst.Version) > 0);
+            var badge = hasUpdate ? "Update" : isInstalled ? "Installed" : $"v{item.Version}";
+            var selected = string.Equals(state.SelectedMarketplaceSkillId, item.ExperienceId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(state.SelectedMarketplaceSkill?.Manifest.ExperienceId, item.ExperienceId, StringComparison.OrdinalIgnoreCase);
+
+            children.Add(NavItem(
+                key: $"creator-mkt:{item.ExperienceId}",
+                label: item.Title,
+                icon: isInstalled ? Icons.Check : "package",
+                action: $"marketplace:{item.ExperienceId}",
+                selected: selected,
+                badge: badge,
+                command: Sends(new CreatorSelectMarketplaceSkill(item.ExperienceId))));
+        }
+    }
+
+    private static Node SidebarTabPill(string tabId, string label, bool active)
+        => (active ? PrimaryButton(label) : GhostButton(label))
+            .Key($"creator:sidebar-tab:{tabId}")
+            .Small()
+            .Style(OsMixStyles.FilterPill(active))
+            .Sends(new CreatorSetSidebarTab(tabId))
+            .ToNode();
+
+    private static bool IsInternalOrMountedScriptNode(string label, HashSet<string> mountedScriptIds)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return true;
+        }
+
+        var normalized = IntoChat.OS.Modules.Apps.Scripts.IScriptCursor.Name(
+            label.StartsWith("script/", StringComparison.Ordinal) ? label["script/".Length..] : label);
+        var hashIdx = normalized.IndexOf('#', StringComparison.Ordinal);
+        if (hashIdx > 0)
+        {
+            normalized = normalized[..hashIdx];
+        }
+
+        if (mountedScriptIds.Contains(label) || mountedScriptIds.Contains(normalized))
+        {
+            return true;
+        }
+
+        return normalized.StartsWith("ino.", StringComparison.Ordinal);
     }
 
     public static Node CenterPane(

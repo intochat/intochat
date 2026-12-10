@@ -439,6 +439,62 @@ internal sealed class SkillRegistryNeuron(
         }
     }
 
+    public async Task<SkillSnapshot> SyncInstalled(SkillInstalledSeed seed, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+        var caller = RequireSameBrain();
+        if (!caller.CanInvokePersonOnly(Id.Brain))
+        {
+            throw new UnauthorizedAccessException("Only the present brain owner may sync an installed skill.");
+        }
+
+        ct.ThrowIfCancellationRequested();
+        var skillId = SkillId;
+        var source = seed.CSharpSource ?? string.Empty;
+        var featureText = seed.FeatureText ?? string.Empty;
+        var caps = _compiler.InspectBehaviorCapabilities(skillId, source);
+        var sha = !string.IsNullOrWhiteSpace(seed.Sha256) ? seed.Sha256 : caps.Sha256;
+
+        var consented = new HashSet<string>(State.ConsentedContracts ?? [], StringComparer.OrdinalIgnoreCase);
+        foreach (var c in seed.ConsentedContracts ?? [])
+        {
+            if (!string.IsNullOrWhiteSpace(c))
+            {
+                consented.Add(c.Trim());
+            }
+        }
+        foreach (var c in caps.ScopedContracts)
+        {
+            consented.Add(c);
+        }
+
+        var unchanged = State.Version > 0
+            && string.Equals(State.Sha256, sha, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(State.FeatureText, featureText, StringComparison.Ordinal);
+        var nextVersion = unchanged ? State.Version : State.Version + 1;
+        var title = string.IsNullOrWhiteSpace(seed.Title)
+            ? (string.IsNullOrWhiteSpace(State.Title) ? skillId : State.Title)
+            : seed.Title.Trim();
+        var summary = seed.Summary ?? State.Summary ?? string.Empty;
+
+        var nextState = new SkillRegistryState(
+            Title: title,
+            Summary: summary,
+            Version: nextVersion,
+            CSharpSource: source,
+            FeatureText: featureText,
+            Sha256: sha,
+            SubscribedSignals: caps.SubscribedSignals,
+            ScopedContracts: caps.ScopedContracts,
+            ConsentedContracts: [.. consented.Order(StringComparer.OrdinalIgnoreCase)],
+            LastVerification: State.LastVerification,
+            PendingRevision: null,
+            UpdatedAt: Context.Time.GetUtcNow());
+
+        await Save(nextState, new SkillEvolved(skillId, nextVersion, sha, Mounted: true)).ConfigureAwait(true);
+        return await Read(ct).ConfigureAwait(true);
+    }
+
     private async Task<BehaviorMountResult> MountOnHostAsync(string skillId, string source, string sha256, CancellationToken ct)
     {
         using (edge?.Enter(edge.Kernel(Id.Brain)))

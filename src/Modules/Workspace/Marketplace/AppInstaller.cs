@@ -14,6 +14,7 @@ using DigitalBrain.Capabilities.Identity;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -171,8 +172,8 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     }
 
     // The brain of the stamped caller when that caller is a person; an app, an agent, a guest or no caller is refused.
-    private string RequirePerson(string refusal)
-        => Caller is { Actor: DigitalBrain.Access.Actor.Person } caller ? caller.Brain.Value : throw new UnauthorizedAccessException(refusal);
+    private string RequirePerson(string refusal, DigitalBrain.Access.Caller? caller = null)
+        => (caller ?? Caller) is { Actor: DigitalBrain.Access.Actor.Person } person ? person.Brain.Value : throw new UnauthorizedAccessException(refusal);
 
     // Every capability the app requires must be provided by a connected connection in this brain, before any state is
     // created. A requirement is a need, never a grant: this only reads connections and grants nothing.
@@ -354,14 +355,17 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         ExperienceBundle bundle,
         string approvedSha256,
         CancellationToken ct = default,
-        IBehaviorHost? explicitBehaviorHost = null)
+        IBehaviorHost? explicitBehaviorHost = null,
+        DigitalBrain.Access.Caller? explicitCaller = null,
+        Func<string, ISkill?>? explicitSkillResolver = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentNullException.ThrowIfNull(bundle.Manifest);
         var experienceId = bundle.Manifest.ExperienceId;
         ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
 
-        var scope = RequirePerson("Installing an Experience requires a signed-in person.");
+        var activeCaller = explicitCaller ?? Caller;
+        var scope = RequirePerson("Installing an Experience requires a signed-in person.", activeCaller);
         var computedSha = bundle.ComputeSha256();
         if (!string.Equals(bundle.Sha256, computedSha, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(bundle.Manifest.Sha256, computedSha, StringComparison.OrdinalIgnoreCase))
@@ -381,7 +385,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                 $"SHA-256 digest mismatch for '{experienceId}': approved '{approvedSha256}', expected '{computedSha}'.");
         }
 
-        if (directory is not null && !await IsOwner(scope, Caller).ConfigureAwait(true))
+        if (directory is not null && !await IsOwner(scope, activeCaller).ConfigureAwait(true))
         {
             return ExperienceInstallOutcome.Refused(experienceId, OwnerOnly);
         }
@@ -422,7 +426,33 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                     throw new InvalidOperationException($"Could not mount script '{script.ScriptId}': {errorText}");
                 }
 
-                mountedScripts.Add(mountResult.Manifest?.ScriptId ?? script.ScriptId);
+                var mountedId = mountResult.Manifest?.ScriptId ?? script.ScriptId;
+                mountedScripts.Add(mountedId);
+
+                try
+                {
+                    var featureText = MatchFeatureForScript(bundle.FeatureFiles, mountedId);
+                    var skill = explicitSkillResolver is not null
+                        ? explicitSkillResolver(mountedId)
+                        : SkillIn(brainId, mountedId);
+                    if (skill is not null)
+                    {
+                        await skill
+                            .SyncInstalled(new SkillInstalledSeed(
+                                Title: bundle.Manifest.Title,
+                                Summary: bundle.Manifest.Summary,
+                                CSharpSource: source,
+                                FeatureText: featureText,
+                                Sha256: scriptSha,
+                                ConsentedContracts: bundle.RequiredContracts ?? []), ct)
+                            .WaitAsync(ct)
+                            .ConfigureAwait(true);
+                    }
+                }
+                catch (Exception skillError) when (skillError is not OperationCanceledException)
+                {
+                    Logger.LogSwallowed(skillError, "Skill registry neuron is optional in minimal test hosts.");
+                }
             }
 
             foreach (var rawScreenKey in bundle.ScreenAppKeys ?? [])
@@ -501,11 +531,12 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         string experienceId,
         InstalledExperienceRecord? record = null,
         CancellationToken ct = default,
-        IBehaviorHost? explicitBehaviorHost = null)
+        IBehaviorHost? explicitBehaviorHost = null,
+        DigitalBrain.Access.Caller? explicitCaller = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
         var normalizedId = experienceId.Trim();
-        var scope = RequirePerson("Only you can uninstall Experiences.");
+        var scope = RequirePerson("Only you can uninstall Experiences.", explicitCaller ?? Caller);
         var brainId = new BrainId(scope);
 
         var behaviorHost = explicitBehaviorHost ?? BehaviorHostIn(brainId);
@@ -591,6 +622,36 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
             ? proxies.Get<IMemory>(id)
             : SiloNeurons.Get<IMemory>(plain, id);
+    }
+
+    private ISkill SkillIn(BrainId brainId, string skillId)
+    {
+        var id = new NeuronId(brainId, "workspace.skill", IScriptCursor.Name(skillId));
+        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+            ? proxies.Get<ISkill>(id)
+            : SiloNeurons.Get<ISkill>(plain, id);
+    }
+
+    private static string MatchFeatureForScript(ExperienceFeatureFile[]? features, string scriptId)
+    {
+        if (features is not { Length: > 0 })
+        {
+            return string.Empty;
+        }
+
+        var baseName = scriptId.Contains('/', StringComparison.Ordinal)
+            ? scriptId[(scriptId.LastIndexOf('/') + 1)..]
+            : scriptId;
+        var expectedFile = baseName + ".feature";
+        var exact = Array.Find(features, f =>
+            string.Equals(Path.GetFileName(f.Path), expectedFile, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(f.Path, expectedFile, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null)
+        {
+            return exact.Content ?? string.Empty;
+        }
+
+        return features.Length == 1 ? (features[0].Content ?? string.Empty) : string.Empty;
     }
 
     private async Task ActivateExperienceScreenAsync(

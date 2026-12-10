@@ -36,7 +36,22 @@ public interface ISkill
     [Interleaves, PersonOnly]
     [Description("Owner-only: unmount this skill from IBehaviorHost.")]
     Task<bool> Unmount(CancellationToken ct = default);
+
+    /// <summary>
+    /// Synchronizes an owner-installed Marketplace or packaged skill revision (C# source, Gherkin <c>.feature</c>,
+    /// and consented contracts) into this skill's durable registry after <c>IBehaviorHost.Mount</c> succeeds.
+    /// </summary>
+    [Interleaves, PersonOnly]
+    Task<SkillSnapshot> SyncInstalled(SkillInstalledSeed seed, CancellationToken ct = default);
 }
+
+public sealed record SkillInstalledSeed(
+    string Title,
+    string Summary,
+    string CSharpSource,
+    string FeatureText,
+    string Sha256,
+    string[] ConsentedContracts);
 
 public sealed record SkillSnapshot(
     string SkillId,
