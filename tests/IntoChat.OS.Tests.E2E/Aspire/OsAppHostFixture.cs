@@ -75,6 +75,7 @@ public sealed class OsAppHostFixture : IAsyncLifetime
             $"--{IntoChatOSNames.FrontEnabledKey}=false",
             $"--{ModuleConfiguration.ModuleSection("devices")}:ReplaceOptions=true",
             $"--{ModuleConfiguration.ModuleSection("devices")}:Options:FoundryLocal:Enabled=false",
+            $"--{ModuleConfiguration.ModuleSection("orleans")}:Options:Azurite:Enabled=false",
             "--IntoChatOS:Ollama:AutoContainer=false",
         };
         foreach (var module in DisabledModules)

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -38,6 +39,10 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         ArgumentNullException.ThrowIfNull(chunk);
         if (string.IsNullOrWhiteSpace(chunk.Text)) { return; }
 
+        using var activity = MemoryTelemetry.Source.StartActivity("memory.ingest.turn_chunk");
+        activity?.SetTag("brain.id", brainId);
+        activity?.SetTag("memory.kind", kind.ToString());
+
         var kindTag = ToKindTag(kind);
         var trustTag = ToTrustTag(trust);
         var speaker = string.IsNullOrWhiteSpace(chunk.SpeakerName) ? chunk.SpeakerId : chunk.SpeakerName.Trim();
@@ -76,6 +81,11 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
             return new EpisodeIngestResult(episode.EpisodeId, 0, 0, [], [], []);
         }
 
+        using var activity = MemoryTelemetry.Source.StartActivity("memory.ingest.episode");
+        activity?.SetTag("brain.id", brainId);
+        activity?.SetTag("memory.episode_id", episode.EpisodeId);
+        activity?.SetTag("memory.kind", episode.Kind.ToString());
+
         var kindTag = ToKindTag(episode.Kind);
         var trustTag = ToTrustTag(episode.Trust);
         var participants = NormalizeParticipants(
@@ -83,10 +93,11 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
             [.. episode.Chunks.Select(static c => string.IsNullOrWhiteSpace(c.SpeakerName) ? c.SpeakerId : c.SpeakerName)]);
 
         var windows = BuildChunkWindows(episode.Chunks);
+        var chunkDocs = new VectorMemoryDocument[windows.Count];
         for (var i = 0; i < windows.Count; i++)
         {
             var win = windows[i];
-            var chunkDoc = new VectorMemoryDocument(
+            chunkDocs[i] = new VectorMemoryDocument(
                 Id: DeterministicId("ep-chunk", brainId, episode.EpisodeId, i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
                 Kind: kindTag,
                 Title: episode.Title,
@@ -96,7 +107,10 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
                 ConversationId: episode.ConversationId,
                 Speaker: win.PrimarySpeaker,
                 Trust: trustTag);
-            await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.TranscriptChunksCollection, chunkDoc, ct).ConfigureAwait(false);
+        }
+        if (chunkDocs.Length > 0)
+        {
+            await vectorIndex.UpsertBatchAsync(new DigitalBrain.BrainId(brainId), IVectorMemoryIndex.TranscriptChunksCollection, chunkDocs, ct).ConfigureAwait(false);
         }
 
         var decisions = ExtractDecisions(episode.Chunks);
@@ -143,7 +157,10 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
+        using var activity = MemoryTelemetry.Source.StartActivity("memory.recall.turn_context");
+        activity?.SetTag("brain.id", brainId);
         var (from, to, isTemporalQuery) = InferTemporalWindow(userQuery, nowUtc);
+        activity?.SetTag("memory.temporal_query", isTemporalQuery);
         var effectiveQuery = NormalizeRecallQuery(userQuery, isTemporalQuery);
 
         var hits = await vectorIndex.SearchAsync(
@@ -222,7 +239,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         try
         {
             var prefRes = await graph.QueryRead(
-                "MATCH (p:Preference) RETURN p.text AS text ORDER BY p.updatedAt DESC LIMIT 8",
+                "MATCH (p:Preference) WHERE NOT ()-[:SUPERSEDES]->(p) RETURN p.text AS text ORDER BY coalesce(p.updatedAt, p.recordedAt) DESC LIMIT 8",
                 maxRows: 8,
                 ct: ct).ConfigureAwait(false);
             if (prefRes.Succeeded)
@@ -247,7 +264,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
                     var epRes = await graph.QueryRead(
                         """
                         MATCH (p:Person)-[:PARTICIPATED_IN]->(e:Episode)
-                        WHERE toLower(p.name) CONTAINS $q OR toLower(e.title) CONTAINS $q
+                        WHERE toLower(p.name) CONTAINS $q OR toLower(coalesce(p.email, '')) CONTAINS $q OR toLower(e.title) CONTAINS $q
                         OPTIONAL MATCH (e)-[:PRODUCED_DECISION]->(d:Decision)
                         OPTIONAL MATCH (e)-[:PRODUCED_ACTION]->(a:ActionItem)
                         RETURN p.name AS person, e.title AS title, e.occurredAt AS at, e.summary AS summary,
@@ -258,17 +275,51 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
                         new Dictionary<string, object?> { ["q"] = token },
                         maxRows: 4,
                         ct: ct).ConfigureAwait(false);
-                    if (!epRes.Succeeded) { continue; }
-                    foreach (var row in epRes.Rows)
+                    if (epRes.Succeeded)
                     {
-                        var title = row.GetValueOrDefault("title")?.ToString();
-                        var summary = row.GetValueOrDefault("summary")?.ToString();
-                        if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(summary))
+                        foreach (var row in epRes.Rows)
                         {
-                            var line = $"{title}: {summary}".Trim(' ', ':');
-                            if (!facts.Contains(line, StringComparer.Ordinal))
+                            var title = row.GetValueOrDefault("title")?.ToString();
+                            var summary = row.GetValueOrDefault("summary")?.ToString();
+                            if (!string.IsNullOrWhiteSpace(title) || !string.IsNullOrWhiteSpace(summary))
                             {
-                                facts.Add(line);
+                                var line = $"{title}: {summary}".Trim(' ', ':');
+                                if (!facts.Contains(line, StringComparer.Ordinal))
+                                {
+                                    facts.Add(line);
+                                }
+                            }
+                        }
+                    }
+
+                    var mtgRes = await graph.QueryRead(
+                        """
+                        MATCH (m:Meeting)
+                        WHERE toLower(m.title) CONTAINS $q
+                           OR EXISTS { MATCH (p:Person)-[:ATTENDED]->(m) WHERE toLower(p.name) CONTAINS $q OR toLower(coalesce(p.email, '')) CONTAINS $q }
+                        OPTIONAL MATCH (rec:Recording)-[:RECORDING_OF]->(m)
+                        OPTIONAL MATCH (rec)-[:PRODUCED_ACTION]->(act:ActionItem)
+                        RETURN m.title AS title, coalesce(rec.summary, '') AS summary, collect(DISTINCT act.text) AS actions
+                        ORDER BY m.startAtMs DESC
+                        LIMIT 3
+                        """,
+                        new Dictionary<string, object?> { ["q"] = token },
+                        maxRows: 3,
+                        ct: ct).ConfigureAwait(false);
+                    if (mtgRes.Succeeded)
+                    {
+                        foreach (var row in mtgRes.Rows)
+                        {
+                            var title = row.GetValueOrDefault("title")?.ToString();
+                            var summary = row.GetValueOrDefault("summary")?.ToString();
+                            if (!string.IsNullOrWhiteSpace(title))
+                            {
+                                var clipped = !string.IsNullOrWhiteSpace(summary) && summary.Length > 200 ? summary[..200] + "…" : summary;
+                                var line = string.IsNullOrWhiteSpace(clipped) ? title! : $"{title}: {clipped}";
+                                if (!facts.Contains(line, StringComparer.Ordinal))
+                                {
+                                    facts.Add(line);
+                                }
                             }
                         }
                     }
@@ -306,7 +357,28 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
 
             foreach (var person in participants)
             {
-                await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                if (MemoryGraphOntology.ParseParticipant(person) is { } parsed)
+                {
+                    await graph.UpsertNodeAsync("Person", "name", parsed.Name, new Dictionary<string, object?>
+                    {
+                        ["key"] = parsed.Key,
+                        ["email"] = parsed.Email,
+                    }, ct).ConfigureAwait(false);
+                    await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(parsed.Organization))
+                    {
+                        await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "AFFILIATED_WITH", "Organization", "name", parsed.Organization, ct: ct).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                }
+            }
+
+            foreach (var topic in MemoryGraphOntology.ExtractTopics(title, chunk.Text, maxTopics: 3))
+            {
+                await graph.UpsertRelationshipAsync("Episode", "id", epKey, "MENTIONS", "Topic", "name", topic, ct: ct).ConfigureAwait(false);
             }
 
             if (chunk.IsOwner)
@@ -355,7 +427,28 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
 
             foreach (var person in participants)
             {
-                await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                if (MemoryGraphOntology.ParseParticipant(person) is { } parsed)
+                {
+                    await graph.UpsertNodeAsync("Person", "name", parsed.Name, new Dictionary<string, object?>
+                    {
+                        ["key"] = parsed.Key,
+                        ["email"] = parsed.Email,
+                    }, ct).ConfigureAwait(false);
+                    await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(parsed.Organization))
+                    {
+                        await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "AFFILIATED_WITH", "Organization", "name", parsed.Organization, ct: ct).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                }
+            }
+
+            foreach (var topic in MemoryGraphOntology.ExtractTopics(episode.Title, summaryText, maxTopics: 4))
+            {
+                await graph.UpsertRelationshipAsync("Episode", "id", epKey, "MENTIONS", "Topic", "name", topic, ct: ct).ConfigureAwait(false);
             }
 
             foreach (var dec in decisions)

@@ -28,14 +28,24 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
         { brain.AddProjection(new GrainStateContainer(brain.GrainStateContainer)); }
         if (!options.Azurite.Enabled) { return; }
 
+        ProvisionAzurite(brain, options.Azurite);
+    }
+
+    internal static void ProvisionAzurite(IntoChatOSBuilder brain, AzuriteOptions azurite)
+    {
+        ArgumentNullException.ThrowIfNull(brain);
+        ArgumentNullException.ThrowIfNull(azurite);
+        if (brain.Storage is not null) { return; }
+
         var builder = brain.ApplicationBuilder;
-        var persist = options.Azurite.PersistentStorage;
+        var persist = azurite.PersistentStorage;
+        var isCloud = brain.Profile?.Cloud ?? true;
         var storage = builder.AddAzureStorage(brain.ResourceName(IntoChatOSNames.Storage))
             .RunAsEmulator(emulator =>
             {
                 emulator.WithArgs("--silent");
                 if (persist) { emulator.WithLifetime(ContainerLifetime.Persistent); }
-                if (options.Azurite.DataVolume is { } volume) { emulator.WithDataVolume(volume); }
+                if (azurite.DataVolume is { } volume) { emulator.WithDataVolume(volume); }
                 else if (persist) { emulator.WithDataVolume(LegacyNames.DataVolume(builder, LegacyNames.Resource(IntoChatOSNames.Storage))); }
             })
             .WithParentRelationship(brain.GetOrAddModuleNode(OrleansIntegrationNames.Id));
@@ -52,16 +62,32 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
         brain.ClusteringResourceName = clustering.Resource.Name;
         foreach (var resource in new IResource[] { storage.Resource, clustering.Resource, reminders.Resource, grainState.Resource })
         { brain.RequireHealthyBeforeStart(resource); }
-        // Azurite is the cloud topology's storage account: the silo runs Topology=cloud over it (03-12), and the emulator
-        // connection string names its blob, queue and table endpoints. There is no Key Vault emulator, so a vault the AppHost
-        // configuration names is passed through; without one the silo stops naming IntoChatOS:Cloud:KeyVault.
-        brain.AddProjection(new CloudTopology(grainState.Resource, HostConfiguration.HostKey(builder.Configuration, IntoChatOSNames.CloudKeyVaultConfigurationKey)));
+        if (isCloud)
+        {
+            // Azurite is the cloud topology's storage account: the silo runs Topology=cloud over it (03-12), and the emulator
+            // connection string names its blob, queue and table endpoints. There is no Key Vault emulator, so a vault the AppHost
+            // configuration names is passed through; without one the silo stops naming IntoChatOS:Cloud:KeyVault.
+            brain.AddProjection(new CloudTopology(grainState.Resource, HostConfiguration.HostKey(builder.Configuration, IntoChatOSNames.CloudKeyVaultConfigurationKey)));
+        }
+        else
+        {
+            // Local/local+cloud run with Azurite emulator enabled: keep the local topology (so /relate/, local disk and local
+            // checkout remain active) while projecting the Azurite storage account connection string for Azure Blob grain storage
+            // and Azure Table reminders.
+            brain.AddProjection(new LocalAzuriteStorage(grainState.Resource));
+        }
     }
 
     private sealed class GrainStateContainer(string container) : IntoChatOSModuleProjection
     {
         public override void Apply<TResource>(IResourceBuilder<TResource> builder)
             => builder.WithEnvironment(ModuleConfiguration.EnvironmentName(GrainStateContainerKey), container);
+    }
+
+    private sealed class LocalAzuriteStorage(IResourceWithConnectionString account) : IntoChatOSModuleProjection
+    {
+        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+            => builder.WithEnvironment(ModuleConfiguration.EnvironmentName(IntoChatOSNames.CloudStorageConfigurationKey), account.ConnectionStringExpression);
     }
 
     private sealed class CloudTopology(IResourceWithConnectionString account, string? keyVault) : IntoChatOSModuleProjection

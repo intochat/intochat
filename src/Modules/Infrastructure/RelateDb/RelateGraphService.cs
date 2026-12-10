@@ -282,29 +282,12 @@ internal sealed class RelateGraphService : IRelateGraphStore
                     ObjectDisposedException.ThrowIf(_disposed, this);
                     using var session = _database.OpenSession();
 
-                    var nodesResult = session.Run(
-                        "MATCH (n) RETURN elementId(n) AS id, labels(n) AS labels, properties(n) AS props LIMIT $limit",
-                        new Dictionary<string, object?> { ["limit"] = nodeLimit });
-
-                    var nodes = new List<RelateGraphNode>(nodesResult.Count);
-                    var labelCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-                    foreach (var row in nodesResult)
-                    {
-                        var id = Convert.ToString(row["id"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
-                        var labels = ExtractStringList(row["labels"]);
-                        var props = ExtractDictionary(row["props"]);
-                        nodes.Add(new RelateGraphNode(id, labels, props));
-                        foreach (var lbl in labels)
-                        {
-                            labelCounts[lbl] = labelCounts.GetValueOrDefault(lbl) + 1;
-                        }
-                    }
-
                     var relsResult = session.Run(
                         "MATCH (a)-[r]->(b) RETURN elementId(r) AS id, type(r) AS type, elementId(a) AS startId, elementId(b) AS endId, properties(r) AS props LIMIT $limit",
                         new Dictionary<string, object?> { ["limit"] = relLimit });
 
                     var relationships = new List<RelateGraphRelationship>(relsResult.Count);
+                    var connectedIds = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var row in relsResult)
                     {
                         var id = Convert.ToString(row["id"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
@@ -313,6 +296,54 @@ internal sealed class RelateGraphService : IRelateGraphStore
                         var endId = Convert.ToString(row["endId"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
                         var props = ExtractDictionary(row["props"]);
                         relationships.Add(new RelateGraphRelationship(id, type, startId, endId, props));
+                        if (startId.Length > 0) { connectedIds.Add(startId); }
+                        if (endId.Length > 0) { connectedIds.Add(endId); }
+                    }
+
+                    // Prioritize connected hub nodes first so connected subgraphs always render together with their edges,
+                    // then fill any remaining budget up to nodeLimit with standalone nodes.
+                    var nodes = new List<RelateGraphNode>(nodeLimit);
+                    var seenNodes = new HashSet<string>(StringComparer.Ordinal);
+                    var labelCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+
+                    if (connectedIds.Count > 0)
+                    {
+                        var connectedResult = session.Run(
+                            "MATCH (n) WHERE (n)--() RETURN elementId(n) AS id, labels(n) AS labels, properties(n) AS props LIMIT $limit",
+                            new Dictionary<string, object?> { ["limit"] = nodeLimit });
+                        foreach (var row in connectedResult)
+                        {
+                            var id = Convert.ToString(row["id"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                            if (!seenNodes.Add(id)) { continue; }
+                            var labels = ExtractStringList(row["labels"]);
+                            var props = ExtractDictionary(row["props"]);
+                            nodes.Add(new RelateGraphNode(id, labels, props));
+                        }
+                    }
+
+                    if (nodes.Count < nodeLimit)
+                    {
+                        var nodesResult = session.Run(
+                            "MATCH (n) RETURN elementId(n) AS id, labels(n) AS labels, properties(n) AS props LIMIT $limit",
+                            new Dictionary<string, object?> { ["limit"] = nodeLimit });
+                        foreach (var row in nodesResult)
+                        {
+                            if (nodes.Count >= nodeLimit) { break; }
+                            var id = Convert.ToString(row["id"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                            if (!seenNodes.Add(id)) { continue; }
+                            var labels = ExtractStringList(row["labels"]);
+                            var props = ExtractDictionary(row["props"]);
+                            nodes.Add(new RelateGraphNode(id, labels, props));
+                        }
+                    }
+
+                    // Global label counts across the whole brain store (not just the 250-node viewport sample).
+                    var countResult = session.Run("MATCH (n) UNWIND labels(n) AS lbl RETURN lbl, count(*) AS cnt");
+                    foreach (var row in countResult)
+                    {
+                        var lbl = Convert.ToString(row["lbl"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                        var cnt = Convert.ToInt32(row["cnt"], System.Globalization.CultureInfo.InvariantCulture);
+                        if (lbl.Length > 0) { labelCounts[lbl] = cnt; }
                     }
 
                     sw.Stop();
