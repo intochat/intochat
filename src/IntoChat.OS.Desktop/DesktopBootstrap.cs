@@ -23,17 +23,9 @@ internal static partial class DesktopBootstrap
     public const string DesktopPortEnvVar = "INTOCHATOS_DESKTOP_PORT";
     public const string DesktopEnvironmentEnvVar = "INTOCHATOS_DESKTOP_ENVIRONMENT";
     public const string AspNetCoreEnvironmentEnvVar = "ASPNETCORE_ENVIRONMENT";
-    public const string AspNetCoreUrlsEnvVar = "ASPNETCORE_URLS";
-    public const string ConfigurationFileConfigKey = "IntoChatOS:ConfigurationFile";
     public const string MasterKeyEnvVar = "IntoChatOS__MasterKey";
-    public const string TopologyEnvVar = "IntoChatOS__Topology";
-    public const string AuthPostureEnvVar = "IntoChatOS__Auth__Posture";
     public const string AuthorityIdentityPostureEnvVar = "IntoChatOS__Authority__Identity__Posture";
     public const string PresenceTokenEnvVar = "INTOCHAT_PRESENCE_TOKEN";
-    public const string PresenceTokenFileEnvVar = "IntoChatOS__Security__PresenceTokenFile";
-    public const string PresenceTokenHashConfigKey = "IntoChatOS:Security:PresenceTokenHash";
-    public const string PresenceHeaderName = "X-Presence-Token";
-    public const string CanonicalPresenceHeaderName = "X-IntoChat-Presence";
     public const string ModulesDisabledEnvVar = "INTOCHAT_OS_MODULES_DISABLED";
     public const string OrleansDashboardEnabledEnvVar = "OrleansDashboard__Enabled";
     public const string IntoChatOrleansDashboardEnabledEnvVar = "IntoChatOS__OrleansDashboard__Enabled";
