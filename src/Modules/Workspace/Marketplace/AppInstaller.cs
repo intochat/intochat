@@ -651,7 +651,14 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
             return exact.Content ?? string.Empty;
         }
 
-        return features.Length == 1 ? (features[0].Content ?? string.Empty) : string.Empty;
+        var partial = Array.Find(features, f =>
+            Path.GetFileNameWithoutExtension(f.Path).Contains(baseName, StringComparison.OrdinalIgnoreCase));
+        if (partial is not null)
+        {
+            return partial.Content ?? string.Empty;
+        }
+
+        return features[0].Content ?? string.Empty;
     }
 
     private async Task ActivateExperienceScreenAsync(

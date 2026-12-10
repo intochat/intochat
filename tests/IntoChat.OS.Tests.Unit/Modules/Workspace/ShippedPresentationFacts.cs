@@ -22,11 +22,10 @@ public sealed class ShippedPresentationFacts
         (string App, string Title, string Icon)[] expected =
         [
             ("creative-studio", "Creative Studio", "artcraft:artcraft"), ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"),
+            ("devui", "DevUI", "terminal"), ("engineer", "Engineer", "code-2"),
             ("files", "Files", "folder"),
             ("gallery", "UI Gallery", "layout-grid"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
             ("marketplace", "Marketplace", "store"), ("post", "Post", "grid"), ("settings", "Settings", "settings"),
-            ("swe-arch", "SWE Architect", "compass"), ("swe-board", "SWE Scrum Board", "kanban"),
-            ("swe-dev", "SWE Developer Workbench", "code-2"), ("swe-qa", "SWE QA & Release", "shield-check"),
             ("tasks", "Tasks", "tasks"),
         ];
         foreach (var (app, title, icon) in expected)

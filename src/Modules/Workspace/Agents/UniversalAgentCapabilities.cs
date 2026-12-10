@@ -1,6 +1,6 @@
 using IntoChat.OS.Modules.Apps;
 
-namespace IntoChat.OS.Apps.AgentApp;
+namespace IntoChat.OS.Modules.Apps.Agents;
 
 /// <summary>
 /// What every owner-trusted agent is given: the universal contract baseline (<see cref="AppAgentContractPolicy.UniversalBaselineContracts"/>),

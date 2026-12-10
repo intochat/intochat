@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.SoftwareEngineering.Contracts;
-using IntoChat.SoftwareEngineering.Screens;
 
 namespace IntoChat.SoftwareEngineering;
 
@@ -31,7 +30,7 @@ public sealed record SoftwareEngineeringExperienceDescriptor(
     IReadOnlyList<string> FeatureFileNames,
     IReadOnlyList<SoftwareEngineeringBehaviorScript> Scripts)
 {
-    public AppBundle QaAppBundle => QaWorkbenchScreen.Bundle;
+    public AppBundle EngineerAppBundle => EngineerScreen.Bundle;
 
     public IReadOnlyList<ExperienceFeatureFile> ReadFeatureSpecs()
         => [.. FeatureFileNames.Select(static name => new ExperienceFeatureFile(name, SoftwareEngineeringExperience.ReadFeatureOrFallback(name)))];
@@ -52,7 +51,7 @@ public sealed record SoftwareEngineeringExperienceDescriptor(
             Version: Version,
             Title: Title,
             Summary: Description,
-            Icon: QaAppBundle.Manifest.Icon ?? "shield-check",
+            Icon: EngineerAppBundle.Manifest.Icon ?? "code-2",
             Category: "Experience",
             ScreenAppKeys: screens,
             RequiredContracts: requiredContracts,
@@ -76,10 +75,7 @@ public static class SoftwareEngineeringExperience
 
     public static IReadOnlyList<string> ScreenAppKeys { get; } =
     [
-        SweExperienceDefaults.BoardAppKey,
-        SweExperienceDefaults.ArchitectAppKey,
-        SweExperienceDefaults.DevAppKey,
-        SweExperienceDefaults.QaAppKey,
+        EngineerScreen.AppName,
     ];
 
     public static IReadOnlyList<string> FeatureFileNames { get; } =
@@ -94,6 +90,8 @@ public static class SoftwareEngineeringExperience
         "conversation",
         "ai.memory",
         "ai.llm",
+        "ai.work",
+        "workspace.files",
         "relate.graph",
         "linear.team",
         "linear.project",
@@ -101,8 +99,6 @@ public static class SoftwareEngineeringExperience
         "devbox",
         "devbox.roslyn",
         "devbox.aspire",
-        "control.canvas",
-        "control.codeDiff",
     ];
 
     public static IReadOnlyList<ExperienceOwnerRule> OwnerRules { get; } =

@@ -100,7 +100,10 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
         try
         {
             var host = Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey));
-            await seeder.EnsureMountedAsync(host, ct);
+            Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = Context.ClassOf("workspace.skill") is not null
+                ? skillId => Brain.Get<IntoChat.OS.Modules.Behaviors.ISkill>(new NeuronId(Id.Brain, "workspace.skill", IScriptCursor.Name(skillId)))
+                : null;
+            await seeder.EnsureMountedAsync(host, ct, skillResolver);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

@@ -227,21 +227,9 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public async Task ApplyPreset(CreativeStudioApplyPreset request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var studioId = ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
+        var studioId = CreativeStudioModes.ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
         var preset = string.IsNullOrWhiteSpace(request.Preset) ? "warm" : request.Preset.Trim().ToLowerInvariant();
-        var command = preset switch
-        {
-            "vivid" or "pop" => "preset.vivid",
-            "mono" or "monochrome" or "grayscale" or "bw" => "image.adjustments.desaturate",
-            "gradient" or "poster" => "layer.newFillLayer.gradient",
-            "cutout" or "nobg" or "remove-background" => "layer.removeBackground",
-            "levels" or "auto" => "adjust levels photo",
-            "lumetri" or "grade" => "color.lumetri.auto",
-            "razor" or "split" => "timeline.razor",
-            "trim" or "ripple" => "timeline.rippleTrim",
-            "export" or "mp4" => "sequence.exportMp4",
-            _ => "preset.warm",
-        };
+        var command = CreativeStudioModes.ResolvePresetCommand(preset);
 
         var descriptor = ArtCraftCatalog.Get(studioId);
         var doc = string.IsNullOrWhiteSpace(request.Document)
@@ -500,34 +488,13 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     }
 
     private static string ResolveTargetStudioId(string? requestedStudioId, string? requestedDocument, string currentStudioId)
-    {
-        if (!string.IsNullOrWhiteSpace(requestedStudioId) && ArtCraftCatalog.TryGet(requestedStudioId, out var explicitStudio))
-        {
-            return explicitStudio.Id;
-        }
-
-        if (!string.IsNullOrWhiteSpace(requestedDocument) && ArtCraftCatalog.FindByExtension(requestedDocument) is { } inferred)
-        {
-            return inferred.Id;
-        }
-
-        return ArtCraftCatalog.TryGet(currentStudioId, out var current) ? current.Id : ArtCraftCatalog.HubId;
-    }
+        => CreativeStudioModes.ResolveTargetStudioId(requestedStudioId, requestedDocument, currentStudioId);
 
     private static string ResolveEmbeddedWebUrl(ArtCraftAppDescriptor descriptor, string? candidateUrl)
-    {
-        if (string.IsNullOrWhiteSpace(candidateUrl)) { return descriptor.StaticWebPath; }
-        var trimmed = candidateUrl.Trim();
-        return trimmed.StartsWith("http://localhost:180", StringComparison.OrdinalIgnoreCase)
-            || trimmed.StartsWith("http://127.0.0.1:180", StringComparison.OrdinalIgnoreCase)
-            ? descriptor.StaticWebPath
-            : trimmed;
-    }
+        => CreativeStudioModes.ResolveEmbeddedWebUrl(descriptor, candidateUrl);
 
     private static string FormatModeLabel(ArtCraftAppDescriptor descriptor, string mode)
-        => CreativeStudioModes.Normalize(mode) == CreativeStudioModes.WasmUiMode
-            ? "WASM Web UI"
-            : $"MCP Server ({descriptor.Id}-mcp)";
+        => CreativeStudioModes.FormatModeLabel(descriptor, mode);
 
     private async Task<string> ResolvePreferredModeAsync()
     {

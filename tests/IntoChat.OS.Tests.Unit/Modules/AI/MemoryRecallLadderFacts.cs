@@ -4,7 +4,7 @@ using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.AgentApp;
+using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Conversations;

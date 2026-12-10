@@ -2,7 +2,7 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
-namespace IntoChat.OS.Apps.AgentApp;
+namespace IntoChat.OS.Modules.Apps.Agents;
 
 /// <summary>
 /// Pure policy for pure-data custom specialist bots: dedicated <c>agent-{appId}</c> conversation/agent identity,
@@ -187,7 +187,6 @@ public static class AgentAppPolicy
             memoryScopeKey = BotMemoryScope.RootFor(appId);
         }
 
-        // Without an app id there is no identity to give own contexts to, so the specialist reads only the brain-wide ones.
         string[] contexts = string.IsNullOrWhiteSpace(appId)
             ? [.. UniversalAgentCapabilities.SharedContextNames.Select(static name => "context/" + name)]
             : UniversalAgentCapabilities.SpecialistContexts(appId);
@@ -205,7 +204,6 @@ public static class AgentAppPolicy
             PreferredContracts = allowedContracts.Length == 0 ? null : allowedContracts,
             Contexts = contexts,
             IncludeComponentOperations = true,
-            // Declared sources scope the specialist's connection tools; none declared gives it every connection its contracts reach.
             ToolSources = sources.Count == 0 ? null : [.. sources],
             MemoryScopeKey = memoryScopeKey,
             Handle = normalizedHandle,

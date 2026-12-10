@@ -1,7 +1,7 @@
 using IntoChat.OS.Modules.Apps;
 using IntoChat.Treg;
 
-namespace IntoChat.OS.Apps.AgentApp;
+namespace IntoChat.OS.Modules.Apps.Agents;
 
 /// <summary>Input payload for creating a custom specialist bot from Unified Messenger or Apps.</summary>
 public sealed record SpecialistDraft(
@@ -56,7 +56,7 @@ public static class SpecialistAuthoring
             return SpecialistAuthoringResult.Fail(scopeError!);
         }
 
-        var appId = normalizedHandle[1..]; // strip leading '@' -> safe lowercase ASCII slug
+        var appId = normalizedHandle[1..];
         var title = string.IsNullOrWhiteSpace(draft.Title) ? HumanizeSlug(appId) : draft.Title.Trim();
         var description = string.IsNullOrWhiteSpace(draft.Description) ? $"Custom specialist {normalizedHandle}" : draft.Description.Trim();
 
@@ -86,7 +86,6 @@ public static class SpecialistAuthoring
                     ToolSources: cleanToolSources.Length > 0 ? cleanToolSources : null,
                     MemoryScope: memoryScope));
 
-            // Verify AgentAppPolicy projection (including same-brain ToolSources) succeeds before any write.
             _ = AgentAppPolicy.Definition(manifest, draft.Connections, appId, brainId);
 
             return new SpecialistAuthoringResult(

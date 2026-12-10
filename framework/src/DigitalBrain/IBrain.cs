@@ -158,6 +158,20 @@ public static class BrainSourceFilter
             return HasDelimitedKeyPrefix(childKey, parentKey, '#');
         }
 
+        // linear.team/{teamKey} owns linear.issue/{teamKey}-{number} (case-insensitive team key)
+        if (parentType.Equals("linear.team", StringComparison.Ordinal)
+            && childType is "linear.issue")
+        {
+            return HasCaseInsensitiveDelimitedKeyPrefix(childKey, parentKey, '-');
+        }
+
+        // ai.work/{default} owns ai.work.item/{workId} and ai.work/* signals
+        if (parentType.Equals("ai.work", StringComparison.Ordinal)
+            && childType is "ai.work" or "ai.work.item")
+        {
+            return true;
+        }
+
         // Generic dotted aggregate child: e.g. devbox/{key} owns devbox.roslyn/{key}@... or devbox.aspire/{key}#...
         if (childType.Length > parentType.Length + 1
             && childType.AsSpan().StartsWith(parentType, StringComparison.Ordinal)
@@ -166,7 +180,8 @@ public static class BrainSourceFilter
             return childKey.AsSpan().Equals(parentKey, StringComparison.Ordinal)
                 || HasDelimitedKeyPrefix(childKey, parentKey, '#')
                 || HasDelimitedKeyPrefix(childKey, parentKey, '@')
-                || HasDelimitedKeyPrefix(childKey, parentKey, '/');
+                || HasDelimitedKeyPrefix(childKey, parentKey, '/')
+                || HasDelimitedKeyPrefix(childKey, parentKey, '-');
         }
 
         return false;
@@ -175,6 +190,11 @@ public static class BrainSourceFilter
     private static bool HasDelimitedKeyPrefix(string childKey, ReadOnlySpan<char> parentKey, char delimiter)
         => childKey.Length > parentKey.Length + 1
             && childKey.AsSpan().StartsWith(parentKey, StringComparison.Ordinal)
+            && childKey[parentKey.Length] == delimiter;
+
+    private static bool HasCaseInsensitiveDelimitedKeyPrefix(string childKey, ReadOnlySpan<char> parentKey, char delimiter)
+        => childKey.Length > parentKey.Length + 1
+            && childKey.AsSpan(0, parentKey.Length).Equals(parentKey, StringComparison.OrdinalIgnoreCase)
             && childKey[parentKey.Length] == delimiter;
 }
 

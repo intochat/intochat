@@ -287,6 +287,8 @@ public static class CreatorBehaviorCatalog
             Then signal "conversation.direct-reply-requested" is journaled
         """;
 
+    internal const string InoRouterFeatureText = InoRouterFeature;
+
     private const string InoRouterFeature = """
         Feature: Default Ino Router Behavior
           Standing preference rule learning, /experience routing, and direct streaming replies over TestOS.

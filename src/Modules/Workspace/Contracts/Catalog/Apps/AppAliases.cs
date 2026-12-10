@@ -26,6 +26,7 @@ public static class AppAliases
         new("swe-arch", "engineer", "app.engineer", Retired: true),
         new("swe-dev", "engineer", "app.engineer", Retired: true),
         new("swe-qa", "engineer", "app.engineer", Retired: true),
+        new("orleans", "devui", "app.devui", Retired: true),
         new("calculator", "calculator", "app.calculator", Retired: true),
         new("apps", "marketplace", "app.marketplace"),
     ];

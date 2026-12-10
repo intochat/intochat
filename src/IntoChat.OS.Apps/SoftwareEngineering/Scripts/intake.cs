@@ -8,7 +8,6 @@ using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.RelateDb;
 using IntoChat.SoftwareEngineering.Contracts;
 
-var seen = new HashSet<string>(StringComparer.Ordinal);
 const string schema = """{"type":"object","properties":{"kind":{"enum":["rule","instant","planned"]},"ruleText":{"type":"string"},"projectSlug":{"type":"string"},"milestoneSlug":{"type":"string"},"stories":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"},"blockedBy":{"type":"array","items":{"type":"integer"}}}}}}}""";
 
 await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
@@ -16,7 +15,12 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var routed = ev.Signal;
     var target = routed.ExperienceId?.Trim().TrimStart('@').ToLowerInvariant();
     if (target is not ("software-engineering" or "into-chat/software-engineering" or "swe" or "swe-intake" or "pm" or "architect")) { continue; }
-    if (!string.IsNullOrWhiteSpace(routed.EntryId.Value) && !seen.Add($"{routed.Id.Value}:{routed.EntryId.Value}")) { continue; }
+
+    var entryKey = string.IsNullOrWhiteSpace(routed.EntryId.Value) ? $"turn-{ev.Sequence}" : $"{routed.Id.Value}:{routed.EntryId.Value}";
+    var work = Brain.Get<IWork>();
+    var existing = await work.Inspect(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"swe:intake|{entryKey}")))[..24], ct);
+    if (existing is { Phase: "completed" }) { continue; }
+    var run = await work.Begin("swe:intake", entryKey, $"Intake: {routed.Text}", 2, IConversation.KeyOf(routed.Id), ct);
 
     var goal = routed.Text?.Trim() ?? string.Empty;
     var conv = Brain.Get<IConversation>(IConversation.KeyOf(routed.Id));
@@ -35,8 +39,9 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     var pack = await memory.RecallPack(string.IsNullOrWhiteSpace(goal) ? "swe" : goal, SweExperienceDefaults.MemoryScope, 6);
     var rules = string.Join("; ", pack.OwnerRules.Select(static r => r.Body).Where(static b => !string.IsNullOrWhiteSpace(b)));
     var raw = await llm.ClassifyJson($"Request: {goal}\nOwnerRules: {rules}", schema, "Classify SWE request as rule, instant (<=2 files), or planned (projectSlug, milestoneSlug, stories with title, description, blockedBy indices).", cancellationToken: ct);
-    var s = (raw ?? "{}").Trim();
-    var a = s.IndexOf('{'); var b = s.LastIndexOf('}');
+    await work.Advance(run.WorkId, 1, ev.Sequence, ct);
+
+    var s = (raw ?? "{}").Trim(); var a = s.IndexOf('{'); var b = s.LastIndexOf('}');
     using var doc = JsonDocument.Parse(a >= 0 && b >= a ? s[a..(b + 1)] : "{}");
     var root = doc.RootElement;
     var kind = root.TryGetProperty("kind", out var kp) ? kp.GetString() : "planned";
@@ -46,6 +51,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         var ruleText = root.TryGetProperty("ruleText", out var rp) && !string.IsNullOrWhiteSpace(rp.GetString()) ? rp.GetString()!.Trim() : goal;
         await memory.RememberRule("swe-owner-rule", ruleText, SweExperienceDefaults.MemoryScope, 9);
         await conv.PostReply("architect", $"Stored standing rule in `{SweExperienceDefaults.MemoryScope}`: \"{ruleText}\".", ct: ct);
+        await work.Complete(run.WorkId, ct);
         continue;
     }
 
@@ -53,6 +59,7 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
     {
         await conv.PostReply("ino", "Routing small targeted fix to instant delivery.", ct: ct);
         await Brain.Publish(new InstantDeliveryRequested(routed.Id.Value, SweExperienceDefaults.DefaultDevBoxKey, goal), ct);
+        await work.Complete(run.WorkId, ct);
         continue;
     }
 
@@ -87,4 +94,5 @@ await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
         var depTag = st.Deps.Length > 0 ? $" [DependsOn:{string.Join(",", st.Deps)}]" : string.Empty;
         await Brain.Publish(new StoryRefinementRequested(st.Id, SweExperienceDefaults.DefaultDevBoxKey, $"{st.Desc}{depTag} | {goal}", milestoneSlug, projectSlug, routed.Id.Value), ct);
     }
+    await work.Complete(run.WorkId, ct);
 }

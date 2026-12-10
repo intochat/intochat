@@ -37,7 +37,10 @@ public sealed class ShippedShellAppsModule : Module
 
     private sealed class ShippedInoBehaviorSeeder : IDefaultBehaviorSeeder
     {
-        public Task EnsureMountedAsync(IBehaviorHost host, CancellationToken ct = default)
-            => InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, ct);
+        public Task EnsureMountedAsync(
+            IBehaviorHost host,
+            CancellationToken ct = default,
+            Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = null)
+            => InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, ct, skillResolver);
     }
 }
