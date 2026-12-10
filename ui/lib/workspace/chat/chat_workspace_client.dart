@@ -808,6 +808,20 @@ final class CallSummaryDto {
   }
 }
 
+/// One emoji reaction on a chat timeline entry (mirrors C# `ChatReactionDto`).
+final class ChatReactionDto {
+  const ChatReactionDto({required this.emoji, this.accounts = const []});
+
+  factory ChatReactionDto.fromJson(Map<String, dynamic> json) =>
+      ChatReactionDto(
+        emoji: jsonStr(json, 'emoji'),
+        accounts: List.unmodifiable(jsonStringList(json, 'accounts')),
+      );
+
+  final String emoji;
+  final List<String> accounts;
+}
+
 /// One timeline item inside a thread page (mirrors C# `ChatMessageDto`).
 final class ChatEntryDto {
   const ChatEntryDto({
@@ -828,6 +842,7 @@ final class ChatEntryDto {
     this.roomOnly = false,
     this.replyToEntryId,
     this.attachments = const [],
+    this.reactions = const [],
     this.toolNames = const [],
     this.callSummary,
     this.errorText,
@@ -900,6 +915,10 @@ final class ChatEntryDto {
         for (final a in jsonMapList(json, 'attachments'))
           ChatAttachmentDto.fromJson(a),
       ]),
+      reactions: List.unmodifiable([
+        for (final r in jsonMapList(json, 'reactions'))
+          ChatReactionDto.fromJson(r),
+      ]),
       toolNames: List.unmodifiable(jsonStringList(json, 'toolNames')),
       callSummary: rawSummary is Map
           ? CallSummaryDto.fromJson(Map<String, dynamic>.from(rawSummary))
@@ -927,6 +946,7 @@ final class ChatEntryDto {
   final bool roomOnly;
   final String? replyToEntryId;
   final List<ChatAttachmentDto> attachments;
+  final List<ChatReactionDto> reactions;
   final List<String> toolNames;
   final CallSummaryDto? callSummary;
   final String? errorText;
