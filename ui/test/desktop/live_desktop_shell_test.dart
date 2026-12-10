@@ -244,7 +244,6 @@ void main() {
           barLayout: BarLayout.floatingGlass,
           paletteOpen: false,
           onTogglePalette: () {},
-          onSelectPreset: (_) {},
           onCycleBarLayout: () {},
           onOpenCompute: onOpenCompute,
         ),

@@ -28,15 +28,12 @@ class LiveDesktopShell extends StatefulWidget {
     super.key,
     required this.stylePreset,
     required this.barLayout,
-    this.appearanceMode = ThemeMode.system,
     this.desktopTone = DesktopTone.cream,
     this.showBarNotifications = true,
     this.showBarCompute = true,
     this.showBarClock = true,
     required this.paletteOpen,
     required this.onTogglePalette,
-    required this.onSelectPreset,
-    this.onSelectThemeMode,
     required this.onCycleBarLayout,
     this.onOpenCompute,
     this.profileMenu,
@@ -50,15 +47,12 @@ class LiveDesktopShell extends StatefulWidget {
 
   final IcStylePreset stylePreset;
   final BarLayout barLayout;
-  final ThemeMode appearanceMode;
   final DesktopTone desktopTone;
   final bool showBarNotifications;
   final bool showBarCompute;
   final bool showBarClock;
   final bool paletteOpen;
   final VoidCallback onTogglePalette;
-  final ValueChanged<IcStylePreset> onSelectPreset;
-  final ValueChanged<ThemeMode>? onSelectThemeMode;
   final VoidCallback onCycleBarLayout;
   final VoidCallback? onOpenCompute;
   final Widget? profileMenu;
@@ -718,9 +712,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                 height: kOsBarHeight,
                 child: OsBar(
                   barLayout: widget.barLayout,
-                  stylePreset: widget.stylePreset,
-                  appearanceMode: widget.appearanceMode,
-                  appearanceMenuOpen: _popover == DesktopPopoverKind.appearance,
                   apps: launcherApps,
                   openAppIds: openAppIds,
                   focusedAppId: topWindow?.appId,
@@ -761,8 +752,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                     });
                     wc.toggleShowDesktop();
                   },
-                  onOpenAppearanceMenu: () =>
-                      _togglePopover(DesktopPopoverKind.appearance),
                   onLaunchApp: (appId) {
                     setState(() {
                       _popover = DesktopPopoverKind.none;
@@ -783,10 +772,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                         _barTooltipAnchorX = anchorX;
                       });
                     }
-                  },
-                  onOpenSettings: () {
-                    setState(() => _popover = DesktopPopoverKind.none);
-                    _launchOrFocusApp('settings');
                   },
                   onOpenCompute: () =>
                       _togglePopover(DesktopPopoverKind.tokens),
@@ -857,23 +842,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                           screen: size,
                           barLayout: widget.barLayout,
                           anchorX: _popoverAnchorX,
-                          appearancePreset: widget.stylePreset,
-                          appearanceMode: widget.appearanceMode,
-                          onSelectAppearancePreset: (preset) {
-                            setState(() => _popover = DesktopPopoverKind.none);
-                            widget.onSelectPreset(preset);
-                          },
-                          onSelectAppearanceMode: (mode) {
-                            setState(() => _popover = DesktopPopoverKind.none);
-                            widget.onSelectThemeMode?.call(mode);
-                          },
-                          onOpenAppearanceSettings: () {
-                            setState(() => _popover = DesktopPopoverKind.none);
-                            _launchOrFocusApp(
-                              'settings',
-                              settingsSection: 'desktop',
-                            );
-                          },
                           dockAppId: _dockMenuAppId,
                           dockAppTitle: _dockMenuAppId == null
                               ? null

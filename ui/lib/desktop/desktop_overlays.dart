@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart' hide Focus;
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -34,14 +33,7 @@ bool resolveIsGuestSession({
   return brainId?.startsWith('try-') ?? false;
 }
 
-enum DesktopPopoverKind {
-  none,
-  clock,
-  tokens,
-  notifications,
-  dockMenu,
-  appearance,
-}
+enum DesktopPopoverKind { none, clock, tokens, notifications, dockMenu }
 
 /// Configuration for the shared Day-0 guest chip (`GuestStatusPill`) hosted
 /// by [DesktopChromeOverlayHost] on shells without an OS bar.
@@ -87,11 +79,6 @@ class DesktopPopoverOverlayConfig {
     required this.onQuitApp,
     this.dockAppId,
     this.dockAppTitle,
-    this.appearancePreset = IcStylePreset.warmPaper,
-    this.appearanceMode = ThemeMode.system,
-    this.onSelectAppearancePreset,
-    this.onSelectAppearanceMode,
-    this.onOpenAppearanceSettings,
     this.tokensToday = 0,
     this.computeSummary,
     this.computeLoading = false,
@@ -105,11 +92,6 @@ class DesktopPopoverOverlayConfig {
   final double anchorX;
   final String? dockAppId;
   final String? dockAppTitle;
-  final IcStylePreset appearancePreset;
-  final ThemeMode appearanceMode;
-  final ValueChanged<IcStylePreset>? onSelectAppearancePreset;
-  final ValueChanged<ThemeMode>? onSelectAppearanceMode;
-  final VoidCallback? onOpenAppearanceSettings;
   final int tokensToday;
   final ComputeSummary? computeSummary;
   final bool computeLoading;
@@ -227,11 +209,6 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
             anchorX: popover.anchorX,
             dockAppId: popover.dockAppId,
             dockAppTitle: popover.dockAppTitle,
-            appearancePreset: popover.appearancePreset,
-            appearanceMode: popover.appearanceMode,
-            onSelectAppearancePreset: popover.onSelectAppearancePreset,
-            onSelectAppearanceMode: popover.onSelectAppearanceMode,
-            onOpenAppearanceSettings: popover.onOpenAppearanceSettings,
             tokensToday: popover.tokensToday,
             computeSummary: popover.computeSummary,
             computeLoading: popover.computeLoading,

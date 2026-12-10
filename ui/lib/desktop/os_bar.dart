@@ -7,38 +7,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 const double kOsBarHeight = 48.0;
 
-/// The small identity swatch shared by the OS-bar button and the appearance
-/// menu rows: the preset's accent over its own surface, ringed by the hairline.
-class AppearancePresetSwatch extends StatelessWidget {
-  const AppearancePresetSwatch({
-    super.key,
-    required this.preset,
-    this.size = 12,
-  });
-
-  final IcStylePreset preset;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    final presetColors = UiColors.forPreset(preset, dark: c.isDark);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [presetColors.accent, presetColors.surface],
-        ),
-        border: Border.all(color: c.borderHairline),
-      ),
-    );
-  }
-}
-
 /// Adaptive `36px` OS bar supporting `Floating Glass Bar`, `Classic Bottom Bar`,
 /// `Split Top + Dock`, and `Compact Pill` with live app indicators, working
 /// pulse badges, compute token counter (`tnum`), connection status,
@@ -47,9 +15,6 @@ class OsBar extends StatelessWidget {
   const OsBar({
     super.key,
     this.barLayout = BarLayout.floatingGlass,
-    this.stylePreset = IcStylePreset.warmPaper,
-    this.appearanceMode = ThemeMode.system,
-    this.appearanceMenuOpen = false,
     this.apps = const [],
     this.totalAppsCount,
     this.openAppIds = const {'ino'},
@@ -70,11 +35,9 @@ class OsBar extends StatelessWidget {
     this.onTogglePalette,
     this.onToggleAllApps,
     this.onToggleShowDesktop,
-    this.onOpenAppearanceMenu,
     this.onLaunchApp,
     this.onSecondaryTapApp,
     this.onHoverTooltip,
-    this.onOpenSettings,
     this.onOpenNotifications,
     this.onOpenCompute,
     this.onOpenClock,
@@ -83,9 +46,6 @@ class OsBar extends StatelessWidget {
   });
 
   final BarLayout barLayout;
-  final IcStylePreset stylePreset;
-  final ThemeMode appearanceMode;
-  final bool appearanceMenuOpen;
   final List<SmartAppTileSpec> apps;
   final int? totalAppsCount;
   final Set<String> openAppIds;
@@ -108,11 +68,9 @@ class OsBar extends StatelessWidget {
   final VoidCallback? onTogglePalette;
   final VoidCallback? onToggleAllApps;
   final VoidCallback? onToggleShowDesktop;
-  final VoidCallback? onOpenAppearanceMenu;
   final ValueChanged<String>? onLaunchApp;
   final void Function(String appId, Offset globalPos)? onSecondaryTapApp;
   final void Function(String? label, double anchorX)? onHoverTooltip;
-  final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onOpenCompute;
   final VoidCallback? onOpenClock;
@@ -248,9 +206,6 @@ class OsBar extends StatelessWidget {
                     const SizedBox(width: 6),
                   ],
                   _StatusTray(
-                    stylePreset: stylePreset,
-                    appearanceMode: appearanceMode,
-                    appearanceMenuOpen: appearanceMenuOpen,
                     notifications: notifications,
                     presence: presence,
                     tokensToday: tokensToday,
@@ -259,10 +214,8 @@ class OsBar extends StatelessWidget {
                     showNotifications: showBarNotifications,
                     showCompute: showBarCompute,
                     showClock: showBarClock,
-                    onOpenAppearanceMenu: onOpenAppearanceMenu,
                     onOpenNotifications: onOpenNotifications,
                     onOpenCompute: onOpenCompute,
-                    onOpenSettings: onOpenSettings,
                     onOpenClock: onOpenClock,
                     profileMenu: profileMenu,
                   ),
@@ -515,9 +468,6 @@ class _DockAppItemState extends State<_DockAppItem> {
 
 class _StatusTray extends StatelessWidget {
   const _StatusTray({
-    required this.stylePreset,
-    this.appearanceMode = ThemeMode.system,
-    this.appearanceMenuOpen = false,
     required this.notifications,
     this.presence,
     required this.tokensToday,
@@ -526,17 +476,12 @@ class _StatusTray extends StatelessWidget {
     this.showNotifications = true,
     this.showCompute = true,
     this.showClock = true,
-    this.onOpenAppearanceMenu,
     this.onOpenNotifications,
     this.onOpenCompute,
-    this.onOpenSettings,
     this.onOpenClock,
     this.profileMenu,
   });
 
-  final IcStylePreset stylePreset;
-  final ThemeMode appearanceMode;
-  final bool appearanceMenuOpen;
   final int notifications;
   final PresenceState? presence;
   final int tokensToday;
@@ -559,10 +504,8 @@ class _StatusTray extends StatelessWidget {
     return '0';
   }
 
-  final VoidCallback? onOpenAppearanceMenu;
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onOpenCompute;
-  final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenClock;
   final Widget? profileMenu;
 
@@ -576,47 +519,6 @@ class _StatusTray extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (onOpenAppearanceMenu != null) ...[
-          _BarButton(
-            key: const ValueKey('os-bar-appearance'),
-            tooltip: 'Appearance',
-            semanticsLabel:
-                'Appearance: ${stylePreset.label}, ${appearanceMode.appearanceLabel}',
-            expanded: appearanceMenuOpen,
-            selected: appearanceMenuOpen,
-            onTap: onOpenAppearanceMenu!,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppearancePresetSwatch(preset: stylePreset, size: 10),
-                const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 104),
-                  child: Text(
-                    stylePreset.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    softWrap: false,
-                    style: UiType.textStyle(
-                      12,
-                      weight: FontWeight.w600,
-                      color: c.textBody,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 3),
-                Icon(
-                  appearanceMenuOpen
-                      ? LucideIcons.chevronUp
-                      : LucideIcons.chevronDown,
-                  size: 12,
-                  color: c.textMuted,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
         if (showCompute)
           _BarButton(
             key: const ValueKey('os-bar-compute'),
@@ -640,21 +542,16 @@ class _StatusTray extends StatelessWidget {
             ),
           ),
         const SizedBox(width: 4),
-        _BarButton(
-          tooltip: 'Settings',
-          onTap: onOpenSettings ?? () {},
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: connected ? c.done : c.working,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
+        Tooltip(
+          message: connected ? 'Brain online' : 'Reconnecting',
+          child: Container(
+            key: const ValueKey('os-bar-connection'),
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: connected ? c.done : c.working,
+              shape: BoxShape.circle,
+            ),
           ),
         ),
         const SizedBox(width: 4),
@@ -747,16 +644,12 @@ class _BarButton extends StatefulWidget {
     required this.child,
     required this.onTap,
     this.tooltip,
-    this.semanticsLabel,
-    this.expanded,
     this.selected = false,
   });
 
   final Widget child;
   final VoidCallback onTap;
   final String? tooltip;
-  final String? semanticsLabel;
-  final bool? expanded;
   final bool selected;
 
   @override
@@ -812,8 +705,7 @@ class _BarButtonState extends State<_BarButton> {
     final labeled = Semantics(
       button: true,
       excludeSemantics: true,
-      label: widget.semanticsLabel ?? widget.tooltip,
-      expanded: widget.expanded,
+      label: widget.tooltip,
       child: button,
     );
     if (widget.tooltip == null) return labeled;
