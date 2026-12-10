@@ -275,6 +275,13 @@ public sealed class LinearTwinSymmetryFacts
 
         public Task<ConnectionCatalog> Read()
             => Task.FromResult(new ConnectionCatalog { Rows = state.Rows, Revision = 1 });
+
+        public Task<ConnectionsView> Project()
+            => Task.FromResult(new ConnectionsView(
+                [.. state.Rows.Select(row => new ConnectionRow(
+                    row.Key, row.ConnectorId, row.ConnectionId, row.ConnectorId, row.Account, row.Status, null, 0,
+                    ConnectionKind.Account, [], row.LastProbedAt))],
+                []));
     }
 
     [Neuron("test.linear-issue-subscriber")]

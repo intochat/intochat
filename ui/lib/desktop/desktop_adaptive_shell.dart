@@ -7,7 +7,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 import '../src/widgets/ino/ino_orb_v2.dart';
 import 'compact_places.dart';
 import 'desktop_overlays.dart';
-import 'today_home.dart';
+import 'empty_home.dart';
 
 /// Width below which the desktop shell switches to the Compact mobile layout.
 const double kDesktopCompactBreakpoint = 600.0;
@@ -48,8 +48,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required this.guestChrome,
     required this.place,
     required this.onSelectPlace,
-    this.onOpenStage,
-    this.unreadNotifications = 0,
     this.profileMenu,
     this.presenceLayer,
   });
@@ -78,8 +76,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final DesktopGuestChromeConfig guestChrome;
   final CompactPlace place;
   final ValueChanged<CompactPlace> onSelectPlace;
-  final VoidCallback? onOpenStage;
-  final int unreadNotifications;
   final Widget? profileMenu;
   final Widget? presenceLayer;
 
@@ -106,31 +102,17 @@ class DesktopAdaptiveShell extends StatelessWidget {
     required BuildContext context,
     required VoidCallback onOpenApps,
   }) {
-    Widget today() => TodayHome(
-      apps: launcherApps,
-      windows: mruWindows,
-      presence: presenceState,
-      unreadNotifications: unreadNotifications,
-      profileMenu: profileMenu,
-      onOpenStage: onOpenStage ?? () {},
-      onOpenChat: () {
+    Widget today() => EmptyHome(
+      onAsk: (_) {
         onClearOverlays();
         onLaunchApp('ino');
       },
       onOpenApps: onOpenApps,
-      onOpenSettings: () {
-        onClearOverlays();
-        onLaunchApp('settings');
-      },
     );
 
     switch (place) {
       case CompactPlace.apps:
-        return CompactAppsPage(
-          apps: launcherApps,
-          onOpenApp: onLaunchApp,
-          onOpenStage: onOpenStage ?? () {},
-        );
+        return CompactAppsPage(apps: launcherApps, onOpenApp: onLaunchApp);
       case CompactPlace.you:
         return CompactYouPage(
           profileMenu: profileMenu,
@@ -143,7 +125,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
             onLaunchApp('settings');
           },
           onOpenApps: onOpenApps,
-          onOpenStage: onOpenStage ?? () {},
           onOpenPalette: onTogglePalette,
           onOpenChat: () {
             onClearOverlays();
@@ -155,7 +136,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
           windows: mruWindows,
           onFocus: onFocusWindow,
           onClose: onCloseWindow,
-          onOpenStage: onOpenStage ?? () {},
           onOpenChat: () {
             onClearOverlays();
             onLaunchApp('ino');

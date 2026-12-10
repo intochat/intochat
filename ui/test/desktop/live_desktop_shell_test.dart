@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/live_desktop_shell.dart';
+import 'package:intochat_os_flutter_shell/desktop/empty_home.dart';
 import 'package:intochat_os_flutter_shell/desktop/os_bar.dart';
 import 'package:intochat_os_flutter_shell/desktop/presence_layer.dart';
-import 'package:intochat_os_flutter_shell/desktop/today_home.dart';
 import 'package:intochat_os_flutter_shell/desktop/window_frame.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
@@ -253,7 +253,7 @@ void main() {
   );
 
   testWidgets(
-    'LiveDesktopShell renders TodayHome, floating Acrylic WindowFrames, and OsBar from typed projection',
+    'LiveDesktopShell renders the empty home, floating Acrylic WindowFrames, and OsBar from typed projection',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1440, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -292,7 +292,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(find.byType(TodayHome), findsOneWidget);
+      expect(find.byType(EmptyHome), findsOneWidget);
       expect(find.byType(WindowFrame), findsNWidgets(2));
       expect(find.byType(OsBar), findsOneWidget);
       expect(find.byType(ChatWorkspaceWindow), findsOneWidget);
@@ -463,33 +463,29 @@ void main() {
     },
   );
 
-  testWidgets('TodayHome shows what needs you and opens the stage surface', (
-    tester,
-  ) async {
+  testWidgets('the home is empty and its one line asks Ino', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1440, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    var opened = false;
+    var asked = '';
     await tester.pumpWidget(
       MaterialApp(
         theme: UiTheme.dark('fluent-acrylic'),
         home: Scaffold(
-          body: TodayHome(
-            onOpenStage: () => opened = true,
-            onOpenChat: () {},
-            onOpenApps: () {},
-            onOpenSettings: () {},
-          ),
+          body: EmptyHome(onAsk: (value) => asked = value, onOpenApps: () {}),
         ),
       ),
     );
     await tester.pump();
 
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Needs you'), findsOneWidget);
-    expect(find.text('Live now'), findsOneWidget);
-    await tester.tap(find.text('Open stage'));
-    expect(opened, isTrue);
+    expect(find.byType(EmptyHome), findsOneWidget);
+    expect(find.text('Today'), findsNothing);
+    expect(find.text('Needs you'), findsNothing);
+    expect(find.text('Live now'), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('home:ask')), 'open files');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    expect(asked, 'open files');
   });
 
   testWidgets(

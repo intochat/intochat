@@ -19,6 +19,7 @@ public sealed class McpModule : DigitalBrain.Modules.Module
     public static ConnectorDefinition Connector => new(ManifestName, "MCP Servers", ["bearer-token"], [])
     {
         Neurons = [typeof(IMcpToolConnection)],
+        IsToolServer = true,
     };
 
     public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(

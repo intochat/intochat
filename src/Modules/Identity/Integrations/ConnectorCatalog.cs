@@ -98,31 +98,5 @@ internal sealed class ConnectorCatalog(IReadOnlyList<ConnectorDefinition> connec
         ConnectorDefinition connector,
         string authMethodId,
         IReadOnlyDictionary<string, IntegrationSnapshot> snapshots)
-    {
-        if (connector.OAuthMethods.FirstOrDefault(m => string.Equals(m.Id, authMethodId, StringComparison.Ordinal)) is { } oauth)
-        {
-            return snapshots.TryGetValue(oauth.IntegrationId, out var snapshot) && snapshot.Status == IntegrationStatus.Ready;
-        }
-
-        if (connector.DeviceMethods.FirstOrDefault(m => string.Equals(m.Id, authMethodId, StringComparison.Ordinal)) is { } device)
-        {
-            if (!string.IsNullOrWhiteSpace(device.DefaultClientId))
-            {
-                return true;
-            }
-
-            if (string.IsNullOrWhiteSpace(device.IntegrationId)
-                || !snapshots.TryGetValue(device.IntegrationId, out var snapshot))
-            {
-                return false;
-            }
-
-            // A public device flow only needs a non-secret ClientId; it never requires confidential host secrets (e.g. PrivateKeyPem).
-            return snapshot.Status == IntegrationStatus.Ready
-                || (snapshot.Settings.TryGetValue(device.ClientIdField, out var clientId) && !string.IsNullOrWhiteSpace(clientId));
-        }
-
-        // Auth methods that require no confidential host IntegrationSchema (e.g. pat, bearer-token) are always available.
-        return true;
-    }
+        => ConnectorAvailability.IsMethodAvailable(connector, authMethodId, snapshots);
 }

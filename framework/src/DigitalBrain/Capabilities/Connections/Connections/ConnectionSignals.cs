@@ -25,3 +25,13 @@ public sealed record ConnectionUnshared(string ConnectorId, string ConnectionId,
 // neuron saves only with a signal (06-08).
 [Signal("connection.updated")]
 public sealed record ConnectionUpdated(string ConnectorId, string ConnectionId) : Signal;
+
+// What the catalog cannot infer from a key: the display facts of a tool server. Published by the
+// connector that owns them, stored once, read by every surface.
+[Signal("connection.described")]
+public sealed record ConnectionDescribed(
+    string ConnectorId,
+    string ConnectionId,
+    string DisplayName,
+    string? Endpoint,
+    int ToolCount) : Signal;

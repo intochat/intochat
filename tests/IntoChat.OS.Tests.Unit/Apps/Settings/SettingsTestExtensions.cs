@@ -13,6 +13,9 @@ internal static class SettingsTestExtensions
 {
     public static TestOS RegisterSettingsSubScreens(this TestOS os) => os;
 
+    public static TestOS RegisterConnectionCatalog(this TestOS os)
+        => os.Register<DigitalBrain.Capabilities.Connections.Catalog.ConnectionCatalogNeuron>();
+
     public static string NormalizeChildTargetPath(string targetPath)
     {
         if (targetPath is "general" or "devices" or "connections" or "models" or "workspace" or "apps")

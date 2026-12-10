@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:intochat_os_flutter_shell/desktop/today_home.dart';
-import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
+import 'package:intochat_os_flutter_shell/desktop/empty_home.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/stage/stage_shell.dart';
 
-/// Visual harness for the first Stage slice. It is a preview entrypoint, not a
-/// product route: `flutter run -t tool/stage_preview.dart`.
-void main() => runApp(const _StagePreviewApp());
+/// Visual harness for the empty home. It is a preview entrypoint, not a
+/// product route: `flutter run -t tool/home_preview.dart`.
+void main() => runApp(const _HomePreviewApp());
 
-final class _StagePreviewApp extends StatelessWidget {
-  const _StagePreviewApp();
+final class _HomePreviewApp extends StatelessWidget {
+  const _HomePreviewApp();
 
   @override
   Widget build(BuildContext context) {
@@ -29,28 +27,13 @@ final class _PreviewPage extends StatelessWidget {
     final frame = Uri.base.queryParameters['frame'];
     if (frame != null) {
       return switch (frame) {
-        'today-desktop' => const _ExactFrame(
+        'home-desktop' => const _ExactFrame(
           size: Size(1440, 1000),
-          child: TodayHome(
-            presence: PresenceState.idle,
-            unreadNotifications: 3,
-            onOpenStage: _noop,
-            onOpenChat: _noop,
-            onOpenApps: _noop,
-            onOpenSettings: _noop,
-          ),
+          child: EmptyHome(onAsk: _noopAsk, onOpenApps: _noop),
         ),
-        'today-mobile' => const _ExactFrame(
+        'home-mobile' => const _ExactFrame(
           size: Size(390, 844),
-          child: _TodayMobileShell(),
-        ),
-        'stage-desktop' => const _ExactFrame(
-          size: Size(1440, 900),
-          child: StageShell(),
-        ),
-        'stage-mobile' => const _ExactFrame(
-          size: Size(390, 844),
-          child: StageShell(),
+          child: _HomeMobileShell(),
         ),
         _ => const _PreviewPage(),
       };
@@ -63,11 +46,11 @@ final class _PreviewPage extends StatelessWidget {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1180),
-              child: Column(
+              child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'IntoChat OS · Stage preview',
+                  Text(
+                    'IntoChat OS · Home preview',
                     style: TextStyle(
                       color: Color(0xFFFBFAF7),
                       fontSize: 22,
@@ -76,53 +59,26 @@ final class _PreviewPage extends StatelessWidget {
                       fontFamily: 'Inter',
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Today + a live stage with conversation, canvas and the agent run. '
-                    'One model, every width.',
+                  SizedBox(height: 4),
+                  Text(
+                    'The desktop home: wallpaper, dock and one line to Ino.',
                     style: TextStyle(
                       color: Color(0xFF9C9182),
                       fontSize: 13,
                       fontFamily: 'Inter',
                     ),
                   ),
-                  const SizedBox(height: 22),
+                  SizedBox(height: 22),
                   _Frame(
-                    label: 'Today · 1280 × 800',
-                    size: const Size(1280, 800),
-                    child: TodayHome(
-                      presence: PresenceState.idle,
-                      unreadNotifications: 3,
-                      onOpenStage: () {},
-                      onOpenChat: () {},
-                      onOpenApps: () {},
-                      onOpenSettings: () {},
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  _Frame(
-                    label: 'Today · 390 × 844',
-                    size: const Size(390, 844),
-                    child: TodayHome(
-                      presence: PresenceState.idle,
-                      unreadNotifications: 3,
-                      onOpenStage: () {},
-                      onOpenChat: () {},
-                      onOpenApps: () {},
-                      onOpenSettings: () {},
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  const _Frame(
-                    label: 'Stage · 1280 × 800',
+                    label: 'Home · 1280 × 800',
                     size: Size(1280, 800),
-                    child: StageShell(),
+                    child: EmptyHome(onAsk: _noopAsk, onOpenApps: _noop),
                   ),
-                  const SizedBox(height: 22),
-                  const _Frame(
-                    label: 'Stage · 390 × 844',
+                  SizedBox(height: 22),
+                  _Frame(
+                    label: 'Home · 390 × 844',
                     size: Size(390, 844),
-                    child: StageShell(),
+                    child: _HomeMobileShell(),
                   ),
                 ],
               ),
@@ -136,22 +92,17 @@ final class _PreviewPage extends StatelessWidget {
 
 void _noop() {}
 
-final class _TodayMobileShell extends StatelessWidget {
-  const _TodayMobileShell();
+void _noopAsk(String _) {}
+
+final class _HomeMobileShell extends StatelessWidget {
+  const _HomeMobileShell();
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         const Expanded(
-          child: TodayHome(
-            presence: PresenceState.idle,
-            unreadNotifications: 3,
-            onOpenStage: _noop,
-            onOpenChat: _noop,
-            onOpenApps: _noop,
-            onOpenSettings: _noop,
-          ),
+          child: EmptyHome(onAsk: _noopAsk, onOpenApps: _noop),
         ),
         UiAdaptiveNavBar(
           compactBreakpoint: 600,
