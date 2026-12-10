@@ -271,7 +271,6 @@ void main() {
           theme: UiTheme.light('warm-paper'),
           home: Scaffold(
             body: LiveDesktopShell(
-              stylePreset: IcStylePreset.warmPaper,
               barLayout: BarLayout.floatingGlass,
               paletteOpen: false,
               onTogglePalette: () {},

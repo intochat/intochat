@@ -163,6 +163,21 @@ void main() {
     );
   });
 
+  test('pasted_input_accepts_a_link_or_a_minted_code_only', () {
+    const code =
+        'try-a7d2da1f6f3897298e684dd1acafd414~call-dm-ee64abc4600c4275b18bb480eff60a31.0a88f653fb912b13';
+    expect(callInviteCodeFromInput('  https://os.test.io/join/$code '), code);
+    expect(callInviteCodeFromInput('/join/$code'), code);
+    expect(callInviteCodeFromInput('#/join/$code'), code);
+    expect(callInviteCodeFromInput(code), code);
+    // Anything a host cannot mint is a typo, not a code: the dialog says so instead of opening a call.
+    expect(callInviteCodeFromInput('aaaaaaaa'), isNull);
+    expect(callInviteCodeFromInput('bad!'), isNull);
+    expect(callInviteCodeFromInput('https://os.test.io/settings'), isNull);
+    expect(callInviteCodeFromInput(''), isNull);
+    expect(callInviteCodeFromInput(null), isNull);
+  });
+
   testWidgets('app-authored account action invokes the session gate', (
     tester,
   ) async {

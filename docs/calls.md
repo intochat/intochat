@@ -41,16 +41,19 @@ origin, because a relative one resolves against whatever origin the sender's cli
 
 The shell has one way in besides a deep link: **⌘K → Join a call** takes the shared link or the
 bare code and enters the same overlay, through `callInviteCodeFromInput` and
-`POST /ai/calls/join-by-invite`. Nothing derives a room name from a thread id, so a link is the
-only thing that names a call.
+`POST /ai/calls/join-by-invite`. `callInviteCodeFromInput` accepts only what a host can mint
+(`{hostBrain}~{roomId}.{secret}`); anything else is reported in the dialog instead of opening a
+call that cannot connect. A member already in the thread can also join by room id through
+`POST /ai/calls/join`, where `NormalizeRoomId` maps a thread-shaped id to `call-{conversation}`.
 
 ## Room size
 
-A room has no fixed ceiling. It holds whoever the host admits, and `CallRoom` counts people rather
-than refusing them. The real ceiling is the deployment's: the media server's capacity and one
-transcriber per human track. Those are reported (`VoiceReadiness`, compute telemetry) and, when a
-host wants one, set in `IntoChatOS:Calls` configuration — the refusal then names the host's own
-number. A constant in the domain is never the reason a person cannot join.
+`CallRoom` has no member ceiling: `Join` adds to the roster and never refuses a person, and a room
+holds everyone the host's invite admits. What a deployment can carry — the LiveKit server's
+capacity and the one `ParticipantSpeechTranscriber` per human track — is not measured or reported
+today: `GET /ai/calls/readiness` (`VoiceReadiness`) answers only whether the cloud, local and
+dictation voice paths are ready, and there is no `IntoChatOS:Calls` capacity setting. A constant in
+the domain is never the reason a person cannot join.
 
 ## Transcription
 

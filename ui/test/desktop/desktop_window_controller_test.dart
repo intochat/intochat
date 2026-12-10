@@ -286,10 +286,9 @@ void main() {
         Widget buildTree(IcStylePreset preset) => BrainSessionScope(
           controller: session,
           child: MaterialApp(
-            theme: UiTheme.dark('fluent-acrylic'),
+            theme: UiTheme.dark(preset.id),
             home: Scaffold(
               body: LiveDesktopShell(
-                stylePreset: preset,
                 barLayout: BarLayout.floatingGlass,
                 paletteOpen: false,
                 onTogglePalette: () {},

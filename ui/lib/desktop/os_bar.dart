@@ -31,7 +31,6 @@ class OsBar extends StatelessWidget {
     this.showBarNotifications = true,
     this.showBarCompute = true,
     this.showBarClock = true,
-    this.connected = true,
     this.onTogglePalette,
     this.onToggleAllApps,
     this.onToggleShowDesktop,
@@ -64,7 +63,6 @@ class OsBar extends StatelessWidget {
   final bool showBarNotifications;
   final bool showBarCompute;
   final bool showBarClock;
-  final bool connected;
   final VoidCallback? onTogglePalette;
   final VoidCallback? onToggleAllApps;
   final VoidCallback? onToggleShowDesktop;
@@ -210,7 +208,6 @@ class OsBar extends StatelessWidget {
                     presence: presence,
                     tokensToday: tokensToday,
                     computeSummary: computeSummary,
-                    connected: connected,
                     showNotifications: showBarNotifications,
                     showCompute: showBarCompute,
                     showClock: showBarClock,
@@ -472,7 +469,6 @@ class _StatusTray extends StatelessWidget {
     this.presence,
     required this.tokensToday,
     this.computeSummary,
-    required this.connected,
     this.showNotifications = true,
     this.showCompute = true,
     this.showClock = true,
@@ -486,7 +482,6 @@ class _StatusTray extends StatelessWidget {
   final PresenceState? presence;
   final int tokensToday;
   final ComputeSummary? computeSummary;
-  final bool connected;
   final bool showNotifications;
   final bool showCompute;
   final bool showClock;
@@ -541,20 +536,6 @@ class _StatusTray extends StatelessWidget {
               ],
             ),
           ),
-        const SizedBox(width: 4),
-        Tooltip(
-          message: connected ? 'Brain online' : 'Reconnecting',
-          child: Container(
-            key: const ValueKey('os-bar-connection'),
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(
-              color: connected ? c.done : c.working,
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
-        const SizedBox(width: 4),
         if (presence case final state?) ...[
           Tooltip(
             message: 'Ino: ${state.name}',

@@ -25,7 +25,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   const DesktopAdaptiveShell({
     super.key,
     required this.mode,
-    required this.stylePreset,
     required this.barLayout,
     this.desktopTone = DesktopTone.cream,
     required this.mruWindows,
@@ -53,7 +52,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
   });
 
   final DesktopAdaptiveLayoutMode mode;
-  final IcStylePreset stylePreset;
   final BarLayout barLayout;
   final DesktopTone desktopTone;
   final List<DesktopWindowProjection> mruWindows;

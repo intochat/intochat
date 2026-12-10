@@ -19,22 +19,6 @@ internal sealed record ChoiceField(
     IReadOnlyList<ComboBoxOption> Options,
     bool Managed = false) : SettingsField(Id, Label, Help);
 
-internal sealed record ToggleField(
-    string Id,
-    string Label,
-    string? Help,
-    string Key,
-    bool IsOn,
-    bool Managed = false,
-    Command? OnChange = null) : SettingsField(Id, Label, Help);
-
-internal sealed record FormField(
-    string Id,
-    string Label,
-    string? Help,
-    string FormKey,
-    FormProps Form) : SettingsField(Id, Label, Help);
-
 /// <summary>A row whose control is already a node (a status pill, a button row) but still carries one label.</summary>
 internal sealed record ActionField(
     string Id,
@@ -61,8 +45,7 @@ internal static class SettingsFields
             field.Id,
             field.Label,
             field.Help,
-            Control: _ => Control(field, context),
-            Below: _ => field is FormField form ? context.Children.Form(form.FormKey, form.Form) : null);
+            Control: _ => Control(field, context));
     }
 
     private static Node? Control(SettingsField field, SettingsContext context) => field switch
@@ -71,15 +54,11 @@ internal static class SettingsFields
             string.Empty,
             choice.Options,
             IsEnabled: !choice.Managed,
-            AutomationName: choice.Label,
+            AutomationName: Managed(choice.Label, choice.Managed),
             SelectedId: choice.SelectedId)),
-        ToggleField toggle => context.Children.ToggleSwitch(toggle.Key, new ToggleSwitchProps(
-            string.Empty,
-            IsEnabled: !toggle.Managed,
-            AutomationName: toggle.Label,
-            IsOn: toggle.IsOn,
-            OnChange: toggle.OnChange)),
         ActionField action => action.Control(context),
         _ => null,
     };
+
+    private static string Managed(string label, bool managed) => managed ? $"{label} (managed)" : label;
 }
