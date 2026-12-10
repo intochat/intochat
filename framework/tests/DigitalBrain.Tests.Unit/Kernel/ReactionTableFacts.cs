@@ -106,53 +106,33 @@ public sealed class ReactionTableFacts
     }
 
     [Fact]
-    public void ResolveAlias_and_MatchesAlias_handle_custom_and_default_aliases()
+    public void SignalAliases_Of_reads_the_signal_attribute_and_falls_back_to_the_type_name()
     {
-        Assert.Equal("custom.alias", ReactionTable.ResolveAlias(typeof(AliasedSignal)));
-        Assert.Equal(nameof(SpecificSignal), ReactionTable.ResolveAlias(typeof(SpecificSignal)));
-
-        var aliasedInstance = new AliasedSignal();
-        Assert.True(ReactionTable.MatchesAlias("custom.alias", aliasedInstance));
-        Assert.False(ReactionTable.MatchesAlias("other.alias", aliasedInstance));
+        Assert.Equal("custom.alias", SignalAliases.Of(typeof(AliasedSignal)));
+        Assert.Equal(nameof(SpecificSignal), SignalAliases.Of(typeof(SpecificSignal)));
     }
 
     [Fact]
-    public void Wants_evaluates_exact_type_alias_and_type_alias_matches()
+    public void Subscription_Wants_matches_a_held_alias_and_a_signal_type_its_held_type_derives()
     {
-        var aliasedSignal = new AliasedSignal();
-        var specificSignal = new SpecificSignal();
+        var subscriber = NeuronId.Parse("b1/sub/1");
+        var publisher = NeuronId.Parse("b1/src/1");
+        var other = NeuronId.Parse("b1/src/2");
+        var entry = Subscriptions.None(subscriber)
+            .Add(publisher, [nameof(BaseSignal)], new Position(0), DateTimeOffset.UtcNow)
+            .Of(publisher)!;
 
-        // 1. Matches by exact type
-        Assert.True(ReactionTable.Wants([typeof(SpecificSignal)], [], specificSignal));
-
-        // 2. Matches by string alias
-        Assert.True(ReactionTable.Wants([], ["custom.alias"], aliasedSignal));
-
-        // 3. Matches by type whose [Signal] alias equals the incoming signal alias
-        Assert.True(ReactionTable.Wants([typeof(AliasedSignal)], [], aliasedSignal));
-
-        // 4. No match
-        Assert.False(ReactionTable.Wants([typeof(SpecificSignal)], ["other"], aliasedSignal));
-    }
-
-    [Fact]
-    public void SortSynapses_orders_deterministically_by_from_to_and_signal()
-    {
-        var items = new (string From, string To, string Sig)[]
+        static Type? TypeOf(string alias) => alias switch
         {
-            ("b/n2", "b/n1", "z"),
-            ("b/n1", "b/n2", "b"),
-            ("b/n1", "b/n2", "a"),
-            ("a/n1", "b/n1", "c"),
+            nameof(BaseSignal) => typeof(BaseSignal),
+            nameof(SpecificSignal) => typeof(SpecificSignal),
+            nameof(AliasedSignal) or "custom.alias" => typeof(AliasedSignal),
+            _ => null,
         };
 
-        var sorted = ReactionTable.SortSynapses(items, i => i.From, i => i.To, i => i.Sig);
-
-        Assert.Equal("a/n1", sorted[0].From);
-        Assert.Equal("b/n1", sorted[1].From);
-        Assert.Equal("a", sorted[1].Sig);
-        Assert.Equal("b/n1", sorted[2].From);
-        Assert.Equal("b", sorted[2].Sig);
-        Assert.Equal("b/n2", sorted[3].From);
+        Assert.True(entry.Wants(subscriber, publisher, nameof(BaseSignal), TypeOf));
+        Assert.True(entry.Wants(subscriber, publisher, nameof(SpecificSignal), TypeOf));
+        Assert.False(entry.Wants(subscriber, publisher, "custom.alias", TypeOf));
+        Assert.False(entry.Wants(subscriber, other, nameof(BaseSignal), TypeOf));
     }
 }
