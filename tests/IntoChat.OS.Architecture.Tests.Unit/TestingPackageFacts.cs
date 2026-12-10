@@ -103,8 +103,8 @@ public sealed class TestingPackageFacts
     }
 
     private static string FrameworkProject(string name)
-        => Path.GetFullPath(Path.Combine(Repository.FrameworkRoot, "src", name, name + ".csproj"));
+        => Path.GetFullPath(Path.Combine(Repository.FrameworkSourceRoot, name, name + ".csproj"));
 
     private static string FrameworkFolder(string _)
-        => "/framework/src/";
+        => "/" + Repository.FrameworkDirectory + "/" + Repository.SourceFolder + "/";
 }

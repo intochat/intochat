@@ -11,7 +11,7 @@ public sealed partial class SynapseRingFacts
     [Fact]
     public void Core_synapse_types_reference_no_runtime_or_testing_namespace()
     {
-        var core = Path.Combine(Repository.Root, "src", "DigitalBrain");
+        var core = Path.Combine(Repository.SourceRoot, "DigitalBrain");
         var files = Repository.SourceFiles(Path.Combine(core, "Synapses"), "*.cs")
             .Concat([Path.Combine(core, "Units", "ISynapseReceiver.cs")])
             .ToList();

@@ -14,7 +14,7 @@ public sealed class DeliveryContractFacts
     [Fact]
     public void Delivery_contract_names_every_guarantee()
     {
-        var path = Path.Combine(Repository.Root, "docs", "delivery-contract.md");
+        var path = Path.Combine(Repository.DocsRoot, "delivery-contract.md");
         Assert.True(File.Exists(path), $"{path} is missing.");
         var lines = File.ReadAllLines(path);
         var text = string.Join('\n', lines);

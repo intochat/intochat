@@ -10,11 +10,10 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 
 // The framework lives in-tree under framework/: os consumes it via ProjectReference (never PackageReference or
 // PackageVersion pins). framework/ names no path outside itself and nothing IntoChat, its tests reference nothing
-// under the product source tree, no type is declared on both sides of the boundary (beyond the shrinking allowlist),
+// under the product source tree, no type is declared on both sides of the boundary,
 // and the packable set is the DX-03 list. The DigitalBrain closure reaches no os or host assembly (D-09).
 public sealed partial class FrameworkBoundaryFacts
 {
-    private const string SourceSegment = "src";
     // REQUIREMENTS DX-03, the digitalbrain packages.
     private static readonly string[] Dx03Packages =
     [
@@ -182,7 +181,7 @@ public sealed partial class FrameworkBoundaryFacts
     {
         Assert.True(Directory.Exists(Repository.FrameworkRoot), "framework/ must exist at " + Repository.FrameworkRoot);
 
-        var sourceFolders = new[] { SourceSegment, "examples", "templates" }
+        var sourceFolders = new[] { Repository.SourceFolder, "examples", "templates" }
             .Select(folder => Path.Combine(Repository.FrameworkRoot, folder))
             .Where(Directory.Exists)
             .ToArray();
@@ -196,7 +195,7 @@ public sealed partial class FrameworkBoundaryFacts
             .ToArray();
         Assert.True(sourceOffenders.Length == 0, "Framework source, examples, and templates contain no IntoChat references:\n" + string.Join('\n', sourceOffenders));
 
-        var testsFolder = Path.Combine(Repository.FrameworkRoot, "tests");
+        var testsFolder = Repository.FrameworkTests;
         var testOffenders = (Directory.Exists(testsFolder)
                 ? FilesUnder(testsFolder, name => name.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !name.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase))
                 : [])
@@ -211,16 +210,16 @@ public sealed partial class FrameworkBoundaryFacts
     public void FrameworkTestsReferenceNoSrc()
     {
         if (!Directory.Exists(Repository.FrameworkRoot)) { return; }
-        var source = Path.Combine(Repository.Root, SourceSegment) + Path.DirectorySeparatorChar;
-        var projects = new[] { "tests", "templates" }
-            .SelectMany(folder => FilesUnder(Path.Combine(Repository.FrameworkRoot, folder), name => name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
+        var source = Path.Combine(Repository.Root, Repository.SourceFolder) + Path.DirectorySeparatorChar;
+        var projects = new[] { Repository.FrameworkTests, Repository.FrameworkTemplates }
+            .SelectMany(folder => FilesUnder(folder, name => name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
             .ToArray();
         Assert.True(projects.Length > 10, "the framework test scan found " + projects.Length + " projects");
         var offenders = projects
             .SelectMany(project => ResolvedPaths(project).Where(path => (path.Resolved + Path.DirectorySeparatorChar).StartsWith(source, PathComparison))
                 .Select(path => Repository.Relative(project) + ": " + path.Raw))
             .ToArray();
-        Assert.True(offenders.Length == 0, "Framework tests and templates reference nothing under " + SourceSegment + "/:\n" + string.Join('\n', offenders));
+        Assert.True(offenders.Length == 0, "Framework tests and templates reference nothing under " + Repository.SourceFolder + "/:\n" + string.Join('\n', offenders));
     }
 
     [Fact]
@@ -240,19 +239,19 @@ public sealed partial class FrameworkBoundaryFacts
             .ToArray();
         Assert.True(packageOffenders.Length == 0, "No build file outside framework/ may reference or pin DigitalBrain* as a NuGet package:\n" + string.Join('\n', packageOffenders));
 
-        var productRoot = Path.Combine(Repository.Root, SourceSegment);
-        var frameworkSourceRoot = Path.GetFullPath(Path.Combine(Repository.FrameworkRoot, SourceSegment)) + Path.DirectorySeparatorChar;
+        var productRoot = Path.Combine(Repository.Root, Repository.SourceFolder);
+        var frameworkSourceRoot = Repository.FrameworkSourceRoot + Path.DirectorySeparatorChar;
         var consumerProjects = FilesUnder(productRoot, name => name.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
             .Where(project => ResolvedProjectReferences(project).Any(resolved => resolved.StartsWith(frameworkSourceRoot, PathComparison)))
             .ToArray();
-        Assert.True(consumerProjects.Length >= 15, "Expected at least 15 product projects referencing framework/" + SourceSegment + "/, found " + consumerProjects.Length);
+        Assert.True(consumerProjects.Length >= 15, "Expected at least 15 product projects referencing " + Repository.FrameworkSourceRoot + ", found " + consumerProjects.Length);
     }
 
     [Fact]
     public void NoTypeIsDeclaredOnBothSidesOfTheBoundary()
     {
-        var frameworkSource = Path.Combine(Repository.FrameworkRoot, SourceSegment);
-        var productSource = Path.Combine(Repository.Root, SourceSegment);
+        var frameworkSource = Repository.FrameworkSourceRoot;
+        var productSource = Path.Combine(Repository.Root, Repository.SourceFolder);
         Assert.True(Directory.Exists(frameworkSource), "framework source directory must exist at " + frameworkSource);
         Assert.True(Directory.Exists(productSource), "product source directory must exist at " + productSource);
 
@@ -260,32 +259,7 @@ public sealed partial class FrameworkBoundaryFacts
         var osTypes = DeclaredPublicOrInternalTypeNames(productSource);
         var duplicates = frameworkTypes.Intersect(osTypes, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-        var allowlistPath = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Architecture.Tests.Unit").Directory, "FrameworkDuplicateTypesAllowlist.txt");
-        Assert.True(File.Exists(allowlistPath), "Missing allowlist: " + allowlistPath);
-
-        var allowlistEntries = File.ReadAllLines(allowlistPath)
-            .Select(line => line.Trim())
-            .Where(line => line.Length > 0 && !line.StartsWith('#'))
-            .ToArray();
-
-        Assert.True(allowlistEntries.Length == 0, $"FrameworkDuplicateTypesAllowlist.txt must be empty, found {allowlistEntries.Length}.");
-
-        var allowlist = new HashSet<string>(StringComparer.Ordinal);
-        var duplicateAllowlistEntries = new List<string>();
-        foreach (var entry in allowlistEntries)
-        {
-            if (!allowlist.Add(entry))
-            {
-                duplicateAllowlistEntries.Add(entry);
-            }
-        }
-        Assert.True(duplicateAllowlistEntries.Count == 0, "Duplicate entries in FrameworkDuplicateTypesAllowlist.txt:\n" + string.Join('\n', duplicateAllowlistEntries));
-
-        var unexpected = duplicates.Except(allowlist, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        Assert.True(unexpected.Length == 0, "New duplicate type declared in both framework/" + SourceSegment + " and " + SourceSegment + "/:\n" + string.Join('\n', unexpected));
-
-        var stale = allowlist.Except(duplicates, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        Assert.True(stale.Length == 0, "Type is no longer duplicated; remove it from FrameworkDuplicateTypesAllowlist.txt so the list only shrinks:\n" + string.Join('\n', stale));
+        Assert.True(duplicates.Length == 0, "A type is declared in both " + Repository.FrameworkSourceRoot + " and " + productSource + ":\n" + string.Join('\n', duplicates));
     }
 
     private static IEnumerable<string> ResolvedProjectReferences(string file)
