@@ -147,11 +147,8 @@ internal static class AppUiEndpoints
             ? known.Title
             : (string.IsNullOrWhiteSpace(id) ? "App" : char.ToUpperInvariant(id[0]) + id[1..]);
 
-        static string NormalizeRetiredAppId(string id)
-            => string.Equals(id, "vault", StringComparison.OrdinalIgnoreCase) ? "settings" : id;
-
         string AppIdFor(IntoChat.OS.Modules.Flutter.Workspace.WorkspaceViewRef tab)
-            => NormalizeRetiredAppId(IntoChat.OS.Host.Primitives.AppRef.NameOf(scope, tab.App) ?? tab.Id);
+            => AppAliases.Normalize(IntoChat.OS.Host.Primitives.AppRef.NameOf(scope, tab.App) ?? tab.Id);
 
         var activeWindows = (ws?.Windows ?? []).Where(static w => w.Tabs is { Length: > 0 }).ToArray();
         var windows = new DesktopWindowProjection[activeWindows.Length];
@@ -179,7 +176,7 @@ internal static class AppUiEndpoints
         var pins = (ws?.Pins ?? [])
             .Select(static p => p.Id?.Trim())
             .Where(static id => !string.IsNullOrWhiteSpace(id))
-            .Select(static id => NormalizeRetiredAppId(id!))
+            .Select(static id => AppAliases.Normalize(id!))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 

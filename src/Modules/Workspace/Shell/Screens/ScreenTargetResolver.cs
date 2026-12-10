@@ -48,10 +48,11 @@ internal sealed class ScreenTargetResolver(
             return new ScreenTarget(new NeuronId(brainId, "confirmations", "default"), IScreenTargetResolver.ConfirmationsKind);
         }
 
-        if ((_hosted.Length > 0 && IsCompiledHostApp(brainId, normalized))
-            || IsHostedScreenNeuron("app." + normalized))
+        var screenType = AppAliases.ScreenAlias(normalized);
+        if ((_hosted.Length > 0 && IsCompiledHostApp(screenType))
+            || IsHostedScreenNeuron(screenType))
         {
-            return new ScreenTarget(new NeuronId(brainId, "app." + normalized, "default"), IScreenTargetResolver.CompiledScreenKind);
+            return new ScreenTarget(new NeuronId(brainId, screenType, "default"), IScreenTargetResolver.CompiledScreenKind);
         }
 
         if (HostAppRef.TryOf(brainId, normalized, out var appRef))
@@ -115,12 +116,12 @@ internal sealed class ScreenTargetResolver(
         }
     }
 
-    private bool IsCompiledHostApp(BrainId brainId, string normalized)
+    private bool IsCompiledHostApp(string screenType)
     {
-        var key = HostAppRef.TryOf(brainId, normalized, out var appRef) ? appRef.Key : normalized;
+        var name = screenType.StartsWith("app.", StringComparison.Ordinal) ? screenType["app.".Length..] : screenType;
         foreach (var item in _hosted)
         {
-            if (item.IsHostLoaded(key))
+            if (item.IsHostLoaded(name))
             {
                 return true;
             }
@@ -139,37 +140,9 @@ internal sealed class ScreenTargetResolver(
 
         if (HostAppRef.TryParse(brainId, candidate, out var parsed))
         {
-            return parsed.Name;
+            candidate = parsed.Name;
         }
 
-        if (candidate.StartsWith("app.", StringComparison.Ordinal))
-        {
-            candidate = candidate["app.".Length..];
-        }
-
-        if (string.Equals(candidate, "apps", StringComparison.OrdinalIgnoreCase))
-        {
-            return "marketplace";
-        }
-
-        if (string.Equals(candidate, "vault", StringComparison.OrdinalIgnoreCase))
-        {
-            return "settings";
-        }
-
-        if (IsCreativeStudioAlias(candidate))
-        {
-            return "creative-studio";
-        }
-
-        return candidate;
+        return AppAliases.Normalize(candidate);
     }
-
-    private static bool IsCreativeStudioAlias(string candidate) => candidate.ToLowerInvariant() switch
-    {
-        "artcraft" or "photocraft" or "filmcraft" or "vectorcraft" or "lightcraft" or "effectcraft"
-            or "designcraft" or "pdfcraft" or "wordcraft" or "soundcraft" or "deckcraft" or "cadcraft"
-            or "gridcraft" or "figcraft" or "texturecraft" or "materialcraft" or "solidcraft" => true,
-        _ => false,
-    };
 }

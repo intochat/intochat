@@ -280,23 +280,7 @@ internal static class ScreenViewResolver
         {
             return null;
         }
-        if (string.Equals(app.Name, "widgetbook", StringComparison.OrdinalIgnoreCase))
-        {
-            return "app.gallery";
-        }
-        if (string.Equals(app.Name, "vault", StringComparison.OrdinalIgnoreCase))
-        {
-            return "app.settings";
-        }
-        if (app.Name is "swe-board" or "swe-arch" or "swe-dev" or "swe-qa")
-        {
-            return "app.engineer";
-        }
-        if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(app.Name, out _))
-        {
-            return "app.creative-studio";
-        }
-        return app.Name.Contains('.', StringComparison.Ordinal) ? app.Name : "app." + app.Name;
+        return AppAliases.ScreenAlias(app.Name);
     }
 
     // A unit's view is named {scope}/{alias}: one segment, a state alias rather than an app area,
@@ -320,22 +304,7 @@ internal static class ScreenViewResolver
         || UnitAlias(scope, name) is not null;
 
     public static string NormalizeAppId(string brain, string app)
-    {
-        var normalized = NormalizeAppIdCore(brain, app);
-        if (string.Equals(normalized, "widgetbook", StringComparison.OrdinalIgnoreCase))
-        {
-            return "gallery";
-        }
-        if (string.Equals(normalized, "vault", StringComparison.OrdinalIgnoreCase))
-        {
-            return "settings";
-        }
-        if (normalized is "swe-board" or "swe-arch" or "swe-dev" or "swe-qa")
-        {
-            return "engineer";
-        }
-        return normalized;
-    }
+        => AppAliases.Normalize(NormalizeAppIdCore(brain, app));
 
     private static string NormalizeAppIdCore(string brain, string app)
     {
