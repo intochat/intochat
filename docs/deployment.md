@@ -39,6 +39,17 @@ There are **zero Azure Container Apps Session Pools (`Microsoft.App/sessionPools
 3. **Optional Separate Sandbox Container App in Azure**:
    - Because `IntoChat.OS.Sandbox` has its own `src/IntoChat.OS.Sandbox/Dockerfile` and HTTP API, a deployment can also run `intochat-<env>-sandbox` as an internal-ingress Container App in `intochat-<env>-env` and set `IntoChatOS__Modules__sandbox__Options__Url=http://intochat-<env>-sandbox` if physical container-level isolation is desired in the cloud.
 
+### Credential vaults
+
+A brain keeps its own sealed vault; an operator may add a self-hosted external vault, which the kernel binds from configuration (`src/Modules/Infrastructure/Secrets/Contracts/SecretsBackendHosting.cs`):
+
+| Provider | Kernel keys | Reference scheme |
+|---|---|---|
+| 1Password Connect | `IntoChatOS:Secrets:OnePassword:Host`, `:Token` | `op://vault/item/field` |
+| Vaultwarden (Bitwarden-compatible) | `IntoChatOS:Secrets:Vaultwarden:Host`, `:ApiToken` | `bw://item/field` |
+
+A local run can host either container itself. Set `IntoChatOS:Secrets:Vaultwarden:LocalContainer=true` (token parameter `vaultwarden-api-token`), or `IntoChatOS:Secrets:OnePassword:LocalContainer=true` with `IntoChatOS:Secrets:OnePassword:CredentialsFile` naming the host's `1password-credentials.json` (token parameter `onepassword-connect-token`); `SecretsVaultProjection` launches the container and projects the keys above onto the OS. Both are off by default and never apply in publish mode, where the deployment provides the vault. Settings → **Vault & secrets** lists every provider and whether this brain is linked to it.
+
 ### Azure cost guardrails
 
 `IntoChatOsStack` (`src/IntoChat.OS.AppHost/Deployment/IntoChatOsStack.cs`) reads `COST_GUARDRAILS_ENABLED`, `COST_ALERT_EMAILS` and `COST_MONTHLY_BUDGET` into a `CostGuardrailsOptions` and passes it to `CostGuardrailsFactory.CreateGuardrails` (`framework/src/DigitalBrain.Deployment.Pulumi/Resources/CostGuardrailsFactory.cs`), which creates two resource-group-scoped resources:

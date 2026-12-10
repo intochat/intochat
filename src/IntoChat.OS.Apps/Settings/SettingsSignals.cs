@@ -11,7 +11,7 @@ public sealed record SettingsOpen(string? Section = null) : Signal;
 public sealed record SettingsRead : Signal;
 
 [Signal("settings.refresh-connections")]
-public sealed record SettingsRefreshConnections(string? ConnectionKey = null, string? FriendApp = null) : Signal;
+public sealed record SettingsRefreshConnections : Signal;
 
 [Signal("settings.save-preferences")]
 public sealed record SettingsSavePreferences(

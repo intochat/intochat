@@ -91,6 +91,8 @@ public sealed class OnePasswordCredentialVaultFacts
 
     private sealed class StubVault(string? value) : ICredentialVault
     {
+        public CredentialVaultProvider Provider => CredentialVaultProvider.OnePasswordConnect;
+
         public ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default) =>
             ValueTask.FromResult(value);
 

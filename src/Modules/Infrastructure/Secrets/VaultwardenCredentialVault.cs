@@ -41,6 +41,8 @@ internal sealed class VaultwardenCredentialVault : ICredentialVault
 {
     public const string HttpClientName = "IntoChat.Vaultwarden";
 
+    public CredentialVaultProvider Provider => CredentialVaultProvider.Vaultwarden;
+
     private readonly HttpClient _http;
     private readonly VaultwardenOptions _options;
     private IReadOnlyList<VaultItemSummary>? _cachedSummaries;

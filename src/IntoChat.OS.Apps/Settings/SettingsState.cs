@@ -61,7 +61,7 @@ public sealed record SettingsAppState(
 
     // ── Navigation Invariants ────────────────────────────────────────────────
 
-    [Invariant("Active section is always one of the 13 canonical Settings sections."), JsonIgnore]
+    [Invariant("Active section is always one of the 14 canonical Settings sections."), JsonIgnore]
     public bool ValidSectionInvariant => SettingsApp.SearchIndex.Any(entry => entry.SectionId == Section);
 
     [Invariant("Navigation history never exceeds 20 entries."), JsonIgnore]
@@ -189,7 +189,7 @@ public sealed record SettingsAppState(
             "compute" => "billing",
             "circles" or "friends" => "team",
             "modules" or "memory" => "apps",
-            "vault" or "secrets" => "keys",
+            "vault" or "secrets" => "vault",
             "archived" => "files",
             var s when SettingsApp.SearchIndex.Any(entry => entry.SectionId == s) => s,
             _ => null,

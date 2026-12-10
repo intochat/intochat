@@ -495,6 +495,36 @@ public sealed partial class AppsSettingsDomain
                 allItems.Add(new MemoryEntryView(episode.Id, "episode", "episodes", MemoryTrust.Agent.ToString(), episode.Agent, episode.Summary, episode.Importance, episode.RecordedAt, episode.Agent));
             }
 
+            if (turn.OptionalNeuron<IPersonalMemory>(IPersonalMemory.DefaultKey) is { } personalMemory)
+            {
+                try
+                {
+                    var personalHits = await personalMemory.Search(new PersonalMemorySearchRequest(
+                        Query: basis.MemoryQuery.Trim(),
+                        Limit: 24));
+                    var seenIds = allItems.Select(static i => i.Id).ToHashSet(StringComparer.Ordinal);
+                    foreach (var hit in personalHits)
+                    {
+                        if (!seenIds.Add(hit.Id)) { continue; }
+                        scopes.Add($"personal:{hit.Kind}");
+                        allItems.Add(new MemoryEntryView(
+                            hit.Id,
+                            "episode",
+                            $"personal:{hit.Kind}",
+                            MemoryTrust.Agent.ToString(),
+                            hit.Title,
+                            hit.Snippet,
+                            7,
+                            hit.OccurredAt ?? DateTimeOffset.UnixEpoch,
+                            hit.Kind));
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    turn.Log.LogWarning(ex, "Loading personal Qdrant/RelateDB memories in Settings skipped.");
+                }
+            }
+
             var query = basis.MemoryQuery.Trim();
             if (query.Length > 0)
             {

@@ -571,12 +571,16 @@ internal sealed class DevBoxAspireLocalSupervisor(
         private void RecordProtobufRejection(string signal, string? contentType)
         {
             // A receiver may drop what it cannot read; it may not answer 200 and let the exporter believe it landed.
+            // The content type is remote input; keep it on one line so it cannot forge a log record.
+            var safeContentType = (contentType ?? string.Empty)
+                .Replace("\r", " ", StringComparison.Ordinal)
+                .Replace("\n", " ", StringComparison.Ordinal);
             var dropped = Interlocked.Increment(ref _droppedProtobuf);
             if (dropped == 1)
             {
                 logger.LogWarning(
                     "OTLP {Signal} receiver rejected protobuf payload ({ContentType}); only JSON is ingested, so this session reports no telemetry for it. {Dropped} protobuf request(s) dropped.",
-                    signal, contentType, dropped);
+                    signal, safeContentType, dropped);
             }
         }
 

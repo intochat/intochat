@@ -1,9 +1,13 @@
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
+using IntoChat.OS.AppHost.Hosting.Modules.Secrets;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.ArtCraft.Aspire.Hosting;
 using IntoChat.OS.Modules.ClickHouse;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using IntoChat.OS.Modules.Postgres;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
@@ -78,6 +82,17 @@ public sealed class InfrastructureBackingBuilder
     {
         EnsureNotLocalProcess(backing, nameof(Sandbox));
         _policies[SandboxModuleHosting.ModuleName] = (backing, null);
+        return this;
+    }
+
+    /// <summary>
+    /// Provisions the Azurite Azure Storage emulator container with a persistent Docker data volume
+    /// (<c>.WithDataVolume()</c>) for Orleans grain state and reminders.
+    /// </summary>
+    public InfrastructureBackingBuilder Azurite(ResourceBacking backing = ResourceBacking.LocalContainer, string? dataVolume = "intochat-azurite-data")
+    {
+        EnsureNotLocalProcess(backing, nameof(Azurite));
+        _policies["azurite"] = (backing, string.IsNullOrWhiteSpace(dataVolume) ? null : dataVolume.Trim());
         return this;
     }
 
@@ -161,6 +176,32 @@ public sealed class InfrastructureBackingBuilder
             ProjectLocalEnablement(os, profile, SandboxModuleHosting.ModuleName, sb.Backing);
             os = os.WithHosting<SandboxModuleHosting>();
         }
+
+        if (_policies.TryGetValue("azurite", out var az)
+            && az.Backing == ResourceBacking.LocalContainer
+            && os.Storage is null
+            && !profile.IsExplicitlyDisabled("orleans"))
+        {
+            var orleansConfig = os.GetModuleConfiguration("orleans");
+            var explicitEnabled = os.ApplicationBuilder.Configuration[$"{DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("orleans")}:Azurite:Enabled"];
+            if (!string.Equals(explicitEnabled, "false", StringComparison.OrdinalIgnoreCase))
+            {
+                var configuredVolume = orleansConfig["Azurite:DataVolume"]
+                    ?? os.ApplicationBuilder.Configuration[$"{DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("orleans")}:Azurite:DataVolume"];
+                IntoChat.OS.Modules.Microsoft.Orleans.OrleansModuleHosting.ProvisionAzurite(
+                    os,
+                    new IntoChat.OS.Host.Cluster.AzuriteOptions
+                    {
+                        Enabled = true,
+                        PersistentStorage = true,
+                        DataVolume = !string.IsNullOrWhiteSpace(configuredVolume) ? configuredVolume : az.DatabaseName,
+                    });
+            }
+        }
+
+        // A local run may back the credential vault with a container; the projection launches it on request and hands the
+        // OS the keys its secrets backend binds (IntoChatOS:Secrets:{Vaultwarden,OnePassword}:LocalContainer).
+        os.AddProjection(new SecretsVaultProjection(os));
 
         return os;
     }
