@@ -10,6 +10,8 @@ Documentation: `docs/modules.md` at the repository root.
 
 Flutter live UI: module id `flutter`. Set `IntoChatOS:Modules:flutter:Options:VmServiceUri` (environment `IntoChatOS__Modules__flutter__Options__VmServiceUri`) to the running app's VM service URI. The `IFlutter` neuron publishes the widget tree and runtime errors and hot reloads the app; the MCP tools `flutter_widget_tree`, `flutter_runtime_errors` and `flutter_hot_reload` expose the same reads to Ino. With no URI, the reads fail with an error naming that setting rather than returning a fake tree.
 
+Compute budget: `IntoChatOS:Modules:flutter:Options:Compute:MonthlyBudgetMicros` (environment `IntoChatOS__Modules__flutter__Options__Compute__MonthlyBudgetMicros`) is the 30-day compute cap for every brain that has not set its own, defaulting to $50.00; `0` is uncapped. A brain's own cap, set in Settings or through `ICompute.SetBudget`, wins, and setting it to `0` makes that brain inherit the deployment option again.
+
 <!-- BEGIN GENERATED options -->
 Configuration section: `IntoChatOS:Modules:apps:Options` (environment prefix `IntoChatOS__Modules__apps__Options__`).
 

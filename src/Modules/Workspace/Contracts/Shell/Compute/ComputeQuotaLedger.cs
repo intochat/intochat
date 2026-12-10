@@ -16,7 +16,7 @@ public sealed class ComputeQuotaLedger
 
     public ComputeQuotaLedger(IEnumerable<ComputeRow>? initialRows, long monthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros)
     {
-        _monthlyBudgetMicros = monthlyBudgetMicros > 0 ? monthlyBudgetMicros : ComputeState.DefaultMonthlyBudgetMicros;
+        _monthlyBudgetMicros = monthlyBudgetMicros;
         if (initialRows is not null)
         {
             foreach (var row in initialRows)
@@ -32,12 +32,16 @@ public sealed class ComputeQuotaLedger
     public long MonthlyBudgetMicros
     {
         get => _monthlyBudgetMicros;
-        set => _monthlyBudgetMicros = value > 0 ? value : ComputeState.DefaultMonthlyBudgetMicros;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            _monthlyBudgetMicros = value;
+        }
     }
 
     public long TotalSpentMicros => _entries.Values.Sum(static e => e.Micros);
 
-    public bool IsBudgetExhausted => TotalSpentMicros > _monthlyBudgetMicros;
+    public bool IsBudgetExhausted => ComputeLimits.Exceeds(TotalSpentMicros, _monthlyBudgetMicros);
 
     public void Record(string key, long micros, long count = 1)
     {
@@ -64,14 +68,14 @@ public sealed class ComputeQuotaLedger
     public void EnforceQuota()
     {
         var spent = TotalSpentMicros;
-        if (spent > _monthlyBudgetMicros)
+        if (ComputeLimits.Exceeds(spent, _monthlyBudgetMicros))
         {
             throw new ComputeQuotaExceededException(spent, _monthlyBudgetMicros);
         }
     }
 
     public static bool CheckBudget(long spentMicros, long budgetMicros)
-        => spentMicros > (budgetMicros > 0 ? budgetMicros : ComputeState.DefaultMonthlyBudgetMicros);
+        => ComputeLimits.Exceeds(spentMicros, budgetMicros);
 }
 
 /// <summary>

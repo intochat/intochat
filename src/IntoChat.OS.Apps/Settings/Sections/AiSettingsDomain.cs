@@ -97,7 +97,11 @@ public sealed class ModelsSettingsDomain(
 
         return (
             state with { Models = nextModels },
-            new SettingsActionResult($"Updated monthly compute cap to {nextModels.ComputeBudgetUsd}.", NavigateSection: "billing"));
+            new SettingsActionResult(
+                nextModels.MonthlyBudgetMicros > 0
+                    ? $"Updated monthly compute cap to {nextModels.ComputeBudgetUsd}."
+                    : "Monthly compute cap inherits the deployment budget.",
+                NavigateSection: "billing"));
     }
 
     public async Task<SettingsAppState> HandleInstallChangedAsync(SettingsTurn turn, SettingsAppState state)

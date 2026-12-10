@@ -48,6 +48,8 @@ There are **zero Azure Container Apps Session Pools (`Microsoft.App/sessionPools
 
 Setting `COST_GUARDRAILS_ENABLED=false` skips both; `EnforceConsumptionGuardrails` (on by default) turns the policy off on its own.
 
+The same `COST_MONTHLY_BUDGET` is the deployment-wide compute cap for every brain: the stack emits `IntoChatOS__Modules__flutter__Options__Compute__MonthlyBudgetMicros` (dollars × 1,000,000) unless the variable is absent or zero, in which case the module default of $50.00 applies. A brain that sets its own cap in Settings overrides it; setting the module option to `0` is uncapped.
+
 ---
 
 ## 3. Commands (`aspire do pulumi` & CLI)

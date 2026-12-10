@@ -55,9 +55,10 @@ public sealed class SettingsFilesReactorFacts
             render: s => AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "models", Models = s }),
             choices: choices,
             maxStates: 24).EnsureHealthy();
+        Assert.Contains(modelsGraph.AcceptedTransitions, t => t.Command == "ApplyBudgetCap(0)");
         Assert.Contains(
             modelsGraph.RejectedTransitions,
-            t => t.Command == "ApplyBudgetCap(0)" && t.BrokenRules.Contains("valid_monthly_budget", StringComparer.Ordinal));
+            t => t.Command == "ApplyBudgetCap(500000)" && t.BrokenRules.Contains("valid_monthly_budget", StringComparer.Ordinal));
 
         // Verify all 13 sections render cleanly without duplicate keys or monospace
         foreach (var entry in SettingsApp.SearchIndex)

@@ -210,6 +210,11 @@ public sealed class IntoChatOsStackFacts
         Assert.Contains(osContainer.Env, e => e.Name == "INTOCHAT_DEVBOX_WORKSPACES_ROOT" && e.Value == IntoChatOsStack.WorkspacesMountPath);
         Assert.Contains(osContainer.Env, e => e.Name == IntoChatOsIntegrations.OsDevBoxAgentTokenEnvVarName && e.SecretRef == IntoChatOsIntegrations.DevBoxAgentTokenSecretName);
 
+        // COST_MONTHLY_BUDGET dollars become the deployment-wide compute cap in micro-credits.
+        Assert.Contains(
+            osContainer.Env,
+            e => e.Name == "IntoChatOS__Modules__flutter__Options__Compute__MonthlyBudgetMicros" && e.Value == "150000000");
+
         // Sandbox never receives AppOnly secrets (master-key, github-private-key-pem)
         var sandboxConfig = await ResolveAsync(deployed.SandboxApp!.Configuration);
         Assert.NotNull(sandboxConfig);
@@ -275,6 +280,62 @@ public sealed class IntoChatOsStackFacts
 
         Assert.True(passResult.IsValid, passResult.MarkdownReport);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Preflight validation took {sw.Elapsed.TotalMilliseconds:F0}ms (budget <3000ms).");
+    }
+
+    [Theory]
+    [InlineData("150", 150_000_000L)]
+    [InlineData("0.5", 500_000L)]
+    [InlineData("0", null)]
+    [InlineData(null, null)]
+    public void CostMonthlyBudgetBecomesAComputeBudgetInMicros(string? monthlyBudget, long? expected)
+    {
+        var variables = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["AZURE_SUBSCRIPTION_ID"] = SubscriptionId,
+            ["AZURE_LOCATION"] = "polandcentral",
+        };
+        if (monthlyBudget is not null)
+        {
+            variables["COST_MONTHLY_BUDGET"] = monthlyBudget;
+        }
+
+        var options = IntoChatOsStackOptions.FromVariables("test", variables);
+        Assert.Equal(expected, options.ComputeMonthlyBudgetMicros);
+    }
+
+    [Fact]
+    public async Task ZeroCostBudgetEmitsNoComputeOptionSoTheModuleDefaultApplies()
+    {
+        var resources = await global::Pulumi.Deployment.TestAsync<ZeroBudgetStack>(
+            new InMemoryAzureMocks(),
+            new TestOptions { IsPreview = true });
+
+        var osApp = Assert.Single(resources.OfType<global::Pulumi.AzureNative.App.ContainerApp>());
+        var template = await ResolveAsync(osApp.Template);
+        Assert.NotNull(template);
+        var container = Assert.Single(template!.Containers);
+        Assert.DoesNotContain(container.Env, e => e.Name == "IntoChatOS__Modules__flutter__Options__Compute__MonthlyBudgetMicros");
+    }
+
+    private sealed class ZeroBudgetStack : Stack
+    {
+        public ZeroBudgetStack()
+        {
+            var options = IntoChatOsStackOptions.FromVariables(
+                environment: "test",
+                variables: new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["AZURE_SUBSCRIPTION_ID"] = SubscriptionId,
+                    ["AZURE_LOCATION"] = "polandcentral",
+                    ["KV_MASTER_KEY"] = "test-master-key-value",
+                    ["COST_MONTHLY_BUDGET"] = "0",
+                    ["INTOCHAT_INCLUDE_SANDBOX"] = "false",
+                    ["INTOCHAT_INCLUDE_DEVBOX"] = "false",
+                });
+
+            var (_, outputs) = IntoChatOsStack.Deploy(options);
+            RegisterOutputs(outputs);
+        }
     }
 
     [Fact]

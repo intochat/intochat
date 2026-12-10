@@ -71,6 +71,12 @@ public sealed record IntoChatOsStackOptions
     /// <summary>Additional non-secret environment variables injected into <c>{stem}-os</c>.</summary>
     public IReadOnlyDictionary<string, string>? ExtraOsEnvironmentVariables { get; init; }
 
+    /// <summary>
+    /// Deployment-wide monthly compute cap in micro-credits (1,000,000 = $1.00) derived from
+    /// <c>COST_MONTHLY_BUDGET</c> dollars. Null when the budget is absent or zero, so the module default applies.
+    /// </summary>
+    public long? ComputeMonthlyBudgetMicros { get; init; }
+
     /// <summary>Optional RG-scoped budget and Consumption ACA cost guardrails.</summary>
     public CostGuardrailsOptions? CostGuardrails { get; init; }
 
@@ -124,6 +130,7 @@ public sealed record IntoChatOsStackOptions
             Secrets = secrets,
             ExistingVaultSecretNames = existingVaultSecretNames,
             ExtraOsEnvironmentVariables = extraOsEnv,
+            ComputeMonthlyBudgetMicros = ResolveComputeBudgetMicros(variables),
             CostGuardrails = costGuardrails,
         };
     }
@@ -219,6 +226,18 @@ public sealed record IntoChatOsStackOptions
         }
 
         return extra;
+    }
+
+    private static long? ResolveComputeBudgetMicros(IReadOnlyDictionary<string, string?> variables)
+    {
+        if (GetVariable(variables, "COST_MONTHLY_BUDGET") is not { } raw
+            || !double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var dollars)
+            || dollars <= 0)
+        {
+            return null;
+        }
+
+        return (long)Math.Round(dollars * 1_000_000d, MidpointRounding.AwayFromZero);
     }
 
     private static CostGuardrailsOptions? ResolveCostGuardrails(IReadOnlyDictionary<string, string?> variables)
@@ -686,6 +705,12 @@ public static class IntoChatOsStack
         {
             env["INTOCHAT_DEVBOX_AGENT_URL"] = $"http://{naming.ContainerAppName("devbox")}";
             env["INTOCHAT_DEVBOX_WORKSPACES_ROOT"] = WorkspacesMountPath;
+        }
+
+        if (options.ComputeMonthlyBudgetMicros is { } computeBudgetMicros)
+        {
+            env["IntoChatOS__Modules__flutter__Options__Compute__MonthlyBudgetMicros"] =
+                computeBudgetMicros.ToString(CultureInfo.InvariantCulture);
         }
 
         if (options.ExtraOsEnvironmentVariables is not null)

@@ -481,9 +481,14 @@ public sealed class SettingsAppFacts
         Assert.Contains("invalid_display_name", settings.App.LastRejection!.Rules);
         Assert.Contains("invalid_theme", settings.App.LastRejection.Rules);
 
-        await settings.Request("set-budget", new SettingsSetBudget(0));
+        await settings.Request("set-budget", new SettingsSetBudget(-1));
         Assert.NotNull(settings.App.LastRejection);
         Assert.Contains("valid_monthly_budget", settings.App.LastRejection!.Rules);
+
+        // Zero is the explicit "inherit the deployment cap" choice, not a refused budget.
+        await settings.Request("set-budget", new SettingsSetBudget(0));
+        Assert.Null(settings.App.LastRejection);
+        Assert.Equal(0L, settings.App.State.Models.MonthlyBudgetMicros);
 
         await settings.Request("set-variable", new SettingsSetVariable("   ", "val"));
         Assert.NotNull(settings.App.LastRejection);

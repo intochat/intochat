@@ -3,29 +3,38 @@ using DigitalBrain.Brains;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Flutter.Compute;
 
 internal sealed record ComputeLedgerState(
     ComputeRow[] Rows,
-    long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros)
+    long MonthlyBudgetMicros = 0,
+    bool BudgetIsExplicit = false)
 {
-    public ComputeLedgerState() : this([], ComputeState.DefaultMonthlyBudgetMicros) { }
+    public ComputeLedgerState() : this([], 0, false) { }
+
+    // Brains that stored the pre-option default never chose it: it reads as "inherit the deployment cap".
+    public long ExplicitBudgetMicros => BudgetIsExplicit
+        ? MonthlyBudgetMicros
+        : MonthlyBudgetMicros == ComputeState.DefaultMonthlyBudgetMicros ? 0 : MonthlyBudgetMicros;
 }
 
 [Neuron("ui.compute")]
-internal sealed class ComputeNeuron : DigitalBrain.Neurons.Neuron<ComputeLedgerState>, ICompute
+internal sealed class ComputeNeuron(IOptions<FlutterModuleOptions>? options = null) : DigitalBrain.Neurons.Neuron<ComputeLedgerState>, ICompute
 {
     private ComputeQuotaLedger? _ledger;
 
-    private ComputeQuotaLedger Ledger => _ledger ??= new ComputeQuotaLedger(State.Rows ?? [], State.MonthlyBudgetMicros);
+    private long ConfiguredBudget => (options?.Value.Compute ?? ComputeOptions.Default).MonthlyBudgetMicros;
+
+    private long EffectiveBudget => ComputeLimits.Resolve(State.ExplicitBudgetMicros, ConfiguredBudget);
+
+    private ComputeQuotaLedger Ledger => _ledger ??= new ComputeQuotaLedger(State.Rows ?? [], EffectiveBudget);
 
     public Task<ComputeState> Read()
     {
         EnsureAuthorized();
-        var rows = Ledger.ToRows();
-        var budget = EffectiveBudget(State.MonthlyBudgetMicros);
-        return Task.FromResult(CurrentState(rows, budget));
+        return Task.FromResult(CurrentState(Ledger.ToRows(), EffectiveBudget));
     }
 
     public async Task<ComputeState> Record(string key, long micros)
@@ -36,22 +45,24 @@ internal sealed class ComputeNeuron : DigitalBrain.Neurons.Neuron<ComputeLedgerS
 
         Ledger.Record(key, micros);
         var ordered = Ledger.ToRows();
-        var budget = EffectiveBudget(State.MonthlyBudgetMicros);
-        var next = new ComputeLedgerState(ordered, budget);
-        var state = CurrentState(ordered, budget);
+        var state = CurrentState(ordered, EffectiveBudget);
+        // Persist the brain's own choice, never the resolved deployment value as if the brain chose it.
+        var explicitBudget = State.ExplicitBudgetMicros;
+        var next = new ComputeLedgerState(ordered, explicitBudget, explicitBudget > 0);
         await Save(next, new ComputeChanged(state.SpentMicros));
         return state;
     }
 
     public async Task<ComputeState> SetBudget(long monthlyBudgetMicros)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(monthlyBudgetMicros);
+        ArgumentOutOfRangeException.ThrowIfNegative(monthlyBudgetMicros);
         EnsureAuthorized();
 
-        Ledger.MonthlyBudgetMicros = monthlyBudgetMicros;
+        var budget = ComputeLimits.Resolve(monthlyBudgetMicros, ConfiguredBudget);
+        Ledger.MonthlyBudgetMicros = budget;
         var rows = Ledger.ToRows();
-        var next = new ComputeLedgerState(rows, monthlyBudgetMicros);
-        var state = CurrentState(rows, monthlyBudgetMicros);
+        var state = CurrentState(rows, budget);
+        var next = new ComputeLedgerState(rows, monthlyBudgetMicros, monthlyBudgetMicros > 0);
         await Save(next, new ComputeChanged(state.SpentMicros));
         return state;
     }
@@ -60,11 +71,8 @@ internal sealed class ComputeNeuron : DigitalBrain.Neurons.Neuron<ComputeLedgerS
     {
         var active = rows ?? [];
         var spent = active.Sum(static row => row.Micros);
-        return new ComputeState(spent, Context.Time.GetUtcNow().AddDays(-30), active, EffectiveBudget(monthlyBudgetMicros));
+        return new ComputeState(spent, Context.Time.GetUtcNow().AddDays(-30), active, monthlyBudgetMicros);
     }
-
-    private static long EffectiveBudget(long monthlyBudgetMicros)
-        => monthlyBudgetMicros > 0 ? monthlyBudgetMicros : ComputeState.DefaultMonthlyBudgetMicros;
 
     private void EnsureAuthorized()
     {

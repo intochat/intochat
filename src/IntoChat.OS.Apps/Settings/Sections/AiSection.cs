@@ -456,6 +456,12 @@ internal sealed class AiSection : ISettingsSection
                             CapButton(state, 10_000_000L, "$10"),
                             CapButton(state, 50_000_000L, "$50"),
                             CapButton(state, 200_000_000L, "$200"),
+                            Button("Inherit deployment cap", "gauge")
+                                .Key("billing-cap-inherit")
+                                .Small()
+                                .Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros <= 0))
+                                .Guard(SettingsRules.ValidateBudget(0))
+                                .Sends(new SettingsSetBudget(0)),
                             Button("Usage details", "wallet")
                                 .Key("billing-open-usage")
                                 .Small()
@@ -587,12 +593,12 @@ public sealed record ModelsBillingSettingsState(
     public string DefaultModel { get; init; } = DefaultModel ?? string.Empty;
 
     [JsonIgnore]
-    public string ComputeBudgetUsd => SettingsRules.FormatUsd(MonthlyBudgetMicros);
+    public string ComputeBudgetUsd => MonthlyBudgetMicros > 0 ? SettingsRules.FormatUsd(MonthlyBudgetMicros) : "Uncapped";
 
-    [Invariant("Monthly compute budget cap is positive and within platform bounds."), JsonIgnore]
+    [Invariant("Monthly compute budget cap is non-negative and within platform bounds."), JsonIgnore]
     public Rule ValidBudgetCapInvariant => SettingsRules.ValidateBudget(MonthlyBudgetMicros);
 
-    public Decision<ModelsBillingSettingsState> ApplyBudgetCap([Sample(50_000_000L, 0L)] long monthlyBudgetMicros)
+    public Decision<ModelsBillingSettingsState> ApplyBudgetCap([Sample(50_000_000L, 0L, 500_000L)] long monthlyBudgetMicros)
     {
         if (Decision.Check("set-budget", SettingsRules.ValidateBudget(monthlyBudgetMicros)) is { } rejected) { return rejected; }
         return Decision.Accept(this with
@@ -633,11 +639,10 @@ public sealed record ModelsBillingSettingsState(
     public ModelsBillingSettingsState WithCompute(ComputeState? compute)
     {
         if (compute is null) { return this; }
-        var budget = compute.MonthlyBudgetMicros > 0 ? compute.MonthlyBudgetMicros : ComputeState.DefaultMonthlyBudgetMicros;
         return this with
         {
             ComputeSpendUsd = SettingsRules.FormatUsd(compute.SpentMicros),
-            MonthlyBudgetMicros = budget,
+            MonthlyBudgetMicros = compute.MonthlyBudgetMicros,
             ComputeBudgetExceeded = compute.BudgetExceeded,
             ComputeRowsSummary = $"{compute.Rows.Length} model(s) metered",
         };
