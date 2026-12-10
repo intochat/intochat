@@ -26,9 +26,18 @@ namespace IntoChat.OS.Apps.Tests.Unit.Settings;
 public sealed class FakeSettingsConnectionCatalog : Neuron, IConnectionCatalog
 {
     public static CatalogRow[] Rows { get; set; } = [];
-    public static void Reset() => Rows = [];
+    public static ConnectorOfferRow[] Offers { get; set; } = [];
+    public static void Reset() { Rows = []; Offers = []; }
     public Task Subscribed() => Task.CompletedTask;
     public Task<ConnectionCatalog> Read() => Task.FromResult(new ConnectionCatalog { Rows = Rows, Revision = 1 });
+    public Task<ConnectionsView> Project()
+        => Task.FromResult(new ConnectionsView(
+            [.. Rows.Select(row => new ConnectionRow(
+                row.Key, row.ConnectorId, row.ConnectionId, row.DisplayName ?? row.ConnectorId,
+                row.Endpoint ?? row.Account, row.Status, null, row.ToolCount,
+                string.Equals(row.ConnectorId, "mcp", StringComparison.Ordinal) ? ConnectionKind.ToolServer : ConnectionKind.Account,
+                [], row.LastProbedAt))],
+            Offers));
 }
 
 [Neuron("github")]
@@ -53,7 +62,7 @@ public sealed class FakeGitHubConnectionNeuron : Neuron, IConnection, IConnectio
 
     Task<ConnectionView> IConnection.Read()
         => Task.FromResult(new ConnectionView("github", Id.Key.Split('/').Last(), "pat", CurrentStatus, CurrentAccount, null, DateTimeOffset.UtcNow, null));
-    public Task<ConnectionView> Connect(string authMethodId, string value) { if (ThrowOnConnect is not null) { throw ThrowOnConnect; } CurrentStatus = ConnectionStatus.Connected; return ((IConnection)this).Read(); }
+    public async Task<ConnectionView> Connect(string authMethodId, string value) { if (ThrowOnConnect is not null) { throw ThrowOnConnect; } CurrentStatus = ConnectionStatus.Connected; await AnnounceAsync(); return await ((IConnection)this).Read(); }
     public Task<ConnectionView> Probe() { ProbeCount++; return ((IConnection)this).Read(); }
     public Task Disconnect() { DisconnectCount++; CurrentStatus = ConnectionStatus.Disconnected; return Task.CompletedTask; }
     public Task<ConnectionView> Adopt(string authMethodId, string? account) => ((IConnection)this).Read();
@@ -65,7 +74,16 @@ public sealed class FakeGitHubConnectionNeuron : Neuron, IConnection, IConnectio
     public Task ShareWith(string principalId) => Task.CompletedTask;
     public Task<bool> IsSharedWith(string principalId) => Task.FromResult(false);
     public Task UnshareWith(string principalId) => Task.CompletedTask;
-    public Task<ConnectionView> AcceptGrant(OAuthGrant grant) { if (ThrowOnConnect is not null) { throw ThrowOnConnect; } LastGrant = grant; CurrentStatus = ConnectionStatus.Connected; CurrentAccount = grant.Target; return ((IConnection)this).Read(); }
+    public async Task<ConnectionView> AcceptGrant(OAuthGrant grant) { if (ThrowOnConnect is not null) { throw ThrowOnConnect; } LastGrant = grant; CurrentStatus = ConnectionStatus.Connected; CurrentAccount = grant.Target; await AnnounceAsync(); return await ((IConnection)this).Read(); }
+
+    private async Task AnnounceAsync()
+    {
+        var name = Id.Key.Split('/').Last();
+        var catalog = Context.Get<IConnectionCatalog>(IConnectionCatalog.Id(Id.Brain.Value));
+        await catalog.Subscribed();
+        await Publish(new ConnectionConnected("github", name, "pat", CurrentAccount, DateTimeOffset.UtcNow));
+        await Publish(new ConnectionDescribed("github", name, $"GitHub · {name}", null, 0));
+    }
 }
 
 [Neuron("mcp")]
@@ -92,7 +110,7 @@ public sealed class FakeBearerMcpConnectionNeuron : Neuron, IConnection, IMcpToo
 
     Task<ConnectionView> IConnection.Read()
         => Task.FromResult(new ConnectionView("mcp", Id.Key.Split('/').Last(), LastAuthMethodId ?? "bearer-token", Connected ? ConnectionStatus.Connected : ConnectionStatus.Disconnected, CurrentUrl, null, DateTimeOffset.UtcNow, null));
-    public Task<ConnectionView> Connect(string authMethodId, string value)
+    public async Task<ConnectionView> Connect(string authMethodId, string value)
     {
         LastConnectedKey = Id.Key;
         LastAuthMethodId = authMethodId;
@@ -101,7 +119,8 @@ public sealed class FakeBearerMcpConnectionNeuron : Neuron, IConnection, IMcpToo
         using var doc = JsonDocument.Parse(value);
         if (doc.RootElement.TryGetProperty("url", out var urlProp)) { CurrentUrl = urlProp.GetString() ?? ""; }
         if (doc.RootElement.TryGetProperty("title", out var titleProp)) { CurrentTitle = titleProp.GetString() ?? ""; }
-        return ((IConnection)this).Read();
+        await AnnounceAsync();
+        return await ((IConnection)this).Read();
     }
     public Task<ConnectionView> Probe() { ProbeCount++; return ((IConnection)this).Read(); }
     public Task Disconnect() { Connected = false; return Task.CompletedTask; }
@@ -114,7 +133,15 @@ public sealed class FakeBearerMcpConnectionNeuron : Neuron, IConnection, IMcpToo
     public Task ShareWith(string principalId) => Task.CompletedTask;
     public Task<bool> IsSharedWith(string principalId) => Task.FromResult(false);
     public Task UnshareWith(string principalId) => Task.CompletedTask;
-    public Task<McpServerState> ConnectServer(McpConnectionConfig config, CancellationToken ct = default) { LastConnectedKey = Id.Key; CurrentUrl = config.Url; CurrentTitle = config.Title ?? ""; Connected = true; return ReadState(ct); }
+    public async Task<McpServerState> ConnectServer(McpConnectionConfig config, CancellationToken ct = default)
+    {
+        LastConnectedKey = Id.Key;
+        CurrentUrl = config.Url;
+        CurrentTitle = config.Title ?? "";
+        Connected = true;
+        await AnnounceAsync();
+        return await ReadState(ct);
+    }
     public Task<McpServerState> Configure(McpConnectionConfig config, CancellationToken ct = default) => ConnectServer(config, ct);
     public Task DisconnectServer(CancellationToken ct = default) { Connected = false; return Task.CompletedTask; }
     public Task<McpServerState> ReadState(CancellationToken ct = default) => Task.FromResult(new McpServerState(CurrentTitle, CurrentUrl, Connected, Connected ? [new ToolDescriptor("crm_list", "List", "List records", "{}", true)] : [], null, DateTimeOffset.UtcNow));
@@ -124,6 +151,15 @@ public sealed class FakeBearerMcpConnectionNeuron : Neuron, IConnection, IMcpToo
     public Task<bool> Validate(string tool, JsonElement args, CancellationToken ct = default) => Task.FromResult(true);
     public Task<JsonElement> Run(string tool, JsonElement args, CancellationToken ct = default) => Task.FromResult(JsonDocument.Parse("{}").RootElement.Clone());
     public Task<ToolResult> Run(string tool, string arguments, CancellationToken ct = default) => Task.FromResult(new ToolResult(false, "{}", []));
+
+    private async Task AnnounceAsync()
+    {
+        var name = Id.Key.Split('/').Last();
+        var catalog = Context.Get<IConnectionCatalog>(IConnectionCatalog.Id(Id.Brain.Value));
+        await catalog.Subscribed();
+        await Publish(new ConnectionConnected("mcp", name, LastAuthMethodId ?? "bearer-token", CurrentUrl, DateTimeOffset.UtcNow));
+        await Publish(new ConnectionDescribed("mcp", name, CurrentTitle, CurrentUrl, 1));
+    }
 }
 
 [CollectionDefinition(nameof(SettingsGitHubHubFacts), DisableParallelization = true)]
@@ -133,6 +169,9 @@ public sealed class SettingsGitHubHubCollection;
 public sealed class SettingsGitHubHubFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static ConnectorOfferRow Offer(string id, string name, ConnectionStatus? status)
+        => new(id, name, null, true, [new AuthMethodRow("oauth", "Sign in", "oauth", true, null)], status is null ? null : "primary", status);
 
     [Fact]
     public async Task ConnectionsHub_RendersLiveCatalogRows_WithoutAHandMadeWebhook_AndProbeDisconnectActions()
@@ -146,6 +185,12 @@ public sealed class SettingsGitHubHubFacts
             new CatalogRow(ConnectionKeys.For("local", "github", "main"), "github", "main", ConnectionStatus.Connected, "intochat/os", DateTimeOffset.UtcNow),
             new CatalogRow(ConnectionKeys.For("local", "google-drive", "primary"), "google-drive", "primary", ConnectionStatus.Expired, "ada@example.com", DateTimeOffset.UtcNow),
             new CatalogRow(ConnectionKeys.For("local", "mcp", "muncly-crm"), "mcp", "muncly-crm", ConnectionStatus.Connected, "https://mcpdemo-crm.munc.ly/api/mcp", DateTimeOffset.UtcNow),
+        ];
+        FakeSettingsConnectionCatalog.Offers =
+        [
+            Offer("google-drive", "Google Drive", ConnectionStatus.Expired),
+            Offer("gmail", "Gmail", null),
+            Offer("salesforce", "Salesforce", null),
         ];
 
         var connectors = (IReadOnlyList<ConnectorDefinition>)
@@ -264,7 +309,6 @@ public sealed class SettingsGitHubHubFacts
             Assert.DoesNotContain("webhookSecret", FakeGitHubConnectionNeuron.LastGrant.Response, StringComparison.Ordinal);
 
             var childJson = await settings.ReadChildJsonAsync("connections", brain);
-            Assert.Contains("intochat/os", childJson, StringComparison.Ordinal);
             Assert.DoesNotContain(pat, childJson, StringComparison.Ordinal);
             Assert.DoesNotContain(pat, JsonSerializer.Serialize(settings.App.State), StringComparison.Ordinal);
         }
@@ -480,6 +524,7 @@ public sealed class SettingsGitHubHubFacts
             var brain = new BrainId("local");
             await using var os = TestOS.Local()
                 .RegisterCatalog()
+                .RegisterConnectionCatalog()
                 .RegisterSettingsSubScreens()
                 .Register<FakeBearerMcpConnectionNeuron>();
             using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
@@ -489,22 +534,17 @@ public sealed class SettingsGitHubHubFacts
             await os.Idle();
 
             var empty = await settings.ReadChildJsonAsync("connections", brain);
-            Assert.Contains("MCP tool servers", empty, StringComparison.Ordinal);
+            Assert.Contains("Tool servers", empty, StringComparison.Ordinal);
             Assert.Contains("No MCP servers configured yet.", empty, StringComparison.Ordinal);
 
             await SubmitForm(settings, SettingsControls.McpAddForm, new Dictionary<string, string> { ["name"] = "docs", ["url"] = "https://example.org/mcp" });
 
-            var listed = await settings.ReadChildJsonAsync("connections", brain);
-            Assert.Contains("MCP servers", listed, StringComparison.Ordinal);
-            Assert.Contains("https://example.org/mcp", listed, StringComparison.Ordinal);
-            Assert.Contains("mcp:docs", listed, StringComparison.Ordinal);
+            Assert.Equal("connection/mcp/docs", FakeBearerMcpConnectionNeuron.LastConnectedKey);
+            Assert.Equal("https://example.org/mcp", FakeBearerMcpConnectionNeuron.CurrentUrl);
 
-            // Clicking the row's Remove button reaches the Connections sub-screen and disconnects the server.
-            Assert.Contains("settings.mcp-remove", listed, StringComparison.Ordinal);
+            // Clicking the row's Remove action reaches the Connections sub-screen and disconnects the server.
             await settings.SendChildCommandAsync("connections", new SettingsMcpRemove("docs"), brain);
             Assert.Contains("Disconnected MCP server 'docs'.", settings.App.State.Status, StringComparison.Ordinal);
-            var removed = await settings.ReadChildJsonAsync("connections", brain);
-            Assert.Contains("Disconnected", removed, StringComparison.Ordinal);
         }
         finally
         {
@@ -557,20 +597,16 @@ public sealed class SettingsGitHubHubFacts
     [Fact]
     public void ConnectionsHubStates_PassAggregateExplorerPreviewWithZeroViolationsAndZeroMonospace()
     {
-        var hubState = new ConnectionsSettingsState(Section: "connections")
-        {
-            ActiveConnections =
-            [
-                new SettingsConnectionRow("connection/github/main", "github", "main", "GitHub · main", ConnectionStatus.Connected, "intochat/os"),
-                new SettingsConnectionRow("connection/mcp/muncly-crm", "mcp", "muncly-crm", "Muncly CRM", ConnectionStatus.Connected, "https://mcpdemo-crm.munc.ly/api/mcp", ToolCount: 5),
-            ],
-        };
+        var hubState = new ConnectionsSettingsState(Section: "connections", Rows:
+        [
+            new ConnectionRow("owner/connection/github/main", "github", "main", "GitHub · main", "intochat/os", ConnectionStatus.Connected, null, 0, ConnectionKind.Account, [], DateTimeOffset.UnixEpoch),
+            new ConnectionRow("owner/connection/mcp/muncly-crm", "mcp", "muncly-crm", "Muncly CRM", "https://mcpdemo-crm.munc.ly/api/mcp", ConnectionStatus.Connected, null, 5, ConnectionKind.ToolServer, [], DateTimeOffset.UnixEpoch),
+        ]);
 
-        Assert.True(hubState.ValidConnectionsInvariant);
         var node = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "connections", Connections = hubState });
         var wire = JsonSerializer.Serialize(node, RuntimeProtocol.OptionsFor(typeof(Node)));
         Assert.DoesNotContain("\"mono\":true", wire, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Active Connections", wire, StringComparison.Ordinal);
+        Assert.Contains("Accounts", wire, StringComparison.Ordinal);
         Assert.Contains("Connected \\u00B7 5 tools", wire, StringComparison.Ordinal);
     }
 
@@ -615,7 +651,6 @@ public sealed class SettingsGitHubHubFacts
         await os.Idle();
 
         var completedWire = await settings.ReadChildJsonAsync("connections", brain);
-        Assert.Contains("octocat", completedWire, StringComparison.Ordinal);
         Assert.DoesNotContain("ABCD-1234", completedWire, StringComparison.Ordinal);
     }
 

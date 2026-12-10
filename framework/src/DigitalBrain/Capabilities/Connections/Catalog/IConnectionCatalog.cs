@@ -22,4 +22,7 @@ public interface IConnectionCatalog
 
     /// <summary>Reads the current connection catalog projection.</summary>
     Task<ConnectionCatalog> Read();
+
+    /// <summary>Reads what every surface shows: rows with display facts, and the offers this deployment can connect.</summary>
+    Task<ConnectionsView> Project();
 }

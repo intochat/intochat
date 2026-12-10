@@ -13,14 +13,12 @@ final class CompactActivePage extends StatelessWidget {
     required this.windows,
     required this.onFocus,
     required this.onClose,
-    required this.onOpenStage,
     required this.onOpenChat,
   });
 
   final List<DesktopWindowProjection> windows;
   final ValueChanged<String> onFocus;
   final ValueChanged<DesktopWindowProjection> onClose;
-  final VoidCallback onOpenStage;
   final VoidCallback onOpenChat;
 
   @override
@@ -35,9 +33,9 @@ final class CompactActivePage extends StatelessWidget {
           ? _Empty(
               icon: LucideIcons.layers,
               title: 'Nothing is open',
-              detail: 'Open a stage, a chat or an app and it will appear here.',
-              action: 'Open stage',
-              onPressed: onOpenStage,
+              detail: 'Open a chat or an app and it will appear here.',
+              action: 'Open chat',
+              onPressed: onOpenChat,
             )
           : Column(
               children: [
@@ -113,12 +111,10 @@ final class CompactAppsPage extends StatelessWidget {
     super.key,
     required this.apps,
     required this.onOpenApp,
-    required this.onOpenStage,
   });
 
   final List<SmartAppTileSpec> apps;
   final ValueChanged<String> onOpenApp;
-  final VoidCallback onOpenStage;
 
   @override
   Widget build(BuildContext context) {
@@ -129,39 +125,6 @@ final class CompactAppsPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: c.accentTint,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.accent.withValues(alpha: .35)),
-            ),
-            child: Row(
-              children: [
-                const UiTag(
-                  'Stage',
-                  tone: UiNodeTone.accent,
-                  icon: LucideIcons.layoutPanelLeft,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'The workspace where you and Ino share a canvas.',
-                    maxLines: 2,
-                    style: UiType.textStyle(11.5, color: c.textBody),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                UiMixButton.preset(
-                  label: 'Open',
-                  style: UiMixButtonStyle.primary,
-                  compact: true,
-                  onPressed: onOpenStage,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
           if (apps.isEmpty)
             _Empty(
               icon: LucideIcons.layoutGrid,
@@ -233,7 +196,6 @@ final class CompactYouPage extends StatelessWidget {
     required this.onOpenSettings,
     required this.onOpenTheme,
     required this.onOpenApps,
-    required this.onOpenStage,
     required this.onOpenPalette,
     required this.onOpenChat,
   });
@@ -242,7 +204,6 @@ final class CompactYouPage extends StatelessWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onOpenTheme;
   final VoidCallback onOpenApps;
-  final VoidCallback onOpenStage;
   final VoidCallback onOpenPalette;
   final VoidCallback onOpenChat;
 
@@ -318,14 +279,6 @@ final class CompactYouPage extends StatelessWidget {
                   iconData: LucideIcons.messageSquare,
                   fullWidth: true,
                   onPressed: onOpenChat,
-                ),
-                const SizedBox(height: 6),
-                UiMixButton.preset(
-                  label: 'Open stage',
-                  style: UiMixButtonStyle.secondary,
-                  iconData: LucideIcons.layoutPanelLeft,
-                  fullWidth: true,
-                  onPressed: onOpenStage,
                 ),
               ],
             ),

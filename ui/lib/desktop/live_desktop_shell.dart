@@ -15,11 +15,10 @@ import 'desktop_adaptive_shell.dart';
 import 'desktop_overlays.dart';
 import 'guest_status_pill.dart';
 import 'desktop_window_controller.dart';
+import 'empty_home.dart';
 import 'os_bar.dart';
 import 'presence_layer.dart';
-import 'today_home.dart';
 import 'window_frame.dart';
-import '../stage/stage_shell.dart';
 
 /// Live Desktop OS Shell & Floating Acrylic Window Manager backed by
 /// [DesktopShellProjection], [BrainSessionScope], [DesktopWindowController],
@@ -298,10 +297,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     String? openInput,
   }) {
     final normalized = appId.trim().toLowerCase();
-    if (normalized == 'stage') {
-      _openStagePreview();
-      return;
-    }
     final isChat = const {
       'ino',
       'chat',
@@ -321,27 +316,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
       ),
     );
   }
-
-  void _openStagePreview() {
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const StageShell(),
-          settings: const RouteSettings(name: '/stage'),
-        ),
-      ),
-    );
-  }
-
-  SmartAppTileSpec _stageTile(UiColors c) => SmartAppTileSpec(
-    id: 'stage',
-    name: 'Stage',
-    icon: LucideIcons.layoutPanelLeft,
-    color: c.accentTint,
-    neuronUri: 'neuron://local/apps/stage',
-    category: 'Core',
-    description: 'A shared canvas and conversation with Ino',
-  );
 
   void _openAppGraph(String appId) => _launchOrFocusApp(
     'creator',
@@ -593,10 +567,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
 
     final windows = projection.windows;
     final pinnedAppIds = {for (final pin in projection.pins) pin.toLowerCase()};
-    final launcherApps = [
-      _stageTile(c),
-      ...session.launcherApps.where((app) => app.id != 'stage'),
-    ];
+    final launcherApps = session.launcherApps;
     final dockApps = session.dockApps;
 
     final wc = _windows;
@@ -665,11 +636,9 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             onLaunchApp: _launchOrFocusApp,
             place: _compactPlace,
             onSelectPlace: (place) => setState(() => _compactPlace = place),
-            onOpenStage: _openStagePreview,
             onToggleShowDesktop: wc.toggleShowDesktop,
             onFocusWindow: wc.focusWindowById,
             onCloseWindow: wc.closeWindow,
-            unreadNotifications: session.unreadNotifications,
             onAutoArrange: () => wc.autoArrange(desk),
             onTogglePalette: widget.onTogglePalette,
             onSetAllAppsOpen: (open) => setState(() => _allAppsOpen = open),
@@ -685,25 +654,18 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             children: [
               if (c.isGlass) _buildAmbientGlows(c),
 
-              // The OS home: a calm command centre for people and agents.
+              // The OS home: wallpaper, dock and open windows. One line to Ino.
               Positioned(
                 left: 0,
                 top: topInset,
                 width: desk.width,
                 height: desk.height,
-                child: TodayHome(
-                  apps: launcherApps,
-                  windows: mruWindows,
-                  presence: session.presenceState,
-                  unreadNotifications: session.unreadNotifications,
-                  profileMenu: widget.profileMenu,
-                  onOpenStage: _openStagePreview,
-                  onOpenChat: () => _launchOrFocusApp('ino'),
+                child: EmptyHome(
+                  onAsk: (_) => _launchOrFocusApp('ino'),
                   onOpenApps: () => setState(() {
                     _popover = DesktopPopoverKind.none;
                     _allAppsOpen = true;
                   }),
-                  onOpenSettings: () => _launchOrFocusApp('settings'),
                 ),
               ),
 

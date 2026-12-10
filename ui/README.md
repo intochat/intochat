@@ -5,12 +5,8 @@ Orleans or MCP directly.
 
 ## What is on screen
 
-- `lib/desktop/today_home.dart` — the home: what needs you, live work, recent
-  surfaces and spaces. It replaces the graph/whiteboard home.
-- `lib/stage/` — the first stage slice: a conversation surface, a normalised
-  canvas (Markdraw), and the agent's run, tree and diff inspector. On desktop a
-  stage is a split; on a phone it is one primary surface with the others one tap
-  away.
+- `lib/desktop/empty_home.dart` — the home: wallpaper, dock and open windows,
+  with one line to Ino. It is empty on purpose; the desktop is the surface.
 - `lib/desktop/` — the desktop shell, window manager, OS bar and the compact
   destinations (`Today`, `Chat`, `Active`, `Apps`, `You` in `compact_places.dart`).
 - `lib/workspace/` — the chat, files and friends workspaces.
@@ -22,11 +18,11 @@ The graph is an Explore surface (`lib/desktop/desktop_brain_topology.dart` and
 ## Preview harness
 
 ```bash
-flutter run -t tool/stage_preview.dart
+flutter run -t tool/home_preview.dart
 ```
 
-Open `?frame=today-desktop`, `?frame=today-mobile`, `?frame=stage-desktop` or
-`?frame=stage-mobile` for a single exact-size frame used by review screenshots.
+Open `?frame=home-desktop` or `?frame=home-mobile` for a single exact-size frame
+used by review screenshots.
 
 ## Checks
 

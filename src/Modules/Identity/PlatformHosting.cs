@@ -2,7 +2,7 @@ using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Connections.Integrations;
-using DigitalBrain.Capabilities.Connections.Sealing;
+using DigitalBrain.Capabilities.Connections.Requests;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Runtime.Http.Connections.OAuth;
 using DigitalBrain.Runtime.Http.Surface;
@@ -59,6 +59,8 @@ public static class PlatformHosting
         services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Entries.IBrainProviderKeys, IntoChat.OS.Modules.Identity.Entries.BrainProviderKeys>();
         services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Entries.IBrainProviderKeyStatus, IntoChat.OS.Modules.Identity.Entries.BrainProviderKeyStatus>();
         services.TryAddSingleton<ConnectorCatalog>();
+        services.TryAddSingleton<IConnectionCommands, ConnectionService>();
+        services.TryAddSingleton<IDeploymentCredentials, DeploymentCredentials>();
         services.TryAddSingleton<ICapabilities, Capabilities>();
         silo.AddStartupTask<IntegrationSeeder>();
         services.TryAddSingleton<DigitalBrain.Identity.Local.Directory.IDirectoryChangeObserver>(

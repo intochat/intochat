@@ -156,6 +156,7 @@ public sealed class MunclyAppFacts
             var brain = new BrainId("local");
             await using var os = TestOS.Local(o => o.Services = services)
                 .RegisterCatalog()
+                .Register<DigitalBrain.Capabilities.Connections.Catalog.ConnectionCatalogNeuron>()
                 .Register<FakeMunclyMcpConnectionNeuron>();
             os.Register<MunclyApp>();
 
@@ -415,7 +416,7 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
             DateTimeOffset.UtcNow,
             null));
 
-    public Task<ConnectionView> Connect(string authMethodId, string value)
+    public async Task<ConnectionView> Connect(string authMethodId, string value)
     {
         LastConnectedKey = Id.Key;
         LastAuthMethodId = authMethodId;
@@ -426,7 +427,13 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
         {
             CurrentUrl = urlProp.GetString() ?? string.Empty;
         }
-        return ((IConnection)this).Read();
+        var name = Id.Key.Split('/').Last();
+        var catalog = Context.Get<DigitalBrain.Capabilities.Connections.Catalog.IConnectionCatalog>(
+            DigitalBrain.Capabilities.Connections.Catalog.IConnectionCatalog.Id(Id.Brain.Value));
+        await catalog.Subscribed();
+        await Publish(new DigitalBrain.Capabilities.Connections.ConnectionConnected("mcp", name, authMethodId, CurrentUrl, DateTimeOffset.UtcNow));
+        await Publish(new DigitalBrain.Capabilities.Connections.ConnectionDescribed("mcp", name, "Muncly CRM", CurrentUrl, 2));
+        return await ((IConnection)this).Read();
     }
 
     public Task<ConnectionView> Probe()

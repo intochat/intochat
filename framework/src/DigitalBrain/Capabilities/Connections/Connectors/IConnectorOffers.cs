@@ -36,7 +36,10 @@ public sealed class DefaultConnectorOffers : IConnectorOffers
     public IReadOnlyList<ConnectorDefinition> Declared => _connectors;
 
     /// <inheritdoc />
-    public IReadOnlyList<ConnectorDefinition> Offered => _connectors;
+    public IReadOnlyList<ConnectorDefinition> Offered
+        => _neuronTypes is null
+            ? _connectors
+            : [.. _connectors.Where(c => _neuronTypes.Types.Contains(c.Id))];
 
     /// <inheritdoc />
     public IReadOnlyList<CapabilityId> ProvidesOf(string connectorId)

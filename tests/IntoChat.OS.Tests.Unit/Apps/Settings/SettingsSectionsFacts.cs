@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Invocation;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
@@ -53,13 +54,11 @@ public sealed class SettingsSectionsFacts
         var state = new SettingsAppState
         {
             Section = "connections",
-            Connections = new ConnectionsSettingsState(
-                ActiveConnections:
-                [
-                    new SettingsConnectionRow("connection/github/main", "github", "main", "GitHub · main", ConnectionStatus.Connected, "intochat/os"),
-                    new SettingsConnectionRow("connection/mcp/docs", "mcp", "docs", "Docs", ConnectionStatus.Connected, ToolCount: 5),
-                ],
-                McpServers: [new McpServerRow("docs", "Docs", "https://example.org/mcp", Connected: true, ToolCount: 5)]),
+            Connections = new ConnectionsSettingsState(Rows:
+            [
+                new ConnectionRow("owner/connection/github/main", "github", "main", "GitHub · main", "intochat/os", ConnectionStatus.Connected, null, 0, ConnectionKind.Account, [], now),
+                new ConnectionRow("owner/connection/mcp/docs", "mcp", "docs", "Docs", "https://example.org/mcp", ConnectionStatus.Connected, null, 5, ConnectionKind.ToolServer, [], now),
+            ]),
             Devices = new DevicesSettingsState(EnrolledDevices:
             [
                 new SettingsEnrolledDeviceRow("pc-1", "Studio", Online: true, Revoked: false, now, now, ["client.code-sandbox"], []),
@@ -68,16 +67,16 @@ public sealed class SettingsSectionsFacts
 
         var json = Serialize(new ConnectionsSection(), state, "connections");
 
-        Assert.Contains("Active Connections", json, StringComparison.Ordinal);
-        Assert.Contains("\"key\":\"conn:active:github:main\"", json, StringComparison.Ordinal);
+        Assert.Contains("Accounts", json, StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"conn:row:owner/connection/github/main\"", json, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"conn:device:pc-1\"", json, StringComparison.Ordinal);
-        Assert.Contains("MCP tool servers", json, StringComparison.Ordinal);
+        Assert.Contains("Tool servers", json, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"mcp:docs\"", json, StringComparison.Ordinal);
         // The catalog row is the only tool-server row for that server, whatever the live connection projection says.
         var toolServerRows = Regex.Matches(json, Regex.Escape("\"key\":\"mcp:row:docs\""));
         Assert.True(toolServerRows.Count == 1, $"Expected one tool-server row for docs, found {toolServerRows.Count}.");
-        Assert.DoesNotContain("conn:active:mcp:docs", json, StringComparison.Ordinal);
-        Assert.Contains("Connected \\u00B7 5 tool(s)", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("conn:row:owner/connection/mcp/docs", json, StringComparison.Ordinal);
+        Assert.Contains("Connected \\u00B7 5 tools", json, StringComparison.Ordinal);
     }
 
     [Theory]

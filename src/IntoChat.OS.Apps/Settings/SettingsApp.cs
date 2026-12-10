@@ -12,9 +12,9 @@ using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Connections.Requests;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -28,7 +28,6 @@ using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
-using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.Modules.Web;
 using IntoChat.OS.UI;
@@ -74,10 +73,9 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         Action<Uri>? openBrowser = null,
         TunnelSwitch? tunnel = null,
         IBrainOwners? brainOwners = null,
+        IConnectionCommands? connectionCommands = null,
         IOAuthDeviceFlow? deviceFlow = null,
         IConnectionSecretBinder? secretBinder = null,
-        IBrainObserver? brainObserver = null,
-        IOptions<McpModuleOptions>? mcpOptions = null,
         IReadOnlyList<ConnectorDefinition>? connectorDefinitions = null,
         MachineId? machineId = null,
         IBrainProviderKeyStatus? providerKeyStatus = null,
@@ -88,7 +86,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     {
         Appearance = new AppearanceDomain(preferenceStore);
         Devices = new DevicesSettingsDomain(configuration, pendingStore, computeRouter, codeSandboxConsent, resourceConsent, engineeringConsent, openBrowser);
-        Connections = new ConnectionsSettingsDomain(tunnel, brainOwners, deviceFlow, secretBinder, brainObserver, mcpOptions, connectorDefinitions);
+        Connections = new ConnectionsSettingsDomain(tunnel, brainOwners, connectionCommands, deviceFlow, secretBinder, connectorDefinitions);
         Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration);
         Workspace = new WorkspaceSettingsDomain();
         Apps = new AppsSettingsDomain();
@@ -397,13 +395,6 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
                 if (Decision.Check("install-link", SettingsRules.InstallLinkUrlRule(link)) is { } refusedLink) { await RejectAsync(refusedLink.Rejection); return; }
                 await Turn.UserSettings.SetVariable("apps.last-install-link", link);
                 await UpdateAsync(State with { Sheet = null, Status = $"Inspecting Smart App manifest from {link}." });
-                return;
-            case "add-connection" or "google-drive" or "google_drive":
-                var connectorId = string.IsNullOrWhiteSpace(Val("connectorId")) && sheet is "google-drive" or "google_drive" ? "google-drive" : Val("connectorId");
-                if (Decision.Check("add-connection", SettingsRules.ValidateConnectionKey(connectorId)) is { } refusedConn) { await RejectAsync(refusedConn.Rejection); return; }
-                var connectionId = SettingsRules.NormalizeConnectionSlug(Val("connectionId"), fallback: "main");
-                var (connState, _) = await Connections.RefreshConnectionsAsync(Turn, State, new SettingsRefreshConnections($"{connectorId}/{connectionId}"));
-                await UpdateAsync(connState with { Sheet = null, Status = $"Registered connection '{connectorId}/{connectionId}'." });
                 return;
             case "ollama-config":
                 var endpoint = Val("endpoint");

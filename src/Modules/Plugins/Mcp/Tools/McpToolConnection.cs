@@ -625,6 +625,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
             try
             {
                 await Record(next, new ConnectionConnected(connectorId, connectionId, next.AuthMethodId, next.Account, next.ProbedAt)).ConfigureAwait(true);
+                await PublishAsync(new ConnectionDescribed(connectorId, connectionId, next.Title, next.Url, next.Tools.Length)).ConfigureAwait(true);
                 await PublishAsync(serverChanged).ConfigureAwait(true);
                 return;
             }

@@ -2,6 +2,7 @@ namespace DigitalBrain.Capabilities.Connections.Catalog;
 
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Connections.Requests;
 using DigitalBrain.Neurons;
 
@@ -10,6 +11,7 @@ using DigitalBrain.Neurons;
 public sealed class ConnectionCatalogNeuron : Neuron<ConnectionCatalog>, IConnectionCatalog, IConnectionRequests
 {
     private IConnectorOffers? _offers;
+    private IDeploymentCredentials? _credentials;
 
     /// <summary>Creates a new connection catalog neuron.</summary>
     public ConnectionCatalogNeuron(IConnectorOffers? offers = null)
@@ -20,6 +22,9 @@ public sealed class ConnectionCatalogNeuron : Neuron<ConnectionCatalog>, IConnec
     private string BrainId => Id.Brain.Value;
 
     private IConnectorOffers Offers => _offers ??= ResolveOffers();
+
+    private IDeploymentCredentials? Credentials
+        => _credentials ??= Seat.Services.GetService(typeof(IDeploymentCredentials)) as IDeploymentCredentials;
 
     private IConnectorOffers ResolveOffers()
         => Seat.Services.GetService(typeof(IConnectorOffers)) as IConnectorOffers
@@ -35,7 +40,8 @@ public sealed class ConnectionCatalogNeuron : Neuron<ConnectionCatalog>, IConnec
             typeof(ConnectionExpired),
             typeof(ConnectionFailing),
             typeof(ConnectionAdopted),
-            typeof(ConnectionDisconnected)).ConfigureAwait(true);
+            typeof(ConnectionDisconnected),
+            typeof(ConnectionDescribed)).ConfigureAwait(true);
     }
 
     /// <summary>Handles connection connected facts to update the catalog row.</summary>
@@ -45,7 +51,7 @@ public sealed class ConnectionCatalogNeuron : Neuron<ConnectionCatalog>, IConnec
         var key = ConnectionKeys.For(BrainId, signal.ConnectorId, signal.ConnectionId);
         var existing = State.RowOf(key);
         var lastProbed = signal.ProbedAt ?? existing?.LastProbedAt;
-        var row = new CatalogRow(key, signal.ConnectorId, signal.ConnectionId, ConnectionStatus.Connected, signal.Account, lastProbed);
+        var row = new CatalogRow(key, signal.ConnectorId, signal.ConnectionId, ConnectionStatus.Connected, signal.Account, lastProbed) { Detail = null };
         return Apply(State.Put(row));
     }
 
@@ -67,7 +73,7 @@ public sealed class ConnectionCatalogNeuron : Neuron<ConnectionCatalog>, IConnec
         var key = ConnectionKeys.For(BrainId, signal.ConnectorId, signal.ConnectionId);
         var existing = State.RowOf(key);
         var lastProbed = signal.ProbedAt ?? existing?.LastProbedAt;
-        var row = new CatalogRow(key, signal.ConnectorId, signal.ConnectionId, ConnectionStatus.Failing, existing?.Account, lastProbed);
+        var row = new CatalogRow(key, signal.ConnectorId, signal.ConnectionId, ConnectionStatus.Failing, existing?.Account, lastProbed) { Detail = signal.Detail };
         return Apply(State.Put(row));
     }
 
@@ -89,6 +95,21 @@ public sealed class ConnectionCatalogNeuron : Neuron<ConnectionCatalog>, IConnec
         return Apply(State.Without(key));
     }
 
+    // A connector describes its own display facts; the catalog stores them once.
+    [On]
+    public Task On(ConnectionDescribed described)
+    {
+        var key = ConnectionKeys.For(BrainId, described.ConnectorId, described.ConnectionId);
+        var existing = State.RowOf(key) ?? new CatalogRow(
+            key, described.ConnectorId, described.ConnectionId, ConnectionStatus.Disconnected, null, null);
+        return Apply(State.Put(existing with
+        {
+            DisplayName = described.DisplayName,
+            Endpoint = described.Endpoint,
+            ToolCount = described.ToolCount,
+        }));
+    }
+
     private Task Apply(ConnectionCatalog next)
     {
         if (ReferenceEquals(next, State))
@@ -104,6 +125,105 @@ public sealed class ConnectionCatalogNeuron : Neuron<ConnectionCatalog>, IConnec
 
     /// <inheritdoc />
     public Task<ConnectionCatalog> Read() => Task.FromResult(State);
+
+    /// <inheritdoc />
+    public async Task<ConnectionsView> Project()
+    {
+        var rows = Ordered(State.Rows).Select(ToRow).ToArray();
+        return new ConnectionsView(rows, await OffersAsync().ConfigureAwait(true));
+    }
+
+    private ConnectionRow ToRow(CatalogRow row)
+    {
+        var connector = Offers.Declared.FirstOrDefault(c => string.Equals(c.Id, row.ConnectorId, StringComparison.Ordinal));
+        var baseName = connector?.DisplayName ?? row.ConnectorId;
+        var display = !string.IsNullOrWhiteSpace(row.DisplayName)
+            ? row.DisplayName!
+            : string.Equals(row.ConnectionId, "main", StringComparison.OrdinalIgnoreCase) ? baseName : $"{baseName} · {row.ConnectionId}";
+        return new ConnectionRow(
+            row.Key,
+            row.ConnectorId,
+            row.ConnectionId,
+            display,
+            row.Endpoint ?? row.Account ?? row.ConnectionId,
+            row.Status,
+            row.Detail,
+            row.ToolCount,
+            connector?.IsToolServer == true ? ConnectionKind.ToolServer : ConnectionKind.Account,
+            [.. Offers.ProvidesOf(row.ConnectorId).Select(capability => capability.ToString())],
+            row.LastProbedAt);
+    }
+
+    private async Task<ConnectorOfferRow[]> OffersAsync()
+    {
+        var snapshots = new Dictionary<string, IntegrationSnapshot>(StringComparer.Ordinal);
+        if (Credentials is { } credentials)
+        {
+            foreach (var integration in Offers.Offered
+                .Where(static connector => connector.AuthMethods.Length > 0)
+                .SelectMany(Dependencies)
+                .Distinct(StringComparer.Ordinal))
+            {
+                try { snapshots[integration] = await credentials.ReadAsync(integration).ConfigureAwait(true); }
+                catch (Exception error) when (error is not OperationCanceledException) { /* an unreadable credential is shown as not ready */ }
+            }
+        }
+
+        return
+        [
+            .. Offers.Offered
+                .Where(static connector => connector.AuthMethods.Length > 0)
+                .Select(connector => OfferOf(connector, snapshots)),
+        ];
+    }
+
+    private ConnectorOfferRow OfferOf(ConnectorDefinition connector, IReadOnlyDictionary<string, IntegrationSnapshot> snapshots)
+    {
+        var existing = State.Rows
+            .Where(row => string.Equals(row.ConnectorId, connector.Id, StringComparison.Ordinal))
+            .OrderBy(row => row.Status == ConnectionStatus.Connected ? 0 : 1)
+            .FirstOrDefault();
+        var methods = connector.AuthMethods
+            .Select(id => MethodOf(connector, id, snapshots))
+            .ToArray();
+        return new ConnectorOfferRow(
+            connector.Id,
+            connector.DisplayName,
+            existing?.Account,
+            HasNeuron: true,
+            methods,
+            existing?.ConnectionId,
+            existing?.Status);
+    }
+
+    private static AuthMethodRow MethodOf(
+        ConnectorDefinition connector, string authMethodId, IReadOnlyDictionary<string, IntegrationSnapshot> snapshots)
+    {
+        var ready = ConnectorAvailability.IsMethodAvailable(connector, authMethodId, snapshots);
+        if (connector.OAuthMethods.FirstOrDefault(m => string.Equals(m.Id, authMethodId, StringComparison.Ordinal)) is { } oauth)
+        {
+            return new AuthMethodRow(authMethodId, "Sign in", "oauth", ready,
+                ready ? null : $"Sign-in for {connector.DisplayName} is not configured by this deployment.");
+        }
+
+        if (connector.DeviceMethods.FirstOrDefault(m => string.Equals(m.Id, authMethodId, StringComparison.Ordinal)) is { } device)
+        {
+            return new AuthMethodRow(authMethodId, device.DisplayName ?? "Sign in", "device", ready,
+                ready ? null : $"Sign-in for {connector.DisplayName} is not configured by this deployment.");
+        }
+
+        return new AuthMethodRow(authMethodId, "Connect", "credential", ready, null);
+    }
+
+    private static IEnumerable<string> Dependencies(ConnectorDefinition connector)
+    {
+        foreach (var id in connector.RequiredIntegrations.Concat(connector.OptionalIntegrations)) { yield return id; }
+        foreach (var method in connector.OAuthMethods) { yield return method.IntegrationId; }
+        foreach (var method in connector.DeviceMethods)
+        {
+            if (!string.IsNullOrWhiteSpace(method.IntegrationId)) { yield return method.IntegrationId!; }
+        }
+    }
 
     /// <inheritdoc />
     public Task<ConnectorKind[]> ListKinds()

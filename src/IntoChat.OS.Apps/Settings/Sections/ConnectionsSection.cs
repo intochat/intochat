@@ -1,77 +1,68 @@
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Settings.Fields;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Settings.Sections;
 
-/// <summary>Connected accounts, tool servers and paired PCs. Each kind of connection has one row model.</summary>
+/// <summary>Accounts, tool servers and paired PCs. One row model, one projection.</summary>
 internal sealed class ConnectionsSection : ISettingsSection
 {
     public IReadOnlyList<string> Pages => ["connections"];
 
     public Node Render(string pageId, SettingsContext context)
-    {
-        var subPage = context.App.SubPage;
-        return SettingsPageRenderer.Render(
-            string.IsNullOrWhiteSpace(subPage) ? ConnectionsPage(context) : DetailPage(context, subPage.Trim()),
-            context);
-    }
+        => SettingsPageRenderer.Render(ConnectionsPage(context), context);
 
     private static SettingsPageModel ConnectionsPage(SettingsContext context)
     {
         var state = context.App.Connections;
-        var active = (state.ActiveConnections ?? [])
-            .OrderBy(static c => c.Key, StringComparer.OrdinalIgnoreCase)
+        var accounts = (state.Rows ?? []).Where(static row => row.Kind == ConnectionKind.Account).ToArray();
+        var tools = (state.Rows ?? []).Where(static row => row.Kind == ConnectionKind.ToolServer).ToArray();
+        var connectedCount = accounts.Count(static row => row.Status == ConnectionStatus.Connected);
+        var offers = (state.Offers ?? [])
+            .Where(static offer => offer.ExistingStatus != ConnectionStatus.Connected)
+            .Where(static offer => offer.AuthMethods.Any(static method => string.Equals(method.Kind, "oauth", StringComparison.Ordinal)))
+            .Where(static offer => offer.Id is not ("github" or "muncly" or "mcp"))
             .ToArray();
-        var accounts = active.Where(static c => !string.Equals(c.ConnectorId, IMcpToolConnection.TypeName, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var connectedCount = accounts.Count(static c => c.Status == ConnectionStatus.Connected);
-        var offers = state.AvailableConnectors is { Length: > 0 } ? state.AvailableConnectors : ConnectionsSettingsDomain.DefaultConnectorOffers;
 
-        var accountRows = accounts.Select(AccountRow).ToList();
         var groups = new List<SettingsGroupModel>
         {
-            new("active", "Active Connections",
-                accountRows.Count > 0
-                    ? accountRows
-                    : [new SettingsRowModel("conn:none", "No external connections yet", "Connect a service below.")],
-                Trailing: _ => StatusPill(connectedCount > 0 ? StatusKind.Done : StatusKind.Idle, $"{connectedCount} active connection(s)"),
-                Description: "Live accounts projected from IConnectionCatalog"),
-            new("mcp-servers", "MCP tool servers",
-                ToolServerRows(state, active),
+            new("accounts", "Accounts",
+                accounts.Length > 0
+                    ? [.. accounts.Select(AccountRow)]
+                    : [new SettingsRowModel("conn:none", "No accounts connected yet", "Connect a service below.")],
+                Trailing: _ => StatusPill(connectedCount > 0 ? StatusKind.Done : StatusKind.Idle, $"{connectedCount} connected"),
+                Description: "External accounts this brain holds, with their sealed credential"),
+            new("tools", "Tool servers",
+                tools.Length > 0
+                    ? [.. tools.Select(ToolServerRow)]
+                    : [new SettingsRowModel("mcp:none", "No MCP servers configured yet.")],
                 Description: "Streamable HTTP MCP servers whose tools reach Ino"),
             new("devices", "Devices",
                 DeviceRows(context),
                 Description: "Windows PCs enrolled in this brain; link or revoke them on Devices"),
         };
 
-        groups.Add(GitHubGroup(state));
+        if (offers.Length > 0)
+        {
+            groups.Add(new SettingsGroupModel("cloud", "Cloud accounts",
+                [.. offers.Select(OfferRow)],
+                Description: "Sign in to another service this deployment offers"));
+        }
 
+        groups.Add(GitHubGroup(state));
         groups.Add(new SettingsGroupModel("muncly", "Muncly CRM",
         [
             new SettingsRowModel("conn:muncly-form", "Muncly CRM workspace",
                 "Connect your Muncly CRM workspace and MCP tools on connection/mcp/muncly-crm",
                 Below: ctx => SettingsControls.MunclyConnectForm(ctx.Children, state)),
         ]));
-
-        var oauthOffers = offers
-            .Where(static o => !string.Equals(o.Id, "github", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(o.Id, "muncly", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(o.Id, "mcp", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        if (oauthOffers.Length > 0)
-        {
-            groups.Add(new SettingsGroupModel("oauth", "Cloud Services (OAuth)",
-                oauthOffers.Select(offer => OAuthRow(offer, accounts)).ToList(),
-                Description: "Authorize Google Drive, Gmail, Salesforce, and other catalog connectors"));
-        }
-
         groups.Add(new SettingsGroupModel("mcp-add", "Add Authenticated MCP Server",
         [
             new SettingsRowModel("conn:mcp-add-form", "Streamable HTTP MCP server",
@@ -82,7 +73,7 @@ internal sealed class ConnectionsSection : ISettingsSection
         return new SettingsPageModel(
             "connections",
             "Connections",
-            "Catalog-driven external accounts, GitHub, Muncly CRM, and authenticated MCP servers.",
+            "Accounts, tool servers and devices this brain holds.",
             groups,
             Trailing: _ => Button("Refresh", Icons.RefreshCw)
                 .Key("conn:refresh")
@@ -90,95 +81,68 @@ internal sealed class ConnectionsSection : ISettingsSection
                 .Sends(new SettingsRefreshConnections()));
     }
 
-    private static SettingsRowModel AccountRow(SettingsConnectionRow connection)
+    private static SettingsRowModel AccountRow(ConnectionRow row)
     {
-        var statusKind = connection.Status switch
-        {
-            ConnectionStatus.Connected => StatusKind.Done,
-            ConnectionStatus.Expired => StatusKind.NeedsYou,
-            ConnectionStatus.Failing => StatusKind.Error,
-            _ => StatusKind.Idle,
-        };
-        var statusLabel = connection.Status switch
-        {
-            ConnectionStatus.Connected when connection.ToolCount > 0 => $"Connected · {connection.ToolCount} tools",
-            ConnectionStatus.Connected => "Connected",
-            ConnectionStatus.Expired => "Expired",
-            ConnectionStatus.Failing => string.IsNullOrWhiteSpace(connection.Detail) ? "Failing" : $"Failing · {connection.Detail}",
-            _ => "Disconnected",
-        };
-        var subtitle = !string.IsNullOrWhiteSpace(connection.Account)
-            ? connection.Account!
-            : !string.IsNullOrWhiteSpace(connection.Endpoint) ? connection.Endpoint! : connection.Key;
-
+        var (statusKind, statusLabel) = Status(row);
         return new SettingsRowModel(
-            $"conn:active:{connection.ConnectorId}:{connection.ConnectionId}",
-            connection.DisplayName,
-            subtitle,
+            $"conn:row:{row.Key}",
+            row.DisplayName,
+            row.Subtitle,
             Control: _ => HStack(Space.Sm)[
                 StatusPill(statusKind, statusLabel),
                 Button("Probe", Icons.RefreshCw)
-                    .Key($"conn:probe:{connection.ConnectorId}:{connection.ConnectionId}")
+                    .Key($"conn:probe:{row.ConnectorId}:{row.ConnectionId}")
                     .Small()
-                    .Sends(new SettingsProbeConnection(connection.ConnectorId, connection.ConnectionId)),
+                    .Sends(new SettingsProbeConnection(row.ConnectorId, row.ConnectionId)),
                 DangerButton("Disconnect", Icons.Trash2)
-                    .Key($"conn:disconnect:{connection.ConnectorId}:{connection.ConnectionId}")
+                    .Key($"conn:disconnect:{row.ConnectorId}:{row.ConnectionId}")
                     .Small()
-                    .Sends(new SettingsDisconnectConnection(connection.ConnectorId, connection.ConnectionId))
+                    .Sends(new SettingsDisconnectConnection(row.ConnectorId, row.ConnectionId))
             ]);
     }
 
-    // A tool server is listed once: the catalog's MCP section and the live connection row are the same server.
-    private static List<SettingsRowModel> ToolServerRows(ConnectionsSettingsState state, SettingsConnectionRow[] active)
+    private static SettingsRowModel ToolServerRow(ConnectionRow row)
     {
-        var servers = new Dictionary<string, (McpServerRow Row, bool Catalog)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var server in state.McpServers ?? [])
-        {
-            if (!string.IsNullOrWhiteSpace(server.Name)) { servers[server.Name] = (server, true); }
-        }
-        foreach (var connection in active.Where(static c => string.Equals(c.ConnectorId, IMcpToolConnection.TypeName, StringComparison.OrdinalIgnoreCase)))
-        {
-            if (string.IsNullOrWhiteSpace(connection.ConnectionId) || servers.ContainsKey(connection.ConnectionId)) { continue; }
-            servers[connection.ConnectionId] = (new McpServerRow(
-                connection.ConnectionId,
-                connection.DisplayName,
-                connection.Account ?? connection.Endpoint ?? "",
-                connection.Status == ConnectionStatus.Connected,
-                connection.ToolCount,
-                connection.Status switch
-                {
-                    ConnectionStatus.Connected => null,
-                    ConnectionStatus.Failing => connection.Detail,
-                    _ => string.IsNullOrWhiteSpace(connection.Detail) ? "Disconnected" : connection.Detail,
-                }), false);
-        }
-
-        if (servers.Count == 0)
-        {
-            return [new SettingsRowModel("mcp:none", "No MCP servers configured yet.")];
-        }
-
-        return
-        [
-            .. servers.Values
-                .OrderBy(static s => s.Row.Name, StringComparer.Ordinal)
-                .Select(server => new SettingsRowModel(
-                    $"mcp:row:{server.Row.Name}",
-                    string.IsNullOrWhiteSpace(server.Row.Title) ? server.Row.Name : server.Row.Title,
-                    server.Row.Url,
-                    Control: _ => HStack(Space.Sm)[
-                        StatusPill(
-                            server.Row.Connected ? StatusKind.Done : !string.IsNullOrWhiteSpace(server.Row.Error) ? StatusKind.Error : StatusKind.Idle,
-                            server.Row.Connected
-                                ? server.Catalog ? $"Connected · {server.Row.ToolCount} tool(s)" : $"Connected · {server.Row.ToolCount} tools"
-                                : !string.IsNullOrWhiteSpace(server.Row.Error) ? server.Row.Error! : "Disconnected"),
-                        DangerButton("Remove", Icons.Trash2)
-                            .Key($"mcp:{server.Row.Name}")
-                            .Small()
-                            .Sends(new SettingsMcpRemove(server.Row.Name))
-                    ])),
-        ];
+        var (statusKind, statusLabel) = Status(row);
+        return new SettingsRowModel(
+            $"mcp:row:{row.ConnectionId}",
+            row.DisplayName,
+            row.Subtitle,
+            Control: _ => HStack(Space.Sm)[
+                StatusPill(statusKind, statusLabel),
+                DangerButton("Remove", Icons.Trash2)
+                    .Key($"mcp:{row.ConnectionId}")
+                    .Small()
+                    .Sends(new SettingsMcpRemove(row.ConnectionId))
+            ]);
     }
+
+    private static SettingsRowModel OfferRow(ConnectorOfferRow offer)
+    {
+        var method = offer.AuthMethods.FirstOrDefault(static candidate => string.Equals(candidate.Kind, "oauth", StringComparison.Ordinal));
+        var ready = method?.Ready == true;
+        return new SettingsRowModel(
+            $"conn:offer:{offer.Id}",
+            offer.DisplayName,
+            method?.DisplayName ?? string.Join(", ", offer.AuthMethods.Select(static candidate => candidate.DisplayName)),
+            Control: _ => HStack(Space.Sm)[
+                StatusPill(ready ? StatusKind.Idle : StatusKind.NeedsYou, ready ? "Not connected" : method?.NotReadyReason ?? "Needs deployment setup"),
+                PrimaryButton("Sign in", "plug")
+                    .Key($"conn:oauth:{offer.Id}")
+                    .Small()
+                    .Disabled(!ready)
+                    .WithIntent(IntentKind.OpenWindow, $"/connections/login/{offer.Id}")
+            ]);
+    }
+
+    private static (StatusKind Kind, string Label) Status(ConnectionRow row) => row.Status switch
+    {
+        ConnectionStatus.Connected when row.ToolCount > 0 => (StatusKind.Done, $"Connected · {row.ToolCount} tools"),
+        ConnectionStatus.Connected => (StatusKind.Done, "Connected"),
+        ConnectionStatus.Expired => (StatusKind.NeedsYou, "Expired"),
+        ConnectionStatus.Failing => (StatusKind.Error, string.IsNullOrWhiteSpace(row.Detail) ? "Failing" : $"Failing · {row.Detail}"),
+        _ => (StatusKind.Idle, "Disconnected"),
+    };
 
     private static List<SettingsRowModel> DeviceRows(SettingsContext context)
     {
@@ -265,88 +229,13 @@ internal sealed class ConnectionsSection : ISettingsSection
             MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start.")
         ];
     }
-
-    private static SettingsRowModel OAuthRow(SettingsConnectorOffer offer, SettingsConnectionRow[] active)
-    {
-        var existing = active.FirstOrDefault(c => string.Equals(c.ConnectorId, offer.Id, StringComparison.OrdinalIgnoreCase));
-        var isConnected = existing?.Status == ConnectionStatus.Connected;
-        return new SettingsRowModel(
-            $"conn:offer:{offer.Id}",
-            offer.DisplayName,
-            string.Join(", ", offer.AuthMethods),
-            Control: _ => HStack(Space.Sm)[
-                StatusPill(isConnected ? StatusKind.Done : StatusKind.Idle, isConnected ? "Connected" : "Not connected"),
-                PrimaryButton(isConnected ? "Reconnect" : "Connect OAuth", "plug")
-                    .Key($"conn:oauth:{offer.Id}")
-                    .Small()
-                    .WithIntent(IntentKind.OpenWindow, $"/connections/login/{offer.Id}")
-            ]);
-    }
-
-    private static SettingsPageModel DetailPage(SettingsContext context, string subPage)
-    {
-        var matched = (context.App.Connections.ActiveConnections ?? []).FirstOrDefault(c =>
-            string.Equals(c.ConnectorId, subPage, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(c.ConnectionId, subPage, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(c.Key, subPage, StringComparison.OrdinalIgnoreCase));
-        var heading = $"ConnectionPage · {subPage}";
-        IReadOnlyList<IReadOnlyList<string>> rows =
-        [
-            ["Connector", matched?.ConnectorId ?? subPage],
-            ["Neuron URI", $"neuron://local/{matched?.Key ?? $"connection/{subPage}"}"],
-            ["Status", matched?.Status.ToString() ?? "Not connected"],
-            ["Account", matched?.Account ?? "Not configured"],
-        ];
-
-        return new SettingsPageModel(
-            $"detail-conn-{subPage}",
-            heading,
-            "Live connection status, endpoint, and capability bindings.",
-            [
-                new SettingsGroupModel("details", $"Connections / {subPage}",
-                [
-                    new SettingsRowModel("details:table", heading,
-                        Custom: new SettingsCustomField(_ => Table(heading, ["Property", "Value"], rows))),
-                ]),
-            ],
-            BackLabel: "Back to Connections",
-            Back: _ => Sends(new SettingsGoBack()));
-    }
 }
-
-public sealed record SettingsConnectionRow(
-    string Key,
-    string ConnectorId,
-    string ConnectionId,
-    string DisplayName,
-    ConnectionStatus Status,
-    string? Account = null,
-    int ToolCount = 0,
-    string? Endpoint = null,
-    DateTimeOffset? LastProbedAt = null,
-    string? Detail = null);
-
-public sealed record McpServerRow(
-    string Name,
-    string Title,
-    string Url,
-    bool Connected,
-    int ToolCount,
-    string? Error = null);
-
-public sealed record SettingsConnectorOffer(
-    string Id,
-    string DisplayName,
-    string[] AuthMethods,
-    string ExternalSystem);
 
 public sealed record ConnectionsSettingsState(
     string Section = "connections",
     string? SubPage = null,
-    SettingsConnectionRow[]? ActiveConnections = null,
-    SettingsConnectorOffer[]? AvailableConnectors = null,
-    McpServerRow[]? McpServers = null,
-    IReadOnlyList<string>? FriendGrants = null,
+    ConnectionRow[]? Rows = null,
+    ConnectorOfferRow[]? Offers = null,
     string[]? ManagedControls = null,
     bool? WebhooksTunnelOn = null,
     bool WebhooksTunnelManaged = false,
@@ -361,11 +250,6 @@ public sealed record ConnectionsSettingsState(
     [JsonIgnore] public string? DeviceFlowVerificationUri { get; init; }
     [JsonIgnore] public string? DeviceFlowStatus { get; init; }
 
-    [Invariant("Active connection keys are non-empty and unique."), JsonIgnore]
-    public bool ValidConnectionsInvariant =>
-        (ActiveConnections ?? []).All(static c => !string.IsNullOrWhiteSpace(c.Key))
-        && (ActiveConnections ?? []).Select(static c => c.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == (ActiveConnections ?? []).Length;
-
     [IgnoreExplore]
     public ConnectionsSettingsState ClearDeviceFlow(string? status = null) => this with
     {
@@ -374,49 +258,4 @@ public sealed record ConnectionsSettingsState(
         DeviceFlowVerificationUri = null,
         DeviceFlowStatus = status,
     };
-
-    [IgnoreExplore]
-    public ConnectionsSettingsState UpsertConnection(SettingsConnectionRow row)
-    {
-        var map = (ActiveConnections ?? []).Where(static r => !string.IsNullOrWhiteSpace(r.Key)).ToDictionary(static r => r.Key, StringComparer.OrdinalIgnoreCase);
-        map[row.Key] = row;
-        return this with { ActiveConnections = [.. map.Values.OrderBy(static r => r.Key, StringComparer.OrdinalIgnoreCase)] };
-    }
-
-    [IgnoreExplore]
-    public ConnectionsSettingsState UpsertMcp(McpServerRow row)
-    {
-        var map = (McpServers ?? []).Where(static r => !string.IsNullOrWhiteSpace(r.Name)).ToDictionary(static r => r.Name, StringComparer.OrdinalIgnoreCase);
-        map[row.Name] = row;
-        return this with { McpServers = [.. map.Values.OrderBy(static r => r.Name, StringComparer.Ordinal)] };
-    }
-
-    [IgnoreExplore]
-    public ConnectionsSettingsState ApplyManualRegistration(string? connectionKey, string? friendApp)
-    {
-        var active = (ActiveConnections ?? []).ToList();
-        if (!string.IsNullOrWhiteSpace(connectionKey))
-        {
-            var trimmedKey = connectionKey.Trim();
-            if (!active.Any(c => string.Equals(c.Key, trimmedKey, StringComparison.OrdinalIgnoreCase)))
-            {
-                var norm = trimmedKey.Trim('/');
-                var idx = norm.IndexOf("/connection/", StringComparison.OrdinalIgnoreCase);
-                if (idx >= 0) { norm = norm[(idx + "/connection/".Length)..]; }
-                else if (norm.StartsWith("connection/", StringComparison.OrdinalIgnoreCase)) { norm = norm["connection/".Length..]; }
-                var parts = norm.Split('/', 2, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                var (cid, connId) = parts.Length == 2 ? (parts[0], parts[1]) : (norm, "main");
-                active.Add(new SettingsConnectionRow(trimmedKey, cid, connId, trimmedKey, ConnectionStatus.Connected));
-            }
-        }
-
-        var grants = (FriendGrants ?? []).ToList();
-        if (!string.IsNullOrWhiteSpace(friendApp))
-        {
-            var entry = $"sdk -> {friendApp.Trim()} ({(string.IsNullOrWhiteSpace(connectionKey) ? "storage@1" : connectionKey.Trim())})";
-            if (!grants.Contains(entry, StringComparer.Ordinal)) { grants.Add(entry); }
-        }
-
-        return this with { ActiveConnections = [.. active.OrderBy(static c => c.Key, StringComparer.OrdinalIgnoreCase)], FriendGrants = grants };
-    }
 }

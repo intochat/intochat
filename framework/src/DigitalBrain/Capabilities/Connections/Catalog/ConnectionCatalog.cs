@@ -9,7 +9,15 @@ public sealed record CatalogRow(
     string ConnectionId,
     ConnectionStatus Status,
     string? Account,
-    DateTimeOffset? LastProbedAt);
+    DateTimeOffset? LastProbedAt)
+{
+    // Display facts a connector publishes through ConnectionDescribed. Optional so older
+    // catalog state loads unchanged.
+    public string? DisplayName { get; init; }
+    public string? Endpoint { get; init; }
+    public int ToolCount { get; init; }
+    public string? Detail { get; init; }
+}
 
 /// <summary>CQRS projection state of connection catalog and requests.</summary>
 public sealed record ConnectionCatalog

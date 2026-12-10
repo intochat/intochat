@@ -17,7 +17,7 @@ internal sealed class DataSection : ISettingsSection
 
     private static SettingsPageModel FilesPage(SettingsContext context)
     {
-        var active = context.App.Connections.ActiveConnections ?? [];
+        var active = context.App.Connections.Rows ?? [];
         var rows = new List<SettingsRowModel>
         {
             new("files:storage", "IntoChat storage", "Uploads, exports and everything Ino saves.",

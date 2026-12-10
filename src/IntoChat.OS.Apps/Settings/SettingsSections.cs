@@ -226,7 +226,6 @@ internal static class SettingsShell
     private static string SheetTitle(string sheet) => sheet switch
     {
         "install-link" => "Install a Smart App",
-        "add-connection" or "google-drive" or "google_drive" => "Add a connection",
         "ollama-config" => "Local model server",
         "invite" => "Invite a teammate",
         "export-archive" => "Backup and restore",
@@ -248,31 +247,6 @@ internal static class SettingsShell
                     AutomationName: "Install Smart App from link",
                     OnSubmit: onSubmit),
                 null),
-
-            "add-connection" or "google-drive" or "google_drive" => (
-                "Authorize an OAuth 2.0 or token-based integration through the zero-leakage Capability Broker.",
-                new FormProps(
-                    [
-                        new FormInput(
-                            "connectorId",
-                            "Connector",
-                            Value: sheet is "google-drive" or "google_drive" ? "google-drive" : "",
-                            Placeholder: "google-drive, github, gmail, salesforce",
-                            MaxLength: 64),
-                        new FormInput("connectionId", "Connection slug", Value: "main", Placeholder: "main", MaxLength: 64),
-                    ],
-                    "Connect integration",
-                    AutomationName: "Connect integration",
-                    OnSubmit: onSubmit),
-                sheet is "google-drive" or "google_drive"
-                    ? [
-                        PrimaryButton("Open OAuth sign-in", "external-link")
-                            .Key("settings:sheet:oauth-launch")
-                            .Small()
-                            .WithIntent(IntentKind.OpenWindow, "/connections/login/google-drive")
-                            .ToNode(),
-                    ]
-                    : null),
 
             "ollama-config" => (
                 $"Configure local Ollama or LM Studio server endpoint ({IntoChatOSNames.LocalOllamaEndpoint}) and reasoning effort.",

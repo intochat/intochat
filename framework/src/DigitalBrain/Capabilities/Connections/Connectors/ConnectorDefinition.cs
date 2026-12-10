@@ -17,6 +17,9 @@ public sealed record ConnectorDefinition(
     public OAuthMethod[] OAuthMethods { get; init; } = [];
     public OAuthDeviceMethod[] DeviceMethods { get; init; } = [];
 
+    // A tool server is a connection that also offers tool@1; the shell groups it separately.
+    public bool IsToolServer { get; init; }
+
     // What a connection offers is its module's ModuleManifest.Provides (05-07, R4-01); a connector declares no capabilities.
 
     public void Validate()

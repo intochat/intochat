@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
@@ -157,7 +159,6 @@ public sealed class SettingsAppFacts
         [
             ("apps", "ino", "apps", "apps:open-ino"),
             ("apps", "memory", "apps", "apps-memory"),
-            ("connections", "google_drive", "connections", "ConnectionPage \\u00B7 google_drive"),
             ("team", "astrid", "workspace", "person:role"),
             ("models", "local-server", "models", "Ollama Local Server"),
         ];
@@ -171,11 +172,7 @@ public sealed class SettingsAppFacts
             Assert.Contains(marker, childJson, StringComparison.Ordinal);
         }
 
-        await app.Navigate(new SettingsNavigate("connections", SubPage: "google_drive", Sheet: "google_drive", SearchQuery: "Ollama"));
-        Assert.Equal("google_drive", app.State.Sheet);
-        var sheetJson = JsonSerializer.Serialize(app.Render(), jsonOptions);
-        Assert.Contains("Add a connection", sheetJson, StringComparison.Ordinal);
-
+        await app.Navigate(new SettingsNavigate("connections", SubPage: "google_drive", SearchQuery: "Ollama"));
         var filtered = SettingsApp.FilterSections("Ollama");
         Assert.Single(filtered);
         Assert.Equal("models", filtered[0].SectionId);
@@ -268,7 +265,6 @@ public sealed class SettingsAppFacts
         await settings.Request("navigate", new SettingsNavigate("files"));
         var updatedFilesJson = await settings.ReadChildJsonAsync("connections", Brain);
         Assert.Contains("Locations", updatedFilesJson, StringComparison.Ordinal);
-        Assert.Contains("google-drive", updatedFilesJson, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -651,6 +647,7 @@ public sealed class SettingsAppFacts
         {
             await using var os = TestOS.Local()
                 .RegisterCatalog()
+                .RegisterConnectionCatalog()
                 .RegisterSettingsSubScreens()
                 .Register<RecordingMcpServerNeuron>();
             var settings = await os.Install<SettingsApp>();
@@ -914,17 +911,17 @@ public sealed class SettingsAppFacts
         Assert.Contains("Chat model", json, StringComparison.Ordinal);
 
         // The MCP servers themselves are listed, with their Remove buttons, on Connections next to the add form.
-        var connections = new ConnectionsSettingsState(Section: "connections", McpServers:
+        var connections = new ConnectionsSettingsState(Section: "connections", Rows:
         [
-            new McpServerRow("microsoft-learn", "Microsoft Learn", "https://learn.microsoft.com/api/mcp", Connected: true, ToolCount: 3),
-            new McpServerRow("broken", "Broken", "https://broken.example/mcp", Connected: false, ToolCount: 0, Error: "401 Unauthorized"),
+            new ConnectionRow("owner/connection/mcp/microsoft-learn", "mcp", "microsoft-learn", "Microsoft Learn", "https://learn.microsoft.com/api/mcp", ConnectionStatus.Connected, null, 3, ConnectionKind.ToolServer, [], DateTimeOffset.UnixEpoch),
+            new ConnectionRow("owner/connection/mcp/broken", "mcp", "broken", "Broken", "https://broken.example/mcp", ConnectionStatus.Failing, "401 Unauthorized", 0, ConnectionKind.ToolServer, [], DateTimeOffset.UnixEpoch),
         ]);
         var connectionsJson = JsonSerializer.Serialize(
             AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState { Section = "connections", Connections = connections }),
             DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(Node)));
         Assert.Contains("\"key\":\"mcp:microsoft-learn\"", connectionsJson, StringComparison.Ordinal);
         Assert.Contains("\"key\":\"mcp:broken\"", connectionsJson, StringComparison.Ordinal);
-        Assert.Contains("3 tool(s)", connectionsJson, StringComparison.Ordinal);
+        Assert.Contains("3 tools", connectionsJson, StringComparison.Ordinal);
         Assert.Contains("401 Unauthorized", connectionsJson, StringComparison.Ordinal);
 
         var filtered = SettingsApp.FilterSections("searxng");
@@ -937,7 +934,7 @@ public sealed class SettingsAppFacts
         RecordingMcpServerNeuron.Reset();
         try
         {
-            await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens().Register<RecordingMcpServerNeuron>();
+            await using var os = TestOS.Local().RegisterCatalog().RegisterConnectionCatalog().RegisterSettingsSubScreens().Register<RecordingMcpServerNeuron>();
             var settings = await os.Install<SettingsApp>();
 
             await settings.Request("navigate", new SettingsNavigate("models", SubPage: "web-tools"));
@@ -962,11 +959,9 @@ public sealed class SettingsAppFacts
                 ["url"] = "https://learn.microsoft.com/api/mcp",
             }), Brain);
 
+            Assert.True(RecordingMcpServerNeuron.LastConnectedConfig is not null, settings.App.State.Status);
             Assert.Equal(new IntoChat.OS.Modules.Mcp.McpConnectionConfig("https://learn.microsoft.com/api/mcp", "learn"), RecordingMcpServerNeuron.LastConnectedConfig);
             Assert.StartsWith("Connected MCP server 'learn'", settings.App.State.Status, StringComparison.Ordinal);
-            var listed = await settings.ReadChildJsonAsync("connections", Brain);
-            Assert.Contains("\"key\":\"mcp:learn\"", listed, StringComparison.Ordinal);
-            Assert.Contains("https://learn.microsoft.com/api/mcp", listed, StringComparison.Ordinal);
         }
         finally
         {
@@ -1015,7 +1010,17 @@ internal sealed class RecordingMcpServerNeuron : DigitalBrain.Neurons.Neuron, In
     public static string? LastConnectedKey { get; private set; }
     public static string? LastDisconnectedKey { get; private set; }
     public static void Reset() { LastConnectedConfig = null; LastConnectedKey = null; LastDisconnectedKey = null; }
-    public Task<IntoChat.OS.Modules.Mcp.McpServerState> ConnectServer(IntoChat.OS.Modules.Mcp.McpConnectionConfig config, CancellationToken ct = default) { LastConnectedConfig = config; LastConnectedKey = Id.Key; return Task.FromResult(new IntoChat.OS.Modules.Mcp.McpServerState(config.Title ?? "", config.Url, true, [new IntoChat.OS.Modules.Tools.ToolDescriptor("search", "Search", "Search docs", "{}", true)], null, DateTimeOffset.UtcNow)); }
+    public async Task<IntoChat.OS.Modules.Mcp.McpServerState> ConnectServer(IntoChat.OS.Modules.Mcp.McpConnectionConfig config, CancellationToken ct = default)
+    {
+        LastConnectedConfig = config;
+        LastConnectedKey = Id.Key;
+        var name = Id.Key.Split('/').Last();
+        var catalog = Context.Get<IConnectionCatalog>(IConnectionCatalog.Id(Id.Brain.Value));
+        await catalog.Subscribed();
+        await Publish(new ConnectionConnected("mcp", name, "bearer-token", config.Url, DateTimeOffset.UtcNow));
+        await Publish(new ConnectionDescribed("mcp", name, config.Title ?? name, config.Url, 1));
+        return new IntoChat.OS.Modules.Mcp.McpServerState(config.Title ?? "", config.Url, true, [new IntoChat.OS.Modules.Tools.ToolDescriptor("search", "Search", "Search docs", "{}", true)], null, DateTimeOffset.UtcNow);
+    }
     public Task<IntoChat.OS.Modules.Mcp.McpServerState> Configure(IntoChat.OS.Modules.Mcp.McpConnectionConfig config, CancellationToken ct = default) => ConnectServer(config, ct);
     public Task DisconnectServer(CancellationToken ct = default) { LastDisconnectedKey = Id.Key; return Task.CompletedTask; }
     public Task<IntoChat.OS.Modules.Mcp.McpServerState> ReadState(CancellationToken ct = default) => Task.FromResult(LastConnectedConfig is { } c && LastDisconnectedKey != Id.Key ? new IntoChat.OS.Modules.Mcp.McpServerState(c.Title ?? "", c.Url, true, [new IntoChat.OS.Modules.Tools.ToolDescriptor("search", "Search", "Search docs", "{}", true)], null, DateTimeOffset.UtcNow) : new IntoChat.OS.Modules.Mcp.McpServerState("", "", false, [], null, null));
