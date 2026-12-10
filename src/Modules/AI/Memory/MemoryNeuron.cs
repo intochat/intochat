@@ -9,6 +9,7 @@ using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.RelateDb;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -193,6 +194,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 
         var next = State with { Revision = State.Revision + 1, Notes = updatedNotes };
         await PersistStateAsync(next).ConfigureAwait(true);
+        await MirrorNoteToRelateAsync(note).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, method, start);
         return note;
     }
@@ -214,6 +216,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var updatedNotes = State.Notes.Select(n => n.Id == promoted.Id ? promoted : n).ToArray();
         var next = State with { Revision = State.Revision + 1, Notes = updatedNotes };
         await PersistStateAsync(next).ConfigureAwait(true);
+        await MirrorNoteToRelateAsync(promoted).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, nameof(PromoteNote), start);
         return promoted;
     }
@@ -234,6 +237,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             }
             var remainingNotes = State.Notes.Where(n => !string.Equals(n.Id, trimmed, StringComparison.Ordinal)).ToArray();
             await PersistStateAsync(State with { Revision = State.Revision + 1, Notes = remainingNotes }).ConfigureAwait(true);
+            await DeleteFromRelateAsync(trimmed, ct).ConfigureAwait(true);
             RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
             return true;
         }
@@ -242,6 +246,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         {
             var remainingEpisodes = State.Episodes.Where(e => !string.Equals(e.Id, trimmed, StringComparison.Ordinal)).ToArray();
             await PersistStateAsync(State with { Revision = State.Revision + 1, Episodes = remainingEpisodes }).ConfigureAwait(true);
+            await DeleteFromRelateAsync(trimmed, ct).ConfigureAwait(true);
             RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
             return true;
         }
@@ -250,6 +255,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         {
             var remainingFacts = State.Facts.Where(f => !string.Equals(f.Id, trimmed, StringComparison.Ordinal)).ToArray();
             await PersistStateAsync(State with { Revision = State.Revision + 1, Facts = remainingFacts }).ConfigureAwait(true);
+            await DeleteFromRelateAsync(trimmed, ct).ConfigureAwait(true);
             RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
             return true;
         }
@@ -748,18 +754,61 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         {
             if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
             var graph = Brain.Get<IRelateGraph>();
-            await graph.UpsertNodeAsync("Fact", "id", $"{Id.Key}:{fact.Id}", new Dictionary<string, object?>
-            {
-                ["scope"] = Id.Key,
-                ["subject"] = fact.Subject,
-                ["text"] = fact.Text,
-                ["importance"] = fact.Importance,
-                ["recordedAt"] = fact.RecordedAt.ToString("O"),
-            }).ConfigureAwait(true);
+            await MemoryGraphOntology.UpsertSupersededMemoryNodeAsync(
+                graph,
+                label: "Fact",
+                scope: Id.Key,
+                nodeId: fact.Id,
+                subject: fact.Subject,
+                body: fact.Text,
+                trust: IsAgentCaller() ? "agent" : "owner",
+                importance: fact.Importance,
+                recordedAt: fact.RecordedAt).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             System.Diagnostics.Trace.TraceInformation($"ai.memory RelateDB fact mirror skipped: {ex.Message}");
+        }
+    }
+
+    private async Task MirrorNoteToRelateAsync(MemoryNote note)
+    {
+        try
+        {
+            if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
+            var graph = Brain.Get<IRelateGraph>();
+            var label = string.Equals(note.Kind, "rule", StringComparison.OrdinalIgnoreCase) ? "Rule" : "Preference";
+            await MemoryGraphOntology.UpsertSupersededMemoryNodeAsync(
+                graph,
+                label: label,
+                scope: note.Scope,
+                nodeId: note.Id,
+                subject: note.Subject,
+                body: note.Body,
+                trust: note.Trust == MemoryTrust.Owner ? "owner" : "agent",
+                importance: note.Importance,
+                recordedAt: note.RecordedAt).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            GetLogger().LogWarning(ex, "RelateDB rule/preference mirror failed for {NoteId}.", note.Id);
+        }
+    }
+
+    private async Task DeleteFromRelateAsync(string itemId, CancellationToken ct)
+    {
+        try
+        {
+            if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
+            var graph = Brain.Get<IRelateGraph>();
+            await graph.Mutate(
+                "MATCH (n) WHERE (n:Fact OR n:Rule OR n:Preference OR n:Episode) AND (n.id = $scoped OR n.id ENDS WITH $suffix) DETACH DELETE n",
+                new Dictionary<string, object?> { ["scoped"] = $"{Id.Key}:{itemId}", ["suffix"] = $":{itemId}" },
+                ct).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            GetLogger().LogWarning(ex, "RelateDB delete sync failed for {ItemId}.", itemId);
         }
     }
 

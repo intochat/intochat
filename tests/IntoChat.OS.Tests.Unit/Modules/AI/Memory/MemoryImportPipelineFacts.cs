@@ -76,6 +76,13 @@ public sealed class MemoryImportPipelineFacts
             Assert.Contains(transcriptHits, static h => h.Kind == "transcript_chunk" && h.RecordingFileId == "rec-1");
             Assert.Contains(graph.Nodes, static c => c == "Meeting:eventId=ev-1");
             Assert.Contains(graph.Nodes, static c => c == "Recording:fileId=rec-1");
+            Assert.Contains(graph.Nodes, static c => c.StartsWith("Person:key=", StringComparison.Ordinal));
+            Assert.Contains(graph.Nodes, static c => c.StartsWith("ActionItem:id=", StringComparison.Ordinal));
+            Assert.Contains(graph.Nodes, static c => c.StartsWith("Decision:id=", StringComparison.Ordinal));
+            Assert.Contains(graph.Relationships, static r => r == "Person-[ATTENDED]->Meeting");
+            Assert.Contains(graph.Relationships, static r => r == "Recording-[PRODUCED_ACTION]->ActionItem");
+            Assert.Contains(graph.Relationships, static r => r == "ActionItem-[ASSIGNED_TO]->Person");
+            Assert.Contains(graph.Relationships, static r => r == "Recording-[PRODUCED_DECISION]->Decision");
         }
         finally
         {
@@ -235,7 +242,46 @@ public sealed class MemoryImportPipelineFacts
             => QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(1000, AllowWrites: false), ct);
 
         public Task<RelateQueryResult> QueryBoundedAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters, RelateQueryBounds bounds, CancellationToken ct = default)
-            => Task.FromResult(new RelateQueryResult([], [], 1.0));
+        {
+            if (bounds.AllowWrites && parameters is not null && parameters.TryGetValue("rows", out var rawRows))
+            {
+                var nodeMatch = System.Text.RegularExpressions.Regex.Match(cypher, @"MERGE\s+\(n:(?<label>\w+)\s+\{(?<prop>\w+):\s*row\.key\}");
+                var relMatch = System.Text.RegularExpressions.Regex.Match(cypher, @"MERGE\s+\(a:(?<from>\w+)\s+.*?\)\s+MERGE\s+\(b:(?<to>\w+)\s+.*?\)\s+MERGE\s+\(a\)-\[:(?<rel>\w+)\]->\(b\)");
+                if (rawRows is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Array } jsonArr)
+                {
+                    foreach (var el in jsonArr.EnumerateArray())
+                    {
+                        if (nodeMatch.Success && el.TryGetProperty("key", out var kEl))
+                        {
+                            Nodes.Enqueue($"{nodeMatch.Groups["label"].Value}:{nodeMatch.Groups["prop"].Value}={kEl}");
+                        }
+                        else if (relMatch.Success)
+                        {
+                            Relationships.Enqueue($"{relMatch.Groups["from"].Value}-[{relMatch.Groups["rel"].Value}]->{relMatch.Groups["to"].Value}");
+                        }
+                    }
+                }
+                else if (rawRows is System.Collections.IEnumerable rows)
+                {
+                    foreach (var item in rows)
+                    {
+                        if (item is IReadOnlyDictionary<string, object?> map)
+                        {
+                            if (nodeMatch.Success && map.TryGetValue("key", out var k))
+                            {
+                                Nodes.Enqueue($"{nodeMatch.Groups["label"].Value}:{nodeMatch.Groups["prop"].Value}={k}");
+                            }
+                            else if (relMatch.Success)
+                            {
+                                Relationships.Enqueue($"{relMatch.Groups["from"].Value}-[{relMatch.Groups["rel"].Value}]->{relMatch.Groups["to"].Value}");
+                            }
+                        }
+                    }
+                }
+            }
+
+            return Task.FromResult(new RelateQueryResult([], [], 1.0));
+        }
 
         public Task<RelateQueryResult> UpsertNodeAsync(string label, string keyProperty, object keyValue, IReadOnlyDictionary<string, object?>? properties = null, CancellationToken ct = default)
         {

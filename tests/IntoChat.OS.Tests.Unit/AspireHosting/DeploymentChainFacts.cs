@@ -174,6 +174,17 @@ public sealed class DeploymentChainFacts
     }
 
     [Fact]
+    public void AzuriteLocalContainerProvisionsPersistentStorageOnLocalTopologyWithoutForcingCloudTopology()
+    {
+        var os = Os("local").WithInfrastructure(infra => infra.Azurite(ResourceBacking.LocalContainer, "intochat-azurite-data"));
+        Assert.NotNull(os.Storage);
+        Assert.NotNull(os.GrainState);
+        Assert.NotNull(os.Reminders);
+        Assert.Contains(os.ApplicationBuilder.Resources, static r => r.Name == "Modules-storage");
+        Assert.Contains(os.ApplicationBuilder.Resources, static r => r.Name == "Modules-grainstate");
+    }
+
+    [Fact]
     public void LegacyObsoleteShimsRemainCompatibleForExternalHosts()
     {
 #pragma warning disable CS0618

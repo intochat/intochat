@@ -136,6 +136,8 @@ public static class ServiceDefaultsExtensions
                 .AddSource("ClickHouse.Driver")
                 .AddSource("Npgsql")
                 .AddSource("IntoChat.RelateDb")
+                .AddSource("IntoChat.Memory")
+                .AddSource("IntoChat.Qdrant")
                 .AddSource("Experimental.ModelContextProtocol")
                 .AddAspNetCoreInstrumentation(options =>
                     options.Filter = context =>

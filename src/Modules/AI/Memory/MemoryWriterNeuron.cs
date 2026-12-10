@@ -54,26 +54,7 @@ internal sealed class MemoryWriterNeuron(EdgeAuthority? edgeAuthority = null) : 
             return 0;
         }
 
-        var written = 0;
-        foreach (var entity in entities)
-        {
-            Require(await graph.UpsertNodeAsync(
-                entity.Kind, entity.KeyProperty, entity.KeyValue, entity.Properties, ct).ConfigureAwait(true),
-                $"node {entity.Kind}");
-            written++;
-        }
-
-        foreach (var link in links)
-        {
-            Require(await graph.UpsertRelationshipAsync(
-                link.FromKind, link.FromKeyProperty, link.FromKeyValue,
-                link.RelationType,
-                link.ToKind, link.ToKeyProperty, link.ToKeyValue,
-                ct: ct).ConfigureAwait(true),
-                $"relationship {link.RelationType}");
-            written++;
-        }
-
+        var written = await MemoryGraphOntology.ExecuteBatchedGraphWriteAsync(graph, entities, links, ct).ConfigureAwait(true);
         return written;
     }
 
@@ -95,12 +76,4 @@ internal sealed class MemoryWriterNeuron(EdgeAuthority? edgeAuthority = null) : 
         => string.IsNullOrWhiteSpace(value)
             ? null
             : value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-    private static void Require(RelateQueryResult result, string what)
-    {
-        if (!result.Succeeded)
-        {
-            throw new InvalidOperationException($"Memory graph update failed for {what}: {result.Error}");
-        }
-    }
 }

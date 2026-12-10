@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,6 +7,12 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+
+internal static class QdrantTelemetry
+{
+    public const string SourceName = "IntoChat.Qdrant";
+    public static readonly ActivitySource Source = new(SourceName);
+}
 
 /// <summary>
 /// Backing Qdrant store shared by <see cref="QdrantNeuron"/> and hybrid vector memory.
@@ -153,6 +160,11 @@ internal sealed class QdrantStore : IQdrant
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         if (points is null || points.Length == 0) { return; }
 
+        using var activity = QdrantTelemetry.Source.StartActivity("qdrant.upsert", ActivityKind.Client);
+        activity?.SetTag("db.system", "qdrant");
+        activity?.SetTag("db.collection.name", collection);
+        activity?.SetTag("qdrant.points_count", points.Length);
+
         if (_http is null)
         {
             var bucket = _inMemory.GetOrAdd(collection, static _ => new ConcurrentDictionary<Guid, QdrantPoint>());
@@ -185,6 +197,11 @@ internal sealed class QdrantStore : IQdrant
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         var capped = Math.Clamp(limit, 1, 100);
+
+        using var activity = QdrantTelemetry.Source.StartActivity("qdrant.search", ActivityKind.Client);
+        activity?.SetTag("db.system", "qdrant");
+        activity?.SetTag("db.collection.name", collection);
+        activity?.SetTag("qdrant.limit", capped);
 
         if (_http is null)
         {

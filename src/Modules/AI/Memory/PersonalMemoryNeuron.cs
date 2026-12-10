@@ -140,7 +140,7 @@ internal sealed class PersonalMemoryNeuron(
             var graph = Brain.Get<IRelateGraph>();
             var cypher = """
                 MATCH (p:Person)
-                WHERE toLower(p.name) CONTAINS $q OR toLower(p.email) CONTAINS $q
+                WHERE toLower(coalesce(p.name, '')) CONTAINS $q OR toLower(coalesce(p.email, '')) CONTAINS $q
                 OPTIONAL MATCH (p)-[:AFFILIATED_WITH]->(o:Organization)
                 OPTIONAL MATCH (a:ActionItem {status: 'open'})-[:ASSIGNED_TO]->(p)
                 RETURN p.name AS name, p.email AS email, o.name AS org, collect(DISTINCT a.text) AS commitments
