@@ -420,10 +420,10 @@ final class DesktopAppTile {
     'launch': launch.index,
     'kind': kind,
     'description': description,
-    'publisher': publisher,
-    'version': version,
-    'updateAvailable': updateAvailable,
-    'capabilityCount': capabilityCount,
+    if (publisher != null) 'publisher': publisher,
+    if (version != null) 'version': version,
+    if (updateAvailable) 'updateAvailable': updateAvailable,
+    if (capabilityCount != 0) 'capabilityCount': capabilityCount,
   };
 }
 

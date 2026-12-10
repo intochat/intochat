@@ -153,12 +153,37 @@ internal sealed class DartModelWriter
         if (Wire)
         {
             dart.Append("\n  Map<String, Object?> toJson() => {\n");
-            foreach (var property in properties) { dart.Append($"    '{JsonName(property)}': {Write(property.PropertyType, IsNullable(property), FieldName(property))},\n"); }
+            foreach (var property in properties)
+            {
+                var entry = $"'{JsonName(property)}': {Write(property.PropertyType, IsNullable(property), FieldName(property))}";
+                // A member the C# record marks JsonIgnore(WhenWritingDefault) is omitted at its default, so the mirror must omit it too.
+                dart.Append(OmitsWhenDefault(property) is { } guard ? $"    if ({guard}) {entry},\n" : $"    {entry},\n");
+            }
             dart.Append("  };\n");
         }
         dart.Append("}\n\n");
         return dart.ToString();
     }
+
+    private string? OmitsWhenDefault(PropertyInfo property)
+    {
+        var ignored = property.GetCustomAttributesData().Any(data =>
+            data.AttributeType.Name == "JsonIgnoreAttribute"
+            && data.NamedArguments.Any(argument => argument.MemberName == "Condition" && IsWhenWritingDefault(argument.TypedValue)));
+        if (!ignored) { return null; }
+        var field = FieldName(property);
+        var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+        if (property.PropertyType != type || !property.PropertyType.IsValueType) { return $"{field} != null"; }
+        if (type == typeof(bool)) { return field; }
+        if (type == typeof(int) || type == typeof(long) || type == typeof(decimal) || type == typeof(double)) { return $"{field} != 0"; }
+        return null;
+    }
+
+    private static bool IsWhenWritingDefault(CustomAttributeTypedArgument argument)
+        => argument.Value is { } value
+            && (argument.ArgumentType.IsEnum
+                ? System.Enum.GetName(argument.ArgumentType, value) == "WhenWritingDefault"
+                : value.ToString() == "WhenWritingDefault");
 
     private string Read(Type record, PropertyInfo property)
     {

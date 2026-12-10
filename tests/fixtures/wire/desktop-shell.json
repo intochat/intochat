@@ -25,11 +25,7 @@
       "dock": 1,
       "launch": 1,
       "kind": "compiled",
-      "description": null,
-      "publisher": null,
-      "version": null,
-      "updateAvailable": false,
-      "capabilityCount": 0
+      "description": null
     }
   ],
   "openWidgets": ["clock"],
