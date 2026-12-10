@@ -132,39 +132,61 @@ internal sealed class AiSection : ISettingsSection
         ],
         description: "Captioning, speech, memory and images are on Model roles.");
 
-    private static SettingsGroupModel MoreGroup(SettingsContext context) => SettingsFields.Group(
-        "more",
-        "More",
-        context,
-        [
-            new ActionField(
-                "models:roles",
-                "Model roles",
-                "Captioning, speech, voice-to-voice, memory and images.",
-                _ => Button("Open roles", Icons.Sliders)
-                    .Key("models:open-roles")
+    private static SettingsGroupModel MoreGroup(SettingsContext context)
+    {
+        var fields = new List<SettingsField>();
+        if (InstallsAllowed(context.App.Models))
+        {
+            fields.Add(new ActionField(
+                "models:local-server-row",
+                "Local model server",
+                "Ollama and LM Studio on this PC.",
+                _ => Button("Local server", "cpu")
+                    .Key("models:local-server")
                     .Small()
-                    .Sends(new SettingsNavigate("models", "roles"))
-                    .ToNode()),
-            new ActionField(
-                "models:providers",
-                "Providers",
-                "Which model services this brain can reach.",
-                _ => Button("Open providers", "server")
-                    .Key("models:open-providers")
+                    .Sends(new SettingsNavigate("models", "local-server"))
+                    .ToNode()));
+            fields.Add(new ActionField(
+                "models:local-endpoint-row",
+                "Local endpoint",
+                "Where this PC's Ollama or LM Studio listens.",
+                _ => Button("Configure endpoint", Icons.Sliders)
+                    .Key("models:endpoint-sheet")
                     .Small()
-                    .Sends(new SettingsNavigate("models", "providers"))
-                    .ToNode()),
-            new ActionField(
-                "models:keys",
-                "API keys",
-                "Seal provider keys in this brain's vault.",
-                _ => Button("Open keys & vault", Icons.KeyRound)
-                    .Key("models:open-keys")
-                    .Small()
-                    .Sends(new SettingsNavigate("keys"))
-                    .ToNode()),
-        ]);
+                    .Sends(new SettingsNavigate("models", Sheet: "ollama-config"))
+                    .ToNode()));
+        }
+
+        fields.Add(new ActionField(
+            "models:roles",
+            "Model roles",
+            "Captioning, speech, voice-to-voice, memory and images.",
+            _ => Button("Open roles", Icons.Sliders)
+                .Key("models:open-roles")
+                .Small()
+                .Sends(new SettingsNavigate("models", "roles"))
+                .ToNode()));
+        fields.Add(new ActionField(
+            "models:providers",
+            "Providers",
+            "Which model services this brain can reach.",
+            _ => Button("Open providers", "server")
+                .Key("models:open-providers")
+                .Small()
+                .Sends(new SettingsNavigate("models", "providers"))
+                .ToNode()));
+        fields.Add(new ActionField(
+            "models:keys",
+            "API keys",
+            "Seal provider keys in this brain's vault.",
+            _ => Button("Open keys & vault", Icons.KeyRound)
+                .Key("models:open-keys")
+                .Small()
+                .Sends(new SettingsNavigate("keys"))
+                .ToNode()));
+
+        return SettingsFields.Group("more", "More", context, fields);
+    }
 
     private static SettingsPageModel RolesPage(SettingsContext context) => new(
         "models",
@@ -303,7 +325,7 @@ internal sealed class AiSection : ISettingsSection
         var rows = new List<SettingsRowModel>
         {
             new("web:provider", "Web search provider", "External pages and MCP results are fenced as untrusted content.",
-                Below: ctx => SettingsControls.ComboBox(ctx.Children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
+                Below: ctx => SettingsControls.InlineComboBox(ctx.Children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
                 [
                     new ComboBoxOption(nameof(SearchProvider.Off), "Off"),
                     new ComboBoxOption(nameof(SearchProvider.Searxng), "SearXNG — free"),

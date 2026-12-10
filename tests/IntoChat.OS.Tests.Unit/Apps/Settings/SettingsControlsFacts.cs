@@ -172,6 +172,12 @@ public sealed class SettingsControlsFacts
             ];
             Assert.Equal(expectedCombos, comboSlotKeys);
 
+            // One label per row: the control carries no header, and the label is its automation name.
+            var chatSlot = Slots(modelsView.View).Single(node =>
+                node.GetProperty("neuronUri").GetString()!.EndsWith($"/{SettingsControls.RoleKey(ModelRole.Chat)}", StringComparison.Ordinal));
+            Assert.Equal(string.Empty, chatSlot.GetProperty("props").GetProperty("header").GetString());
+            Assert.Equal("Conversation", chatSlot.GetProperty("props").GetProperty("automationName").GetString());
+
             await Send(settings, $"models/{SettingsControls.ReasoningEffort}", new DigitalBrain.UI.Commands.Select("low"));
             await Send(settings, $"models/{SettingsControls.RoleKey(ModelRole.Think)}", new DigitalBrain.UI.Commands.Select("claude-opus-5"));
             var stored = await ReadUserSettingsAsync(os);

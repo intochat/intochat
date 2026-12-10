@@ -26,7 +26,6 @@ import 'window_frame.dart';
 class LiveDesktopShell extends StatefulWidget {
   const LiveDesktopShell({
     super.key,
-    required this.stylePreset,
     required this.barLayout,
     this.desktopTone = DesktopTone.cream,
     this.showBarNotifications = true,
@@ -45,7 +44,6 @@ class LiveDesktopShell extends StatefulWidget {
     this.windowController,
   });
 
-  final IcStylePreset stylePreset;
   final BarLayout barLayout;
   final DesktopTone desktopTone;
   final bool showBarNotifications;
@@ -610,7 +608,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             mode: isCompact
                 ? DesktopAdaptiveLayoutMode.compact
                 : DesktopAdaptiveLayoutMode.medium,
-            stylePreset: widget.stylePreset,
             barLayout: widget.barLayout,
             desktopTone: widget.desktopTone,
             mruWindows: mruWindows,

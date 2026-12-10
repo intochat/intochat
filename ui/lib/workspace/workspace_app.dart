@@ -513,6 +513,14 @@ class WorkspaceAppState extends State<WorkspaceApp>
   }
 
   Future<void> _promptJoinCall() async {
+    if (_isGuestSession) {
+      _toast(
+        'Save your brain to join a call, then join again.',
+        tone: UiTone.neutral,
+      );
+      _triggerSaveGuestBrain();
+      return;
+    }
     final navigatorContext = _navigator.currentContext;
     if (navigatorContext == null || !mounted) return;
     final input = await showDialog<String>(
@@ -520,19 +528,19 @@ class WorkspaceAppState extends State<WorkspaceApp>
       builder: (_) => const _JoinCallDialog(),
     );
     if (!mounted || input == null) return;
-    final code = callInviteCodeFromInput(input);
-    if (code == null) {
-      _toast('Paste a call link or an invite code.', tone: UiTone.error);
-      return;
+    if (callInviteCodeFromInput(input) case final code?) {
+      _handleCallInvite(code, fromLink: false);
     }
-    _handleCallInviteDeepLink(code);
   }
 
-  void _handleCallInviteDeepLink(String inviteCode) {
+  void _handleCallInviteDeepLink(String inviteCode) =>
+      _handleCallInvite(inviteCode, fromLink: true);
+
+  void _handleCallInvite(String inviteCode, {required bool fromLink}) {
     final client = widget.programmingClient;
     if (client == null || !mounted) return;
-    // If the visitor landed on /join/{code} with an unauthenticated Day-0 guest brain,
-    // prompt them to sign in or create an account first (keeping /join/{code} as returnUrl).
+    // A Day-0 guest cannot redeem an invite: the server refuses an anonymous join. The deep link
+    // keeps /join/{code} as the return address; the dialog refuses earlier and keeps no code.
     if (_isGuestSession) {
       _triggerSaveGuestBrain();
       return;
@@ -542,7 +550,11 @@ class WorkspaceAppState extends State<WorkspaceApp>
           _navigator.currentState?.overlay?.context ??
           _navigator.currentContext;
       if (!mounted || overlayContext == null) return;
-      showLiveKitCallOverlay(
+      // One overlay owns the call: a join replaces whatever call was live, so no second
+      // controller lingers under the new one.
+      _closeGlobalCall?.call();
+      _activeGlobalCallRoomId = null;
+      _closeGlobalCall = showLiveKitCallOverlay(
         context: overlayContext,
         api: CallApi.fromUiClient(client),
         conversationId: 'main',
@@ -550,13 +562,19 @@ class WorkspaceAppState extends State<WorkspaceApp>
         includeIno: true,
         inviteCode: inviteCode,
         displayName: client.displayName ?? client.principalId,
+        onClosed: () {
+          _activeGlobalCallRoomId = null;
+          _closeGlobalCall = null;
+        },
       );
-      unawaited(
-        SystemNavigator.routeInformationUpdated(
-          uri: Uri.parse('/'),
-          replace: true,
-        ),
-      );
+      if (fromLink) {
+        unawaited(
+          SystemNavigator.routeInformationUpdated(
+            uri: Uri.parse('/'),
+            replace: true,
+          ),
+        );
+      }
     });
   }
 
@@ -933,7 +951,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
   @override
   Widget build(BuildContext context) {
     final activeSeeds = _resolveActiveSeeds(context);
-    final preset = activeSeeds.preset;
     final themeData = _themeDataFor(activeSeeds);
     return MaterialApp(
       navigatorKey: _navigator,
@@ -981,7 +998,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
                           _isDesktopRoot
                               ? LiveDesktopShell(
                                   key: ValueKey('desktop-shell:$_rootName'),
-                                  stylePreset: preset,
                                   barLayout: _barLayout,
                                   desktopTone: _desktopTone,
                                   showBarNotifications: _showBarNotifications,
@@ -1351,6 +1367,7 @@ class _JoinCallDialog extends StatefulWidget {
 
 class _JoinCallDialogState extends State<_JoinCallDialog> {
   final _controller = TextEditingController();
+  String? _error;
 
   @override
   void dispose() {
@@ -1359,9 +1376,12 @@ class _JoinCallDialogState extends State<_JoinCallDialog> {
   }
 
   void _submit() {
-    final value = _controller.text.trim();
-    if (value.isEmpty) return;
-    Navigator.of(context).pop(value);
+    final input = _controller.text.trim();
+    if (callInviteCodeFromInput(input) == null) {
+      setState(() => _error = 'That is not a call link or an invite code.');
+      return;
+    }
+    Navigator.of(context).pop(input);
   }
 
   @override
@@ -1386,9 +1406,13 @@ class _JoinCallDialogState extends State<_JoinCallDialog> {
               key: const ValueKey('join-call-input'),
               controller: _controller,
               autofocus: true,
+              onChanged: (_) {
+                if (_error != null) setState(() => _error = null);
+              },
               onSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'https://…/join/… or invite code',
+                errorText: _error,
               ),
             ),
           ],
