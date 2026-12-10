@@ -40,7 +40,7 @@ public static class SecretCipher
             }
         }
 
-        // The v1 reader; OWED.md tracks its removal.
+        // The v1 reader, kept for records sealed before the format changed.
         var legacyPlaintext = Aead.OpenLegacyTagFirst(key, context: null, sealedBytes);
         legacy = true;
         return Encoding.UTF8.GetString(legacyPlaintext);
