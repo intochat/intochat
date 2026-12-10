@@ -60,6 +60,7 @@ internal sealed partial class GmailNeuron
 
     protected override async Task OnDisconnectedAsync()
     {
+        var previousMailbox = Snapshot.BoundMailbox ?? Snapshot.Account;
         await SaveGmailStateAsync(next =>
         {
             next.Watch = null;
@@ -68,6 +69,7 @@ internal sealed partial class GmailNeuron
             next.GrantGeneration = checked(next.GrantGeneration + 1);
             next.DraftPreviews = [];
         });
+        await UpdateMailboxIndexAsync(previousMailbox, null);
         await RemoveReminderAsync();
         // users.stop affects the OAuth application's mailbox watch, including other brains. The remote lease expires.
     }
@@ -197,12 +199,35 @@ internal sealed partial class GmailNeuron
         await RestoreReminderAsync();
     }
 
+    public async Task PublishMailboxWakeup(MailReceived wakeup)
+    {
+        ArgumentNullException.ThrowIfNull(wakeup);
+        RequireSameBrain(MailboxRefused);
+        if (!IsMailboxTwinKey)
+        {
+            return;
+        }
+
+        await Publish(wakeup).ConfigureAwait(true);
+    }
+
     private async Task DrainWakeupAsync()
     {
         if (Snapshot.History?.Wakeup is not { } wakeup) { return; }
         await ValidateLifecycleTrace(wakeup.Trace);
         using var trace = TraceContext.Enter(wakeup.Trace);
-        await PublishAsync(new MailReceived(Snapshot.History.Mailbox, wakeup.HistoryId));
+        var signal = new MailReceived(Snapshot.History.Mailbox, wakeup.HistoryId);
+        if (!IsMailboxTwinKey && GmailPubSub.ValidMailbox(Snapshot.History.Mailbox))
+        {
+            await Brain.Get<IGmailInbound>(Snapshot.History.Mailbox.Trim().ToLowerInvariant())
+                .PublishMailboxWakeup(signal)
+                .ConfigureAwait(true);
+        }
+        else
+        {
+            await PublishAsync(signal);
+        }
+
         await SaveGmailStateAsync(next => next.History = next.History! with { Wakeup = null });
     }
 

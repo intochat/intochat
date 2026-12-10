@@ -284,11 +284,7 @@ public sealed class Brain : DigitalBrain.IBrain, IDisposable
     }
 
     private static bool MatchesPublisher(NeuronId publisher, string from)
-        => string.Equals(publisher.ToString(), from, StringComparison.Ordinal)
-            || string.Equals(publisher.Key, from, StringComparison.Ordinal)
-            || string.Equals(publisher.Type, from, StringComparison.Ordinal)
-            || string.Equals(publisher.FullKey(), from, StringComparison.Ordinal)
-            || string.Equals($"{publisher.Type}/{publisher.Key}", from, StringComparison.Ordinal);
+        => BrainSourceFilter.Matches(publisher, from);
 
     private static string AliasOf(Type type)
         => type.GetCustomAttribute<SignalAttribute>()?.Alias ?? throw new ArgumentException($"{type.Name} is not a [Signal] record.");

@@ -95,24 +95,6 @@ public sealed record Grant
     [SetsRequiredMembers]
     public Grant() { }
 
-    /// <summary>Creates a legacy tuple grant; prefer <see cref="Tuple"/>.</summary>
-    [Obsolete("Use Grant.Tuple")]
-    [SetsRequiredMembers]
-    public Grant(string id, string owner, string grantee, string target, string scope, DateTimeOffset? expires = null, bool revoked = false)
-    {
-        Id = id;
-        Owner = owner;
-        Grantee = grantee;
-        Target = target;
-        Scope = scope;
-        Expires = expires;
-        Revoked = revoked;
-        WorkspaceId = owner.StartsWith("brain:", StringComparison.Ordinal) ? owner["brain:".Length..] : owner;
-        AppId = grantee.StartsWith("app:", StringComparison.Ordinal) ? grantee["app:".Length..] : grantee;
-        SemanticTypeId = scope;
-        TargetNeuronKey = target;
-    }
-
     /// <summary>The app granted.</summary>
     public required string AppId { get; init; } = "";
 
@@ -200,20 +182,20 @@ public sealed record Grant
         string relation,
         DateTimeOffset? expires = null,
         bool delegable = false)
-    {
-#pragma warning disable CS0618
-        return new Grant(
-            id: Guid.NewGuid().ToString("N"),
-            owner: owner,
-            grantee: grantee,
-            target: target,
-            scope: relation,
-            expires: expires)
+        => new()
         {
+            Id = Guid.NewGuid().ToString("N"),
+            Owner = owner,
+            Grantee = grantee,
+            Target = target,
+            Scope = relation,
+            Expires = expires,
+            WorkspaceId = owner.StartsWith("brain:", StringComparison.Ordinal) ? owner["brain:".Length..] : owner,
+            AppId = grantee.StartsWith("app:", StringComparison.Ordinal) ? grantee["app:".Length..] : grantee,
+            SemanticTypeId = relation,
+            TargetNeuronKey = target,
             Delegable = !(relation?.StartsWith(GrantRelations.UseViaPrefix, StringComparison.Ordinal) ?? false) && delegable,
         };
-#pragma warning restore CS0618
-    }
 
     /// <summary>Populates canonical tuple fields from legacy properties when missing; returns <paramref name="g"/> unchanged when already populated.</summary>
     public static Grant Normalize(Grant g)

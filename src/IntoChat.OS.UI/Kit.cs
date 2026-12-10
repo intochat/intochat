@@ -400,10 +400,6 @@ public static class Kit
     /// <summary>An icon-only button; <paramref name="tooltip"/> says what it does (name it: <c>IconButton(icon, tooltip: "...")</c>).</summary>
     public static IconButtonBuilder IconButton(string icon, string tooltip) => new(icon, tooltip);
 
-    /// <summary>Replaced: an icon button names its tooltip.</summary>
-    [Obsolete("An icon button says what it does: IconButton(icon, tooltip: \"...\").", error: true)]
-    public static IconButtonBuilder IconButton(string icon) => throw new NotSupportedException("IconButton(icon, tooltip:)");
-
     /// <summary>Single-line editable text field (<see cref="FieldKind.Text"/>).</summary>
     public static FieldBuilder TextField(string label, string? placeholder = null)
         => new(label, FieldKind.Text, placeholder);

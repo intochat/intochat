@@ -66,9 +66,16 @@ internal static class IdentityEndpoints
                 }
                 else if (!string.IsNullOrEmpty(input.AppId) && !string.IsNullOrEmpty(input.SemanticTypeId))
                 {
-#pragma warning disable CS0618
-                    await identity.RevokeAsOwner(brainId, input.AppId, input.SemanticTypeId, input.Mode).WaitAsync(ct);
-#pragma warning restore CS0618
+                    var matching = (await identity.ListGrants(brainId).WaitAsync(ct))
+                        .Where(g => !g.Revoked
+                            && string.Equals(g.AppId, input.AppId, StringComparison.Ordinal)
+                            && string.Equals(g.SemanticTypeId, input.SemanticTypeId, StringComparison.Ordinal)
+                            && g.Mode == input.Mode)
+                        .ToArray();
+                    foreach (var grant in matching)
+                    {
+                        await identity.RevokeAsOwner(brainId, grant.Id).WaitAsync(ct);
+                    }
                 }
                 return Results.NoContent();
             }

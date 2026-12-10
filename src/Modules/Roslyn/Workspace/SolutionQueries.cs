@@ -13,21 +13,77 @@ internal static class SolutionQueries
 
     private static int ClampLimit(int limit) => Math.Clamp(limit, 1, MaxLimit);
 
+    private const string LocalSymbolPrefix = "local:";
+
     internal static async Task<SymbolSearchResult> FindSymbolsAsync(Solution solution, SymbolSearch query, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(query.Query);
+        ArgumentNullException.ThrowIfNull(query);
         var limit = ClampLimit(query.Limit);
-        var declarations = await SymbolFinder.FindSourceDeclarationsAsync(solution,
-            name => name.Contains(query.Query, StringComparison.OrdinalIgnoreCase), SymbolFilter.TypeAndMember, cancellationToken).ConfigureAwait(false);
-        var hits = declarations
-            .Select(symbol => Hit(solution, symbol))
-            .OfType<SymbolHit>()
-            .Where(static hit => !GeneratedDocuments.IsGenerated(hit.Path))
-            .OrderBy(hit => string.Equals(hit.Name, query.Query, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(static hit => hit.Kind == nameof(SymbolKind.NamedType) ? 0 : 1)
-            .ThenBy(static hit => hit.Name, StringComparer.Ordinal)
+        var hasPath = !string.IsNullOrWhiteSpace(query.Path);
+        if (!hasPath && !query.IncludeLocals)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(query.Query);
+            var declarations = await SymbolFinder.FindSourceDeclarationsAsync(solution,
+                name => name.Contains(query.Query, StringComparison.OrdinalIgnoreCase), SymbolFilter.TypeAndMember, cancellationToken).ConfigureAwait(false);
+            var hits = declarations
+                .Select(symbol => Hit(solution, symbol))
+                .OfType<SymbolHit>()
+                .Where(static hit => !GeneratedDocuments.IsGenerated(hit.Path))
+                .OrderBy(hit => string.Equals(hit.Name, query.Query, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(static hit => hit.Kind == nameof(SymbolKind.NamedType) ? 0 : 1)
+                .ThenBy(static hit => hit.Name, StringComparer.Ordinal)
+                .ToArray();
+            return new SymbolSearchResult([.. hits.Take(limit)], hits.Length, hits.Length > limit);
+        }
+
+        var filterText = query.Query?.Trim() ?? string.Empty;
+        var documents = hasPath
+            ? [ResolveDocument(solution, query.Path!)]
+            : solution.Projects
+                .SelectMany(static p => p.Documents)
+                .Where(static d => !GeneratedDocuments.IsGenerated(d.FilePath ?? d.Name))
+                .ToArray();
+
+        var results = new List<SymbolHit>();
+        foreach (var document in documents)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+            var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+            if (root is null || model is null)
+            {
+                continue;
+            }
+
+            foreach (var node in root.DescendantNodes())
+            {
+                foreach (var symbol in DeclaredSymbolsAtNode(model, node, query.IncludeLocals, cancellationToken))
+                {
+                    if (symbol.IsImplicitlyDeclared || string.IsNullOrWhiteSpace(symbol.Name))
+                    {
+                        continue;
+                    }
+
+                    if (filterText.Length > 0 && !symbol.Name.Contains(filterText, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (HitIncludingLocals(document, symbol) is { } hit)
+                    {
+                        results.Add(hit);
+                    }
+                }
+            }
+        }
+
+        var ordered = results
+            .DistinctBy(static h => h.Id)
+            .OrderBy(static h => h.Path, StringComparer.Ordinal)
+            .ThenBy(static h => h.Line)
+            .ThenBy(static h => h.Name, StringComparer.Ordinal)
             .ToArray();
-        return new SymbolSearchResult([.. hits.Take(limit)], hits.Length, hits.Length > limit);
+        return new SymbolSearchResult([.. ordered.Take(limit)], ordered.Length, ordered.Length > limit);
     }
 
     internal static async Task<ReferenceSearchResult> ReferencesAsync(Solution solution, ReferenceSearch query, CancellationToken cancellationToken)
@@ -66,12 +122,11 @@ internal static class SolutionQueries
         var limit = ClampLimit(query.Limit);
         if (!string.IsNullOrWhiteSpace(query.Path))
         {
-            var path = query.Path;
-            var id = solution.GetDocumentIdsWithFilePath(path).FirstOrDefault()
-                ?? throw new InvalidOperationException($"No document at '{path}' is in the solution. Use a path from find-symbols.");
-            var model = await solution.GetDocument(id)!.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false)
-                ?? throw new InvalidOperationException($"'{path}' has no semantic model.");
-            var diagnostics = model.GetDiagnostics(cancellationToken: cancellationToken).Select(diagnostic => (diagnostic, path));
+            var document = ResolveDocument(solution, query.Path);
+            var docPath = document.FilePath ?? document.Name;
+            var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException($"'{docPath}' has no semantic model.");
+            var diagnostics = model.GetDiagnostics(cancellationToken: cancellationToken).Select(diagnostic => (diagnostic, docPath));
             return DiagnosticsResultFrom(diagnostics, limit);
         }
 
@@ -150,11 +205,38 @@ internal static class SolutionQueries
     }
 
     internal static Document DocumentAt(Solution solution, string path)
+        => ResolveDocument(solution, path);
+
+    private static Document ResolveDocument(Solution solution, string path)
     {
-        var id = solution.GetDocumentIdsWithFilePath(path).FirstOrDefault()
-            ?? throw new InvalidOperationException($"No document at '{path}' is in the solution. Use a path from find-symbols.");
-        return solution.GetDocument(id)!;
+        var id = solution.GetDocumentIdsWithFilePath(path).FirstOrDefault();
+        if (id is not null)
+        {
+            return solution.GetDocument(id)!;
+        }
+
+        var normalized = NormalizeSlash(path);
+        foreach (var project in solution.Projects)
+        {
+            foreach (var doc in project.Documents)
+            {
+                var docName = NormalizeSlash(doc.Name);
+                var docPath = doc.FilePath is null ? string.Empty : NormalizeSlash(doc.FilePath);
+                if (string.Equals(docName, normalized, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(docPath, normalized, StringComparison.OrdinalIgnoreCase)
+                    || (docPath.Length > normalized.Length
+                        && docPath.EndsWith("/" + normalized, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return doc;
+                }
+            }
+        }
+
+        throw new InvalidOperationException($"No document at '{path}' is in the solution. Use a path from find-symbols.");
     }
+
+    private static string NormalizeSlash(string path)
+        => path.Trim().Replace('\\', '/').TrimStart('/');
 
     internal static async Task<Skeleton> SkeletonAsync(Solution solution, SkeletonQuery query, CancellationToken cancellationToken)
     {
@@ -329,8 +411,107 @@ internal static class SolutionQueries
                 diagnostic.Location.SourceTree!.FilePath, diagnostic.Location.GetLineSpan().StartLinePosition.Line + 1)
             : new DiagnosticHit(diagnostic.Id, diagnostic.Severity.ToString(), diagnostic.GetMessage(), fallbackPath, 0);
 
+    private static IEnumerable<ISymbol> DeclaredSymbolsAtNode(
+        SemanticModel model,
+        SyntaxNode node,
+        bool includeLocals,
+        CancellationToken cancellationToken)
+    {
+        if (node is MemberDeclarationSyntax member && node is not BaseNamespaceDeclarationSyntax)
+        {
+            foreach (var declared in DeclaredSymbols(model, member, cancellationToken))
+            {
+                yield return declared;
+            }
+            yield break;
+        }
+
+        if (!includeLocals)
+        {
+            yield break;
+        }
+
+        switch (node)
+        {
+            case ParameterSyntax parameter when model.GetDeclaredSymbol(parameter, cancellationToken) is { } paramSym:
+                yield return paramSym;
+                break;
+            case VariableDeclaratorSyntax variable when variable.Parent?.Parent is LocalDeclarationStatementSyntax or UsingStatementSyntax or FixedStatementSyntax or ForStatementSyntax
+                && model.GetDeclaredSymbol(variable, cancellationToken) is { } localSym:
+                yield return localSym;
+                break;
+            case SingleVariableDesignationSyntax designation when model.GetDeclaredSymbol(designation, cancellationToken) is { } desigSym:
+                yield return desigSym;
+                break;
+            case ForEachStatementSyntax foreachStmt when model.GetDeclaredSymbol(foreachStmt, cancellationToken) is { } foreachSym:
+                yield return foreachSym;
+                break;
+            case LocalFunctionStatementSyntax localFn when model.GetDeclaredSymbol(localFn, cancellationToken) is { } localFnSym:
+                yield return localFnSym;
+                break;
+        }
+    }
+
+    private static SymbolHit? HitIncludingLocals(Document document, ISymbol symbol)
+    {
+        var location = symbol.Locations.FirstOrDefault(static location => location.IsInSource);
+        if (location is null)
+        {
+            return null;
+        }
+
+        var span = location.GetLineSpan();
+        var path = location.SourceTree?.FilePath is { Length: > 0 } filePath ? filePath : document.FilePath ?? document.Name;
+        var line = span.StartLinePosition.Line + 1;
+        var col = span.StartLinePosition.Character + 1;
+        var id = symbol.GetDocumentationCommentId()
+            ?? $"{LocalSymbolPrefix}{path}|{line}|{col}|{symbol.Name}";
+
+        return new SymbolHit(
+            id,
+            symbol.Kind.ToString(),
+            symbol.Name,
+            symbol.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat),
+            document.Project.Name,
+            path,
+            line);
+    }
+
     internal static async Task<ISymbol> ResolveAsync(Solution solution, string symbolId, CancellationToken cancellationToken)
     {
+        if (symbolId.StartsWith(LocalSymbolPrefix, StringComparison.Ordinal))
+        {
+            var rest = symbolId[LocalSymbolPrefix.Length..];
+            var parts = rest.Split('|');
+            if (parts.Length >= 4
+                && int.TryParse(parts[^3], out var line)
+                && int.TryParse(parts[^2], out var col))
+            {
+                var path = string.Join('|', parts[..^3]);
+                var name = parts[^1];
+                var document = ResolveDocument(solution, path);
+                var root = await document.GetSyntaxRootAsync(cancellationToken).ConfigureAwait(false);
+                var model = await document.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
+                var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                if (root is not null && model is not null && line >= 1 && line <= text.Lines.Count)
+                {
+                    var lineInfo = text.Lines[line - 1];
+                    var pos = Math.Clamp(lineInfo.Start + Math.Max(0, col - 1), lineInfo.Start, lineInfo.End);
+                    var token = root.FindToken(pos);
+                    for (var current = token.Parent; current is not null; current = current.Parent)
+                    {
+                        if (model.GetDeclaredSymbol(current, cancellationToken) is { } localResolved
+                            && string.Equals(localResolved.Name, name, StringComparison.Ordinal))
+                        {
+                            return localResolved;
+                        }
+                    }
+                }
+            }
+
+            throw new InvalidOperationException($"No local symbol '{symbolId}' could be resolved in the solution.");
+        }
+
         foreach (var project in solution.Projects)
         {
             var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);

@@ -59,7 +59,15 @@ internal sealed partial class AppPackageCompiler
         global using DigitalBrain.Rules;
         global using DigitalBrain.Time;
         global using DigitalBrain.UI;
+        global using IntoChat.OS.Modules.AI.Memory;
+        global using IntoChat.OS.Modules.Apps;
         global using IntoChat.OS.Modules.Apps.Scripts;
+        global using IntoChat.OS.Modules.Behaviors;
+        global using IntoChat.OS.Modules.Flutter.Conversations;
+        global using IntoChat.OS.Modules.Google.Gmail;
+        global using IntoChat.OS.Modules.Linear;
+        global using IntoChat.OS.Modules.Microsoft.GitHub;
+        global using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
         """;
 
     private const string ScriptGlobalsPath = "DigitalBrainScriptBootstrap.g.cs";
@@ -262,6 +270,10 @@ internal sealed partial class AppPackageCompiler
             if (errors.Count == 0)
             {
                 errors.Add("Behavior script compilation failed.");
+            }
+            else if (errors.Any(static e => e.Contains("CS5001", StringComparison.Ordinal)))
+            {
+                errors.Add("Hint: Behavior scripts are top-level C# programs (no wrapping class/Main needed) with pre-bound `Brain` and `ct` globals. Example: `await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id)); await conv.PostReply(\"ino\", \"hi\", ct: ct); }`");
             }
 
             var failedCaps = new BehaviorCapabilities(

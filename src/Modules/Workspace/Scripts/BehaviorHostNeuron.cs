@@ -776,15 +776,40 @@ internal sealed class BehaviorHostNeuron(
         var appId = $"script.{scriptId}";
         var grantee = $"app:{appId}";
         var brainId = Id.Brain.Value;
-        var active = await identityClient.ListGrants(brainId).ConfigureAwait(true);
-        var matching = active
-            .Where(g => string.Equals(g.Grantee, grantee, StringComparison.Ordinal)
-                || string.Equals(g.AppId, appId, StringComparison.Ordinal))
-            .ToArray();
-
-        foreach (var grant in matching)
+        var caller = Context.Caller;
+        IDisposable? elevatedOwnerScope = null;
+        try
         {
-            await identityClient.RevokeAsOwner(brainId, grant.Id).ConfigureAwait(true);
+            if (caller?.Actor is not Actor.Person)
+            {
+                var edge = ResolveService<EdgeAuthority>();
+                if (edge is null)
+                {
+                    return;
+                }
+
+                var stamp = await BrainOwners.ResolveOrFallbackStampAsync(identityClient, Id.Brain, ct).ConfigureAwait(true);
+                elevatedOwnerScope = edge.Enter(edge.Person(stamp.PrincipalId, stamp.AccountId, Id.Brain));
+            }
+
+            var active = await identityClient.ListGrants(brainId).ConfigureAwait(true);
+            var matching = active
+                .Where(g => string.Equals(g.Grantee, grantee, StringComparison.Ordinal)
+                    || string.Equals(g.AppId, appId, StringComparison.Ordinal))
+                .ToArray();
+
+            foreach (var grant in matching)
+            {
+                await identityClient.RevokeAsOwner(brainId, grant.Id).ConfigureAwait(true);
+            }
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Log.LogDebug(ex, "Skipping grant revocation for behavior '{ScriptId}' in brain '{Brain}'.", scriptId, brainId);
+        }
+        finally
+        {
+            elevatedOwnerScope?.Dispose();
         }
     }
 
@@ -1190,40 +1215,6 @@ internal sealed class BehaviorHostNeuron(
         }
 
         private static bool MatchesPublisher(NeuronId publisher, string? from)
-        {
-            if (string.IsNullOrWhiteSpace(from))
-            {
-                return true;
-            }
-
-            if (string.Equals(publisher.ToString(), from, StringComparison.Ordinal)
-                || string.Equals(publisher.Key, from, StringComparison.Ordinal)
-                || string.Equals(publisher.Type, from, StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            if (from.IndexOf('/') > 0)
-            {
-                return MatchesTwoSegmentPublisher(publisher, from);
-            }
-
-            return false;
-        }
-
-        private static bool MatchesTwoSegmentPublisher(NeuronId publisher, string from)
-        {
-            var slash = from.IndexOf('/');
-            if (slash <= 0)
-            {
-                return false;
-            }
-
-            var left = from.AsSpan(0, slash);
-            var right = from.AsSpan(slash + 1);
-            return right.Equals(publisher.Key, StringComparison.Ordinal)
-                && (left.Equals(publisher.Brain.Value, StringComparison.Ordinal)
-                    || left.Equals(publisher.Type, StringComparison.Ordinal));
-        }
+            => BrainSourceFilter.Matches(publisher, from);
     }
 }

@@ -502,6 +502,15 @@ public sealed partial class InMemoryFeatureRunner
                 captures[i - 1] = match.Groups[i].Value;
             }
 
+            if (step.DocString is not null)
+            {
+                context.Items["__last_docstring__"] = step.DocString;
+            }
+            else
+            {
+                context.Items.Remove("__last_docstring__");
+            }
+
             await custom.Handler(context, captures, ct).ConfigureAwait(false);
             return;
         }

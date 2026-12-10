@@ -318,6 +318,13 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
     /// <exception cref="ArgumentException">The class has no <see cref="NeuronAttribute"/>, or its type name is taken by another class.</exception>
     public TestOS Register<TNeuron>() where TNeuron : Neuron => Register(typeof(TNeuron));
 
+    /// <summary>Registers <typeparamref name="TNeuron"/> explicitly under <paramref name="neuronType"/> (for test/scenario stubs without assembly-wide <c>[Neuron]</c> attributes).</summary>
+    public TestOS Register<TNeuron>(string neuronType) where TNeuron : Neuron
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(neuronType);
+        return RegisterExplicit(neuronType.Trim(), typeof(TNeuron));
+    }
+
     /// <summary>
     /// Registers every concrete <c>[Neuron("type")]</c> class of <paramref name="assembly"/>, merges its <c>[State]</c> records and synapse
     /// functions into <see cref="Catalog"/>, and hosts each state alias as a <see cref="UnitNeuron{TState}"/>.
@@ -772,6 +779,12 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         if (!typeof(Neuron).IsAssignableFrom(type) || type.IsAbstract) { throw new ArgumentException($"{type.FullName} is not a concrete neuron class.", nameof(type)); }
         var name = type.GetCustomAttribute<NeuronAttribute>(false)?.Type
             ?? throw new ArgumentException($"{type.FullName} has no [Neuron(\"type\")] attribute.", nameof(type));
+        return RegisterExplicit(name, type);
+    }
+
+    private TestOS RegisterExplicit(string name, Type type)
+    {
+        if (!typeof(Neuron).IsAssignableFrom(type) || type.IsAbstract) { throw new ArgumentException($"{type.FullName} is not a concrete neuron class.", nameof(type)); }
         var registered = _types.GetOrAdd(name, type);
         if (registered != type) { throw new ArgumentException($"Neuron type '{name}' is already registered for {registered.FullName}.", nameof(type)); }
         DeclarativeReacts.Register(name, type);

@@ -31,16 +31,29 @@ internal sealed partial class GmailNeuron
         ? [InboxTool, PreviewTool, CreateTool, OperationTool]
         : HasDraftReceipts ? [OperationTool] : [];
 
-    public Task<ToolSet> Tools(CancellationToken ct = default)
+    public async Task<ToolSet> Tools(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(new ToolSet("Gmail", ToolDescriptors()));
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct).ConfigureAwait(true);
+            return resolved is not null ? await resolved.Tools(ct).ConfigureAwait(true) : new ToolSet("Gmail", []);
+        }
+
+        return new ToolSet("Gmail", ToolDescriptors());
     }
 
     public async Task<ToolResult> Run(string tool, string arguments, CancellationToken ct = default)
     {
         RequireCaller();
         ct.ThrowIfCancellationRequested();
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct).ConfigureAwait(true);
+            return resolved is not null
+                ? await resolved.Run(tool, arguments, ct).ConfigureAwait(true)
+                : ToolResponse(Failure("connection_required"), true);
+        }
         switch (tool)
         {
             case "gmail_read_inbox":

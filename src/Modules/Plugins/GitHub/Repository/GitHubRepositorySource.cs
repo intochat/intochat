@@ -1,18 +1,21 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposable
+internal sealed class GitHubRepositorySource : IGitHubRepositorySource
 {
+    public const string HttpClientName = "IntoChat.OS.GitHub.Api";
     internal const int EvidenceBudgetBytes = 131072;
     private const int MaxIssueBodyLength = 65536;
     private const int MaximumCheckPages = 10;
@@ -20,25 +23,19 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
     private static readonly ActivitySource Activities = new("IntoChat.OS.GitHub");
 
     private readonly GitHubInstallationTokens _tokens;
-    private readonly Octokit.Internal.HttpClientAdapter _http;
-    private readonly GitHubJsonSerializer _json = new();
+    private readonly IEgress _egress;
     private readonly TimeProvider _time;
 
-    public GitHubRepositorySource(GitHubInstallationTokens tokens) : this(tokens, null, null)
+    public GitHubRepositorySource(GitHubInstallationTokens tokens, IEgress egress, TimeProvider? time = null)
     {
+        ArgumentNullException.ThrowIfNull(tokens);
+        ArgumentNullException.ThrowIfNull(egress);
+        _tokens = tokens;
+        _egress = egress;
+        _time = time ?? TimeProvider.System;
     }
 
-    internal GitHubRepositorySource(
-        GitHubInstallationTokens tokens,
-        HttpMessageHandler? handler,
-        TimeProvider? time)
-    {
-        _tokens = tokens;
-        _time = time ?? TimeProvider.System;
-        var ownsHandler = handler is null;
-        _http = new Octokit.Internal.HttpClientAdapter(() => new BoundedResponseDelegatingHandler(handler ?? GitHubInstallationTokens.CreateDefaultHandler(), ownsHandler, maxBytes: 2_097_152));
-        _http.SetRequestTimeout(TimeSpan.FromSeconds(20));
-    }
+    private HttpClient Client() => _egress.Client(HttpClientName);
 
     public async Task<string> GetDefaultBranchAsync(GitHubRepository repository, CancellationToken cancellationToken)
     {
@@ -130,13 +127,23 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         using var activity = Activities.StartActivity("github.comment_on_issue");
         activity?.SetTag("github.repository.id", repository.RepositoryId).SetTag("github.issue.number", issueNumber);
 
-        var client = new Octokit.GitHubClient(await WriteConnectionAsync(repository, GitHubWriteScope.IssuesWrite, cancellationToken).ConfigureAwait(false));
-        var comment = await client.Issue.Comment.Create(repository.Owner, repository.Name, issueNumber, body).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var payloadJson = JsonSerializer.Serialize(new CreateCommentPayload(body), GitHubAotJsonContext.Default.CreateCommentPayload);
+        var responseBody = await SendWriteJsonAsync(
+            repository,
+            GitHubWriteScope.IssuesWrite,
+            HttpMethod.Post,
+            $"{repository.RepositoryPath}/issues/{issueNumber}/comments",
+            payloadJson,
+            "GitHub refused commenting on the issue.",
+            "GitHub comment could not be posted.",
+            cancellationToken).ConfigureAwait(false);
+
+        var comment = JsonSerializer.Deserialize(responseBody, GitHubAotJsonContext.Default.GitHubCommentWire) ?? throw InvalidEvidence();
         var slug = $"{repository.Owner}/{repository.Name}";
         var author = comment.User?.Login ?? "bot";
         var url = !string.IsNullOrWhiteSpace(comment.HtmlUrl) ? comment.HtmlUrl : $"https://github.com/{slug}/issues/{issueNumber}#issuecomment-{comment.Id}";
         var commentBody = comment.Body ?? body;
-        return new GitHubComment(comment.Id, author, commentBody, GitHubIssueState.FenceUntrustedComment(slug, repository.RepositoryId, issueNumber, comment.Id, author, commentBody), url, comment.CreatedAt);
+        return new GitHubComment(comment.Id, author, commentBody, GitHubIssueState.FenceUntrustedComment(slug, repository.RepositoryId, issueNumber, comment.Id, author, commentBody), url, comment.CreatedAt ?? _time.GetUtcNow());
     }
 
     public Task<GitHubIssueState> EditIssueAsync(GitHubRepository repository, int issueNumber, string? title, string? body, CancellationToken cancellationToken) =>
@@ -389,14 +396,44 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         GitCommandRunner.ValidateGitPushInputs(branchName, expectedCommitSha);
         var refName = $"heads/{branchName}";
 
-        var client = new Octokit.GitHubClient(await WriteConnectionAsync(repository, GitHubWriteScope.ContentsWrite, cancellationToken).ConfigureAwait(false));
-        try
+        var bearer = await GetWriteBearerAsync(repository, GitHubWriteScope.ContentsWrite, cancellationToken).ConfigureAwait(false);
+        var updateJson = JsonSerializer.Serialize(
+            new UpdateGitRefPayload(expectedCommitSha, Force: false),
+            GitHubAotJsonContext.Default.UpdateGitRefPayload);
+        using var updateResponse = await SendRawWriteAsync(
+            repository,
+            bearer,
+            HttpMethod.Patch,
+            $"{repository.RepositoryPath}/git/refs/{refName}",
+            updateJson,
+            "GitHub branch reference could not be updated.",
+            cancellationToken).ConfigureAwait(false);
+
+        if (updateResponse.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity)
         {
-            await client.Git.Reference.Update(repository.RepositoryId, refName, new Octokit.ReferenceUpdate(expectedCommitSha, false)).WaitAsync(cancellationToken).ConfigureAwait(false);
+            var createJson = JsonSerializer.Serialize(
+                new CreateGitRefPayload($"refs/{refName}", expectedCommitSha),
+                GitHubAotJsonContext.Default.CreateGitRefPayload);
+            _ = await SendWriteWithBearerAsync(
+                repository,
+                bearer,
+                HttpMethod.Post,
+                $"{repository.RepositoryPath}/git/refs",
+                createJson,
+                "GitHub refused creating the branch reference.",
+                "GitHub branch reference could not be created.",
+                cancellationToken).ConfigureAwait(false);
+            return;
         }
-        catch (Octokit.NotFoundException)
+
+        if (updateResponse.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
-            await client.Git.Reference.Create(repository.RepositoryId, new Octokit.NewReference($"refs/{refName}", expectedCommitSha)).WaitAsync(cancellationToken).ConfigureAwait(false);
+            throw new GitHubAccessDeniedException("GitHub refused pushing the branch reference.");
+        }
+
+        if (!updateResponse.IsSuccessStatusCode)
+        {
+            throw new GitHubUnavailableException("GitHub branch reference could not be updated.");
         }
     }
 
@@ -408,13 +445,29 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         using var activity = Activities.StartActivity("github.create_pull_request");
         activity?.SetTag("github.repository.id", repository.RepositoryId).SetTag("github.pull_request.title", title);
 
-        var client = new Octokit.GitHubClient(await WriteConnectionAsync(repository, GitHubWriteScope.PullRequestsWrite, cancellationToken).ConfigureAwait(false));
-        var pr = await client.PullRequest.Create(repository.RepositoryId, new Octokit.NewPullRequest(title, head, baseBranch) { Body = body, Draft = draft }).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var payloadJson = JsonSerializer.Serialize(
+            new CreatePullRequestPayload(title, head, baseBranch, string.IsNullOrEmpty(body) ? null : body, draft),
+            GitHubAotJsonContext.Default.CreatePullRequestPayload);
+        var responseBody = await SendWriteJsonAsync(
+            repository,
+            GitHubWriteScope.PullRequestsWrite,
+            HttpMethod.Post,
+            $"{repository.RepositoryPath}/pulls",
+            payloadJson,
+            "GitHub refused creating the pull request.",
+            "GitHub pull request could not be created.",
+            cancellationToken).ConfigureAwait(false);
+
+        var pr = JsonSerializer.Deserialize(responseBody, GitHubAotJsonContext.Default.GitHubPullWire) ?? throw InvalidEvidence();
         var slug = $"{repository.Owner}/{repository.Name}";
         var author = pr.User?.Login ?? "";
+        var prTitle = pr.Title ?? title;
         var prBody = pr.Body ?? body;
+        var headSha = pr.Head?.Sha ?? "";
+        var baseSha = pr.Base?.Sha ?? "";
+        var stateText = pr.State ?? "open";
         var revision = Hash(JsonSerializer.Serialize(
-            new PullRequestRevisionPayload(repository.RepositoryId, pr.Number, pr.Head.Sha, pr.Base.Sha, pr.MergeCommitSha, pr.State.StringValue, pr.Draft),
+            new PullRequestRevisionPayload(repository.RepositoryId, pr.Number, headSha, baseSha, pr.MergeCommitSha, stateText, pr.Draft),
             GitHubAotJsonContext.Default.PullRequestRevisionPayload));
 
         return new GitHubPrState
@@ -422,21 +475,21 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
             RepositoryId = repository.RepositoryId,
             Repository = slug,
             Number = pr.Number,
-            Title = pr.Title,
+            Title = prTitle,
             Body = prBody,
-            FencedBody = GitHubPrState.FenceUntrustedBody(slug, repository.RepositoryId, pr.Number, author, pr.Title, prBody),
-            Url = pr.HtmlUrl,
-            IsOpen = pr.State.Value == Octokit.ItemState.Open,
+            FencedBody = GitHubPrState.FenceUntrustedBody(slug, repository.RepositoryId, pr.Number, author, prTitle, prBody),
+            Url = pr.HtmlUrl ?? $"https://github.com/{slug}/pull/{pr.Number}",
+            IsOpen = string.Equals(stateText, "open", StringComparison.OrdinalIgnoreCase),
             IsDraft = pr.Draft,
             Merged = pr.Merged,
             Author = author,
-            HeadBranch = pr.Head.Ref ?? head,
-            BaseBranch = pr.Base.Ref ?? baseBranch,
-            HeadSha = pr.Head.Sha,
-            BaseSha = pr.Base.Sha,
+            HeadBranch = pr.Head?.Ref ?? head,
+            BaseBranch = pr.Base?.Ref ?? baseBranch,
+            HeadSha = headSha,
+            BaseSha = baseSha,
             MergeSha = pr.MergeCommitSha,
-            CiSha = pr.Head.Sha,
-            CreatedAt = pr.CreatedAt,
+            CiSha = headSha,
+            CreatedAt = pr.CreatedAt ?? _time.GetUtcNow(),
             UpdatedAt = pr.UpdatedAt,
             ObservedAt = _time.GetUtcNow(),
             Revision = revision,
@@ -455,12 +508,22 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         using var activity = Activities.StartActivity("github.reply_review_comment");
         activity?.SetTag("github.repository.id", repository.RepositoryId).SetTag("github.pull_request.number", prNumber).SetTag("github.comment.id", commentId);
 
-        var client = new Octokit.GitHubClient(await WriteConnectionAsync(repository, GitHubWriteScope.PullRequestsWrite, cancellationToken).ConfigureAwait(false));
-        var created = await client.PullRequest.ReviewComment.CreateReply(repository.RepositoryId, prNumber, new Octokit.PullRequestReviewCommentReplyCreate(body, commentId)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var payloadJson = JsonSerializer.Serialize(new CreateCommentPayload(body), GitHubAotJsonContext.Default.CreateCommentPayload);
+        var responseBody = await SendWriteJsonAsync(
+            repository,
+            GitHubWriteScope.PullRequestsWrite,
+            HttpMethod.Post,
+            $"{repository.RepositoryPath}/pulls/{prNumber}/comments/{commentId.ToString(CultureInfo.InvariantCulture)}/replies",
+            payloadJson,
+            "GitHub refused replying to the review comment.",
+            "GitHub review comment reply could not be created.",
+            cancellationToken).ConfigureAwait(false);
+
+        var created = JsonSerializer.Deserialize(responseBody, GitHubAotJsonContext.Default.GitHubCommentWire) ?? throw InvalidEvidence();
         var slug = $"{repository.Owner}/{repository.Name}";
         var author = created.User?.Login ?? "reviewer";
         var commentBody = created.Body ?? body;
-        return new GitHubComment(created.Id, author, commentBody, GitHubIssueState.FenceUntrustedComment(slug, repository.RepositoryId, prNumber, created.Id, author, commentBody), created.HtmlUrl ?? "", created.CreatedAt, created.Path, created.Position);
+        return new GitHubComment(created.Id, author, commentBody, GitHubIssueState.FenceUntrustedComment(slug, repository.RepositoryId, prNumber, created.Id, author, commentBody), created.HtmlUrl ?? "", created.CreatedAt ?? _time.GetUtcNow(), created.Path, created.Line);
     }
 
     public async Task<GitHubReview> SubmitReviewAsync(
@@ -471,26 +534,34 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         using var activity = Activities.StartActivity("github.submit_review");
         activity?.SetTag("github.repository.id", repository.RepositoryId).SetTag("github.pull_request.number", prNumber);
 
-        var client = new Octokit.GitHubClient(await WriteConnectionAsync(repository, GitHubWriteScope.PullRequestsWrite, cancellationToken).ConfigureAwait(false));
         var reviewEvent = verdict switch
         {
-            GitHubReviewVerdict.Approve => Octokit.PullRequestReviewEvent.Approve,
-            GitHubReviewVerdict.RequestChanges => Octokit.PullRequestReviewEvent.RequestChanges,
-            _ => Octokit.PullRequestReviewEvent.Comment,
+            GitHubReviewVerdict.Approve => "APPROVE",
+            GitHubReviewVerdict.RequestChanges => "REQUEST_CHANGES",
+            _ => "COMMENT",
         };
-        var create = new Octokit.PullRequestReviewCreate
-        {
-            CommitId = headSha,
-            Body = body,
-            Event = reviewEvent,
-            Comments = (comments ?? []).Select(static c => new Octokit.DraftPullRequestReviewComment(c.Body, c.Path, c.Line)).ToList(),
-        };
+        var inlineComments = comments is { Length: > 0 }
+            ? comments.Select(static c => new SubmitReviewCommentPayload(c.Path, c.Line, "RIGHT", c.Body)).ToArray()
+            : null;
+        var payloadJson = JsonSerializer.Serialize(
+            new SubmitReviewPayload(headSha, string.IsNullOrEmpty(body) ? null : body, reviewEvent, inlineComments),
+            GitHubAotJsonContext.Default.SubmitReviewPayload);
 
-        var created = await client.PullRequest.Review.Create(repository.RepositoryId, prNumber, create).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var responseBody = await SendWriteJsonAsync(
+            repository,
+            GitHubWriteScope.PullRequestsWrite,
+            HttpMethod.Post,
+            $"{repository.RepositoryPath}/pulls/{prNumber}/reviews",
+            payloadJson,
+            "GitHub refused submitting the pull request review.",
+            "GitHub pull request review could not be submitted.",
+            cancellationToken).ConfigureAwait(false);
+
+        var created = JsonSerializer.Deserialize(responseBody, GitHubAotJsonContext.Default.GitHubReviewWire) ?? throw InvalidEvidence();
         var slug = $"{repository.Owner}/{repository.Name}";
         var reviewer = created.User?.Login ?? "";
         var reviewBody = created.Body ?? body;
-        return new GitHubReview(created.Id, reviewer, verdict, reviewBody, GitHubPrState.FenceUntrustedReview(slug, repository.RepositoryId, prNumber, created.Id, reviewer, reviewBody), created.CommitId ?? headSha, created.SubmittedAt, created.HtmlUrl ?? "");
+        return new GitHubReview(created.Id, reviewer, verdict, reviewBody, GitHubPrState.FenceUntrustedReview(slug, repository.RepositoryId, prNumber, created.Id, reviewer, reviewBody), created.CommitId ?? headSha, created.SubmittedAt ?? _time.GetUtcNow(), created.HtmlUrl ?? "");
     }
 
     public async Task MarkPullRequestReadyForReviewAsync(GitHubRepository repository, int prNumber, CancellationToken cancellationToken)
@@ -518,15 +589,27 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         using var activity = Activities.StartActivity("github.merge_pull_request");
         activity?.SetTag("github.repository.id", repository.RepositoryId).SetTag("github.pull_request.number", prNumber);
 
-        var client = new Octokit.GitHubClient(await WriteConnectionAsync(repository, GitHubWriteScope.PullRequestsWrite, cancellationToken).ConfigureAwait(false));
         var mergeMethod = method switch
         {
-            GitHubMergeMethod.Merge => Octokit.PullRequestMergeMethod.Merge,
-            GitHubMergeMethod.Rebase => Octokit.PullRequestMergeMethod.Rebase,
-            _ => Octokit.PullRequestMergeMethod.Squash,
+            GitHubMergeMethod.Merge => "merge",
+            GitHubMergeMethod.Rebase => "rebase",
+            _ => "squash",
         };
+        var payloadJson = JsonSerializer.Serialize(
+            new MergePullRequestPayload(expectedHeadSha, mergeMethod),
+            GitHubAotJsonContext.Default.MergePullRequestPayload);
 
-        var result = await client.PullRequest.Merge(repository.RepositoryId, prNumber, new Octokit.MergePullRequest { Sha = expectedHeadSha, MergeMethod = mergeMethod }).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var responseBody = await SendWriteJsonAsync(
+            repository,
+            GitHubWriteScope.PullRequestsWrite,
+            HttpMethod.Put,
+            $"{repository.RepositoryPath}/pulls/{prNumber}/merge",
+            payloadJson,
+            "GitHub refused merging the pull request.",
+            "GitHub pull request could not be merged.",
+            cancellationToken).ConfigureAwait(false);
+
+        var result = JsonSerializer.Deserialize(responseBody, GitHubAotJsonContext.Default.GitHubMergeResultWire) ?? throw InvalidEvidence();
         if (!result.Merged)
         {
             throw new GitHubUnavailableException($"GitHub did not merge pull request #{prNumber}: {result.Message}");
@@ -676,49 +759,76 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         }
     }
 
-    private async Task<string> SendWriteJsonAsync(
-        GitHubRepository repository, GitHubWriteScope scope, HttpMethod method, string endpoint,
-        string? payloadJson, string deniedMessage, string unavailableMessage, CancellationToken cancellationToken)
+    private Task<string> GetWriteBearerAsync(GitHubRepository repository, GitHubWriteScope scope, CancellationToken cancellationToken)
+        => repository.IsDirectToken
+            ? Task.FromResult(GitHubCredentialScope.RequirePersonalAccessToken(repository.Key))
+            : _tokens.GetWriteTokenAsync(repository, scope, cancellationToken);
+
+    private async Task<HttpResponseMessage> SendRawWriteAsync(
+        GitHubRepository repository,
+        string bearer,
+        HttpMethod method,
+        string endpoint,
+        string? payloadJson,
+        string unavailableMessage,
+        CancellationToken cancellationToken)
     {
-        var bearer = repository.IsDirectToken
-            ? GitHubCredentialScope.RequirePersonalAccessToken(repository.Key)
-            : await _tokens.GetWriteTokenAsync(repository, scope, cancellationToken).ConfigureAwait(false);
-
-        var httpRequest = new Octokit.Internal.Request
+        using var request = new HttpRequestMessage(method, new Uri(repository.ApiHost, endpoint));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        GitHubInstallationTokens.AddHeaders(request);
+        if (payloadJson is not null)
         {
-            Method = method,
-            BaseAddress = repository.ApiHost,
-            Endpoint = new Uri(endpoint, UriKind.Relative),
-            ContentType = payloadJson is not null ? "application/json" : null,
-            Body = payloadJson,
-            Timeout = TimeSpan.FromSeconds(20),
-        };
-        httpRequest.Headers["Authorization"] = $"Bearer {bearer}";
-        httpRequest.Headers["User-Agent"] = "IntoChatOS/1.0";
-        httpRequest.Headers["Accept"] = "application/vnd.github+json";
-        httpRequest.Headers["X-GitHub-Api-Version"] = "2022-11-28";
+            request.Content = new StringContent(payloadJson, Encoding.UTF8, "application/json");
+        }
 
-        Octokit.IResponse response;
         try
         {
-            response = await _http.Send(httpRequest, cancellationToken).ConfigureAwait(false);
+            return await Client().SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException)
         {
             throw new GitHubUnavailableException(unavailableMessage);
         }
+    }
 
+    private async Task<string> SendWriteWithBearerAsync(
+        GitHubRepository repository,
+        string bearer,
+        HttpMethod method,
+        string endpoint,
+        string? payloadJson,
+        string deniedMessage,
+        string unavailableMessage,
+        CancellationToken cancellationToken)
+    {
+        using var response = await SendRawWriteAsync(repository, bearer, method, endpoint, payloadJson, unavailableMessage, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
         {
             throw new GitHubAccessDeniedException(deniedMessage);
         }
 
-        if ((int)response.StatusCode < 200 || (int)response.StatusCode >= 300)
+        if (!response.IsSuccessStatusCode)
         {
             throw new GitHubUnavailableException(unavailableMessage);
         }
 
-        return response.Body as string ?? string.Empty;
+        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<string> SendWriteJsonAsync(
+        GitHubRepository repository, GitHubWriteScope scope, HttpMethod method, string endpoint,
+        string? payloadJson, string deniedMessage, string unavailableMessage, CancellationToken cancellationToken)
+    {
+        var bearer = await GetWriteBearerAsync(repository, scope, cancellationToken).ConfigureAwait(false);
+        return await SendWriteWithBearerAsync(
+            repository,
+            bearer,
+            method,
+            endpoint,
+            payloadJson,
+            deniedMessage,
+            unavailableMessage,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<CheckEvidence> ReadChecksAsync(GitHubRepository repository, string sha, CancellationToken token)
@@ -846,31 +956,44 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         {
             for (var attempt = 0; attempt < 2; attempt++)
             {
-                var connection = await ConnectionAsync(repository, attempt > 0, token).ConfigureAwait(false);
-                Octokit.IApiResponse<T> response;
-                try
-                {
-                    response = await connection.Get<T>(new Uri(path, UriKind.Relative), new Dictionary<string, string>(), "application/vnd.github+json", token).ConfigureAwait(false);
-                }
-                catch (Octokit.AuthorizationException) when (attempt == 0 && !repository.IsDirectToken)
+                var bearer = repository.IsDirectToken
+                    ? GitHubCredentialScope.RequirePersonalAccessToken(repository.Key)
+                    : await _tokens.GetTokenAsync(repository, refresh: attempt > 0, token).ConfigureAwait(false);
+
+                using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(repository.ApiHost, path));
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+                GitHubInstallationTokens.AddHeaders(request);
+
+                using var response = await Client().SendAsync(request, token).ConfigureAwait(false);
+                if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 0 && !repository.IsDirectToken)
                 {
                     continue;
                 }
 
-                if (response.Body is null) { throw InvalidEvidence(); }
-                var hasNext = response.HttpResponse.Headers.TryGetValue("Link", out var link) && link.Contains("rel=\"next\"", StringComparison.Ordinal);
-                return new ApiPage<T>(response.Body, hasNext);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests
+                    || (response.StatusCode == HttpStatusCode.Forbidden && IsRateLimited(response)))
+                {
+                    throw new GitHubUnavailableException("GitHub repository evidence is unavailable. Retry after rate limiting clears.");
+                }
+
+                if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+                {
+                    throw new GitHubAccessDeniedException("GitHub repository evidence is unavailable. Verify repository access or retry after rate limiting clears.");
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new GitHubUnavailableException("GitHub repository evidence is unavailable. Verify repository access or retry after rate limiting clears.");
+                }
+
+                var rawJson = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+                var typeInfo = GitHubAotJsonContext.Default.GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
+                    ?? throw new InvalidOperationException($"Type '{typeof(T).FullName}' is not registered in {nameof(GitHubAotJsonContext)}.");
+                var body = JsonSerializer.Deserialize(rawJson, typeInfo) ?? throw InvalidEvidence();
+                var hasNext = response.Headers.TryGetValues("Link", out var links)
+                    && links.Any(static link => link.Contains("rel=\"next\"", StringComparison.Ordinal));
+                return new ApiPage<T>(body, hasNext);
             }
-        }
-        catch (Exception error) when (error is Octokit.RateLimitExceededException or Octokit.SecondaryRateLimitExceededException)
-        {
-            throw new GitHubUnavailableException("GitHub repository evidence is unavailable. Retry after rate limiting clears.");
-        }
-        catch (Octokit.ApiException error)
-        {
-            throw error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
-                ? new GitHubAccessDeniedException("GitHub repository evidence is unavailable. Verify repository access or retry after rate limiting clears.")
-                : new GitHubUnavailableException("GitHub repository evidence is unavailable. Verify repository access or retry after rate limiting clears.");
         }
         catch (Exception error) when (error is HttpRequestException or JsonException)
         {
@@ -879,6 +1002,11 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
 
         throw new GitHubAccessDeniedException("GitHub rejected the refreshed installation credentials.");
     }
+
+    private static bool IsRateLimited(HttpResponseMessage response)
+        => (response.Headers.TryGetValues("X-RateLimit-Remaining", out var remaining)
+                && remaining.Any(static r => string.Equals(r.Trim(), "0", StringComparison.Ordinal)))
+            || response.Headers.RetryAfter is not null;
 
     internal static GitHubReviewVerdict ParseReviewVerdict(string? state) => state?.ToLowerInvariant() switch
     {
@@ -906,34 +1034,6 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
     private static string Sha(string? value) => value is { } text && IsSha(text) ? text : throw InvalidEvidence();
     internal static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     private static GitHubUnavailableException InvalidEvidence() => new("GitHub returned incomplete or incompatible repository evidence.");
-    public void Dispose() => _http.Dispose();
-
-    private async Task<Octokit.Connection> ConnectionAsync(GitHubRepository repository, bool refresh, CancellationToken token) =>
-        Connect(repository, repository.IsDirectToken
-            ? GitHubCredentialScope.RequirePersonalAccessToken(repository.Key)
-            : await _tokens.GetTokenAsync(repository, refresh, token).ConfigureAwait(false));
-
-    private async Task<Octokit.Connection> WriteConnectionAsync(GitHubRepository repository, GitHubWriteScope scope, CancellationToken token) =>
-        Connect(repository, repository.IsDirectToken
-            ? GitHubCredentialScope.RequirePersonalAccessToken(repository.Key)
-            : await _tokens.GetWriteTokenAsync(repository, scope, token).ConfigureAwait(false));
-
-    private Octokit.Connection Connect(GitHubRepository repository, string credential) => new(
-        new Octokit.ProductHeaderValue("IntoChatOS"),
-        repository.ApiHost,
-        new Octokit.Internal.InMemoryCredentialStore(new Octokit.Credentials(credential)),
-        _http,
-        _json);
-
-    private sealed class GitHubJsonSerializer : Octokit.Internal.IJsonSerializer
-    {
-        private readonly Octokit.Internal.SimpleJsonSerializer _native = new();
-        public string Serialize(object value) => _native.Serialize(value);
-        public T Deserialize<T>(string json) =>
-            GitHubAotJsonContext.Default.GetTypeInfo(typeof(T)) is JsonTypeInfo<T> typeInfo
-                ? (JsonSerializer.Deserialize(json, typeInfo) ?? throw InvalidEvidence())
-                : _native.Deserialize<T>(json);
-    }
 
     private sealed record ApiPage<T>(T Body, bool HasNext);
     private sealed record PageItems<T>(List<T> Items, bool Complete);

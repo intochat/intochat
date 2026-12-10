@@ -301,17 +301,24 @@ internal static class SandboxEdgeEndpoints
 
         if (IsAsyncEnumerableReturn(arranged.Method.ReturnType) && rawResult is not null)
         {
+            var streamItemType = ResolveStreamItemType(arranged.Method.ReturnType);
             var elements = new List<JsonElement>();
             await foreach (var item in EnumerateAsyncEnumerable(rawResult, ct).ConfigureAwait(false))
             {
-                elements.Add(RuntimeProtocol.SerializeToElement(item, item?.GetType() ?? typeof(object)));
+                elements.Add(RuntimeProtocol.SerializeToElement(item, streamItemType ?? item?.GetType() ?? typeof(object)));
             }
 
             return JsonSerializer.Serialize(elements.ToArray(), SandboxEdgeJsonContext.Default.JsonElementArray);
         }
 
         var value = await TaskBoxing.UnwrapAsync(rawResult, arranged.Method.ReturnType, ct).ConfigureAwait(false);
-        return value is null ? null : JsonSerializer.Serialize(value, value.GetType(), RuntimeProtocol.OptionsFor(value.GetType()));
+        if (value is null)
+        {
+            return null;
+        }
+
+        var declaredReturnType = ResolveDeclaredReturnType(arranged.Method.ReturnType, value);
+        return JsonSerializer.Serialize(value, declaredReturnType, RuntimeProtocol.OptionsFor(value.GetType()));
     }
 
     private static bool AcceptsNdjson(HttpRequest request)
@@ -378,7 +385,7 @@ internal static class SandboxEdgeEndpoints
                 return Results.Empty;
             }
 
-            await StreamNdjsonAsync(httpContext, rawStream, ct).ConfigureAwait(false);
+            await StreamNdjsonAsync(httpContext, rawStream, ResolveStreamItemType(arranged.Method.ReturnType), ct).ConfigureAwait(false);
             return Results.Empty;
         }
         catch (Exception error) when (error is UnauthorizedAccessException or DigitalBrain.Capabilities.Storage.Confinement.ConfinementDenied)
@@ -423,6 +430,33 @@ internal static class SandboxEdgeEndpoints
             ?? KernelInvocationSink.ContractOf(contractName);
     }
 
+    private static Type ResolveDeclaredReturnType(Type returnType, object value)
+    {
+        if (returnType.IsGenericType)
+        {
+            var def = returnType.GetGenericTypeDefinition();
+            if (def == typeof(Task<>) || def == typeof(ValueTask<>))
+            {
+                var unwrapped = returnType.GetGenericArguments()[0];
+                return unwrapped == typeof(object) ? value.GetType() : unwrapped;
+            }
+        }
+
+        return returnType == typeof(object) ? value.GetType() : returnType;
+    }
+
+    private static Type? ResolveStreamItemType(Type returnType)
+    {
+        if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>))
+        {
+            return returnType.GetGenericArguments()[0];
+        }
+
+        var iface = returnType.GetInterfaces()
+            .FirstOrDefault(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>));
+        return iface?.GetGenericArguments()[0];
+    }
+
     private static bool IsAsyncEnumerableReturn(Type returnType)
     {
         if (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>))
@@ -433,7 +467,7 @@ internal static class SandboxEdgeEndpoints
         return returnType.GetInterfaces().Any(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>));
     }
 
-    private static async Task StreamNdjsonAsync(HttpContext httpContext, object rawStream, CancellationToken ct)
+    private static async Task StreamNdjsonAsync(HttpContext httpContext, object rawStream, Type? declaredItemType, CancellationToken ct)
     {
         var headersSent = false;
         try
@@ -447,7 +481,10 @@ internal static class SandboxEdgeEndpoints
                     headersSent = true;
                 }
 
-                var json = JsonSerializer.Serialize(item, item?.GetType() ?? typeof(object), RuntimeProtocol.OptionsFor(item?.GetType() ?? typeof(object)));
+                var serializeType = declaredItemType is not null && declaredItemType != typeof(object)
+                    ? declaredItemType
+                    : item?.GetType() ?? typeof(object);
+                var json = JsonSerializer.Serialize(item, serializeType, RuntimeProtocol.OptionsFor(item?.GetType() ?? serializeType));
                 await httpContext.Response.WriteAsync(json + "\n", ct).ConfigureAwait(false);
                 await httpContext.Response.Body.FlushAsync(ct).ConfigureAwait(false);
             }

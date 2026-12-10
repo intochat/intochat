@@ -52,9 +52,6 @@ public interface IIdentityClient
 
     Task RevokeAsOwner(string brainId, string grantId);
 
-    [Obsolete("Use RevokeAsOwner with grantId")]
-    Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode);
-
     Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null)
         => throw new NotSupportedException();
 

@@ -153,7 +153,7 @@ public static class ToolSchemas
 
             foreach (var method in current.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
-                if (method.IsSpecialName || method.IsGenericMethod)
+                if (method.IsSpecialName || method.IsGenericMethod || method.IsDefined(typeof(DigitalBrain.Access.PersonOnlyAttribute), inherit: false))
                 {
                     continue;
                 }

@@ -30,7 +30,6 @@ namespace IntoChat.OS.Apps.Creator;
 public static partial class CreatorBehaviorVerifier
 {
     private static readonly BrainId OwnerBrain = new("owner");
-    private static readonly Lazy<ServiceProvider> SharedServices = new(BuildScenarioServices);
 
     public static GherkinFeature ParseFeature(string? featureText)
         => string.IsNullOrWhiteSpace(featureText)
@@ -155,7 +154,8 @@ public static partial class CreatorBehaviorVerifier
             .ConfigureTestOS(options =>
             {
                 options.DefaultBrain = OwnerBrain;
-                options.Services = SharedServices.Value;
+                var provider = BuildScenarioServices();
+                options.Services = provider;
             });
 
         runner.RegisterGiven(
@@ -384,6 +384,7 @@ public static partial class CreatorBehaviorVerifier
                 return Task.CompletedTask;
             });
 
+        RegisterDomainTwinSteps(runner, scriptId, csharpSource);
         return runner;
     }
 
@@ -484,7 +485,7 @@ public static partial class CreatorBehaviorVerifier
                 lastProcessedTotal = processedTotal;
                 quietWatch.Restart();
             }
-            else if (quietWatch.Elapsed >= TimeSpan.FromMilliseconds(250))
+            else if (quietWatch.Elapsed >= TimeSpan.FromMilliseconds(1500))
             {
                 return false;
             }
@@ -526,6 +527,7 @@ public static partial class CreatorBehaviorVerifier
         var services = new ServiceCollection();
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);
+        ConfigureTwinServices(services, config);
         services.RemoveAll<IModelInference>();
         services.RemoveAll<Microsoft.Extensions.AI.IChatClient>();
         services.AddSingleton<IModelInference>(DeterministicScenarioModelInference.Instance);

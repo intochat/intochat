@@ -204,11 +204,16 @@ internal sealed partial class AppPackageCompiler
                     }
                     else if (method.Name == nameof(DigitalBrain.IBrain.On))
                     {
-                        if (method.TypeArguments.Length == 1
-                            && method.TypeArguments[0] is INamedTypeSymbol sigSym
-                            && sigSym.TypeKind != TypeKind.TypeParameter)
+                        if (method.TypeArguments.Length > 0)
                         {
-                            RecordSignalAlias(sigSym);
+                            foreach (var typeArg in method.TypeArguments)
+                            {
+                                if (typeArg is INamedTypeSymbol sigSym
+                                    && sigSym.TypeKind != TypeKind.TypeParameter)
+                                {
+                                    RecordSignalAlias(sigSym);
+                                }
+                            }
                         }
                         else if (method.TypeArguments.Length == 0 && node.ArgumentList.Arguments.Count > 0)
                         {
