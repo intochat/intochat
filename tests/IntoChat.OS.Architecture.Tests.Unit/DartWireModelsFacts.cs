@@ -53,7 +53,7 @@ public sealed partial class DartWireModelsFacts
 
     [Fact]
     public void TheDartWireModelsAreGeneratedFromTheCSharpWireRecords()
-        => CheckOrRegenerate(Target, Generate(), nameof(TheDartWireModelsAreGeneratedFromTheCSharpWireRecords));
+        => AssertGeneratedMatchesOnDisk(Target, Generate());
 
     internal static string Generate()
     {

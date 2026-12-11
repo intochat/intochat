@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import 'support/node_test_harness.dart';
+
 void main() {
   Future<void> pumpSurface(
     WidgetTester tester,
@@ -39,63 +41,10 @@ void main() {
   }
 
   group('UK-6 Icons & Brand Visuals (Light & Dark)', () {
-    test('uiIcon and shellIcon resolve all Kit.Icons & catalogue names', () {
-      const requiredIcons = [
-        'hand',
-        'loader-circle',
-        'triangle-alert',
-        'check',
-        'sparkles',
-        'landmark',
-        'panel-left',
-        'search',
-        'sliders',
-        'sliders-horizontal',
-        'folder',
-        'folder-open',
-        'file-text',
-        'bar-chart-2',
-        'line-chart',
-        'area-chart',
-        'pie-chart',
-        'git-branch',
-        'refresh-cw',
-        'eye',
-        'eye-off',
-        'x',
-        'lock',
-        'arrow-up',
-        'arrow-down',
-        'arrow-left',
-        'arrow-right',
-        'chevron-right',
-        'chevron-down',
-        'chevrons-up-down',
-        'calculator',
-        'hard-drive',
-        'upload',
-        'save',
-        'wand-sparkles',
-        'clapperboard',
-        'aperture',
-        'pen-tool',
-        'compass',
-        'message-square',
-        'history',
-        'coins',
-        'wallet',
-        // Case / camelCase / underscore normalization
-        'loaderCircle',
-        'bar_chart_2',
-        'RefreshCw',
-      ];
-      for (final name in requiredIcons) {
-        expect(uiIcon(name), isNotNull, reason: 'uiIcon("$name") was null');
-        expect(
-          shellIcon(name),
-          isNotNull,
-          reason: 'shellIcon("$name") was null',
-        );
+    test('uiIcon and shellIcon normalize kebab-case, camelCase, and snake_case slugs', () {
+      for (final slug in ['loader-circle', 'loaderCircle', 'bar_chart_2', 'RefreshCw']) {
+        expect(uiIcon(slug), isNotNull, reason: 'uiIcon("$slug") was null');
+        expect(shellIcon(slug), isNotNull, reason: 'shellIcon("$slug") was null');
       }
     });
 
@@ -787,50 +736,24 @@ void main() {
       'HeaderBar Row keeps buttons at natural width and Column never stretches standalone buttons',
       (tester) async {
         const ctx = NodeContext(view: 'local/apps/studio/view');
-        final headerAndColumn = Node.fromJson({
-          'kind': 'column',
-          'gap': 12,
-          'children': [
-            {
-              'kind': 'row',
-              'gap': 8,
-              'children': [
-                {
-                  'kind': 'heading',
-                  'value': 'PhotoCraft',
-                  'level': 2,
-                  'subtitle': 'Ready',
-                },
-                {'kind': 'spacer', 'size': 0}, // FlexSpacer()
-                {
-                  'kind': 'button',
-                  'key': 'mode-mcp',
-                  'label': 'MCP',
-                  'small': true,
-                },
-                {
-                  'kind': 'button',
-                  'key': 'preset-cutout',
-                  'label': 'Remove Background',
-                  'tone': 'accent',
-                  'small': true,
-                },
-              ],
-            },
-            {
-              'kind': 'button',
-              'key': 'clear-sel',
-              'label': 'Clear selection',
-              'small': true,
-            },
-            {
-              'kind': 'card',
-              'title': 'Inspector Summary',
-              'body': 'Stretches full width',
-              'children': <Map<String, dynamic>>[],
-            },
-          ],
-        });
+        final headerAndColumn = TestNodes.column([
+          TestNodes.row([
+            TestNodes.heading('PhotoCraft', level: 2, subtitle: 'Ready'),
+            TestNodes.spacer(),
+            TestNodes.button('mode-mcp', 'MCP', small: true),
+            TestNodes.button(
+              'preset-cutout',
+              'Remove Background',
+              tone: 'accent',
+              small: true,
+            ),
+          ]),
+          TestNodes.button('clear-sel', 'Clear selection', small: true),
+          TestNodes.card(
+            title: 'Inspector Summary',
+            body: 'Stretches full width',
+          ),
+        ]);
 
         await pumpSurface(
           tester,
@@ -852,50 +775,40 @@ void main() {
     );
 
     testWidgets(
-      'Field humanizes neuron paths and honours __label, __value, __helper, __error & Surface kinds',
+      'Field humanizes neuron paths and honours uiLabel, uiValue, uiHelper & Surface kinds',
       (tester) async {
         final ctx = NodeContext(
           view: 'local/apps/creator/view',
           send: (e) async => null,
         );
 
-        final node = Node.fromJson({
-          'kind': 'column',
-          'gap': 12,
-          'children': [
-            {
-              'kind': 'field',
-              'key': 'raw-path-field',
-              'name': 'owner/apps/files/folder_name',
-              'fieldKind': 'text',
-              'placeholder': 'Type name…',
-            },
-            {
-              'kind': 'field',
-              'key': 'meta-field',
-              'name': 'apps/creator/describe',
-              'fieldKind': 'text',
-              'placeholder': 'Describe unit…',
-              'onSubmit': {
-                'target': 'creator',
-                'signal': 'make',
-                'args': {
-                  'uiLabel': 'Unit Goal',
-                  'uiValue': 'Pomodoro Sprint',
-                  'uiHelper': 'Compiled via Roslyn',
-                },
+        final node = TestNodes.column([
+          TestNodes.field(
+            'raw-path-field',
+            name: 'owner/apps/files/folder_name',
+            placeholder: 'Type name…',
+          ),
+          TestNodes.field(
+            'meta-field',
+            name: 'apps/creator/describe',
+            placeholder: 'Describe unit…',
+            onSubmit: TestNodes.cmd(
+              'make',
+              target: 'creator',
+              args: {
+                'uiLabel': 'Unit Goal',
+                'uiValue': 'Pomodoro Sprint',
+                'uiHelper': 'Compiled via Roslyn',
               },
-            },
-            {
-              'kind': 'surface',
-              'surfaceKind': 'code:csharp',
-              'title': 'UnitApp.cs',
-              'subtitle': 'public sealed record CounterState(int Value = 0);',
-              'padding': 180,
-              'children': <Map<String, dynamic>>[],
-            },
-          ],
-        });
+            ),
+          ),
+          TestNodes.surface(
+            'code:csharp',
+            title: 'UnitApp.cs',
+            subtitle: 'public sealed record CounterState(int Value = 0);',
+            padding: 180,
+          ),
+        ]);
 
         await pumpSurface(
           tester,

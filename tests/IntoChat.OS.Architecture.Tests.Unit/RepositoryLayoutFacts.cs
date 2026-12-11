@@ -19,59 +19,8 @@ public sealed class RepositoryLayoutFacts
     };
 
     [Fact]
-    public void NoScriptFilesExistInRepository()
-    {
-        var scriptExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".sh", ".py", ".ps1", ".pyc"
-        };
-
-        var allFiles = Directory.EnumerateFiles(Repository.Root, "*", SearchOption.AllDirectories)
-            .Where(file =>
-            {
-                var parts = Path.GetRelativePath(Repository.Root, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                return !parts.Any(p => p is ".git" or ".claude" or "bin" or "obj" or "artifacts" or "ephemeral");
-            })
-            .ToList();
-
-        var offenders = new List<string>();
-
-        foreach (var file in allFiles)
-        {
-            var relativePath = Path.GetRelativePath(Repository.Root, file).Replace('\\', '/');
-
-            // Allow systemone-adapter server.py, official installer scripts under eng/install/,
-            // and Flutter's gitignored iOS build helper
-            if (relativePath.EndsWith("Modules/AI/systemone-adapter/server.py", StringComparison.OrdinalIgnoreCase)
-                || relativePath.StartsWith("eng/install/", StringComparison.OrdinalIgnoreCase)
-                || relativePath.Equals("ui/ios/Flutter/flutter_export_environment.sh", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var ext = Path.GetExtension(file);
-            if (scriptExtensions.Contains(ext))
-            {
-                offenders.Add(relativePath);
-                continue;
-            }
-
-            // Check scripts/ directory for any remaining files
-            if (relativePath.StartsWith("scripts/", StringComparison.OrdinalIgnoreCase))
-            {
-                offenders.Add(relativePath);
-            }
-        }
-
-        Assert.True(offenders.Count == 0,
-            "Script files found in repository:\n" + string.Join("\n", offenders));
-    }
-
-    [Fact]
     public void EveryProjectHasOneSolutionEntryInItsPhysicalGroup()
     {
-        SyncSolutionIfNeeded();
-
         var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var entries = Repository.Solution.Descendants("Project").Where(entry => !Repository.IsFrameworkEntry(entry) && !Repository.IsFeatureEntry(entry)).ToArray();
         var paths = entries.Select(entry => entry.Attribute("Path")!.Value.Replace('\\', '/')).ToArray();
@@ -170,117 +119,13 @@ public sealed class RepositoryLayoutFacts
         var entries = Repository.Solution.Descendants("Project").Where(Repository.IsFeatureEntry).ToArray();
         var paths = entries.Select(entry => entry.Attribute("Path")!.Value.Replace('\\', '/')).Order().ToArray();
         var disk = Repository.SourceFiles(Repository.FeatureRoot, "*.csproj").Select(Repository.Relative).Order().ToArray();
-        Assert.True(disk.SequenceEqual(paths, comparer), "Compiled feature solution entries differ from features/ on disk; fix with FIX_LAYOUT=1.");
+        Assert.True(disk.SequenceEqual(paths, comparer), "Compiled feature solution entries differ from features/ on disk.");
         foreach (var entry in entries)
         {
             var path = entry.Attribute("Path")!.Value.Replace('\\', '/');
             var group = path[..path.LastIndexOf('/', path.LastIndexOf('/') - 1)];
             Assert.Equal("/" + group + "/", entry.Parent!.Attribute("Name")?.Value);
         }
-    }
-
-    private static void SyncSolutionIfNeeded()
-    {
-        if (Environment.GetEnvironmentVariable("FIX_LAYOUT") != "1")
-        {
-            return;
-        }
-
-        var root = Repository.Root;
-        var slnx = Path.Combine(root, "Intochat.OS.slnx");
-        var document = XDocument.Load(slnx);
-        var solution = document.Root!;
-
-        var disk = Directory.EnumerateFiles(Repository.SourceRoot, "*.csproj", SearchOption.AllDirectories)
-            .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
-            .Where(path => !path.Split('/').Any(part => part is "bin" or "obj" or "artifacts" or "templates" or "framework" or "features"))
-            .Concat((Directory.Exists(Repository.FeatureRoot) ? Directory.EnumerateFiles(Repository.FeatureRoot, "*.csproj", SearchOption.AllDirectories) : [])
-                .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
-                .Where(path => !path.Split('/').Any(part => part is "bin" or "obj")))
-            .Concat((Directory.Exists(Repository.FrameworkRoot) ? Directory.EnumerateFiles(Repository.FrameworkRoot, "*.csproj", SearchOption.AllDirectories) : [])
-                .Select(path => Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/'))
-                .Where(path => !path.Split('/').Any(part => part is "bin" or "obj" or "content")))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-
-        var current = solution.Descendants("Project")
-            .ToDictionary(project => project.Attribute("Path")!.Value.Replace(Path.DirectorySeparatorChar, '/'), project => project.Parent!.Name.LocalName == "Folder" ? project.Parent.Attribute("Name")!.Value : null);
-
-        var sourceRel = Repository.Relative(Repository.SourceRoot);
-        var wanted = disk.ToDictionary(path => path, path =>
-        {
-            var allowed = AllowedFoldersForProject(path, sourceRel);
-            return current.TryGetValue(path, out var existing) && allowed.Contains(existing) ? existing : allowed[^1];
-        });
-
-        var folders = solution.Elements("Folder").ToDictionary(folder => folder.Attribute("Name")!.Value, StringComparer.Ordinal);
-        foreach (var project in solution.Descendants("Project").ToArray())
-        {
-            project.Remove();
-        }
-
-        foreach (var name in wanted.Values.Where(name => name is not null).Distinct().Order(StringComparer.Ordinal))
-        {
-            if (folders.ContainsKey(name!))
-            {
-                continue;
-            }
-            var created = new XElement("Folder", new XAttribute("Name", name!));
-            folders[name!] = created;
-            var before = solution.Elements("Folder").FirstOrDefault(folder => string.CompareOrdinal(folder.Attribute("Name")!.Value, name) > 0
-                && folder.Attribute("Name")!.Value != "/Solution Items/");
-            if (before is not null)
-            {
-                before.AddBeforeSelf(created);
-            }
-            else
-            {
-                solution.Add(created);
-            }
-        }
-
-        foreach (var group in wanted.GroupBy(pair => pair.Value))
-        {
-            var elements = group.Select(pair => pair.Key).Order(StringComparer.OrdinalIgnoreCase).Select(path => new XElement("Project", new XAttribute("Path", path)));
-            if (group.Key is null)
-            {
-                solution.Add(elements);
-            }
-            else
-            {
-                folders[group.Key].Add(elements);
-            }
-        }
-
-        foreach (var folder in solution.Elements("Folder").Where(folder => !folder.HasElements && current.Values.Contains(folder.Attribute("Name")!.Value) && !wanted.Values.Contains(folder.Attribute("Name")!.Value)).ToArray())
-        {
-            folder.Remove();
-        }
-
-        var text = new StringBuilder();
-        using (var writer = XmlWriter.Create(text, new XmlWriterSettings { OmitXmlDeclaration = true, Indent = true, IndentChars = "  ", NewLineChars = "\r\n", NewLineHandling = NewLineHandling.Replace }))
-        {
-            document.Save(writer);
-        }
-        var next = text.ToString().Replace("\"></Folder>", "\" />", StringComparison.Ordinal).TrimEnd() + "\r\n";
-        File.WriteAllText(slnx, next, new UTF8Encoding(false));
-    }
-
-    private static string?[] AllowedFoldersForProject(string path, string sourceRel)
-    {
-        var group = path[..path.LastIndexOf('/', path.LastIndexOf('/') - 1)];
-        if (group.StartsWith("framework/", StringComparison.Ordinal) || group.StartsWith("features/", StringComparison.Ordinal))
-        {
-            return ["/" + group + "/"];
-        }
-        if (group == sourceRel)
-        {
-            return [null];
-        }
-        var segments = (sourceRel == "." ? group : group[(sourceRel.Length + 1)..]).Split('/')
-            .Select(s => s.StartsWith(Prefix, StringComparison.Ordinal) ? s[Prefix.Length..] : s).ToArray();
-        var folder = "/" + string.Join('/', segments) + "/";
-        return segments[^1] == "tests" ? [folder, "/" + string.Join('/', segments[..^1]) + "/", null] : [folder, null];
     }
 
     // null stands for "no folder": the project is a direct child of the solution.

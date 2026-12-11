@@ -21,8 +21,6 @@ public sealed class ModuleDocumentationFacts
         ModuleConfigurationOptions.Current = new() { Root = "IntoChatOS" };
 
         var root = Repository.Root;
-        var updateDocs = Environment.GetEnvironmentVariable("UPDATE_DOCS") == "1";
-
         var projects = XDocument.Load(Path.Combine(root, "Intochat.OS.slnx")).Descendants("Project")
             .Select(project => project.Attribute("Path")!.Value.Replace('\\', '/'))
             .ToArray();
@@ -71,15 +69,10 @@ public sealed class ModuleDocumentationFacts
 
             var relReadme = Path.GetRelativePath(root, readme).Replace('\\', '/');
             stale.Add(relReadme);
-
-            if (updateDocs)
-            {
-                File.WriteAllText(readme, updated.Replace("\n", "\r\n"), new UTF8Encoding(false));
-            }
         }
 
         Assert.True(stale.Count == 0,
-            "Module READMEs are stale:\n  " + string.Join("\n  ", stale) + "\nFix with: UPDATE_DOCS=1 dotnet test --filter ModuleDocumentationFacts");
+            "Module READMEs are stale:\n  " + string.Join("\n  ", stale));
     }
 
     private static string Replace(string text, string table)

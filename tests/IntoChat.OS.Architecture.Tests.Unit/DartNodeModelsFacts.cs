@@ -18,17 +18,7 @@ public sealed partial class DartNodeModelsFacts
 
     [Fact]
     public void TheDartNodeModelsAreGeneratedFromTheCSharpNodeModel()
-    {
-        var generated = Generate();
-        if (Environment.GetEnvironmentVariable("INTOCHAT_REGENERATE_DART") == "1")
-        {
-            File.WriteAllText(Target, generated);
-            return;
-        }
-        Assert.True(File.Exists(Target), $"{Target} is missing; run this fact with INTOCHAT_REGENERATE_DART=1, then dart format.");
-        Assert.True(Normalize(File.ReadAllText(Target)) == Normalize(generated),
-            "node_models.dart differs from the C# node model; run this fact with INTOCHAT_REGENERATE_DART=1, then dart format.");
-    }
+        => AssertGeneratedMatchesOnDisk(Target, Generate());
 
     internal static string Normalize(string source)
         => TrailingComma().Replace(Whitespace().Replace(source, ""), "$1");

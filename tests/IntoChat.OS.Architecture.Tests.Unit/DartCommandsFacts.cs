@@ -11,5 +11,5 @@ public sealed class DartCommandsFacts
 
     [Fact]
     public void TheDartCommandSendersAreGenerated()
-        => NodeSchema.CheckOrRegenerate(Target, NodeSchema.GenerateCommands(), nameof(TheDartCommandSendersAreGenerated));
+        => NodeSchema.AssertGeneratedMatchesOnDisk(Target, NodeSchema.GenerateCommands());
 }

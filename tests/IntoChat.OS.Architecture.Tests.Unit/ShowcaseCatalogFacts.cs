@@ -10,7 +10,7 @@ public sealed class ShowcaseCatalogFacts
 
     [Fact]
     public void TheShowcaseCatalogIsGenerated()
-        => NodeSchema.CheckOrRegenerate(Target, NodeSchema.GenerateCatalog(), nameof(TheShowcaseCatalogIsGenerated));
+        => NodeSchema.AssertGeneratedMatchesOnDisk(Target, NodeSchema.GenerateCatalog());
 
     [Fact]
     public void EveryShowcaseExampleDeserialisesToItsKind()
