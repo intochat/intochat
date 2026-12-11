@@ -1,3 +1,5 @@
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -118,19 +120,19 @@ public sealed class FlutterHostOptionsGrammarFacts
     [Fact]
     public async Task ExplicitFlutterWebTargetUsesHeadlessWebServerInReleaseMode()
     {
-        var builder = global::Aspire.Hosting.DistributedApplication.CreateBuilder(new global::Aspire.Hosting.DistributedApplicationOptions
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
         {
             Args = [],
             DisableDashboard = true,
         });
-        var parent = global::Aspire.Hosting.ExecutableResourceBuilderExtensions.AddExecutable(builder, "flutter", "flutter", ".").Resource;
+        var parent = builder.AddExecutable("flutter", "flutter", ".").Resource;
 
         FlutterClientTargets.AddExplicitClientTargets(builder, ".", parent);
 
         var web = Assert.Single(builder.Resources, static r => r.Name == ShellNames.WebResourceName);
         var args = new List<object>();
-        var ctx = new global::Aspire.Hosting.ApplicationModel.CommandLineArgsCallbackContext(args, web, TestContext.Current.CancellationToken);
-        foreach (var annotation in web.Annotations.OfType<global::Aspire.Hosting.ApplicationModel.CommandLineArgsCallbackAnnotation>())
+        var ctx = new CommandLineArgsCallbackContext(args, web, TestContext.Current.CancellationToken);
+        foreach (var annotation in web.Annotations.OfType<CommandLineArgsCallbackAnnotation>())
         {
             await annotation.Callback(ctx);
         }

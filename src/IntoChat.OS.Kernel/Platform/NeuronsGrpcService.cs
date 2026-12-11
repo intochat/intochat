@@ -21,7 +21,13 @@ namespace IntoChat.OS.Kernel.Platform;
 
 // The gRPC edge of the operations every caller has: neurons_call, brain.On<T>, and neuron state inspection. The brain
 // rides in the message, so each call decides access the way a /brains/{brainId} route does.
-internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver kernel, ILogger<NeuronsGrpcService> logger, IServiceProvider services)
+internal sealed class NeuronsGrpcService(
+    NeuronSurface surface,
+    IBrainObserver kernel,
+    ILogger<NeuronsGrpcService> logger,
+    IServiceProvider services,
+    WholeBrainGraphService? graphService = null,
+    ILogger<WholeBrainGraphService>? graphLogger = null)
     : Proto.Neurons.NeuronsBase
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) } };
@@ -234,6 +240,11 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
 
     private WholeBrainGraphService ResolveGraphService()
     {
+        if (graphService is not null)
+        {
+            return graphService;
+        }
+
         if (services.GetService<WholeBrainGraphService>() is { } registered)
         {
             return registered;
@@ -244,7 +255,7 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
             services,
             services.GetService<BrainActivityHub>() ?? services.GetService<IBrainActivityTap>() as BrainActivityHub,
             services.GetService<TimeProvider>(),
-            services.GetService<ILogger<WholeBrainGraphService>>());
+            graphLogger);
     }
 
     private const int FollowPage = 256;

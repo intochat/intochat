@@ -1,10 +1,14 @@
 using DigitalBrain;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
 // IModelRoleClients over this host's model catalog, falling back to a registered IModelInference when the host runs without one.
-internal sealed class ModelRoleClients(IServiceProvider services) : IModelRoleClients
+internal sealed class ModelRoleClients(
+    IServiceProvider services,
+    ILogger<ModelCatalog>? logger = null,
+    ILoggerFactory? loggerFactory = null) : IModelRoleClients
 {
     public async Task<IModelRoleClient> ResolveAsync(BrainId? brain, ModelRole role, ModelRoleClientRequest? request = null, CancellationToken ct = default)
         => await ModelCatalog.ResolveRoleClientAsync(
@@ -14,7 +18,9 @@ internal sealed class ModelRoleClients(IServiceProvider services) : IModelRoleCl
             request?.ExplicitSelection,
             requiresTools: request?.RequiresTools ?? false,
             ollamaContextWindowTokens: request?.OllamaContextWindowTokens,
-            ct: ct).ConfigureAwait(false);
+            ct: ct,
+            logger: logger,
+            loggerFactory: loggerFactory).ConfigureAwait(false);
 
     public async Task<IModelRoleClient?> ResolveFrontierAsync(BrainId? brain, ModelRole role, bool requiresTools = false, CancellationToken ct = default)
         => services.GetService<ModelCatalog>() is { } catalog

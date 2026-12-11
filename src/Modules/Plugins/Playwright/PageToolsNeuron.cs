@@ -4,6 +4,8 @@ using DigitalBrain;
 using DigitalBrain.Log;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Tools;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
@@ -16,9 +18,10 @@ internal sealed class PageToolsStore
 
 // A plain neuron and a plain tool source since 06-06d; it drives the page through the plain IPlaywright neuron of its brain.
 [DigitalBrain.Neurons.Neuron("playwright.page-tools", State = "playwright.page-tools")]
-internal sealed partial class PageToolsNeuron : DigitalBrain.Neurons.Neuron<PageToolsStore>, IPageTools
+internal sealed partial class PageToolsNeuron(ILogger<PageToolsNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<PageToolsStore>, IPageTools
 {
     private const int RenderingBudgetMs = 15_000;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<PageToolsNeuron>.Instance;
 
     private static readonly ToolDescriptor[] Descriptors =
     [
@@ -69,7 +72,7 @@ internal sealed partial class PageToolsNeuron : DigitalBrain.Neurons.Neuron<Page
         try { json = await Brain.Get<IPlaywright>(state.Driver[(BrainId.Length + 1)..]).Evaluate(expression, ct); }
         catch (Exception error) when (error.Message.Contains("page not rendering", StringComparison.Ordinal))
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PageToolsNeuron>.Instance.LogSwallowed(error, "running Playwright page tool while page is hidden");
+            _logger.LogSwallowed(error, "running Playwright page tool while page is hidden");
             return new ToolResult(true, "page not rendering: open the app's window", []);
         }
         if (tool == "commands" && input.TryGetProperty("filter", out var filter) && filter.GetString() is { Length: > 0 } text)

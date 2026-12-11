@@ -2,20 +2,24 @@ using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Linear.Signals;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Linear;
 
 /// <summary>1:1 DDD Aggregate Twin neuron for a single Linear issue, keyed by issue identifier (e.g. <c>"TEAM-42"</c>).</summary>
 [Neuron(LinearKeys.IssueNeuronType, State = "linear-issue")]
-internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue, ILinearIssueSync
+internal sealed class LinearIssueNeuron(ILogger<LinearIssueNeuron>? logger = null) : Neuron<LinearIssueState>, ILinearIssue, ILinearIssueSync
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearIssueNeuron>.Instance;
+
     public new async Task<LinearIssueState> State(CancellationToken ct = default)
     {
         RequireSameBrain();
         var identifier = EffectiveIdentifier();
         if (string.IsNullOrEmpty(base.State.Id)
             && await LinearTwinSupport.QueryFirstConnectedAsync(
-                Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.ReadIssue, Key: identifier), static r => r.Issue, ct).ConfigureAwait(true) is { } remote)
+                Brain, Id.Brain, _logger, new(LinearTwinOpKind.ReadIssue, Key: identifier), static r => r.Issue, ct).ConfigureAwait(true) is { } remote)
         {
             return remote with { Identifier = identifier };
         }
@@ -36,7 +40,7 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
         }
 
         var remote = (await LinearTwinSupport.MutateFirstConnectedAsync(
-            Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.TransitionIssue, Key: current.Identifier, TextA: targetStatus), ct).ConfigureAwait(true))?.Issue;
+            Brain, Id.Brain, _logger, new(LinearTwinOpKind.TransitionIssue, Key: current.Identifier, TextA: targetStatus), ct).ConfigureAwait(true))?.Issue;
 
         var now = Context.Time.GetUtcNow();
         var next = MergeRemote(current, remote, now) with { Status = remote?.Status is { Length: > 0 } s ? s : targetStatus };
@@ -77,7 +81,7 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
         }
 
         var remote = (await LinearTwinSupport.MutateFirstConnectedAsync(
-            Brain, Id.Brain, GetLogger(),
+            Brain, Id.Brain, _logger,
             new(LinearTwinOpKind.UpdateIssueSpec, Key: current.Identifier, TextA: title, TextB: description, Items: addBlockedBy),
             ct).ConfigureAwait(true))?.Issue;
 
@@ -101,7 +105,7 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
         var targetAssignee = string.IsNullOrWhiteSpace(userOrAgent) ? null : userOrAgent.Trim();
 
         var remote = (await LinearTwinSupport.MutateFirstConnectedAsync(
-            Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.AssignIssue, Key: current.Identifier, TextA: targetAssignee), ct).ConfigureAwait(true))?.Issue;
+            Brain, Id.Brain, _logger, new(LinearTwinOpKind.AssignIssue, Key: current.Identifier, TextA: targetAssignee), ct).ConfigureAwait(true))?.Issue;
 
         var next = MergeRemote(current, remote, Context.Time.GetUtcNow()) with
         {
@@ -120,7 +124,7 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
 
         var current = EnsureIdentity(base.State, EffectiveIdentifier());
         var remoteComment = (await LinearTwinSupport.MutateFirstConnectedAsync(
-            Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.CreateComment, Key: current.Identifier, TextA: markdown), ct).ConfigureAwait(true))?.Comment;
+            Brain, Id.Brain, _logger, new(LinearTwinOpKind.CreateComment, Key: current.Identifier, TextA: markdown), ct).ConfigureAwait(true))?.Comment;
 
         var now = Context.Time.GetUtcNow();
         var entry = remoteComment ?? new LinearCommentEntry

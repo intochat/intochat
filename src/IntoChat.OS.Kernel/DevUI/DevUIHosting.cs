@@ -14,6 +14,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Kernel.DevUI;
 
@@ -38,8 +39,14 @@ public static class DevUIHosting
     public static void AddDevUIForIno(this IHostApplicationBuilder builder)
     {
         // The ino agent and its AG-UI endpoint serve every client (the Flutter shell among them), behind the kernel's sign-in.
-        builder.AddAIAgent(InoAgent, (services, name) => new ChatClientAgent(ConversationChatClient.PerTurn(_ => CurrentConversation(services)), name: name,
-            description: "Your current Ino conversation (the same one the shell shows)."));
+        builder.AddAIAgent(InoAgent, (services, name) =>
+        {
+            var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(DevUIHosting));
+            return new ChatClientAgent(
+                ConversationChatClient.PerTurn(_ => CurrentConversation(services, logger)),
+                name: name,
+                description: "Your current Ino conversation (the same one the shell shows).");
+        });
         builder.Services.AddAGUIServer();
         if (!IsEnabled(builder)) { return; }
         builder.Services.AddSingleton(new IntoChat.OS.Modules.AI.Workflows.WorkflowDefinition(ApprovalDemoWorkflow.Name,
@@ -51,11 +58,12 @@ public static class DevUIHosting
     }
 
     // The caller's current Ino conversation and a watch on the caller's brain, resolved for each turn.
-    internal static async Task<(IConversation Conversation, ISignalWatch Watch)> CurrentConversation(IServiceProvider services)
+    internal static async Task<(IConversation Conversation, ISignalWatch Watch)> CurrentConversation(IServiceProvider services, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         var caller = services.GetService<ICallerAmbient>()?.Current ?? throw new UnauthorizedAccessException("The request carries no caller.");
         var key = await ConversationKey(caller.Brain, SiloNeurons.Get<IThreadDirectory>(services, new NeuronId(caller.Brain, Threads.Type, IThreadDirectory.DefaultKey)));
-        services.GetService<ILoggerFactory>()?.CreateLogger(typeof(DevUIHosting)).LogInformation("DevUI turn for conversation {Conversation} (caller brain {Brain}).", key, caller.Brain.Value);
+        log.LogInformation("DevUI turn for conversation {Conversation} (caller brain {Brain}).", key, caller.Brain.Value);
         return (SiloNeurons.Get<IConversation>(services, key), services.GetRequiredService<IIntoChatOSBrains>().Open(caller.Brain.Value));
     }
 

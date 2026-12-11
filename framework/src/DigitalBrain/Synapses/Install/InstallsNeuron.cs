@@ -3,6 +3,7 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Contracts;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Units;
 
@@ -17,10 +18,12 @@ namespace DigitalBrain.Units;
 /// </remarks>
 /// <param name="catalog">The synapse catalog source.</param>
 /// <param name="hooks">The host's install hooks.</param>
+/// <param name="loggerFactory">The logger factory.</param>
 /// <param name="units">The unit resolver for dynamic units, if available.</param>
 [Neuron("synapse.installs")]
-public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks hooks, UnitResolver? units = null) : Neuron<InstallsState>, IInstalls
+public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks hooks, ILoggerFactory loggerFactory, UnitResolver? units = null) : Neuron<InstallsState>, IInstalls
 {
+    private readonly ILogger _logger = (loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory))).CreateLogger("DigitalBrain.Synapses");
     /// <inheritdoc />
     public async Task<InstallOutcome> Install(InstallRequest request, CancellationToken ct)
     {
@@ -188,7 +191,7 @@ public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks 
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            GetLogger("DigitalBrain.Synapses").LogSwallowed(error, "Retiring unit synapses failed.");
+            _logger.LogSwallowed(error, "Retiring unit synapses failed.");
         }
     }
 

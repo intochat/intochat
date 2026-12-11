@@ -1,19 +1,22 @@
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Linear;
 
 /// <summary>1:1 DDD Aggregate Twin neuron for a Linear team, keyed by team key (e.g. <c>"ENG"</c>).</summary>
 [Neuron(LinearKeys.TeamNeuronType, State = "linear-team")]
-internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, ILinearTeamSync
+internal sealed class LinearTeamNeuron(ILogger<LinearTeamNeuron>? logger = null) : Neuron<LinearTeamState>, ILinearTeam, ILinearTeamSync
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearTeamNeuron>.Instance;
+
     public new async Task<LinearTeamState> State(CancellationToken ct = default)
     {
         RequireSameBrain();
         var teamKey = EffectiveTeamKey();
         if (base.State.Issues.Length == 0 && string.IsNullOrEmpty(base.State.TeamId)
             && await LinearTwinSupport.QueryFirstConnectedAsync(
-                Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.ReadTeam, Key: teamKey), static r => r.Team, ct).ConfigureAwait(true) is { } remote)
+                Brain, Id.Brain, _logger, new(LinearTwinOpKind.ReadTeam, Key: teamKey), static r => r.Team, ct).ConfigureAwait(true) is { } remote)
         {
             return remote with { Key = teamKey };
         }
@@ -42,7 +45,7 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
         var cleanParent = string.IsNullOrWhiteSpace(parentId) ? null : parentId.Trim();
         var cleanLabels = LinearTwinSupport.MergeUnique([], labels, StringComparer.OrdinalIgnoreCase);
 
-        var connId = await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true)
+        var connId = await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, _logger).ConfigureAwait(true)
             ?? throw new InvalidOperationException("No active Linear connection is configured for this brain.");
 
         var inbound = Brain.Get<ILinearInbound>(connId);
@@ -76,7 +79,7 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                GetLogger().LogDebug(error, "Reading Linear connection metadata while creating issue in team {TeamKey} failed.", teamKey);
+                _logger.LogDebug(error, "Reading Linear connection metadata while creating issue in team {TeamKey} failed.", teamKey);
             }
         }
 

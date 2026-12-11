@@ -93,7 +93,7 @@ public static class DevicesHostingExtensions
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogWarning(ex, "AppHost install-model command failed for '{ModelId}'.", modelId);
+            context.Logger.LogWarning(ex, "AppHost install-model command failed for '{ModelId}'.", modelId);
             return CommandResults.Failure(ex.Message);
         }
     }

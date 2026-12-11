@@ -17,6 +17,9 @@ using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Usage;
@@ -79,6 +82,14 @@ public sealed record UsageAppState(
 [Neuron("app.usage"), Screen("app.usage", Title = "Usage", Icon = "wallet", Category = "System")]
 public sealed class UsageApp : AggregateScreen<UsageAppState>
 {
+    private readonly ILogger _logger;
+
+    public UsageApp() : this(null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public UsageApp(ILogger<UsageApp>? logger = null)
+        => _logger = (ILogger?)logger ?? NullLogger<UsageApp>.Instance;
+
     private ICompute? Compute => Context.ClassOf("ui.compute") is not null ? Brain.Get<ICompute>("compute") : null;
     public static AppBundle Bundle => AppBundle.FromScreen<UsageApp>(
         "usage",
@@ -97,8 +108,7 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken).ConfigureAwait(true);
-        try { await Follow<ICompute, ComputeChanged>("compute").ConfigureAwait(true); }
-        catch (Exception ex) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UsageApp>.Instance.LogSwallowed(ex, "Compute follow is optional when running in standalone mode."); }
+        await FollowOptionalAsync<ICompute, ComputeChanged>("compute", _logger).ConfigureAwait(true);
     }
 
     [On]
@@ -142,7 +152,7 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
         }
         catch (Exception ex)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UsageApp>.Instance.LogSwallowed(ex, "Failed to set compute budget; falling back to local state.");
+            _logger.LogSwallowed(ex, "Failed to set compute budget; falling back to local state.");
             await ApplyDecisionAsync(State.ApplyBudgetCap(cap));
         }
     }
@@ -164,7 +174,7 @@ public sealed class UsageApp : AggregateScreen<UsageAppState>
         }
         catch (Exception ex)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UsageApp>.Instance.LogSwallowed(ex, "Failed to read compute state; falling back to local state.");
+            _logger.LogSwallowed(ex, "Failed to read compute state; falling back to local state.");
             var usd = FormatUsd(State.SpentMicros);
             await Show(State with { FormattedUsd = usd, Status = $"{statusPrefix} Total: {usd}." });
         }

@@ -1,5 +1,7 @@
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Devices;
 
@@ -11,7 +13,7 @@ internal sealed record RuntimeReading(ILocalRuntime Runtime, RuntimeStatus Probe
 /// in precedence order (Ollama, Foundry Local, then the rest by id), so the first runtime that offers a model owns it.
 /// A runtime that throws reads as unreachable or empty; only the caller's own cancellation propagates.
 /// </summary>
-internal static class LocalRuntimeSurvey
+internal static partial class LocalRuntimeSurvey
 {
     internal static ILocalRuntime[] Order(IEnumerable<ILocalRuntime>? runtimes)
         => [.. (runtimes ?? [])
@@ -19,52 +21,55 @@ internal static class LocalRuntimeSurvey
             .ThenBy(static r => r.Id.Value, StringComparer.Ordinal)];
 
     // Probes every runtime concurrently and lists the installed models of each reachable one, in precedence order.
-    internal static async Task<RuntimeReading[]> ReadAsync(IReadOnlyList<ILocalRuntime> ordered, CancellationToken ct)
+    internal static Task<RuntimeReading[]> ReadAsync(IReadOnlyList<ILocalRuntime> ordered, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(ordered);
+        var log = logger ?? NullLogger.Instance;
         return ordered.Count == 0
-            ? []
-            : await Task.WhenAll(ordered.Select(runtime => ReadOneAsync(runtime, ct))).ConfigureAwait(false);
+            ? Task.FromResult<RuntimeReading[]>([])
+            : Task.WhenAll(ordered.Select(runtime => ReadOneAsync(runtime, ct, log)));
     }
 
-    internal static async Task<RuntimeStatus> ProbeAsync(ILocalRuntime runtime, CancellationToken ct)
+    internal static async Task<RuntimeStatus> ProbeAsync(ILocalRuntime runtime, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
+        var log = logger ?? NullLogger.Instance;
         try
         {
             return await runtime.Probe(ct).ConfigureAwait(false);
         }
         catch (Exception error) when (!IsCallerCancellation(error, ct))
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"probing local runtime '{runtime.Id.Value}'");
+            LogProbeRuntimeFailed(log, error, runtime.Id.Value);
             return new RuntimeStatus(runtime.Id, Reachable: false, Version: null, Endpoint: null);
         }
     }
 
-    internal static Task<ModelCard[]> InstalledAsync(ILocalRuntime runtime, CancellationToken ct)
-        => ListAsync(runtime, runtime.Installed, "installed", ct);
+    internal static Task<ModelCard[]> InstalledAsync(ILocalRuntime runtime, CancellationToken ct, ILogger? logger = null)
+        => ListAsync(runtime, runtime.Installed, "installed", ct, logger ?? NullLogger.Instance);
 
-    internal static Task<ModelCard[]> CatalogAsync(ILocalRuntime runtime, CancellationToken ct)
-        => ListAsync(runtime, runtime.Catalog, "catalog", ct);
+    internal static Task<ModelCard[]> CatalogAsync(ILocalRuntime runtime, CancellationToken ct, ILogger? logger = null)
+        => ListAsync(runtime, runtime.Catalog, "catalog", ct, logger ?? NullLogger.Instance);
 
-    internal static async Task<HashSet<ModelId>> LoadedAsync(ILocalRuntime runtime, CancellationToken ct)
+    internal static async Task<HashSet<ModelId>> LoadedAsync(ILocalRuntime runtime, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(runtime);
+        var log = logger ?? NullLogger.Instance;
         try
         {
             return [.. await runtime.Loaded(ct).ConfigureAwait(false)];
         }
         catch (Exception error) when (!IsCallerCancellation(error, ct))
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"reading loaded models from runtime '{runtime.Id.Value}'");
+            LogReadLoadedModelsFailed(log, error, runtime.Id.Value);
             return [];
         }
     }
 
-    private static async Task<RuntimeReading> ReadOneAsync(ILocalRuntime runtime, CancellationToken ct)
+    private static async Task<RuntimeReading> ReadOneAsync(ILocalRuntime runtime, CancellationToken ct, ILogger log)
     {
-        var probe = await ProbeAsync(runtime, ct).ConfigureAwait(false);
-        var installed = probe.Reachable ? await InstalledAsync(runtime, ct).ConfigureAwait(false) : [];
+        var probe = await ProbeAsync(runtime, ct, log).ConfigureAwait(false);
+        var installed = probe.Reachable ? await InstalledAsync(runtime, ct, log).ConfigureAwait(false) : [];
         return new RuntimeReading(runtime, probe, installed);
     }
 
@@ -72,7 +77,8 @@ internal static class LocalRuntimeSurvey
         ILocalRuntime runtime,
         Func<CancellationToken, IAsyncEnumerable<ModelCard>> source,
         string kind,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger log)
     {
         ArgumentNullException.ThrowIfNull(runtime);
         var list = new List<ModelCard>();
@@ -85,11 +91,20 @@ internal static class LocalRuntimeSurvey
         }
         catch (Exception error) when (!IsCallerCancellation(error, ct))
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"listing {kind} models on runtime '{runtime.Id.Value}'");
+            LogListModelsFailed(log, error, kind, runtime.Id.Value);
         }
         return [.. list];
     }
 
     private static bool IsCallerCancellation(Exception error, CancellationToken ct)
         => error is OperationCanceledException && ct.IsCancellationRequested;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: probing local runtime '{RuntimeId}'")]
+    private static partial void LogProbeRuntimeFailed(ILogger logger, Exception error, string runtimeId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: reading loaded models from runtime '{RuntimeId}'")]
+    private static partial void LogReadLoadedModelsFailed(ILogger logger, Exception error, string runtimeId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: listing {Kind} models on runtime '{RuntimeId}'")]
+    private static partial void LogListModelsFailed(ILogger logger, Exception error, string kind, string runtimeId);
 }

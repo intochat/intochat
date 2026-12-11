@@ -14,6 +14,8 @@ using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -35,13 +37,14 @@ public static class CookieProtectionStorage
             protection.ApplicationDiscriminator = host.Value.ProtectionApplicationName);
         services.AddDataProtection();
         services.TryAddSingleton<ProtectionContainer>();
-        services.AddOptions<KeyManagementOptions>().Configure<ProtectionContainer, IServiceProvider>((keys, store, sp) =>
+        services.AddOptions<KeyManagementOptions>().Configure<ProtectionContainer, IServiceProvider, ILogger<BlobKeyRepository>>((keys, store, sp, logger) =>
         {
             if (store.Container is { } container)
             {
                 keys.XmlRepository = new BlobKeyRepository(
                     container.GetBlobClient(KeysBlobName),
-                    sp.GetService<IMasterKeyCustody>());
+                    sp.GetService<IMasterKeyCustody>(),
+                    logger);
             }
         });
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ContainerStartup>());
@@ -57,8 +60,12 @@ public static class CookieProtectionStorage
     // One XML document of <repository> children, written with an ETag condition so concurrent silos append
     // rather than overwrite. When IMasterKeyCustody is available, every key XML element is AEAD-sealed at rest
     // while transparently dual-reading legacy unsealed <key> elements during migration.
-    internal sealed class BlobKeyRepository(BlobClient blob, IMasterKeyCustody? custody = null) : IXmlRepository
+    internal sealed class BlobKeyRepository(
+        BlobClient blob,
+        IMasterKeyCustody? custody = null,
+        ILogger<BlobKeyRepository>? logger = null) : IXmlRepository
     {
+        private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<BlobKeyRepository>.Instance;
         private const string SealedElementName = "sealedKey";
 
         public IReadOnlyCollection<XElement> GetAllElements()
@@ -80,8 +87,7 @@ public static class CookieProtectionStorage
                     }
                     catch (Exception ex) when (ex is CryptographicException or FormatException)
                     {
-                        global::Microsoft.Extensions.Logging.Abstractions.NullLogger<BlobKeyRepository>.Instance
-                            .LogSwallowed(ex, "skipping DataProtection key wrapped under rotated master key");
+                        _logger.LogSwallowed(ex, "skipping DataProtection key wrapped under rotated master key");
                     }
                 }
                 else

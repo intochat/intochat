@@ -7,6 +7,8 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Modules.Web;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;
 
@@ -178,9 +180,10 @@ internal sealed class AgentToolSet
         IReadOnlyList<AIFunction> routableTools,
         List<AITool> activeTools,
         ChatOptions turnOptions,
-        ChatOptions? contextOptions = null)
+        ChatOptions? contextOptions = null,
+        ILogger? logger = null)
     {
-        var hitContracts = ExtractSearchHitContracts(result, serialized);
+        var hitContracts = ExtractSearchHitContracts(result, serialized, logger);
         if (hitContracts.Count == 0) { return; }
 
         var activeNames = activeTools.OfType<AIFunction>().Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
@@ -216,9 +219,10 @@ internal sealed class AgentToolSet
         List<AITool> activeTools,
         List<AITool> additionalTools,
         ChatOptions turnOptions,
-        ChatOptions? contextOptions = null)
+        ChatOptions? contextOptions = null,
+        ILogger? logger = null)
     {
-        var launchedOps = AgentTools.Operations(edge, proxies, conversation, [launchedAppId]);
+        var launchedOps = AgentTools.Operations(edge, proxies, conversation, [launchedAppId], logger);
         if (launchedOps.Count == 0) { return; }
 
         var allNames = allTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
@@ -295,8 +299,9 @@ internal sealed class AgentToolSet
         return score;
     }
 
-    private static HashSet<string> ExtractSearchHitContracts(object? result, string serialized)
+    private static HashSet<string> ExtractSearchHitContracts(object? result, string serialized, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         var contracts = new HashSet<string>(StringComparer.Ordinal);
         if (result is IEnumerable<NeuronTypeHit> hits)
         {
@@ -322,7 +327,7 @@ internal sealed class AgentToolSet
             }
             catch (JsonException error)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentToolSet>.Instance.LogSwallowed(error, "parsing neurons_search result for tool widening");
+                log.LogSwallowed(error, "parsing neurons_search result for tool widening");
             }
         }
         return contracts;

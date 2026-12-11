@@ -4,6 +4,7 @@ using DigitalBrain.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using DigitalBrain.Brains;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
@@ -18,7 +19,8 @@ internal static class SpeechEndpoint
     public static async Task<IResult> HandleAsync(
         HttpContext http,
         IVoiceClients clients,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         if (AIModule.StampedCaller(http) is not { } caller)
         {
@@ -64,7 +66,8 @@ internal static class SpeechEndpoint
             voiceId = await VoiceSettings.ReadVoicePersonaAsync(
                 http.RequestServices.GetService<INeuronProxies>(),
                 caller.Brain,
-                ct).ConfigureAwait(false);
+                ct,
+                logger).ConfigureAwait(false);
         }
 
         var resolved = await clients.Speak(caller.Brain.Value, ct).ConfigureAwait(false);

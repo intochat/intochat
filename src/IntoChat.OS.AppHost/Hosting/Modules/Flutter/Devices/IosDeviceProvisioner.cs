@@ -101,7 +101,7 @@ internal sealed class IosDeviceProvisioner(ILogger<IosDeviceProvisioner> logger)
     {
         try
         {
-            var result = await HostProcess.RunAsync(new HostProcessRequest(command, args) { Timeout = timeout }, cancellationToken).ConfigureAwait(false);
+            var result = await HostProcess.RunAsync(new HostProcessRequest(command, args) { Timeout = timeout }, cancellationToken, logger).ConfigureAwait(false);
             return (result.ExitCode, result.Output, result.Error);
         }
         catch (Exception ex)

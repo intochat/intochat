@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace IntoChat.OS.Modules.Apps.Tests.Unit;
 
 // What the desktop's tabs and dock and an Ino chat card show for each shipped app, read from its manifest. A label or icon that changes
@@ -67,14 +70,13 @@ public sealed class ShippedPresentationFacts
     [Fact]
     public void AppsModuleRegistersHostedAppTypesForCompiledShippedAppsOnly()
     {
-        var services = new global::Microsoft.Extensions.DependencyInjection.ServiceCollection();
-        global::Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(
-            services,
+        var services = new ServiceCollection();
+        services.AddSingleton(
             new CompiledAppsRegistration(typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, [typeof(IntoChat.OS.Apps.Settings.SettingsApp)]));
-        AppsModule.ConfigureServices(services, new global::Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
-        using var provider = global::Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services);
+        AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+        using var provider = services.BuildServiceProvider();
 
-        var hosted = global::Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<IntoChat.OS.Host.Kernel.IHostedAppTypes>(provider);
+        var hosted = provider.GetRequiredService<IntoChat.OS.Host.Kernel.IHostedAppTypes>();
         Assert.True(hosted.IsHostLoaded("owner/apps/ino"));
         Assert.True(hosted.IsHostLoaded("local/apps/settings"));
         Assert.True(hosted.IsHostLoaded("ino"));

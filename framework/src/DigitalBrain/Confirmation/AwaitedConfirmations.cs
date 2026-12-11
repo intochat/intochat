@@ -1,4 +1,6 @@
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Confirmation;
 
@@ -11,10 +13,12 @@ public sealed class AwaitedConfirmations(
     IConfirmationInbox inbox,
     ConfirmationPolicy policy,
     ApprovalWaiters? waiters = null,
-    TimeProvider? time = null) : IConfirmations
+    TimeProvider? time = null,
+    ILogger<AwaitedConfirmations>? logger = null) : IConfirmations
 {
     private readonly ApprovalWaiters _waiters = waiters ?? new ApprovalWaiters();
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AwaitedConfirmations>.Instance;
 
     public ConfirmationPolicy Policy => policy;
 
@@ -57,7 +61,7 @@ public sealed class AwaitedConfirmations(
             try { await requests.Withdraw(plan.Id).ConfigureAwait(false); }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                Microsoft.Extensions.Logging.Abstractions.NullLogger<AwaitedConfirmations>.Instance.LogSwallowed(error, "Withdrawing canceled confirmation request failed.");
+                _logger.LogSwallowed(error, "Withdrawing canceled confirmation request failed.");
             }
 #pragma warning restore CA1031
             throw;

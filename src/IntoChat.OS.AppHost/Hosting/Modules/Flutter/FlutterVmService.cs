@@ -2,6 +2,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
@@ -9,6 +10,7 @@ internal static class FlutterVmService
 {
     public static async Task<bool> IsReadyAsync(int ddsPort, CancellationToken cancellationToken, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(2));
         try
@@ -19,13 +21,14 @@ internal static class FlutterVmService
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested)
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).LogDebug(error, "Flutter VM service on 127.0.0.1:{Port} is not ready yet.", ddsPort);
+            log.LogDebug(error, "Flutter VM service on 127.0.0.1:{Port} is not ready yet.", ddsPort);
             return false;
         }
     }
 
-    public static async Task WaitUntilReadyAsync(int ddsPort, TimeSpan timeout, CancellationToken cancellationToken)
+    public static async Task WaitUntilReadyAsync(int ddsPort, TimeSpan timeout, CancellationToken cancellationToken, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         var deadline = DateTime.UtcNow + timeout;
         Exception? last = null;
         while (DateTime.UtcNow < deadline)
@@ -40,7 +43,7 @@ internal static class FlutterVmService
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 last = ex;
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogDebug(ex, "Waiting for Flutter VM service on 127.0.0.1:{Port}.", ddsPort);
+                log.LogDebug(ex, "Waiting for Flutter VM service on 127.0.0.1:{Port}.", ddsPort);
                 await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
             }
         }

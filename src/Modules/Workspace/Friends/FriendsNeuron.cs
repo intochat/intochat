@@ -11,6 +11,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Codes;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using IntoChat.OS.Modules.Identity.Contracts.Keys;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -44,7 +45,7 @@ internal sealed record PendingFriendCode(
 
 // Single durable aggregate root for a brain's friend roster, at "{brain}/friends" (stored neuron type "friends.links").
 [Neuron(FriendsDefaults.TypeName)]
-internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsRecord>, IFriends
+internal sealed class FriendsNeuron(IServiceProvider services, ILogger<FriendsNeuron> logger) : Neuron<FriendsRecord>, IFriends
 {
     static FriendsNeuron()
     {
@@ -132,7 +133,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             Context.Time.GetUtcNow(),
             ReadOptionalProfileAsync,
             ListDirectThreadsAsync,
-            GetLogger(),
+            logger,
             ct);
     }
 
@@ -146,7 +147,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             targetHandle,
             ResolveHandleBrainAsync,
             ReadOptionalProfileAsync,
-            GetLogger());
+            logger);
     }
 
     [ReadOnlyCall, Interleaves]
@@ -158,7 +159,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             prefix,
             take,
             SearchPublicProfilesAsync,
-            GetLogger());
+            logger);
     }
 
     private async Task<PublicProfileMetadata[]> SearchPublicProfilesAsync(string prefix, int take)
@@ -258,7 +259,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         OfferedPeerFriends: targetBrain => Context.Get<IFriends>(new BindingTarget.Offered(targetBrain, FriendsDefaults.Id(targetBrain.Value))),
         ResolveHandleBrainAsync: ResolveHandleBrainAsync,
         ResolveFriendAccountAsync: ResolveFriendAccountAsync,
-        Logger: GetLogger());
+        Logger: logger);
 
     private async Task<BrainPublicKeys> EnsurePublicKeysAsync()
     {
@@ -311,7 +312,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
 
     private async Task<string> Owner()
     {
-        var (account, brain) = await PersonActs.Require(Context.Caller, Owners, GetLogger());
+        var (account, brain) = await PersonActs.Require(Context.Caller, Owners, logger);
         return brain == Id.Brain ? account : throw PersonActs.Refused();
     }
 

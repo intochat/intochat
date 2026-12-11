@@ -33,7 +33,7 @@ using IntoChat.OS.Modules.Identity.Accounts;
 
 namespace IntoChat.OS.Kernel.AspireServer;
 
-public static class ServerHostingExtensions
+public static partial class ServerHostingExtensions
 {
     // An optional JSON file of additional configuration the server loads last (the secrets-file
     // pattern): deployment credentials, test seeds, any setting that must not travel as plain env.
@@ -245,7 +245,7 @@ public static class ServerHostingExtensions
         {
             app.UseResponseCompression();
         }
-        var webRoot = ResolveWebRoot(app.Environment);
+        var webRoot = ResolveWebRoot(app.Environment, app.Logger);
         if (webRoot is null)
         {
             return app;
@@ -312,7 +312,7 @@ public static class ServerHostingExtensions
         return app;
     }
 
-    private static string? ResolveWebRoot(IWebHostEnvironment environment)
+    private static string? ResolveWebRoot(IWebHostEnvironment environment, ILogger logger)
     {
         if (!string.IsNullOrWhiteSpace(environment.WebRootPath) && Directory.Exists(environment.WebRootPath))
         {
@@ -336,10 +336,13 @@ public static class ServerHostingExtensions
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not create fallback webroot directory '{baseWebRoot}'.");
+            LogWebRootCreateFailed(logger, error, baseWebRoot);
             return null;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure creating fallback webroot directory '{WebRoot}'.")]
+    private static partial void LogWebRootCreateFailed(ILogger logger, Exception error, string webRoot);
 
     public static TimeSpan ShutdownTimeout(TimeSpan? drainDelay, TimeSpan deactivationTimeout)
         => (drainDelay is { } delay && delay > TimeSpan.Zero ? delay + HealthProbes.ServerStop : TimeSpan.Zero) + deactivationTimeout + ShutdownMargin;

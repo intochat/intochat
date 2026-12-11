@@ -4,6 +4,8 @@ using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Tools;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
 
@@ -14,8 +16,9 @@ namespace IntoChat.OS.Modules.Mcp;
 // A person names the MCP server, so the kernel's own request must not reach its network: every session sends through the
 // loopback-allowed egress client (McpModule), which follows no redirect, uses no proxy and vets every connection at connect
 // time. Loopback only when the kernel runs on the person's own machine; a session built without the container gets a public one.
-internal sealed class McpClientSession(IEgress? egress = null) : IAsyncDisposable
+internal sealed class McpClientSession(IEgress? egress = null, ILogger? logger = null) : IAsyncDisposable
 {
+    private readonly ILogger _logger = logger ?? NullLogger<McpClientSession>.Instance;
     internal const string HttpClientName = "IntoChat.OS.Modules.Mcp";
     internal static readonly EgressPolicy Reach = EgressPolicy.LoopbackAllowed;
     internal const int MaxText = 128 * 1024;
@@ -239,7 +242,7 @@ internal sealed class McpClientSession(IEgress? egress = null) : IAsyncDisposabl
         }
         catch (Exception error) when (reused && error is not OperationCanceledException && error is not McpException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<McpClientSession>.Instance.LogSwallowed(error, "retrying reused MCP client session");
+            _logger.LogSwallowed(error, "retrying reused MCP client session");
             await DropAsync().ConfigureAwait(false);
             return await operation(await GetOrCreateClientAsync(endpoint, createClient, budget.Token).ConfigureAwait(false), budget.Token).ConfigureAwait(false);
         }

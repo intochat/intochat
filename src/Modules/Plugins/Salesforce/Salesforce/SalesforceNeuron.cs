@@ -5,6 +5,7 @@ using DigitalBrain.Limits;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Salesforce.Signals;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Salesforce;
 
@@ -12,7 +13,7 @@ namespace IntoChat.OS.Modules.Salesforce;
 internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISalesforce
 {
     private const int MaxWriteArgumentsBytes = 24 * 1024;
-    private ILogger Log => GetLogger();
+    private readonly ILogger _logger;
     private static readonly JsonSerializerOptions ArgumentJson = new(JsonSerializerDefaults.Web);
 
     // Salesforce's web-server flow omits expires_in. Without an expiry the base would never refresh
@@ -26,10 +27,12 @@ internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISal
 
     public SalesforceNeuron(
         ISalesforceProvider provider,
-        TimeProvider time)
+        TimeProvider time,
+        ILogger<SalesforceNeuron>? logger = null)
     {
         _provider = provider;
         _time = time;
+        _logger = (ILogger?)logger ?? NullLogger<SalesforceNeuron>.Instance;
     }
 
     // The token response names the org: its instance URL must be HTTPS. Another org drops the old org's writes.
@@ -224,7 +227,7 @@ internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISal
         }
         catch (Exception error) when (error is SalesforceNotConnectedException or SalesforceUnavailableException)
         {
-            Log.LogSwallowed(error, "submitting Salesforce write preview");
+            _logger.LogSwallowed(error, "submitting Salesforce write preview");
             await PublishAsync(new SalesforceWriteUncertain(preview.PreviewId));
             return (null, SalesforceWriteOutcome.Uncertain);
         }

@@ -39,7 +39,8 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         AppTokenService tokens,
         IServiceProvider services,
         ILogger<HttpSandboxRuntimeBridge> logger,
-        IConfinedProcessRunner? confinedProcessRunner = null)
+        IConfinedProcessRunner? confinedProcessRunner = null,
+        ILoggerFactory? loggerFactory = null)
     {
         _options = options;
         _tokens = tokens;
@@ -47,7 +48,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         _logger = logger;
         _workerClient = new HttpSandboxWorkerClient(httpClientFactory, options, services, logger);
         _callbackProxy = new SandboxCallbackProxy(options, tokens, services, ForwardSignalAsync, DeploymentKey, logger);
-        _localHost = new LocalConfinedSandboxHost(options, services, logger, confinedProcessRunner);
+        _localHost = new LocalConfinedSandboxHost(options, services, logger, confinedProcessRunner, loggerFactory);
     }
 
     internal ConfinementMode? ActiveLocalConfinementMode => _localHost.ActiveConfinementMode;

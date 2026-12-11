@@ -2,6 +2,8 @@ using System.Reflection;
 using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.Sdk;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -60,7 +62,7 @@ internal static class AppPackageExtensions
             Package: package);
     }
 
-    public static AppPackage? TryFromFiles(string appKey, string version, IReadOnlyDictionary<string, string>? files, string? fallbackTitle = null, string? fallbackSummary = null, string? fallbackAuthor = null)
+    public static AppPackage? TryFromFiles(string appKey, string version, IReadOnlyDictionary<string, string>? files, string? fallbackTitle = null, string? fallbackSummary = null, string? fallbackAuthor = null, ILogger? logger = null)
     {
         if (files is null || files.Count == 0)
         {
@@ -78,7 +80,8 @@ internal static class AppPackageExtensions
             }
             catch (JsonException error)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Malformed package manifest JSON; synthesizing AppPackage from source files.");
+                var log = logger ?? NullLogger.Instance;
+                log.LogSwallowed(error, "Malformed package manifest JSON; synthesizing AppPackage from source files.");
             }
         }
 

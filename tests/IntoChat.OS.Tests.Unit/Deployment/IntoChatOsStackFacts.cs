@@ -3,7 +3,10 @@ using System.Diagnostics;
 using DigitalBrain.Deployment.Pulumi;
 using IntoChat.OS.Deployment;
 using Pulumi;
+using Pulumi.AzureNative.App;
+using Pulumi.AzureNative.Authorization;
 using Pulumi.Testing;
+using PulumiDeployment = Pulumi.Deployment;
 
 namespace IntoChat.OS.Deployment.Tests.Unit;
 
@@ -136,7 +139,7 @@ public sealed class IntoChatOsStackFacts
     [Fact]
     public async Task DeploySynthesizesCompleteSelfHostableStackInMemoryWithoutLiveAzureMutations()
     {
-        var resources = await global::Pulumi.Deployment.TestAsync<TestOsStack>(
+        var resources = await PulumiDeployment.TestAsync<TestOsStack>(
             new InMemoryAzureMocks(),
             new TestOptions { IsPreview = true });
 
@@ -150,7 +153,7 @@ public sealed class IntoChatOsStackFacts
         Assert.Contains(deployed.Naming.SubscriptionScopeHash, deployed.Naming.StorageAccountName, StringComparison.Ordinal);
 
         // Core compute apps: os, sandbox, and scale-to-zero devbox
-        var containerApps = resources.OfType<global::Pulumi.AzureNative.App.ContainerApp>().ToArray();
+        var containerApps = resources.OfType<ContainerApp>().ToArray();
         Assert.Equal(3, containerApps.Length);
         Assert.NotNull(deployed.OsApp);
         Assert.NotNull(deployed.SandboxApp);
@@ -223,7 +226,7 @@ public sealed class IntoChatOsStackFacts
         Assert.DoesNotContain(sandboxConfig.Secrets, s => s.Name == "github-private-key-pem");
 
         // Role assignments: devbox and sandbox receive KeyVaultSecretsUser only when they have secrets
-        var roleAssignments = resources.OfType<global::Pulumi.AzureNative.Authorization.RoleAssignment>().ToArray();
+        var roleAssignments = resources.OfType<RoleAssignment>().ToArray();
         Assert.Contains(roleAssignments, r => r.GetResourceName() == "role-devbox-kv-secrets");
         Assert.Contains(roleAssignments, r => r.GetResourceName() == "role-sandbox-kv-secrets");
 
@@ -306,11 +309,11 @@ public sealed class IntoChatOsStackFacts
     [Fact]
     public async Task ZeroCostBudgetEmitsNoComputeOptionSoTheModuleDefaultApplies()
     {
-        var resources = await global::Pulumi.Deployment.TestAsync<ZeroBudgetStack>(
+        var resources = await PulumiDeployment.TestAsync<ZeroBudgetStack>(
             new InMemoryAzureMocks(),
             new TestOptions { IsPreview = true });
 
-        var osApp = Assert.Single(resources.OfType<global::Pulumi.AzureNative.App.ContainerApp>());
+        var osApp = Assert.Single(resources.OfType<ContainerApp>());
         var template = await ResolveAsync(osApp.Template);
         Assert.NotNull(template);
         var container = Assert.Single(template!.Containers);
@@ -341,11 +344,11 @@ public sealed class IntoChatOsStackFacts
     [Fact]
     public async Task DeployOmitsKeyVaultSecretRoleForDevBoxAndSandboxWhenTheirSecretsAreAbsent()
     {
-        var resources = await global::Pulumi.Deployment.TestAsync<NoDevBoxOrSandboxSecretStack>(
+        var resources = await PulumiDeployment.TestAsync<NoDevBoxOrSandboxSecretStack>(
             new InMemoryAzureMocks(),
             new TestOptions { IsPreview = true });
 
-        var roleAssignments = resources.OfType<global::Pulumi.AzureNative.Authorization.RoleAssignment>().ToArray();
+        var roleAssignments = resources.OfType<RoleAssignment>().ToArray();
         Assert.Contains(roleAssignments, r => r.GetResourceName() == "role-os-kv-secrets");
         Assert.DoesNotContain(roleAssignments, r => r.GetResourceName() == "role-devbox-kv-secrets");
         Assert.DoesNotContain(roleAssignments, r => r.GetResourceName() == "role-sandbox-kv-secrets");

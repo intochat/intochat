@@ -20,6 +20,7 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI;
 
@@ -33,21 +34,21 @@ namespace IntoChat.OS.Modules.AI;
 internal sealed class AgentTurnEngineNeuron(
     IServiceProvider? services = null,
     IModelInference? inference = null,
-    ILogger<AgentTurnEngineNeuron>? logger = null)
+    ILogger<AgentTurnEngineNeuron>? logger = null,
+    ILoggerFactory? loggerFactory = null)
     : DigitalBrain.Neurons.Neuron, IAgentTurnEngine
 {
     private const int MaxModelCalls = 16;
 
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _activeTurns = new(StringComparer.Ordinal);
-
-    private ILogger Logger => (ILogger?)logger ?? GetLogger();
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AgentTurnEngineNeuron>.Instance;
 
     public Task CancelTurnAsync(string replyId)
     {
         if (!string.IsNullOrWhiteSpace(replyId) && _activeTurns.TryGetValue(replyId, out var cts))
         {
             try { cts.Cancel(); }
-            catch (ObjectDisposedException ex) { Logger.LogDebug(ex, "Turn cancellation source for {ReplyId} was already disposed.", replyId); }
+            catch (ObjectDisposedException ex) { _logger.LogDebug(ex, "Turn cancellation source for {ReplyId} was already disposed.", replyId); }
         }
         return Task.CompletedTask;
     }
@@ -86,7 +87,7 @@ internal sealed class AgentTurnEngineNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Logger.LogDebug(ex, "ai.turn-engine posture check skipped.");
+                _logger.LogDebug(ex, "ai.turn-engine posture check skipped.");
             }
         }
 
@@ -103,7 +104,7 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "Could not read conversation view for {ConversationKey}; continuing with empty transcript.", conversationKey);
+            _logger.LogDebug(ex, "Could not read conversation view for {ConversationKey}; continuing with empty transcript.", conversationKey);
         }
 
         var currentSaid = !string.IsNullOrWhiteSpace(request.MessageId)
@@ -129,7 +130,7 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "Could not read seated agent '{Handle}' for {ConversationKey}.", handle, conversationKey);
+            _logger.LogDebug(ex, "Could not read seated agent '{Handle}' for {ConversationKey}.", handle, conversationKey);
         }
 
         var isSharedRoom = view?.TrustPosture == ThreadTrustPosture.CrossBrainShared;
@@ -276,7 +277,7 @@ internal sealed class AgentTurnEngineNeuron(
                         // person behind the turn to act for; inventing one would defeat the stamped-caller check in
                         // AgentTools.Marked, which refuses a tool call that has no person.
                         var refusal = $"No person is behind this turn on brain '{Id.Brain.Value}': the caller carries no kernel-stamped person and the brain directory resolved no owner.";
-                        Logger.LogWarning(ownerStampFailure, "Refusing agent turn for {ConversationKey} on brain {BrainId}: {Refusal}", conversationKey, Id.Brain.Value, refusal);
+                        _logger.LogWarning(ownerStampFailure, "Refusing agent turn for {ConversationKey} on brain {BrainId}: {Refusal}", conversationKey, Id.Brain.Value, refusal);
                         await conversation.FailReply(replyHandle.ReplyId, refusal, turnCt).ConfigureAwait(true);
                         return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: refusal);
                     }
@@ -315,7 +316,10 @@ internal sealed class AgentTurnEngineNeuron(
                     MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
                 };
 
-                var loop = new AgentTurnLoop(scopedServices!);
+                var loop = new AgentTurnLoop(
+                    scopedServices!,
+                    logger: loggerFactory?.CreateLogger<AgentTurnLoop>(),
+                    loggerFactory: loggerFactory);
                 var completedTools = new List<string>();
 
                 await using var enumerator = loop.Run(plan, turnCt).GetAsyncEnumerator(turnCt);
@@ -394,18 +398,18 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (OperationCanceledException) when (turnCts.IsCancellationRequested)
         {
-            Logger.LogDebug("AgentTurnEngineNeuron turn cancelled for {ConversationKey}.", conversationKey);
+            _logger.LogDebug("AgentTurnEngineNeuron turn cancelled for {ConversationKey}.", conversationKey);
             cancelledByStop = true;
         }
         catch (Exception ex) when (turnCts.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            Logger.LogDebug(ex, "AgentTurnEngineNeuron turn cancelled during teardown for {ConversationKey}.", conversationKey);
+            _logger.LogDebug(ex, "AgentTurnEngineNeuron turn cancelled during teardown for {ConversationKey}.", conversationKey);
             cancelledByStop = true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             failureError = ex.Message;
-            Logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey);
+            _logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey);
             if (!streamedAny)
             {
                 await conversation.StreamDelta(replyHandle.ReplyId, $"⚠️ {ex.Message}", ct).ConfigureAwait(true);
@@ -454,7 +458,7 @@ internal sealed class AgentTurnEngineNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Logger.LogDebug(ex, "Writing conversation summary context failed.");
+                _logger.LogDebug(ex, "Writing conversation summary context failed.");
             }
         }
 
@@ -523,7 +527,7 @@ internal sealed class AgentTurnEngineNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Logger.LogDebug(ex, "Writing memory recall context failed.");
+                _logger.LogDebug(ex, "Writing memory recall context failed.");
             }
         }
 
@@ -595,7 +599,7 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "Memory recall skipped during turn setup.");
+            _logger.LogDebug(ex, "Memory recall skipped during turn setup.");
             return null;
         }
     }
@@ -612,7 +616,7 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "Unified Qdrant/RelateDB pre-turn recall skipped during turn setup.");
+            _logger.LogDebug(ex, "Unified Qdrant/RelateDB pre-turn recall skipped during turn setup.");
             return null;
         }
     }
@@ -630,7 +634,7 @@ internal sealed class AgentTurnEngineNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "WorkingMemory User slice read skipped during turn setup.");
+            _logger.LogDebug(ex, "WorkingMemory User slice read skipped during turn setup.");
             return null;
         }
     }

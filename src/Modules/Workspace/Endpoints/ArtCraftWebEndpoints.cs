@@ -6,8 +6,10 @@ using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -65,19 +67,19 @@ internal static partial class ArtCraftWebEndpoints
             .AllowAnonymous()
             .WithOrder(-100);
 
-        endpoints.MapGet("/artcraft/{appId}", static (string appId, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
-            ServeStudioPageAsync(appId, context, env, ct))
+        endpoints.MapGet("/artcraft/{appId}", static (string appId, HttpContext context, IWebHostEnvironment env, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct) =>
+            ServeStudioPageAsync(appId, context, env, ct, loggerFactory.CreateLogger(typeof(ArtCraftWebEndpoints))))
             .AllowAnonymous()
             .WithMetadata(OptionalSessionMetadata.Instance)
             .WithOrder(-100);
 
-        endpoints.MapGet("/artcraft/{appId}/index.html", static (string appId, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
-            ServeStudioPageAsync(appId, context, env, ct))
+        endpoints.MapGet("/artcraft/{appId}/index.html", static (string appId, HttpContext context, IWebHostEnvironment env, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct) =>
+            ServeStudioPageAsync(appId, context, env, ct, loggerFactory.CreateLogger(typeof(ArtCraftWebEndpoints))))
             .AllowAnonymous()
             .WithMetadata(OptionalSessionMetadata.Instance)
             .WithOrder(-100);
 
-        endpoints.MapPost("/artcraft/{appId}/install", static async (string appId, HttpContext context, CancellationToken ct) =>
+        endpoints.MapPost("/artcraft/{appId}/install", static async (string appId, HttpContext context, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
             var normalized = ArtCraftCatalog.NormalizeAppId(appId);
             if (!ArtCraftCatalog.TryGet(normalized, out var descriptor))
@@ -85,14 +87,17 @@ internal static partial class ArtCraftWebEndpoints
                 return Results.NotFound(new { error = $"Unknown ArtCraft studio '{appId}'." });
             }
 
-            var result = await ArtCraftWasmBundleManager.EnsureInstalledAsync(descriptor, ct: ct).ConfigureAwait(false);
+            var result = await ArtCraftWasmBundleManager.EnsureInstalledAsync(
+                descriptor,
+                ct: ct,
+                logger: loggerFactory.CreateLogger(typeof(ArtCraftWebEndpoints))).ConfigureAwait(false);
             return result.Installed
                 ? Results.Ok(new { installed = true, appId = descriptor.Id, path = descriptor.StaticWebPath })
                 : Results.Problem(detail: result.Error, statusCode: StatusCodes.Status502BadGateway);
         }).AllowAnonymous().WithOrder(-100);
 
-        endpoints.MapGet("/artcraft/{appId}/{**assetPath}", static (string appId, string assetPath, HttpContext context, IWebHostEnvironment env, CancellationToken ct) =>
-            ServeStudioAssetAsync(appId, assetPath, context, env, ct))
+        endpoints.MapGet("/artcraft/{appId}/{**assetPath}", static (string appId, string assetPath, HttpContext context, IWebHostEnvironment env, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct) =>
+            ServeStudioAssetAsync(appId, assetPath, context, env, ct, loggerFactory.CreateLogger(typeof(ArtCraftWebEndpoints))))
             .AllowAnonymous()
             .WithMetadata(OptionalSessionMetadata.Instance)
             .WithOrder(-100);
@@ -188,7 +193,8 @@ internal static partial class ArtCraftWebEndpoints
         string appId,
         HttpContext context,
         IWebHostEnvironment? env = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ILogger? logger = null)
     {
         var normalized = ArtCraftCatalog.NormalizeAppId(appId);
         if (!ArtCraftCatalog.TryGet(normalized, out var descriptor))
@@ -233,7 +239,7 @@ internal static partial class ArtCraftWebEndpoints
                 Encoding.UTF8);
         }
 
-        bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);
+        bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct, logger).ConfigureAwait(false);
         if (bundleDir is not null)
         {
             var diskIndex = Path.Combine(bundleDir, "index.html");
@@ -279,7 +285,8 @@ internal static partial class ArtCraftWebEndpoints
         string assetPath,
         HttpContext context,
         IWebHostEnvironment? env = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ILogger? logger = null)
     {
         var normalized = ArtCraftCatalog.NormalizeAppId(appId);
         if (!ArtCraftCatalog.TryGet(normalized, out var descriptor))
@@ -290,7 +297,7 @@ internal static partial class ArtCraftWebEndpoints
         if (string.IsNullOrWhiteSpace(assetPath)
             || string.Equals(assetPath.Trim('/'), "index.html", StringComparison.OrdinalIgnoreCase))
         {
-            return await ServeStudioPageAsync(descriptor.Id, context, env, ct);
+            return await ServeStudioPageAsync(descriptor.Id, context, env, ct, logger);
         }
 
         var bundleDir = ResolveWebRootBundleDirectory(descriptor, env);
@@ -315,7 +322,7 @@ internal static partial class ArtCraftWebEndpoints
             return Results.Stream(remoteAsset.Content, contentType);
         }
 
-        bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct).ConfigureAwait(false);
+        bundleDir = await ResolveOrInstallWasmBundleDirectoryAsync(descriptor, env, ct, logger).ConfigureAwait(false);
         if (bundleDir is not null && ArtCraftBundleLayout.Resolve(bundleDir, assetPath) is { } installedFile)
         {
             return ServeDiskAsset(installedFile, assetPath, context);
@@ -329,7 +336,7 @@ internal static partial class ArtCraftWebEndpoints
         // A missing file is a 404 the browser reports, never the studio page served as text/html under a .js or .wasm name;
         // only an extensionless path under the studio is a deep link into the page.
         return ArtCraftBundleLayout.IsDeepLink(assetPath)
-            ? await ServeStudioPageAsync(descriptor.Id, context, env, ct)
+            ? await ServeStudioPageAsync(descriptor.Id, context, env, ct, logger)
             : Results.NotFound();
     }
 
@@ -378,7 +385,8 @@ internal static partial class ArtCraftWebEndpoints
     private static async Task<string?> ResolveOrInstallWasmBundleDirectoryAsync(
         ArtCraftAppDescriptor descriptor,
         IWebHostEnvironment? env,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         if (ResolveWasmBundleDirectory(descriptor, env) is { } existing)
         {
@@ -390,7 +398,7 @@ internal static partial class ArtCraftWebEndpoints
             return null;
         }
 
-        var installed = await ArtCraftWasmBundleManager.EnsureInstalledAsync(descriptor, ct: ct).ConfigureAwait(false);
+        var installed = await ArtCraftWasmBundleManager.EnsureInstalledAsync(descriptor, ct: ct, logger: logger).ConfigureAwait(false);
         return installed.Installed ? installed.DirectoryPath : null;
     }
 

@@ -7,7 +7,10 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Devices;
@@ -17,13 +20,17 @@ internal sealed class DevicePrefetch(
     IServiceProvider services,
     MachineId thisMachine,
     IOptions<DevicesOptions> options,
-    IHostApplicationLifetime? lifetime = null) : IHostedService, IDisposable
+    IHostApplicationLifetime? lifetime = null,
+    ILogger<DevicePrefetch>? logger = null) : IHostedService, IDisposable
 {
+    private readonly ILogger<DevicePrefetch> _logger = logger ?? NullLogger<DevicePrefetch>.Instance;
     private readonly Lock _gate = new();
     private CancellationTokenSource? _cts;
     private CancellationTokenRegistration _startedRegistration;
     private Task? _runTask;
     private bool _disposed;
+
+    public bool IsCompleted { get; private set; }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -137,7 +144,7 @@ internal sealed class DevicePrefetch(
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DevicePrefetch>.Instance.LogSwallowed(error, $"prefetching model '{modelId.Value}' on device '{machineId}'");
+                    _logger.LogSwallowed(error, $"prefetching model '{modelId.Value}' on device '{machineId}'");
                 }
             }
         }
@@ -146,7 +153,11 @@ internal sealed class DevicePrefetch(
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DevicePrefetch>.Instance.LogSwallowed(error, $"starting device prefetch for '{machineId ?? "<unknown>"}'");
+            _logger.LogSwallowed(error, $"starting device prefetch for '{machineId ?? "<unknown>"}'");
+        }
+        finally
+        {
+            IsCompleted = true;
         }
     }
 
@@ -164,4 +175,12 @@ internal sealed class DevicePrefetch(
         }
         return requested;
     }
+}
+
+internal sealed class DevicePrefetchHealthCheck(DevicePrefetch prefetch) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        => Task.FromResult(prefetch.IsCompleted
+            ? HealthCheckResult.Healthy("Local device prefetch completed.")
+            : HealthCheckResult.Unhealthy("Prefetching local models..."));
 }

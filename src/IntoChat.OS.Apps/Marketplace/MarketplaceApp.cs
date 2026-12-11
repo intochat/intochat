@@ -19,6 +19,8 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
 
 namespace IntoChat.OS.Apps.Marketplace;
 
@@ -41,15 +43,15 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         RuntimeProtocol.Register(MarketplaceContractsJson.Default);
     }
 
-    private readonly ILogger<MarketplaceApp>? _logger;
-    private readonly global::Orleans.IGrainFactory? _grains;
+    private readonly ILogger _logger;
+    private readonly IGrainFactory? _grains;
 
     public MarketplaceApp() : this(null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public MarketplaceApp(ILogger<MarketplaceApp>? logger = null, global::Orleans.IGrainFactory? grains = null)
+    public MarketplaceApp(ILogger<MarketplaceApp>? logger = null, IGrainFactory? grains = null)
     {
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<MarketplaceApp>.Instance;
         _grains = grains;
     }
 
@@ -66,8 +68,6 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
     protected override string Title => "Marketplace";
 
     public View Render() => PreviewView(State);
-
-    private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceApp>.Instance;
 
     private IMarketplace? MarketplaceDirectory
         => _grains?.GetGrain<IMarketplace>(IMarketplace.Key)
@@ -340,7 +340,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "Experience installation failed for '{ExperienceId}'.", expId);
+            _logger.LogWarning(error, "Experience installation failed for '{ExperienceId}'.", expId);
             await Show(State with { Error = error.Message });
         }
     }
@@ -376,7 +376,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "Experience uninstall failed for '{ExperienceId}'.", expId);
+            _logger.LogWarning(error, "Experience uninstall failed for '{ExperienceId}'.", expId);
             await Show(State with { Error = error.Message });
         }
     }
@@ -441,7 +441,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "App install failed for '{Publisher}/{App}'.", publisher, name);
+            _logger.LogWarning(error, "App install failed for '{Publisher}/{App}'.", publisher, name);
             await Show(State with { Error = error.Message });
         }
     }
@@ -505,7 +505,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "App update failed for '{App}'.", installedName);
+            _logger.LogWarning(error, "App update failed for '{App}'.", installedName);
             await Show(State with { Error = error.Message });
         }
     }
@@ -541,7 +541,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "App uninstall failed for '{App}'.", installedName);
+            _logger.LogWarning(error, "App uninstall failed for '{App}'.", installedName);
             await Show(State with { Error = error.Message });
         }
     }
@@ -558,19 +558,19 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         if (MarketplaceDirectory is { } dir)
         {
             try { experiences = await dir.ListExperiences(); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Optional ListExperiences skipped."); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional ListExperiences skipped."); }
         }
 
         if (ExperienceStore is { } expStore)
         {
             try { installedExperiences = await expStore.ListInstalled(); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Optional ListInstalled skipped."); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional ListInstalled skipped."); }
         }
 
         if (AppStore is { } store)
         {
             try { apps = [.. await store.List()]; }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Optional AppStore.List skipped."); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional AppStore.List skipped."); }
         }
 
         return basis with
@@ -591,7 +591,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         if (MarketplaceDirectory is { } dir)
         {
             try { bundle = await dir.ReadExperience(experienceId); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Optional ReadExperience skipped."); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional ReadExperience skipped."); }
         }
 
         if (bundle is null)
@@ -655,7 +655,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         if (AppStore is { } store)
         {
             try { detail = await store.Describe(new AppRef(publisher, name)); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Optional AppStore.Describe skipped."); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Optional AppStore.Describe skipped."); }
         }
 
         return basis with

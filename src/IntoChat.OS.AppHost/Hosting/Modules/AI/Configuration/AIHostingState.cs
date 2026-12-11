@@ -19,10 +19,10 @@ internal sealed class AIHostingState(
     internal const string OllamaImageTag = "0.40.6";
 
     private readonly HashSet<ModelId> _models = [];
+    private readonly HashSet<AiProvider> _requestedProviders = [];
     private readonly Dictionary<ModelId, IResourceBuilder<OllamaModelResource>> _ollamaModels = [];
     private readonly Dictionary<(Where Map, ModelRole Role), ModelId> _roles = [];
     private IResourceBuilder<OllamaResource>? _ollama;
-    private IResourceBuilder<ParameterResource>? _openAiApiKey;
 
     internal bool EnableSensitiveData { get; set; }
     internal string? Reasoning { get; set; }
@@ -36,13 +36,10 @@ internal sealed class AIHostingState(
             return;
         }
 
+        _requestedProviders.Add(card.Provider);
         if (card.Provider == AiProvider.Ollama)
         {
             _ollamaModels[card.Id] = EnsureOllama().AddModel(brain.ResourceName(OllamaResourceName(card.Id.Value)), card.Id.Value);
-        }
-        else if (RequiresOpenAiApiKey(card))
-        {
-            EnsureOpenAiApiKey();
         }
     }
 
@@ -58,24 +55,12 @@ internal sealed class AIHostingState(
         foreach (var (role, id) in map.Cloud)
         {
             _roles[(Where.Cloud, role)] = id;
-            if (KnownModels.Find(id.Value) is { } card && RequiresOpenAiApiKey(card))
+            if (KnownModels.Find(id.Value) is { } card)
             {
-                EnsureOpenAiApiKey();
+                _requestedProviders.Add(card.Provider);
             }
         }
     }
-
-    private static bool RequiresOpenAiApiKey(ModelCard card)
-        => card.Provider == AiProvider.OpenAI;
-
-    /// <summary>
-    /// An OpenAI card needs the key wherever the deployment publishes the parameter, and a local
-    /// run keeps it optional: an empty value leaves the integration unconfigured and readiness
-    /// names it, rather than refusing to boot. A composition that already declared the secret
-    /// keeps its resource.
-    /// </summary>
-    private void EnsureOpenAiApiKey()
-        => _openAiApiKey ??= brain.ApplicationBuilder.AddOptionalParameter("openai-api-key", secret: true);
 
     public override void Apply<TResource>(IResourceBuilder<TResource> builder)
     {
@@ -116,10 +101,28 @@ internal sealed class AIHostingState(
                 AzureFoundryEndpoint.Trim());
         }
 
-        if (_openAiApiKey is not null)
+        // In run mode, declaratively wire keyed provider secrets so dynamic catalogs (KnownModels.All)
+        // can resolve host-configured keys even when no model for that provider was statically added.
+        // In publish mode, emit only parameters explicitly requested by the deployment's declared models/roles.
+        var isPublish = brain.ApplicationBuilder.ExecutionContext.IsPublishMode;
+        (AiProvider Provider, string Id)[] keyedProviders =
+        [
+            (AiProvider.OpenAI, "openai"),
+            (AiProvider.OpenRouter, "openrouter"),
+        ];
+        foreach (var (provider, providerId) in keyedProviders)
         {
-            builder.WithEnvironment("OpenAI__ApiKey", _openAiApiKey)
-                .WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("openai", "ApiKey")), _openAiApiKey);
+            if (isPublish && !_requestedProviders.Contains(provider))
+            {
+                continue;
+            }
+
+            var param = brain.ApplicationBuilder.AddOptionalParameter($"{providerId}-api-key", secret: true);
+            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key(providerId, "ApiKey")), param);
+            if (providerId == "openai")
+            {
+                builder.WithEnvironment("OpenAI__ApiKey", param);
+            }
         }
 
         foreach (var ((where, role), modelId) in _roles)

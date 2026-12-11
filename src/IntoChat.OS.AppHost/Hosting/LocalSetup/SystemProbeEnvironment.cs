@@ -4,13 +4,16 @@ using System.Net.Sockets;
 using System.Text;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.LocalSetup;
 
-public sealed class SystemProbeEnvironment : IProbeEnvironment
+public sealed class SystemProbeEnvironment(ILogger<SystemProbeEnvironment>? logger = null) : IProbeEnvironment
 {
     private static readonly TimeSpan ProcessTimeout = TimeSpan.FromSeconds(20);
     private readonly SocketsHttpHandler _http = new() { ConnectTimeout = TimeSpan.FromSeconds(3) };
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SystemProbeEnvironment>.Instance;
 
     public bool IsWindows => OperatingSystem.IsWindows();
 
@@ -25,7 +28,7 @@ public sealed class SystemProbeEnvironment : IProbeEnvironment
             {
                 Timeout = ProcessTimeout,
                 OutputEncoding = Encoding.UTF8,
-            }, cancellationToken).ConfigureAwait(false);
+            }, cancellationToken, _logger).ConfigureAwait(false);
             return new ProcessResult(result.ExitCode, Encoding.UTF8.GetBytes(result.Output), result.Error);
         }
         catch (TimeoutException)
@@ -47,7 +50,7 @@ public sealed class SystemProbeEnvironment : IProbeEnvironment
         }
         catch (Exception exception) when (exception is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SystemProbeEnvironment>.Instance.LogSwallowed(exception, "probing drive free bytes");
+            _logger.LogSwallowed(exception, "probing drive free bytes");
             return null;
         }
     }
@@ -74,7 +77,7 @@ public sealed class SystemProbeEnvironment : IProbeEnvironment
         try { return File.ReadAllText(path); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SystemProbeEnvironment>.Instance.LogSwallowed(exception, "reading optional probe file");
+            _logger.LogSwallowed(exception, "reading optional probe file");
             return null;
         }
     }

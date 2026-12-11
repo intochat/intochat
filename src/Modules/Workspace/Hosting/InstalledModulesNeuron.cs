@@ -1,16 +1,18 @@
 using System.Reflection;
-using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps;
 
 // Admission is the grant filter's: Settings reaches this neuron through its shipped Run grant on apps.installed-modules/{brain}/*.
 [DigitalBrain.Neurons.Neuron("apps.installed-modules")]
-internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IInstalledModules
+internal sealed partial class InstalledModulesNeuron(ILogger<InstalledModulesNeuron> logger) : DigitalBrain.Neurons.Neuron, IInstalledModules
 {
-    public Task<InstalledModule[]> List() => Task.FromResult(ListModules());
+    public Task<InstalledModule[]> List() => Task.FromResult(ListModules(logger));
 
-    internal static InstalledModule[] ListModules()
+    internal static InstalledModule[] ListModules(ILogger? logger = null)
     {
+        var log = logger ?? NullLogger<InstalledModulesNeuron>.Instance;
         var rows = new List<InstalledModule>();
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
@@ -24,7 +26,7 @@ internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IIns
             catch (ReflectionTypeLoadException error) { types = [.. error.Types.Where(type => type is not null)!]; }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledModulesNeuron>.Instance.LogSwallowed(error, $"Failed enumerating types in assembly '{assembly.FullName}'.");
+                LogAssemblyTypesFailed(log, error, assembly.FullName ?? assembly.GetName().Name ?? string.Empty);
                 continue;
             }
             foreach (var type in types)
@@ -36,7 +38,7 @@ internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IIns
                 }
                 catch (FileLoadException error)
                 {
-                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledModulesNeuron>.Instance.LogSwallowed(error, $"Could not inspect ModuleAttribute on '{type.FullName}'.");
+                    LogModuleAttributeFailed(log, error, type.FullName ?? type.Name);
                     continue;
                 }
                 if (!typeof(DigitalBrain.Modules.Module).IsAssignableFrom(type)) { continue; }
@@ -44,7 +46,7 @@ internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IIns
                 try { manifest = DigitalBrain.Modules.ModuleManifest.Of(type); }
                 catch (Exception error) when (error is InvalidOperationException or InvalidDataException)
                 {
-                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledModulesNeuron>.Instance.LogSwallowed(error, $"Could not read ModuleManifest for '{type.FullName}'.");
+                    LogModuleManifestFailed(log, error, type.FullName ?? type.Name);
                     continue;
                 }
                 var capabilities = string.Join(", ", manifest.Provides.Select(id => id.ToString()).Order(StringComparer.Ordinal));
@@ -55,4 +57,13 @@ internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IIns
     }
 
     internal static string Json() => System.Text.Encoding.UTF8.GetString(DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(ListModules(), typeof(InstalledModule[])));
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed enumerating types in assembly '{AssemblyName}'.")]
+    private static partial void LogAssemblyTypesFailed(ILogger logger, Exception error, string assemblyName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not inspect ModuleAttribute on '{TypeName}'.")]
+    private static partial void LogModuleAttributeFailed(ILogger logger, Exception error, string typeName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read ModuleManifest for '{TypeName}'.")]
+    private static partial void LogModuleManifestFailed(ILogger logger, Exception error, string typeName);
 }

@@ -2,12 +2,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
 [DigitalBrain.Neurons.Neuron("os.settings")]
-public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSettingsState>, IUserSettings
+public sealed class UserSettingsNeuron(ILogger<UserSettingsNeuron> logger) : DigitalBrain.Neurons.Neuron<UserSettingsState>, IUserSettings
 {
+    private readonly ILogger _logger = logger;
     public Task<UserSettingsState> Read() => Task.FromResult(State);
 
     public async Task<UserSettingsState> Open(string section, string? item = null)
@@ -110,8 +112,7 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.LoggerExtensions.LogDebug(
-                    GetLogger(),
+                _logger.LogDebug(
                     error,
                     "Skipping optional os.profile DisplayName sync for '{DisplayName}'.",
                     next.DisplayName);
@@ -309,7 +310,7 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"os.settings skipped clearing stale inference model: {ex.Message}");
+            _logger.LogDebug(ex, "os.settings skipped clearing stale inference model.");
         }
     }
 

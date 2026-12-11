@@ -88,4 +88,79 @@ public sealed class CloudCompositionFacts(AzuriteFixture azurite)
         }
         Assert.Equal(2, fake.Registered);
     }
+
+    [Fact]
+    public async Task BrainStorage_over_Azurite_AzureBlobGrainStorage_commits_large_batches_in_parallel_with_O1_outbox_size()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var storage = azurite.Require();
+        var clusterId = "b" + Guid.NewGuid().ToString("N")[..12];
+        var brainId = "azplaud" + Guid.NewGuid().ToString("N")[..8];
+        using var home = new TempHome();
+        var payload50Kb = new string('Ж', 25_000); // 50 KB UTF-8 Cyrillic transcript simulation
+
+        using (var host = CloudHosts.Build(storage, home.Path, new BrainStorageRegistration(), clusterId, typeof(DriveModule)))
+        {
+            await host.StartAsync(ct);
+            var clusterStore = host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.ClusterGrainStorage);
+            Assert.IsType<AzureBlobGrainStorage>(host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.PlatformGrainStorage));
+
+            // Prime outbox once, then write 64 x 50 KB per-entry records in two 32-way parallel waves over Azurite HTTP!
+            var initState = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe { Text = "init" });
+            await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/init"), initState);
+
+            for (var wave = 0; wave < 2; wave++)
+            {
+                var tasks = Enumerable.Range(wave * 32, 32).Select(async idx =>
+                {
+                    var gs = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe { Text = $"{idx}:{payload50Kb}" });
+                    await clusterStore.WriteStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-{idx}"), gs);
+                });
+                await Task.WhenAll(tasks);
+            }
+
+            await host.StopAsync(ct);
+        }
+
+        // Inspect actual blobs in Azurite: db._outbox must stay tiny (< 4 KB), NOT 64 * 50 KB (> 3.2 MiB)!
+        var container = new BlobServiceClient(storage).GetBlobContainerClient(RuntimeOptions.Default.GrainStateContainer);
+        long outboxBlobBytes = -1;
+        var entryBlobCount = 0;
+        await foreach (var blob in container.GetBlobsAsync(cancellationToken: ct))
+        {
+            if (blob.Name.Contains(brainId, StringComparison.Ordinal))
+            {
+                if (blob.Name.Contains("_outbox", StringComparison.Ordinal) || blob.Name.Contains("brain.journal", StringComparison.Ordinal))
+                {
+                    outboxBlobBytes = blob.Properties.ContentLength ?? 0;
+                }
+                else if (blob.Name.Contains("ai.memory-entry", StringComparison.Ordinal))
+                {
+                    entryBlobCount++;
+                }
+            }
+        }
+
+        Assert.True(entryBlobCount >= 64, $"Expected >= 64 per-entry blobs in Azurite, found {entryBlobCount}.");
+        Assert.InRange(outboxBlobBytes, 1, 4_096);
+
+        // Restart fresh Cloud silo on Azurite and verify cold read of per-entry blob state!
+        using (var host = CloudHosts.Build(storage, home.Path, new BrainStorageRegistration(), clusterId, typeof(DriveModule)))
+        {
+            await host.StartAsync(ct);
+            var clusterStore = host.Services.GetRequiredKeyedService<IGrainStorage>(RuntimeOptions.Default.ClusterGrainStorage);
+            var readBack = new GrainState<CloudTranscriptProbe>(new CloudTranscriptProbe());
+            await clusterStore.ReadStateAsync("memory-entry", GrainId.Create("neuron.host", $"{brainId}/ai.memory-entry/plaud:rec-63"), readBack);
+            Assert.True(readBack.RecordExists);
+            Assert.NotNull(readBack.State);
+            Assert.StartsWith("63:", readBack.State!.Text, StringComparison.Ordinal);
+            Assert.Equal(3 + payload50Kb.Length, readBack.State.Text.Length);
+            await host.StopAsync(ct);
+        }
+    }
+
+    private sealed class CloudTranscriptProbe
+    {
+        public string Text { get; set; } = string.Empty;
+    }
 }

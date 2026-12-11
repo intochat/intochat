@@ -11,6 +11,8 @@ using DigitalBrain.Operations;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Identity.Local.Machine;
 using IntoChat.OS.Modules.LocalDisk;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 
@@ -26,9 +28,11 @@ internal sealed record WindowsConnectionState : ConnectionState
 [DigitalBrain.Neurons.Neuron("windows", State = "windows")]
 internal sealed class WindowsNeuron(
     MachineId thisMachine, ConfinedDiskCoordinator coordinator, IOperations operations,
-    IConfirmations? confirmations = null, IStorageWriteAuthorizer? authorizer = null)
+    IConfirmations? confirmations = null, IStorageWriteAuthorizer? authorizer = null,
+    ILogger<WindowsNeuron>? logger = null)
     : ConnectionNeuron<WindowsConnectionState>, IWindows, IStorage, IStorageUpload
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WindowsNeuron>.Instance;
     private ConfinedDiskStorage? _storage;
     private StorageUploadSessions? _uploads;
 
@@ -78,9 +82,10 @@ internal sealed class WindowsNeuron(
     private ConfinedDiskStorage Storage => _storage ??= new(
         () => [.. Snapshot.Roots.Select(LocalRoot.FromPath)],
         operations,
-        DriveVolumeSource.Instance,
+        volumes: null,
         coordinator,
-        ConfinedDiskShape.Windows);
+        ConfinedDiskShape.Windows,
+        _logger);
     private StorageUploadSessions Uploads => _uploads ??= new(() => Storage, UploadCaller, Context.Time);
 
     private string UploadCaller() => DigitalBrain.Access.UploadScope.Of(Context.Caller);

@@ -26,11 +26,11 @@ internal sealed record ThreadDirectoryState
 // replacing SessionListNeuron + RoomsNeuron + InoConversationsNeuron.
 [Neuron(Threads.Type)]
 internal sealed class ThreadDirectoryNeuron(
-    IServiceProvider? services = null,
-    ILogger<ThreadDirectoryNeuron>? logger = null)
+    ILogger<ThreadDirectoryNeuron> logger,
+    IServiceProvider? services = null)
     : UiNeuron<ThreadDirectoryState>, IThreadDirectory
 {
-    private ILogger Logger => (ILogger?)logger ?? GetLogger();
+    private readonly ILogger _logger = logger;
 
     public Task<ThreadPage> List(bool archived = false, int skip = 0, int take = Threads.MaxPage, ThreadKind? kind = null)
     {
@@ -472,7 +472,7 @@ internal sealed class ThreadDirectoryNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Logger.LogSwallowed(error, "messenger notification inbox unavailable");
+            _logger.LogSwallowed(error, "messenger notification inbox unavailable");
         }
     }
 
@@ -635,7 +635,7 @@ internal sealed class ThreadDirectoryNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Logger.LogSwallowed(error, "resolving peer account from friend roster");
+            _logger.LogSwallowed(error, "resolving peer account from friend roster");
             return null;
         }
     }
@@ -644,7 +644,7 @@ internal sealed class ThreadDirectoryNeuron(
     {
         if (FromOwnRoster()) { return; }
         if (services?.GetService(typeof(IBrainOwners)) is not IBrainOwners owners) { throw FriendRelay.Refused(); }
-        var (account, brain) = await FriendRelay.Require(Context.Caller, IConversation.Type, owners, ResolvePeerAccountAsync, logger: GetLogger());
+        var (account, brain) = await FriendRelay.Require(Context.Caller, IConversation.Type, owners, ResolvePeerAccountAsync, logger: _logger);
         if (brain == Id.Brain
             || invite.Brain != brain
             || !string.Equals(invite.By.Value, account, StringComparison.Ordinal)

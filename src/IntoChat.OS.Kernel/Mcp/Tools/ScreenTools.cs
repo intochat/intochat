@@ -5,6 +5,8 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.Runtime;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -19,9 +21,14 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// choreography. No tool answers a confirmation: MCP is stamped as the agent, and a person answers on /confirmations/{planId}.
 /// </summary>
 [McpServerToolType]
-internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, DigitalBrain.Brains.IBrainCapabilityPolicy? capabilityPolicy = null)
+internal sealed class ScreenTools(
+    INeuronProxies brain,
+    McpCaller caller,
+    DigitalBrain.Brains.IBrainCapabilityPolicy? capabilityPolicy = null,
+    ILogger<ScreenTools>? logger = null)
 {
     private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ScreenTools>.Instance;
 
     private const string ListName = "screen_list";
     private const string ReadName = "screen_read";
@@ -59,7 +66,7 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
                 screens = [.. screens.Where(screen => GuestSurface.MayOpen(screen.AppId))];
             }
             return McpToolResults.Json(screens, Json);
-        });
+        }, _logger);
 
     [McpServerTool(Name = ReadName), Description("Read the current rendered UI view, flat interactive controls list, generation token, and pending approvals for an app or runtime unit screen. A pending approval is the person's to answer in the shell; no tool answers it.")]
     public Task<CallToolResult> Read(
@@ -73,7 +80,7 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
                 ?? throw new KeyNotFoundException($"Screen '{appId}' was not found.");
 
             return McpToolResults.Json(snapshot, Json);
-        });
+        }, _logger);
 
     [McpServerTool(Name = ActName), Description("Send the command of an interactive control (button click, field submit, navigation item) named by its key in screen_read's controls, with an optional value, through the app's screen (a child's control through its parent), returning the updated screen snapshot.")]
     public Task<CallToolResult> Act(
@@ -88,5 +95,5 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
             await AdmitAsync(ActName, appId, cancellationToken).ConfigureAwait(false);
             var result = await Directory(ActName).Act(appId, key, value, generation, instanceId).WaitAsync(cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(result, Json);
-        });
+        }, _logger);
 }

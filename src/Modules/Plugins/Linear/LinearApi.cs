@@ -5,6 +5,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Http;
+using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Linear;
@@ -43,11 +46,13 @@ internal readonly record struct LinearRevokeResult(LinearRevocation Outcome, boo
 
 internal enum LinearRevocation { Revoked, Failed, NoClient, NotGrantOwner }
 
-internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options) : ILinearApi
+internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options, ILogger<LinearApi>? logger = null) : ILinearApi
 {
     public const string Host = "api.linear.app";
     public const string HttpClientName = "IntoChat.OS.Linear";
     internal const int Page = 100;
+
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearApi>.Instance;
 
     private const string IssueFields = """
         id identifier title description url priority createdAt updatedAt
@@ -472,7 +477,7 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         }
         catch (HttpRequestException error)
         {
-            DigitalBrain.Log.Swallow.LogSwallowed(global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LinearApi>.Instance, error, "deleting a Linear webhook that is already gone");
+            _logger.LogSwallowed(error, "deleting a Linear webhook that is already gone");
         }
     }
 

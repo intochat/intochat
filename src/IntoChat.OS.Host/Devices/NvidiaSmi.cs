@@ -1,6 +1,8 @@
 using System.Globalization;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Devices;
 
@@ -22,11 +24,15 @@ public static class NvidiaSmi
     public static IReadOnlyList<string> Arguments { get; } = ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"];
 
     /// <summary>Runs <c>nvidia-smi</c> through <see cref="HostProcess"/>; no GPUs when it is missing, fails or times out.</summary>
-    public static NvidiaGpu[] Query(TimeSpan? timeout = null) => Query(HostProcess.Run, timeout);
+    public static NvidiaGpu[] Query(TimeSpan? timeout = null, ILogger? logger = null)
+        => logger is null
+            ? Query(HostProcess.Run, timeout)
+            : Query(request => HostProcess.Run(request, logger), timeout, logger);
 
-    internal static NvidiaGpu[] Query(Func<HostProcessRequest, HostProcessResult> run, TimeSpan? timeout = null)
+    internal static NvidiaGpu[] Query(Func<HostProcessRequest, HostProcessResult> run, TimeSpan? timeout = null, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(run);
+        var log = logger ?? NullLogger.Instance;
         try
         {
             var result = run(new HostProcessRequest(FileName, Arguments) { Timeout = timeout ?? TimeSpan.FromSeconds(2) });
@@ -34,7 +40,7 @@ public static class NvidiaSmi
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or TimeoutException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "querying nvidia-smi for NVIDIA GPUs");
+            log.LogSwallowed(error, "querying nvidia-smi for NVIDIA GPUs");
             return [];
         }
     }

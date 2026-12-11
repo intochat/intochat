@@ -8,7 +8,6 @@ using DigitalBrain.Runtime.Orleans.Synapses;
 using DigitalBrain.Kernel;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Runtime.Orleans.Signalling;
 
@@ -18,12 +17,12 @@ namespace DigitalBrain.Runtime.Orleans.Signalling;
 /// Handlers run on one pump off the grain scheduler, in publish order, so a handler that calls back into the publisher cannot
 /// deadlock its turn. In-memory and best effort: a signal appended while the silo stops is not replayed.
 /// </summary>
-internal sealed partial class ClusterListeners(IServiceProvider services) : IClusterListeners, IAsyncDisposable
+internal sealed partial class ClusterListeners(IServiceProvider services, ILogger<ClusterListeners> logger) : IClusterListeners, IAsyncDisposable
 {
     private readonly ConcurrentDictionary<(string Listener, Type Signal), Handler> _handlers = new();
     private readonly Channel<(NeuronId Publisher, Signal Signal, Caller? Caller)> _queue = Channel.CreateBounded<(NeuronId, Signal, Caller?)>(new BoundedChannelOptions(10_000) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = false });
     private readonly CancellationTokenSource _stopping = new();
-    private readonly ILogger _log = services.GetService<ILoggerFactory>()?.CreateLogger<ClusterListeners>() ?? NullLogger<ClusterListeners>.Instance;
+    private readonly ILogger _log = logger ?? throw new ArgumentNullException(nameof(logger));
     private Task? _pump;
     private long _failures;
 

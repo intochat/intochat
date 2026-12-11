@@ -1,5 +1,6 @@
 using DigitalBrain.Capabilities;
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -7,7 +8,7 @@ namespace IntoChat.OS.Modules.Apps;
 // files through the broker, under the caller of each call. Datasets are workspace files only; a stored ConnectedDatabase
 // from the retired connect-db is never read.
 [DigitalBrain.Neurons.Neuron("ino.data")]
-internal sealed class InoDataNeuron(ICapabilityBroker? broker = null) : DigitalBrain.Neurons.Neuron<InoDataState>, IData
+internal sealed class InoDataNeuron(ILogger<InoDataNeuron> logger, ICapabilityBroker? broker = null) : DigitalBrain.Neurons.Neuron<InoDataState>, IData
 {
     private const string Database = "workspace-files";
 
@@ -37,7 +38,7 @@ internal sealed class InoDataNeuron(ICapabilityBroker? broker = null) : DigitalB
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InoDataNeuron>.Instance.LogSwallowed(error, "executing Ino data query");
+            logger.LogSwallowed(error, "executing Ino data query");
             return new InoToolResult($"Could not run the query: {error.Message}", Ok: false);
         }
 
@@ -62,7 +63,7 @@ internal sealed class InoDataNeuron(ICapabilityBroker? broker = null) : DigitalB
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InoDataNeuron>.Instance.LogSwallowed(error, "building Ino data chart");
+            logger.LogSwallowed(error, "building Ino data chart");
             return new InoToolResult($"Could not build the chart: {error.Message}", Ok: false);
         }
 

@@ -18,6 +18,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
@@ -169,6 +171,7 @@ internal static class AppsEndpoints
             [FromServices] IEnumerable<IHostedAppTypes> hosted,
             [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons,
+            [FromServices] ILoggerFactory loggerFactory,
             CancellationToken ct) => Respond(() => ReadViewAsync(
                 name,
                 brain,
@@ -176,7 +179,8 @@ internal static class AppsEndpoints
                 ct,
                 hosted.FirstOrDefault(),
                 resolvers.FirstOrDefault(),
-                hostedNeurons.FirstOrDefault())));
+                hostedNeurons.FirstOrDefault(),
+                loggerFactory.CreateLogger(typeof(AppsEndpoints)))));
 
         // A request is published for a synapse to react to; nothing waits for the app to answer.
         apps.MapPost("/{name}/request", (
@@ -186,6 +190,7 @@ internal static class AppsEndpoints
             [FromServices] IEnumerable<IHostedAppTypes> hosted,
             [FromServices] IEnumerable<IScreenTargetResolver> resolvers,
             [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons,
+            [FromServices] ILoggerFactory loggerFactory,
             CancellationToken ct) => Respond(async () =>
         {
             var operation = request?.Operation ?? "ask";
@@ -194,10 +199,11 @@ internal static class AppsEndpoints
             var hostedApps = hosted.FirstOrDefault();
             var resolver = resolvers.FirstOrDefault();
             var neurons = hostedNeurons.FirstOrDefault();
+            var log = loggerFactory.CreateLogger(typeof(AppsEndpoints));
             try
             {
                 var id = await App(brain, name).Request(operation, input).WaitAsync(ct);
-                _ = await ForwardScreenRequest(brain, scope, name, operation, input, hostedApps, resolver, neurons, ct);
+                _ = await ForwardScreenRequest(brain, scope, name, operation, input, hostedApps, resolver, neurons, ct, log);
                 return new AcceptedJsonResult<AppRequestAcceptedResponse>(
                     $"/brains/{scope}/apps/{name}",
                     new AppRequestAcceptedResponse(id.ToString()),
@@ -205,7 +211,7 @@ internal static class AppsEndpoints
             }
             catch (KeyNotFoundException)
             {
-                if (await ForwardScreenRequest(brain, scope, name, operation, input, hostedApps, resolver, neurons, ct))
+                if (await ForwardScreenRequest(brain, scope, name, operation, input, hostedApps, resolver, neurons, ct, log))
                 {
                     return new AcceptedJsonResult<AppRequestAcceptedResponse>(
                         $"/brains/{scope}/apps/{name}",
@@ -291,9 +297,10 @@ internal static class AppsEndpoints
 
     private static IApp App(INeuronProxies brain, string name) => brain.Get<IApp>(AppKey(name));
 
-    internal static JsonElement? BuildScreenRequestArgs(string name, string operation, string? input)
+    internal static JsonElement? BuildScreenRequestArgs(string name, string operation, string? input, ILogger? logger = null)
     {
         if (string.IsNullOrWhiteSpace(input)) { return null; }
+        var log = logger ?? NullLogger.Instance;
         var scalar = input;
         try
         {
@@ -313,7 +320,7 @@ internal static class AppsEndpoints
         }
         catch (JsonException error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Screen request input is not JSON; forwarding raw scalar.");
+            log.LogSwallowed(error, "Screen request input is not JSON; forwarding raw scalar.");
         }
 
         var op = operation.Contains('.', StringComparison.Ordinal)
@@ -340,12 +347,13 @@ internal static class AppsEndpoints
         CancellationToken ct,
         IHostedAppTypes? hosted = null,
         IScreenTargetResolver? resolver = null,
-        IHostedNeuronTypes? hostedNeurons = null)
+        IHostedNeuronTypes? hostedNeurons = null,
+        ILogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var trimmed = name.Trim();
         var brainId = new BrainId(scope);
-        var log = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        var log = logger ?? NullLogger.Instance;
 
         var resolved = await ScreenViewResolver.ResolveAsync(brainId, trimmed, resolver, hosted, ct, hostedNeurons).ConfigureAwait(false);
         if (resolved is { Kind: ScreenResolutionKind.NotLoaded })
@@ -421,10 +429,12 @@ internal static class AppsEndpoints
         IHostedAppTypes? hosted,
         IScreenTargetResolver? resolver,
         IHostedNeuronTypes? hostedNeurons,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Contains('/')) { return false; }
-        var args = BuildScreenRequestArgs(name, operation, input);
+        var log = logger ?? NullLogger.Instance;
+        var args = BuildScreenRequestArgs(name, operation, input, log);
         try
         {
             var resolved = await ScreenViewResolver.ResolveAsync(new BrainId(scope), name.Trim(), resolver, hosted, ct, hostedNeurons).ConfigureAwait(false);
@@ -440,7 +450,7 @@ internal static class AppsEndpoints
                 // Reading the screen activated it, which is all a parameterless open asks of a screen that declares no open.
                 try { await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false); }
                 catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
-                { global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "A screen without an open operation was opened by reading it."); }
+                { log.LogSwallowed(error, "A screen without an open operation was opened by reading it."); }
                 return true;
             }
             await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false);
@@ -448,7 +458,7 @@ internal static class AppsEndpoints
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Screen request forwarding failed.");
+            log.LogSwallowed(error, "Screen request forwarding failed.");
             return false;
         }
     }

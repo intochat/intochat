@@ -152,4 +152,73 @@ public sealed class HostStateFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => silo.Get<IStatelessSaver>("b1/probe.stateless.saver/x").Save());
         Assert.Contains("StatelessNeuron", error.Message);
     }
+
+    [Fact]
+    public async Task Per_neuron_state_writes_stay_out_of_brain_outbox_and_legacy_embedded_records_migrate_on_load()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+
+        for (var i = 0; i < 25; i++)
+        {
+            Assert.Equal(100 + i, await silo.Get<ICounter>($"b-lean/probe.counter/item-{i}").StoreQuiet(100 + i));
+        }
+
+        var coordinator = silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>();
+        var durable = coordinator.ResolveDurableStore();
+        var outboxProbe = new global::Orleans.GrainState<DigitalBrain.Runtime.Orleans.Storage.StoredNeuronRecord>(new());
+        await durable.ReadStateAsync("db._outbox", GrainId.Create("brain.journal", "b-lean"), outboxProbe);
+        if (outboxProbe.RecordExists && outboxProbe.State is { Bytes.Length: > 0 } outboxState)
+        {
+            var leanKey = await coordinator.TryGetEncryptionKeyAsync("b-lean", durable, ct);
+            var rawLean = leanKey is not null && DigitalBrain.Cryptography.Aead.IsVersioned(outboxState.Bytes)
+                ? DigitalBrain.Cryptography.Aead.Open(leanKey, "brain-outbox|b-lean", outboxState.Bytes)
+                : outboxState.Bytes;
+            var outboxText = System.Text.Encoding.UTF8.GetString(rawLean);
+            Assert.DoesNotContain("probe.counter/item-24", outboxText, StringComparison.Ordinal);
+        }
+
+        // Seed a legacy brain outbox with embedded Records[] and no per-grain IGrainStorage file yet.
+        var legacyRecordBytes = JournalPayloads.EncodeState(new CounterState { Value = 777 });
+        var legacyOutbox = new DigitalBrain.Runtime.Orleans.Storage.PersistedBrainOutbox(
+            Sequence: 3,
+            Position: 0,
+            Marks: [],
+            Trimmed: [],
+            Held: [],
+            SubscriptionOwners: [],
+            Records:
+            [
+                new DigitalBrain.Runtime.Orleans.Storage.PersistedOwnerRecords(
+                    "neuron.host/b-legacy/probe.counter/migrated",
+                    [new DigitalBrain.Runtime.Orleans.Storage.PersistedNeuronRecord("count", legacyRecordBytes, 3, typeof(CounterState).FullName)]),
+            ]);
+        var legacyBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            legacyOutbox,
+            DigitalBrain.Runtime.Orleans.Storage.BrainOutboxJsonContext.Default.PersistedBrainOutbox);
+        var legacyState = new global::Orleans.GrainState<DigitalBrain.Runtime.Orleans.Storage.StoredNeuronRecord>(
+            new DigitalBrain.Runtime.Orleans.Storage.StoredNeuronRecord { Bytes = legacyBytes, Version = 3, StateType = "brain.outbox" });
+        await durable.WriteStateAsync("db._outbox", GrainId.Create("brain.journal", "b-legacy"), legacyState);
+
+        await silo.Restart(ct);
+
+        Assert.Equal(124, await silo.Get<ICounter>("b-lean/probe.counter/item-24").Value());
+        Assert.Equal(777, await silo.Get<ICounter>("b-legacy/probe.counter/migrated").Value());
+
+        var afterCoordinator = silo.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>();
+        var afterStore = afterCoordinator.ResolveDurableStore();
+        var migratedOutbox = new global::Orleans.GrainState<DigitalBrain.Runtime.Orleans.Storage.StoredNeuronRecord>(new());
+        await afterStore.ReadStateAsync("db._outbox", GrainId.Create("brain.journal", "b-legacy"), migratedOutbox);
+        Assert.True(migratedOutbox.RecordExists);
+        Assert.NotNull(migratedOutbox.State);
+        var legacyKey = await afterCoordinator.TryGetEncryptionKeyAsync("b-legacy", afterStore, ct);
+        var rawMigrated = legacyKey is not null && DigitalBrain.Cryptography.Aead.IsVersioned(migratedOutbox.State!.Bytes)
+            ? DigitalBrain.Cryptography.Aead.Open(legacyKey, "brain-outbox|b-legacy", migratedOutbox.State.Bytes)
+            : migratedOutbox.State!.Bytes;
+        var parsedMigrated = System.Text.Json.JsonSerializer.Deserialize(
+            rawMigrated,
+            DigitalBrain.Runtime.Orleans.Storage.BrainOutboxJsonContext.Default.PersistedBrainOutbox);
+        Assert.NotNull(parsedMigrated);
+        Assert.Null(parsedMigrated!.Records);
+    }
 }

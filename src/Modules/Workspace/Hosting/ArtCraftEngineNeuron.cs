@@ -8,7 +8,7 @@ namespace IntoChat.OS.Modules.Apps;
 
 // Admission is the grant filter's: a studio reaches this neuron through its shipped Run grant on apps.artcraft-engine/{brain}/*.
 [DigitalBrain.Neurons.Neuron("apps.artcraft-engine")]
-internal sealed class ArtCraftEngineNeuron(IServiceProvider? services = null) : DigitalBrain.Neurons.Neuron, IArtCraftEngine
+internal sealed class ArtCraftEngineNeuron(ILogger<ArtCraftEngineNeuron> logger, IServiceProvider? services = null) : DigitalBrain.Neurons.Neuron, IArtCraftEngine
 {
     // The brain's workspace, reached through the broker under the caller the runtime stamped on this call.
     private BrainWorkspaceFiles? Workspace => services?.GetService<ICapabilityBroker>() is { } broker ? new BrainWorkspaceFiles(broker, Id.Brain) : null;
@@ -26,7 +26,8 @@ internal sealed class ArtCraftEngineNeuron(IServiceProvider? services = null) : 
             currentDocument,
             executionMode,
             TryGetArtCraftStudio(),
-            vfs: Workspace);
+            vfs: Workspace,
+            logger: logger);
 
     private IArtCraftStudio? TryGetArtCraftStudio()
     {
@@ -36,7 +37,6 @@ internal sealed class ArtCraftEngineNeuron(IServiceProvider? services = null) : 
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<ArtCraftEngineNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ArtCraftEngineNeuron>.Instance;
             logger.LogSwallowed(error, "resolving optional ArtCraft studio neuron");
             return null;
         }

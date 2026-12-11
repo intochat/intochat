@@ -18,6 +18,7 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
 namespace IntoChat.OS.Apps.Creator;
@@ -41,7 +42,8 @@ public static class CreatorBehaviorVerifier
         string featureText,
         string csharpSource,
         BehaviorCapabilities capabilities,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ILogger? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
         ArgumentNullException.ThrowIfNull(capabilities);
@@ -99,7 +101,7 @@ public static class CreatorBehaviorVerifier
                 Scenarios: failedScenarios);
         }
 
-        var runner = BuildRunner(scriptId, csharpSource ?? string.Empty, capabilities);
+        var runner = BuildRunner(scriptId, csharpSource ?? string.Empty, capabilities, logger);
         var runResult = await runner.RunAsync(parsed, ct).ConfigureAwait(false);
         totalWatch.Stop();
 
@@ -147,7 +149,8 @@ public static class CreatorBehaviorVerifier
     private static InMemoryFeatureRunner BuildRunner(
         string scriptId,
         string csharpSource,
-        BehaviorCapabilities capabilities)
+        BehaviorCapabilities capabilities,
+        ILogger? logger = null)
     {
         var messageSequence = 0;
         var runner = new InMemoryFeatureRunner()
@@ -384,7 +387,7 @@ public static class CreatorBehaviorVerifier
                 return Task.CompletedTask;
             });
 
-        CreatorTwinScenarioBindings.RegisterDomainTwinSteps(runner, scriptId, csharpSource);
+        CreatorTwinScenarioBindings.RegisterDomainTwinSteps(runner, scriptId, csharpSource, logger);
         return runner;
     }
 

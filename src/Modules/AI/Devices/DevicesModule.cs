@@ -16,6 +16,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
@@ -48,6 +49,7 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        services.AddLogging();
 
         var section = configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(ManifestName));
         var isCloudOnly = string.Equals(
@@ -145,7 +147,8 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IDeviceChatRoute>(static sp => new RelayDeviceChatRoute(
             sp.GetRequiredService<ICloudBrainRelayClient>(),
             sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),
-            sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<RelayDeviceChatRoute>>()));
         services.TryAddSingleton<ICloudBrainRelayClient>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         // GitHub and Linear reach IntoChat Cloud through the device link for token refresh and webhook relay registration.
         services.TryAddSingleton<IntoChat.OS.Modules.Integrations.IIntegrationCloudBroker>(static sp => new CloudIntegrationBroker(
@@ -163,7 +166,7 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetService<IOptionsMonitor<DevicesOptions>>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetService<IConnectedComputeTransport>(),
-            sp.GetService<global::Microsoft.Extensions.Logging.ILogger<ConnectedComputeRouter>>()));
+            sp.GetRequiredService<ILogger<ConnectedComputeRouter>>()));
         services.TryAddSingleton<ClientCodeSandboxConsentStore>(static sp =>
         {
             var compute = sp.GetService<IOptionsMonitor<DevicesOptions>>()?.CurrentValue.Compute;
@@ -180,7 +183,7 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),
             sp.GetRequiredService<IClientResourceConsent>(),
             sp.GetService<IConsentedFolderRootProvider>(),
-            logger: sp.GetService<global::Microsoft.Extensions.Logging.ILogger<LocalPcResourceExecutor>>()));
+            logger: sp.GetRequiredService<ILogger<LocalPcResourceExecutor>>()));
         services.TryAddSingleton<IHardwareProbe, HardwareProbe>();
         services.TryAddSingleton<DeviceInstaller>();
         services.AddHostedService(static sp => sp.GetRequiredService<DeviceInstaller>());
@@ -208,7 +211,8 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             services.AddSingleton<ILocalRuntime>(static sp => new OllamaRuntime(
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient("devices.ollama"),
                 sp.GetRequiredService<IOptionsMonitor<DevicesOptions>>(),
-                sp.GetRequiredService<TimeProvider>()));
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<OllamaRuntime>>()));
         }
 
         if (initial.FoundryLocal.Enabled)
@@ -217,7 +221,8 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             services.TryAddSingleton<FoundryLocalHost>();
             services.AddSingleton<ILocalRuntime>(static sp => new FoundryLocalRuntime(
                 sp.GetRequiredService<FoundryLocalHost>(),
-                sp.GetRequiredService<IHardwareProbe>()));
+                sp.GetRequiredService<IHardwareProbe>(),
+                sp.GetRequiredService<ILogger<FoundryLocalRuntime>>()));
         }
 
         if (initial.SherpaOnnx.Enabled)
@@ -247,7 +252,8 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
                 runtimeName,
                 endpoint,
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient("devices.openai-compat"),
-                sp.GetRequiredService<TimeProvider>()));
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<OpenAiCompatRuntime>>()));
         }
     }
 }

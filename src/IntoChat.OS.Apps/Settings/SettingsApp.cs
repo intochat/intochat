@@ -34,6 +34,7 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Apps.Settings;
@@ -57,7 +58,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     private WorkspaceSettingsDomain Workspace { get; }
     private AppsSettingsDomain Apps { get; }
     private DangerDomain Danger { get; } = new();
-    private ILogger<SettingsApp>? InjectedLogger { get; }
+    private ILogger Log { get; }
 
     public SettingsApp() : this(preferenceStore: null) { }
 
@@ -90,7 +91,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration);
         Workspace = new WorkspaceSettingsDomain();
         Apps = new AppsSettingsDomain();
-        InjectedLogger = logger;
+        Log = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
     }
 
     public static IReadOnlyList<SettingsSearchEntry> SearchIndex { get; } =
@@ -147,7 +148,6 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     public new Rejected? LastRejection => State.LastRejection ?? base.LastRejection;
     public View Render() => PreviewView(State);
 
-    private ILogger Log => (ILogger?)InjectedLogger ?? GetLogger();
     private SettingsHost Sections { get; } = SettingsHost.Default;
     private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable in SettingsApp.")), Log);
     private SettingsChildren ChildBuilders => new(

@@ -3,6 +3,8 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.RelateDb;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI;
 
@@ -13,17 +15,21 @@ namespace IntoChat.OS.Modules.AI;
 [Neuron("ai.personal-memory", State = "personal-memory-catalog")]
 internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>, IPersonalMemory
 {
-    private const int BatchConcurrency = 16;
+    private const int BatchConcurrency = 32;
     private readonly IVectorMemoryIndex _index;
     private readonly EpisodeMemoryPipeline _pipeline;
     private readonly EdgeAuthority? _edgeAuthority;
+    private readonly ILogger _logger;
 
     public PersonalMemoryNeuron(
         IVectorMemoryIndex? index = null,
-        EdgeAuthority? edgeAuthority = null)
+        EdgeAuthority? edgeAuthority = null,
+        ILogger<PersonalMemoryNeuron>? logger = null,
+        ILoggerFactory? loggerFactory = null)
     {
-        _index = index ?? new LocalHybridVectorMemoryIndex();
-        _pipeline = new EpisodeMemoryPipeline(_index);
+        _logger = (ILogger?)logger ?? NullLogger<PersonalMemoryNeuron>.Instance;
+        _index = index ?? new LocalHybridVectorMemoryIndex(logger: loggerFactory?.CreateLogger<LocalHybridVectorMemoryIndex>());
+        _pipeline = new EpisodeMemoryPipeline(_index, loggerFactory?.CreateLogger<EpisodeMemoryPipeline>());
         _edgeAuthority = edgeAuthority;
     }
 
@@ -31,7 +37,7 @@ internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>,
         => _edgeAuthority?.Enter(_edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
     private IMemoryGraphPort ResolveGraphPort()
-        => TryGetGraph() is { } graph ? new RelateMemoryGraphAdapter(graph, GetLogger()) : IMemoryGraphPort.NoOp;
+        => TryGetGraph() is { } graph ? new RelateMemoryGraphAdapter(graph, _logger) : IMemoryGraphPort.NoOp;
 
     public Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default)
         => _index.SearchAsync(Id.Brain.Value, request, ct);
@@ -97,7 +103,9 @@ internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>,
         }
 
         await UpsertCatalogHeadersAsync([.. records.Select(MemoryProjectionBuilder.ToHeader)]).ConfigureAwait(true);
-        await ProjectRecordsToIndexesAsync(records, graphEntities, graphLinks, flushGraph: true, ct).ConfigureAwait(true);
+        // RelateGraphNeuron already checkpoints on a 30s timer and on deactivation (and SqliteImportersNeuron flushes once
+        // on job completion), so per-chunk SaveBatch mutations never close/copy/upload the whole .rl file mid-import.
+        await ProjectRecordsToIndexesAsync(records, graphEntities, graphLinks, flushGraph: false, ct).ConfigureAwait(true);
         return records.Length;
     }
 
@@ -531,7 +539,7 @@ internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>,
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            GetLogger().LogSwallowed(ex, "WorkingMemory preference sync skipped.");
+            _logger.LogSwallowed(ex, "WorkingMemory preference sync skipped.");
         }
     }
 

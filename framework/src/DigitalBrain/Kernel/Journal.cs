@@ -258,6 +258,9 @@ internal sealed class Journal<TSignal>
         }
     }
 
+    public void ClearRecord(string owner, string name)
+        => _records.GetValueOrDefault(owner)?.Remove(name);
+
     public void Restore(
         long sequence,
         long position,

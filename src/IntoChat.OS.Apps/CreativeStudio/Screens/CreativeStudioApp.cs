@@ -21,6 +21,7 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.CreativeStudio.Screens;
 
@@ -56,7 +57,7 @@ public sealed record CreativeStudioSearch(string? Value = null) : Signal;
 [Screen("app.creative-studio", Title = "Creative Studio", Icon = "artcraft:artcraft", Category = "Studio", Launch = AppLaunch.Maximized)]
 public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
 {
-    private readonly ILogger<CreativeStudioApp>? _logger;
+    private readonly ILogger _logger;
     private readonly IEgress? _egress;
     private readonly IArtCraftWebBundleStore? _bundleStore;
 
@@ -68,12 +69,10 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         IEgress? egress = null,
         IArtCraftWebBundleStore? bundleStore = null)
     {
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<CreativeStudioApp>.Instance;
         _egress = egress;
         _bundleStore = bundleStore;
     }
-
-    private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreativeStudioApp>.Instance;
 
     public const string AppName = "creative-studio";
 
@@ -342,7 +341,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         }
         catch (InvalidOperationException error)
         {
-            Log.LogDebug(error, "Optional neuron {Contract} ({Key}) is not registered in this host.", typeof(T).Name, key);
+            _logger.LogDebug(error, "Optional neuron {Contract} ({Key}) is not registered in this host.", typeof(T).Name, key);
             return null;
         }
     }
@@ -371,7 +370,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "Falling back to WASM UI execution mode for Creative Studio.");
+            _logger.LogWarning(error, "Falling back to WASM UI execution mode for Creative Studio.");
         }
 
         return CreativeStudioModes.WasmUiMode;
@@ -392,7 +391,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "ArtCraft studio MCP endpoint is optional when opening {Studio} in local mode.", studioTitle);
+            _logger.LogWarning(error, "ArtCraft studio MCP endpoint is optional when opening {Studio} in local mode.", studioTitle);
             return (false, null, null);
         }
     }
@@ -410,7 +409,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "Workspace storage is optional when previewing {Studio}.", descriptor.Title);
+            _logger.LogWarning(error, "Workspace storage is optional when previewing {Studio}.", descriptor.Title);
             return doc;
         }
     }
@@ -440,7 +439,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogWarning(error, "The ArtCraft engine did not run {Studio} command {Command}.", descriptor.Title, instructionOrCommand);
+            _logger.LogWarning(error, "The ArtCraft engine did not run {Studio} command {Command}.", descriptor.Title, instructionOrCommand);
             return new CreativeStudioCommandOutcome(
                 descriptor.Id, normalizedMode, instructionOrCommand, descriptor.Title, targetDocument,
                 string.Empty, $"The ArtCraft engine did not run '{instructionOrCommand}': {error.Message}", string.Empty, [], IsValidCommand: false);

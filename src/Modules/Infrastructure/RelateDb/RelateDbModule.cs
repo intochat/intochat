@@ -6,6 +6,7 @@ using IntoChat.OS.Modules.LocalDisk;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.RelateDb;
 
@@ -35,6 +36,7 @@ public sealed class RelateDbModule : DigitalBrain.Modules.Module
         if (!IntoChatOSNames.UsesLocalModuleDefaults(configuration[IntoChatOSNames.TopologyKey]) && !allowInCloud) { return; }
 
         var runtime = RuntimeOptions.Resolve(services);
+        services.AddLogging();
         services.TryAddSingleton<IRelateGraphs>(sp =>
         {
             var config = sp.GetService<IConfiguration>() ?? configuration;
@@ -53,7 +55,7 @@ public sealed class RelateDbModule : DigitalBrain.Modules.Module
                 : (string.IsNullOrWhiteSpace(config[options.HomeKey])
                     ? null
                     : new BrainWorkspaceRoots(StateHome.Resolve(config, options).Path, Path.GetTempPath()));
-            return new RelateGraphs(roots, checkpoints);
+            return new RelateGraphs(roots, checkpoints, sp.GetRequiredService<ILogger<RelateGraphService>>());
         });
     }
 }

@@ -42,7 +42,7 @@ public static class JournalTailEndpoints
             .MapGet("/tail", Tail);
     }
 
-    private static IResult Tail(HttpContext http, string brainId, long? since)
+    private static IResult Tail(HttpContext http, string brainId, long? since, ILoggerFactory? loggerFactory = null)
     {
         if (since is < 0) { return Results.BadRequest(); }
         if (http.RequestServices.GetService<Func<BrainId, ISignalHistory>>() is not { } journals)
@@ -52,7 +52,7 @@ public static class JournalTailEndpoints
 
         var history = journals(new BrainId(brainId));
         var time = http.RequestServices.GetKeyedService<TimeProvider>(typeof(JournalTailEndpoints)) ?? TimeProvider.System;
-        var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(typeof(JournalTailEndpoints).FullName!) ?? NullLogger.Instance;
+        var logger = loggerFactory?.CreateLogger(typeof(JournalTailEndpoints).FullName!) ?? NullLogger.Instance;
         return TypedResults.ServerSentEvents(Batches(ct => history.Watch(since ?? 0, ct), logger, http.RequestAborted, time));
     }
 

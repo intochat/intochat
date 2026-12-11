@@ -35,7 +35,7 @@ internal sealed class FeatureReconciler(
         {
             await ShippedInstall.Missing(catalog, loader, brainId, async name =>
                 await Get<IApp>(IntoChat.OS.Host.Primitives.AppRef.Of(Id.Brain, name).Neuron).Read().WaitAsync(token),
-                (error, app) => logger.LogWarning(error, "Default app {App} did not install in brain {Brain}.", app, brainId), token);
+                (error, app) => logger.LogWarning(error, "Default app {App} did not install in brain {Brain}.", app, brainId), token, logger);
         }
         // Reconciling runs on the brain's activation, with no caller: it names its own brain.
         List<string> names = [];

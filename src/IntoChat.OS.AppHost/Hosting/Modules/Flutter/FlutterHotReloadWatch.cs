@@ -74,7 +74,7 @@ internal sealed class FlutterHotReloadWatch : IDisposable
         try
         {
             await FlutterVmService
-                .WaitUntilReadyAsync(_ddsPort, TimeSpan.FromMinutes(2), _lifetime.Token)
+                .WaitUntilReadyAsync(_ddsPort, TimeSpan.FromMinutes(2), _lifetime.Token, _logger)
                 .ConfigureAwait(false);
             _logger.LogInformation(
                 "Flutter hot reload is armed on 127.0.0.1:{Port}. Dart edits under lib/ reload the running window.",

@@ -15,6 +15,7 @@ using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Flutter.Views;
 using IntoChat.OS.Modules.Flutter.Workspace;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Flutter.Screens;
 
@@ -23,22 +24,21 @@ namespace IntoChat.OS.Modules.Flutter.Screens;
 /// </summary>
 [Neuron(IScreenDirectory.TypeName, State = "screens")]
 [DigitalBrain.Access.OwnerSurface]
-internal sealed class ScreenDirectoryNeuron(
+internal sealed partial class ScreenDirectoryNeuron(
     INeuronProxies? proxies = null,
     ILogger<ScreenDirectoryNeuron>? logger = null,
     IScreenTargetResolver? targetResolver = null)
     : UiNeuron<ScreenDirectoryState>, IScreenDirectory
 {
     private readonly string? _brainOverride;
-
-    private ILogger Log => logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenDirectoryNeuron>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ScreenDirectoryNeuron>.Instance;
 
     private ScreenTreeNavigator Navigator => new(
         ResolveNeuron<IScreen>,
         brain => ResolveNeuron<IApprovals>(IApprovals.Key(brain)),
         brain => ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brain)),
         targetResolver,
-        Log);
+        _logger);
 
     internal ScreenDirectoryNeuron(
         INeuronProxies? proxies,
@@ -68,7 +68,7 @@ internal sealed class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogSwallowed(ex, "Workspace could not be read for screen directory.");
+            _logger.LogSwallowed(ex, "Workspace could not be read for screen directory.");
         }
 
         // 2. Read Pending Approvals count by app / subject
@@ -85,7 +85,7 @@ internal sealed class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogSwallowed(ex, "IApprovals could not be read for screen directory.");
+            _logger.LogSwallowed(ex, "IApprovals could not be read for screen directory.");
             try
             {
                 var inbox = await ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)).Read();
@@ -96,7 +96,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception inboxEx) when (inboxEx is not OperationCanceledException)
             {
-                Log.LogSwallowed(inboxEx, "IConfirmationInbox could not be read for screen directory.");
+                _logger.LogSwallowed(inboxEx, "IConfirmationInbox could not be read for screen directory.");
             }
         }
 
@@ -132,7 +132,7 @@ internal sealed class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogSwallowed(ex, "IAppStore could not be read for screen directory.");
+            _logger.LogSwallowed(ex, "IAppStore could not be read for screen directory.");
         }
 
         if (catalogEntries is { Count: > 0 })
@@ -202,7 +202,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "ConfirmationView render failed.");
+                _logger.LogSwallowed(ex, "ConfirmationView render failed.");
             }
         }
 
@@ -232,7 +232,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "IScreen read failed.");
+                _logger.LogSwallowed(ex, "IScreen read failed.");
             }
         }
 
@@ -251,7 +251,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "IView read failed.");
+                _logger.LogSwallowed(ex, "IView read failed.");
             }
         }
 
@@ -274,7 +274,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "IViewReader read failed.");
+                _logger.LogSwallowed(ex, "IViewReader read failed.");
             }
         }
 
@@ -301,7 +301,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "IInstalls check for runtime unit failed.");
+                _logger.LogSwallowed(ex, "IInstalls check for runtime unit failed.");
             }
         }
 
@@ -314,7 +314,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "View serialization failed.");
+                _logger.LogSwallowed(ex, "View serialization failed.");
             }
         }
 
@@ -341,7 +341,7 @@ internal sealed class ScreenDirectoryNeuron(
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        Log.LogSwallowed(ex, "IApp auto-open failed.");
+                        _logger.LogSwallowed(ex, "IApp auto-open failed.");
                     }
 
                     if (viewJson is null)
@@ -360,7 +360,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "IApp read failed.");
+                _logger.LogSwallowed(ex, "IApp read failed.");
             }
             if (viewJson is null)
             {
@@ -376,7 +376,7 @@ internal sealed class ScreenDirectoryNeuron(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, "View deserialization failed.");
+                _logger.LogSwallowed(ex, "View deserialization failed.");
             }
         }
 
@@ -446,7 +446,7 @@ internal sealed class ScreenDirectoryNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogSwallowed(ex, $"Acting on '{key}' of '{appId}' failed.");
+            _logger.LogSwallowed(ex, $"Acting on '{key}' of '{appId}' failed.");
             return new ScreenActionResult(false, ex.Message);
         }
     }

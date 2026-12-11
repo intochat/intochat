@@ -13,11 +13,12 @@ using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
 // Cloud realtime function-call execution, per-session rate limiting, deduplication, and barge-in cancellation.
-internal sealed class TalkToolDispatcher(
+internal sealed partial class TalkToolDispatcher(
     Func<TalkEvent, CancellationToken, Task> sendEvent,
     IRealtimeClientSession session,
     Func<string, CancellationToken, Func<TalkTool, CancellationToken, Task>, Task<string>> executeBrainTurn,
@@ -30,6 +31,7 @@ internal sealed class TalkToolDispatcher(
     internal const int MaxBrainTurnCallsPerSession = 24;
     private const int MaxHandledToolCallsPerSession = 64;
 
+    private readonly ILogger _logger = logger ?? NullLogger<TalkToolDispatcher>.Instance;
     private readonly ConcurrentDictionary<string, byte> _handledCallIds = new(StringComparer.Ordinal);
     private readonly Lock _gate = new();
     private int _brainTurnCount;
@@ -43,11 +45,12 @@ internal sealed class TalkToolDispatcher(
         IIntoChatOSBrains brains,
         string brainId,
         ILogger logger,
-        IReadOnlyList<AITool>? curatedTools = null)
+        IReadOnlyList<AITool>? curatedTools = null,
+        ILoggerFactory? loggerFactory = null)
         => new(
             transport.SendEventAsync,
             session,
-            (request, ct, onTool) => ExecuteBrainTurnAsync(conversation, brains, brainId, request, ct, onTool),
+            (request, ct, onTool) => ExecuteBrainTurnAsync(conversation, brains, brainId, request, ct, onTool, loggerFactory?.CreateLogger<ConversationChatClient>()),
             logger,
             curatedTools: curatedTools?
                 .OfType<AIFunction>()
@@ -212,14 +215,15 @@ internal sealed class TalkToolDispatcher(
         string brainId,
         string request,
         CancellationToken ct,
-        Func<TalkTool, CancellationToken, Task>? onToolEvent = null)
+        Func<TalkTool, CancellationToken, Task>? onToolEvent = null,
+        ILogger<ConversationChatClient>? chatLogger = null)
     {
         ArgumentNullException.ThrowIfNull(conversation);
         ArgumentNullException.ThrowIfNull(brains);
         ArgumentException.ThrowIfNullOrWhiteSpace(request);
 
         var watch = brains.Open(brainId);
-        using var chat = new ConversationChatClient(conversation, watch, onToolEvent);
+        using var chat = new ConversationChatClient(conversation, watch, onToolEvent, chatLogger);
         var response = await chat.GetResponseAsync([new ChatMessage(ChatRole.User, request)], options: null, ct).ConfigureAwait(false);
         var text = response.Text?.Trim();
         return string.IsNullOrWhiteSpace(text) ? "Done." : text;
@@ -269,7 +273,7 @@ internal sealed class TalkToolDispatcher(
                 catch (OperationCanceledException) { }
                 catch (Exception error)
                 {
-                    logger.LogSwallowed(error, "running background voice tool execution");
+                    _logger.LogSwallowed(error, "running background voice tool execution");
                 }
                 finally
                 {
@@ -369,7 +373,7 @@ internal sealed class TalkToolDispatcher(
                 catch (OperationCanceledException) { throw; }
                 catch (Exception error)
                 {
-                    logger.LogSwallowed(error, $"executing curated voice tool '{call.Name}'");
+                    LogCuratedVoiceToolFailed(_logger, error, call.Name);
                     return $"Tool '{call.Name}' failed: {error.Message}";
                 }
             }
@@ -400,7 +404,7 @@ internal sealed class TalkToolDispatcher(
         catch (OperationCanceledException) { throw; }
         catch (Exception error)
         {
-            logger.LogSwallowed(error, "executing run_brain_turn from realtime voice session");
+            _logger.LogSwallowed(error, "executing run_brain_turn from realtime voice session");
             return "I could not complete that action right now.";
         }
     }
@@ -428,13 +432,16 @@ internal sealed class TalkToolDispatcher(
         return false;
     }
 
-    private static void CancelSafe(CancellationTokenSource? cts)
+    private void CancelSafe(CancellationTokenSource? cts)
     {
         if (cts is null) { return; }
         try { cts.Cancel(); }
         catch (ObjectDisposedException error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TalkEvent>.Instance.LogSwallowed(error, "cancelling already-disposed voice tool token");
+            _logger.LogSwallowed(error, "cancelling already-disposed voice tool token");
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: executing curated voice tool '{ToolName}'")]
+    private static partial void LogCuratedVoiceToolFailed(ILogger logger, Exception error, string toolName);
 }

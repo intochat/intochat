@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using DigitalBrain.Brains;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -85,7 +86,8 @@ internal static class TalkEndpoint
         INeuronProxies brain,
         IVoiceClients voice,
         IIntoChatOSBrains brains,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(brain);
@@ -98,13 +100,13 @@ internal static class TalkEndpoint
         }
 
         using var _ = ticketCallerScope;
-        var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("IntoChat.OS.Modules.AI.Voice.TalkEndpoint")
-            ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TalkEvent>.Instance;
+        var resolvedFactory = loggerFactory ?? NullLoggerFactory.Instance;
+        var logger = resolvedFactory.CreateLogger("IntoChat.OS.Modules.AI.Voice.TalkEndpoint");
 
         var talk = await voice.Talk(caller!.Brain.Value, conversationId, ct).ConfigureAwait(false);
         if (talk.Client is null)
         {
-            using var errorTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), ct);
+            using var errorTransport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), ct, logger);
             await SendErrorAndCloseAsync(errorTransport, talk.Unavailable ?? "Voice mode is unavailable.", ct).ConfigureAwait(false);
             return;
         }
@@ -112,7 +114,7 @@ internal static class TalkEndpoint
         using var realtimeClient = talk.Client;
         var conversation = brain.Get<IConversation>(new NeuronId(caller.Brain, IConversation.Type, IConversation.KeyOf(conversationId)));
         var instructions = talk.RecordsItself ? null : await BuildCloudInstructionsAsync(conversation, logger, ct).ConfigureAwait(false);
-        var voicePersona = await VoiceSettings.ReadVoicePersonaAsync(brain, caller.Brain, ct).ConfigureAwait(false);
+        var voicePersona = await VoiceSettings.ReadVoicePersonaAsync(brain, caller.Brain, ct, logger).ConfigureAwait(false);
 
         var curatedTools = talk.RecordsItself ? null : TalkToolDispatcher.CreateCuratedVoiceTools(brain, caller.Brain);
 
@@ -120,7 +122,7 @@ internal static class TalkEndpoint
 
         using var sessionLimitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         sessionLimitCts.CancelAfter(MaxSessionDuration);
-        using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), sessionLimitCts.Token);
+        using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false), sessionLimitCts.Token, logger);
 
         IRealtimeClientSession session;
         try
@@ -137,7 +139,7 @@ internal static class TalkEndpoint
         await using (session.ConfigureAwait(false))
         {
             var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
-            var bridge = new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger, curatedTools);
+            var bridge = new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger, curatedTools, resolvedFactory);
             await bridge.RunAsync(sessionLimitCts.Token).ConfigureAwait(false);
         }
     }

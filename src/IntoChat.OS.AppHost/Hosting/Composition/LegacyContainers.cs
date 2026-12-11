@@ -1,6 +1,8 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
@@ -35,15 +37,16 @@ internal static class LegacyContainers
     }
 
     // A start must not fail because docker could not be asked about an old container.
-    public static async Task TryRemoveAsync(IDockerCli docker, string sha8, CancellationToken cancellationToken)
+    public static async Task TryRemoveAsync(IDockerCli docker, string sha8, CancellationToken cancellationToken, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         try
         {
             await RemoveAsync(docker, sha8, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogWarning(ex, "Could not remove containers left under their old names; starting anyway.");
+            log.LogWarning(ex, "Could not remove containers left under their old names; starting anyway.");
         }
     }
 
@@ -57,6 +60,10 @@ internal static class LegacyContainers
         var sha8 = Sha8(builder.Configuration["AppHost:PathSha256"]);
         return sha8.Length == 0
             ? resource
-            : resource.OnBeforeResourceStarted((_, _, ct) => TryRemoveAsync(new RealDockerCli(), sha8, ct));
+            : resource.OnBeforeResourceStarted((_, evt, ct) => TryRemoveAsync(
+                new RealDockerCli(),
+                sha8,
+                ct,
+                evt.Services.GetService<ILoggerFactory>()?.CreateLogger(typeof(LegacyContainers))));
     }
 }

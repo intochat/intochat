@@ -10,6 +10,7 @@ using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Tools;
 
@@ -24,10 +25,7 @@ public sealed class ToolCapabilitySource(
     internal const int MaxTools = 200;
     internal const int MaxDescription = 1000;
 
-    private readonly ILogger _log = logger
-        ?? (plain?.GetService(typeof(ILogger<ToolCapabilitySource>)) as ILogger)
-        ?? (plain?.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger<ToolCapabilitySource>()
-        ?? McpConsoleLog.For<ToolCapabilitySource>();
+    private readonly ILogger _log = (ILogger?)logger ?? NullLogger<ToolCapabilitySource>.Instance;
 
     // A source is a plain contract deriving IToolSource (06-06d), listed by the kernel's instance directory and reached through
     // the plain-neuron seam. Static registry keeps lookup AOT-safe without Assembly.GetType reflection.

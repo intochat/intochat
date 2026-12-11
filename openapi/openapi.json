@@ -64,7 +64,7 @@
     "/ai/attachments": {
       "post": {
         "tags": [
-          "Untyped"
+          "IntoChat.OS.Kernel"
         ],
         "responses": {
           "200": {
@@ -395,7 +395,7 @@
     "/ai/speech": {
       "post": {
         "tags": [
-          "Untyped"
+          "IntoChat.OS.Kernel"
         ],
         "responses": {
           "200": {

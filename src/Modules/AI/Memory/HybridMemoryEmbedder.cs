@@ -3,6 +3,9 @@ using System.Text;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -24,23 +27,29 @@ internal interface IMemoryEmbedder
 internal sealed class HybridMemoryEmbedder(
     IEnumerable<ILocalRuntime>? runtimes = null,
     IServiceProvider? services = null,
-    global::Microsoft.Extensions.Logging.ILogger<HybridMemoryEmbedder>? logger = null) : IMemoryEmbedder
+    ILogger<HybridMemoryEmbedder>? logger = null) : IMemoryEmbedder
 {
     public const int LocalDimension = 384;
     private const int CloudBatchSize = 96;
     private static readonly TimeSpan LocalEmbedTimeout = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan LocalBatchTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan CloudEmbedTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan CloudBatchTimeout = TimeSpan.FromSeconds(30);
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<HybridMemoryEmbedder>.Instance;
 
     /// <summary>
     /// Embeds many texts with one provider call per 96 texts. With a configured embedding provider a failed batch throws
-    /// (never silently mixing vector spaces); without one, every text gets the deterministic local vector.
+    /// (never silently mixing vector spaces); without one, tries local Ollama batch embedding and falls back cleanly to
+    /// the deterministic local vector.
     /// </summary>
     public async Task<float[][]> EmbedBatchAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
     {
         var result = new float[texts.Count][];
-        var generator = services?.GetService(typeof(ModelCatalog)) is ModelCatalog catalog
+        var catalogGenerator = services?.GetService(typeof(ModelCatalog)) is ModelCatalog catalog
             ? await TryCreateGeneratorAsync(catalog, ct).ConfigureAwait(false)
+            : null;
+        using var localGenerator = catalogGenerator is null
+            ? await TryCreateRuntimeGeneratorAsync(ct).ConfigureAwait(false)
             : null;
 
         for (var start = 0; start < texts.Count; start += CloudBatchSize)
@@ -53,20 +62,22 @@ internal sealed class HybridMemoryEmbedder(
             }
 
             float[][] vectors;
-            if (generator is null)
-            {
-                vectors = [.. batch.Select(LocalDeterministicEmbed)];
-            }
-            else
+            if (catalogGenerator is not null)
             {
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 cts.CancelAfter(CloudBatchTimeout);
-                var generated = await generator.GenerateAsync(batch, cancellationToken: cts.Token).ConfigureAwait(false);
+                var generated = await catalogGenerator.GenerateAsync(batch, cancellationToken: cts.Token).ConfigureAwait(false);
                 if (generated.Count != count || generated.Any(static g => g.Vector.Length == 0))
                 {
                     throw new InvalidOperationException($"Embedding provider returned {generated.Count} vectors for {count} inputs.");
                 }
                 vectors = [.. generated.Select(static g => g.Vector.ToArray())];
+            }
+            else
+            {
+                vectors = localGenerator is not null
+                    ? await TryGenerateLocalBatchAsync(localGenerator, batch, ct).ConfigureAwait(false) ?? [.. batch.Select(LocalDeterministicEmbed)]
+                    : [.. batch.Select(LocalDeterministicEmbed)];
             }
 
             for (var i = 0; i < count; i++)
@@ -79,7 +90,69 @@ internal sealed class HybridMemoryEmbedder(
         return result;
     }
 
-    private async Task<global::Microsoft.Extensions.AI.IEmbeddingGenerator<string, global::Microsoft.Extensions.AI.Embedding<float>>?> TryCreateGeneratorAsync(ModelCatalog catalog, CancellationToken ct)
+    private async Task<IEmbeddingGenerator<string, Embedding<float>>?> TryCreateRuntimeGeneratorAsync(CancellationToken ct)
+    {
+        var ollama = runtimes?.FirstOrDefault(static r => r.Id == RuntimeId.Ollama);
+        if (ollama is null)
+        {
+            return null;
+        }
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(LocalEmbedTimeout);
+
+        try
+        {
+            await foreach (var card in ollama.Installed(cts.Token).ConfigureAwait(false))
+            {
+                if (card.Can.HasFlag(Abilities.Embed))
+                {
+                    return ollama.Embed(card.Id);
+                }
+            }
+
+            return null;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "probing local Ollama runtime for batch embedding");
+            return null;
+        }
+    }
+
+    private async Task<float[][]?> TryGenerateLocalBatchAsync(
+        IEmbeddingGenerator<string, Embedding<float>> generator,
+        string[] batch,
+        CancellationToken ct)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(LocalBatchTimeout);
+        try
+        {
+            var generated = await generator.GenerateAsync(batch, cancellationToken: cts.Token).ConfigureAwait(false);
+            if (generated.Count != batch.Length || generated.Any(static g => g.Vector.Length == 0))
+            {
+                return null;
+            }
+
+            return [.. generated.Select(static g => g.Vector.ToArray())];
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "batch-embedding memory texts through local Ollama runtime");
+            return null;
+        }
+    }
+
+    private async Task<IEmbeddingGenerator<string, Embedding<float>>?> TryCreateGeneratorAsync(ModelCatalog catalog, CancellationToken ct)
     {
         try
         {
@@ -87,8 +160,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance)
-                .LogSwallowed(error, "creating ModelRole.Embed generator for batch embedding");
+            _logger.LogSwallowed(error, "creating ModelRole.Embed generator for batch embedding");
             return null;
         }
     }
@@ -139,8 +211,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance)
-                .LogSwallowed(error, "embedding memory text through configured ModelRole.Embed provider");
+            _logger.LogSwallowed(error, "embedding memory text through configured ModelRole.Embed provider");
             return null;
         }
     }
@@ -195,7 +266,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance.LogSwallowed(error, "embedding memory text through local Ollama runtime");
+            _logger.LogSwallowed(error, "embedding memory text through local Ollama runtime");
             return null;
         }
     }

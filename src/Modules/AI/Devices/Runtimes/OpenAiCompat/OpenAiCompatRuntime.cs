@@ -5,6 +5,8 @@ using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.OpenAiCompat;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OpenAI;
 
 namespace IntoChat.OS.Modules.Devices;
@@ -21,13 +23,20 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
     private readonly Uri _modelsUri;
     private readonly HttpClient _http;
     private readonly TimeProvider _clock;
+    private readonly ILogger<OpenAiCompatRuntime> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private CachedSnapshot? _cache;
 
-    internal OpenAiCompatRuntime(string name, Uri baseUrl, HttpClient http, TimeProvider? clock = null)
+    internal OpenAiCompatRuntime(
+        string name,
+        Uri baseUrl,
+        HttpClient http,
+        TimeProvider? clock = null,
+        ILogger<OpenAiCompatRuntime>? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(baseUrl);
+        _logger = logger ?? NullLogger<OpenAiCompatRuntime>.Instance;
         ArgumentNullException.ThrowIfNull(http);
         _name = name.Trim();
         _baseUrl = baseUrl;
@@ -147,7 +156,7 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiCompatRuntime>.Instance.LogSwallowed(error, $"probing OpenAI-compatible runtime '{_name}' at {_modelsUri}");
+            _logger.LogSwallowed(error, $"probing OpenAI-compatible runtime '{_name}' at {_modelsUri}");
             return new CachedSnapshot(
                 new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: _baseUrl),
                 [],
@@ -169,7 +178,7 @@ internal sealed class OpenAiCompatRuntime : ILocalRuntime
         }
         catch (JsonException error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OpenAiCompatRuntime>.Instance.LogSwallowed(error, $"listing models from OpenAI-compatible runtime '{_name}' at {_modelsUri}");
+            _logger.LogSwallowed(error, $"listing models from OpenAI-compatible runtime '{_name}' at {_modelsUri}");
             return [];
         }
 

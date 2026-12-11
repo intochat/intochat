@@ -1,4 +1,5 @@
 using DigitalBrain;
+using DigitalBrain.Log;
 using DigitalBrain.Units;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -28,7 +29,7 @@ internal static class CreatorInspectionDomain
         CreatorSynapseDefinition[] Synapses,
         DeployedSource[] DeployedUnits,
         CreatorWorkspaceState State,
-        ILogger? Log);
+        ILogger Log);
 
     public static async Task<Inspection> InspectSelectionAsync(Context ctx, IReadOnlyList<TraceHop> activeTimelineHops)
     {
@@ -388,14 +389,6 @@ internal static class CreatorInspectionDomain
         };
     }
 
-    private static void LogSwallowed(ILogger? log, Exception error, string message)
-    {
-        if (log is not null)
-        {
-            DigitalBrain.Log.Swallow.LogSwallowed(log, error, message);
-            return;
-        }
-
-        System.Diagnostics.Trace.TraceWarning($"{message}: {error.Message}");
-    }
+    private static void LogSwallowed(ILogger log, Exception error, string message)
+        => log.LogSwallowed(error, message);
 }

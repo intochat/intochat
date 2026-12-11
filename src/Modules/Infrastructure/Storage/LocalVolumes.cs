@@ -1,5 +1,7 @@
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
@@ -78,8 +80,10 @@ internal static class LocalVolumes
     }
 }
 
-internal sealed class DriveVolumeSource : IVolumeSource
+internal sealed class DriveVolumeSource(ILogger? logger = null) : IVolumeSource
 {
+    private readonly ILogger _logger = logger ?? NullLogger.Instance;
+
     internal static DriveVolumeSource Instance { get; } = new();
 
     public IReadOnlyList<VolumeRow> Drives()
@@ -114,7 +118,7 @@ internal sealed class DriveVolumeSource : IVolumeSource
         try { full = Path.GetFullPath(path); }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "resolving local volume path");
+            _logger.LogSwallowed(error, "resolving local volume path");
             return null;
         }
         VolumeRow? best = null;

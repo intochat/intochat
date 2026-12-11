@@ -5,6 +5,8 @@ using DigitalBrain.Capabilities.Storage.Gating;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Operations;
 using IntoChat.OS.Host.Primitives;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
@@ -23,12 +25,15 @@ internal sealed class LocalDiskNeuron(
     IOperations operations,
     IConfirmations? confirmations = null,
     IStorageWriteAuthorizer? authorizer = null,
-    ConfinedDiskCoordinator? coordinator = null) : DigitalBrain.Neurons.Neuron<LocalDiskState>, ILocalDisk, IStorage
+    ConfinedDiskCoordinator? coordinator = null,
+    ILogger<LocalDiskNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<LocalDiskState>, ILocalDisk, IStorage
 {
     internal const string TypeName = "local-disk";
     internal const string KeyName = "main";
 
-    private ConfinedDiskStorage Engine => new(Current(), operations, DriveVolumeSource.Instance, coordinator);
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LocalDiskNeuron>.Instance;
+
+    private ConfinedDiskStorage Engine => new(Current(), operations, volumes: null, coordinator, logger: _logger);
 
     public Task<string[]> Roots() => Task.FromResult(Paths());
 

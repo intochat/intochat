@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.Aspire.Hosting.Tests.Unit;
@@ -183,7 +184,7 @@ public sealed class DeploymentChainFacts
         Assert.Contains(os.ApplicationBuilder.Resources, static r => r.Name == "Modules-storage");
         Assert.Contains(os.ApplicationBuilder.Resources, static r => r.Name == "Modules-grainstate");
 
-        var storageResource = Assert.IsType<global::Aspire.Hosting.Azure.AzureStorageResource>(os.Storage!.Resource);
+        var storageResource = Assert.IsType<AzureStorageResource>(os.Storage!.Resource);
         var fullCs = IntoChat.OS.Modules.Microsoft.Orleans.OrleansModuleHosting
             .EmulatorAccountConnectionString(storageResource, os.GrainState!.Resource)
             .ValueExpression;

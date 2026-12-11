@@ -12,16 +12,17 @@ namespace IntoChat.OS.Modules.Apps;
 // tools never guess a file by its name. Write creates a file in the owner's Documents folder on the local disk, the
 // connection named by its key ({brain}/local-disk/main), after the owner approves.
 [DigitalBrain.Neurons.Neuron("ino.files")]
-internal sealed class InoFilesNeuron(ICapabilityBroker? broker = null, IServiceProvider? services = null, IOperations? operations = null)
+internal sealed class InoFilesNeuron(
+    ILogger<InoFilesNeuron> logger,
+    ICapabilityBroker? broker = null,
+    IOperations? operations = null)
     : DigitalBrain.Neurons.Neuron<InoFilesState>, IFiles
 {
     private const int KeptWrites = 32;
     private const int Shown = 12;
     private const string Elsewhere = "storage:";
 
-    private ILogger Logger =>
-        (ILogger?)(services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger<InoFilesNeuron>()
-        ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InoFilesNeuron>.Instance;
+    private readonly ILogger _logger = logger;
 
     private ICapabilityBroker Broker => broker ?? throw new InvalidOperationException("No storage is connected in this brain.");
 
@@ -60,7 +61,7 @@ internal sealed class InoFilesNeuron(ICapabilityBroker? broker = null, IServiceP
                 // One storage that cannot search does not hide the others; it is logged so telemetry shows it.
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    Logger.LogWarning(error, "Searching {Connection} for Ino's files_find failed.", connection.ConnectionKey);
+                    _logger.LogWarning(error, "Searching {Connection} for Ino's files_find failed.", connection.ConnectionKey);
                 }
             }
         }
@@ -116,7 +117,7 @@ internal sealed class InoFilesNeuron(ICapabilityBroker? broker = null, IServiceP
             }
             catch (StorageException error)
             {
-                Logger.LogInformation(error, "Ino's file reference {Reference} could not be read.", trimmed);
+                _logger.LogInformation(error, "Ino's file reference {Reference} could not be read.", trimmed);
                 return null;
             }
         }
@@ -189,7 +190,7 @@ internal sealed class InoFilesNeuron(ICapabilityBroker? broker = null, IServiceP
             // Left unposted on any failure, so the next conversation update tries again; the failure is logged so telemetry shows it.
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Logger.LogWarning(error, "Posting the outcome of file operation {Operation} into {Conversation} failed; it stays pending.", write.Operation, write.Conversation);
+                _logger.LogWarning(error, "Posting the outcome of file operation {Operation} into {Conversation} failed; it stays pending.", write.Operation, write.Conversation);
                 continue;
             }
             await Save(State with { Writes = [.. State.Writes.Where(item => item.Operation != write.Operation)] },

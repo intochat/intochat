@@ -176,13 +176,60 @@ public static class AggregateExplorer<TState> where TState : class, new()
         ChoiceSet? choices = null,
         int maxStates = 64,
         Func<TState, string>? stateLabel = null)
-        where TScreen : AggregateScreenBase<TState>, new()
-        => Explore(Activator.CreateInstance<TScreen>().PreviewNode, choices, maxStates, stateLabel);
+        where TScreen : AggregateScreenBase<TState>
+        => Explore(CreateDetachedScreen<TScreen>().PreviewNode, choices, maxStates, stateLabel);
 
     /// <summary>Projects a single <typeparamref name="TState"/> snapshot through <typeparamref name="TScreen"/>'s node renderer.</summary>
     public static Node PreviewNode<TScreen>(TState state)
-        where TScreen : AggregateScreenBase<TState>, new()
-        => Activator.CreateInstance<TScreen>().PreviewNode(state);
+        where TScreen : AggregateScreenBase<TState>
+        => CreateDetachedScreen<TScreen>().PreviewNode(state);
+
+    /// <summary>Constructs a detached screen instance for preview/state-graph exploration, supplying no-op loggers and null optional dependencies when no parameterless constructor is declared.</summary>
+    public static AggregateScreenBase<TState> CreateDetachedScreen(Type screenType)
+    {
+        ArgumentNullException.ThrowIfNull(screenType);
+        if (screenType.GetConstructor(Type.EmptyTypes) is { } emptyCtor)
+        {
+            return (AggregateScreenBase<TState>)emptyCtor.Invoke(null);
+        }
+
+        var ctor = screenType.GetConstructors()
+            .OrderByDescending(static c => c.GetParameters().Length)
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException($"Screen '{screenType.FullName}' has no public constructor.");
+        var args = ctor.GetParameters()
+            .Select(static p => ResolveDetachedParameter(p))
+            .ToArray();
+        return (AggregateScreenBase<TState>)ctor.Invoke(args);
+    }
+
+    private static TScreen CreateDetachedScreen<TScreen>() where TScreen : AggregateScreenBase<TState>
+        => (TScreen)CreateDetachedScreen(typeof(TScreen));
+
+    private static object? ResolveDetachedParameter(ParameterInfo parameter)
+    {
+        var type = parameter.ParameterType;
+        if (type == typeof(Microsoft.Extensions.Logging.ILogger))
+        {
+            return Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        }
+        if (type == typeof(Microsoft.Extensions.Logging.ILoggerFactory))
+        {
+            return Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance;
+        }
+        if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Microsoft.Extensions.Logging.ILogger<>))
+        {
+            return typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>)
+                .MakeGenericType(type.GetGenericArguments()[0])
+                .GetField("Instance")!
+                .GetValue(null);
+        }
+        if (parameter.HasDefaultValue)
+        {
+            return parameter.DefaultValue;
+        }
+        return type.IsValueType ? Activator.CreateInstance(type) : null;
+    }
 
     private sealed record CandidateInvocation(MethodInfo Method, object?[] Args, string Label);
 

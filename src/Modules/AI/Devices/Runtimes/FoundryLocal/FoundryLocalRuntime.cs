@@ -6,12 +6,18 @@ using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OpenAI;
 
 namespace IntoChat.OS.Modules.Devices;
 
-internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe? hardware = null) : ILocalRuntime
+internal sealed class FoundryLocalRuntime(
+    FoundryLocalHost host,
+    IHardwareProbe? hardware = null,
+    ILogger<FoundryLocalRuntime>? logger = null) : ILocalRuntime
 {
+    private readonly ILogger<FoundryLocalRuntime> _logger = logger ?? NullLogger<FoundryLocalRuntime>.Instance;
     private const string SdkVersion = "2.5.0";
     private const long GiB = 1024L * 1024L * 1024L;
 
@@ -34,7 +40,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, "probing Foundry Local runtime");
+            _logger.LogSwallowed(error, "probing Foundry Local runtime");
             return new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: null);
         }
     }
@@ -52,7 +58,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, "listing Foundry Local catalog");
+            _logger.LogSwallowed(error, "listing Foundry Local catalog");
             yield break;
         }
 
@@ -81,7 +87,7 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, "listing cached Foundry Local models");
+            _logger.LogSwallowed(error, "listing cached Foundry Local models");
             yield break;
         }
 
@@ -104,12 +110,12 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, "listing loaded Foundry Local models");
+            _logger.LogSwallowed(error, "listing loaded Foundry Local models");
             return [];
         }
     }
 
-    public async IAsyncEnumerable<InstallProgress> Install(ModelId id, [EnumeratorCancellation] CancellationToken ct)
+    public async Task InstallAsync(ModelId id, IProgress<InstallProgress>? progress, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id.Value);
 
@@ -128,60 +134,58 @@ internal sealed class FoundryLocalRuntime(FoundryLocalHost host, IHardwareProbe?
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, $"reading Foundry Local model size for '{id.Value}'");
+            _logger.LogSwallowed(error, $"reading Foundry Local model size for '{id.Value}'");
         }
 
-        var channel = Channel.CreateUnbounded<InstallProgress>();
         double lastPercent = 0;
         long lastBytes = 0;
 
-        var downloadTask = Task.Run(async () =>
+        try
         {
-            try
-            {
-                // Microsoft.AI.Foundry.Local 2.5.0 reports download progress on a 0..100 float scale.
-                await host.DownloadAsync(
-                    id.Value,
-                    rawPercent =>
-                    {
-                        var pct = Math.Clamp((double)rawPercent, 0d, 100d);
-                        var bytes = totalBytes > 0 ? (long)Math.Round(totalBytes * pct / 100d) : 0L;
-                        Volatile.Write(ref lastPercent, pct);
-                        Volatile.Write(ref lastBytes, bytes);
-                        channel.Writer.TryWrite(new InstallProgress(id, InstallState.Downloading, pct, bytes, totalBytes));
-                    },
-                    ct).ConfigureAwait(false);
+            // Microsoft.AI.Foundry.Local 2.5.0 reports download progress on a 0..100 float scale.
+            await host.DownloadAsync(
+                id.Value,
+                rawPercent =>
+                {
+                    var pct = Math.Clamp((double)rawPercent, 0d, 100d);
+                    var bytes = totalBytes > 0 ? (long)Math.Round(totalBytes * pct / 100d) : 0L;
+                    lastPercent = pct;
+                    lastBytes = bytes;
+                    progress?.Report(new InstallProgress(id, InstallState.Downloading, pct, bytes, totalBytes));
+                },
+                ct).ConfigureAwait(false);
 
-                channel.Writer.TryWrite(new InstallProgress(id, InstallState.Verifying, 100, totalBytes, totalBytes));
-                await host.LoadAsync(id.Value, ct).ConfigureAwait(false);
-                channel.Writer.TryWrite(new InstallProgress(id, InstallState.Ready, 100, totalBytes, totalBytes));
-                channel.Writer.TryComplete();
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                channel.Writer.TryComplete();
-            }
-            catch (Exception error)
-            {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FoundryLocalRuntime>.Instance.LogSwallowed(error, $"installing Foundry Local model '{id.Value}'");
-                channel.Writer.TryWrite(new InstallProgress(
-                    id,
-                    InstallState.Failed,
-                    Volatile.Read(ref lastPercent),
-                    Volatile.Read(ref lastBytes),
-                    totalBytes,
-                    error.Message));
-                channel.Writer.TryComplete();
-            }
-        }, CancellationToken.None);
-
-        await foreach (var progress in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
-        {
-            yield return progress;
+            progress?.Report(new InstallProgress(id, InstallState.Verifying, 100, totalBytes, totalBytes));
+            await host.LoadAsync(id.Value, ct).ConfigureAwait(false);
+            progress?.Report(new InstallProgress(id, InstallState.Ready, 100, totalBytes, totalBytes));
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception error)
+        {
+            _logger.LogSwallowed(error, $"installing Foundry Local model '{id.Value}'");
+            progress?.Report(new InstallProgress(
+                id,
+                InstallState.Failed,
+                lastPercent,
+                lastBytes,
+                totalBytes,
+                error.Message));
+        }
+    }
 
-        await downloadTask.ConfigureAwait(false);
-        ct.ThrowIfCancellationRequested();
+    public async IAsyncEnumerable<InstallProgress> Install(ModelId id, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var channel = Channel.CreateUnbounded<InstallProgress>();
+        var progress = new Progress<InstallProgress>(p => channel.Writer.TryWrite(p));
+        _ = InstallAsync(id, progress, ct).ContinueWith(_ => channel.Writer.TryComplete(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+        await foreach (var item in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+        {
+            yield return item;
+        }
     }
 
     public Task Remove(ModelId id, CancellationToken ct)

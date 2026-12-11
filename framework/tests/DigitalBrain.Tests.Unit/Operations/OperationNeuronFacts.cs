@@ -3,6 +3,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace DigitalBrain.Tests.Unit.Operations;
@@ -13,7 +14,7 @@ public sealed class OperationNeuronFacts
     public async Task BeginInitializesStateAndPublishesStartedSignal()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
 
         var initial = new OperationState("op-1", "b1", "origin", "TestPlan", "{}", null, null,
@@ -33,7 +34,7 @@ public sealed class OperationNeuronFacts
     public async Task BeginRejectsMismatchedId()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
 
         var initial = new OperationState("op-mismatched", "b1", "origin", "TestPlan", "{}", null, null,
@@ -46,7 +47,7 @@ public sealed class OperationNeuronFacts
     public async Task BeginWhenAlreadyExistsReturnsExistingStateWithoutDuplicateSignals()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
 
         var initial = new OperationState("op-1", "b1", "origin", "TestPlan", "{}", null, null,
@@ -65,7 +66,7 @@ public sealed class OperationNeuronFacts
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
         // The operation asks its brain's confirmations as the turn's caller; a reaction runs as the brain's scheduler.
         context.Caller = DigitalBrain.Access.Caller.OfScheduler(new BrainId("b1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
 
         var initial = new OperationState("op-1", "b1", "origin", "TestPlan", "{}", null, null,
@@ -89,7 +90,7 @@ public sealed class OperationNeuronFacts
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
         // The operation asks its brain's confirmations as the turn's caller; a reaction runs as the brain's scheduler.
         context.Caller = DigitalBrain.Access.Caller.OfScheduler(new BrainId("b1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
 
         var initial = new OperationState("op-1", "b1", "origin", "TestPlan", "{}", null, null,
@@ -123,7 +124,7 @@ public sealed class OperationNeuronFacts
     public async Task ProgressUpdatesFractionAndPublishesSignal()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
 
         var initial = new OperationState("op-1", "b1", "origin", "TestPlan", "{}", null, null,
@@ -142,7 +143,7 @@ public sealed class OperationNeuronFacts
     public async Task CompleteEndsOperationWithResult()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
 
         var initial = new OperationState("op-1", "b1", "origin", "TestPlan", "{}", null, null,
@@ -167,7 +168,7 @@ public sealed class OperationNeuronFacts
     public async Task RequestCancelMarksCancelledAndCancelsFutureProgress()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
 
         var initial = new OperationState("op-1", "b1", "origin", "TestPlan", "{}", null, null,

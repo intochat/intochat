@@ -18,7 +18,8 @@ internal sealed class LocalConfinedSandboxHost(
     IOptions<SandboxOptions> options,
     IServiceProvider services,
     ILogger logger,
-    IConfinedProcessRunner? confinedProcessRunner = null) : IAsyncDisposable
+    IConfinedProcessRunner? confinedProcessRunner = null,
+    ILoggerFactory? loggerFactory = null) : IAsyncDisposable
 {
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(15);
 
@@ -104,7 +105,7 @@ internal sealed class LocalConfinedSandboxHost(
             return registered;
         }
 
-        return ConfinedProcessRunners.ForCurrentPlatform(services.GetService<ILoggerFactory>());
+        return ConfinedProcessRunners.ForCurrentPlatform(loggerFactory);
     }
 
     internal static ConfinementSpec BuildConfinementSpec(

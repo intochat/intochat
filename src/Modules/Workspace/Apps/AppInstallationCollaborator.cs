@@ -16,7 +16,7 @@ namespace IntoChat.OS.Modules.Apps;
 internal sealed class AppInstallationCollaborator(
     IServiceProvider? services,
     IHostedAppTypes? hostedAppTypes,
-    ILogger<AppNeuron>? logger,
+    ILogger<AppNeuron> logger,
     TimeProvider clock,
     Func<AppState> readState,
     Func<string> appName,
@@ -178,7 +178,7 @@ internal sealed class AppInstallationCollaborator(
         try { await RestoreProgramAsync().ConfigureAwait(true); }
         catch (Exception error)
         {
-            services?.GetService<ILogger<AppNeuron>>()?.LogError(error,
+            logger.LogError(error,
                 "Could not restore the program of app {App} against the current contracts.", fullKey());
             try
             {
@@ -192,7 +192,7 @@ internal sealed class AppInstallationCollaborator(
             }
             catch (Exception recording)
             {
-                services?.GetService<ILogger<AppNeuron>>()?.LogError(recording, "Could not record the restore failure of app {App}.", fullKey());
+                logger.LogError(recording, "Could not record the restore failure of app {App}.", fullKey());
             }
         }
     }
@@ -255,7 +255,7 @@ internal sealed class AppInstallationCollaborator(
             && !hosted.IsHostLoaded(name)
             && !ShippedApps.Roots.Contains(name))
         {
-            (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogInformation(
+            logger.LogInformation(
                 "Skipping restore of retired shipped app {App}; compiled type '{Type}' is no longer hosted.",
                 fullKey(),
                 typeName);
@@ -272,7 +272,8 @@ internal sealed class AppInstallationCollaborator(
             state.Files,
             state.Manifest?.Title,
             state.Manifest?.Description,
-            state.Publisher ?? state.Origin?.Publisher);
+            state.Publisher ?? state.Origin?.Publisher,
+            logger);
 
     private async Task DeploySandboxPackageAsync(AppPackage package, CancellationToken cancellationToken)
     {
@@ -347,8 +348,7 @@ internal sealed class AppInstallationCollaborator(
         }
         catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException)
         {
-            var log = services?.GetService<ILoggerFactory>()?.CreateLogger<AppNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AppNeuron>.Instance;
-            log.LogSwallowed(error, "ensuring optional app principal");
+            logger.LogSwallowed(error, "ensuring optional app principal");
         }
     }
 
@@ -371,8 +371,7 @@ internal sealed class AppInstallationCollaborator(
         }
         catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException)
         {
-            var log = services?.GetService<ILoggerFactory>()?.CreateLogger<AppNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AppNeuron>.Instance;
-            log.LogSwallowed(error, "removing optional app principal");
+            logger.LogSwallowed(error, "removing optional app principal");
         }
     }
 }

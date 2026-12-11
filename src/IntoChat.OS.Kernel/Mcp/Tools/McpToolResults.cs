@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 
@@ -15,15 +16,16 @@ internal static class McpToolResults
     internal static CallToolResult Json<T>(T value, JsonSerializerOptions options)
         => Text(JsonSerializer.Serialize(value, options));
 
-    internal static async Task<CallToolResult> ExecuteAsync<TTool>(Func<Task<CallToolResult>> action)
+    internal static async Task<CallToolResult> ExecuteAsync<TTool>(Func<Task<CallToolResult>> action, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger<TTool>.Instance;
         try
         {
             return await action().ConfigureAwait(false);
         }
         catch (Exception error) when (Mapped(error))
         {
-            NullLogger<TTool>.Instance.LogSwallowed(error, "MCP tool invocation failed.");
+            log.LogSwallowed(error, "MCP tool invocation failed.");
             return Failure(error);
         }
     }

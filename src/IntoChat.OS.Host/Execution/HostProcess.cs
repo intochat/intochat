@@ -2,6 +2,8 @@ using System.Collections;
 using System.Diagnostics;
 using System.Text;
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Execution;
 
@@ -70,7 +72,7 @@ public sealed record HostProcessResult(int ExitCode, string Output, string Error
 /// closed standard input, and is killed with its whole process tree on cancellation or timeout.
 /// Long-lived confined children go through <see cref="IConfinedProcessRunner"/> instead.
 /// </summary>
-public static class HostProcess
+public static partial class HostProcess
 {
     private static readonly TimeSpan DrainAfterKill = TimeSpan.FromSeconds(2);
 
@@ -79,9 +81,10 @@ public static class HostProcess
     /// fires, <see cref="TimeoutException"/> when <see cref="HostProcessRequest.Timeout"/> elapses, and
     /// <see cref="System.ComponentModel.Win32Exception"/> when the executable cannot be started.
     /// </summary>
-    public static async Task<HostProcessResult> RunAsync(HostProcessRequest request, CancellationToken cancellationToken = default)
+    public static async Task<HostProcessResult> RunAsync(HostProcessRequest request, CancellationToken cancellationToken = default, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var log = logger ?? NullLogger.Instance;
         using var process = new Process { StartInfo = CreateStartInfo(request, redirect: !request.InheritConsole) };
         if (!process.Start())
         {
@@ -93,7 +96,7 @@ public static class HostProcess
             try { KillWithParentJob.Assign(process); }
             catch (System.ComponentModel.Win32Exception)
             {
-                KillTree(process);
+                KillTree(process, log);
                 throw;
             }
         }
@@ -124,7 +127,7 @@ public static class HostProcess
         }
         catch (OperationCanceledException)
         {
-            KillTree(process);
+            KillTree(process, log);
             try
             {
                 await Task.WhenAll(output, error).WaitAsync(DrainAfterKill, CancellationToken.None).ConfigureAwait(false);
@@ -132,7 +135,7 @@ public static class HostProcess
             catch (Exception drain) when (drain is TimeoutException or IOException or ObjectDisposedException or InvalidOperationException)
             {
                 // The killed tree may hold the pipes open a little longer; its output is not needed.
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(drain, $"draining '{request.FileName}' after terminating it");
+                LogDrainSwallowed(log, drain, request.FileName);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -147,7 +150,7 @@ public static class HostProcess
     /// when it exits non-zero. When <see cref="HostProcessRequest.InheritConsole"/> is true, output and error lines
     /// stream live to <see cref="Console.Out"/> / <see cref="Console.Error"/> while remaining captured for diagnostics.
     /// </summary>
-    public static async Task<HostProcessResult> RunCheckedAsync(HostProcessRequest request, CancellationToken cancellationToken = default)
+    public static async Task<HostProcessResult> RunCheckedAsync(HostProcessRequest request, CancellationToken cancellationToken = default, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var effective = request.InheritConsole
@@ -159,7 +162,7 @@ public static class HostProcess
             }
             : request;
 
-        var result = await RunAsync(effective, cancellationToken).ConfigureAwait(false);
+        var result = await RunAsync(effective, cancellationToken, logger).ConfigureAwait(false);
         if (result.ExitCode != 0)
         {
             var commandText = request.RawArguments is not null
@@ -199,7 +202,11 @@ public static class HostProcess
 
     /// <summary>Runs the child to exit from synchronous code (startup probes); see <see cref="RunAsync"/>.</summary>
     public static HostProcessResult Run(HostProcessRequest request)
-        => Task.Run(() => RunAsync(request)).GetAwaiter().GetResult();
+        => Run(request, logger: null);
+
+    /// <summary>Runs the child to exit from synchronous code (startup probes); see <see cref="RunAsync"/>.</summary>
+    public static HostProcessResult Run(HostProcessRequest request, ILogger? logger)
+        => Task.Run(() => RunAsync(request, CancellationToken.None, logger)).GetAwaiter().GetResult();
 
     /// <summary>
     /// Starts a child that outlives the caller: it gets a console of its own, so the console signal that stops the
@@ -300,7 +307,7 @@ public static class HostProcess
         return text.ToString();
     }
 
-    private static void KillTree(Process process)
+    private static void KillTree(Process process, ILogger logger)
     {
         try
         {
@@ -312,9 +319,12 @@ public static class HostProcess
         catch (Exception kill) when (kill is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
             // The child exited between the deadline and the kill.
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(kill, "terminating an exited child process tree");
+            logger.LogSwallowed(kill, "terminating an exited child process tree");
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure draining '{FileName}' after terminating it.")]
+    private static partial void LogDrainSwallowed(ILogger logger, Exception drain, string fileName);
 }
 
 /// <summary>The injectable face of <see cref="HostProcess"/>, for collaborators whose facts replace the real child.</summary>
@@ -327,10 +337,12 @@ public interface IProcessRunner
 }
 
 /// <summary>The <see cref="IProcessRunner"/> that starts real children through <see cref="HostProcess"/>.</summary>
-public sealed class SystemProcessRunner : IProcessRunner
+public sealed class SystemProcessRunner(ILogger<SystemProcessRunner>? logger = null) : IProcessRunner
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SystemProcessRunner>.Instance;
+
     public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
-        => HostProcess.RunAsync(new HostProcessRequest(file, args) { WorkingDirectory = workingDirectory, Environment = environment }, ct);
+        => HostProcess.RunAsync(new HostProcessRequest(file, args) { WorkingDirectory = workingDirectory, Environment = environment }, ct, _logger);
 
     public int Detach(string file, string[] args, string workingDirectory)
         => HostProcess.Detach(new HostProcessRequest(file, args) { WorkingDirectory = workingDirectory });

@@ -15,6 +15,7 @@ using IntoChat.OS.Modules.Integrations;
 using IntoChat.OS.Modules.Linear.Webhook;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Linear;
@@ -112,7 +113,9 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
     private readonly ILinearApi _api;
     private bool _brokeredSignIn;
 
-    public LinearWorkspaceNeuron(ILinearApi api) => _api = api;
+    public LinearWorkspaceNeuron(ILinearApi api, ILogger<LinearWorkspaceNeuron>? logger = null)
+        : base((ILogger?)logger ?? NullLogger<LinearWorkspaceNeuron>.Instance)
+        => _api = api;
 
     private LinearOptions Options => (ServiceProvider?.GetService(typeof(IOptions<LinearOptions>)) as IOptions<LinearOptions>)?.Value ?? new LinearOptions();
 
@@ -175,7 +178,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
             }
         }
 
-        await McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger()).ConfigureAwait(true);
+        await McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, Logger).ConfigureAwait(true);
         await RefreshHookAsync(force: true).ConfigureAwait(true);
     }
 
@@ -189,7 +192,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
     {
         RequireModule("rebinds the Linear MCP tools to");
         return Snapshot.Status == ConnectionStatus.Connected
-            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger())
+            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, Logger)
             : Task.FromResult(false);
     }
 
@@ -233,7 +236,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
             CancellationToken.None).ConfigureAwait(true);
         if (webhookId is null)
         {
-            GetLogger().LogWarning("Linear refused a webhook for {ConnectionKey}: live updates need a workspace admin's sign-in.", FullKey);
+            Logger.LogWarning("Linear refused a webhook for {ConnectionKey}: live updates need a workspace admin's sign-in.", FullKey);
         }
 
         await SaveQuietly(Snapshot with { WebhookId = webhookId, HookUrl = webhookId is null ? null : url.AbsoluteUri }).ConfigureAwait(true);
@@ -285,7 +288,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         }
         catch (HttpRequestException error) when (error.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotFound)
         {
-            GetLogger().LogWarning(error, "IntoChat Cloud refused the Linear sign-in of {ConnectionKey}; start it again.", FullKey);
+            Logger.LogWarning(error, "IntoChat Cloud refused the Linear sign-in of {ConnectionKey}; start it again.", FullKey);
             await ForgetSignInAsync().ConfigureAwait(true);
             return false;
         }
@@ -319,7 +322,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
                 : await base.RefreshAsync(credential, ct).ConfigureAwait(true);
 
     protected override Task OnCredentialRotatedAsync()
-        => McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger());
+        => McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, Logger);
 
     protected override async Task OnDisconnectedAsync()
     {
@@ -336,13 +339,13 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                GetLogger().LogWarning(error, "Deleting the Linear webhook of {ConnectionKey} failed; the hooks route no longer knows it.", FullKey);
+                Logger.LogWarning(error, "Deleting the Linear webhook of {ConnectionKey} failed; the hooks route no longer knows it.", FullKey);
             }
         }
 
         await ForgetHookAsync().ConfigureAwait(true);
 
-        await McpBinding.ReleaseAsync(Id.Brain, Key.Connection, Context.Get<IConnectionCatalog>, Get<IConnection>, RebindAsync, GetLogger()).ConfigureAwait(true);
+        await McpBinding.ReleaseAsync(Id.Brain, Key.Connection, Context.Get<IConnectionCatalog>, Get<IConnection>, RebindAsync, Logger).ConfigureAwait(true);
 
         var access = Snapshot.Secrets.GetValueOrDefault(AccessSecretName);
         var refresh = Snapshot.Secrets.GetValueOrDefault(RefreshSecretName);
@@ -380,10 +383,10 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
             switch (result.Outcome)
             {
                 case LinearRevocation.Revoked:
-                    GetLogger().LogInformation("Linear revoked a grant of the disconnected workspace {ConnectionKey}.", FullKey);
+                    Logger.LogInformation("Linear revoked a grant of the disconnected workspace {ConnectionKey}.", FullKey);
                     break;
                 case LinearRevocation.NotGrantOwner:
-                    GetLogger().LogWarning("IntoChat Cloud holds no binding of a grant of {ConnectionKey} to this brain and will not revoke it; it is left for the person to revoke in Linear.", FullKey);
+                    Logger.LogWarning("IntoChat Cloud holds no binding of a grant of {ConnectionKey} to this brain and will not revoke it; it is left for the person to revoke in Linear.", FullKey);
                     left.Add(pending with { Stopped = true, NoClient = false });
                     break;
                 case var outcome:
@@ -403,7 +406,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         }
 
         var after = RevokeRetryAfter(retrying.Min(static p => p.Attempts));
-        GetLogger().LogWarning("Linear has not revoked {Count} grant(s) of the disconnected workspace {ConnectionKey} yet; trying again in {After}.",
+        Logger.LogWarning("Linear has not revoked {Count} grant(s) of the disconnected workspace {ConnectionKey} yet; trying again in {After}.",
             retrying.Length, FullKey, after);
         await Context.Reminders.Start(RevokeReminderName, after, after).ConfigureAwait(true);
     }
@@ -431,7 +434,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
 
             if (await ClientAsync().ConfigureAwait(true) is not { } client)
             {
-                GetLogger().LogWarning("No Linear client id is configured, so the grant of {ConnectionKey} cannot be revoked yet.", FullKey);
+                Logger.LogWarning("No Linear client id is configured, so the grant of {ConnectionKey} cannot be revoked yet.", FullKey);
                 return new(LinearRevocation.NoClient, false);
             }
 
@@ -439,7 +442,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogWarning(error, "Revoking a Linear grant of {ConnectionKey} failed.", FullKey);
+            Logger.LogWarning(error, "Revoking a Linear grant of {ConnectionKey} failed.", FullKey);
             return new(LinearRevocation.Failed, refreshRevoked);
         }
     }

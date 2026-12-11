@@ -8,6 +8,7 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Orleans.Hosting;
 
 namespace DigitalBrain.Runtime.Orleans.Signalling;
@@ -47,7 +48,7 @@ internal static class RuntimeServicesHosting
         silo.Services.TryAddSingleton(sp => new AskProgressHub(sp.GetService<TimeProvider>() ?? TimeProvider.System));
         silo.Services.TryAddSingleton<IAskProgress>(sp => sp.GetRequiredService<AskProgressHub>());
         silo.Services.TryAddSingleton<ApprovalWaiters>();
-        silo.Services.AddSingleton(new NeuronBinding(typeof(IOperations), (sp, id) => new NeuronOperations(sp, id.Brain, id.ToString())));
+        silo.Services.AddSingleton(new NeuronBinding(typeof(IOperations), (sp, id) => new NeuronOperations(sp, id.Brain, id.ToString(), sp.GetService<ILogger<NeuronOperations>>())));
         silo.Services.AddSingleton(new NeuronBinding(typeof(IOperationsQuery), (sp, id) => new NeuronOperationsQuery(sp, id.Brain)));
         silo.Services.AddSingleton(new NeuronBinding(typeof(ISignalHistory), (sp, id) => (sp.GetService<Func<BrainId, ISignalHistory>>()
             ?? throw new InvalidOperationException("Signal history needs BrainStorageRegistration."))(id.Brain)));
@@ -57,7 +58,7 @@ internal static class RuntimeServicesHosting
             var inbox = NeuronHosting.Get<IConfirmationInbox>(sp, IConfirmationRequests.Of(id.Brain));
             var policy = (sp.GetService(typeof(ConfirmationPolicies)) as ConfirmationPolicies)?.For(id.Brain.Value) ?? ConfirmationPolicy.DestructiveOnly;
             var waiters = sp.GetService<ApprovalWaiters>();
-            return new AwaitedConfirmations(req, inbox, policy, waiters);
+            return new AwaitedConfirmations(req, inbox, policy, waiters, logger: sp.GetService<ILogger<AwaitedConfirmations>>());
         }));
 
         return silo;

@@ -8,6 +8,7 @@ using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Units;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Idn = DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Capabilities.Identity;
@@ -23,9 +24,9 @@ namespace IntoChat.OS.Modules.Apps;
 // feature loader. A person's bundle is read through ExportPublished, which is public; a feature
 // comes from the shipped catalog. An app that reads data installs only for the brain's owner.
 public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
-    ICapabilitySatisfaction capabilities, ICapabilityBroker? directory = null)
+    ICapabilitySatisfaction capabilities, ICapabilityBroker? directory = null, ILogger<AppInstaller>? logger = null)
 {
-    private static readonly ILogger Logger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AppInstaller>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AppInstaller>.Instance;
 
     // The caller the edge stamped for this install.
     internal DigitalBrain.Access.Caller? Caller => (plain.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient)?.Current;
@@ -141,7 +142,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     private async Task Precompile(AppBundle bundle, CancellationToken ct)
     {
         if (plain.GetService(typeof(AppPackageCompiler)) is not AppPackageCompiler compiler
-            || AppPackageExtensions.TryFromFiles(bundle.Name, bundle.Version, bundle.Files, bundle.Manifest.Title, bundle.Manifest.Description) is not { } package)
+            || AppPackageExtensions.TryFromFiles(bundle.Name, bundle.Version, bundle.Files, bundle.Manifest.Title, bundle.Manifest.Description, logger: _logger) is not { } package)
         {
             return;
         }
@@ -451,7 +452,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                 }
                 catch (Exception skillError) when (skillError is not OperationCanceledException)
                 {
-                    Logger.LogSwallowed(skillError, "Skill registry neuron is optional in minimal test hosts.");
+                    _logger.LogSwallowed(skillError, "Skill registry neuron is optional in minimal test hosts.");
                 }
             }
 
@@ -507,7 +508,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
                 }
                 catch (Exception cleanupError) when (cleanupError is not OperationCanceledException)
                 {
-                    Logger.LogSwallowed(cleanupError, "Failed to unmount script during Experience install rollback.");
+                    _logger.LogSwallowed(cleanupError, "Failed to unmount script during Experience install rollback.");
                 }
             }
 
@@ -579,7 +580,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Logger.LogSwallowed(error, "Memory neuron is optional in minimal test hosts.");
+            _logger.LogSwallowed(error, "Memory neuron is optional in minimal test hosts.");
         }
 
         foreach (var screenKey in record?.ActivatedScreens ?? [])

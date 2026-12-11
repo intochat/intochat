@@ -31,7 +31,7 @@ namespace IntoChat.OS.Modules.UI.Controls;
 /// <summary>A query table: it owns the query and the selected row, reads one page from its source unless its rows are inline, and signals
 /// <see cref="TableChanged"/> and <see cref="RowSelected"/>.</summary>
 [Neuron("control.queryTable"), Publishes(typeof(TableChanged)), Publishes(typeof(RowSelected))]
-public sealed partial class QueryTableNeuron : ControlNeuron<QueryTableState, QueryTableProps>, IQueryTableControl
+public sealed partial class QueryTableNeuron(ILogger<QueryTableNeuron> logger) : ControlNeuron<QueryTableState, QueryTableProps>, IQueryTableControl
 {
     // The page read for the current query: the only rows the table holds, in memory and never saved.
     private Shown? _shown;
@@ -86,7 +86,7 @@ public sealed partial class QueryTableNeuron : ControlNeuron<QueryTableState, Qu
     {
         if (Props is not { } props)
         {
-            Log.NoSource(GetLogger(), Id.ToString());
+            Log.NoSource(logger, Id.ToString());
             return new Shown([], [], 0, "The table has no source.");
         }
         IReadOnlyList<string> columnIds = [.. props.Columns.Select(column => column.Id)];
@@ -96,7 +96,7 @@ public sealed partial class QueryTableNeuron : ControlNeuron<QueryTableState, Qu
         var source = props.SourceAddress ?? "";
         if (!NeuronId.TryParse(source, out var address) || !Implements<ITableSource>(address))
         {
-            Log.NotASource(GetLogger(), source, Id.ToString());
+            Log.NotASource(logger, source, Id.ToString());
             return new Shown(columnIds, [], 0, "The table's source is not a table source.");
         }
         try
@@ -109,7 +109,7 @@ public sealed partial class QueryTableNeuron : ControlNeuron<QueryTableState, Qu
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            Log.SourceFailed(GetLogger(), error, source, Id.ToString());
+            Log.SourceFailed(logger, error, source, Id.ToString());
             return new Shown(columnIds, [], 0, "The table's source did not answer.");
         }
     }

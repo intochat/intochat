@@ -6,8 +6,12 @@ using IntoChat.OS.Modules.AI.Voice;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Net.Http.Headers;
 using DigitalBrain.Brains;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -28,7 +32,7 @@ internal static class AttachmentEndpoints
     /// Three-step chunked upload (init, PUT chunks at offsets, complete) so attachments up to 512 MiB stream to disk
     /// through proxies that cap single requests, with constant server memory.
     /// </summary>
-    public static void MapChunkedUpload(global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder endpoints)
+    public static void MapChunkedUpload(IEndpointRouteBuilder endpoints)
     {
         endpoints.MapPost("/ai/attachments/chunked/init", async (HttpContext http, ChunkedInitRequest request, FileAttachmentStore store) =>
         {
@@ -73,7 +77,7 @@ internal static class AttachmentEndpoints
             {
                 return Results.Problem(error.Message, statusCode: error.StatusCode);
             }
-        }).WithMetadata(new global::Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxChunkBytes + 64 * 1024));
+        }).WithMetadata(new RequestSizeLimitAttribute(MaxChunkBytes + 64 * 1024));
 
         endpoints.MapPost("/ai/attachments/chunked/{uploadId}/complete", async (HttpContext http, string uploadId, FileAttachmentStore store) =>
         {
@@ -106,7 +110,8 @@ internal static class AttachmentEndpoints
         IVoiceClients voiceClients,
         IAudioConverter? audioConverter,
         ISecretRedactor? redactor,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger<FileAttachmentStore>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(store);
@@ -166,6 +171,7 @@ internal static class AttachmentEndpoints
                 bytes,
                 voiceClients,
                 audioConverter,
+                logger,
                 ct).ConfigureAwait(false);
 
             if (!string.IsNullOrWhiteSpace(rawTranscript))
@@ -427,8 +433,10 @@ internal static class AttachmentEndpoints
         byte[] bytes,
         IVoiceClients voiceClients,
         IAudioConverter? audioConverter,
+        ILogger? logger,
         CancellationToken ct)
     {
+        var log = logger ?? NullLogger.Instance;
         string? tempInput = null;
         string? tempWav = null;
         try
@@ -475,7 +483,7 @@ internal static class AttachmentEndpoints
         catch (Exception error) when (error is not OperationCanceledException)
         {
             // Persist the voice clip cleanly with Transcript = null on transient STT/conversion failures.
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FileAttachmentStore>.Instance.LogSwallowed(error, "auto-transcribing uploaded voice-note clip");
+            log.LogSwallowed(error, "auto-transcribing uploaded voice-note clip");
             return null;
         }
         finally

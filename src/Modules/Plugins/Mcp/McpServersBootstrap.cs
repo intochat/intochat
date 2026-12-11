@@ -8,6 +8,7 @@ using IntoChat.OS.Host.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Mcp;
@@ -21,7 +22,7 @@ internal sealed class McpServersBootstrap : IHostedService, IDisposable
     private readonly IOptions<McpModuleOptions> _options;
     private readonly IHostApplicationLifetime? _lifetime;
     private readonly IBrainObserver? _brains;
-    private readonly ILogger<McpServersBootstrap>? _logger;
+    private readonly ILogger _logger;
     private readonly IReadOnlyList<IMcpConnectionSeedProvider> _seedProviders;
     private readonly Func<NeuronId, IMcpToolConnection> _resolveToolConnection;
     private readonly Func<NeuronId, IConnection> _resolveConnection;
@@ -62,7 +63,7 @@ internal sealed class McpServersBootstrap : IHostedService, IDisposable
         _options = options;
         _lifetime = lifetime;
         _brains = brains;
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<McpServersBootstrap>.Instance;
         _seedProviders = seedProviders?.ToArray() ?? [];
         _resolveToolConnection = resolveToolConnection ?? (id => Resolve<IMcpToolConnection>(services, id));
         _resolveConnection = resolveConnection ?? (id => Resolve<IConnection>(services, id));
@@ -219,11 +220,11 @@ internal sealed class McpServersBootstrap : IHostedService, IDisposable
             {
                 if (attempt == MaxAttempts)
                 {
-                    _logger?.LogWarning(error, "Could not list brains for MCP server bootstrap after {Attempts} attempts.", MaxAttempts);
+                    _logger.LogWarning(error, "Could not list brains for MCP server bootstrap after {Attempts} attempts.", MaxAttempts);
                     return;
                 }
 
-                _logger?.LogDebug(error, "MCP server bootstrap brain listing attempt {Attempt} deferred; retrying.", attempt);
+                _logger.LogDebug(error, "MCP server bootstrap brain listing attempt {Attempt} deferred; retrying.", attempt);
                 if (!await DelayBeforeRetryAsync(attempt, cancellationToken).ConfigureAwait(false))
                 {
                     return;
@@ -264,11 +265,11 @@ internal sealed class McpServersBootstrap : IHostedService, IDisposable
                         anyPending = true;
                         if (attempt == MaxAttempts)
                         {
-                            _logger?.LogWarning(error, "Could not reconcile MCP server '{Server}' for brain '{Brain}' after {Attempts} attempts.", name, brainId, MaxAttempts);
+                            _logger.LogWarning(error, "Could not reconcile MCP server '{Server}' for brain '{Brain}' after {Attempts} attempts.", name, brainId, MaxAttempts);
                         }
                         else
                         {
-                            _logger?.LogDebug(error, "MCP server '{Server}' for brain '{Brain}' attempt {Attempt} failed; retrying.", name, brainId, attempt);
+                            _logger.LogDebug(error, "MCP server '{Server}' for brain '{Brain}' attempt {Attempt} failed; retrying.", name, brainId, attempt);
                         }
                     }
                 }
@@ -292,7 +293,7 @@ internal sealed class McpServersBootstrap : IHostedService, IDisposable
                     catch (Exception error)
 #pragma warning restore CA1031
                     {
-                        _logger?.LogDebug(error, "MCP seed provider {Provider} failed.", provider.GetType().Name);
+                        _logger.LogDebug(error, "MCP seed provider {Provider} failed.", provider.GetType().Name);
                         continue;
                     }
 
@@ -317,11 +318,11 @@ internal sealed class McpServersBootstrap : IHostedService, IDisposable
                         anyPending = true;
                         if (attempt == MaxAttempts)
                         {
-                            _logger?.LogWarning(error, "Could not seed MCP connection '{Server}' for owner brain after {Attempts} attempts.", seed.Name, MaxAttempts);
+                            _logger.LogWarning(error, "Could not seed MCP connection '{Server}' for owner brain after {Attempts} attempts.", seed.Name, MaxAttempts);
                         }
                         else
                         {
-                            _logger?.LogDebug(error, "MCP seed '{Server}' attempt {Attempt} failed; retrying.", seed.Name, attempt);
+                            _logger.LogDebug(error, "MCP seed '{Server}' attempt {Attempt} failed; retrying.", seed.Name, attempt);
                         }
                     }
                 }

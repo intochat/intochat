@@ -17,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Orleans.Runtime;
@@ -343,7 +344,7 @@ public sealed class KernelBrainRelayClientProvider : IBrainRelayClientProvider
     private readonly IDeviceLinkCredentialsProvider? _deviceCredentials;
     private readonly TimeProvider _timeProvider;
     private readonly ICallerAmbient? _callers;
-    private readonly ILogger<KernelBrainRelayClientProvider>? _logger;
+    private readonly ILogger _logger;
 
     public KernelBrainRelayClientProvider(
         IHttpClientFactory httpFactory,
@@ -362,7 +363,7 @@ public sealed class KernelBrainRelayClientProvider : IBrainRelayClientProvider
         _assertionSigner = assertionSigner;
         _callers = callers;
         _deviceCredentials = deviceCredentials;
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<KernelBrainRelayClientProvider>.Instance;
     }
 
     /// <summary>True when a remote relay endpoint is configured.</summary>
@@ -395,7 +396,7 @@ public sealed class KernelBrainRelayClientProvider : IBrainRelayClientProvider
             ContentSha256HeaderName = BrainRelayTransportHosting.CircleBlobContentSha256Header,
             CreateAuthRefreshFrameAsync = CreateAuthRefreshFrameAsync,
             RefreshAuthOnHandshakeFailureAsync = RefreshAuthOnHandshakeFailureAsync,
-            OnStreamDiagnostic = message => _logger?.LogDebug("Brain relay stream: {Diagnostic}", message),
+            OnStreamDiagnostic = message => _logger.LogDebug("Brain relay stream: {Diagnostic}", message),
         };
         return new HttpBrainRelayClient(http, baseUri, AuthorizeAsync, _timeProvider, clientOptions);
     }

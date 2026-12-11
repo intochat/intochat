@@ -16,6 +16,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.AI;
@@ -38,6 +39,7 @@ internal static class AIClients
 
     internal static void Add(IServiceCollection services)
     {
+        services.AddLogging();
         services.TryAddSingleton<ProviderExecutionGate>();
 
         foreach (var card in KnownModels.All.Where(static c => c.Can.HasFlag(Abilities.Embed)))
@@ -54,7 +56,7 @@ internal static class AIClients
                             GenerationOf(provider, card.Provider));
                         IEmbeddingGenerator<string, Embedding<float>> limited = new LimitedEmbeddingGenerator(inner, provider.GetRequiredService<ProviderExecutionGate>());
                         return provider.GetService<ICostMeter>() is { } meter
-                            ? new MeteringEmbeddingGenerator(limited, meter, FundingOf(card.Provider), card.Id.Value, provider.GetService<ILoggerFactory>()?.CreateLogger<MeteringEmbeddingGenerator>())
+                            ? new MeteringEmbeddingGenerator(limited, meter, FundingOf(card.Provider), card.Id.Value, provider.GetRequiredService<ILogger<MeteringEmbeddingGenerator>>())
                             : limited;
                     });
             }
@@ -70,7 +72,7 @@ internal static class AIClients
                             ?? throw new InvalidOperationException($"Runtime '{runtime.Id.Value}' does not support embeddings for '{card.Id.Value}'.");
                         IEmbeddingGenerator<string, Embedding<float>> limited = new LimitedEmbeddingGenerator(inner, provider.GetRequiredService<ProviderExecutionGate>());
                         return provider.GetService<ICostMeter>() is { } meter
-                            ? new MeteringEmbeddingGenerator(limited, meter, Funding.Local, card.Id.Value, provider.GetService<ILoggerFactory>()?.CreateLogger<MeteringEmbeddingGenerator>())
+                            ? new MeteringEmbeddingGenerator(limited, meter, Funding.Local, card.Id.Value, provider.GetRequiredService<ILogger<MeteringEmbeddingGenerator>>())
                             : limited;
                     });
             }
@@ -131,10 +133,10 @@ internal static class AIClients
 
     internal static IChatClient BuildChatPipeline(IServiceProvider provider, bool supportsTools, string telemetryName,
         IChatClient innerClient, string? meterProvider = null, string? meterModel = null,
-        bool rejectUnsupportedTools = false, bool useFunctionInvocation = true)
+        bool rejectUnsupportedTools = false, bool useFunctionInvocation = true, ILoggerFactory? loggerFactory = null)
     {
         var configuration = provider.GetRequiredService<IOptions<AIOptions>>().Value;
-        var loggerFactory = provider.GetService<ILoggerFactory>();
+        var resolvedLoggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         var pipeline = new ChatClientBuilder(innerClient);
         if (!supportsTools)
         {
@@ -156,14 +158,14 @@ internal static class AIClients
         // Inference-only clients leave the tool loop to the caller but still need GenAI spans.
         if (useFunctionInvocation) { pipeline = pipeline.UseFunctionInvocation(); }
         pipeline = pipeline.UseOpenTelemetry(
-            loggerFactory: loggerFactory,
+            loggerFactory: resolvedLoggerFactory,
             sourceName: $"{TelemetrySource}.{telemetryName}",
             configure: telemetry => telemetry.EnableSensitiveData = configuration.Telemetry.EnableSensitiveData ?? false);
         // Innermost: one metered entry per raw provider call, before any function-invocation
         // aggregation, and never a second entry for the same call.
         if (meterProvider is not null && meterModel is not null && provider.GetService<ICostMeter>() is { } meter)
         {
-            pipeline = pipeline.Use(inner => new MeteringChatClient(inner, meter, FundingOf(meterProvider), meterModel, loggerFactory?.CreateLogger<MeteringChatClient>()));
+            pipeline = pipeline.Use(inner => new MeteringChatClient(inner, meter, FundingOf(meterProvider), meterModel, resolvedLoggerFactory.CreateLogger<MeteringChatClient>()));
         }
         if (provider.GetService<ProviderExecutionGate>() is { } execution)
         { pipeline = pipeline.Use(inner => new LimitedChatClient(inner, execution)); }

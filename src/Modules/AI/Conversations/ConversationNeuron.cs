@@ -18,6 +18,7 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ContractState = IntoChat.OS.Modules.Flutter.Conversations.ConversationState;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
@@ -41,6 +42,7 @@ internal sealed class ConversationNeuron(
     private readonly Dictionary<string, ConversationSupport.ReplyBuffer> _replies = new(StringComparer.Ordinal);
     private readonly HashSet<string> _startedReplies = new(StringComparer.Ordinal);
     private readonly Queue<string> _startedRepliesOrder = new();
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ConversationNeuron>.Instance;
     private PendingWatchdog? _pendingWatchdog;
     private ParkedResponder? _parkedResponder;
     private ConversationSupport? _sup;
@@ -50,9 +52,8 @@ internal sealed class ConversationNeuron(
     private sealed record ParkedResponder(string RunId, string AgentId, string DisplayName, string Responder, SenderIdentity Sender, bool IsShared);
 
     private TimeProvider Clock { get; } = clock ?? services?.GetService<TimeProvider>() ?? DefaultConversationClock.Instance;
-    private ILogger Logger => (ILogger?)logger ?? GetLogger();
     private ConversationId ConvId => ConversationSupport.ParseConvId(Id);
-    private ConversationSupport Sup => _sup ??= new(services, Context, Brain, Id, redactor, Clock, Logger);
+    private ConversationSupport Sup => _sup ??= new(services, Context, Brain, Id, redactor, Clock, _logger);
     private AccountId CallerAccount() => Context.Caller?.For?.Account is { Length: > 0 } a ? new AccountId(a) : new AccountId(Id.Brain.Value);
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
@@ -109,7 +110,7 @@ internal sealed class ConversationNeuron(
         var agentId = !string.IsNullOrWhiteSpace(State.LeadAgentId)
             ? State.LeadAgentId.Trim().TrimStart('@')
             : (State.Agents.FirstOrDefault()?.AgentId ?? Sup.DefaultAgentId);
-        Logger.LogWarning(
+        _logger.LogWarning(
             "2s Safe-Mode Watchdog triggered for conversation {ConversationKey}, entry {EntryId}: no BeginReply observed; invoking IAgentTurnEngine directly.",
             conversationKey,
             pending.EntryId.Value);
@@ -120,7 +121,7 @@ internal sealed class ConversationNeuron(
         var dispatch = Brain.Get<IAgentTurnEngine>().TriggerWatchdogTurnAsync(
             new AgentTurnRequest(agentId, conversationKey, pending.Text, pending.EntryId.Value, IsWatchdogFallback: true, ModelId: pending.ModelId, OriginPersonAccount: pending.Author));
         _ = dispatch.ContinueWith(
-            t => Logger.LogWarning(t.Exception?.GetBaseException(), "2s Safe-Mode Watchdog fallback failed for {ConversationKey}.", conversationKey),
+            t => _logger.LogWarning(t.Exception?.GetBaseException(), "2s Safe-Mode Watchdog fallback failed for {ConversationKey}.", conversationKey),
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
@@ -338,7 +339,7 @@ internal sealed class ConversationNeuron(
         }
         catch (Exception error)
         {
-            Logger.LogWarning(error, "ReplyRequested signal delivery failed for entry {Entry}.", signal.EntryId.Value);
+            _logger.LogWarning(error, "ReplyRequested signal delivery failed for entry {Entry}.", signal.EntryId.Value);
         }
     }
 
@@ -690,7 +691,7 @@ internal sealed class ConversationNeuron(
         if (cancelledRunId is not null)
         {
             try { await Brain.Get<IAgentTurnEngine>().CancelTurnAsync(cancelledRunId); }
-            catch (Exception error) { Logger.LogDebug(error, "CancelTurnAsync failed for {RunId}.", cancelledRunId); }
+            catch (Exception error) { _logger.LogDebug(error, "CancelTurnAsync failed for {RunId}.", cancelledRunId); }
         }
     }
 
@@ -1080,7 +1081,7 @@ internal sealed class ConversationNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "Voiced episode memory indexing skipped for {ConversationId}.", ConvId.Value);
+            _logger.LogDebug(ex, "Voiced episode memory indexing skipped for {ConversationId}.", ConvId.Value);
         }
     }
 
@@ -1137,7 +1138,7 @@ internal sealed class ConversationNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogDebug(ex, "Turn chunk memory indexing skipped for brain {BrainId}.", targetBrain.Value);
+            _logger.LogDebug(ex, "Turn chunk memory indexing skipped for brain {BrainId}.", targetBrain.Value);
         }
     }
 
@@ -1149,7 +1150,7 @@ internal sealed class ConversationNeuron(
         if (!announce) { return; }
         string? latest = committed.ActiveRun is null && ConversationSupport.LatestPreview(committed) is var line && !string.Equals(line, _announcedLine ?? "", StringComparison.Ordinal) ? (_announcedLine = line) : null;
         try { await Publish(new ConversationChanged(ConvId, committed.Revision) { ActivityText = activityText is null ? null : ConversationSupport.ClipActivity(activityText), LatestLine = latest }); }
-        catch (Exception error) { Logger.LogWarning(error, "ConversationChanged signal delivery failed."); }
+        catch (Exception error) { _logger.LogWarning(error, "ConversationChanged signal delivery failed."); }
     }
 
     private string RequireSameBrainOwner() { RequireSameBrain(); return CallerAccount().Value; }

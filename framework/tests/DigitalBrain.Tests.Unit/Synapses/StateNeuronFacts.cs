@@ -3,6 +3,7 @@ using DigitalBrain.UI;
 using DigitalBrain.Neurons;
 using DigitalBrain.Tests.Unit.Neurons;
 using DigitalBrain.Units;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Tests.Unit.Synapses;
 
@@ -90,7 +91,7 @@ public sealed class StateNeuronFacts
     [Fact]
     public async Task ReceiveRunsTheReactionAndThenTheViews()
     {
-        var n = Attach(new UnitNeuron<Ledger>(Source(typeof(Ledger), typeof(Books))));
+        var n = Attach(new UnitNeuron<Ledger>(Source(typeof(Ledger), typeof(Books)), NullLoggerFactory.Instance));
 
         await n.Receive(new Charging(5m), TestContext.Current.CancellationToken);
 
@@ -107,7 +108,7 @@ public sealed class StateNeuronFacts
     [Fact]
     public async Task ReceiveWithUnchangedStateSavesNothing()
     {
-        var n = Attach(new UnitNeuron<Ledger>(Source(typeof(Ledger), typeof(Idle))));
+        var n = Attach(new UnitNeuron<Ledger>(Source(typeof(Ledger), typeof(Idle)), NullLoggerFactory.Instance));
 
         await n.Receive(new Charging(5m), TestContext.Current.CancellationToken);
 
@@ -118,7 +119,7 @@ public sealed class StateNeuronFacts
     [Fact]
     public async Task AThrowingReactionJournalsOneSynapseFailedAndRethrows()
     {
-        var n = Attach(new UnitNeuron<Ledger>(Source(typeof(Ledger), typeof(Shaky))));
+        var n = Attach(new UnitNeuron<Ledger>(Source(typeof(Ledger), typeof(Shaky)), NullLoggerFactory.Instance));
         var arriving = new JournaledSignal(NeuronId.Parse("alice/pay/one"), 7, new Charging(5m), DateTimeOffset.UnixEpoch);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => n.Receive(arriving, TestContext.Current.CancellationToken));
@@ -137,7 +138,7 @@ public sealed class StateNeuronFacts
     [Fact]
     public async Task AFailureWhileReactingToSynapseFailedIsNotJournaled()
     {
-        var n = Attach(new UnitNeuron<Ledger>(Source(typeof(Ledger), typeof(Echoing))));
+        var n = Attach(new UnitNeuron<Ledger>(Source(typeof(Ledger), typeof(Echoing)), NullLoggerFactory.Instance));
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => n.Receive(new SynapseFailed("other", "X.Y", "time.tick", null, "E", "m"), TestContext.Current.CancellationToken));
@@ -148,7 +149,7 @@ public sealed class StateNeuronFacts
     [Fact]
     public async Task StateExceedingMaxStateBytesIsRefusedBeforeSaving()
     {
-        var n = Attach(new UnitNeuron<BlobState>(Source(typeof(BlobState), typeof(BlobSynapses))));
+        var n = Attach(new UnitNeuron<BlobState>(Source(typeof(BlobState), typeof(BlobSynapses)), NullLoggerFactory.Instance));
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => n.Receive(new Charging(UnitLimits.MaxStateBytes + 128), TestContext.Current.CancellationToken));
@@ -172,7 +173,7 @@ public sealed class StateNeuronFacts
             DigitalBrain.Invocation.RuntimeProtocol.Json);
         Context.Store(v1Bytes);
 
-        var n = Attach(new UnitNeuron<TrackerStateV2>(Source(typeof(TrackerStateV2), typeof(TrackerSynapsesV2))));
+        var n = Attach(new UnitNeuron<TrackerStateV2>(Source(typeof(TrackerStateV2), typeof(TrackerSynapsesV2)), NullLoggerFactory.Instance));
         await NeuronAttachment.Activate(n, TestContext.Current.CancellationToken);
         await n.Receive(new Charging(3m), TestContext.Current.CancellationToken);
 

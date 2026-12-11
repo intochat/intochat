@@ -8,6 +8,8 @@ using IntoChat.OS.Modules.AI.Agents.Context.Signals;
 using DigitalBrain.Access;
 using IntoChat.OS.Host.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Agents.Context;
 
@@ -20,9 +22,10 @@ internal sealed record AgentContextState
 }
 
 [Neuron("agent-context", State = "agent-context")]
-internal sealed class AgentContextNeuron(IServiceProvider services)
+internal sealed class AgentContextNeuron(IServiceProvider services, ILogger<AgentContextNeuron>? logger = null)
     : AiNeuron<AgentContextState>, IAgentContext
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AgentContextNeuron>.Instance;
     public async Task Set(ContextEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -88,7 +91,7 @@ internal sealed class AgentContextNeuron(IServiceProvider services)
         var guarded = touchesInterrupt && (Id.Key == SecurityPosture.Key || trust == ContextTrust.User);
         var owner = guarded && trust is not ContextTrust.Platform
             // GetService, not GetRequiredService: IBrainOwners is optional, and without it the rule fails closed (no person owns).
-            && await InterruptByOwner.IsOwner(caller, Id.Brain, services.GetService<IntoChat.OS.Modules.Apps.IBrainOwners>(), GetLogger());
+            && await InterruptByOwner.IsOwner(caller, Id.Brain, services.GetService<IntoChat.OS.Modules.Apps.IBrainOwners>(), _logger);
         return new(guarded, trust, owner);
     }
 

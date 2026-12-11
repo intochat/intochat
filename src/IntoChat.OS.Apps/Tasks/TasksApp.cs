@@ -24,6 +24,7 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using CardMoved = DigitalBrain.UI.Commands.CardMoved;
 using RowSelected = DigitalBrain.UI.Commands.RowSelected;
 using SelectionChanged = DigitalBrain.UI.Commands.SelectionChanged;
@@ -112,7 +113,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
     }
 
-    private readonly ILogger<TasksApp>? _logger;
+    private readonly ILogger _logger;
     private readonly TimeProvider? _injectedTime;
 
     public TasksApp() : this(null, null) { }
@@ -120,7 +121,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
     [ActivatorUtilitiesConstructor]
     public TasksApp(ILogger<TasksApp>? logger = null, TimeProvider? time = null)
     {
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<TasksApp>.Instance;
         _injectedTime = time;
     }
 
@@ -333,7 +334,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         if (Focus is { } focus)
         {
             try { await focus.Point("window:ino", FocusTone.Info, $"Change unit {alias}", new FocusAction("open", "ino")); }
-            catch (Exception error) when (error is not OperationCanceledException) { _logger?.LogDebug(error, "Focus pointer is optional."); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Focus pointer is optional."); }
         }
         await Show(State.WithStatus($"Asked Ino to change {alias}"));
     }
@@ -653,7 +654,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger?.LogDebug(error, "Confirmations inbox is optional in minimal TasksApp hosts.");
+            _logger.LogDebug(error, "Confirmations inbox is optional in minimal TasksApp hosts.");
             return [];
         }
     }
@@ -679,15 +680,7 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
     }
 
     private void LogSwallowed(Exception error, string message)
-    {
-        if (_logger is not null)
-        {
-            _logger.LogSwallowed(error, message);
-            return;
-        }
-
-        System.Diagnostics.Trace.TraceWarning($"{message}: {error.Message}");
-    }
+        => _logger.LogSwallowed(error, message);
 
     private static Task<string> SourceOfAsync(BehaviorScriptManifest manifest)
     {
@@ -699,25 +692,10 @@ public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedT
 
     private DateTimeOffset NowUtc() => CurrentUtcNow(Time ?? _injectedTime);
 
-    private async Task TryFollowOptionalAsync<TNeuron, TSignal>(string key)
+    private Task TryFollowOptionalAsync<TNeuron, TSignal>(string key)
         where TNeuron : class
         where TSignal : Signal
-    {
-        if (_logger is not null)
-        {
-            await FollowOptionalAsync<TNeuron, TSignal>(key, _logger);
-            return;
-        }
-
-        try
-        {
-            await Follow<TNeuron, TSignal>(key);
-        }
-        catch (InvalidOperationException error)
-        {
-            System.Diagnostics.Trace.TraceWarning($"Optional stream follow skipped for '{key}': {error.Message}");
-        }
-    }
+        => FollowOptionalAsync<TNeuron, TSignal>(key, _logger);
 
     private static string FlowKey(string flowId) => flowId[(flowId.LastIndexOf('/') + 1)..];
 

@@ -12,6 +12,7 @@ DB0022 | DigitalBrain.Screens | Error | Empty or swallow-only catch
 DB0025 | DigitalBrain.Screens | Warning | Hand-written JSON
 DB0027 | DigitalBrain.Screens | Error | Missing spec comment
 DB0028 | DigitalBrain.Screens | Error | Suppressing a DigitalBrain rule
+DB0030 | DigitalBrain | Error | Direct NullLogger usage drops production telemetry
 DB0031 | DigitalBrain | Error | Cross-brain contract interface requires [Shareable]
 DB0032 | DigitalBrain | Error | Neuron reentrancy requires explicit justification comment
 DB0033 | DigitalBrain | Error | Synchronous contract call cycle detected

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using MicrosoftSdk = Microsoft;
 using PlaywrightSdk = Microsoft.Playwright;
 
@@ -5,7 +6,8 @@ namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
 internal sealed class ManagedBrowserSessions(
     PlaywrightModuleOptions options,
-    TimeProvider clock) : IAsyncDisposable
+    TimeProvider clock,
+    ILogger? logger = null) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _managedGate = new(1, 1);
     private readonly Dictionary<string, ManagedWorker> _workers = new(StringComparer.Ordinal);
@@ -67,7 +69,7 @@ internal sealed class ManagedBrowserSessions(
                 context.Page += (_, popup) => { if (popup != page) { _ = popup.CloseAsync(); } };
                 var ownedContext = context;
                 session = new PlaywrightSessionProvider.PageSession(worker.Driver, worker.Browser, page, new PlaywrightModuleOptions(),
-                    () => registered ? ReleaseAsync(accountId, worker, ownedContext, session!) : ownedContext.CloseAsync());
+                    () => registered ? ReleaseAsync(accountId, worker, ownedContext, session!) : ownedContext.CloseAsync(), logger);
                 await session.InitializeAsync().ConfigureAwait(false);
                 await page.GotoAsync($"about:blank#intochat-os-{sessionId}").ConfigureAwait(false);
                 linked.Token.ThrowIfCancellationRequested();

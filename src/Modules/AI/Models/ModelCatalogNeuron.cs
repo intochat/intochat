@@ -3,6 +3,7 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 
 namespace IntoChat.OS.Modules.AI.Models;
@@ -14,6 +15,7 @@ internal sealed class ModelCatalogNeuron(
     IGrainFactory? grains = null,
     ILogger<ModelCatalogNeuron>? logger = null) : DigitalBrain.Neurons.Neuron, IModelCatalog
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ModelCatalogNeuron>.Instance;
     private BrainId? TargetBrain => Id.Brain.Value == IModelCatalog.SystemBrain ? null : Id.Brain;
 
     public Task<ModelCard[]> List(Abilities need = Abilities.None)
@@ -114,7 +116,7 @@ internal sealed class ModelCatalogNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            logger?.LogDebug(error, "User settings for brain '{BrainId}' are unavailable; skipping person role override.", Id.Brain.Value);
+            _logger.LogDebug(error, "User settings for brain '{BrainId}' are unavailable; skipping person role override.", Id.Brain.Value);
             return null;
         }
     }

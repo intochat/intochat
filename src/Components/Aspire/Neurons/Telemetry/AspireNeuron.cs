@@ -4,12 +4,12 @@ using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
 using IntoChat.Aspire.Bridge;
 using IntoChat.Aspire.Domain;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.Aspire;
@@ -88,7 +88,7 @@ internal static class AspireLiveTelemetry
 }
 
 [Neuron("aspire", State = "aspire")]
-internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAspireFeed
+internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAspireFeed
 {
     internal const string CommandKind = "aspire.command";
     private const int MaxPending = 16;
@@ -99,7 +99,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
 
     private readonly AspireHostStore? _store;
     private readonly IAspireRuntimeBridge? _bridge;
-    private readonly ILogger<AspireNeuron> _logger;
+    private readonly ILogger _logger;
     private readonly string? _self;
     private readonly AspireOptions _options;
 
@@ -114,7 +114,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         _bridge = bridge;
         _self = self?.Name;
         _options = options?.Value ?? new AspireOptions();
-        _logger = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireNeuron>.Instance;
+        _logger = (ILogger?)logger ?? NullLogger<AspireNeuron>.Instance;
         AspireLiveTelemetry.EnsureListener();
     }
 
@@ -227,7 +227,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _logger.LogSwallowed(error, $"requesting Aspire command confirmation for '{approval.Instance.Id}:{approval.Command.Name}'");
+            LogConfirmationRequestFailed(_logger, error, approval.Instance.Id, approval.Command.Name);
             var message = AspireRedaction.Text(error.Message);
             await Save(State, new AspireCommandRefused(approval.Instance.Id, approval.Command.Name, RefusalReasons.Declined, message));
             return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Declined, Message: message);
@@ -267,7 +267,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         {
             // The person answered, but their answer could not be read. Keep the pending command rather
             // than record their approval as a decline, so the command stays retryable.
-            _logger.LogSwallowed(error, $"reading the person's answer for Aspire command '{pending.InstanceId}:{pending.Command}'");
+            LogConfirmationOutcomeFailed(_logger, error, pending.InstanceId, pending.Command);
             var message = AspireRedaction.Text(error.Message);
             await Save(State, new AspireCommandRefused(pending.InstanceId, pending.Command, RefusalReasons.Failed, message));
             return;
@@ -336,7 +336,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            _logger.LogSwallowed(error, $"running Aspire command '{commandName}' on '{instanceId}'");
+            LogCommandExecutionFailed(_logger, error, commandName, instanceId);
             var message = AspireRedaction.Text(error.Message);
             await Save(nextState, new AspireCommandRefused(instanceId, commandName, RefusalReasons.Failed, message));
             return new AspireCommandResult(instanceId, commandName, false, RefusalReasons.Failed, Message: message, Confirmation: planId);
@@ -371,4 +371,13 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
 
     private AspirePendingCommand[]? Without(string planId)
         => Pending().Where(item => item.PlanId != planId).ToArray() is { Length: > 0 } rest ? rest : null;
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure requesting Aspire command confirmation for '{InstanceId}:{Command}'.")]
+    private static partial void LogConfirmationRequestFailed(ILogger logger, Exception error, string instanceId, string command);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reading the person's answer for Aspire command '{InstanceId}:{Command}'.")]
+    private static partial void LogConfirmationOutcomeFailed(ILogger logger, Exception error, string instanceId, string command);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure running Aspire command '{Command}' on '{InstanceId}'.")]
+    private static partial void LogCommandExecutionFailed(ILogger logger, Exception error, string command, string instanceId);
 }

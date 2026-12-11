@@ -12,6 +12,7 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
 
 namespace IntoChat.OS.Modules.Mcp;
@@ -73,8 +74,8 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         IEgress? egress = null,
         ILogger<McpToolConnection>? logger = null)
     {
-        _log = logger ?? McpConsoleLog.For<McpToolConnection>();
-        _session = new McpClientSession(egress);
+        _log = (ILogger?)logger ?? NullLogger<McpToolConnection>.Instance;
+        _session = new McpClientSession(egress, _log);
     }
 
     public Task<IReadOnlyList<string>> List()

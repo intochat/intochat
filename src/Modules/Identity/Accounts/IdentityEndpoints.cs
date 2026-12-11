@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -268,7 +269,7 @@ internal static class IdentityEndpoints
             IdentityJsonContext.Default.AuthCapabilitiesPayload);
     }
 
-    private static async Task<IResult> Session(HttpContext http, IOptions<AuthOptions> auth, CancellationToken ct)
+    private static async Task<IResult> Session(HttpContext http, IOptions<AuthOptions> auth, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
     {
         var caller = AccountSession.ResolveCaller(http, auth.Value);
         if (caller?.For is not { } person) { return Results.NoContent(); }
@@ -284,8 +285,7 @@ internal static class IdentityEndpoints
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                http.RequestServices?.GetService<ILoggerFactory>()
-                    ?.CreateLogger(typeof(IdentityEndpoints))
+                loggerFactory.CreateLogger(typeof(IdentityEndpoints))
                     .LogDebug(ex, "Membership lookup skipped for session read on brain '{BrainId}'.", caller.Brain.Value);
             }
         }
@@ -302,7 +302,7 @@ internal static class IdentityEndpoints
         var avatarUrl = http.User.FindFirstValue(IntoChat.OS.Modules.Identity.External.ExternalSignIn.PictureClaim);
         var amr = http.User.FindFirstValue(IntoChat.OS.Modules.Identity.External.ExternalSignIn.AmrClaim);
         var idp = http.User.FindFirstValue(IntoChat.OS.Modules.Identity.External.ExternalSignIn.IssuerClaim);
-        var config = http.RequestServices?.GetService<global::Microsoft.Extensions.Configuration.IConfiguration>();
+        var config = http.RequestServices?.GetService<IConfiguration>();
         var topology = IntoChat.OS.Host.Configuration.IntoChatOSNames.CanonicalTopology(
             config?[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]);
 

@@ -9,6 +9,8 @@ using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
@@ -21,9 +23,14 @@ internal sealed record AgentAskState([property: Id(0)] string? Answer)
 // The key is the caller's idempotency key: the answer is stored before it is returned, so a repeated ask (after a crash or a
 // retry) returns the same text and the model is called once.
 [Neuron("ai.ask")]
-internal sealed class AgentAskNeuron(IModelInference inference, IServiceProvider? services = null) : Neuron<AgentAskState>, IAgentAsk
+internal sealed class AgentAskNeuron(
+    IModelInference inference,
+    IServiceProvider? services = null,
+    ILogger<AgentAskNeuron>? logger = null,
+    ILoggerFactory? loggerFactory = null) : Neuron<AgentAskState>, IAgentAsk
 {
     private const int MaxToolModelCalls = 8;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AgentAskNeuron>.Instance;
 
     public async Task<string> Ask(string instructions, string question, string? model = null, string[]? toolSources = null)
     {
@@ -68,11 +75,11 @@ internal sealed class AgentAskNeuron(IModelInference inference, IServiceProvider
         try
         {
             var edge = services.GetService<EdgeAuthority>();
-            return await ToolSourceTools.ForKeys(surface, normalized, edge, Id.FullKey(), CancellationToken.None).ConfigureAwait(true);
+            return await ToolSourceTools.ForKeys(surface, normalized, edge, Id.FullKey(), CancellationToken.None, _logger).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentAskNeuron>.Instance.LogSwallowed(error, "resolving tool sources for ai.ask; falling back to plain model answer");
+            _logger.LogSwallowed(error, "resolving tool sources for ai.ask; falling back to plain model answer");
             return [];
         }
     }
@@ -135,7 +142,10 @@ internal sealed class AgentAskNeuron(IModelInference inference, IServiceProvider
 
         var text = new StringBuilder();
         AgentTurnEvent.TurnFailed? failure = null;
-        await foreach (var ev in new AgentTurnLoop(services!).Run(plan, CancellationToken.None).ConfigureAwait(true))
+        await foreach (var ev in new AgentTurnLoop(
+            services!,
+            logger: loggerFactory?.CreateLogger<AgentTurnLoop>(),
+            loggerFactory: loggerFactory).Run(plan, CancellationToken.None).ConfigureAwait(true))
         {
             switch (ev)
             {

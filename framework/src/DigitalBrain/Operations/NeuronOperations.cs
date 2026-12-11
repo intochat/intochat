@@ -5,6 +5,8 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Operations;
 
@@ -39,10 +41,11 @@ public sealed class OperationHandle : IOperation, IDisposable
     private readonly TimeProvider _time;
     private readonly OperationRegistry _registry;
     private readonly bool _driven;
+    private readonly ILogger _logger;
     private DateTimeOffset _lastReport = DateTimeOffset.MinValue;
     private int _completing;
 
-    internal OperationHandle(OperationId id, BrainId brain, IOperationNeuron neuron, TimeProvider time, OperationRegistry registry, bool driven)
+    internal OperationHandle(OperationId id, BrainId brain, IOperationNeuron neuron, TimeProvider time, OperationRegistry registry, bool driven, ILogger logger)
     {
         Id = id;
         Brain = brain;
@@ -50,6 +53,7 @@ public sealed class OperationHandle : IOperation, IDisposable
         _time = time;
         _registry = registry;
         _driven = driven;
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         if (driven)
         {
             _ = MonitorAsync();
@@ -77,7 +81,7 @@ public sealed class OperationHandle : IOperation, IDisposable
 #pragma warning disable CA1031
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<OperationHandle>.Instance.LogSwallowed(error, "Monitoring operation neuron state failed.");
+            _logger.LogSwallowed(error, "Monitoring operation neuron state failed.");
         }
 #pragma warning restore CA1031
     }
@@ -217,8 +221,10 @@ public sealed class NeuronOperationsQuery(IServiceProvider services, BrainId bra
 }
 
 /// <summary>Neuron-backed operations service implementing IOperations and IOperationsQuery.</summary>
-public sealed class NeuronOperations(IServiceProvider services, BrainId brain, string origin) : IOperations, IOperationsQuery, IOperationReconciliation
+public sealed class NeuronOperations(IServiceProvider services, BrainId brain, string origin, ILogger<NeuronOperations>? logger = null) : IOperations, IOperationsQuery, IOperationReconciliation
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<NeuronOperations>.Instance;
+
     private OperationRegistry Registry => (services.GetService(typeof(OperationRegistry)) as OperationRegistry)
         ?? throw new InvalidOperationException("OperationRegistry is required in services.");
 
@@ -272,7 +278,7 @@ public sealed class NeuronOperations(IServiceProvider services, BrainId brain, s
 
         var handlers = services.GetService(typeof(OperationHandlers)) as OperationHandlers;
         var execution = handlers?.Find(plan.GetType());
-        var handle = new OperationHandle(id, brain, neuron, time, Registry, driven: execution is not null);
+        var handle = new OperationHandle(id, brain, neuron, time, Registry, driven: execution is not null, _logger);
         Registry.Add(handle);
 
         var scope = new OperationScope(brain, origin, services, null, this);

@@ -24,11 +24,17 @@ internal sealed class RegistrationCredentials(
     IModuleIntegrations<AIModule> integrations,
     TimeProvider time,
     IBrainProviderKeys? brainKeys = null,
-    DigitalBrain.Access.EdgeAuthority? edge = null) : IAiCredentials
+    DigitalBrain.Access.EdgeAuthority? edge = null,
+    ICredentialResolver? credentialResolver = null) : IAiCredentials
 {
     public async Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default)
     {
-        if (brainKeys is null || !BrainScope.IsValidId(brainId) || !AiIntegrations.KeyedProviders.Contains(provider)) { return null; }
+        if (!BrainScope.IsValidId(brainId) || !AiIntegrations.KeyedProviders.Contains(provider)) { return null; }
+        if (credentialResolver is not null)
+        {
+            return (await credentialResolver.ResolveAsync(new DigitalBrain.BrainId(brainId), provider, cancellationToken).ConfigureAwait(false)).ApiKey;
+        }
+        if (brainKeys is null) { return null; }
         using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new DigitalBrain.BrainId(brainId)));
         try { return await brainKeys.Release(brainId, AiIntegrations.IdOf(provider), cancellationToken).ConfigureAwait(false); }
         catch (ArgumentException) { return null; }
@@ -52,6 +58,18 @@ internal sealed class RegistrationCredentials(
         var snapshot = await handle.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (snapshot.Status != IntegrationStatus.Ready)
         {
+            if (credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
+            {
+                var resolved = (await credentialResolver.ResolveAsync(DigitalBrain.BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
+                if (resolved is { Length: > 0 })
+                {
+                    return new ReleasedIntegration
+                    {
+                        Snapshot = snapshot with { Status = IntegrationStatus.Ready, MissingFields = [] },
+                        Values = new(StringComparer.Ordinal) { [AiIntegrations.ApiKeyField] = resolved },
+                    };
+                }
+            }
             throw new ProviderUnavailableException(integrationId, snapshot.Status.ToString(), snapshot.MissingFields);
         }
         return await handle.ReleaseAsync(cancellationToken).ConfigureAwait(false);
@@ -75,6 +93,14 @@ internal sealed class RegistrationCredentials(
             if (_statuses.TryGetValue(integrationId, out var cached) && now - cached.ReadAt < StatusLifetime) { return cached.Snapshot; }
             using var own = edge?.Enter(edge.Module(AIModule.ModuleName, DigitalBrain.BrainId.Kernel));
             var snapshot = await integrations.Get(integrationId).ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (snapshot.Status != IntegrationStatus.Ready && credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
+            {
+                var resolved = (await credentialResolver.ResolveAsync(DigitalBrain.BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
+                if (resolved is { Length: > 0 })
+                {
+                    snapshot = snapshot with { Status = IntegrationStatus.Ready, MissingFields = [] };
+                }
+            }
             var generation = _statuses.TryGetValue(integrationId, out var previous) && SameRegistration(previous.Snapshot, snapshot)
                 ? previous.Generation : Interlocked.Increment(ref _generation);
             _statuses[integrationId] = (snapshot, now, generation);
@@ -82,6 +108,9 @@ internal sealed class RegistrationCredentials(
         }
         finally { _gate.Release(); }
     }
+
+    private static AiProvider? KeyedProvider(string integrationId)
+        => AiIntegrations.KeyedProviders.Cast<AiProvider?>().FirstOrDefault(provider => AiIntegrations.IdOf(provider!.Value) == integrationId);
 }
 
 // Test seam for hosts that build provider selection without a brain: fixed readiness, endpoints and keys.

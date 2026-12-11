@@ -6,6 +6,7 @@ using ClickHouse.Driver.ADO.Parameters;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.ClickHouse.Query;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using QueryConnection = IntoChat.OS.Modules.ClickHouse.Query.ClickHouseConnection;
 
 namespace IntoChat.OS.Modules.ClickHouse;
@@ -14,6 +15,7 @@ namespace IntoChat.OS.Modules.ClickHouse;
 // a bounded result, a bounded scan, a memory ceiling and a 15 second execution limit.
 internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string database, ILogger<ClickHouseDriverProvider>? logger = null) : IClickHouseProvider
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ClickHouseDriverProvider>.Instance;
     private static readonly TimeSpan QueryTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PingTimeout = TimeSpan.FromSeconds(3);
     private const long MaxRowsToRead = 50_000_000;
@@ -106,8 +108,7 @@ internal sealed class ClickHouseDriverProvider(ClickHouseClient client, string d
         }
         catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            if (logger is not null) { logger.LogSwallowed(error, "pinging ClickHouse connection"); }
-            else { System.Diagnostics.Trace.TraceWarning("pinging ClickHouse connection: {0}", error); }
+            _logger.LogSwallowed(error, "pinging ClickHouse connection");
             return new(false, database, null, ProviderName);
         }
     }

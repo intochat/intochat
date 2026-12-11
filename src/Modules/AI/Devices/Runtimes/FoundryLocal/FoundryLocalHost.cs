@@ -4,6 +4,7 @@ using IntoChat.OS.Modules.AI.Models;
 using Microsoft.AI.Foundry.Local;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using FoundryRequest = Microsoft.AI.Foundry.Local.Request;
 
 namespace IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
 
@@ -447,7 +448,7 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
         private static async Task<string> RunAudioSessionAsync(IModel model, string audioFilePath, CancellationToken ct)
         {
             using var session = new AudioSession(model);
-            using var request = new global::Microsoft.AI.Foundry.Local.Request();
+            using var request = new FoundryRequest();
             request.AddItem(new AudioItem(audioFilePath));
             using var response = await session.ProcessRequestAsync(request, ct).ConfigureAwait(false);
             return response

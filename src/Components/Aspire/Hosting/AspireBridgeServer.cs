@@ -6,6 +6,7 @@ using System.Threading.Channels;
 using Aspire.Hosting.ApplicationModel;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Aspire.Hosting;
 
@@ -27,6 +28,7 @@ internal sealed class AspireBridgeServer(
 
     private readonly ConcurrentDictionary<string, BridgeSnapshot> _latest = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, Channel<BridgeSnapshot>> _subscribers = new();
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AspireBridgeServer>.Instance;
 
     // Fails closed: without the AppHost's secrets the bridge is never constructed, and if a secret source cannot be read it does
     // not start (or drops that kernel's session) rather than send an unmasked line.
@@ -41,7 +43,7 @@ internal sealed class AspireBridgeServer(
         listener.Bind(new UnixDomainSocketEndPoint(endpoint.SocketPath));
         listener.Listen(backlog: 32);
 
-        logger?.LogInformation("Aspire UDS bridge listening on {SocketPath}.", endpoint.SocketPath);
+        _logger.LogInformation("Aspire UDS bridge listening on {SocketPath}.", endpoint.SocketPath);
 
         var watcher = WatchNotificationsAsync(stoppingToken);
         try
@@ -147,7 +149,7 @@ internal sealed class AspireBridgeServer(
             catch (Exception error)
 #pragma warning restore CA1031
             {
-                logger?.LogDebug(error, "Aspire UDS bridge client session ended.");
+                _logger.LogDebug(error, "Aspire UDS bridge client session ended.");
             }
         }
     }
@@ -201,7 +203,7 @@ internal sealed class AspireBridgeServer(
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            logger?.LogWarning(error, "Aspire bridge command '{Command}' failed for '{InstanceId}'.", commandName, instanceId);
+            _logger.LogWarning(error, "Aspire bridge command '{Command}' failed for '{InstanceId}'.", commandName, instanceId);
             return AspireRedaction.Reply(new BridgeCommandReply(false, error.Message));
         }
     }
@@ -234,7 +236,7 @@ internal sealed class AspireBridgeServer(
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            logger?.LogWarning(error, "Aspire bridge failed reading console tail for '{InstanceId}'.", instanceId);
+            _logger.LogWarning(error, "Aspire bridge failed reading console tail for '{InstanceId}'.", instanceId);
             return [];
         }
 
@@ -254,7 +256,7 @@ internal sealed class AspireBridgeServer(
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            logger?.LogDebug(error, "Could not delete Aspire UDS bridge socket file {SocketPath}.", path);
+            _logger.LogDebug(error, "Could not delete Aspire UDS bridge socket file {SocketPath}.", path);
         }
     }
 }

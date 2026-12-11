@@ -3,6 +3,8 @@ using System.Net;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MicrosoftSdk = Microsoft;
 using PlaywrightSdk = Microsoft.Playwright;
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
@@ -10,9 +12,11 @@ namespace IntoChat.OS.Modules.Microsoft.Playwright;
 // Connects to a page owned by the desktop. It never creates or closes native pages.
 internal sealed class PlaywrightSessionProvider(
     MicrosoftSdk.Extensions.Options.IOptions<PlaywrightModuleOptions> options,
-    TimeProvider? clock = null) : IBrowserSessionProvider, IAsyncDisposable
+    TimeProvider? clock = null,
+    ILogger<PlaywrightSessionProvider>? logger = null) : IBrowserSessionProvider, IAsyncDisposable
 {
-    private readonly ManagedBrowserSessions _managed = new(options.Value, clock ?? TimeProvider.System);
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<PlaywrightSessionProvider>.Instance;
+    private readonly ManagedBrowserSessions _managed = new(options.Value, clock ?? TimeProvider.System, (ILogger?)logger ?? NullLogger<PlaywrightSessionProvider>.Instance);
     public bool IsAppPage(string url) => options.Value.IsAppPage(url);
 
     public PlaywrightSessionProvider() : this(MicrosoftSdk.Extensions.Options.Options.Create(new PlaywrightModuleOptions())) { }
@@ -97,7 +101,7 @@ internal sealed class PlaywrightSessionProvider(
                 $"http://127.0.0.1:{attachment.Port}", new() { Timeout = 15_000 }).WaitAsync(ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var page = await SelectPageAsync(browser, attachment).WaitAsync(ct).ConfigureAwait(false);
-            var session = new PageSession(playwright, browser, page, options.Value);
+            var session = new PageSession(playwright, browser, page, options.Value, logger: _logger);
             try
             {
                 await session.InitializeAsync().WaitAsync(ct).ConfigureAwait(false);
@@ -122,8 +126,9 @@ internal sealed class PlaywrightSessionProvider(
         if (startup.IsCompletedSuccessfully) { startup.Result.Dispose(); }
     }
 
-    internal sealed class PageSession(PlaywrightSdk.IPlaywright driver, PlaywrightSdk.IBrowser browser, PlaywrightSdk.IPage page, PlaywrightModuleOptions apps, Func<Task>? release = null) : IBrowserPageSession
+    internal sealed class PageSession(PlaywrightSdk.IPlaywright driver, PlaywrightSdk.IBrowser browser, PlaywrightSdk.IPage page, PlaywrightModuleOptions apps, Func<Task>? release = null, ILogger? logger = null) : IBrowserPageSession
     {
+        private readonly ILogger _logger = logger ?? NullLogger<PlaywrightSessionProvider>.Instance;
         private const int MaxRedirects = 8;
         private readonly CancellationTokenSource _lifetime = new();
         private readonly HttpClient _http = new(new SocketsHttpHandler
@@ -342,7 +347,7 @@ internal sealed class PlaywrightSessionProvider(
             catch (Exception error) when (error is HttpRequestException or IOException or System.Net.Sockets.SocketException or ArgumentException
                 or InvalidOperationException or OperationCanceledException or PlaywrightSdk.PlaywrightException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PlaywrightSessionProvider>.Instance.LogSwallowed(error, "aborting routed Playwright browser request");
+                _logger.LogSwallowed(error, "aborting routed Playwright browser request");
                 await Task.WhenAny(route.AbortAsync("blockedbyclient")).ConfigureAwait(false);
             }
         }

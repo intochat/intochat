@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Identity;
@@ -8,13 +7,15 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
 
 // The one place the session cookie is issued. Claims are the identity-owned names (principal, account, brain, role).
 // When the host registered identity@1 sessions, the cookie's session id is the one that capability issued.
-internal sealed class AccountSessionIssuer(IServiceProvider services) : DigitalBrain.Runtime.Http.ISessionIssuer
+internal sealed class AccountSessionIssuer(IServiceProvider services, ILogger<AccountSessionIssuer>? logger = null) : DigitalBrain.Runtime.Http.ISessionIssuer
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AccountSessionIssuer>.Instance;
     public async Task<SessionIssued> IssueAsync(HttpContext http, SessionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -42,14 +43,7 @@ internal sealed class AccountSessionIssuer(IServiceProvider services) : DigitalB
             }
             catch (UnauthorizedAccessException exception)
             {
-                if (services.GetService<ILoggerFactory>()?.CreateLogger(typeof(AccountSessionIssuer)) is { } logger)
-                {
-                    logger.LogWarning(exception, "Failed to revoke identity session {SessionId} during sign-out.", sid);
-                }
-                else
-                {
-                    Trace.TraceWarning("Failed to revoke identity session '{0}' during sign-out: {1}", sid, exception.Message);
-                }
+                _logger.LogWarning(exception, "Failed to revoke identity session {SessionId} during sign-out.", sid);
             }
         }
         await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);

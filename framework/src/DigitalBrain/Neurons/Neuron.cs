@@ -24,8 +24,8 @@ public abstract class Neuron
     /// <summary>This neuron's brain: resolves typed contracts, publishes signals, and watches journaled events.</summary>
     protected IBrain Brain => _brain ??= new ContextBrain(Context);
 
-    // True once a runtime attached this neuron; a detached instance (a preview) has no id.
-    internal bool IsAttached => _context is not null;
+    /// <summary>True once a runtime attached this neuron; a detached instance (such as an offline preview) has no id or context.</summary>
+    protected internal bool IsAttached => _context is not null;
 
     private protected INeuronSeat Seat => _seat ?? throw new InvalidOperationException("This context carries no seat: attach through a runtime, TestOS or FakeNeuronContext.");
 
@@ -145,21 +145,6 @@ public abstract class Neuron
 
     /// <summary>Runs when the named timer or reminder fires. Ticks are turns.</summary>
     protected virtual Task OnReminder(string name, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    /// <summary>Returns a host logger for <paramref name="category"/>, falling back to <see cref="Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance"/> when no host factory is wired.</summary>
-    protected ILogger GetLogger(string? category = null)
-    {
-        var name = string.IsNullOrWhiteSpace(category) ? GetType().FullName ?? GetType().Name : category;
-        try
-        {
-            return (_seat?.Services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger(name)
-                ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
-        }
-        catch (Exception ex) when (ex is NotSupportedException or ObjectDisposedException or InvalidOperationException)
-        {
-            return Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
-        }
-    }
 
     internal Task Remind(string name, CancellationToken cancellationToken) => OnReminder(name, cancellationToken);
 }

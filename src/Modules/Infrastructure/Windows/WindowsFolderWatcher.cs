@@ -7,6 +7,7 @@ using IntoChat.Sdk;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
@@ -19,7 +20,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
     private readonly Func<string, FileChanged, CancellationToken, Task>? _publisher;
     private readonly TimeProvider _clock;
     private readonly TimeSpan _debounce;
-    private readonly ILogger<WindowsFolderWatcher>? _logger;
+    private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, WatchEntry> _watches = new(StringComparer.Ordinal);
     private readonly FolderChangeDebouncer _debouncer;
     private readonly object _lifecycleLock = new();
@@ -48,7 +49,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         _publisher = publisher;
         _clock = clock ?? TimeProvider.System;
         _debounce = debounce ?? DefaultDebounce;
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<WindowsFolderWatcher>.Instance;
         _debouncer = new FolderChangeDebouncer(_clock, _debounce, PublishAsync, _logger);
     }
 
@@ -117,13 +118,13 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
             }
             catch (ArgumentException error)
             {
-                _logger?.LogWarning(error, "Skipping watch for invalid host path '{HostPath}' on slot '{Slot}'.", grant.HostPath, grant.Slot);
+                _logger.LogWarning(error, "Skipping watch for invalid host path '{HostPath}' on slot '{Slot}'.", grant.HostPath, grant.Slot);
                 continue;
             }
 
             if (!Directory.Exists(normalizedRoot))
             {
-                _logger?.LogDebug("Skipping watch for missing host folder '{HostPath}' on slot '{Slot}'.", normalizedRoot, grant.Slot);
+                _logger.LogDebug("Skipping watch for missing host folder '{HostPath}' on slot '{Slot}'.", normalizedRoot, grant.Slot);
                 continue;
             }
 
@@ -211,7 +212,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         watcher.Error += (_, args) =>
         {
             var error = args.GetException();
-            _logger?.LogWarning(error, "FileSystemWatcher error on '{Root}' (slot '{Slot}').", normalizedRoot, slot);
+            _logger.LogWarning(error, "FileSystemWatcher error on '{Root}' (slot '{Slot}').", normalizedRoot, slot);
         };
         watcher.EnableRaisingEvents = true;
         return entry;
@@ -237,7 +238,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
                 }
                 catch (Exception error) when (error is UnauthorizedAccessException or IOException or ObjectDisposedException)
                 {
-                    _logger?.LogDebug(error, "Ignoring transient directory enumeration on '{FullPath}'.", fullPath);
+                    _logger.LogDebug(error, "Ignoring transient directory enumeration on '{FullPath}'.", fullPath);
                 }
             }
             return;
@@ -260,7 +261,7 @@ internal sealed class WindowsFolderWatcher : IHostedService, IDisposable
         }
         catch (Exception error) when (error is UnauthorizedAccessException or IOException or ObjectDisposedException)
         {
-            _logger?.LogDebug(error, "Ignoring confined or transient path event '{FullPath}' on '{Root}'.", fullPath, entry.NormalizedRoot);
+            _logger.LogDebug(error, "Ignoring confined or transient path event '{FullPath}' on '{Root}'.", fullPath, entry.NormalizedRoot);
             return;
         }
 

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Identity.Accounts;
@@ -39,11 +40,12 @@ public static class Day0EphemeralBootstrap
         var auth = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
         if (!auth.Day0EphemeralTry) { return app; }
 
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(Day0EphemeralBootstrap));
         app.Use(async (context, next) =>
         {
             if (ShouldBootstrap(context.Request))
             {
-                var continuePipeline = await TryMintIfUnauthenticatedAsync(context).ConfigureAwait(false);
+                var continuePipeline = await TryMintIfUnauthenticatedAsync(context, logger).ConfigureAwait(false);
                 if (!continuePipeline) { return; }
             }
             await next(context).ConfigureAwait(false);
@@ -109,7 +111,7 @@ public static class Day0EphemeralBootstrap
         return false;
     }
 
-    internal static async Task<bool> TryMintIfUnauthenticatedAsync(HttpContext context)
+    internal static async Task<bool> TryMintIfUnauthenticatedAsync(HttpContext context, ILogger? logger = null)
     {
         var services = context.RequestServices;
         var ephemeral = services.GetService<EphemeralBrainRegistry>();
@@ -194,8 +196,7 @@ public static class Day0EphemeralBootstrap
         context.User = mintedUser;
         context.Items[MintedPrincipalItemKey] = mintedUser;
 
-        var logger = services.GetService<ILoggerFactory>()?.CreateLogger(typeof(Day0EphemeralBootstrap));
-        logger?.LogInformation("Day-0 ephemeral brain {BrainId} minted in RAM", record.BrainId);
+        (logger ?? NullLogger.Instance).LogInformation("Day-0 ephemeral brain {BrainId} minted in RAM", record.BrainId);
         return true;
     }
 }

@@ -2,6 +2,7 @@ using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Log;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Metering;
 
@@ -11,6 +12,7 @@ internal sealed class MeteringEmbeddingGenerator(
     IEmbeddingGenerator<string, Embedding<float>> innerGenerator, ICostMeter meter, Funding funding, string model, ILogger? logger = null)
     : DelegatingEmbeddingGenerator<string, Embedding<float>>(innerGenerator)
 {
+    private readonly ILogger _logger = logger ?? NullLogger<MeteringEmbeddingGenerator>.Instance;
     public override async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values, EmbeddingGenerationOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -25,7 +27,7 @@ internal sealed class MeteringEmbeddingGenerator(
             catch (Exception exception)
             {
                 // Metering is an observer: a ledger fault must never fail the embedding call.
-                (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MeteringEmbeddingGenerator>.Instance).LogSwallowed(exception, "embedding call metering failed");
+                _logger.LogSwallowed(exception, "embedding call metering failed");
             }
         }
         return embeddings;

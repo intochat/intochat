@@ -7,6 +7,8 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
@@ -20,27 +22,36 @@ public sealed class ConversationChatClient : IChatClient
 
     private readonly Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> _open;
     private readonly Func<TalkTool, CancellationToken, Task>? _onToolEvent;
+    private readonly ILogger _logger;
 
     private ConversationChatClient(
         Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> open,
-        Func<TalkTool, CancellationToken, Task>? onToolEvent)
+        Func<TalkTool, CancellationToken, Task>? onToolEvent,
+        ILogger<ConversationChatClient>? logger = null)
     {
         _open = open;
         _onToolEvent = onToolEvent;
+        _logger = (ILogger?)logger ?? NullLogger<ConversationChatClient>.Instance;
     }
 
-    internal ConversationChatClient(IConversation conversation, ISignalWatch watch, Func<TalkTool, CancellationToken, Task>? onToolEvent = null)
-        : this(_ => Task.FromResult((conversation, watch)), onToolEvent)
+    internal ConversationChatClient(
+        IConversation conversation,
+        ISignalWatch watch,
+        Func<TalkTool, CancellationToken, Task>? onToolEvent = null,
+        ILogger<ConversationChatClient>? logger = null)
+        : this(_ => Task.FromResult((conversation, watch)), onToolEvent, logger)
     {
         ArgumentNullException.ThrowIfNull(conversation);
         ArgumentNullException.ThrowIfNull(watch);
     }
 
     // A client whose conversation is resolved for each turn, for hosts that serve whoever is calling (DevUI's current conversation).
-    public static IChatClient PerTurn(Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> open)
+    public static IChatClient PerTurn(
+        Func<CancellationToken, Task<(IConversation Conversation, ISignalWatch Watch)>> open,
+        ILogger<ConversationChatClient>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(open);
-        return new ConversationChatClient(open, onToolEvent: null);
+        return new ConversationChatClient(open, onToolEvent: null, logger);
     }
 
     public async Task<ChatResponse> GetResponseAsync(
@@ -201,7 +212,7 @@ public sealed class ConversationChatClient : IChatClient
         }
     }
 
-    private static async Task PumpAsync<TSignal>(
+    private async Task PumpAsync<TSignal>(
         IConversation conversation,
         ISignalWatch watch,
         TaskCompletionSource ready,
@@ -225,13 +236,13 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConversationChatClient>.Instance.LogSwallowed(error, "watching conversation signals for a conversation turn");
+            _logger.LogSwallowed(error, "watching conversation signals for a conversation turn");
             ready.TrySetException(error);
             writer.TryComplete(error);
         }
     }
 
-    private static async Task StopConversationBestEffortAsync(IConversation conversation)
+    private async Task StopConversationBestEffortAsync(IConversation conversation)
     {
         try
         {
@@ -239,11 +250,11 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConversationChatClient>.Instance.LogSwallowed(error, "stopping conversation run after the turn was cancelled");
+            _logger.LogSwallowed(error, "stopping conversation run after the turn was cancelled");
         }
     }
 
-    private static async Task AwaitPumpAsync(Task pump)
+    private async Task AwaitPumpAsync(Task pump)
     {
         try
         {
@@ -254,7 +265,7 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConversationChatClient>.Instance.LogSwallowed(error, "shutting down conversation signal watch pump");
+            _logger.LogSwallowed(error, "shutting down conversation signal watch pump");
         }
     }
 

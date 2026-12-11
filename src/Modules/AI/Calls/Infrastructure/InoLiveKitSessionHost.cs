@@ -382,7 +382,7 @@ internal sealed class InoLiveKitSessionHost(
                 realtimeClient = talk.Client;
                 var rawVoice = !string.IsNullOrWhiteSpace(voicePreferences?.Voice)
                     ? VoiceSettings.NormalizeVoicePersona(voicePreferences.Voice)
-                    : await VoiceSettings.ReadVoicePersonaAsync(neuronProxies, hostBrain, ct).ConfigureAwait(false);
+                    : await VoiceSettings.ReadVoicePersonaAsync(neuronProxies, hostBrain, ct, logger).ConfigureAwait(false);
                 var resolvedVoice = ResolveProviderVoice(talk.Model, rawVoice);
                 var curatedTools = talk.RecordsItself
                     ? null

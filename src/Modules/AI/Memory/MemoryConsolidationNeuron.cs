@@ -4,6 +4,7 @@ using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -20,7 +21,7 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
     internal const string ToolPrecedentsKey = "tools";
     internal const string ToolPrecedentDomain = "turn.tool";
 
-    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MemoryConsolidationNeuron>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<MemoryConsolidationNeuron>.Instance;
 
     [On]
     public async Task On(TurnSettled settled)
@@ -51,7 +52,7 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Logger.LogWarning(error, "System-1 precedent for turn {RunId} could not be learned.", settled.RunId);
+                _logger.LogWarning(error, "System-1 precedent for turn {RunId} could not be learned.", settled.RunId);
             }
         }
     }
@@ -103,7 +104,7 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Logger.LogDebug(error, "Unified Qdrant/RelateDB consolidation skipped for turn {RunId}.", settled.RunId);
+            _logger.LogDebug(error, "Unified Qdrant/RelateDB consolidation skipped for turn {RunId}.", settled.RunId);
         }
     }
 
@@ -116,7 +117,7 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Logger.LogWarning(error, "Episode could not be consolidated into {Scope}.", scope);
+            _logger.LogWarning(error, "Episode could not be consolidated into {Scope}.", scope);
         }
     }
 

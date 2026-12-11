@@ -3,19 +3,19 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.Aspire.Bridge;
 
 // Connects to the AppHost's local Unix Domain Socket (zero open TCP ports):
 // - Holds one NDJSON event stream to update AspireHostStore and notify active brains via IAspireFeed.
 // - Sends short-lived NDJSON requests for ExecuteAsync and ConsoleLogAsync.
-internal sealed class AspireBridgeClient(
+internal sealed partial class AspireBridgeClient(
     AspireHostStore store,
     IConfiguration configuration,
     IServiceProvider services,
@@ -24,6 +24,8 @@ internal sealed class AspireBridgeClient(
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(10);
+
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AspireBridgeClient>.Instance;
 
     private string? SocketPath => configuration[AspireBridgeProtocol.SocketPathKey];
 
@@ -52,7 +54,7 @@ internal sealed class AspireBridgeClient(
 #pragma warning restore CA1031
             {
                 store.SetConnected(false);
-                logger?.LogDebug(error, "Aspire UDS bridge stream disconnected; reconnecting in {Delay}.", backoff);
+                _logger.LogDebug(error, "Aspire UDS bridge stream disconnected; reconnecting in {Delay}.", backoff);
             }
 
             store.SetConnected(false);
@@ -84,7 +86,7 @@ internal sealed class AspireBridgeClient(
         await writer.WriteLineAsync(subscribe.AsMemory(), ct).ConfigureAwait(false);
 
         store.SetConnected(true);
-        logger?.LogInformation("Connected to Aspire AppHost UDS bridge.");
+        _logger.LogInformation("Connected to Aspire AppHost UDS bridge.");
 
         while (!ct.IsCancellationRequested)
         {
@@ -138,7 +140,7 @@ internal sealed class AspireBridgeClient(
             catch (Exception error)
 #pragma warning restore CA1031
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireBridgeClient>.Instance.LogSwallowed(error, $"notifying brain {brain} of Aspire resource changes");
+                LogBrainNotifyFailed(_logger, error, brain.Value);
             }
         }
     }
@@ -170,7 +172,7 @@ internal sealed class AspireBridgeClient(
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireBridgeClient>.Instance.LogSwallowed(error, $"executing Aspire command '{command}' on '{instanceId}'");
+            LogCommandFailed(_logger, error, command, instanceId);
             return new BridgeCommandReply(false, error.Message);
         }
     }
@@ -202,7 +204,7 @@ internal sealed class AspireBridgeClient(
         catch (Exception error)
 #pragma warning restore CA1031
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireBridgeClient>.Instance.LogSwallowed(error, $"reading Aspire console log for '{instanceId}'");
+            LogConsoleReadFailed(_logger, error, instanceId);
             return [];
         }
     }
@@ -222,4 +224,13 @@ internal sealed class AspireBridgeClient(
         var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
         return string.IsNullOrWhiteSpace(line) ? default : JsonSerializer.Deserialize<TReply>(line, JsonOptions);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure notifying brain {Brain} of Aspire resource changes.")]
+    private static partial void LogBrainNotifyFailed(ILogger logger, Exception error, string brain);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure executing Aspire command '{Command}' on '{InstanceId}'.")]
+    private static partial void LogCommandFailed(ILogger logger, Exception error, string command, string instanceId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reading Aspire console log for '{InstanceId}'.")]
+    private static partial void LogConsoleReadFailed(ILogger logger, Exception error, string instanceId);
 }

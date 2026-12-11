@@ -5,6 +5,7 @@ using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Http;
+using DigitalBrain.Components;
 using DigitalBrain.Log;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
@@ -27,6 +28,7 @@ using IntoChat.OS.Modules.Infrastructure.Qdrant;
 using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
@@ -34,6 +36,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Orleans.Hosting;
+using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Host.Kernel;
@@ -67,6 +70,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddLogging();
         var homeRoot = configuration[IntoChatOSNames.HomeKey];
         var vectorRoot = string.Equals(homeRoot, ":memory:", StringComparison.OrdinalIgnoreCase)
             ? null
@@ -76,16 +80,19 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IMemoryEmbedder>(sp => new HybridMemoryEmbedder(
             sp.GetServices<IntoChat.OS.Modules.Devices.ILocalRuntime>(),
             sp,
-            sp.GetService<ILoggerFactory>()?.CreateLogger<HybridMemoryEmbedder>()));
+            sp.GetRequiredService<ILogger<HybridMemoryEmbedder>>()));
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
-            new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));
+            new LocalHybridVectorMemoryIndex(
+                vectorRoot,
+                sp.GetRequiredService<IMemoryEmbedder>(),
+                sp.GetRequiredService<ILogger<LocalHybridVectorMemoryIndex>>()));
         services.TryAddSingleton<IVectorMemoryIndex>(sp =>
             new QdrantHybridVectorMemoryIndex(
                 sp.GetRequiredService<LocalHybridVectorMemoryIndex>(),
                 sp.GetRequiredService<IMemoryEmbedder>(),
                 sp.GetService<IQdrant>(),
                 sp.GetService<IConfiguration>() ?? configuration,
-                sp.GetService<ILoggerFactory>()?.CreateLogger<QdrantHybridVectorMemoryIndex>()));
+                sp.GetRequiredService<ILogger<QdrantHybridVectorMemoryIndex>>()));
 
         var options = AIOptionsRuntime.Read(configuration);
 
@@ -94,6 +101,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(AiInferenceJson.Default);
         DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalFormatResolver(services, WorkJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<ICredentialResolver, LayeredCredentialResolver>();
         services.TryAddSingleton<IAiCredentials, RegistrationCredentials>();
         services.TryAddSingleton<BrainKeyAvailability>();
         services.TryAddSingleton<ProviderPublicEndpoints>();
@@ -120,7 +128,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
         services.TryAddSingleton<IntoChat.OS.Modules.AI.Calls.Domain.CallAuthority>(sp => new IntoChat.OS.Modules.AI.Calls.Domain.CallAuthority(
-            sp.GetService<global::DigitalBrain.Components.IFriendCheck>(),
+            sp.GetService<IFriendCheck>(),
             sp.GetService<TimeProvider>()));
         services.TryAddSingleton<ICallRoomRepository, NeuronCallRoomRepository>();
         services.TryAddSingleton<LiveKitMediaRoomAdapter>();
@@ -155,25 +163,38 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 http.RequestAborted).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         });
-        endpoints.MapPost("/ai/speech", async http =>
+        endpoints.MapPost("/ai/speech", async (
+            HttpContext http,
+            IVoiceClients clients,
+            ILogger<TalkEvent> logger,
+            CancellationToken ct) =>
         {
             var result = await SpeechEndpoint.HandleAsync(
                 http,
-                http.RequestServices.GetRequiredService<IVoiceClients>(),
-                http.RequestAborted).ConfigureAwait(false);
+                clients,
+                ct,
+                logger).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         });
-        endpoints.MapPost("/ai/attachments", async http =>
+        endpoints.MapPost("/ai/attachments", async (
+            HttpContext http,
+            FileAttachmentStore store,
+            IVoiceClients voiceClients,
+            IAudioConverter? audioConverter,
+            DigitalBrain.Capabilities.Secrets.ISecretRedactor? redactor,
+            ILogger<FileAttachmentStore> logger,
+            CancellationToken ct) =>
         {
             var result = await AttachmentEndpoints.UploadAsync(
                 http,
-                http.RequestServices.GetRequiredService<FileAttachmentStore>(),
-                http.RequestServices.GetRequiredService<IVoiceClients>(),
-                http.RequestServices.GetService<IAudioConverter>(),
-                http.RequestServices.GetService<DigitalBrain.Capabilities.Secrets.ISecretRedactor>(),
-                http.RequestAborted).ConfigureAwait(false);
+                store,
+                voiceClients,
+                audioConverter,
+                redactor,
+                ct,
+                logger).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
-        }).WithMetadata(new global::Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(AttachmentEndpoints.MaxUploadRequestBytes));
+        }).WithMetadata(new RequestSizeLimitAttribute(AttachmentEndpoints.MaxUploadRequestBytes));
         AttachmentEndpoints.MapChunkedUpload(endpoints);
         endpoints.MapGet("/ai/attachments/{id}", async (HttpContext http, string id) =>
         {
@@ -201,12 +222,19 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 http.RequestAborted).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         });
-        endpoints.Map("/ai/talk", http => TalkEndpoint.Run(
+        endpoints.Map("/ai/talk", (
+            HttpContext http,
+            INeuronProxies brain,
+            IVoiceClients voice,
+            IIntoChatOSBrains brains,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) => TalkEndpoint.Run(
             http,
-            http.RequestServices.GetRequiredService<INeuronProxies>(),
-            http.RequestServices.GetRequiredService<IVoiceClients>(),
-            http.RequestServices.GetRequiredService<IntoChat.OS.Host.Brains.IIntoChatOSBrains>(),
-            http.RequestAborted))
+            brain,
+            voice,
+            brains,
+            ct,
+            loggerFactory))
             .AllowAnonymous()
             .WithMetadata(IntoChat.OS.Host.Http.OptionalSessionMetadata.Instance);
     }

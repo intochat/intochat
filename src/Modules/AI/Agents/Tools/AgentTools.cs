@@ -5,6 +5,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Surface;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;
 
@@ -66,15 +67,17 @@ internal static class AgentTools
         EdgeAuthority? edge,
         INeuronProxies proxies,
         string conversation,
-        IReadOnlyList<string> appIds)
-        => Operations(edge, proxies, conversation, appIds, ComponentManifests.All);
+        IReadOnlyList<string> appIds,
+        ILogger? logger = null)
+        => Operations(edge, proxies, conversation, appIds, ComponentManifests.All, logger);
 
     internal static IReadOnlyList<OperationTool> Operations(
         EdgeAuthority? edge,
         INeuronProxies proxies,
         string conversation,
         IReadOnlyList<string> appIds,
-        IEnumerable<ComponentManifest> manifests)
+        IEnumerable<ComponentManifest> manifests,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(proxies);
         ArgumentNullException.ThrowIfNull(appIds);
@@ -112,7 +115,7 @@ internal static class AgentTools
 
             foreach (var op in manifest.Operations)
             {
-                var tool = new OperationTool(manifest.Id, op, manifest.Face?.Title, edge, proxies, conversation);
+                var tool = new OperationTool(manifest.Id, op, manifest.Face?.Title, edge, proxies, conversation, logger);
                 if (seenNames.Add(tool.Name))
                 {
                     tools.Add(tool);

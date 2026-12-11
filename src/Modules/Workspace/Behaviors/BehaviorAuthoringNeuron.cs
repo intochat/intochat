@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Behaviors;
 
@@ -35,7 +36,7 @@ internal sealed record BehaviorAuthoringState(
 /// <see cref="IBehaviorHost"/> only upon owner confirmation.
 /// </summary>
 [Neuron("behavior.authoring")]
-internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
+internal sealed class BehaviorAuthoringNeuron(ILogger<BehaviorAuthoringNeuron> logger, EdgeAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
 {
     private static readonly AppPackageCompiler Compiler = new();
 
@@ -97,7 +98,7 @@ internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neur
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                System.Diagnostics.Trace.TraceInformation($"behavior.authoring consent card skipped: {ex.Message}");
+                logger.LogInformation(ex, "behavior.authoring consent card skipped.");
             }
         }
 
@@ -202,7 +203,7 @@ internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neur
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                System.Diagnostics.Trace.TraceInformation($"behavior.authoring share card skipped: {ex.Message}");
+                logger.LogInformation(ex, "behavior.authoring share card skipped.");
             }
         }
 

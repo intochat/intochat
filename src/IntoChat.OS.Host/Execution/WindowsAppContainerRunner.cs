@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32.SafeHandles;
 using Native = IntoChat.OS.Host.Execution.WindowsConfinementNative;
 
@@ -43,7 +44,7 @@ public sealed class WindowsAppContainerRunner : IConfinedProcessRunner
         uint dwCapabilityCount,
         out IntPtr ppSidAppContainerSid);
 
-    private readonly ILogger<WindowsAppContainerRunner>? _logger;
+    private readonly ILogger _logger;
     private readonly CreateAppContainerProfileDelegate _createAppContainerProfile;
     private readonly WindowsAppContainerAclManager _aclManager;
 
@@ -56,9 +57,9 @@ public sealed class WindowsAppContainerRunner : IConfinedProcessRunner
         ILogger<WindowsAppContainerRunner>? logger,
         CreateAppContainerProfileDelegate createAppContainerProfile)
     {
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<WindowsAppContainerRunner>.Instance;
         _createAppContainerProfile = createAppContainerProfile ?? Native.CreateAppContainerProfile;
-        _aclManager = new WindowsAppContainerAclManager(logger);
+        _aclManager = new WindowsAppContainerAclManager(_logger);
     }
 
     internal static WindowsJobLimitSummary ComputeJobLimits(ConfinementSpec spec)
@@ -359,28 +360,14 @@ public sealed class WindowsAppContainerRunner : IConfinedProcessRunner
                 grantedWorkDirs.Clear();
 
                 var limits = WindowsJobObjectHost.ComputeLimits(spec);
-                if (_logger is not null)
-                {
-                    _logger.LogWarning(
-                        ex,
-                        "AppContainer isolation unavailable for sandbox {SandboxId} (LPAC={UseLpac}); falling back to degraded JobObject confinement while unconditionally enforcing Win32 Job Object limits (MemoryBytes={MaxMemoryBytes}, ActiveProcesses={MaxProcesses}, UIRestrictions=0x{UiRestrictions:X}, KillOnClose=true), 3-handle stdio allowlist, sanitized environment, and temp-dir purge.",
-                        spec.SandboxId,
-                        spec.UseLessPrivilegedAppContainer,
-                        limits.JobMemoryLimitBytes,
-                        limits.ActiveProcessLimit,
-                        limits.UiRestrictionFlags);
-                }
-                else
-                {
-                    Trace.TraceWarning(
-                        "AppContainer isolation unavailable for sandbox '{0}' (LPAC={1}); falling back to degraded JobObject confinement with unconditional Win32 Job Object limits (MemoryBytes={2}, ActiveProcesses={3}, UIRestrictions=0x{4:X}): {5}",
-                        spec.SandboxId,
-                        spec.UseLessPrivilegedAppContainer,
-                        limits.JobMemoryLimitBytes,
-                        limits.ActiveProcessLimit,
-                        limits.UiRestrictionFlags,
-                        ex.Message);
-                }
+                _logger.LogWarning(
+                    ex,
+                    "AppContainer isolation unavailable for sandbox {SandboxId} (LPAC={UseLpac}); falling back to degraded JobObject confinement while unconditionally enforcing Win32 Job Object limits (MemoryBytes={MaxMemoryBytes}, ActiveProcesses={MaxProcesses}, UIRestrictions=0x{UiRestrictions:X}, KillOnClose=true), 3-handle stdio allowlist, sanitized environment, and temp-dir purge.",
+                    spec.SandboxId,
+                    spec.UseLessPrivilegedAppContainer,
+                    limits.JobMemoryLimitBytes,
+                    limits.ActiveProcessLimit,
+                    limits.UiRestrictionFlags);
             }
         }
 
@@ -672,6 +659,7 @@ public sealed class WindowsAppContainerRunner : IConfinedProcessRunner
             return;
         }
 
+        var log = logger ?? NullLogger.Instance;
         for (var attempt = 0; attempt < 5; attempt++)
         {
             try
@@ -688,15 +676,7 @@ public sealed class WindowsAppContainerRunner : IConfinedProcessRunner
             {
                 if (attempt == 4)
                 {
-                    if (logger is not null)
-                    {
-                        logger.LogWarning(ex, "Could not recursively purge sandbox temp directory {TempDirectory}.", directory);
-                    }
-                    else
-                    {
-                        Trace.TraceWarning("Could not recursively purge sandbox temp directory '{0}': {1}", directory, ex.Message);
-                    }
-
+                    log.LogWarning(ex, "Could not recursively purge sandbox temp directory {TempDirectory}.", directory);
                     return;
                 }
 

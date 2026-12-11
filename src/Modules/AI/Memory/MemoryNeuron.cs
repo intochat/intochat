@@ -10,6 +10,7 @@ using DigitalBrain.State;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -28,7 +29,7 @@ internal sealed record MemoryState(
 }
 
 [Neuron("ai.memory", State = "memory")]
-internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
+internal sealed partial class MemoryNeuron : Neuron<MemoryState>, IMemory
 {
     internal const int MaxEpisodes = 1024;
     internal const int MaxFacts = 4096;
@@ -46,16 +47,19 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     private readonly IMemoryEmbedder _embedder;
     private readonly IBrainActivityTap? _activityTap;
     private readonly DigitalBrain.Access.EdgeAuthority? _edgeAuthority;
+    private readonly ILogger _logger;
 
     public MemoryNeuron(
         IMemoryEmbedder embedder,
         IBrainActivityTap? activityTap = null,
-        DigitalBrain.Access.EdgeAuthority? edgeAuthority = null)
+        DigitalBrain.Access.EdgeAuthority? edgeAuthority = null,
+        ILogger<MemoryNeuron>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(embedder);
         _embedder = embedder;
         _activityTap = activityTap;
         _edgeAuthority = edgeAuthority;
+        _logger = (ILogger?)logger ?? NullLogger<MemoryNeuron>.Instance;
     }
 
     private IDisposable? EnterModuleScope()
@@ -784,7 +788,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"ai.memory RelateDB fact mirror skipped: {ex.Message}");
+            LogRelateFactMirrorSkipped(_logger, ex);
         }
     }
 
@@ -809,7 +813,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            GetLogger().LogWarning(ex, "RelateDB rule/preference mirror failed for {NoteId}.", note.Id);
+            _logger.LogWarning(ex, "RelateDB rule/preference mirror failed for {NoteId}.", note.Id);
         }
     }
 
@@ -827,7 +831,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            GetLogger().LogWarning(ex, "RelateDB delete sync failed for {ItemId}.", itemId);
+            _logger.LogWarning(ex, "RelateDB delete sync failed for {ItemId}.", itemId);
         }
     }
 
@@ -850,7 +854,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"ai.memory RelateDB edge mirror skipped: {ex.Message}");
+            LogRelateEdgeMirrorSkipped(_logger, ex);
         }
     }
 
@@ -875,7 +879,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"ai.memory IPersonalMemory fact sync skipped: {ex.Message}");
+            LogPersonalMemoryFactSyncSkipped(_logger, ex);
         }
     }
 
@@ -904,7 +908,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"ai.memory IPersonalMemory note sync skipped: {ex.Message}");
+            LogPersonalMemoryNoteSyncSkipped(_logger, ex);
         }
     }
 
@@ -929,7 +933,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"ai.memory IPersonalMemory episode sync skipped: {ex.Message}");
+            LogPersonalMemoryEpisodeSyncSkipped(_logger, ex);
         }
     }
 
@@ -943,7 +947,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"ai.memory IPersonalMemory delete sync skipped: {ex.Message}");
+            LogPersonalMemoryDeleteSyncSkipped(_logger, ex);
         }
     }
 
@@ -991,4 +995,22 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         return null;
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "ai.memory RelateDB fact mirror skipped")]
+    private static partial void LogRelateFactMirrorSkipped(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "ai.memory RelateDB edge mirror skipped")]
+    private static partial void LogRelateEdgeMirrorSkipped(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "ai.memory IPersonalMemory fact sync skipped")]
+    private static partial void LogPersonalMemoryFactSyncSkipped(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "ai.memory IPersonalMemory note sync skipped")]
+    private static partial void LogPersonalMemoryNoteSyncSkipped(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "ai.memory IPersonalMemory episode sync skipped")]
+    private static partial void LogPersonalMemoryEpisodeSyncSkipped(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "ai.memory IPersonalMemory delete sync skipped")]
+    private static partial void LogPersonalMemoryDeleteSyncSkipped(ILogger logger, Exception error);
 }

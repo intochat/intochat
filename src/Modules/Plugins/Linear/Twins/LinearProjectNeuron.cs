@@ -1,18 +1,22 @@
 using DigitalBrain.Neurons;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Linear;
 
 /// <summary>1:1 DDD Aggregate Twin neuron for a Linear project, keyed by project slug.</summary>
 [Neuron(LinearKeys.ProjectNeuronType, State = "linear-project")]
-internal sealed class LinearProjectNeuron : Neuron<LinearProjectState>, ILinearProject, ILinearProjectSync
+internal sealed class LinearProjectNeuron(ILogger<LinearProjectNeuron>? logger = null) : Neuron<LinearProjectState>, ILinearProject, ILinearProjectSync
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearProjectNeuron>.Instance;
+
     public new async Task<LinearProjectState> State(CancellationToken ct = default)
     {
         RequireSameBrain();
         var slug = EffectiveSlug();
         if (string.IsNullOrEmpty(base.State.ProjectId) && base.State.Issues.Length == 0 && base.State.Milestones.Length == 0
             && await LinearTwinSupport.QueryFirstConnectedAsync(
-                Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.ReadProject, Key: slug), static r => r.Project, ct).ConfigureAwait(true) is { } remote)
+                Brain, Id.Brain, _logger, new(LinearTwinOpKind.ReadProject, Key: slug), static r => r.Project, ct).ConfigureAwait(true) is { } remote)
         {
             return remote with { Slug = slug };
         }
@@ -35,7 +39,7 @@ internal sealed class LinearProjectNeuron : Neuron<LinearProjectState>, ILinearP
         }
 
         var milestone = (await LinearTwinSupport.MutateFirstConnectedAsync(
-            Brain, Id.Brain, GetLogger(), new(LinearTwinOpKind.EnsureMilestone, Key: slug, TextA: cleanName, TextB: cleanDescription), ct).ConfigureAwait(true))?.Milestone
+            Brain, Id.Brain, _logger, new(LinearTwinOpKind.EnsureMilestone, Key: slug, TextA: cleanName, TextB: cleanDescription), ct).ConfigureAwait(true))?.Milestone
             ?? (existing is not null
                 ? existing with { Description = cleanDescription }
                 : new LinearMilestoneSummary

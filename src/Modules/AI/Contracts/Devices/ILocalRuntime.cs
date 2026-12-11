@@ -26,6 +26,14 @@ public interface ILocalRuntime
 
     IAsyncEnumerable<InstallProgress> Install(ModelId id, CancellationToken ct);
 
+    async Task InstallAsync(ModelId id, IProgress<InstallProgress>? progress, CancellationToken ct)
+    {
+        await foreach (var item in Install(id, ct).ConfigureAwait(false))
+        {
+            progress?.Report(item);
+        }
+    }
+
     Task Remove(ModelId id, CancellationToken ct);
 
     IChatClient Chat(ModelId id);

@@ -17,6 +17,7 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Aspire.Screens;
@@ -54,13 +55,9 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
 {
     public const string AppName = "aspire";
 
-    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireApp>.Instance;
+    private ILogger Log { get; }
 
     private IConfiguration? Configuration { get; }
-
-    private ILogger<AspireApp>? InjectedLogger { get; }
-
-    private ILogger Log => InjectedLogger ?? ConsoleLog;
 
     public AspireApp() : this(null, null) { }
 
@@ -68,7 +65,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     public AspireApp(IConfiguration? configuration = null, ILogger<AspireApp>? logger = null)
     {
         Configuration = configuration;
-        InjectedLogger = logger;
+        Log = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<AspireApp>(

@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Execution;
 
@@ -223,11 +224,11 @@ public static class PosixSandboxCommandBuilder
 /// <summary>POSIX implementation of <see cref="IConfinedProcessRunner"/> using Linux <c>bwrap</c> or macOS <c>sandbox-exec</c>.</summary>
 public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
 {
-    private readonly ILogger<PosixConfinedProcessRunner>? _logger;
+    private readonly ILogger _logger;
 
     public PosixConfinedProcessRunner(ILogger<PosixConfinedProcessRunner>? logger = null)
     {
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<PosixConfinedProcessRunner>.Instance;
     }
 
     public ConfinedProcessSession StartSession(ConfinementSpec spec)
@@ -284,11 +285,11 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 timedOut = true;
-                KillEntireProcessTree(process);
+                KillEntireProcessTree(process, _logger);
             }
             catch (OperationCanceledException)
             {
-                KillEntireProcessTree(process);
+                KillEntireProcessTree(process, _logger);
                 throw;
             }
 
@@ -336,7 +337,7 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
             mode = ConfinementMode.PosixSanitizedProcess;
             fileName = spec.ExecutablePath;
             arguments = spec.Arguments;
-            _logger?.LogWarning(
+            _logger.LogWarning(
                 "OS namespace confinement (bwrap/sandbox-exec) unavailable for sandbox {SandboxId}; falling back to sanitized process execution with scrubbed environment and per-session temp-dir purge.",
                 spec.SandboxId);
         }
@@ -389,24 +390,18 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
             return;
         }
 
+        var log = logger ?? NullLogger.Instance;
         try
         {
             Directory.Delete(directory, recursive: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (logger is not null)
-            {
-                logger.LogWarning(ex, "Could not recursively purge POSIX sandbox temp directory {TempDirectory}.", directory);
-            }
-            else
-            {
-                Trace.TraceWarning("Could not recursively purge POSIX sandbox temp directory '{0}': {1}", directory, ex.Message);
-            }
+            log.LogWarning(ex, "Could not recursively purge POSIX sandbox temp directory {TempDirectory}.", directory);
         }
     }
 
-    private static void KillEntireProcessTree(Process process)
+    private static void KillEntireProcessTree(Process process, ILogger logger)
     {
         try
         {
@@ -418,21 +413,21 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
-            Trace.TraceWarning("PosixConfinedProcessRunner failed to terminate process tree: {0}", ex.Message);
+            logger.LogWarning(ex, "PosixConfinedProcessRunner failed to terminate process tree.");
         }
     }
 
     private sealed class PosixConfinedProcessSession : ConfinedProcessSession
     {
         private readonly Process _process;
-        private readonly ILogger? _logger;
+        private readonly ILogger _logger;
         private int _disposed;
 
         public PosixConfinedProcessSession(
             Process process,
             ConfinementMode effectiveMode,
             string tempDirectory,
-            ILogger? logger)
+            ILogger logger)
         {
             _process = process;
             EffectiveMode = effectiveMode;
@@ -485,7 +480,7 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
         public override Task WaitForExitAsync(CancellationToken cancellationToken = default)
             => _process.WaitForExitAsync(cancellationToken);
 
-        public override void Kill() => KillEntireProcessTree(_process);
+        public override void Kill() => KillEntireProcessTree(_process, _logger);
 
         public override ValueTask DisposeAsync()
         {
@@ -494,7 +489,7 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
                 return ValueTask.CompletedTask;
             }
 
-            KillEntireProcessTree(_process);
+            KillEntireProcessTree(_process, _logger);
             _process.Dispose();
             TryPurgeDirectory(TempDirectory, _logger);
             return ValueTask.CompletedTask;

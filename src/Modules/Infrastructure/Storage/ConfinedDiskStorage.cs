@@ -6,6 +6,8 @@ using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Log;
 using DigitalBrain.Operations;
 using IntoChat.OS.Host.Primitives;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
@@ -61,6 +63,7 @@ internal sealed class ConfinedDiskStorage : IStorage
     private readonly ConfinedDiskCoordinator? _coordinator;
     private readonly ConfinedDiskShape _shape;
     private readonly IItemIdCodec _codec;
+    private readonly ILogger _logger;
 
     // Neurons share the host's coordinator, per root folder. An engine made without one (a test of the engine alone)
     // serializes its own commits.
@@ -71,14 +74,16 @@ internal sealed class ConfinedDiskStorage : IStorage
         IOperations? operations = null,
         IVolumeSource? volumes = null,
         ConfinedDiskCoordinator? coordinator = null,
-        ConfinedDiskShape? shape = null)
+        ConfinedDiskShape? shape = null,
+        ILogger? logger = null)
     {
         _roots = currentRoots ?? throw new ArgumentNullException(nameof(currentRoots));
         _operations = operations;
-        _volumes = volumes ?? DriveVolumeSource.Instance;
+        _volumes = volumes ?? (logger is null ? DriveVolumeSource.Instance : new DriveVolumeSource(logger));
         _coordinator = coordinator;
         _shape = shape ?? ConfinedDiskShape.ThisComputer;
         _codec = _shape.Codec ?? LocalDiskIdCodec.Instance;
+        _logger = logger ?? NullLogger<ConfinedDiskStorage>.Instance;
     }
 
     internal ConfinedDiskStorage(
@@ -86,8 +91,9 @@ internal sealed class ConfinedDiskStorage : IStorage
         IOperations? operations = null,
         IVolumeSource? volumes = null,
         ConfinedDiskCoordinator? coordinator = null,
-        ConfinedDiskShape? shape = null)
-        : this(() => roots, operations, volumes, coordinator, shape)
+        ConfinedDiskShape? shape = null,
+        ILogger? logger = null)
+        : this(() => roots, operations, volumes, coordinator, shape, logger)
     {
         ArgumentNullException.ThrowIfNull(roots);
     }
@@ -669,11 +675,11 @@ internal sealed class ConfinedDiskStorage : IStorage
         catch (IOException error) { throw new Unavailable(id, error); }
     }
 
-    private static void Cleanup(string stage)
+    private void Cleanup(string stage)
     {
         try { if (File.Exists(stage)) { File.Delete(stage); } }
-        catch (IOException error) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConfinedDiskStorage>.Instance.LogSwallowed(error, "Storage staging cleanup could not finish."); }
-        catch (UnauthorizedAccessException error) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConfinedDiskStorage>.Instance.LogSwallowed(error, "Storage staging cleanup could not finish."); }
+        catch (IOException error) { _logger.LogSwallowed(error, "Storage staging cleanup could not finish."); }
+        catch (UnauthorizedAccessException error) { _logger.LogSwallowed(error, "Storage staging cleanup could not finish."); }
     }
 
     private sealed class WriteHandle(ConfinedDiskStorage owner, WritePlan plan, string stage, Stream stream) : StorageWriteStream(stream)
@@ -686,13 +692,13 @@ internal sealed class ConfinedDiskStorage : IStorage
                 await Content.DisposeAsync().ConfigureAwait(false);
                 return await owner.Commit(stage, plan, ct).ConfigureAwait(false);
             }
-            finally { Cleanup(stage); }
+            finally { owner.Cleanup(stage); }
         }
 
         protected override async Task AbortCore(CancellationToken ct)
         {
             await Content.DisposeAsync().ConfigureAwait(false);
-            Cleanup(stage);
+            owner.Cleanup(stage);
         }
     }
 

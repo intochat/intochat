@@ -633,7 +633,7 @@ internal sealed class LlamaCppRuntime : ILocalRuntime, IDisposable
         }
     }
 
-    private static void TryDeleteStaticFile(string path)
+    private static void TryDeleteStaticFile(string path, ILogger? logger = null)
     {
         try
         {
@@ -644,7 +644,7 @@ internal sealed class LlamaCppRuntime : ILocalRuntime, IDisposable
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LlamaCppRuntime>.Instance.LogSwallowed(error, $"deleting mismatched llama.cpp file '{path}'");
+            logger?.LogSwallowed(error, $"deleting mismatched llama.cpp file '{path}'");
         }
     }
 

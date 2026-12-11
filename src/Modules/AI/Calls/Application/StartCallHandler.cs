@@ -9,6 +9,7 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
 
@@ -29,6 +30,7 @@ internal sealed class StartCallHandler(
     ILogger<StartCallHandler>? logger = null)
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(8);
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<StartCallHandler>.Instance;
 
     public async Task<VoiceReadiness> GetReadinessAsync(string brainId, CancellationToken ct)
     {
@@ -116,12 +118,12 @@ internal sealed class StartCallHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger?.LogWarning(ex, "Speech-to-text readiness probe failed for brain {BrainId}.", brainId);
+            _logger.LogWarning(ex, "Speech-to-text readiness probe failed for brain {BrainId}.", brainId);
             return (false, ex.Message);
         }
     }
 
-    private static async Task<bool> HasProviderKeyAsync(IAiCredentials creds, string brainId, AiProvider provider, CancellationToken ct)
+    private async Task<bool> HasProviderKeyAsync(IAiCredentials creds, string brainId, AiProvider provider, CancellationToken ct)
     {
         try
         {
@@ -135,8 +137,7 @@ internal sealed class StartCallHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<StartCallHandler>.Instance
-                .LogSwallowed(ex, "checking voice provider credential readiness");
+            _logger.LogSwallowed(ex, "checking voice provider credential readiness");
             return false;
         }
     }

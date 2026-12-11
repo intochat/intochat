@@ -2,6 +2,8 @@ using DigitalBrain;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
@@ -47,13 +49,15 @@ internal static class VoiceSettings
     public static async Task<string?> ReadVoicePersonaAsync(
         INeuronProxies? proxies,
         BrainId brain,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         if (proxies is null || string.IsNullOrWhiteSpace(brain.Value))
         {
             return null;
         }
 
+        var log = logger ?? NullLogger.Instance;
         try
         {
             var settings = await proxies.Get<IUserSettings>(new NeuronId(brain, "os.settings", "settings")).Read().WaitAsync(ct).ConfigureAwait(false);
@@ -64,7 +68,7 @@ internal static class VoiceSettings
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TalkEvent>.Instance.LogSwallowed(error, "reading ai.voice.persona from user settings");
+            log.LogSwallowed(error, "reading ai.voice.persona from user settings");
             return null;
         }
     }
