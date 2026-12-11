@@ -1,17 +1,12 @@
-using System.Text.Json;
-using DigitalBrain.Invocation;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.RelateDb;
 using IntoChat.OS.Modules.UI;
 using IntoChat.SoftwareEngineering;
 using IntoChat.SoftwareEngineering.Contracts;
-using IntoChat.SoftwareEngineering.Screens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -26,29 +21,11 @@ public sealed class SoftwareEngineeringComponentFacts
         os.Register(typeof(SoftwareEngineeringModule).Assembly);
     }
 
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> ArchitectWorkbenchOperations
-        => ScreenBaseline.Cases(typeof(ArchitectWorkbenchScreen), ConfigureScreenBaseline);
+    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> EngineerOperations
+        => ScreenBaseline.Cases(typeof(EngineerScreen), ConfigureScreenBaseline);
 
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> ScrumBoardOperations
-        => ScreenBaseline.Cases(typeof(ScrumBoardScreen), ConfigureScreenBaseline);
-
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> DeveloperWorkbenchOperations
-        => ScreenBaseline.Cases(typeof(DeveloperWorkbenchScreen), ConfigureScreenBaseline);
-
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> QaWorkbenchOperations
-        => ScreenBaseline.Cases(typeof(QaWorkbenchScreen), ConfigureScreenBaseline);
-
-    [Theory, MemberData(nameof(ArchitectWorkbenchOperations))]
-    public Task ArchitectWorkbenchScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
-
-    [Theory, MemberData(nameof(ScrumBoardOperations))]
-    public Task ScrumBoardScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
-
-    [Theory, MemberData(nameof(DeveloperWorkbenchOperations))]
-    public Task DeveloperWorkbenchScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
-
-    [Theory, MemberData(nameof(QaWorkbenchOperations))]
-    public Task QaWorkbenchScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
+    [Theory, MemberData(nameof(EngineerOperations))]
+    public Task EngineerScreenBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
 
     [Fact]
     public void SoftwareEngineeringModule_registers_compiled_apps_and_shipped_experience()
@@ -88,9 +65,8 @@ public sealed class SoftwareEngineeringComponentFacts
     }
 
     [Fact]
-    public void SoftwareEngineeringExperience_bundle_compiles_all_5_scripts_has_null_dock_on_4_screens_and_embeds_3_features()
+    public void SoftwareEngineeringExperience_bundle_compiles_all_5_scripts_collapses_into_engineer_screen_and_embeds_3_features()
     {
-        // Ensure referenced runtime contract assemblies are loaded in the default context prior to dynamic script compilation.
         _ = typeof(UiModule).Assembly;
         _ = typeof(IRelateGraph).Assembly;
         _ = typeof(ILinearTeam).Assembly;
@@ -103,22 +79,13 @@ public sealed class SoftwareEngineeringComponentFacts
         Assert.Equal(64, bundle.Sha256.Length);
         Assert.Equal(bundle.Sha256, bundle.ComputeSha256());
 
-        string[] expectedScreens = ["swe-board", "swe-arch", "swe-dev", "swe-qa"];
+        string[] expectedScreens = ["engineer"];
         Assert.Equal(expectedScreens, bundle.ScreenAppKeys);
 
-        AppBundle[] roleBundles =
-        [
-            ScrumBoardScreen.Bundle,
-            ArchitectWorkbenchScreen.Bundle,
-            DeveloperWorkbenchScreen.Bundle,
-            QaWorkbenchScreen.Bundle,
-        ];
-        foreach (var appBundle in roleBundles)
-        {
-            Assert.Null(appBundle.Manifest.Dock);
-            Assert.False(appBundle.Manifest.Studio);
-            Assert.Equal(AppLaunch.Maximized, appBundle.Manifest.Launch);
-        }
+        var appBundle = EngineerScreen.Bundle;
+        Assert.Null(appBundle.Manifest.Dock);
+        Assert.False(appBundle.Manifest.Studio);
+        Assert.Equal(AppLaunch.Maximized, appBundle.Manifest.Launch);
 
         Assert.Equal(3, bundle.FeatureFiles.Length);
         string[] expectedFeatures = ["swe-intake.feature", "swe-delivery.feature", "swe-qa-release.feature"];

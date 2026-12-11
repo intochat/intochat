@@ -59,6 +59,11 @@ public sealed record MarkdrawAppState(
         "excalidraw", "svg", "markdraw",
     ];
 
+    public static readonly string[] SupportedViewLenses =
+    [
+        "canvas", "dsl",
+    ];
+
     public MarkdrawAppState() : this(
         "/work/architecture.markdraw",
         "markdraw",
@@ -75,6 +80,8 @@ public sealed record MarkdrawAppState(
     public int ZoomPercent { get; init; } = 100;
 
     public int ActiveLayer { get; init; } = 1;
+
+    public string ViewLens { get; init; } = "canvas";
 
     public string? SelectedElementId { get; init; }
 
@@ -102,6 +109,9 @@ public sealed record MarkdrawAppState(
 
     [Invariant("Active canvas layer stays within 1–8 bounds."), JsonIgnore]
     public bool ValidLayerBounds => ActiveLayer is >= MinLayer and <= MaxLayer;
+
+    [Invariant("Active view lens is always canvas or dsl."), JsonIgnore]
+    public bool ValidViewLens => SupportedViewLenses.Contains(ViewLens, StringComparer.Ordinal);
 
     // ── Declarative Domain Rules ─────────────────────────────────────────────
 
@@ -170,6 +180,12 @@ public sealed record MarkdrawAppState(
         targetPath,
         static p => string.IsNullOrWhiteSpace(p),
         "Target export path is required.");
+
+    public static Rule SupportedViewLensRule(string? lens) => Decision.Rule(
+        "invalid_view_lens",
+        lens,
+        static l => string.IsNullOrWhiteSpace(l) || !SupportedViewLenses.Contains(l.Trim().ToLowerInvariant(), StringComparer.Ordinal),
+        "View lens must be canvas or dsl.");
 
     // ── Aggregate Commands & Transitions ─────────────────────────────────────
 
@@ -295,6 +311,34 @@ public sealed record MarkdrawAppState(
         {
             LastExportPath = trimmedPath,
             Status = string.Create(CultureInfo.InvariantCulture, $"Exported {Elements.Length} element(s) to {trimmedPath} ({cleanFormat})"),
+        });
+    }
+
+    public Decision<MarkdrawAppState> SwitchViewLens([Sample("canvas", "dsl")] string? lens)
+    {
+        if (Decision.Check("set-lens", SupportedViewLensRule(lens)) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var cleanLens = lens!.Trim().ToLowerInvariant();
+        return Decision.Accept(this with
+        {
+            ViewLens = cleanLens,
+        });
+    }
+
+    public Decision<MarkdrawAppState> SelectElement(string? elementId)
+    {
+        var clean = string.IsNullOrWhiteSpace(elementId) ? null : elementId.Trim();
+        if (clean is not null && !Elements.Any(e => string.Equals(e.Id, clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Decision.Accept(this with { SelectedElementId = null });
+        }
+
+        return Decision.Accept(this with
+        {
+            SelectedElementId = clean,
         });
     }
 

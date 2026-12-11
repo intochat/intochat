@@ -57,12 +57,16 @@ public sealed class McpScreenUserJourneysFacts(OsAppHostFixture host)
             .GetProperty("controls")
             .EnumerateArray()
             .Select(c => c.GetProperty("key").GetString() ?? "")
-            .FirstOrDefault(k => string.Equals(k, "toggle-state-graph", StringComparison.Ordinal))
+            .FirstOrDefault(k => string.Equals(k, "behavior-run-scenarios", StringComparison.Ordinal)
+                || string.Equals(k, "behavior-new", StringComparison.Ordinal)
+                || string.Equals(k, "toggle-state-graph", StringComparison.Ordinal))
             ?? creatorSnapshot.RootElement
                 .GetProperty("controls")
                 .EnumerateArray()
                 .Select(c => c.GetProperty("key").GetString() ?? "")
-                .FirstOrDefault(k => k.StartsWith("mode-", StringComparison.Ordinal) || k.StartsWith("app:", StringComparison.Ordinal));
+                .FirstOrDefault(k => k.StartsWith("behavior:", StringComparison.Ordinal)
+                    || k.StartsWith("mode-", StringComparison.Ordinal)
+                    || k.StartsWith("app:", StringComparison.Ordinal));
         Assert.False(string.IsNullOrWhiteSpace(creatorControlKey));
 
         using var creatorAction = await CallToolJsonAsync(client, "screen_act", new Dictionary<string, object?>

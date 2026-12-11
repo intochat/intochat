@@ -1005,13 +1005,8 @@ internal sealed class ConversationNeuron(
         var participants = ResolveThreadParticipantNames(authorAccount);
         if (!isShared)
         {
-            await SafeRecordTurnChunkAsync(
-                Id.Brain,
-                MemorySourceKind.AssistantChat,
-                MemoryTrustLevel.OwnerDirect,
-                title,
-                new MemoryTurnChunkInput(said.Id.Value, authorAccount, authorAccount, IsOwner: true, said.Text, said.At),
-                participants);
+            // Owner-trusted solo turns consolidate once on TurnSettled (MemoryConsolidationNeuron -> IPersonalMemory.RecordEpisode)
+            // so the full user+assistant exchange is stored as one coherent episode + speaker window without double-writing raw turns.
             return;
         }
 

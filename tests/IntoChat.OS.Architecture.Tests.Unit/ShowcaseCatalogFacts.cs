@@ -6,11 +6,11 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // The showcase catalog lists every [ViewNode] kind with its props, events and [Showcase] examples, sorted by kind.
 public sealed class ShowcaseCatalogFacts
 {
-    private static readonly string Target = Path.Combine(Repository.Root, "ui", "lib", "s" + "rc", "generated", "showcase_catalog.json");
+    private static readonly string Target = Repository.UiGenerated("showcase_catalog.json");
 
     [Fact]
     public void TheShowcaseCatalogIsGenerated()
-        => NodeSchema.CheckOrRegenerate(Target, NodeSchema.GenerateCatalog(), nameof(TheShowcaseCatalogIsGenerated));
+        => NodeSchema.AssertGeneratedMatchesOnDisk(Target, NodeSchema.GenerateCatalog());
 
     [Fact]
     public void EveryShowcaseExampleDeserialisesToItsKind()

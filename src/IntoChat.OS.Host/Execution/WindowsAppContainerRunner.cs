@@ -8,6 +8,7 @@ using System.Security.Principal;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
+using Native = IntoChat.OS.Host.Execution.WindowsConfinementNative;
 
 namespace IntoChat.OS.Host.Execution;
 
@@ -18,7 +19,7 @@ namespace IntoChat.OS.Host.Execution;
 /// AppContainer / Less-Privileged AppContainer token with automatic Job-Object fallback when unprivileged.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
+public sealed class WindowsAppContainerRunner : IConfinedProcessRunner
 {
     private static readonly string[] SafeSystemEnvironmentNames =
     [

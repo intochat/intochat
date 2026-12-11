@@ -87,7 +87,7 @@ public sealed record TasksEditDraft(string? Field = null, string? Value = null) 
 
 [Neuron("app.tasks")]
 [Screen("app.tasks", Title = "Tasks", Icon = "tasks", Category = "Workspace")]
-public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedTo<TasksNavArgs>, INavigatedFrom
+public sealed class TasksApp : AggregateScreen<TasksWorkspaceState>, INavigatedTo<TasksNavArgs>, INavigatedFrom
 {
     public const string AppName = "tasks";
     public const string AppOwner = "app.tasks";
@@ -112,21 +112,15 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
     }
 
-    private static readonly ILogger ConsoleLogger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TasksApp>.Instance;
-    private readonly ILogger _logger;
+    private readonly ILogger<TasksApp>? _logger;
     private readonly TimeProvider? _injectedTime;
-
-    private TaskRecord[] _tasks = [];
-    private TaskBoard _board = TaskBoard.Empty;
-    private Approval[] _approvals = [];
-    private ConfirmationRequested[] _confirmations = [];
 
     public TasksApp() : this(null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public TasksApp(ILogger<TasksApp>? logger = null, TimeProvider? time = null)
     {
-        _logger = (ILogger?)logger ?? ConsoleLogger;
+        _logger = logger;
         _injectedTime = time;
     }
 
@@ -162,18 +156,31 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public new TasksWorkspaceState State => base.State;
 
     /// <summary>The board as last projected from <see cref="ITasks"/>.</summary>
-    public TaskBoard Board => _board;
+    public TaskBoard Board => State.ProjectedBoard;
 
-    public TaskWorkItem? SelectedTask => _board.Find(State.SelectedTaskId);
+    public TaskWorkItem? SelectedTask => Board.Find(State.SelectedTaskId);
 
-    public string? SelectedFlowId => _board.FlowIdOf(State.SelectedTaskId);
+    public string? SelectedFlowId => Board.FlowIdOf(State.SelectedTaskId);
+
+    public static string FieldKey(string field) => $"apps/{AppName}/{field}";
 
     public View Render() => PreviewView(State);
 
-    public View RenderSide() => RenderSideCore(State, _approvals, State.Source, _board);
+    public View RenderSide() => TasksScreenView.RenderSideCore(State, State.ProjectedApprovals, State.Source, State.ProjectedBoard);
 
     protected override Node Render(TasksWorkspaceState state)
-        => RenderRootCore(Children, state, _board, LastRejection, _approvals, _confirmations, ActiveTransition);
+        => TasksScreenView.RenderRootCore(
+            new TasksScreenView.TasksChildren(
+                Child<ITabStripControl, TabStripProps>,
+                Child<IKanbanControl, KanbanProps>,
+                Child<IStepperControl, StepperProps>,
+                Child<IQueryTableControl, QueryTableProps>),
+            state,
+            state.ProjectedBoard,
+            LastRejection,
+            state.ProjectedApprovals,
+            state.ProjectedConfirmations,
+            ActiveTransition);
 
     public async Task OnNavigatedTo(NavigationArrival<TasksNavArgs> arrival, CancellationToken cancellationToken = default)
     {
@@ -280,7 +287,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "The cancel was refused; the status line reports why.");
+            LogSwallowed(error, "The cancel was refused; the status line reports why.");
             await Show(State.WithStatus($"Could not cancel: {error.Message}"));
         }
 
@@ -326,7 +333,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         if (Focus is { } focus)
         {
             try { await focus.Point("window:ino", FocusTone.Info, $"Change unit {alias}", new FocusAction("open", "ino")); }
-            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Focus pointer is optional."); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger?.LogDebug(error, "Focus pointer is optional."); }
         }
         await Show(State.WithStatus($"Asked Ino to change {alias}"));
     }
@@ -344,7 +351,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     {
         ArgumentNullException.ThrowIfNull(request);
         var selectedId = State.SelectedTaskId;
-        if (await RefusedAsync("advance-stage", _board.CanAdvance(selectedId)))
+        if (await RefusedAsync("advance-stage", Board.CanAdvance(selectedId)))
         {
             return;
         }
@@ -357,7 +364,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     {
         ArgumentNullException.ThrowIfNull(request);
         var selectedId = State.SelectedTaskId;
-        if (await RefusedAsync("complete-task", _board.CanComplete(selectedId)))
+        if (await RefusedAsync("complete-task", Board.CanComplete(selectedId)))
         {
             return;
         }
@@ -369,7 +376,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public async Task ClearDone(TasksClearDone request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (await RefusedAsync("clear-done", _board.HasCompletedTasks()))
+        if (await RefusedAsync("clear-done", Board.HasCompletedTasks()))
         {
             return;
         }
@@ -383,14 +390,14 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         try
         {
             var cleared = await store.ClearCompleted();
-            await RefreshTasksAsync(store);
-            var selected = SelectedTask is null ? _board.Items.FirstOrDefault()?.Id : State.SelectedTaskId;
-            await Show((State with { SelectedTaskId = selected, Source = null })
+            var nextBoard = await ProjectBoardAsync(store);
+            var selected = nextBoard.Find(State.SelectedTaskId) is null ? nextBoard.Items.FirstOrDefault()?.Id : State.SelectedTaskId;
+            await Show((State with { ProjectedBoard = nextBoard, SelectedTaskId = selected, Source = null })
                 .WithStatus(string.Create(CultureInfo.InvariantCulture, $"Cleared {cleared} completed task(s).")));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "The task ledger refused Clear Done; the status line reports why.");
+            LogSwallowed(error, "The task ledger refused Clear Done; the status line reports why.");
             await Show(State.WithStatus($"Could not clear Done tasks: {error.Message}"));
         }
     }
@@ -401,7 +408,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public async Task AddTask(TasksAddTask request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var title = Blank(State.Draft.Title) ?? string.Create(CultureInfo.InvariantCulture, $"Task #{_tasks.Length + 1}");
+        var title = Blank(State.Draft.Title) ?? string.Create(CultureInfo.InvariantCulture, $"Task #{Board.Items.Length + 1}");
         await CreateTaskAsync(title, State.Draft.Description.Trim(), stage: null);
     }
 
@@ -498,24 +505,24 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
                 created = await store.Transition(created.TaskId, status);
             }
 
-            await RefreshTasksAsync(store);
-            await Show(State.Added(created));
+            var nextBoard = await ProjectBoardAsync(store);
+            await Show((State with { ProjectedBoard = nextBoard }).Added(created));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "The task ledger refused the new task; the status line reports why.");
+            LogSwallowed(error, "The task ledger refused the new task; the status line reports why.");
             await Show(State.WithStatus($"Could not add the task: {error.Message}"));
         }
     }
 
     private async Task MoveTaskAsync(string operation, string taskId, string? stage)
     {
-        if (await RefusedAsync(operation, _board.TaskExists(taskId), TaskBoard.ValidStageColumn(stage), _board.IsLedgerTask(taskId)))
+        if (await RefusedAsync(operation, Board.TaskExists(taskId), TaskBoard.ValidStageColumn(stage), Board.IsLedgerTask(taskId)))
         {
             return;
         }
 
-        var card = _board.Find(taskId)!;
+        var card = Board.Find(taskId)!;
         var normalized = TasksWorkspaceState.NormalizeStage(stage);
         var selected = State.SelectTaskOrFlow(card.Id);
         if (TaskBoard.StatusForMove(card, normalized) is not { } status)
@@ -533,12 +540,12 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         try
         {
             await store.Transition(card.Id, status);
-            await RefreshTasksAsync(store);
-            await Show(selected.WithStatus($"Moved '{card.Title}' to {TasksWorkspaceState.StageTitle(normalized)}."));
+            var nextBoard = await ProjectBoardAsync(store);
+            await Show((selected with { ProjectedBoard = nextBoard }).WithStatus($"Moved '{card.Title}' to {TasksWorkspaceState.StageTitle(normalized)}."));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "The task ledger refused the move; the card stays where the ledger has it.");
+            LogSwallowed(error, "The task ledger refused the move; the card stays where the ledger has it.");
             await Show(selected.WithStatus($"Could not move '{card.Title}': {error.Message}"));
         }
     }
@@ -567,15 +574,12 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Importing the legacy Tasks list into the task ledger failed; the next refresh tries again.");
+            LogSwallowed(error, "Importing the legacy Tasks list into the task ledger failed; the next refresh tries again.");
         }
     }
 
-    private async Task RefreshTasksAsync(ITasks store)
-    {
-        _tasks = await store.List();
-        _board = TaskBoard.Project(_tasks);
-    }
+    private static async Task<TaskBoard> ProjectBoardAsync(ITasks store)
+        => TaskBoard.Project(await store.List());
 
     private async Task<bool> RefusedAsync(string operation, params Rule[] rules)
     {
@@ -593,34 +597,45 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     private async Task RefreshTasksAndSyncAsync()
     {
         await ImportLegacyTasksAsync();
+        var nextBoard = State.ProjectedBoard;
         if (TasksStore is { } store)
         {
             try
             {
-                _tasks = await store.List();
+                nextBoard = TaskBoard.Project(await store.List());
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, "The task ledger could not be read; the board keeps the tasks it last read.");
+                LogSwallowed(error, "The task ledger could not be read; the board keeps the tasks it last read.");
             }
         }
 
+        var nextApprovals = State.ProjectedApprovals;
         if (Approvals is { } approvals)
         {
             try
             {
-                _approvals = [.. await approvals.Pending()];
+                nextApprovals = [.. await approvals.Pending()];
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, "Approvals are optional when the inbox is not reachable.");
+                LogSwallowed(error, "Approvals are optional when the inbox is not reachable.");
             }
         }
 
-        _confirmations = await TryReadConfirmationsAsync();
+        var nextConfirmations = await TryReadConfirmationsAsync();
+        var nextState = State with
+        {
+            ProjectedBoard = nextBoard,
+            ProjectedApprovals = nextApprovals,
+            ProjectedConfirmations = nextConfirmations,
+        };
+        if (nextState.SelectedTaskId is null && nextBoard.Items.FirstOrDefault() is { } first)
+        {
+            nextState = nextState.SelectTaskOrFlow(first.Id);
+        }
 
-        _board = TaskBoard.Project(_tasks);
-        await Show(State.SelectedTaskId is null && _board.Items.FirstOrDefault() is { } first ? State.SelectTaskOrFlow(first.Id) : State);
+        await Show(nextState);
     }
 
     private async Task<ConfirmationRequested[]> TryReadConfirmationsAsync()
@@ -638,7 +653,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogDebug(error, "Confirmations inbox is optional in minimal TasksApp hosts.");
+            _logger?.LogDebug(error, "Confirmations inbox is optional in minimal TasksApp hosts.");
             return [];
         }
     }
@@ -658,9 +673,20 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "The behavior host is optional.");
+            LogSwallowed(error, "The behavior host is optional.");
             return null;
         }
+    }
+
+    private void LogSwallowed(Exception error, string message)
+    {
+        if (_logger is not null)
+        {
+            _logger.LogSwallowed(error, message);
+            return;
+        }
+
+        System.Diagnostics.Trace.TraceWarning($"{message}: {error.Message}");
     }
 
     private static Task<string> SourceOfAsync(BehaviorScriptManifest manifest)
@@ -673,10 +699,25 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
     private DateTimeOffset NowUtc() => CurrentUtcNow(Time ?? _injectedTime);
 
-    private Task TryFollowOptionalAsync<TNeuron, TSignal>(string key)
+    private async Task TryFollowOptionalAsync<TNeuron, TSignal>(string key)
         where TNeuron : class
         where TSignal : Signal
-        => FollowOptionalAsync<TNeuron, TSignal>(key, _logger);
+    {
+        if (_logger is not null)
+        {
+            await FollowOptionalAsync<TNeuron, TSignal>(key, _logger);
+            return;
+        }
+
+        try
+        {
+            await Follow<TNeuron, TSignal>(key);
+        }
+        catch (InvalidOperationException error)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Optional stream follow skipped for '{key}': {error.Message}");
+        }
+    }
 
     private static string FlowKey(string flowId) => flowId[(flowId.LastIndexOf('/') + 1)..];
 

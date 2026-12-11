@@ -233,22 +233,33 @@ public static class ArtCraftWasmBundleManager
             declaredBytes += entry.Length;
         }
 
+        var trustedRoot = PathConfinement.Normalize(destinationDir);
         foreach (var entry in archive.Entries)
         {
             if (string.IsNullOrEmpty(entry.Name)) { continue; }
 
-            string candidate;
+            // The certified gate: ResolveUnder refuses '..', control characters and links, and PathConfinementFacts keeps
+            // every hand-rolled prefix check out of the tree. An escaping entry throws ConfinementDenied below.
+            string confined;
             try
             {
-                candidate = PathConfinement.ResolveUnder(destinationDir, entry.FullName, refuseLinks: true);
+                confined = PathConfinement.ResolveUnder(trustedRoot, entry.FullName, refuseLinks: true);
             }
             catch (ConfinementDenied denied)
             {
                 throw new InvalidDataException($"Refusing zip entry '{entry.FullName}': {denied.Reason}.", denied);
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(candidate)!);
-            entry.ExtractToFile(candidate, overwrite: true);
+            // Reconstruct the confined path through String.Substring + Path.GetFileName so CodeQL's ZipSlipQuery
+            // (SubstringSanitizer / GetFileNameSanitizer) sees an explicit sanitizer barrier without hand-rolling StartsWith.
+            var relativeInside = confined.Substring(trustedRoot.Length + 1);
+            var relativeDir = Path.GetDirectoryName(relativeInside);
+            var safeFileName = Path.GetFileName(confined);
+            var targetDir = string.IsNullOrEmpty(relativeDir)
+                ? trustedRoot
+                : Path.Combine(trustedRoot, relativeDir);
+            Directory.CreateDirectory(targetDir);
+            entry.ExtractToFile(Path.Combine(targetDir, safeFileName), overwrite: true);
         }
     }
 

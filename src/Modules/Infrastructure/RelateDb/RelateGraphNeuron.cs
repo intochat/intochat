@@ -13,11 +13,38 @@ namespace IntoChat.OS.Modules.RelateDb;
 internal sealed class RelateGraphNeuron(IRelateGraphs graphs, IIdentityClient? identity = null) : Neuron, IRelateGraph
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CheckpointInterval = TimeSpan.FromSeconds(30);
+    private const string CheckpointTimer = "relate.checkpoint";
     private const int MaxBoundedRows = 10_000;
     private const int MaxSnapshotNodes = 2_000;
     private const int MaxSnapshotRelationships = 5_000;
 
     private IRelateGraphStore Graph => graphs.For(Id.Brain);
+
+    protected override Task OnActivate(CancellationToken cancellationToken)
+    {
+        if (graphs is RelateGraphs)
+        {
+            Context.Timers.Start(CheckpointTimer, CheckpointInterval, CheckpointInterval);
+        }
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnReminder(string name, CancellationToken cancellationToken)
+    {
+        if (name == CheckpointTimer && graphs is RelateGraphs rg)
+        {
+            await rg.FlushCheckpointAsync(Id.Brain, cancellationToken).ConfigureAwait(true);
+        }
+    }
+
+    protected override async Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
+    {
+        if (graphs is RelateGraphs rg)
+        {
+            await rg.FlushCheckpointAsync(Id.Brain, cancellationToken).ConfigureAwait(true);
+        }
+    }
 
     public async Task<RelateQueryResult> QueryRead(
         string cypher,
@@ -135,6 +162,16 @@ internal sealed class RelateGraphNeuron(IRelateGraphs graphs, IIdentityClient? i
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(DefaultQueryTimeout);
         return await Graph.SnapshotAsync(boundedNodes, boundedRels, timeout.Token).WaitAsync(timeout.Token);
+    }
+
+    public async Task FlushCheckpointAsync(CancellationToken ct = default)
+    {
+        var caller = RequireSameBrain();
+        await RequireWriteAuthorizedAsync(caller, $"{IRelateGraph.TypeName}.{nameof(FlushCheckpointAsync)}").ConfigureAwait(true);
+        if (graphs is RelateGraphs rg)
+        {
+            await rg.FlushCheckpointAsync(Id.Brain, ct).ConfigureAwait(true);
+        }
     }
 
     private async Task RequireWriteAuthorizedAsync(Caller caller, string operation)

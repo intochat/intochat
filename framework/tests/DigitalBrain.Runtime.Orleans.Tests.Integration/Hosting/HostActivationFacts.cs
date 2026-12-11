@@ -106,7 +106,7 @@ public sealed class HostActivationFacts
         var services = built.Services;
         Assert.Contains("probe.greeter", services.GetRequiredService<NeuronTypeRegistry>().Names);
         Assert.NotNull(services.GetRequiredService<DigitalBrain.Kernel.INudge>());
-        Assert.NotNull(services.GetRequiredService<BrainSignalHistories>());
+        Assert.NotNull(services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>());
         Assert.True(services.GetRequiredService<SignalTypeMap>().TryResolve("probe.counted", out _));
         Assert.IsType<RetentionPolicy>(services.GetRequiredService<IRetentionPolicy>());
     }

@@ -45,7 +45,6 @@ using IntoChat.OS.Modules.Workspace.DevBox;
 using IntoChat.OS.Tests.Support.Fakes;
 using IntoChat.SoftwareEngineering;
 using IntoChat.SoftwareEngineering.Contracts;
-using IntoChat.SoftwareEngineering.Screens;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -251,7 +250,6 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
     public async Task ThenSweArchitectInspectsRoslynAndImportsMermaidDiagramOntoMarkdrawCanvas()
     {
         var brainId = new BrainId("owner");
-        var canvasId = new NeuronId(brainId, "control.canvas", SweExperienceDefaults.StandaloneCanvasKey);
 
         await WaitUntilAsync(async () =>
         {
@@ -260,14 +258,18 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
                 return false;
             }
 
-            if (await ((IBrainObserver)Harness.Os).State(canvasId).ConfigureAwait(false) is not { ValueKind: JsonValueKind.Object } json)
+            if (!Harness.PublishedSignals.OfType<IssueRefined>().Any(static r => !string.IsNullOrWhiteSpace(r.MermaidDiagram)))
             {
                 return false;
             }
 
-            var canvasState = json.Deserialize<CanvasState>(JsonSerializerOptions.Web);
-            return canvasState is { Elements.Count: > 0, Edges.Count: > 0 };
-        }, "Roslyn inspection and Markdraw Mermaid canvas import (Elements > 0, Edges > 0)").ConfigureAwait(false);
+            using (Harness.EnterOwner())
+            {
+                var runs = await Harness.Os.Get<IWork>(new NeuronId(brainId, "ai.work", IWork.DefaultKey)).List().ConfigureAwait(false);
+                return runs.Any(static w => string.Equals(w.Owner, "swe:architect", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(w.Phase, "completed", StringComparison.OrdinalIgnoreCase));
+            }
+        }, "Roslyn inspection, Mermaid diagram synthesis, and swe:architect IWork completion").ConfigureAwait(false);
     }
 
     [Then(@"each refined Linear story contains 5 Pillars, disjoint OwnedPaths fences, and a Reqnroll feature skeleton in status ""(.*)""")]
@@ -590,28 +592,29 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
             throw new BddAssertionException($"Expected StoryPrOpened ReviewRound == 2, got {opened.ReviewRound}.");
         }
 
-        var diffId = new NeuronId(new BrainId("owner"), "control.codeDiff", SweExperienceDefaults.StandaloneDiffKey);
-        if (await ((IBrainObserver)Harness.Os).State(diffId).ConfigureAwait(false) is not { ValueKind: JsonValueKind.Object } diffJson)
+        using (Harness.EnterOwner())
         {
-            throw new BddAssertionException("Expected standalone IDiffControl ('swe-dev-diff') state to be populated.");
+            var runs = await Harness.Os.Get<IWork>(new NeuronId(new BrainId("owner"), "ai.work", IWork.DefaultKey)).List().ConfigureAwait(false);
+            if (!runs.Any(w => string.Equals(w.Owner, "swe:developer", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(w.Key, opened.LinearIssueId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(w.Phase, "completed", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new BddAssertionException($"Expected completed swe:developer IWork run for '{opened.LinearIssueId}'.");
+            }
         }
 
-        var diffState = diffJson.Deserialize<CodeDiffState>(JsonSerializerOptions.Web)
-            ?? throw new BddAssertionException("Failed to deserialize CodeDiffState.");
-
-        if (diffState.ReviewRound != 2 || diffState.Verdict != DiffVerdict.Passed)
+        var wtKey = opened.BranchName.Replace('/', '-');
+        if (!Harness.DevBoxState.DirtyFiles.TryGetValue(wtKey, out var writtenFiles) || writtenFiles.IsEmpty)
         {
-            throw new BddAssertionException(
-                $"Expected IDiffControl ReviewRound == 2 and Verdict == 'Passed', got Round {diffState.ReviewRound}, Verdict '{diffState.Verdict}'.");
+            throw new BddAssertionException($"Expected committed worktree files on '{opened.BranchName}'.");
         }
 
         var cleanPrefix = expectedPrefix.TrimEnd('/');
-        if (diffState.Files.Count == 0
-            || diffState.Files.Any(f => !f.Path.StartsWith(cleanPrefix + "/", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(f.Path, cleanPrefix, StringComparison.OrdinalIgnoreCase)))
+        if (writtenFiles.Keys.Any(path => !path.StartsWith(cleanPrefix + "/", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(path, cleanPrefix, StringComparison.OrdinalIgnoreCase)))
         {
             throw new BddAssertionException(
-                $"Expected all committed diff files inside '{expectedPrefix}', got [{string.Join(", ", diffState.Files.Select(f => f.Path))}].");
+                $"Expected all committed files inside '{expectedPrefix}', got [{string.Join(", ", writtenFiles.Keys)}].");
         }
     }
 
@@ -717,8 +720,8 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
         var brainId = new BrainId("owner");
         using (Harness.EnterOwner())
         {
-            var qaScreen = Harness.Os.Get<IScreen>(new NeuronId(brainId, "app.swe-qa", "default"));
-            _ = await qaScreen.Open().ConfigureAwait(false);
+            var engineerScreen = Harness.Os.Get<IScreen>(new NeuronId(brainId, "app.engineer", "default"));
+            _ = await engineerScreen.Open().ConfigureAwait(false);
 
             await Harness.Os.Brain.Publish(
                 new MilestoneReadyForRelease(milestoneSlug, milestoneBranch, "main", issueIds, _activeConversationId.Value))
@@ -799,10 +802,10 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
     public async Task ThenANonPersonAgentCallerAttemptingToApproveReleaseIsRefused()
     {
         var brainId = new BrainId("owner");
-        var qaScreenId = new NeuronId(brainId, "app.swe-qa", "default");
+        var engineerScreenId = new NeuronId(brainId, "app.engineer", "default");
         var payload = RuntimeProtocol.SerializeToElement(
-            new SweQaApproveRelease("weathernews-mvp", "release/weathernews-mvp", DevBoxId: "main", TargetBranch: "main"),
-            typeof(SweQaApproveRelease));
+            new ApproveEngineerRelease(MilestoneSlug: "weathernews-mvp", ReleaseBranch: "release/weathernews-mvp", DevBoxId: "main", TargetBranch: "main"),
+            typeof(ApproveEngineerRelease));
 
         var refused = false;
         using (Harness.Os.Edge.Enter(Harness.Os.Edge.Agent(new Actor.Person("owner", "owner"), brainId)))
@@ -810,8 +813,8 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
             try
             {
                 await Harness.Os
-                    .Get<IScreen>(qaScreenId)
-                    .Dispatch(new Command(".", "swe-qa.approve-release", payload))
+                    .Get<IScreen>(engineerScreenId)
+                    .Dispatch(new Command(".", "swe.engineer.approve-release", payload))
                     .ConfigureAwait(false);
             }
             catch (UnauthorizedAccessException)
@@ -822,7 +825,7 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
 
         if (!refused)
         {
-            throw new BddAssertionException("Expected non-person caller invoking swe-qa.approve-release to be refused with UnauthorizedAccessException.");
+            throw new BddAssertionException("Expected non-person caller invoking swe.engineer.approve-release to be refused with UnauthorizedAccessException.");
         }
     }
 
@@ -830,18 +833,18 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
     public async Task WhenTheOwnerApprovesTheVerifiedReleaseOnAppSweQa()
     {
         var brainId = new BrainId("owner");
-        var qaScreenId = new NeuronId(brainId, "app.swe-qa", "default");
+        var engineerScreenId = new NeuronId(brainId, "app.engineer", "default");
         await Harness.Os.Idle().ConfigureAwait(false);
 
         var payload = RuntimeProtocol.SerializeToElement(
-            new SweQaApproveRelease("weathernews-mvp", "release/weathernews-mvp", DevBoxId: "main", TargetBranch: "main"),
-            typeof(SweQaApproveRelease));
+            new ApproveEngineerRelease(MilestoneSlug: "weathernews-mvp", ReleaseBranch: "release/weathernews-mvp", DevBoxId: "main", TargetBranch: "main"),
+            typeof(ApproveEngineerRelease));
 
         using (Harness.EnterOwner())
         {
             await Harness.Os
-                .Get<IScreen>(qaScreenId)
-                .Dispatch(new Command(".", "swe-qa.approve-release", payload))
+                .Get<IScreen>(engineerScreenId)
+                .Dispatch(new Command(".", "swe.engineer.approve-release", payload))
                 .ConfigureAwait(false);
             await Harness.Os.Idle().ConfigureAwait(false);
         }

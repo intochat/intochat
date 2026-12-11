@@ -388,6 +388,7 @@ _FakeChatClient _buildSampleClient({Object? throwOnThread}) {
             text:
                 'Warm Ink & Paper parity is complete across Chat and Friends.',
             modelLabel: 'Claude Sonnet 4',
+            toolNames: ['files_find', 'files_find', 'personal_memory_search'],
           ),
           ChatEntryDto(
             id: 'e-call-1',

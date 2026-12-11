@@ -1,25 +1,33 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Access;
-using IntoChat.OS.Modules.Google.Gmail;
+using DigitalBrain.Capabilities.Connections.Connectors;
+using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
 [DigitalBrain.Neurons.Neuron("gmail", State = "gmail")]
-internal sealed partial class GmailNeuron()
+internal sealed class GmailNeuron()
     : ConnectionNeuron<GmailState>, IGmail, IGmailInbound
 {
+    internal const string LifecycleReminder = GmailLifecycleCoordinator.LifecycleReminder;
+
     private sealed record ToolAvailability(bool AcceptedMailbox, bool DraftReceipts);
     private volatile ToolAvailability _toolAvailability = new(false, false);
     private bool _grantAcceptancePending;
     private bool _acceptingGrant;
     private bool _grantWriteCommitted;
     private bool _recoveredDrafts;
+
+    private GmailInboxReader? _inboxReader;
+    private GmailDraftsCoordinator? _draftsCoordinator;
+    private GmailLifecycleCoordinator? _lifecycleCoordinator;
 
     private IGmailApi Api => ServiceProvider.GetRequiredService<IGmailApi>();
     private DigitalBrain.Limits.IPolicies Policies => Brain.Get<DigitalBrain.Limits.IPolicies>("default");
@@ -34,11 +42,319 @@ internal sealed partial class GmailNeuron()
         && Snapshot.Status != ConnectionStatus.Disconnected && Snapshot.Secrets.Count > 0
         && Snapshot.Account is not null && string.Equals(Snapshot.Account, Snapshot.BoundMailbox, StringComparison.OrdinalIgnoreCase);
 
-    public Task<GmailInboxResult> ReadInbox(GmailInboxRequest request, CancellationToken ct = default) => ReadInboxCore(request, ct);
-    public Task<GmailMessageResult> ReadMessage(GmailMessageRequest request, CancellationToken ct = default) => ReadMessageCore(request, ct);
-    public Task<GmailDraftPreviewResult> PreviewDraft(GmailDraftRequest request, CancellationToken ct = default) => PreviewDraftCore(request, ct);
-    public Task<GmailDraftCreationResult> CreateDraft(GmailCreateDraftRequest request, CancellationToken ct = default) => CreateDraftCore(request, ct);
-    public Task<GmailDraftOperationResult> GetDraftOperation(GmailDraftOperationRequest request, CancellationToken ct = default) => GetDraftOperationCore(request, ct);
+    private bool IsMailboxTwinKey => !Id.Key.StartsWith("connection/", StringComparison.Ordinal)
+        && Id.Key.Contains('@', StringComparison.Ordinal);
+
+    private GmailInboxReader InboxReader => _inboxReader ??= new(
+        () => Api,
+        () => Snapshot,
+        () => FullKey,
+        () => GmailClock,
+        () => _ = RequireCaller(),
+        EnsureGrantBindingAsync,
+        GrantFailure,
+        PayerAccountAsync,
+        EnterGoogleTrace,
+        NewCallContext,
+        UseCredentialAsync,
+        UseCredentialAsync,
+        ProviderFailure,
+        Failure);
+
+    private GmailDraftsCoordinator DraftsCoordinator => _draftsCoordinator ??= new(
+        () => Api,
+        () => Policies,
+        ServiceProvider.GetRequiredService<ILogger<GmailNeuron>>,
+        () => Snapshot,
+        () => GmailClock,
+        CallerScope,
+        EnsureGrantBindingAsync,
+        GrantFailure,
+        SaveGmailStateAsync,
+        PayerAccountAsync,
+        EnterGoogleTrace,
+        NewCallContext,
+        UseCredentialAsync,
+        ProviderFailure,
+        Failure);
+
+    private GmailLifecycleCoordinator Lifecycle => _lifecycleCoordinator ??= new(
+        () => ServiceProvider,
+        () => Api,
+        () => Snapshot,
+        () => Key.Brain,
+        () => FullKey,
+        () => IsGrantReady,
+        () => GmailClock,
+        () => Context.Reminders,
+        () => _ = RequireCaller(),
+        EnsureGrantBindingAsync,
+        SaveGmailStateAsync,
+        SaveGmailStateAsync,
+        MarkFailing,
+        MarkExpired,
+        DispatchWakeupAsync,
+        PayerAccountAsync,
+        EnterGoogleTrace,
+        NewCallContext,
+        UseCredentialAsync,
+        UseCredentialAsync,
+        UseCredentialAsync);
+
+    private async Task DispatchWakeupAsync(MailReceived signal)
+    {
+        if (!IsMailboxTwinKey && GmailPubSub.ValidMailbox(signal.EmailAddress))
+        {
+            await Brain.Get<IGmailInbound>(signal.EmailAddress.Trim().ToLowerInvariant())
+                .PublishMailboxWakeup(signal);
+        }
+        else
+        {
+            await PublishAsync(signal);
+        }
+    }
+
+    public async Task<GmailInboxResult> ReadInbox(GmailInboxRequest request, CancellationToken ct = default)
+    {
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct);
+            return resolved is not null
+                ? await resolved.ReadInbox(request, ct)
+                : GmailInboxResult.FromFailure(Failure("connection_required"));
+        }
+
+        return await InboxReader.ReadInboxAsync(request, ct);
+    }
+
+    public async Task<GmailMessageResult> ReadMessage(GmailMessageRequest request, CancellationToken ct = default)
+    {
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct);
+            return resolved is not null
+                ? await resolved.ReadMessage(request, ct)
+                : GmailMessageResult.FromFailure(Failure("connection_required"));
+        }
+
+        return await InboxReader.ReadMessageAsync(request, ct);
+    }
+
+    public async Task<GmailDraftPreviewResult> PreviewDraft(GmailDraftRequest request, CancellationToken ct = default)
+    {
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct);
+            return resolved is not null
+                ? await resolved.PreviewDraft(request, ct)
+                : GmailDraftPreviewResult.FromFailure(Failure("connection_required"));
+        }
+
+        return await DraftsCoordinator.PreviewDraftAsync(request, ct);
+    }
+
+    public async Task<GmailDraftCreationResult> CreateDraft(GmailCreateDraftRequest request, CancellationToken ct = default)
+    {
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct);
+            return resolved is not null
+                ? await resolved.CreateDraft(request, ct)
+                : GmailDraftCreationResult.FromFailure(Failure("connection_required"));
+        }
+
+        return await DraftsCoordinator.CreateDraftAsync(request, ct);
+    }
+
+    public async Task<GmailDraftOperationResult> GetDraftOperation(GmailDraftOperationRequest request, CancellationToken ct = default)
+    {
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct);
+            return resolved is not null
+                ? await resolved.GetDraftOperation(request, ct)
+                : GmailDraftOperationResult.FromFailure(Failure("connection_required"));
+        }
+
+        return await DraftsCoordinator.GetDraftOperationAsync(request, ct);
+    }
+
+    public async Task<ToolSet> Tools(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct);
+            return resolved is not null ? await resolved.Tools(ct) : new ToolSet("Gmail", []);
+        }
+
+        return GmailToolDispatcher.Describe(HasAcceptedMailbox, HasDraftReceipts);
+    }
+
+    public async Task<ToolResult> Run(string tool, string arguments, CancellationToken ct = default)
+    {
+        RequireCaller();
+        ct.ThrowIfCancellationRequested();
+        if (IsMailboxTwinKey)
+        {
+            var resolved = await TryResolveMailboxConnectionAsync(ct);
+            return resolved is not null
+                ? await resolved.Run(tool, arguments, ct)
+                : GmailToolDispatcher.FailureResponse(Failure("connection_required"));
+        }
+
+        return await GmailToolDispatcher.RunAsync(
+            tool,
+            arguments,
+            InboxReader.ReadInboxAsync,
+            DraftsCoordinator.PreviewDraftAsync,
+            DraftsCoordinator.CreateDraftAsync,
+            DraftsCoordinator.GetDraftOperationAsync,
+            ct);
+    }
+
+    protected override async Task<OAuthGrant> AcceptGrantAsync(OAuthGrant grant)
+    {
+        using var trace = EnterGoogleTrace(await PayerAccountAsync());
+        var result = await Api.ProfileAsync(grant.AccessToken, NewCallContext(), CancellationToken.None);
+        if (result.Value is not { } profile || !GmailPubSub.ValidMailbox(profile.EmailAddress))
+        { throw new GmailUnavailableException("Google did not verify the mailbox identity. Reconnect Gmail."); }
+        await PrepareGrantBindingAsync(profile.EmailAddress, grant.AuthMethodId, profile.HistoryId);
+        return grant;
+    }
+
+    protected override async Task<ConnectionProbeResult> ProbeAsync(Credential credential, CancellationToken ct)
+    {
+        using var trace = EnterGoogleTrace(await PayerAccountAsync());
+        var result = await Api.ProfileAsync(credential.Value, NewCallContext(), ct);
+        if (result.Value is { } profile)
+        {
+            return string.Equals(profile.EmailAddress, Snapshot.Account, StringComparison.OrdinalIgnoreCase)
+                ? ConnectionProbeResult.Connected() : ConnectionProbeResult.Expired("The Gmail token belongs to another mailbox.");
+        }
+        return result.Failure!.Kind is GoogleApiFailureKind.ReconsentRequired or GoogleApiFailureKind.Forbidden
+            ? ConnectionProbeResult.Expired("The Gmail access token was refused.")
+            : ConnectionProbeResult.Failing($"Google could not complete the profile check (HTTP {result.Failure.StatusCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unavailable"}).");
+    }
+
+    protected override async Task<OAuthGrant> RefreshAsync(Credential credential, CancellationToken ct)
+    {
+        try
+        {
+            var grant = await base.RefreshAsync(credential, ct);
+            using var response = JsonDocument.Parse(grant.Response);
+            return response.RootElement.TryGetProperty("scope", out _) ? grant : grant with { Scopes = Snapshot.Scopes };
+        }
+        catch (OAuthTokenExchangeException error)
+        { throw new GmailCredentialException(error.Failure == OAuthTokenFailure.ReconsentRequired ? "reconsent_required" : "provider_unavailable"); }
+        catch (JsonException) { throw new GmailCredentialException("provider_unavailable"); }
+    }
+
+    protected override async Task OnConnectedAsync()
+    {
+        CompleteGrantBinding();
+        await Lifecycle.RecoverLifecycleAsync(CancellationToken.None);
+        using var trace = EnterGoogleTrace(await PayerAccountAsync());
+        await Lifecycle.RenewWatchIfDueAsync(CancellationToken.None);
+    }
+
+    protected override async Task OnDisconnectedAsync()
+    {
+        var previousMailbox = Snapshot.BoundMailbox ?? Snapshot.Account;
+        await SaveGmailStateAsync(next =>
+        {
+            next.Watch = null;
+            next.History = null;
+            next.BoundMailbox = null;
+            next.GrantGeneration = checked(next.GrantGeneration + 1);
+            next.DraftPreviews = [];
+        });
+        await UpdateMailboxIndexAsync(previousMailbox, null);
+        await Lifecycle.RemoveReminderAsync();
+    }
+
+    internal Task RecoverLifecycleAsync(CancellationToken ct) => Lifecycle.RecoverLifecycleAsync(ct);
+
+    protected override Task OnReminder(string reminderName, CancellationToken cancellationToken)
+        => Lifecycle.OnReminderAsync(reminderName);
+
+    public Task<GmailPushAcceptance> AcceptWatchPush(GmailWatchPush push)
+        => Lifecycle.AcceptWatchPushAsync(push);
+
+    public async Task PublishMailboxWakeup(MailReceived wakeup)
+    {
+        ArgumentNullException.ThrowIfNull(wakeup);
+        RequireSameBrain(MailboxRefused);
+        if (!IsMailboxTwinKey)
+        {
+            return;
+        }
+
+        await Publish(wakeup);
+    }
+
+    protected override Task Activated(CancellationToken cancellationToken) => Lifecycle.RecoverLifecycleAsync(cancellationToken);
+
+    private async Task<IGmail?> TryResolveMailboxConnectionAsync(CancellationToken ct)
+    {
+        RequireSameBrain(MailboxRefused);
+        ct.ThrowIfCancellationRequested();
+        var mailbox = Id.Key.Trim().ToLowerInvariant();
+        if (Context.ClassOf(GmailMailboxIndex.Type) is not null)
+        {
+            var indexedKeys = await Brain.Get<IGmailMailboxIndex>(IGmailMailboxIndex.MailboxRelativeKey(mailbox))
+                .Read();
+            if (indexedKeys.Length > 0)
+            {
+                return Brain.Get<IGmail>(StripBrainPrefix(indexedKeys[0]));
+            }
+        }
+
+        if (Context.ClassOf(DigitalBrain.Capabilities.Connections.Catalog.IConnectionCatalog.TypeName) is not null)
+        {
+            var connections = await Brain.Get<DigitalBrain.Capabilities.Connections.Requests.IConnectionRequests>()
+                .ListConnections();
+            var matched = connections.FirstOrDefault(c =>
+                string.Equals(c.Kind, GmailModule.Gmail.Id, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(c.Account, mailbox, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+            {
+                return Brain.Get<IGmail>(StripBrainPrefix(matched.Neuron));
+            }
+        }
+
+        return null;
+    }
+
+    private string StripBrainPrefix(string fullOrRelativeKey)
+    {
+        var prefix = Id.Brain.Value + "/";
+        return fullOrRelativeKey.StartsWith(prefix, StringComparison.Ordinal) && fullOrRelativeKey.Length > prefix.Length
+            ? fullOrRelativeKey[prefix.Length..]
+            : fullOrRelativeKey;
+    }
+
+    internal async Task UpdateMailboxIndexAsync(string? previousMailbox, string? nextMailbox)
+    {
+        if (IsMailboxTwinKey || Context.ClassOf(GmailMailboxIndex.Type) is null)
+        {
+            return;
+        }
+
+        var prev = string.IsNullOrWhiteSpace(previousMailbox) ? null : previousMailbox.Trim().ToLowerInvariant();
+        var next = string.IsNullOrWhiteSpace(nextMailbox) ? null : nextMailbox.Trim().ToLowerInvariant();
+        if (prev is not null && !string.Equals(prev, next, StringComparison.Ordinal))
+        {
+            await Brain.Get<IGmailMailboxIndex>(IGmailMailboxIndex.MailboxRelativeKey(prev))
+                .Remove(Id.Key);
+        }
+
+        if (next is not null)
+        {
+            await Brain.Get<IGmailMailboxIndex>(IGmailMailboxIndex.MailboxRelativeKey(next))
+                .Add(Id.Key);
+        }
+    }
 
     internal Task SaveGmailStateAsync(Action<GmailState> change)
     {
@@ -64,7 +380,6 @@ internal sealed partial class GmailNeuron()
             if (!_grantWriteCommitted)
             {
                 await SaveQuietly(before);
-                // A failed acknowledgement may hide a successful write: the grant stays pending until a save commits.
                 _grantAcceptancePending = true;
                 PublishToolAvailability();
             }
@@ -82,14 +397,15 @@ internal sealed partial class GmailNeuron()
         }
         PublishToolAvailability();
     }
+
     private void PublishToolAvailability() => _toolAvailability = new(IsGrantReady, Snapshot.DraftOperations.Length > 0);
 
     internal async Task PrepareGrantBindingAsync(string mailbox, string authMethodId, string? historyId = null)
     {
-        if (authMethodId == "google-oauth-compose" && Snapshot.BoundMailbox is { } previous
+        var previousMailbox = Snapshot.BoundMailbox;
+        if (authMethodId == "google-oauth-compose" && previousMailbox is { } previous
             && !string.Equals(previous, mailbox, StringComparison.OrdinalIgnoreCase))
         { throw new GmailUnavailableException("Compose consent must use the mailbox already selected by this connection."); }
-        // Base AcceptGrant persists these fields together with the sealed grant. Until it completes, fail closed.
         _grantAcceptancePending = true;
         var nextGen = checked(Snapshot.GrantGeneration + 1);
         var next = Snapshot with
@@ -103,6 +419,7 @@ internal sealed partial class GmailNeuron()
             Watch = null,
         };
         await SaveQuietly(next);
+        await UpdateMailboxIndexAsync(previousMailbox, mailbox);
         PublishToolAvailability();
     }
 
@@ -115,17 +432,25 @@ internal sealed partial class GmailNeuron()
     private async Task EnsureGrantBindingAsync()
     {
         if (_grantAcceptancePending) { return; }
-        if (Snapshot.Status != ConnectionStatus.Disconnected && Snapshot.Secrets.Count > 0 && Snapshot.Account is { } mailbox
-            && (Snapshot.GrantGeneration == 0 || Snapshot.PageTokenKey.Length != 32
-                || !string.Equals(Snapshot.BoundMailbox, mailbox, StringComparison.OrdinalIgnoreCase)))
+        if (Snapshot.Status != ConnectionStatus.Disconnected && Snapshot.Secrets.Count > 0 && Snapshot.Account is { } mailbox)
         {
-            await SaveGmailStateAsync(next =>
+            if (Snapshot.GrantGeneration == 0 || Snapshot.PageTokenKey.Length != 32
+                || !string.Equals(Snapshot.BoundMailbox, mailbox, StringComparison.OrdinalIgnoreCase))
             {
-                next.GrantGeneration = checked(next.GrantGeneration + 1);
-                next.BoundMailbox = mailbox;
-                next.PageTokenKey = RandomNumberGenerator.GetBytes(32);
-                next.DraftPreviews = [];
-            });
+                var previousMailbox = Snapshot.BoundMailbox;
+                await SaveGmailStateAsync(next =>
+                {
+                    next.GrantGeneration = checked(next.GrantGeneration + 1);
+                    next.BoundMailbox = mailbox;
+                    next.PageTokenKey = RandomNumberGenerator.GetBytes(32);
+                    next.DraftPreviews = [];
+                });
+                await UpdateMailboxIndexAsync(previousMailbox, mailbox);
+            }
+            else
+            {
+                await UpdateMailboxIndexAsync(null, mailbox);
+            }
         }
         if (!_recoveredDrafts)
         {
@@ -151,9 +476,6 @@ internal sealed partial class GmailNeuron()
         return JsonSerializer.Serialize(new[] { CallerRules.ActsFor(caller), CallerRules.IsApp(caller, out var app) ? app : null, caller.For?.Principal });
     }
 
-    // Who pays for the Google calls: the person the caller acts for, or, for the scheduler resuming stored work in this brain (the
-    // push webhook and the lifecycle reminder), the brain's owner as the directory records it. A trace is never a source of the
-    // payer; it is only checked against the payer found here.
     private Task<string> PayerAccountAsync()
         => PayerOf(RequireSameBrain(MailboxRefused), Key.Brain, VerifiedOwnerAccount);
 

@@ -27,7 +27,7 @@ namespace IntoChat.OS.Modules.Apps;
 // A plain neuron (06-08) with the persisted AppState ("app2", clean break R4-24). Delete clears the record; until the next save
 // the app then reads as never created (the DigitalBrain base keeps the last state in memory, so the cleared view is held here).
 [DigitalBrain.Neurons.Neuron(IntoChat.OS.Host.Primitives.AppGrainType.Name, State = "app2")]
-internal sealed partial class AppNeuron(
+internal sealed class AppNeuron(
     TimeProvider clock, IOptions<AppsOptions> options,
     IEnumerable<IAppStorageHook> storageHooks,
     ILogger<AppNeuron>? logger = null,
@@ -36,6 +36,46 @@ internal sealed partial class AppNeuron(
     IServiceProvider? services = null)
     : DigitalBrain.Neurons.Neuron<AppState>, IApp, IAppRestore
 {
+    private AppInstallationCollaborator? _installer;
+    private AppPublicationCollaborator? _publisher;
+
+    private AppInstallationCollaborator Installer => _installer ??= new(
+        services,
+        hostedAppTypes,
+        logger,
+        clock,
+        () => State,
+        Name,
+        BrainId,
+        () => Key,
+        () => Context.Caller,
+        IsOwnerInPerson,
+        CapturePublisher,
+        Check,
+        EnsureAgentHandleUniqueAsync,
+        ForgetConnections,
+        Reopen,
+        AdvanceProgram,
+        Record,
+        Persist,
+        Snapshot,
+        Describe,
+        MaxActivity);
+
+    private AppPublicationCollaborator Publisher => _publisher ??= new(
+        clock,
+        Edge,
+        () => Marketplace,
+        () => State,
+        Name,
+        BrainId,
+        () => Context.Caller,
+        Check,
+        (next, first, second) => Save(next, first, second),
+        Snapshot);
+
+    private bool IsOwnerInPerson()
+        => Context.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
     private IConfirmationRequests? Confirmations => Context.ClassOf(IConfirmationRequests.Of(Id.Brain).Type) is not null
         ? Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey)
         : null;
@@ -65,7 +105,7 @@ internal sealed partial class AppNeuron(
         if (State.Manifest is null || State.Refused is not null) { return; }
         if (await RefuseLegacy()) { return; }
         await MigrateLegacyConnections(cancellationToken);
-        if (HasProgram(State)) { Defer(() => Get<IAppRestore>(Id).Restore()); }
+        if (AppInstallationCollaborator.HasProgram(State)) { Defer(() => Get<IAppRestore>(Id).Restore()); }
     }
 
     // A record stored before 0.18 is read from its raw JSON (the typed state has already dropped the retired fields) and refused:
@@ -234,7 +274,7 @@ internal sealed partial class AppNeuron(
         await Reopen();
         Record(next);
         await Persist(next);
-        await EnsureAppPrincipal();
+        await Installer.EnsureAppPrincipalAsync();
         return await Snapshot();
     }
 
@@ -338,7 +378,7 @@ internal sealed partial class AppNeuron(
         await Persist(next);
         // The running program reads its settings from the deployment configuration, so a
         // configure hands it the whole thing again.
-        await Deploy();
+        await Installer.DeployAsync();
         return await Snapshot();
     }
 
@@ -383,7 +423,7 @@ internal sealed partial class AppNeuron(
         }
         AdvanceProgram(next);
         await Persist(next);
-        await Deploy();
+        await Installer.DeployAsync();
     }
 
     // A storage hook vetoes a binding change its data depends on, before anything changes.
@@ -522,7 +562,7 @@ internal sealed partial class AppNeuron(
         AdvanceProgram(next);
         await Persist(next);
         // Programs the target version lacks stop with the rest: one program, assigned whole.
-        await Deploy();
+        await Installer.DeployAsync();
         return await Snapshot();
     }
 
@@ -643,11 +683,10 @@ internal sealed partial class AppNeuron(
         if (ServiceProvider?.GetService<ISandboxRuntimeBridge>() is { } bridge)
         {
             await bridge.UnloadAsync(BrainId(), Name(), CancellationToken.None).ConfigureAwait(true);
-            await Deployed(null, null);
         }
         if (ServiceProvider?.GetService<IKernel>() is { } kernel) { await kernel.UnloadFeature(BrainId(), Name()); }
         foreach (var hook in storageHooks) { await hook.OnRetired(State.BrainScopeId ?? "", key, CancellationToken.None); }
-        await RemoveAppPrincipal();
+        await Installer.RemoveAppPrincipalAsync();
         // Clearing the record ends the app's existence: the kernel retires the instance.
         await Clear(new AppChanged(Name(), Cleared.Version, Cleared.Status));
     }
@@ -760,4 +799,25 @@ internal sealed partial class AppNeuron(
         state.Installation,
         state.Presentation,
         state.ProgramRevision);
+
+    public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null)
+        => Installer.ImportAsync(bundle, origin, installation);
+
+    public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null)
+        => Installer.ReplaceAsync(bundle, origin);
+
+    Task IAppRestore.Restore()
+        => Installer.RestoreAsync();
+
+    public Task<AppBundle> Export()
+        => Publisher.ExportAsync();
+
+    public Task<AppSnapshot> Publish()
+        => Publisher.PublishAsync();
+
+    public Task<AppBundle> ExportPublished()
+        => Publisher.ExportPublishedAsync();
+
+    public Task<AppBundle> ExportRelease(string version, string digest)
+        => Publisher.ExportReleaseAsync(version, digest);
 }

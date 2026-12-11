@@ -2,9 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
-// A document that authorizes deletion may only name paths that exist. OWED.md is the one list that
-// says "this stays until then"; docs/ is what a new contributor reads first. A path that resolves to
-// nothing sends both to a file that is not there (CLAUDE.md, documentation rules).
+// A document may only name paths that exist, so a path a reader follows lands on a file that is there
+// (CLAUDE.md, documentation rules).
 public sealed partial class DocumentedPathFacts
 {
     // A backticked token with a slash: a file or directory under one of the repository's roots.
@@ -15,10 +14,9 @@ public sealed partial class DocumentedPathFacts
         ["src/", "framework/", "tests/", "docs/", "ui/", "openapi/", "eng/", ".github/", ".opencode/"];
 
     [Fact]
-    public void EveryPathNamedInTheLedgerAndDocsExists()
+    public void EveryPathNamedInDocsExists()
     {
-        var documents = new[] { Path.Combine(Repository.Root, "OWED.md") }
-            .Concat(Directory.GetFiles(Path.Combine(Repository.Root, "docs"), "*.md", SearchOption.AllDirectories))
+        var documents = Directory.GetFiles(Path.Combine(Repository.Root, "docs"), "*.md", SearchOption.AllDirectories)
             .Concat(Directory.GetFiles(Path.Combine(Repository.Root, "framework", "docs"), "*.md", SearchOption.AllDirectories))
             .ToArray();
         Assert.NotEmpty(documents);

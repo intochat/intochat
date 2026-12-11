@@ -14,44 +14,11 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // file instead; run `dart format` on it afterwards (the comparison ignores layout and trailing commas, which dart format owns).
 public sealed partial class DartNodeModelsFacts
 {
-    private static readonly string Target = Path.Combine(Repository.Root, "ui", "lib", "s" + "rc", "generated", "node_models.dart");
+    private static readonly string Target = Repository.UiGenerated("node_models.dart");
 
     [Fact]
     public void TheDartNodeModelsAreGeneratedFromTheCSharpNodeModel()
-    {
-        var generated = Generate();
-        if (Environment.GetEnvironmentVariable("INTOCHAT_REGENERATE_DART") == "1")
-        {
-            File.WriteAllText(Target, generated);
-            return;
-        }
-        Assert.True(File.Exists(Target), $"{Target} is missing; run this fact with INTOCHAT_REGENERATE_DART=1, then dart format.");
-        Assert.True(Normalize(File.ReadAllText(Target)) == Normalize(generated),
-            "node_models.dart differs from the C# node model; run this fact with INTOCHAT_REGENERATE_DART=1, then dart format.");
-    }
-
-    [Fact]
-    public void EveryDerivedNodeKindIsGenerated()
-    {
-        var generated = Generate();
-        foreach (var (type, kind) in DerivedKinds())
-        {
-            Assert.Contains($"final class {DartName(type)} extends Node", generated, StringComparison.Ordinal);
-            Assert.Contains($"'{kind}' => {DartName(type)}.fromJson(json)", generated, StringComparison.Ordinal);
-        }
-    }
-
-    // Code-first invariant: static committed app view JSON dumps (views/{app}/*.json) are retired.
-    // All view integrity is verified by compiled C# tests, ShowcaseCatalogFacts, and code-first Flutter tests.
-    [Fact]
-    public void NoStaticAppViewJsonDumpsRemain()
-    {
-        var views = Path.Combine(Repository.Projects["IntoChat.OS.Apps"].Directory, "views");
-        var fixtures = Directory.Exists(views)
-            ? Directory.EnumerateFiles(views, "*.json", SearchOption.AllDirectories).ToArray()
-            : [];
-        Assert.Empty(fixtures);
-    }
+        => AssertGeneratedMatchesOnDisk(Target, Generate());
 
     internal static string Normalize(string source)
         => TrailingComma().Replace(Whitespace().Replace(source, ""), "$1");

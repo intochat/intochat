@@ -912,6 +912,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                     setState(() => _allAppsOpen = false);
                     _launchOrFocusApp(appId);
                   },
+                  onLaunchCreativeStudio: (studioId) {
+                    setState(() => _allAppsOpen = false);
+                    _launchOrFocusApp('creative-studio', openInput: studioId);
+                  },
                   // The expanded desktop docks the guest chip into the OS bar.
                 ),
               ),

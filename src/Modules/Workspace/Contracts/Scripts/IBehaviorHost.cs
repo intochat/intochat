@@ -138,7 +138,10 @@ public interface IBehaviorSandboxExecutor
 /// </summary>
 public interface IDefaultBehaviorSeeder
 {
-    Task EnsureMountedAsync(IBehaviorHost host, CancellationToken ct = default);
+    Task EnsureMountedAsync(
+        IBehaviorHost host,
+        CancellationToken ct = default,
+        Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = null);
 }
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]

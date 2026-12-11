@@ -52,13 +52,10 @@ public sealed class MemoryImportPipelineFacts
 
             using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
             var host = os.Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey);
-            foreach (var (id, file) in new[] { (InoBehaviorScripts.MemoryImportScriptId, InoBehaviorScripts.MemoryImportScript), (InoBehaviorScripts.RecordingsImportScriptId, InoBehaviorScripts.RecordingsImportScript) })
-            {
-                var source = InoBehaviorScripts.ReadSource(file);
-                var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
-                var mount = await host.Mount(id, source, sha, InoBehaviorScripts.ExperienceId, Ct);
-                Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
-            }
+            var source = InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryImportScript);
+            var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
+            var mount = await host.Mount(InoBehaviorScripts.MemoryImportScriptId, source, sha, InoBehaviorScripts.ExperienceId, Ct);
+            Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
 
             var work = os.Brain.Get<IWork>();
 
@@ -68,14 +65,40 @@ public sealed class MemoryImportPipelineFacts
 
             await os.Brain.Publish(new AttachmentStored(
                 plaud.Id, plaud.FileName, plaud.MediaType, "conversations/main"), Ct);
-            await WaitForWorkAsync(work, InoBehaviorScripts.RecordingsImportScriptId, plaud.Id);
+            await WaitForWorkAsync(work, InoBehaviorScripts.MemoryImportScriptId, plaud.Id);
 
+            // Verify each imported meeting & recording lives as its own authoritative IMemoryEntry grain Blob!
+            var meetingGrain = await os.Brain.Get<IMemoryEntry>("cal:ev-1").Read(Ct);
+            Assert.NotNull(meetingGrain);
+            Assert.Equal(MemoryEntryKind.CalendarMeeting, meetingGrain!.Kind);
+            Assert.Equal("Budget review", meetingGrain.Title);
+
+            var recordingGrain = await os.Brain.Get<IMemoryEntry>("plaud:rec-1").Read(Ct);
+            Assert.NotNull(recordingGrain);
+            Assert.Equal(MemoryEntryKind.PlaudRecording, recordingGrain!.Kind);
+            Assert.NotEmpty(recordingGrain.Transcript);
+
+            // Verify Qdrant vector index carries MemoryId pointers back to the IMemoryEntry grains!
             var meetingHits = await index.SearchAsync(Brain.Value, new PersonalMemorySearchRequest("budget review Marta"), Ct);
-            Assert.Contains(meetingHits, static h => h.Kind == "calendar_meeting" && h.Title == "Budget review");
+            Assert.Contains(meetingHits, static h => h.Kind == "meeting" && h.Title == "Budget review" && h.MemoryId == "cal:ev-1");
             var transcriptHits = await index.SearchAsync(Brain.Value, new PersonalMemorySearchRequest("Qdrant migration plan"), Ct);
-            Assert.Contains(transcriptHits, static h => h.Kind == "transcript_chunk" && h.RecordingFileId == "rec-1");
+            Assert.Contains(transcriptHits, static h => h.Kind == "recording" && h.RecordingFileId == "rec-1" && h.MemoryId == "plaud:rec-1");
+
+            // Verify RelateDB graph holds entity edges + Memory pointer nodes!
             Assert.Contains(graph.Nodes, static c => c == "Meeting:eventId=ev-1");
             Assert.Contains(graph.Nodes, static c => c == "Recording:fileId=rec-1");
+            Assert.Contains(graph.Nodes, static c => c == "Memory:memoryId=cal:ev-1");
+            Assert.Contains(graph.Nodes, static c => c == "Memory:memoryId=plaud:rec-1");
+            Assert.Contains(graph.Nodes, static c => c.StartsWith("Person:key=", StringComparison.Ordinal));
+            Assert.Contains(graph.Nodes, static c => c.StartsWith("Topic:name=", StringComparison.Ordinal));
+            Assert.Contains(graph.Nodes, static c => c.StartsWith("ActionItem:id=", StringComparison.Ordinal));
+            Assert.Contains(graph.Relationships, static r => r == "Person-[ATTENDED]->Meeting");
+            Assert.Contains(graph.Relationships, static r => r == "Recording-[RECORDING_OF]->Meeting");
+            Assert.Contains(graph.Relationships, static r => r == "Memory-[MEMORY_OF]->Meeting");
+            Assert.Contains(graph.Relationships, static r => r == "Memory-[MEMORY_OF]->Recording");
+            Assert.Contains(graph.Relationships, static r => r == "Recording-[COVERS_TOPIC]->Topic");
+            Assert.Contains(graph.Relationships, static r => r == "Recording-[PRODUCED_ACTION]->ActionItem");
+            Assert.Contains(graph.Relationships, static r => r == "ActionItem-[ASSIGNED_TO]->Person");
         }
         finally
         {
@@ -191,10 +214,11 @@ public sealed class MemoryImportPipelineFacts
         {
             await db.OpenAsync(Ct);
             await using var cmd = db.CreateCommand();
+            const string outlineJson = """[{"start_time":0,"end_time":60000,"topic":"Qdrant Migration Plan"}]""";
             cmd.CommandText = $"""
-                CREATE TABLE recordings (file_id TEXT, name TEXT, start_at_ms INTEGER, primary_summary_md TEXT, polished_transcript_text TEXT, transcript_text TEXT);
-                INSERT INTO recordings VALUES ('rec-1', 'Budget call', {start + 120_000}, '## Action Items' || char(10) || '### @Jeff' || char(10) || '- Send the Qdrant migration plan', 'Jeff: we agreed on the Qdrant migration plan' || char(10) || 'Marta: numbers look fine', 'raw');
-                INSERT INTO recordings VALUES ('rec-2', 'Walk and talk', {start + 999_000_000}, NULL, '', 'Just thinking out loud');
+                CREATE TABLE recordings (file_id TEXT, name TEXT, start_at_ms INTEGER, primary_summary_md TEXT, polished_transcript_text TEXT, transcript_text TEXT, outline_json TEXT);
+                INSERT INTO recordings VALUES ('rec-1', 'Budget call', {start + 120_000}, '## Action Items' || char(10) || '### @Jeff' || char(10) || '- Send the Qdrant migration plan', 'Jeff: we agreed on the Qdrant migration plan' || char(10) || 'Marta: numbers look fine', 'raw', '{outlineJson}');
+                INSERT INTO recordings VALUES ('rec-2', 'Walk and talk', {start + 999_000_000}, NULL, '', 'Just thinking out loud', NULL);
                 """;
             await cmd.ExecuteNonQueryAsync(Ct);
         }
@@ -235,7 +259,53 @@ public sealed class MemoryImportPipelineFacts
             => QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(1000, AllowWrites: false), ct);
 
         public Task<RelateQueryResult> QueryBoundedAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters, RelateQueryBounds bounds, CancellationToken ct = default)
-            => Task.FromResult(new RelateQueryResult([], [], 1.0));
+        {
+            if (!bounds.AllowWrites && cypher.Contains("MATCH (m:Meeting)", StringComparison.Ordinal))
+            {
+                var start = DateTimeOffset.Parse("2026-06-10T14:00:00Z").ToUnixTimeMilliseconds();
+                var row = new Dictionary<string, object?> { ["id"] = "ev-1", ["title"] = "Budget review", ["at"] = start };
+                return Task.FromResult(new RelateQueryResult(["id", "title", "at"], [row], 1.0));
+            }
+
+            if (bounds.AllowWrites && parameters is not null && parameters.TryGetValue("rows", out var rawRows))
+            {
+                var nodeMatch = System.Text.RegularExpressions.Regex.Match(cypher, @"MERGE\s+\(n:(?<label>\w+)\s+\{(?<prop>\w+):\s*row\.key\}");
+                var relMatch = System.Text.RegularExpressions.Regex.Match(cypher, @"MERGE\s+\(a:(?<from>\w+)\s+.*?\)\s+MERGE\s+\(b:(?<to>\w+)\s+.*?\)\s+MERGE\s+\(a\)-\[:(?<rel>\w+)\]->\(b\)");
+                if (rawRows is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Array } jsonArr)
+                {
+                    foreach (var el in jsonArr.EnumerateArray())
+                    {
+                        if (nodeMatch.Success && el.TryGetProperty("key", out var kEl))
+                        {
+                            Nodes.Enqueue($"{nodeMatch.Groups["label"].Value}:{nodeMatch.Groups["prop"].Value}={kEl}");
+                        }
+                        else if (relMatch.Success)
+                        {
+                            Relationships.Enqueue($"{relMatch.Groups["from"].Value}-[{relMatch.Groups["rel"].Value}]->{relMatch.Groups["to"].Value}");
+                        }
+                    }
+                }
+                else if (rawRows is System.Collections.IEnumerable rows)
+                {
+                    foreach (var item in rows)
+                    {
+                        if (item is IReadOnlyDictionary<string, object?> map)
+                        {
+                            if (nodeMatch.Success && map.TryGetValue("key", out var k))
+                            {
+                                Nodes.Enqueue($"{nodeMatch.Groups["label"].Value}:{nodeMatch.Groups["prop"].Value}={k}");
+                            }
+                            else if (relMatch.Success)
+                            {
+                                Relationships.Enqueue($"{relMatch.Groups["from"].Value}-[{relMatch.Groups["rel"].Value}]->{relMatch.Groups["to"].Value}");
+                            }
+                        }
+                    }
+                }
+            }
+
+            return Task.FromResult(new RelateQueryResult([], [], 1.0));
+        }
 
         public Task<RelateQueryResult> UpsertNodeAsync(string label, string keyProperty, object keyValue, IReadOnlyDictionary<string, object?>? properties = null, CancellationToken ct = default)
         {

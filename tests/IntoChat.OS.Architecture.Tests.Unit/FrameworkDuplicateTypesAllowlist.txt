@@ -1,2 +1,0 @@
-# Duplicate public/internal type names declared in both framework/src and src/.
-# Ordered with StringComparer.Ordinal; this allowlist may only shrink.

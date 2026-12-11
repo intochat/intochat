@@ -41,7 +41,7 @@ public sealed class OrleansModule : Module, IOsModule
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        OrleansHostWiring.ConfigureServices(services);
+        OrleansHostWiring.ConfigureServices(services, configuration);
     }
 
     void IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration)

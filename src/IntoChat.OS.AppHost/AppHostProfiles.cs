@@ -34,5 +34,6 @@ internal static class AppHostProfiles
             .ClickHouse(ResourceBacking.Off)
             .Playwright(ResourceBacking.Off)
             .ArtCraft(ResourceBacking.ExplicitStart)
+            .Azurite(ResourceBacking.LocalContainer)
             .Sandbox(ResourceBacking.LocalContainer));
 }

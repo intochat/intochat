@@ -58,13 +58,13 @@ public sealed class SelectionChildrenFacts
         await creator.Request("open", new CreatorOpen());
         await os.Idle();
 
-        Assert.False(creator.App.State.ShowStateGraph);
-        Assert.Equal("brain", (await PropsOf(creator.Screen, CreatorView.GraphModeKey)).GetProperty("selectedId").GetString());
+        Assert.Equal("code", creator.App.State.SkillTab);
+        Assert.Equal("code", (await PropsOf(creator.Screen, CreatorView.SkillTabsKey)).GetProperty("selectedId").GetString());
 
-        await creator.Screen.Dispatch(new Command(CreatorView.GraphModeKey, "control.select", Select("state")));
+        await creator.Screen.Dispatch(new Command(CreatorView.SkillTabsKey, "control.select", Select("spec")));
         await os.Idle();
 
-        Assert.True(creator.App.State.ShowStateGraph);
-        Assert.Equal("state", (await PropsOf(creator.Screen, CreatorView.GraphModeKey)).GetProperty("selectedId").GetString());
+        Assert.Equal("spec", creator.App.State.SkillTab);
+        Assert.Equal("spec", (await PropsOf(creator.Screen, CreatorView.SkillTabsKey)).GetProperty("selectedId").GetString());
     }
 }

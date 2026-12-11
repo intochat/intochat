@@ -134,13 +134,28 @@ class _ChatThreadViewState extends State<ChatThreadView> {
         .watchSignal('ai.work', 'default', 'work.changed')
         .listen((event) {
           if (!mounted) return;
+          final activeId = widget.controller.activeThreadId;
+          final convKey = event['conversationKey'] as String? ?? '';
+          if (activeId != null &&
+              convKey.isNotEmpty &&
+              convKey != activeId &&
+              convKey != 'conversations/$activeId') {
+            return;
+          }
           final phase = event['phase'] as String? ?? '';
           final done = (event['done'] as num?)?.toInt() ?? 0;
           final total = (event['total'] as num?)?.toInt() ?? 0;
+          final title = event['title'] as String?;
+          final blockedPrompt = event['blockedPrompt'] as String?;
           setState(() {
             if (phase == 'running' && total > 0) {
               _workProgress = (done / total).clamp(0.0, 1.0);
-              _workTitle = event['title'] as String?;
+              _workTitle = title;
+            } else if (phase == 'blocked') {
+              _workProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
+              _workTitle = blockedPrompt != null && blockedPrompt.isNotEmpty
+                  ? 'Blocked: $blockedPrompt'
+                  : (title != null ? 'Blocked: $title' : 'Blocked');
             } else {
               _workProgress = null;
               _workTitle = null;
@@ -1012,10 +1027,10 @@ class _ChatThreadViewState extends State<ChatThreadView> {
             spacing: 6,
             runSpacing: 4,
             children: [
-              for (final tool in toolNames)
+              for (final (idx, tool) in toolNames.indexed)
                 UiTag(
                   tool,
-                  key: ValueKey('chat-tool-call-$tool'),
+                  key: ValueKey('chat-tool-call-$idx-$tool'),
                   icon: LucideIcons.check,
                   tone: UiNodeTone.done,
                 ),

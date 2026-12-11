@@ -5,18 +5,19 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // IEgress (framework/src/DigitalBrain/Capabilities/Http) is the only source of outbound HTTP clients: a named client is declared
 // with an EgressPolicy (AddEgressClient / WithEgress), and its handler follows no redirect, uses no proxy and vets every
 // connection. A raw client, handler, websocket or AddHttpClient registration outside it is how an unguarded fetcher ships, so
-// they are counted: the sites that predate IEgress form a cap that only goes down (OWED.md), and a new one fails this fact.
+// they are counted: the sites that predate IEgress form a cap that only goes down, and a new one fails this fact.
 public sealed partial class EgressFacts
 {
     // Raw outbound sites in src and framework/src outside the exemptions. Lower it when a site moves onto IEgress.
     internal const int RawSitesCap = 40;
 
-    // Where a raw site is the point, not a gap.
+    // Where a raw site is the point, not a gap. The framework's own source root is the one owner of the
+    // "framework/src" prefix these keys carry.
     internal static readonly IReadOnlyDictionary<string, string> Exemptions = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["framework/src/DigitalBrain/Capabilities/Http/"] = "IEgress itself: the one place an outbound handler and client are built.",
-        ["framework/src/DigitalBrain.Testing/"] = "Test infrastructure: HandlerEgress stands a stub handler in for the network.",
-        ["framework/src/DigitalBrain/Capabilities/Compute/Metering/MeteredHttpClients.cs"] = "Registers a metered name; WithEgress puts it under a policy.",
+        [FrameworkPath("DigitalBrain/Capabilities/Http") + "/"] = "IEgress itself: the one place an outbound handler and client are built.",
+        [FrameworkPath("DigitalBrain.Testing") + "/"] = "Test infrastructure: HandlerEgress stands a stub handler in for the network.",
+        [FrameworkPath("DigitalBrain/Capabilities/Compute/Metering/MeteredHttpClients.cs")] = "Registers a metered name; WithEgress puts it under a policy.",
     };
 
     // IHttpClientFactory.CreateClient calls outside IEgress: a factory hands any name a client, declared or not, so each one is a
@@ -24,9 +25,7 @@ public sealed partial class EgressFacts
     internal const int FactoryClientsCap = 19;
 
     // The one OS file that may name the person's own machine: it derives the host from the bind policy (BindPolicy.IsLocal).
-    internal static readonly string OwnMachineDoor = ModuleFolderFacts.SourceFolder + "/IntoChat.OS.ServiceDefaults/ServiceDefaults/EgressHosting.cs";
-
-    private const string OwedFile = "OWED.md";
+    internal static readonly string OwnMachineDoor = Repository.SourceFolder + "/IntoChat.OS.ServiceDefaults/ServiceDefaults/EgressHosting.cs";
 
     [Fact]
     public void FactoryClientsStayAtOrBelowTheCap()
@@ -41,7 +40,7 @@ public sealed partial class EgressFacts
         Assert.True(count <= FactoryClientsCap,
             $"IHttpClientFactory.CreateClient calls are {count}, above the cap {FactoryClientsCap}. Take a declared client from IEgress.Client instead:\n{listing}");
         Assert.True(count >= FactoryClientsCap,
-            $"IHttpClientFactory.CreateClient calls are {count}, below the cap {FactoryClientsCap}; lower EgressFacts.FactoryClientsCap to {count} (and the OWED.md line):\n{listing}");
+            $"IHttpClientFactory.CreateClient calls are {count}, below the cap {FactoryClientsCap}; lower EgressFacts.FactoryClientsCap to {count}:\n{listing}");
     }
 
     [Fact]
@@ -76,7 +75,7 @@ public sealed partial class EgressFacts
     [InlineData("var host = EgressHost.Hosted;", false)]
     public void TheOwnMachineRuleFlagsAPickedHost(string line, bool flagged) => Assert.Equal(flagged, OwnMachine().IsMatch(line));
 
-    private static readonly string[] OwnMachineExempt = ["framework/src/DigitalBrain/Capabilities/Http/", "framework/src/DigitalBrain.Testing/"];
+    private static readonly string[] OwnMachineExempt = [FrameworkPath("DigitalBrain/Capabilities/Http") + "/", FrameworkPath("DigitalBrain.Testing") + "/"];
 
     internal static int CountFactoryClient(string line)
         => line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? 0 : FactoryClient().Matches(line).Count;
@@ -104,14 +103,6 @@ public sealed partial class EgressFacts
         var sites = RawSites(Repository.Root);
         var message = RatchetFinding(sites, RawSitesCap);
         Assert.True(message is null, message);
-    }
-
-    [Fact]
-    public void TheCapIsOwed()
-    {
-        var owed = File.ReadAllText(Path.Combine(Repository.Root, OwedFile));
-        Assert.Contains("`EgressFacts.RawSitesCap`", owed, StringComparison.Ordinal);
-        Assert.Contains("`EgressFacts.FactoryClientsCap`", owed, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -185,12 +176,17 @@ public sealed partial class EgressFacts
         => line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? 0 : RawSite().Matches(line).Count;
 
     private static IEnumerable<string> SourceFiles(string root)
-        => new[] { Path.Combine(root, ModuleFolderFacts.SourceFolder), Path.Combine(root, Repository.FrameworkDirectory, ModuleFolderFacts.SourceFolder) }
+        => new[] { Path.Combine(root, Repository.SourceFolder), Path.Combine(root, Repository.FrameworkDirectory, Repository.SourceFolder) }
             .Where(Directory.Exists)
             .SelectMany(directory => Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
             .Where(path => !Relative(root, path).Split('/').Any(part => part is "obj" or "bin"));
 
     private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    // A path under the framework's source root, spelled the way Relative(root, ...) spells the files it is
+    // compared with, so the exemption keys follow the tree instead of restating it.
+    private static string FrameworkPath(string relative)
+        => Relative(Repository.Root, Path.Combine(Repository.FrameworkSourceRoot, relative));
 
     private static string? RatchetFinding(IReadOnlyList<(string File, int Count)> sites, int cap)
     {
@@ -199,7 +195,7 @@ public sealed partial class EgressFacts
         return count > cap
             ? $"Raw outbound clients outside IEgress are {count}, above the cap {cap}. Declare the client with AddEgressClient and an EgressPolicy (Public, LoopbackAllowed or FixedHosts) and take it from IEgress:\n{listing}"
             : count < cap
-                ? $"Raw outbound clients outside IEgress are {count}, below the cap {cap}; lower EgressFacts.RawSitesCap to {count} (and the OWED.md line) so the number only goes down."
+                ? $"Raw outbound clients outside IEgress are {count}, below the cap {cap}; lower EgressFacts.RawSitesCap to {count} so the number only goes down."
                 : null;
     }
 

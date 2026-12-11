@@ -149,6 +149,7 @@ class DesktopChromeOverlayHost extends StatefulWidget {
     this.launcherApps = const [],
     this.onCloseAllApps,
     this.onLaunchApp,
+    this.onLaunchCreativeStudio,
     this.guestChrome,
   });
 
@@ -159,6 +160,7 @@ class DesktopChromeOverlayHost extends StatefulWidget {
   final List<SmartAppTileSpec> launcherApps;
   final VoidCallback? onCloseAllApps;
   final ValueChanged<String>? onLaunchApp;
+  final ValueChanged<String>? onLaunchCreativeStudio;
   final DesktopGuestChromeConfig? guestChrome;
 
   @override
@@ -248,6 +250,7 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
               apps: widget.launcherApps,
               onClose: widget.onCloseAllApps ?? () {},
               onLaunchApp: widget.onLaunchApp ?? (_) {},
+              onLaunchCreativeStudio: widget.onLaunchCreativeStudio,
             ),
           ),
         if (hasGuest)

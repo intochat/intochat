@@ -63,7 +63,10 @@ public sealed partial class EmittedSignalsFacts
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             // Shipped unit sources (Units/) are synapse units: their view commands their own state alias.
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}Units{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Select(path => (path, File.ReadAllText(path)));
+            .Select(path => (path, StripRawStringLiterals(File.ReadAllText(path))));
+
+    private static string StripRawStringLiterals(string source)
+        => RawStringLiteral().Replace(source, static m => new string('\n', m.Value.Count(static c => c == '\n')));
 
     // Every signal record the scanned assemblies (and those they reference) define, by simple name, with its alias.
     private static Dictionary<string, string> SignalTypes()
@@ -134,6 +137,9 @@ public sealed partial class EmittedSignalsFacts
     // Sends(new T(...)): the typed signal a button, field or nav item sends.
     [GeneratedRegex(@"\bSends\(new (?!Command\()(?<type>[A-Z][A-Za-z0-9_]*)\(")]
     private static partial Regex TypedCommand();
+
+    [GeneratedRegex("\"\"\"[\\s\\S]*?\"\"\"")]
+    private static partial Regex RawStringLiteral();
 
     [GeneratedRegex(""""(?<helper>BrainEmit|DesktopEmit)\((?<signal>"[a-z-]+"|[^,)]+)|(?<helper>DesktopButton)\([^,]+,\s*[^,]+,\s*(?<signal>"[a-z-]+"|[^,)]+)|(?<helper>DesktopIcon)\([^,]+,\s*[^,]+,\s*[^,]+,\s*(?<signal>"[a-z-]+"|[^,)]+)"""")]
     private static partial Regex HostEmit();

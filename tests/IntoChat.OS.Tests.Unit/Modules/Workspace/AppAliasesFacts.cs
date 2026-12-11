@@ -13,10 +13,12 @@ public sealed class AppAliasesFacts
         [
             ("widgetbook", "gallery", "app.gallery"),
             ("vault", "settings", "app.settings"),
+            ("engineer-workbench", "engineer", "app.engineer"),
             ("swe-board", "engineer", "app.engineer"),
             ("swe-arch", "engineer", "app.engineer"),
             ("swe-dev", "engineer", "app.engineer"),
             ("swe-qa", "engineer", "app.engineer"),
+            ("orleans", "devui", "app.devui"),
             ("apps", "marketplace", "app.marketplace"),
         ];
 
@@ -29,7 +31,7 @@ public sealed class AppAliasesFacts
         Assert.True(AppAliases.IsRetired("widgetbook"));
         Assert.True(AppAliases.IsRetired("calculator"));
         Assert.True(AppAliases.IsRetired("vault"));
-        Assert.All(["swe-board", "swe-arch", "swe-dev", "swe-qa"], id => Assert.True(AppAliases.IsRetired(id)));
+        Assert.All(["engineer-workbench", "swe-board", "swe-arch", "swe-dev", "swe-qa", "orleans"], id => Assert.True(AppAliases.IsRetired(id)));
         Assert.False(AppAliases.IsRetired("apps"));
 
         foreach (var studio in ArtCraftCatalog.All)

@@ -14,7 +14,8 @@ public sealed record QdrantFilter(
     string? BrainId = null,
     string? Source = null,
     DateTimeOffset? From = null,
-    DateTimeOffset? To = null);
+    DateTimeOffset? To = null,
+    string? MemoryId = null);
 
 /// <summary>A ranked vector search hit returned by Qdrant.</summary>
 public sealed record QdrantHit(
@@ -44,4 +45,8 @@ public interface IQdrant
     /// <summary>Streams points in a collection (optionally filtered by tenant <c>BrainId</c> / source / date window) for backup or migration.</summary>
     [ReadOnlyCall, Interleaves]
     Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default, QdrantFilter? filter = null);
+
+    /// <summary>Deletes vector points matching <paramref name="filter"/> (such as all index pointers for a forgotten <c>MemoryId</c>).</summary>
+    Task DeleteAsync(string collection, QdrantFilter filter, CancellationToken ct = default)
+        => Task.CompletedTask;
 }

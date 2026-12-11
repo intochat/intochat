@@ -3,8 +3,7 @@ using System.Xml.Linq;
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
 // The one place a fact learns where the repository is. Intochat.OS.slnx is the map: every
-// project, its directory and its solution folder come from there, so no fact carries a path
-// literal that the next restructure silently invalidates (RepositoryPathLiteralFacts holds that line).
+// project, its directory and its solution folder come from there.
 internal static class Repository
 {
     internal const string SolutionFile = "Intochat.OS.slnx";
@@ -58,12 +57,31 @@ internal static class Repository
     // A module's own test project (tests/IntoChat.OS.Modules.<Name>.Tests.Unit) carries the module prefix but is not a module.
     internal static bool IsTestProject(Project project) => project.Name.Contains(".Tests.", StringComparison.Ordinal) || project.Name.EndsWith(".Tests", StringComparison.Ordinal);
 
+    // The implementation folder.
+    internal const string SourceFolder = "src";
+
+    // The framework keeps its own layout under framework/: its sources, tests and templates.
+    internal static readonly string FrameworkSourceRoot = System.IO.Path.Combine(FrameworkRoot, SourceFolder);
+
+    internal static readonly string FrameworkTests = System.IO.Path.Combine(FrameworkRoot, "tests");
+
+    internal static readonly string FrameworkTemplates = System.IO.Path.Combine(FrameworkRoot, "templates");
+
     // Components replace modules and apps one at a time, so both roots coexist while the move runs.
     // The components root may hold no component folder yet; every fact must tolerate that.
-    internal static readonly string ComponentsRoot = System.IO.Path.Combine(Root, ModuleFolderFacts.SourceFolder, "Components");
+    internal static readonly string ComponentsRoot = System.IO.Path.Combine(Root, Repository.SourceFolder, "Components");
 
     // Every root whose children are packaged as a module-shaped unit.
     internal static readonly IReadOnlyList<string> ModuleRoots = [ModulesRoot, ComponentsRoot];
+
+    // The Flutter app belongs to no solution project. The OS generates contract files into its package,
+    // and its own test scenarios live beside the sources: both are named here once.
+    internal static readonly string UiRoot = System.IO.Path.Combine(Root, "ui");
+
+    internal static readonly string UiLib = System.IO.Path.Combine(UiRoot, "lib");
+
+    internal static string UiGenerated(string file)
+        => System.IO.Path.Combine(UiLib, "src", "generated", file);
 
     internal static IEnumerable<string> ModuleRootSourceFiles(string pattern, Func<string, bool>? predicate = null)
         => ModuleRoots.SelectMany(root => SourceFiles(root, pattern, predicate));

@@ -50,8 +50,8 @@ public sealed partial class HttpBoundaryFacts
     [Fact]
     public void Aspnet_source_appears_only_in_runtime_http()
     {
-        var files = Repository.SourceFiles(Path.Combine(Repository.Root, "src"), "*.cs").ToList();
-        var http = Path.Combine(Repository.Root, "src", HttpProject) + Path.DirectorySeparatorChar;
+        var files = Repository.SourceFiles(Repository.SourceRoot, "*.cs").ToList();
+        var http = Path.Combine(Repository.SourceRoot, HttpProject) + Path.DirectorySeparatorChar;
         Assert.Contains(files, file => file.StartsWith(http, StringComparison.Ordinal) && AspNetUse().IsMatch(File.ReadAllText(file)));
         var hits = files.Where(file => !file.StartsWith(http, StringComparison.Ordinal) && AspNetUse().IsMatch(File.ReadAllText(file)))
             .Select(file => Path.GetRelativePath(Repository.Root, file)).ToList();

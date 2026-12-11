@@ -70,17 +70,27 @@ public sealed class CreatorScriptStudioFacts
         Assert.Single(topology.Nodes, n => n.Role == BrainTopologyNode.ControlRole);
         Assert.NotNull(topology.RelateGraph);
 
-        // 3. BrainGraph projects 3D coordinates and CreatorView renders Scripts, Controls, and RelateDB.
+        // 3. BrainGraph projects 3D coordinates; Creator's default Skills Studio omits internal script/control clutter,
+        // while deep-linked node inspection renders Scripts, Controls, and RelateDB.
         var scene = BrainGraph.Build(topology, selection: null, key => new Command(".", "creator.select"));
         Assert.Contains(scene.Nodes, n => n.Id == scriptId && n.Kind == "script");
         Assert.Contains(scene.Nodes, n => n.Id == buttonPublisher.ToString() && n.Kind == "control");
 
-        var view = CreatorView.Render(
+        var idleView = CreatorView.Render(
             new CreatorWorkspaceState(),
             topology,
             [],
             new Inspection("none", ""));
-        var json = System.Text.Json.JsonSerializer.Serialize(view, System.Text.Json.JsonSerializerOptions.Web);
+        var idleJson = System.Text.Json.JsonSerializer.Serialize(idleView, System.Text.Json.JsonSerializerOptions.Web);
+        Assert.DoesNotContain("Held Cursors", idleJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("RelateDB", idleJson, StringComparison.Ordinal);
+
+        var inspectedView = CreatorView.Render(
+            new CreatorWorkspaceState().SelectNode(scriptId),
+            topology,
+            [],
+            new Inspection(Selection.Node, scriptId));
+        var json = System.Text.Json.JsonSerializer.Serialize(inspectedView, System.Text.Json.JsonSerializerOptions.Web);
         Assert.Contains("12/15", json, StringComparison.Ordinal);
         Assert.Contains(BrainGraph.NodeKey(scriptId), json, StringComparison.Ordinal);
         Assert.Contains("\"scrum-master\"", json, StringComparison.Ordinal);

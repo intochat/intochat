@@ -8,14 +8,19 @@ using PlaywrightSdk = Microsoft.Playwright;
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
 // Connects to a page owned by the desktop. It never creates or closes native pages.
-internal sealed partial class PlaywrightSessionProvider(
+internal sealed class PlaywrightSessionProvider(
     MicrosoftSdk.Extensions.Options.IOptions<PlaywrightModuleOptions> options,
     TimeProvider? clock = null) : IBrowserSessionProvider, IAsyncDisposable
 {
-    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ManagedBrowserSessions _managed = new(options.Value, clock ?? TimeProvider.System);
     public bool IsAppPage(string url) => options.Value.IsAppPage(url);
 
     public PlaywrightSessionProvider() : this(MicrosoftSdk.Extensions.Options.Options.Create(new PlaywrightModuleOptions())) { }
+
+    public Task<IBrowserPageSession> StartAsync(string accountId, string sessionId, CancellationToken ct)
+        => _managed.StartAsync(accountId, sessionId, ct);
+
+    public ValueTask DisposeAsync() => _managed.DisposeAsync();
 
     private readonly ConcurrentDictionary<(int Port, string SessionId), string> _targets = new();
 
@@ -109,7 +114,7 @@ internal sealed partial class PlaywrightSessionProvider(
         catch { playwright.Dispose(); throw; }
     }
 
-    private static async Task DisposeLateDriverAsync(Task<PlaywrightSdk.IPlaywright> startup)
+    internal static async Task DisposeLateDriverAsync(Task<PlaywrightSdk.IPlaywright> startup)
     {
         // CreateAsync has no cancellation API. Own and clean any driver returned after cancellation.
         // The caller already received cancellation; cleanup consumes late startup errors.
@@ -117,7 +122,7 @@ internal sealed partial class PlaywrightSessionProvider(
         if (startup.IsCompletedSuccessfully) { startup.Result.Dispose(); }
     }
 
-    private sealed class PageSession(PlaywrightSdk.IPlaywright driver, PlaywrightSdk.IBrowser browser, PlaywrightSdk.IPage page, PlaywrightModuleOptions apps, Func<Task>? release = null) : IBrowserPageSession
+    internal sealed class PageSession(PlaywrightSdk.IPlaywright driver, PlaywrightSdk.IBrowser browser, PlaywrightSdk.IPage page, PlaywrightModuleOptions apps, Func<Task>? release = null) : IBrowserPageSession
     {
         private const int MaxRedirects = 8;
         private readonly CancellationTokenSource _lifetime = new();

@@ -19,7 +19,7 @@ public sealed partial class PathConfinementFacts
     [Fact]
     public void ModulesAndHostConfineUserPathsThroughPathConfinement()
     {
-        var host = Path.Combine(Repository.Root, ModuleFolderFacts.SourceFolder, "IntoChat.OS.Host");
+        var host = Path.Combine(Repository.Root, Repository.SourceFolder, "IntoChat.OS.Host");
         var offenders = Repository.ModuleRootSourceFiles("*.cs")
             .Concat(Repository.SourceFiles(host, "*.cs"))
             .Where(path => HandRollsConfinement(File.ReadAllText(path)))

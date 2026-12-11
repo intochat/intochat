@@ -29,7 +29,7 @@ public sealed record CreativeStudioCommandOutcome(
     string[] LayersOrTracks,
     bool IsValidCommand);
 
-/// <summary>Execution-mode invariant and transitions shared across all 17 Creative Studio profiles.</summary>
+/// <summary>Execution-mode invariant and pure studio/preset resolution shared across all 17 Creative Studio profiles.</summary>
 public static class CreativeStudioModes
 {
     public const string McpMode = "mcp";
@@ -56,6 +56,55 @@ public static class CreativeStudioModes
         if (Decision.Check("switch-mode", Supported(mode)) is { } refusal) { return refusal; }
         return Decision.Accept(switched(state, mode.Trim().ToLowerInvariant()));
     }
+
+    public static string ResolvePresetCommand(string? rawPreset)
+        => (string.IsNullOrWhiteSpace(rawPreset) ? "warm" : rawPreset.Trim().ToLowerInvariant()) switch
+        {
+            "vivid" or "pop" => "preset.vivid",
+            "mono" or "monochrome" or "grayscale" or "bw" => "image.adjustments.desaturate",
+            "gradient" or "poster" => "layer.newFillLayer.gradient",
+            "cutout" or "nobg" or "remove-background" => "layer.removeBackground",
+            "levels" or "auto" => "adjust levels photo",
+            "lumetri" or "grade" => "color.lumetri.auto",
+            "razor" or "split" => "timeline.razor",
+            "trim" or "ripple" => "timeline.rippleTrim",
+            "export" or "mp4" => "sequence.exportMp4",
+            _ => "preset.warm",
+        };
+
+    public static string ResolveTargetStudioId(string? requestedStudioId, string? requestedDocument, string currentStudioId)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedStudioId) && ArtCraftCatalog.TryGet(requestedStudioId, out var explicitStudio))
+        {
+            return explicitStudio.Id;
+        }
+
+        if (!string.IsNullOrWhiteSpace(requestedDocument) && ArtCraftCatalog.FindByExtension(requestedDocument) is { } inferred)
+        {
+            return inferred.Id;
+        }
+
+        return ArtCraftCatalog.TryGet(currentStudioId, out var current) ? current.Id : ArtCraftCatalog.HubId;
+    }
+
+    public static string ResolveEmbeddedWebUrl(ArtCraftAppDescriptor descriptor, string? candidateUrl)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        if (string.IsNullOrWhiteSpace(candidateUrl)) { return descriptor.StaticWebPath; }
+        var trimmed = candidateUrl.Trim();
+        return trimmed.StartsWith("http://localhost:180", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("http://127.0.0.1:180", StringComparison.OrdinalIgnoreCase)
+            ? descriptor.StaticWebPath
+            : trimmed;
+    }
+
+    public static string FormatModeLabel(ArtCraftAppDescriptor descriptor, string mode)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        return Normalize(mode) == WasmUiMode
+            ? "WASM Web UI"
+            : $"MCP Server ({descriptor.Id}-mcp)";
+    }
 }
 
 /// <summary>Immutable DDD Aggregate state for the unified <c>CreativeStudioApp</c> (<c>app.creative-studio</c>).</summary>
@@ -74,7 +123,8 @@ public sealed record CreativeStudioAppState(
     string McpEndpointUri = "neuron://local/mcp/artcraft",
     int[]? HiddenLayerIndices = null,
     string? ActivePreset = null,
-    WasmBundleStatus BundleStatus = WasmBundleStatus.Builtin)
+    WasmBundleStatus BundleStatus = WasmBundleStatus.Builtin,
+    string SearchQuery = "")
 {
     public CreativeStudioAppState() : this(
         ArtCraftCatalog.HubId,
@@ -91,7 +141,8 @@ public sealed record CreativeStudioAppState(
         "neuron://local/mcp/artcraft",
         [],
         null,
-        WasmBundleStatus.Builtin)
+        WasmBundleStatus.Builtin,
+        string.Empty)
     { }
 
     [Invariant("ActiveStudioId identifies a supported ArtCraft studio."), JsonIgnore]

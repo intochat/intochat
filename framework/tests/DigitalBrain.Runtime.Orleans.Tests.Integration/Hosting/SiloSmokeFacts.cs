@@ -29,7 +29,7 @@ public sealed class SiloSmokeFacts(StatefulSilo silo) : IClassFixture<StatefulSi
         using var platform = TestStamp.Kernel();
         Assert.NotNull(silo.Services);
         Assert.NotNull(silo.Services.GetService<IGrainFactory>());
-        Assert.NotNull(silo.Services.GetService<BrainSignalHistories>());
+        Assert.NotNull(silo.Services.GetService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>());
         Assert.NotNull(silo.Services.GetService<IClusterListeners>());
 
         var registry = silo.Services.GetRequiredService<NeuronTypeRegistry>();

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Modules.Web.Search;
 
 [Neuron("web.search"), StatelessNeuron]
-internal sealed partial class WebSearchNeuron(
+internal sealed class WebSearchNeuron(
     IHttpClientFactory? clients = null,
     IOptions<WebModuleOptions>? options = null,
     IBrainProviderKeys? brainKeys = null,

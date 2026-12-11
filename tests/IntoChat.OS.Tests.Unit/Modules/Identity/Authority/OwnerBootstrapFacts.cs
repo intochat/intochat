@@ -168,13 +168,5 @@ public sealed class OwnerBootstrapFacts
                 throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
             }
         }
-        [Obsolete("Use RevokeAsOwner with grantId")]
-        public async Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode)
-        {
-            if (!await directory.RevokeAsOwner(brainId, appId, semanticTypeId, mode))
-            {
-                throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
-            }
-        }
     }
 }

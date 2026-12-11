@@ -302,7 +302,7 @@ public sealed record AppsSettingsState(
         => Apps?.FirstOrDefault(a => string.Equals(a.Id, app, StringComparison.OrdinalIgnoreCase))?.Title ?? app;
 }
 
-public sealed partial class AppsSettingsDomain
+public sealed class AppsSettingsDomain
 {
     internal static bool IsBuiltInAppsPage(string subPage) => string.Equals(subPage, "memory", StringComparison.OrdinalIgnoreCase);
 
@@ -316,7 +316,7 @@ public sealed partial class AppsSettingsDomain
         }
         else if (IsBuiltInAppsPage(subPage))
         {
-            nextApps = await LoadMemoryAsync(turn, nextApps with { Page = null, ToolQuery = "", MemoryEditingId = null });
+            nextApps = await AppsMemoryDomain.LoadMemoryAsync(turn, nextApps with { Page = null, ToolQuery = "", MemoryEditingId = null });
         }
         else
         {
@@ -326,6 +326,35 @@ public sealed partial class AppsSettingsDomain
 
         return basis with { Apps = nextApps };
     }
+
+    public Task<SettingsAppState> MemorySearchAsync(SettingsTurn turn, SettingsAppState state, string? query)
+        => AppsMemoryDomain.MemorySearchAsync(turn, state, query);
+
+    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveRuleAsync(
+        SettingsTurn turn, SettingsAppState state, SettingsMemorySaveRule req)
+        => AppsMemoryDomain.MemorySaveRuleAsync(turn, state, req);
+
+    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveFactAsync(
+        SettingsTurn turn, SettingsAppState state, SettingsMemorySaveFact req)
+        => AppsMemoryDomain.MemorySaveFactAsync(turn, state, req);
+
+    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryDeleteAsync(
+        SettingsTurn turn, SettingsAppState state, SettingsMemoryDelete req)
+        => AppsMemoryDomain.MemoryDeleteAsync(turn, state, req);
+
+    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryUndoDeleteAsync(SettingsTurn turn, SettingsAppState state)
+        => AppsMemoryDomain.MemoryUndoDeleteAsync(turn, state);
+
+    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryExportAsync(SettingsTurn turn, SettingsAppState state)
+        => AppsMemoryDomain.MemoryExportAsync(turn, state);
+
+    public Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryBulkClearAsync(
+        SettingsTurn turn, SettingsAppState state, SettingsMemoryBulkClear req)
+        => AppsMemoryDomain.MemoryBulkClearAsync(turn, state, req);
+
+    public Task<(SettingsAppState Next, SettingsActionResult Outcome)?> HandleMemorySubmittedAsync(
+        SettingsTurn turn, SettingsAppState state, string form, Func<string, string> val, Func<string, int, int> intVal)
+        => AppsMemoryDomain.HandleMemorySubmittedAsync(turn, state, form, val, intVal);
 
     public async Task<SettingsAppState?> ApplyAppSettingAsync(
         SettingsTurn turn, SettingsAppState state, string app, AppSettingChange change)

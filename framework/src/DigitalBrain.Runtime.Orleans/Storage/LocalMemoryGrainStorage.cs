@@ -57,4 +57,25 @@ internal sealed class LocalMemoryGrainStorage : IGrainStorage
         grainState.RecordExists = false;
         return Task.CompletedTask;
     }
+
+    internal async Task CopyAllToAsync(
+        IGrainStorage destination,
+        Func<string, string, Storage.StoredNeuronRecord, Storage.StoredNeuronRecord>? transform,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        foreach (var (compositeKey, record) in _states.ToArray())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (record.State is not Storage.StoredNeuronRecord stored) { continue; }
+            var pipe = compositeKey.LastIndexOf('|');
+            if (pipe <= 0) { continue; }
+            var rawGrain = compositeKey[..pipe];
+            var stateName = compositeKey[(pipe + 1)..];
+            if (!GrainId.TryParse(rawGrain, out var grainId)) { continue; }
+            var next = transform is not null ? transform(rawGrain, stateName, stored) : stored;
+            var state = new GrainState<Storage.StoredNeuronRecord>(next);
+            await destination.WriteStateAsync(stateName, grainId, state).ConfigureAwait(false);
+        }
+    }
 }

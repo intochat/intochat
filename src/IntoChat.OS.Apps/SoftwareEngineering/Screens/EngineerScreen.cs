@@ -1,16 +1,36 @@
 /*
 # Engineer
+Role: Engineering
+Shipped: true
+Operations: open, set-mode, select-story, approve-release, ask-engineer
 
-Unified 3-pane Software Engineering workbench (`app.engineer`) combining Flow (Kanban + worker lanes),
-Architecture (live Markdraw + 5-Pillar spec), Code (semantic diff + build/test console),
-and QA & Telemetry in one `AppShell`.
+Unified 3-pane Software Engineering workbench (`app.engineer`) projecting real Domain Twins (`ILinearTeam`,
+`IWork`, `IWorkspaceFiles`) across Flow, Architecture, Code, and QA & Release lenses with `[PersonOnly]`
+owner release sign-off.
 */
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Contracts;
+using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
+using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using DigitalBrain.UI.Commands;
+using DigitalBrain.Units;
+using IntoChat.OS.Apps;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Linear;
+using IntoChat.OS.Modules.Linear.Signals;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
+using IntoChat.SoftwareEngineering.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.SoftwareEngineering;
@@ -23,14 +43,79 @@ public enum EngineerMode
     Qa,
 }
 
+[GenerateSerializer, Alias("swe.engineer-story")]
+public sealed record EngineerStoryItem(
+    [property: Id(0)] string Identifier,
+    [property: Id(1)] string Title,
+    [property: Id(2)] string Status = "Todo",
+    [property: Id(3)] string? Milestone = null,
+    [property: Id(4)] string? Assignee = null);
+
+[GenerateSerializer, Alias("swe.engineer-work")]
+public sealed record EngineerWorkItem(
+    [property: Id(0)] string WorkId,
+    [property: Id(1)] string Owner,
+    [property: Id(2)] string Key,
+    [property: Id(3)] string Title,
+    [property: Id(4)] string Phase,
+    [property: Id(5)] int Done,
+    [property: Id(6)] int Total,
+    [property: Id(7)] string? Error = null);
+
 [GenerateSerializer, Alias("swe.engineer-state")]
 public sealed record EngineerState(
     [property: Id(0)] EngineerMode Mode = EngineerMode.Flow,
     [property: Id(1)] string SelectedStoryId = "INT-3312",
-    [property: Id(2)] string StatusBanner = "Ready — 3 workers idle")
+    [property: Id(2)] string StatusBanner = "Ready — 3 workers idle",
+    [property: Id(3)] string MilestoneSlug = "",
+    [property: Id(4)] string DevBoxId = SweExperienceDefaults.DefaultDevBoxKey,
+    [property: Id(5)] string ReleaseBranch = "",
+    [property: Id(6)] string? ReleaseCommitSha = null,
+    [property: Id(7)] int PassedScenarios = 0,
+    [property: Id(8)] int OTelErrorSpans = 0,
+    [property: Id(9)] bool IsApproved = false,
+    [property: Id(10)] string? SpecPreview = null,
+    [property: Id(11)] string? ArchitecturePreview = null,
+    [property: Id(12)] EngineerStoryItem[] Stories = null!,
+    [property: Id(13)] EngineerWorkItem[] WorkRuns = null!)
 {
-    public EngineerState() : this(EngineerMode.Flow, "INT-3312", "Ready — 3 workers idle") { }
+    public EngineerState()
+        : this(
+            EngineerMode.Flow,
+            "INT-3312",
+            "Ready — 3 workers idle",
+            "",
+            SweExperienceDefaults.DefaultDevBoxKey,
+            "",
+            null,
+            0,
+            0,
+            false,
+            null,
+            null,
+            [],
+            [])
+    {
+    }
+
+    public EngineerStoryItem[] EffectiveStories => Stories is { Length: > 0 }
+        ? Stories
+        :
+        [
+            new("INT-3312", "Unified EngineerScreen + Markdraw", "In Progress"),
+            new("INT-3313", "Unified Roster + SplitStageCanvas", "Todo"),
+            new("INT-3314", "Voice Huddle + Calm Homescreen", "Todo"),
+        ];
+
+    public EngineerWorkItem[] EffectiveWorkRuns => WorkRuns ?? [];
 }
+
+[Signal("engineer.open")]
+public sealed record EngineerOpen(
+    [property: Id(0)] string? StoryId = null,
+    [property: Id(1)] string? MilestoneSlug = null,
+    [property: Id(2)] EngineerMode? Mode = null,
+    [property: Id(3)] string? DevBoxId = null) : Signal;
 
 [Signal("swe.engineer.set-mode")]
 public sealed record SetEngineerMode([property: Id(0)] EngineerMode Mode) : Signal;
@@ -39,84 +124,495 @@ public sealed record SetEngineerMode([property: Id(0)] EngineerMode Mode) : Sign
 public sealed record SelectEngineerStory([property: Id(0)] string StoryId) : Signal;
 
 [Signal("swe.engineer.approve-release")]
-public sealed record ApproveEngineerRelease([property: Id(0)] string StoryId) : Signal;
+public sealed record ApproveEngineerRelease(
+    [property: Id(0)] string? StoryId = null,
+    [property: Id(1)] string? MilestoneSlug = null,
+    [property: Id(2)] string? ReleaseBranch = null,
+    [property: Id(3)] string? DevBoxId = null,
+    [property: Id(4)] string? ReleaseCommitSha = null,
+    [property: Id(5)] string TargetBranch = "main") : Signal;
+
+[Signal("swe.engineer.ask")]
+public sealed record AskEngineer(
+    [property: Id(0)] string? Prompt = null,
+    [property: Id(1)] string? Role = null) : Signal;
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(EngineerState))]
+[JsonSerializable(typeof(EngineerOpen))]
+[JsonSerializable(typeof(SetEngineerMode))]
+[JsonSerializable(typeof(SelectEngineerStory))]
+[JsonSerializable(typeof(ApproveEngineerRelease))]
+[JsonSerializable(typeof(AskEngineer))]
+public sealed partial class EngineerJsonContext : JsonSerializerContext;
 
 /// <summary>
-/// Unified 3-pane Software Engineering workbench (<c>app.engineer</c>) combining
-/// Flow (<c>IKanbanControl</c>), Architecture (<c>IMarkdrawCanvas</c> + 5-Pillar spec),
-/// Code (<c>IDiffControl</c> + Console), and QA &amp; Telemetry (<c>ILiveChartControl</c> + <c>IQueryTableControl</c>)
-/// alongside specialist chat (<c>IChatThreadControl</c>) in one <see cref="AppShell"/>.
+/// Unified 3-pane Software Engineering workbench (<c>app.engineer</c>) projecting real Domain Twins
+/// (<see cref="ILinearTeam"/>, <see cref="IWork"/>, <see cref="IWorkspaceFiles"/>) across Flow, Architecture,
+/// Code, and QA &amp; Telemetry lenses, with <c>[PersonOnly]</c> owner release sign-off.
 /// </summary>
 [Neuron("app.engineer")]
+[OwnerSurface]
 [Screen("app.engineer", Title = "Engineer", Icon = "code-2", Category = "Engineering", Launch = AppLaunch.Maximized)]
 public sealed class EngineerScreen : AggregateScreen<EngineerState>
 {
+    public const string AppName = "engineer";
+    public const string ApproveReleaseButtonKey = "engineer-approve-release";
+    public const string ModeTabsKey = "engineer-mode-tabs";
+
+    private static readonly KanbanColumnItem[] FlowColumns =
+    [
+        new("todo", "Todo", "circle-dot"),
+        new("in-progress", "In Progress", "play", SweExperienceDefaults.DefaultMaxParallelWorkers),
+        new("blocked", "Blocked", "octagon-alert"),
+        new("done", "Done", "circle-check"),
+    ];
+
+    private static readonly QueryTableColumn[] QaColumns =
+    [
+        new("owner", "Skill"),
+        new("key", "Target"),
+        new("phase", "Phase"),
+        new("progress", "Progress"),
+    ];
+
+    private readonly ILogger<EngineerScreen>? _logger;
+
+    static EngineerScreen()
+    {
+        RuntimeProtocol.Register(EngineerJsonContext.Default);
+    }
+
+    public EngineerScreen() : this(null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public EngineerScreen(ILogger<EngineerScreen>? logger = null)
+    {
+        _logger = logger;
+    }
+
     public static AppBundle Bundle => AppBundle.FromScreen<EngineerScreen>(
-        "engineer-workbench",
+        AppName,
         "1.0.0",
-        description: "Unified 3-pane Software Engineering workbench (Flow, Architecture, Code, QA & Telemetry).");
+        description: "Unified 3-pane Software Engineering workbench projecting Linear, IWork, and WorkspaceFiles across Flow, Architecture, Code, and QA & Release.",
+        operations:
+        [
+            new("open", "Open Engineer and refresh projected Linear stories, durable work runs, and workspace specs."),
+            new("set-mode", "Switch the active workbench lens across Flow, Architecture, Code, and QA."),
+            new("select-story", "Select a story in the scope rail and load its workspace spec artifact."),
+            new("approve-release", "Owner-only sign-off to publish ReleaseApproved for a verified release branch."),
+            new("ask-engineer", "Send a 1:1 prompt to an engineering role skill."),
+        ],
+        toolbar:
+        [
+            new("open", Icon: "refresh-cw", Label: "Refresh"),
+            new("approve-release", Icon: "shield-check", Label: "Approve & Release"),
+        ]);
+
+    protected override async Task OnActivate(CancellationToken cancellationToken)
+    {
+        await base.OnActivate(cancellationToken);
+        await FollowChild<ITabStripControl, SelectionChanged>(ModeTabsKey);
+        if (_logger is not null)
+        {
+            await FollowOptionalAsync<IWork, WorkChanged>(IWork.DefaultKey, _logger);
+            await FollowOptionalAsync<ILinearTeam, LinearIssueCreated>(SweExperienceDefaults.DefaultLinearTeam, _logger);
+            await FollowOptionalAsync<ILinearTeam, LinearIssueTransitioned>(SweExperienceDefaults.DefaultLinearTeam, _logger);
+        }
+
+        await RefreshFromTwinsAsync(State, cancellationToken);
+    }
+
+    [On]
+    public Task OnModeTabChanged(SelectionChanged changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        if (SignalChild != ModeTabsKey || !Enum.TryParse<EngineerMode>(changed.Id, ignoreCase: true, out var parsed))
+        {
+            return Task.CompletedTask;
+        }
+
+        return Show(State with { Mode = parsed, StatusBanner = $"Switched to {parsed} mode." });
+    }
+
+    [On]
+    public Task Open(EngineerOpen command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var next = State with
+        {
+            Mode = command.Mode ?? State.Mode,
+            SelectedStoryId = string.IsNullOrWhiteSpace(command.StoryId) ? State.SelectedStoryId : command.StoryId.Trim(),
+            MilestoneSlug = string.IsNullOrWhiteSpace(command.MilestoneSlug) ? State.MilestoneSlug : command.MilestoneSlug.Trim(),
+            DevBoxId = string.IsNullOrWhiteSpace(command.DevBoxId) ? State.DevBoxId : command.DevBoxId.Trim(),
+        };
+        return RefreshFromTwinsAsync(next, ct);
+    }
 
     [On]
     public Task OnSetMode(SetEngineerMode command)
-        => Show(State with { Mode = command.Mode, StatusBanner = $"Switched to {command.Mode} mode." });
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        return Show(State with { Mode = command.Mode, StatusBanner = $"Switched to {command.Mode} mode." });
+    }
 
     [On]
-    public Task OnSelectStory(SelectEngineerStory command)
-        => Show(State with { SelectedStoryId = command.StoryId, StatusBanner = $"Focused {command.StoryId}." });
+    public Task OnSelectStory(SelectEngineerStory command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var storyId = string.IsNullOrWhiteSpace(command.StoryId) ? State.SelectedStoryId : command.StoryId.Trim();
+        return RefreshFromTwinsAsync(State with { SelectedStoryId = storyId, StatusBanner = $"Focused {storyId}." }, ct);
+    }
 
     [On]
-    public Task OnApproveRelease(ApproveEngineerRelease command)
-        => Show(State with { StatusBanner = $"Approved & queued release for {command.StoryId}." });
+    public async Task OnAskEngineer(AskEngineer command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (string.IsNullOrWhiteSpace(command.Prompt))
+        {
+            return;
+        }
+
+        var role = string.IsNullOrWhiteSpace(command.Role) ? RoleForMode(State.Mode) : command.Role.Trim();
+        await Publish(new SweRolePromptRequested(role, command.Prompt.Trim(), State.MilestoneSlug, State.SelectedStoryId));
+        await Show(State with { StatusBanner = $"Sent prompt to @{role} for {State.SelectedStoryId}." });
+    }
+
+    [On]
+    [PersonOnly("Merging a release branch to main requires owner sign-off.")]
+    public async Task OnApproveRelease(ApproveEngineerRelease command, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        _ = ct;
+        RequirePersonCaller();
+
+        var milestoneSlug = !string.IsNullOrWhiteSpace(command.MilestoneSlug)
+            ? command.MilestoneSlug.Trim()
+            : (!string.IsNullOrWhiteSpace(State.MilestoneSlug) ? State.MilestoneSlug : (command.StoryId ?? State.SelectedStoryId));
+        var releaseBranch = !string.IsNullOrWhiteSpace(command.ReleaseBranch)
+            ? command.ReleaseBranch.Trim()
+            : (!string.IsNullOrWhiteSpace(State.ReleaseBranch)
+                ? State.ReleaseBranch
+                : (string.IsNullOrWhiteSpace(milestoneSlug) ? string.Empty : $"release/{milestoneSlug}"));
+        var devBoxId = string.IsNullOrWhiteSpace(command.DevBoxId) ? State.DevBoxId : command.DevBoxId.Trim();
+        var releaseSha = string.IsNullOrWhiteSpace(command.ReleaseCommitSha) ? State.ReleaseCommitSha : command.ReleaseCommitSha.Trim();
+        var targetBranch = string.IsNullOrWhiteSpace(command.TargetBranch) ? "main" : command.TargetBranch.Trim();
+
+        var blocked = Decision.Check(
+            "approve-release",
+            Decision.Rule("release_branch_required", releaseBranch, static b => string.IsNullOrWhiteSpace(b), "No release branch is ready for approval."),
+            Decision.Rule("otel_errors_present", State.OTelErrorSpans, static errs => errs > 0, "Cannot approve release while OTel error spans are non-zero."));
+        if (blocked is not null)
+        {
+            await ApplyDecisionAsync(blocked);
+            return;
+        }
+
+        await Publish(new ReleaseApproved(milestoneSlug, releaseBranch, devBoxId, releaseSha, targetBranch));
+        await Show(State with
+        {
+            MilestoneSlug = milestoneSlug,
+            ReleaseBranch = releaseBranch,
+            DevBoxId = devBoxId,
+            ReleaseCommitSha = releaseSha,
+            IsApproved = true,
+            StatusBanner = $"Approved & queued release {releaseBranch} -> {targetBranch}.",
+        });
+    }
+
+    [On]
+    public Task OnWorkChanged(WorkChanged? signal, CancellationToken ct = default)
+        => signal is null ? Task.CompletedTask : RefreshFromTwinsAsync(State, ct);
+
+    [On]
+    public Task OnLinearIssueCreated(LinearIssueCreated? signal, CancellationToken ct = default)
+        => signal is null ? Task.CompletedTask : RefreshFromTwinsAsync(State, ct);
+
+    [On]
+    public Task OnLinearIssueTransitioned(LinearIssueTransitioned? signal, CancellationToken ct = default)
+        => signal is null ? Task.CompletedTask : RefreshFromTwinsAsync(State, ct);
 
     protected override Node Render(EngineerState state)
     {
-        var toolbar = HStack(
-            ModeButton("Flow", EngineerMode.Flow, state.Mode),
-            ModeButton("Architecture", EngineerMode.Architecture, state.Mode),
-            ModeButton("Code", EngineerMode.Code, state.Mode),
-            ModeButton("QA & Telemetry", EngineerMode.Qa, state.Mode));
+        ArgumentNullException.ThrowIfNull(state);
+        var stories = state.EffectiveStories;
+        var runs = state.EffectiveWorkRuns;
+        var activeRuns = runs.Count(static r => string.Equals(r.Phase, "running", StringComparison.OrdinalIgnoreCase));
+        var hasReleaseCandidate = !string.IsNullOrWhiteSpace(state.ReleaseBranch) && !state.IsApproved;
 
-        var leftRail = VStack(
-            Text("STORIES & SCOPE"),
-            StoryRow("INT-3312", "Unified EngineerScreen + Markdraw", state.SelectedStoryId),
-            StoryRow("INT-3313", "Unified Roster + SplitStageCanvas", state.SelectedStoryId),
-            StoryRow("INT-3314", "Voice Huddle + Calm Homescreen", state.SelectedStoryId),
-            Child<IChatThreadControl, ChatThreadProps>("specialist-chat", new ChatThreadProps(Placeholder: $"Ask @engineer about {state.SelectedStoryId}...")));
+        var modeTabs = Child<ITabStripControl, TabStripProps>(
+            ModeTabsKey,
+            new TabStripProps(
+                [
+                    new(nameof(EngineerMode.Flow), "Flow"),
+                    new(nameof(EngineerMode.Architecture), "Architecture"),
+                    new(nameof(EngineerMode.Code), "Code"),
+                    new(nameof(EngineerMode.Qa), "QA & Telemetry"),
+                ],
+                AutomationName: "Engineering lens",
+                SelectedId: state.Mode.ToString()));
 
-        var mainStage = state.Mode switch
+        var toolbar = HStack(Space.Sm)[
+            modeTabs,
+            StatusWord(
+                activeRuns > 0 ? StatusKind.Working : (state.IsApproved ? StatusKind.Done : StatusKind.Idle),
+                activeRuns > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"{activeRuns} active run(s)")
+                    : (state.IsApproved ? $"Released {state.ReleaseBranch}" : state.SelectedStoryId)),
+            FlexSpacer(),
+            hasReleaseCandidate
+                ? PrimaryButton($"Release {state.ReleaseBranch}", "shield-check")
+                    .Key(ApproveReleaseButtonKey)
+                    .Small()
+                    .Sends(new ApproveEngineerRelease(
+                        StoryId: state.SelectedStoryId,
+                        MilestoneSlug: state.MilestoneSlug,
+                        ReleaseBranch: state.ReleaseBranch,
+                        DevBoxId: state.DevBoxId,
+                        ReleaseCommitSha: state.ReleaseCommitSha))
+                    .ToNode()
+                : null,
+            new Button("ask-ino-engineer", "Ask @ino ↗", Intent: AppSignals.OpenApp("ino"))
+            {
+                Small = true,
+                Icon = Icons.Sparkles,
+                Style = OsMixStyles.LinkAction(),
+            }
+        ];
+
+        var leftRail = VStack(Space.Xs, [
+            SectionHeader("Stories"),
+            .. stories.Select(story => (Node)NavItem(
+                key: $"story:{story.Identifier}",
+                label: story.Title,
+                icon: StoryIcon(story.Status),
+                action: $"story:{story.Identifier}",
+                badge: story.Status,
+                subtitle: story.Identifier,
+                selected: string.Equals(story.Identifier, state.SelectedStoryId, StringComparison.OrdinalIgnoreCase),
+                command: Sends(new SelectEngineerStory(story.Identifier))))
+        ]);
+
+        var kanbanCards = stories.Select(static s => new KanbanCardItem(
+            s.Identifier,
+            NormalizeFlowColumn(s.Status),
+            s.Title,
+            s.Milestone,
+            s.Status,
+            s.Assignee)).ToArray();
+
+        var qaRows = runs.Select(static r => new QueryTableRow(
+            r.WorkId,
+            [
+                r.Owner,
+                r.Key,
+                r.Phase,
+                string.Create(CultureInfo.InvariantCulture, $"{r.Done}/{r.Total}"),
+            ])).ToArray();
+
+        Node mainStage = state.Mode switch
         {
-            EngineerMode.Flow => VStack(
-                Text($"Flow — Kanban & Worker Lanes ({state.SelectedStoryId})"),
-                Child<IKanbanControl, KanbanProps>("kanban-board", new KanbanProps("Sprint Flow", [], []))),
-            EngineerMode.Architecture => VStack(
-                Text($"Architecture — Live Markdraw & 5-Pillar Spec ({state.SelectedStoryId})"),
-                Child<IMarkdrawCanvas, CanvasProps>("arch-canvas", new CanvasProps())),
-            EngineerMode.Code => VStack(
-                Text($"Code — Semantic Diff & Build/Test Console ({state.SelectedStoryId})"),
-                Child<IDiffControl, CodeDiffProps>("code-diff", new CodeDiffProps())),
-            _ => VStack(
-                Text($"QA & Telemetry — Live Metrics & Verification ({state.SelectedStoryId})"),
-                Child<ILiveChartControl, LiveChartProps>("qa-metrics", new LiveChartProps("Scenario Pass & OTel Span Latency", "bar")),
-                Child<IQueryTableControl, QueryTableProps>("qa-results", new QueryTableProps("Verification Results", []))),
+            EngineerMode.Flow => Child<IKanbanControl, KanbanProps>(
+                "kanban-board",
+                new KanbanProps("Flow", FlowColumns, kanbanCards, SelectedCardId: state.SelectedStoryId)),
+            EngineerMode.Architecture => VStack(Space.Sm)[
+                HeaderBar("Architecture", $"{state.SelectedStoryId} · Live Markdraw & Specification",
+                    new Button("open-markdraw", "Open in Markdraw ↗", Intent: AppSignals.OpenApp("markdraw"))
+                    {
+                        Small = true,
+                        Icon = "pen-tool",
+                        Style = OsMixStyles.LinkAction(),
+                    }),
+                !string.IsNullOrWhiteSpace(state.SpecPreview)
+                    ? Markdown(state.SpecPreview)
+                    : null,
+                Child<IMarkdrawCanvas, CanvasProps>(
+                    "arch-canvas",
+                    new CanvasProps(Title: $"Architecture · {state.SelectedStoryId}"))
+            ],
+            EngineerMode.Code => VStack(Space.Sm)[
+                HeaderBar("Semantic Diff", $"{state.SelectedStoryId} · Workspace Changes"),
+                Child<IDiffControl, CodeDiffProps>("code-diff", new CodeDiffProps())
+            ],
+            _ => VStack(Space.Sm)[
+                HeaderBar(
+                    "QA & Release",
+                    !string.IsNullOrWhiteSpace(state.ReleaseBranch)
+                        ? $"Candidate {state.ReleaseBranch} · {state.OTelErrorSpans} error span(s)"
+                        : $"{state.SelectedStoryId} · Verification & Work Runs",
+                    !hasReleaseCandidate
+                        ? GhostButton("Approve & Release", "shield-check")
+                            .Key(ApproveReleaseButtonKey)
+                            .Small()
+                            .Disabled(string.IsNullOrWhiteSpace(state.ReleaseBranch))
+                            .Sends(new ApproveEngineerRelease(
+                                StoryId: state.SelectedStoryId,
+                                MilestoneSlug: state.MilestoneSlug,
+                                ReleaseBranch: state.ReleaseBranch,
+                                DevBoxId: state.DevBoxId,
+                                ReleaseCommitSha: state.ReleaseCommitSha))
+                            .ToNode()
+                        : null),
+                LastRejection is { } rejection
+                    ? Banner("Release action refused", string.Join(" ", rejection.Messages), tone: "error")
+                    : null,
+                Child<IQueryTableControl, QueryTableProps>(
+                    "qa-results",
+                    new QueryTableProps("Verification & Work Runs", QaColumns, Rows: qaRows))
+            ],
         };
-
-        var inspector = VStack(
-            Text("SPECIALIST INSPECTOR"),
-            Text(state.StatusBanner),
-            PrimaryButton("Approve & Release").Sends(new ApproveEngineerRelease(state.SelectedStoryId)));
 
         return AppShell(
             "engineer-shell",
             sidebar: leftRail,
             body: mainStage,
             toolbar: toolbar,
-            inspector: inspector,
+            inspector: null,
             automationName: "Engineer");
     }
 
-    private static Node ModeButton(string label, EngineerMode target, EngineerMode current)
-        => (target == current ? PrimaryButton($"● {label}") : Button(label)).Small().Sends(new SetEngineerMode(target));
+    private async Task RefreshFromTwinsAsync(EngineerState seed, CancellationToken ct)
+    {
+        var next = seed;
+        if (ResolveBrainId() is null)
+        {
+            await Show(next);
+            return;
+        }
 
-    private static Node StoryRow(string id, string title, string selected)
-        => Button(id == selected ? $"▸ {id} — {title}" : $"{id} — {title}").Small().Sends(new SelectEngineerStory(id));
+        if (TryResolveTwin<ILinearTeam>(SweExperienceDefaults.DefaultLinearTeam) is { } team)
+        {
+            try
+            {
+                var teamState = await team.State(ct);
+                if (teamState.Issues is { Length: > 0 })
+                {
+                    var stories = teamState.Issues
+                        .Select(static i => new EngineerStoryItem(i.Identifier, i.Title, i.Status, i.Milestone, i.Assignee))
+                        .ToArray();
+                    var selected = stories.Any(s => string.Equals(s.Identifier, next.SelectedStoryId, StringComparison.OrdinalIgnoreCase))
+                        ? next.SelectedStoryId
+                        : stories[0].Identifier;
+                    var milestone = !string.IsNullOrWhiteSpace(next.MilestoneSlug)
+                        ? next.MilestoneSlug
+                        : (stories.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s.Milestone))?.Milestone ?? string.Empty);
+                    next = next with { Stories = stories, SelectedStoryId = selected, MilestoneSlug = milestone };
+                }
+            }
+            catch (InvalidOperationException error)
+            {
+                _logger?.LogDebug(error, "Linear team twin '{Team}' not populated in standalone host.", SweExperienceDefaults.DefaultLinearTeam);
+            }
+        }
+
+        if (TryResolveTwin<IWork>(IWork.DefaultKey) is { } work)
+        {
+            try
+            {
+                var snapshots = await work.List(ct);
+                var sweRuns = snapshots
+                    .Where(static w => w.Owner.StartsWith("swe:", StringComparison.OrdinalIgnoreCase))
+                    .Select(static w => new EngineerWorkItem(w.WorkId, w.Owner, w.Key, w.Title, w.Phase, w.Done, w.Total, w.Error))
+                    .ToArray();
+                var qaRun = sweRuns.LastOrDefault(static r => string.Equals(r.Owner, "swe:qa", StringComparison.OrdinalIgnoreCase));
+                var releaseBranch = qaRun is not null && string.Equals(qaRun.Phase, "completed", StringComparison.OrdinalIgnoreCase)
+                    ? $"release/{qaRun.Key}"
+                    : next.ReleaseBranch;
+                var qaErrors = qaRun is not null && string.Equals(qaRun.Phase, "failed", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+                next = next with
+                {
+                    WorkRuns = sweRuns,
+                    MilestoneSlug = string.IsNullOrWhiteSpace(next.MilestoneSlug) && qaRun is not null ? qaRun.Key : next.MilestoneSlug,
+                    ReleaseBranch = releaseBranch,
+                    OTelErrorSpans = qaRun is not null ? qaErrors : next.OTelErrorSpans,
+                };
+            }
+            catch (InvalidOperationException error)
+            {
+                _logger?.LogDebug(error, "IWork twin unavailable in standalone host.");
+            }
+        }
+
+        if (TryResolveTwin<IWorkspaceFiles>(WorkspaceFilesDefaults.Key) is { } files)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(next.SelectedStoryId)
+                    && await files.Read($"/work/specs/{next.SelectedStoryId}.md") is { Length: > 0 } specBytes)
+                {
+                    next = next with { SpecPreview = Encoding.UTF8.GetString(specBytes) };
+                }
+
+                if (!string.IsNullOrWhiteSpace(next.MilestoneSlug)
+                    && await files.Read($"/work/arch/{next.MilestoneSlug}.markdraw") is { Length: > 0 } archBytes)
+                {
+                    next = next with { ArchitecturePreview = Encoding.UTF8.GetString(archBytes) };
+                }
+            }
+            catch (InvalidOperationException error)
+            {
+                _logger?.LogDebug(error, "WorkspaceFiles twin unavailable in standalone host.");
+            }
+        }
+
+        await Show(next);
+    }
+
+    private T? TryResolveTwin<T>(string key) where T : class
+    {
+        try
+        {
+            var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+            return type is not null && Context.ClassOf(type) is not null ? Get<T>(key) : null;
+        }
+        catch (InvalidOperationException error)
+        {
+            _logger?.LogDebug(error, "Optional twin {Contract} ({Key}) unavailable.", typeof(T).Name, key);
+            return null;
+        }
+    }
+
+    private void RequirePersonCaller()
+    {
+        Caller? caller = null;
+        try
+        {
+            caller = Context.Caller;
+        }
+        catch (InvalidOperationException error)
+        {
+            _logger?.LogDebug(error, "Skipping caller check in detached ScreenBaseline preview.");
+        }
+
+        if (caller is { Actor: not Actor.Person })
+        {
+            throw new UnauthorizedAccessException("Merging a release branch to main requires a signed-in person.");
+        }
+    }
+
+    private static string NormalizeFlowColumn(string? status)
+        => (status ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "in progress" or "in-progress" or "deliver" or "review" => "in-progress",
+            "blocked" or "canceled" or "cancelled" => "blocked",
+            "done" or "completed" or "released" => "done",
+            _ => "todo",
+        };
+
+    private static string RoleForMode(EngineerMode mode) => mode switch
+    {
+        EngineerMode.Architecture => "architect",
+        EngineerMode.Code => "developer",
+        EngineerMode.Qa => "qa",
+        _ => "scrum-master",
+    };
+
+    private static string StoryIcon(string? status)
+        => NormalizeFlowColumn(status) switch
+        {
+            "in-progress" => "play",
+            "blocked" => "octagon-alert",
+            "done" => "circle-check",
+            _ => "circle-dot",
+        };
 }

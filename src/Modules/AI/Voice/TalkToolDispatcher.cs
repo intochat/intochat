@@ -76,7 +76,12 @@ internal sealed class TalkToolDispatcher(
                 (string query, string? person, int limit, CancellationToken ct) =>
                     ExecutePersonalMemorySearchAsync(brain, brainId, query, person, limit, ct),
                 name: "personal_memory_search",
-                description: "Search the owner's bilingual personal memory (Calendar meetings, Plaud recordings, summaries, and transcripts)."),
+                description: "Search the owner's bilingual personal memory (Calendar meetings, Plaud recordings, call transcripts, and chat episodes), returning snippets and MemoryId pointers."),
+            AIFunctionFactory.Create(
+                (string memoryId, CancellationToken ct) =>
+                    ExecutePersonalMemoryReadEntryAsync(brain, brainId, memoryId, ct),
+                name: "personal_memory_read",
+                description: "Read the full authoritative transcript, decisions, and action items of a memory grain from Blob storage by its MemoryId."),
             AIFunctionFactory.Create(
                 (string nameOrEmail, CancellationToken ct) =>
                     ExecutePersonalMemoryPersonBriefAsync(brain, brainId, nameOrEmail, ct),
@@ -131,11 +136,23 @@ internal sealed class TalkToolDispatcher(
 
     private static string NormalizeCamelArg(string raw) => raw switch
     {
+        "memory_id" => "memoryId",
         "name_or_email" => "nameOrEmail",
         "script_id" => "scriptId",
         "csharp_source" => "csharpSource",
         _ => raw,
     };
+
+    private static async Task<string> ExecutePersonalMemoryReadEntryAsync(
+        INeuronProxies brain,
+        BrainId brainId,
+        string memoryId,
+        CancellationToken ct)
+    {
+        var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.DefaultKey));
+        var entry = await memory.ReadEntry(memoryId, ct).ConfigureAwait(false);
+        return entry is null ? $"Memory '{memoryId}' was not found." : JsonSerializer.Serialize(entry);
+    }
 
     private static async Task<string> ExecutePersonalMemorySearchAsync(
         INeuronProxies brain,

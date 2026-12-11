@@ -208,6 +208,12 @@ namespace DigitalBrain.UI.Commands
     [Signal("control.importMermaid")]
     public sealed record ImportMermaid(string MermaidSource) : Signal;
 
+    /// <summary>Synchronizes serialized Markdraw scene text from the interactive client canvas control.</summary>
+    /// <param name="Markdraw">Serialized Markdraw DSL content.</param>
+    /// <param name="Revision">Revision observed by the client prior to the edit.</param>
+    [Signal("canvas.sync")]
+    public sealed record SyncCanvas(string Markdraw = "", int? Revision = null) : Signal;
+
     /// <summary>Published after a canvas element is added.</summary>
     /// <param name="Id">Added element id.</param>
     /// <param name="Revision">Canvas revision after the add.</param>

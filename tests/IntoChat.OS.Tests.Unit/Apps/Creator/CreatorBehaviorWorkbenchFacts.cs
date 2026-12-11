@@ -249,6 +249,129 @@ public sealed class CreatorBehaviorWorkbenchFacts
         Assert.Equal("// local unsaved edit", kept.CSharpSource);
     }
 
+    [Fact]
+    public async Task Creator_PublishesSkillToMarketplace_AndMarketplaceAppInstallsAndSyncsIntoISkillRegistry()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
+        var creator = await os.Install<CreatorApp>();
+        var marketplaceApp = await os.Install<IntoChat.OS.Apps.Marketplace.MarketplaceApp>();
+
+        // 1. Author a custom skill with a BDD .feature test in Creator and publish it to Marketplace.
+        await DispatchAsync(creator, new CreatorNewBehavior("custom/pr-naming-guard", "pr-naming-guard"));
+        const string featureSpec = """
+            Feature: Explicit PR Variable Naming
+              Scenario: PR review verifies explicit variable names
+                Given a pull request is opened
+                Then variable naming is checked
+            """;
+        const string csharpSkill = """
+            using DigitalBrain;
+            using IntoChat.OS.Modules.Flutter.Conversations;
+
+            await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
+            {
+                if (ev.Signal.Text == "ping") { }
+            }
+            """;
+        await DispatchAsync(creator, new CreatorEditBehaviorFeature("custom/pr-naming-guard", featureSpec));
+        await DispatchAsync(creator, new CreatorEditBehaviorScript("custom/pr-naming-guard", csharpSkill));
+        await DispatchAsync(creator, new CreatorOpenShareExperienceSheet("pr-naming-guard", "local"));
+        await DispatchAsync(creator, new CreatorPublishExperienceBundle(
+            Handle: "local/pr-naming-guard",
+            Title: "PR Naming Guard",
+            Description: "Checks explicit variable and function names on PRs",
+            Version: "1.0.0",
+            ScriptIds: ["custom/pr-naming-guard"]));
+
+        Assert.Null(creator.App.State.ShareSheet.Error);
+
+        // 2. MarketplaceApp is the single source of truth for browsing and installing Marketplace packages.
+        var marketplace = os.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
+        var published = await marketplace.ReadExperience("local/pr-naming-guard");
+        Assert.NotNull(published);
+
+        await marketplaceApp.Screen.Dispatch(new Command(".", "marketplace.open", JsonSerializer.SerializeToElement(new IntoChat.OS.Apps.Marketplace.MarketplaceOpen("local/pr-naming-guard"), JsonSerializerOptions.Web)));
+        await os.Idle();
+
+        // 3. Approve & install via MarketplaceApp -> mounts on IBehaviorHost AND syncs ISkill!
+        await marketplaceApp.Screen.Dispatch(new Command(".", "marketplace.confirm-install-experience", JsonSerializer.SerializeToElement(new IntoChat.OS.Apps.Marketplace.MarketplaceConfirmInstallExperience("local/pr-naming-guard", published!.Sha256), JsonSerializerOptions.Web)));
+        await os.Idle();
+
+        var host = os.ForBrain(Brain).Get<IBehaviorHost>();
+        Assert.Contains(await host.ListMounted(ct), m => m.ScriptId == "custom/pr-naming-guard");
+
+        var skill = os.ForBrain(Brain).Get<IntoChat.OS.Modules.Behaviors.ISkill>("custom/pr-naming-guard");
+        var snapshot = await skill.Read(ct);
+        Assert.True(snapshot.Version >= 1);
+        Assert.True(snapshot.IsMounted);
+        Assert.Equal("PR Naming Guard", snapshot.Title);
+        Assert.Contains("Explicit PR Variable Naming", snapshot.FeatureText, StringComparison.Ordinal);
+        Assert.Contains("Brain.On<UserMessagePosted>", snapshot.CSharpSource, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Creator_StudioLensAndSplitView_RenderClean2PaneApprovalCardAndSideBySideSplit()
+    {
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
+        var creator = await os.Install<CreatorApp>();
+
+        await DispatchAsync(creator, new CreatorOpen());
+        Assert.Equal("skills", creator.App.State.ActiveStudioLens);
+
+        // Switch SkillTab to Split View -> mounts SplitPane with both C# editor and Gherkin .feature editor side-by-side
+        await DispatchAsync(creator, new CreatorSelectSkillTab("split"));
+        Assert.Equal("split", creator.App.State.SkillTab);
+        var splitRoot = creator.App.Render().Root;
+        var splitPane = Assert.Single(AllNodes(splitRoot).OfType<SplitPane>());
+        Assert.Contains(AllNodes(splitPane.Leading), n => n is Field { Key: "behavior-script-editor" });
+        Assert.Contains(AllNodes(splitPane.Trailing), n => n is Field { Key: "behavior-feature-editor" });
+
+        // Switch Studio lens from Skills -> Brain -> Skills without needing a node selection
+        await creator.Screen.Dispatch(new Command(CreatorView.GraphModeKey, "control.select", JsonSerializer.SerializeToElement(new { id = "brain" })));
+        await os.Idle();
+        Assert.Equal("brain", creator.App.State.ActiveStudioLens);
+        Assert.IsType<BrainSceneNode>(Assert.IsType<AppShellNode>(creator.App.Render().Root).Body);
+
+        await creator.Screen.Dispatch(new Command(CreatorView.GraphModeKey, "control.select", JsonSerializer.SerializeToElement(new { id = "skills" })));
+        await os.Idle();
+        Assert.Equal("skills", creator.App.State.ActiveStudioLens);
+
+        // Pending self-programming revision renders an ApprovalCardNode with capability diff rows
+        var router = CreatorBehaviorCatalog.BuiltInBehaviors()[0] with
+        {
+            PendingRevision = new IntoChat.OS.Modules.Behaviors.PendingSkillRevision(
+                Title: "ino-router v2",
+                Summary: "Add GitHub PR review hook",
+                CSharpSource: "// updated C#",
+                FeatureText: "Feature: Updated",
+                Sha256: "abcdef0123456789abcdef0123456789",
+                SubscribedSignals: ["github.pr.opened"],
+                ScopedContracts: ["IGitHubPullRequest"],
+                UnconsentedContracts: ["IGitHubPullRequest"],
+                Verification: null),
+        };
+        var pendingTree = CreatorWorkbenchView.RenderWorkbench(new CreatorWorkspaceState
+        {
+            Behaviors = [router],
+            SelectedBehaviorId = router.ScriptId,
+        });
+        var approvalCard = Assert.Single(AllNodes(pendingTree).OfType<ApprovalCardNode>());
+        Assert.Equal("Ino", approvalCard.SystemName);
+        Assert.Contains(approvalCard.Rows, r => r.Label == "Twin Contracts" && r.Warn);
+    }
+
+    private static IEnumerable<Node> AllNodes(object? value) => value switch
+    {
+        null or string => [],
+        Node node => [node, .. node.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0).SelectMany(p => AllNodes(p.GetValue(node)))],
+        View view => AllNodes(view.Root),
+        System.Collections.IEnumerable items => items.Cast<object?>().SelectMany(AllNodes),
+        _ => [],
+    };
+
     private static IEnumerable<string> AllStrings(object? value) => value switch
     {
         null => [],

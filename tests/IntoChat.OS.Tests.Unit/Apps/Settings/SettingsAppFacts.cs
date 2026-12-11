@@ -20,6 +20,7 @@ using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.UI;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Settings;
@@ -136,7 +137,7 @@ public sealed class SettingsAppFacts
         string[] sections =
         [
             "general", "desktop", "apps", "connections", "files",
-            "models", "keys", "variables", "billing", "team",
+            "models", "keys", "vault", "variables", "billing", "team",
             "notifications", "keyboard", "danger",
         ];
 
@@ -144,7 +145,7 @@ public sealed class SettingsAppFacts
         {
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
-        Assert.Equal(13, SettingsApp.SearchIndex.Count);
+        Assert.Equal(14, SettingsApp.SearchIndex.Count);
         Assert.Contains(SettingsApp.SearchIndex, s => s.ActionUri == "os://window/secure");
 
         foreach (var section in sections)
@@ -261,7 +262,7 @@ public sealed class SettingsAppFacts
         var updatedKeysJson = await settings.ReadChildJsonAsync("models", Brain);
         Assert.Contains("Saved in vault", updatedKeysJson, StringComparison.OrdinalIgnoreCase);
 
-        await settings.Request("refresh-connections", new SettingsRefreshConnections("google-drive"));
+        await settings.Request("refresh-connections", new SettingsRefreshConnections());
         await settings.Request("navigate", new SettingsNavigate("files"));
         var updatedFilesJson = await settings.ReadChildJsonAsync("connections", Brain);
         Assert.Contains("Locations", updatedFilesJson, StringComparison.Ordinal);
@@ -361,6 +362,28 @@ public sealed class SettingsAppFacts
         Assert.Contains("SERVICE_SECRET_KEY", varJson, StringComparison.Ordinal);
         Assert.DoesNotContain("sensitive-secret-token", varJson, StringComparison.Ordinal);
         Assert.Contains("Configured", varJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VaultPageListsEveryProviderAndWhatThisBrainCanSee()
+    {
+        var vault = new FakeCredentialVault(
+            CredentialVaultProvider.Vaultwarden,
+            [new VaultItemSummary("item-1", "Muncly CRM", "Private", "Login")]);
+        await using var sp = new ServiceCollection().AddSingleton<ICredentialVault>(vault).BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = sp).RegisterCatalog().RegisterSettingsSubScreens();
+        var settings = await os.Install<SettingsApp>();
+
+        await settings.Request("navigate", new SettingsNavigate("vault"));
+        var json = await settings.ReadChildJsonAsync("models", Brain);
+
+        // Both providers are listed whether or not the host linked them; the linked one shows what it holds.
+        Assert.Contains("1Password Connect", json, StringComparison.Ordinal);
+        Assert.Contains("Vaultwarden (Bitwarden)", json, StringComparison.Ordinal);
+        Assert.Contains("Muncly CRM", json, StringComparison.Ordinal);
+        Assert.Contains("Not linked", json, StringComparison.Ordinal);
+        Assert.Contains("Connected", json, StringComparison.Ordinal);
+        Assert.Contains("os://window/secure", json, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1035,4 +1058,16 @@ internal sealed class RecordingMcpServerNeuron : DigitalBrain.Neurons.Neuron, In
     public Task<bool> Validate(string tool, JsonElement args, CancellationToken ct = default) => Task.FromResult(true);
     public Task<IntoChat.OS.Modules.Tools.ToolSet> Tools(CancellationToken ct = default) => Task.FromResult(new IntoChat.OS.Modules.Tools.ToolSet("", []));
     public Task<IntoChat.OS.Modules.Tools.ToolResult> Run(string tool, string arguments, CancellationToken ct = default) => Task.FromResult(new IntoChat.OS.Modules.Tools.ToolResult(false, "", []));
+}
+
+// A linked credential vault for the Settings vault page: it answers with one item and its own provider identity.
+internal sealed class FakeCredentialVault(CredentialVaultProvider provider, IReadOnlyList<VaultItemSummary> items) : ICredentialVault
+{
+    public CredentialVaultProvider Provider => provider;
+
+    public ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult<string?>(null);
+
+    public ValueTask<IReadOnlyList<VaultItemSummary>> ListItemsAsync(string? vaultName = null, CancellationToken cancellationToken = default)
+        => ValueTask.FromResult(items);
 }

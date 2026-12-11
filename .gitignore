@@ -30,6 +30,7 @@ node_modules/
 **/.dart_tool/
 /src/IntoChat.OS.Modules/Google/Flutter/app/build/
 **/packages/pubspec_overrides.yaml
+ui/test/**/failures/
 
 plans/stage1/logs/
 

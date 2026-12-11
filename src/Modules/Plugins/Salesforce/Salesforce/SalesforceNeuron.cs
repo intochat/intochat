@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.Salesforce;
 
 [DigitalBrain.Neurons.Neuron("salesforce", State = "salesforce")]
-internal sealed partial class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISalesforce
+internal sealed class SalesforceNeuron : ConnectionNeuron<SalesforceState>, ISalesforce
 {
     private const int MaxWriteArgumentsBytes = 24 * 1024;
     private ILogger Log => GetLogger();

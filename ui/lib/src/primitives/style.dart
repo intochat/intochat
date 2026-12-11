@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:mix/mix.dart';
 
@@ -5,7 +7,15 @@ import '../theme/mix_tokens.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_shadows.dart';
 import '../theme/ui_theme.dart';
+import '../theme/ui_tokens.dart';
 import 'ui_control_surface.dart';
+
+double? _nonNegativeDouble(Object? raw) {
+  if (raw is! num) return null;
+  final v = raw.toDouble();
+  if (!v.isFinite) return null;
+  return math.max(0.0, v);
+}
 
 /// Optional state-specific style overrides mirroring C# `Mix.Style()`
 /// `hover`, `press`, and `focus` blocks.
@@ -47,10 +57,10 @@ final class UiStyleStateOverride {
           : null,
       icon: raw['icon'] as String?,
       motion: UiStyleData._parseMotionNullable(raw['motion']),
-      paddingX: ((raw['paddingX'] ?? raw['px']) as num?)?.toDouble(),
-      paddingY: ((raw['paddingY'] ?? raw['py']) as num?)?.toDouble(),
-      gap: (raw['gap'] as num?)?.toDouble(),
-      radius: (raw['radius'] as num?)?.toDouble(),
+      paddingX: _nonNegativeDouble(raw['paddingX'] ?? raw['px']),
+      paddingY: _nonNegativeDouble(raw['paddingY'] ?? raw['py']),
+      gap: _nonNegativeDouble(raw['gap']),
+      radius: _nonNegativeDouble(raw['radius']),
       scale: (raw['scale'] as num?)?.toDouble(),
     );
   }
@@ -131,10 +141,10 @@ final class UiStyleData {
       elevation: '${json['elevation'] ?? 'flat'}'.trim().toLowerCase(),
       icon: json['icon'] as String?,
       motion: _parseMotion(json['motion']),
-      paddingX: ((json['paddingX'] ?? json['px']) as num?)?.toDouble(),
-      paddingY: ((json['paddingY'] ?? json['py']) as num?)?.toDouble(),
-      gap: (json['gap'] as num?)?.toDouble(),
-      radius: (json['radius'] as num?)?.toDouble(),
+      paddingX: _nonNegativeDouble(json['paddingX'] ?? json['px']),
+      paddingY: _nonNegativeDouble(json['paddingY'] ?? json['py']),
+      gap: _nonNegativeDouble(json['gap']),
+      radius: _nonNegativeDouble(json['radius']),
       scale: (json['scale'] as num?)?.toDouble(),
       hover: UiStyleStateOverride.fromJson(json['hover']),
       press: UiStyleStateOverride.fromJson(json['press']),
@@ -450,8 +460,10 @@ abstract final class UiStyleMapper {
     bool isPressed = false,
     bool isFocused = false,
     bool isEnabled = true,
+    bool compact = false,
   }) {
     final colors = UiColors.of(context);
+    final tokens = UiTokens.of(context);
 
     final activeHover = isHovered && isEnabled;
     final activePress = isPressed && isEnabled;
@@ -467,8 +479,8 @@ abstract final class UiStyleMapper {
     final hasExplicitHoverTone = activeHover && style.hover?.tone != null;
 
     final isTransparent = _isTransparentTone(resolved.tone);
-    final baseBg = resolveToneBackgroundToken(resolved.tone);
-    final recessed = UiMixTokens.recessed();
+    final baseBg = resolveToneBackground(colors, resolved.tone);
+    final recessed = UiMixTokens.recessed.resolve(context);
     final Color effectiveBg;
     if (!isEnabled) {
       effectiveBg = isTransparent
@@ -484,20 +496,50 @@ abstract final class UiStyleMapper {
       effectiveBg = baseBg;
     }
 
-    final px = resolved.paddingX ?? UiMixTokens.spaceMedium();
-    final py = resolved.paddingY ?? UiMixTokens.spaceSmall();
-    final borderRadius = resolved.radius != null
-        ? BorderRadiusGeometryMix.circular(resolved.radius!)
-        : BorderRadiusGeometryMix.all(UiMixTokens.controlRadius());
+    // Resolve concrete non-negative doubles from MixScope / UiTokens (NEVER
+    // arithmetic on `UiMixTokens.<doubleToken>()`, which returns a negative
+    // DoubleRef sentinel in Mix 2.5!).
+    final spaceSmall = math.max(0.0, UiMixTokens.spaceSmall.resolve(context));
+    final spaceMedium = math.max(0.0, UiMixTokens.spaceMedium.resolve(context));
+    final px = math.max(
+      0.0,
+      resolved.paddingX ??
+          (compact ? tokens.p10 : math.max(10.0, spaceMedium - 2)),
+    );
+    final py = math.max(
+      0.0,
+      resolved.paddingY ??
+          (compact ? math.max(4.0, spaceSmall - 3) : spaceSmall),
+    );
+    final resolvedRadius = resolved.radius != null
+        ? math.max(0.0, resolved.radius!)
+        : math.max(0.0, UiMixTokens.controlRadius.resolve(context).x);
+    final borderRadius = BorderRadiusGeometryMix.circular(resolvedRadius);
 
-    final isGhostOrLink = resolved.tone == 'ghost' || resolved.tone == 'link';
-    final borderColor = activeFocus
-        ? UiMixTokens.focus()
-        : activeHover
-        ? UiMixTokens.accent()
-        : isGhostOrLink
-        ? Colors.transparent
-        : UiMixTokens.hairline();
+    final normalizedTone = resolved.tone.trim().toLowerCase();
+    final isGhostOrLink = normalizedTone == 'ghost' || normalizedTone == 'link';
+    final isPrimaryFill =
+        normalizedTone == 'accent' ||
+        normalizedTone == 'primary' ||
+        normalizedTone == 'accentstrong' ||
+        normalizedTone == 'accent-strong' ||
+        normalizedTone == 'danger' ||
+        normalizedTone == 'error';
+    final isTintedFill =
+        normalizedTone == 'accenttint' || normalizedTone == 'accent-tint';
+
+    final Color borderColor;
+    if (activeFocus) {
+      borderColor = UiMixTokens.focus.resolve(context);
+    } else if (isGhostOrLink || isPrimaryFill) {
+      borderColor = Colors.transparent;
+    } else if (isTintedFill) {
+      borderColor = colors.accent.withValues(alpha: 0.35);
+    } else if (activeHover) {
+      borderColor = colors.borderStrong;
+    } else {
+      borderColor = UiMixTokens.hairline.resolve(context);
+    }
 
     var styler = BoxStyler()
         .color(effectiveBg)

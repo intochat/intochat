@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
 using DigitalBrain.Rules;
+using DigitalBrain.Units;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.UI;
 
@@ -17,6 +19,8 @@ public sealed record CreatorWorkspaceState(
 {
     public static readonly string[] InspectorTabIds = ["state", "source", "signals", "state-graph", "scenarios"];
     public static readonly string[] CanvasModeIds = ["brain", "state", "live"];
+    public static readonly string[] StudioLensIds = ["skills", "brain", "state"];
+    public static readonly string[] SkillTabIds = ["code", "spec", "split"];
 
     public CreatorWorkspaceState() : this(null, null, null, "state", "brain", "fill", "Ready") { }
 
@@ -25,11 +29,14 @@ public sealed record CreatorWorkspaceState(
     public string? SelectedSourceFile { get; init; }
     public int ReplayStepCount { get; init; }
     public bool ShowStateGraph { get; init; }
+    public bool ShowTopologyLens { get; init; }
     public bool ScenarioInFlight { get; init; }
     public Inspection Inspection { get; init; } = Inspection.None;
 
-    // ── Creator v2 Behavior Workbench State ───────────────────────────────────
+    // ── Creator Skills Studio State (backed by ISkill + IBehaviorHost) ───────
+    public string SkillSearchQuery { get; init; } = string.Empty;
     public string? SelectedBehaviorId { get; init; } = CreatorBehaviorCatalog.DefaultRouterId;
+    public string SkillTab { get; init; } = "code";
     public CreatorBehaviorEntry[] Behaviors { get; init; } = [];
     public bool ShowScriptEditor { get; init; } = true;
     public CreatorScenarioRunReport? LastScenarioRun { get; init; }
@@ -37,8 +44,31 @@ public sealed record CreatorWorkspaceState(
     public string? PendingMountConsentPlanId { get; init; }
     public string? PendingMountConsentScriptId { get; init; }
 
+    // ── Immutable Runtime Projections (matching TasksWorkspaceState) ─────────
+
+    [JsonIgnore]
+    public BrainTopology ProjectedTopology { get; init; } = new([], []);
+
+    [JsonIgnore]
+    public Approval[] ProjectedApprovals { get; init; } = [];
+
+    [JsonIgnore]
+    public CreatorSynapseDefinition[] ProjectedSynapses { get; init; } = [];
+
+    [JsonIgnore]
+    public DeployedSource[] ProjectedDeployedUnits { get; init; } = [];
+
+    [JsonIgnore]
+    public TraceHop[] ActiveTimelineHops => Inspection.Hops;
+
     [JsonIgnore]
     public bool IsReplayActive => ReplayCursor is not null;
+
+    [JsonIgnore]
+    public string ActiveStudioLens
+        => ShowStateGraph || CanvasMode == "state"
+            ? "state"
+            : (IsSkillsWorkbenchActive ? "skills" : "brain");
 
     [JsonIgnore]
     public CreatorBehaviorEntry? ActiveBehavior
@@ -81,6 +111,18 @@ public sealed record CreatorWorkspaceState(
     public bool ValidShareSheetStep =>
         ShareSheet.Step is >= 1 and <= 3;
 
+    [Invariant("SkillTab is code, spec, or split."), JsonIgnore]
+    public bool ValidSkillTab =>
+        SkillTab is "code" or "spec" or "split";
+
+    [JsonIgnore]
+    public bool IsSkillsWorkbenchActive =>
+        Selected is null
+        && !ShowStateGraph
+        && !ShowTopologyLens
+        && CanvasMode == "brain"
+        && Inspection.Hops.Length == 0;
+
     [JsonIgnore]
     public Rule RequiresSelectedNode => Decision.Rule(
         "requires_selected_node",
@@ -109,8 +151,8 @@ public sealed record CreatorWorkspaceState(
     public static Rule SupportedCanvasMode(string? mode) => Decision.Rule(
         "invalid_canvas_mode",
         mode,
-        static m => TryNormalizeCanvasMode(m) is null,
-        "Canvas mode must be brain, state, or live.");
+        static m => TryNormalizeCanvasMode(m) is null && !IsSkillsLens(m),
+        "Studio mode must be skills, brain, state, or live.");
 
     // ── Aggregate Commands & Transitions ─────────────────────────────────────
 
@@ -121,6 +163,7 @@ public sealed record CreatorWorkspaceState(
         return this with
         {
             Selected = parsed,
+            ShowTopologyLens = true,
             ShareSheet = ShareSheet with { IsOpen = false },
             Transcript = null,
             SelectedSourceFile = null,
@@ -155,6 +198,9 @@ public sealed record CreatorWorkspaceState(
     public CreatorWorkspaceState ClearSelection() => this with
     {
         Selected = null,
+        ShowTopologyLens = false,
+        ShowStateGraph = false,
+        CanvasMode = "brain",
         Inspection = Inspection.None,
         ActiveRunId = null,
         Transcript = null,
@@ -182,11 +228,27 @@ public sealed record CreatorWorkspaceState(
     }
 
     public Decision<CreatorWorkspaceState> SwitchCanvasMode(
-        [Sample("brain", "state", "live", "invalid")] string mode)
+        [Sample("skills", "brain", "state", "live", "invalid")] string mode)
     {
         if (Decision.Check("switch-canvas-mode", SupportedCanvasMode(mode)) is { } refusal)
         {
             return refusal;
+        }
+
+        if (IsSkillsLens(mode))
+        {
+            return Decision.Accept(this with
+            {
+                Selected = null,
+                Inspection = Inspection.None,
+                ReplayCursor = null,
+                ReplayStepCount = 0,
+                CanvasMode = "brain",
+                ShowStateGraph = false,
+                ShowTopologyLens = false,
+                ShareSheet = ShareSheet with { IsOpen = false },
+                Status = "Studio · Skills",
+            });
         }
 
         var normalized = TryNormalizeCanvasMode(mode)!;
@@ -194,6 +256,7 @@ public sealed record CreatorWorkspaceState(
         {
             CanvasMode = normalized,
             ShowStateGraph = normalized == "state",
+            ShowTopologyLens = normalized is "brain" or "live" || ShowTopologyLens,
             ShareSheet = ShareSheet with { IsOpen = false },
             Status = $"Canvas · {normalized}",
         });
@@ -241,11 +304,27 @@ public sealed record CreatorWorkspaceState(
         {
             SelectedBehaviorId = scriptId.Trim(),
             Selected = null,
+            Inspection = Inspection.None,
+            ReplayCursor = null,
+            ReplayStepCount = 0,
             ShowStateGraph = false,
+            ShowTopologyLens = false,
             CanvasMode = "brain",
             ShareSheet = ShareSheet with { IsOpen = false },
-            Status = $"Behavior · {scriptId.Trim()}",
+            Status = $"Skill · {scriptId.Trim()}",
         };
+    }
+
+    [IgnoreExplore]
+    public CreatorWorkspaceState SetSkillTab(string? tab)
+    {
+        var normalized = tab?.Trim().ToLowerInvariant() switch
+        {
+            "spec" or "feature" or "test" or "bdd" => "spec",
+            "split" or "side-by-side" or "both" => "split",
+            _ => "code",
+        };
+        return this with { SkillTab = normalized };
     }
 
     [IgnoreExplore]
@@ -285,6 +364,7 @@ public sealed record CreatorWorkspaceState(
         return this with
         {
             Selected = selection,
+            ShowTopologyLens = selection is not null || ShowTopologyLens,
             TraceId = selection?.Kind == Selection.Pulse ? selection.Id : TraceId,
             InspectorTab = defaultTab,
             ReplayCursor = null,
@@ -299,12 +379,18 @@ public sealed record CreatorWorkspaceState(
     public CreatorWorkspaceState OpenInput(string? rawInput)
     {
         var input = rawInput?.Trim() ?? string.Empty;
+        if (IsSkillsLens(input))
+        {
+            return ClearSelection() with { Status = "Studio · Skills" };
+        }
+
         if (input.StartsWith("trace/", StringComparison.Ordinal)
             && input["trace/".Length..].Trim() is { Length: > 0 } traceId)
         {
             return this with
             {
                 Selected = new Selection(Selection.Pulse, traceId),
+                ShowTopologyLens = true,
                 TraceId = traceId,
                 InspectorTab = "signals",
                 ReplayCursor = null,
@@ -323,6 +409,7 @@ public sealed record CreatorWorkspaceState(
             return this with
             {
                 Selected = node,
+                ShowTopologyLens = true,
                 ReplayCursor = null,
                 ShareSheet = ShareSheet with { IsOpen = false },
             };
@@ -333,6 +420,7 @@ public sealed record CreatorWorkspaceState(
             return this with
             {
                 Selected = selected,
+                ShowTopologyLens = true,
                 ReplayCursor = null,
                 ShareSheet = ShareSheet with { IsOpen = false },
             };
@@ -363,7 +451,11 @@ public sealed record CreatorWorkspaceState(
         var modeCandidate = args.Mode ?? args.Lens;
         if (!string.IsNullOrWhiteSpace(modeCandidate))
         {
-            if (TryNormalizeCanvasMode(modeCandidate) is { } canvasMode)
+            if (IsSkillsLens(modeCandidate))
+            {
+                next = next.ClearSelection() with { Status = "Studio · Skills" };
+            }
+            else if (TryNormalizeCanvasMode(modeCandidate) is { } canvasMode)
             {
                 next = next.SetCanvasMode(canvasMode);
             }
@@ -384,11 +476,17 @@ public sealed record CreatorWorkspaceState(
     [IgnoreExplore]
     public CreatorWorkspaceState SetCanvasMode(string? mode)
     {
+        if (IsSkillsLens(mode))
+        {
+            return ClearSelection() with { Status = "Studio · Skills" };
+        }
+
         var normalized = TryNormalizeCanvasMode(mode) ?? "brain";
         return this with
         {
             CanvasMode = normalized,
             ShowStateGraph = normalized == "state",
+            ShowTopologyLens = normalized is "brain" or "live" || ShowTopologyLens,
             ShareSheet = ShareSheet with { IsOpen = false },
         };
     }
@@ -427,6 +525,9 @@ public sealed record CreatorWorkspaceState(
             Status = ReplayScript.FormatCursorReadout(nextCursor, normalizedCount),
         };
     }
+
+    public static bool IsSkillsLens(string? mode)
+        => mode?.Trim().ToLowerInvariant() is "skills" or "workbench" or "studio";
 
     public static string? TryNormalizeInspectorTab(string? tab) => tab?.Trim().ToLowerInvariant() switch
     {
@@ -495,7 +596,7 @@ public sealed record Inspection(string Kind, string Id)
     public TraceHop[] Hops { get; init; } = [];
     public string? Notice { get; init; }
     public CreatorSynapseDefinition? Synapse { get; init; }
-    public DigitalBrain.Units.DeployedSource? DeployedUnit { get; init; }
+    public DeployedSource? DeployedUnit { get; init; }
     public IntoChat.OS.Modules.AI.Agents.Context.UiStateGraphSnapshot? IntrospectedGraph { get; init; }
     public double? ScenarioPassRate { get; init; }
     public string? FailureSummary { get; init; }

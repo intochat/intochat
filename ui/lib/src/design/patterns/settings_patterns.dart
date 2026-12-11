@@ -211,7 +211,9 @@ class UiSettingRow extends StatelessWidget {
               constraints.hasBoundedWidth &&
               constraints.maxWidth < 520;
           return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: constraints.hasBoundedWidth
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.start,
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,

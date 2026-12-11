@@ -109,6 +109,7 @@ public static class GalleryPages
         Control<IChatThreadControl>(),
         Control<IMarkdrawCanvas>(),
         Control<IDiffControl>(),
+        Control<ISearchBoxControl>(),
     ];
 
     /// <summary>The data node kinds, each with the node type whose [Showcase] examples its page shows.</summary>
@@ -161,6 +162,8 @@ public static class GalleryPages
         Node<SettingsSectionNode>("settingsSection"),
         Node<SettingRowNode>("settingRow"),
         Node<ThreadRowNode>("threadRow"),
+        Node<MasterDetailNode>("masterDetail"),
+        Node<WorkbenchPageNode>("workbenchPage"),
         Node<DigitalBrain.UI.Controls.ButtonView>("buttonControlView"),
         Node<DigitalBrain.UI.Controls.CheckBoxView>("checkBoxView"),
         Node<DigitalBrain.UI.Controls.ToggleSwitchView>("toggleSwitchView"),
@@ -178,6 +181,7 @@ public static class GalleryPages
         Node<DigitalBrain.UI.Controls.SliderView>("sliderView"),
         Node<DigitalBrain.UI.Controls.CanvasView>("canvasView"),
         Node<DigitalBrain.UI.Controls.CodeDiffView>("codeDiffView"),
+        Node<DigitalBrain.UI.Controls.SearchBoxView>("searchBoxView"),
     ];
 
     /// <summary>Every page, in nav order.</summary>

@@ -591,11 +591,67 @@ WireViewTransition parseViewTransition(String raw) =>
       _ => WireViewTransition.none,
     };
 
-bool isFillingNeuronRefKind(String refKind) =>
-    switch (refKind.trim().toLowerCase()) {
-      'viewport' || 'webbrowser' || 'child' => true,
+bool isFillingNeuronRefKind(String refKind, {String? neuronType}) {
+  final kind = refKind.trim().toLowerCase();
+  if (kind == 'viewport' || kind == 'webbrowser') return true;
+  if (kind == 'child') {
+    final type = neuronType?.trim();
+    if (type == null || type.isEmpty) return true;
+    return switch (type) {
+      'control.chatThread' ||
+      'control.canvas' ||
+      'control.queryTable' ||
+      'control.kanban' ||
+      'control.codeDiff' => true,
       _ => false,
     };
+  }
+  return false;
+}
+
+enum FastChildControlKind {
+  button,
+  checkBox,
+  toggleSwitch,
+  tabStrip,
+  comboBox,
+  listBox,
+  searchBox,
+  slider,
+}
+
+bool isChildNeuronRefKind(String refKind) =>
+    refKind.trim().toLowerCase() == 'child';
+
+FastChildControlKind? parseFastChildControlKind(
+  String? neuronType,
+  Map<String, dynamic> propsMap,
+) {
+  final t = neuronType?.trim() ?? '';
+  if (t.isEmpty || propsMap.isEmpty) return null;
+  return switch (t) {
+    'control.button' => FastChildControlKind.button,
+    'control.checkBox' when propsMap['isOn'] is bool =>
+      FastChildControlKind.checkBox,
+    'control.toggleSwitch' when propsMap['isOn'] is bool =>
+      FastChildControlKind.toggleSwitch,
+    'control.tabStrip' when propsMap['selectedId'] is String =>
+      FastChildControlKind.tabStrip,
+    'control.comboBox' when propsMap['selectedId'] is String =>
+      FastChildControlKind.comboBox,
+    'control.listBox'
+        when propsMap['selectedId'] is String ||
+            propsMap['selectionMode'] == 'None' ||
+            propsMap['onSelect'] != null =>
+      FastChildControlKind.listBox,
+    'control.searchBox'
+        when propsMap['value'] is String || propsMap['onSearch'] != null =>
+      FastChildControlKind.searchBox,
+    'control.slider' when propsMap['value'] is num =>
+      FastChildControlKind.slider,
+    _ => null,
+  };
+}
 
 bool isContainerSurfaceFillable(String surfaceKind) =>
     switch (parseSurfaceVariant(surfaceKind).kind) {

@@ -16,7 +16,7 @@ namespace IntoChat.OS.Modules.Flutter.Views;
 // Stores an app's View as its wire JSON, verbatim. It is the screen of a sandboxed app: POST /act and screen_act reach it through
 // IScreen.Dispatch, and a command to "." becomes the owning app's request.
 [Neuron(UIVocabulary.ViewType)]
-internal sealed partial class ViewNeuron
+internal sealed class ViewNeuron
     : UiNeuron<ViewState>, IView, IScreen
 {
     public async Task Publish(long generation, View view)

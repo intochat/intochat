@@ -1,0 +1,219 @@
+using DigitalBrain.Log;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.RelateDb;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.OS.Modules.AI;
+
+/// <summary>
+/// Explicit DDD Domain Port for optional graph &amp; working-memory projections, with a <see cref="NoOp"/> Null-Object
+/// implementation so minimal hosts and unit tests never rely on broad try/catch exception swallowing.
+/// </summary>
+internal interface IMemoryGraphPort
+{
+    Task ProjectRecordsAsync(
+        IReadOnlyList<MemoryEntryRecord> records,
+        MemoryEntity[]? extraEntities,
+        MemoryLink[]? extraLinks,
+        bool flush,
+        CancellationToken ct);
+
+    Task DeleteMemoryNodeAsync(MemoryId id, CancellationToken ct);
+
+    Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(
+        string normalizedQuery,
+        CancellationToken ct);
+
+    Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(
+        string fileId,
+        CancellationToken ct);
+
+    static readonly IMemoryGraphPort NoOp = new NullMemoryGraphPort();
+
+    private sealed class NullMemoryGraphPort : IMemoryGraphPort
+    {
+        public Task ProjectRecordsAsync(
+            IReadOnlyList<MemoryEntryRecord> records,
+            MemoryEntity[]? extraEntities,
+            MemoryLink[]? extraLinks,
+            bool flush,
+            CancellationToken ct) => Task.CompletedTask;
+
+        public Task DeleteMemoryNodeAsync(MemoryId id, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(
+            string normalizedQuery,
+            CancellationToken ct) => Task.FromResult<(string?, string?, string?, string[])>((null, null, null, []));
+
+        public Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(
+            string fileId,
+            CancellationToken ct) => Task.FromResult<(string?, string?, string[], string[])>((null, null, [], []));
+    }
+}
+
+/// <summary>
+/// RelateDB adapter implementing <see cref="IMemoryGraphPort"/> when <see cref="IRelateGraph"/> is hosted in the brain.
+/// </summary>
+internal sealed class RelateMemoryGraphAdapter(IRelateGraph graph, ILogger logger) : IMemoryGraphPort
+{
+    public async Task ProjectRecordsAsync(
+        IReadOnlyList<MemoryEntryRecord> records,
+        MemoryEntity[]? extraEntities,
+        MemoryLink[]? extraLinks,
+        bool flush,
+        CancellationToken ct)
+    {
+        try
+        {
+            var (entities, links) = MemoryProjectionBuilder.BuildGraphMutations(records, extraEntities, extraLinks);
+            for (var i = 0; i < entities.Count; i += 256)
+            {
+                await MemoryGraphOntology.ExecuteBatchedGraphWriteAsync(
+                    graph,
+                    entities.GetRange(i, Math.Min(256, entities.Count - i)),
+                    [],
+                    ct).ConfigureAwait(false);
+            }
+
+            for (var i = 0; i < links.Count; i += 256)
+            {
+                await MemoryGraphOntology.ExecuteBatchedGraphWriteAsync(
+                    graph,
+                    [],
+                    links.GetRange(i, Math.Min(256, links.Count - i)),
+                    ct).ConfigureAwait(false);
+            }
+
+            if (flush)
+            {
+                await graph.FlushCheckpointAsync(ct).ConfigureAwait(false);
+            }
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogSwallowed(ex, "RelateDB batch projection in PersonalMemoryNeuron skipped.");
+        }
+    }
+
+    public async Task DeleteMemoryNodeAsync(MemoryId id, CancellationToken ct)
+    {
+        try
+        {
+            await graph.Mutate(
+                "MATCH (n) WHERE n.memoryId = $id DETACH DELETE n",
+                new Dictionary<string, object?> { ["id"] = id.Value },
+                ct).ConfigureAwait(false);
+            await graph.FlushCheckpointAsync(ct).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogSwallowed(ex, "RelateDB node cleanup on ForgetEntry skipped.");
+        }
+    }
+
+    public async Task<(string? Name, string? Email, string? Organization, string[] OpenCommitments)> QueryPersonAsync(
+        string normalizedQuery,
+        CancellationToken ct)
+    {
+        try
+        {
+            const string cypher = """
+                MATCH (p:Person)
+                WHERE toLower(coalesce(p.name, '')) CONTAINS $q OR toLower(coalesce(p.email, '')) CONTAINS $q
+                OPTIONAL MATCH (p)-[:AFFILIATED_WITH]->(o:Organization)
+                OPTIONAL MATCH (a:ActionItem {status: 'open'})-[:ASSIGNED_TO]->(p)
+                RETURN p.name AS name, p.email AS email, o.name AS org, collect(DISTINCT a.text) AS commitments
+                LIMIT 5
+                """;
+            var res = await graph.QueryRead(
+                cypher,
+                new Dictionary<string, object?> { ["q"] = normalizedQuery.ToLowerInvariant() },
+                maxRows: 5,
+                ct: ct).ConfigureAwait(false);
+            if (res.Succeeded && res.Rows.Count > 0)
+            {
+                var row = res.Rows[0];
+                var name = row.TryGetValue("name", out var n) ? n?.ToString() : null;
+                var email = row.TryGetValue("email", out var e) ? e?.ToString() : null;
+                var org = row.TryGetValue("org", out var o) ? o?.ToString() : null;
+                var commitments = row.TryGetValue("commitments", out var c) ? ExtractStringArray(c) : [];
+                return (name, email, org, commitments);
+            }
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogSwallowed(ex, "RelateDB PersonBrief lookup skipped.");
+        }
+
+        return (null, null, null, []);
+    }
+
+    public async Task<(string? Title, string? Summary, string[] Decisions, string[] ActionItems)> QueryRecordingAsync(
+        string fileId,
+        CancellationToken ct)
+    {
+        try
+        {
+            const string cypher = """
+                MATCH (r:Recording {fileId: $fileId})
+                OPTIONAL MATCH (r)-[:PRODUCED_DECISION]->(d:Decision)
+                OPTIONAL MATCH (r)-[:PRODUCED_ACTION]->(a:ActionItem)
+                RETURN r.title AS title, r.summary AS summary, collect(DISTINCT d.text) AS decisions, collect(DISTINCT a.text) AS actions
+                LIMIT 1
+                """;
+            var res = await graph.QueryRead(
+                cypher,
+                new Dictionary<string, object?> { ["fileId"] = fileId },
+                maxRows: 1,
+                ct: ct).ConfigureAwait(false);
+            if (res.Succeeded && res.Rows.Count > 0)
+            {
+                var row = res.Rows[0];
+                var title = row.TryGetValue("title", out var t) ? t?.ToString() : null;
+                var summary = row.TryGetValue("summary", out var s) ? s?.ToString() : null;
+                var decisions = row.TryGetValue("decisions", out var d) ? ExtractStringArray(d) : [];
+                var actions = row.TryGetValue("actions", out var a) ? ExtractStringArray(a) : [];
+                return (title, summary, decisions, actions);
+            }
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            logger.LogSwallowed(ex, "RelateDB ReadRecording lookup skipped.");
+        }
+
+        return (null, null, [], []);
+    }
+
+    private static string[] ExtractStringArray(object? value)
+    {
+        if (value is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Array } arr)
+        {
+            var list = new List<string>();
+            foreach (var item in arr.EnumerateArray())
+            {
+                var s = item.ValueKind == System.Text.Json.JsonValueKind.String ? item.GetString() : item.ToString();
+                if (!string.IsNullOrWhiteSpace(s))
+                {
+                    list.Add(s);
+                }
+            }
+
+            return [.. list];
+        }
+
+        if (value is IEnumerable<object?> seq)
+        {
+            return [.. seq.Select(static x => x?.ToString()).Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => s!)];
+        }
+
+        return [];
+    }
+}

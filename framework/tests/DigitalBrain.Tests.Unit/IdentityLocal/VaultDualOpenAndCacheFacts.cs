@@ -233,20 +233,20 @@ public sealed class VaultDualOpenAndCacheFacts
         // Direct owner can store a secret.
         using (os.Edge.Enter(os.Edge.Person("alice", "acc-1", brain)))
         {
-            var stored = await port.Set("item", "Item", "dummy-val-aaa", ct); // gitleaks:allow
+            var stored = await port.Set("item", "Item", "dummy-val-aaa", ct);
             Assert.Equal(SecretVaultStatus.Ok, stored.Status);
         }
 
         // Actor.App and relayed Actor.Person (Direct: false) are denied on Set.
         using (os.Edge.Enter(os.Edge.App("sandbox", alice, brain)))
         {
-            var deniedApp = await port.Set("item", "Item", "dummy-val-bbb", ct); // gitleaks:allow
+            var deniedApp = await port.Set("item", "Item", "dummy-val-bbb", ct);
             Assert.Equal(SecretVaultStatus.Denied, deniedApp.Status);
         }
 
         using (os.Edge.Enter(os.Edge.RelayedPerson("alice", "acc-1", brain)))
         {
-            var deniedRelayed = await port.Set("item", "Item", "dummy-val-ccc", ct); // gitleaks:allow
+            var deniedRelayed = await port.Set("item", "Item", "dummy-val-ccc", ct);
             Assert.Equal(SecretVaultStatus.Denied, deniedRelayed.Status);
         }
 
@@ -308,7 +308,7 @@ public sealed class VaultDualOpenAndCacheFacts
         SecretRef storedRef;
         using (os.Edge.Enter(os.Edge.Person("alice", "acc-1", brain)))
         {
-            var stored = await port.Set("item", "Item", "dummy-val-aaa", ct); // gitleaks:allow
+            var stored = await port.Set("item", "Item", "dummy-val-aaa", ct);
             Assert.Equal(SecretVaultStatus.Ok, stored.Status);
             storedRef = stored.Secret!;
         }
@@ -359,7 +359,7 @@ public sealed class VaultDualOpenAndCacheFacts
 
         using (os.Edge.Enter(os.Edge.Person("try-guest1", "try-guest1", new BrainId("try-guest1"))))
         {
-            var denied = await port.Set("item", "Item", "dummy-val-aaa", TestContext.Current.CancellationToken); // gitleaks:allow
+            var denied = await port.Set("item", "Item", "dummy-val-aaa", TestContext.Current.CancellationToken);
             Assert.Equal(SecretVaultStatus.Denied, denied.Status);
         }
 
@@ -367,13 +367,13 @@ public sealed class VaultDualOpenAndCacheFacts
         var moduleVault = os.Get<IVault>(new NeuronId(new BrainId("system"), IVault.Type, "mod.billing"));
         using (os.Edge.Enter(os.Edge.Module("mod.billing", new BrainId("system"))))
         {
-            var stored = await moduleVault.Set("billing", "Billing", "dummy-billing-aaa"); // gitleaks:allow
+            var stored = await moduleVault.Set("billing", "Billing", "dummy-billing-aaa");
             Assert.Equal("secret://mod.billing/billing", stored.Reference);
         }
 
         using (os.Edge.EnterKernel(new BrainId("system")))
         {
-            Assert.Equal(["dummy-billing-aaa"], await moduleVault.Values()); // gitleaks:allow
+            Assert.Equal(["dummy-billing-aaa"], await moduleVault.Values());
         }
     }
 

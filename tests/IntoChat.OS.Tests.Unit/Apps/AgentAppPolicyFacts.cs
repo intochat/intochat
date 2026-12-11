@@ -1,4 +1,4 @@
-using IntoChat.OS.Apps.AgentApp;
+using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;

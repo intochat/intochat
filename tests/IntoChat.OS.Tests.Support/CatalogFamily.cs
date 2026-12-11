@@ -11,7 +11,7 @@ namespace IntoChat.OS.Modules.Apps;
 // The catalog and the modules cut out of it whose neurons the catalog and the shell apps call.
 public static class CatalogFamily
 {
-    public static IReadOnlyList<Type> Modules { get; } = [typeof(AppsModule), typeof(DiagnosticsModule)];
+    public static IReadOnlyList<Type> Modules { get; } = [typeof(AppsModule), typeof(DiagnosticsModule), typeof(IntoChat.OS.Modules.UI.UiModule)];
 
     public static IReadOnlyList<Assembly> Assemblies { get; } = [.. Modules.Select(module => module.Assembly).Distinct()];
 

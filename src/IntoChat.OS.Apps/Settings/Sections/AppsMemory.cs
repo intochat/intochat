@@ -298,16 +298,16 @@ internal static class AppsMemory
     }
 }
 
-/// <summary>The memory CRUD half of the Apps domain.</summary>
-public sealed partial class AppsSettingsDomain
+/// <summary>The memory CRUD collaborator of the Apps settings domain.</summary>
+internal static class AppsMemoryDomain
 {
-    public async Task<SettingsAppState> MemorySearchAsync(SettingsTurn turn, SettingsAppState state, string? query)
+    public static async Task<SettingsAppState> MemorySearchAsync(SettingsTurn turn, SettingsAppState state, string? query)
     {
         var nextApps = await LoadMemoryAsync(turn, state.Apps with { MemoryQuery = query?.Trim() ?? "", MemoryNotice = null, Error = null });
         return state with { Apps = nextApps };
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveRuleAsync(
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveRuleAsync(
         SettingsTurn turn, SettingsAppState state, SettingsMemorySaveRule req)
     {
         if (Decision.Check("memory-save-rule", SettingsRules.MemorySubjectRequiredRule(req.Subject), SettingsRules.MemoryTextRequiredRule(req.RuleText)) is { } refused)
@@ -335,7 +335,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveFactAsync(
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemorySaveFactAsync(
         SettingsTurn turn, SettingsAppState state, SettingsMemorySaveFact req)
     {
         if (Decision.Check("memory-save-fact", SettingsRules.MemorySubjectRequiredRule(req.Subject), SettingsRules.MemoryTextRequiredRule(req.Text)) is { } refused)
@@ -351,7 +351,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryDeleteAsync(
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryDeleteAsync(
         SettingsTurn turn, SettingsAppState state, SettingsMemoryDelete req)
     {
         var itemId = req.ItemId?.Trim() ?? "";
@@ -359,7 +359,15 @@ public sealed partial class AppsSettingsDomain
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory) { return MemoryUnavailable(state); }
 
         var existing = (state.Apps.MemoryItems ?? []).FirstOrDefault(i => string.Equals(i.Id, itemId, StringComparison.Ordinal));
-        if (!await memory.Delete(itemId))
+        var deleted = await memory.Delete(itemId);
+        if (turn.OptionalNeuron<IPersonalMemory>(IPersonalMemory.DefaultKey) is { } personalMemory)
+        {
+            if (await personalMemory.ForgetEntry(itemId))
+            {
+                deleted = true;
+            }
+        }
+        if (!deleted)
         {
             var notFound = $"Memory item '{itemId}' was not found.";
             return (state with { Apps = state.Apps with { MemoryNotice = notFound, Error = null } }, new SettingsActionResult(notFound));
@@ -376,7 +384,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryUndoDeleteAsync(SettingsTurn turn, SettingsAppState state)
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryUndoDeleteAsync(SettingsTurn turn, SettingsAppState state)
     {
         if (state.Apps.MemoryUndo is not { } undo) { return (state, new SettingsActionResult("Nothing to undo.")); }
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory) { return MemoryUnavailable(state); }
@@ -389,18 +397,30 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryExportAsync(SettingsTurn turn, SettingsAppState state)
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryExportAsync(SettingsTurn turn, SettingsAppState state)
     {
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory) { return MemoryUnavailable(state); }
         var snapshot = await memory.Export();
-        var json = JsonSerializer.Serialize(snapshot, SettingsMemoryJson.Default.MemorySnapshot);
-        var notice = $"Exported {snapshot.Notes.Length} rule(s), {snapshot.Facts.Length} fact(s), and {snapshot.Episodes.Length} episode(s).";
+        MemoryCatalogHeader[] grainEntries = [];
+        if (turn.OptionalNeuron<IPersonalMemory>(IPersonalMemory.DefaultKey) is { } personalMemory)
+        {
+            try { grainEntries = await personalMemory.ListEntries(take: 1_000); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogWarning(ex, "Exporting per-memory grain catalog skipped."); }
+        }
+        var json = grainEntries.Length == 0
+            ? JsonSerializer.Serialize(snapshot, SettingsMemoryJson.Default.MemorySnapshot)
+            : JsonSerializer.Serialize(
+                new FullMemoryExportBundle(snapshot.Revision, snapshot.Notes, snapshot.Facts, snapshot.Episodes, snapshot.Edges, grainEntries),
+                SettingsMemoryJson.Default.FullMemoryExportBundle);
+        var notice = grainEntries.Length == 0
+            ? $"Exported {snapshot.Notes.Length} rule(s), {snapshot.Facts.Length} fact(s), and {snapshot.Episodes.Length} episode(s)."
+            : $"Exported {snapshot.Notes.Length} rule(s), {snapshot.Facts.Length} fact(s), {snapshot.Episodes.Length} episode(s), and {grainEntries.Length} memory grain(s).";
         return (
             state with { Apps = state.Apps with { MemoryExportJson = json, MemoryNotice = notice, Error = null } },
             new SettingsActionResult(notice));
     }
 
-    public async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryBulkClearAsync(
+    public static async Task<(SettingsAppState Next, SettingsActionResult Outcome)> MemoryBulkClearAsync(
         SettingsTurn turn, SettingsAppState state, SettingsMemoryBulkClear req)
     {
         var confirmation = string.IsNullOrWhiteSpace(req.Confirmation) ? state.Apps.MemoryClearConfirmation : req.Confirmation;
@@ -416,6 +436,21 @@ public sealed partial class AppsSettingsDomain
         {
             if (await memory.Delete(id)) { removed++; }
         }
+        if (turn.OptionalNeuron<IPersonalMemory>(IPersonalMemory.DefaultKey) is { } personalMemory)
+        {
+            try
+            {
+                var catalog = await personalMemory.ListEntries(take: 1_000);
+                foreach (var entry in catalog)
+                {
+                    if (await personalMemory.ForgetEntry(entry.MemoryId)) { removed++; }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogWarning(ex, "Clearing per-memory grain catalog skipped.");
+            }
+        }
 
         var nextApps = await LoadMemoryAsync(turn, state.Apps with
         {
@@ -429,7 +464,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = nextApps }, new SettingsActionResult(nextApps.MemoryNotice!));
     }
 
-    public Task<(SettingsAppState Next, SettingsActionResult Outcome)?> HandleMemorySubmittedAsync(
+    public static Task<(SettingsAppState Next, SettingsActionResult Outcome)?> HandleMemorySubmittedAsync(
         SettingsTurn turn, SettingsAppState state, string form, Func<string, string> val, Func<string, int, int> intVal)
     {
         switch (form)
@@ -466,7 +501,7 @@ public sealed partial class AppsSettingsDomain
         return (state with { Apps = state.Apps with { Error = msg, MemoryAvailable = false } }, new SettingsActionResult(msg));
     }
 
-    private static async Task<AppsSettingsState> LoadMemoryAsync(SettingsTurn turn, AppsSettingsState basis)
+    internal static async Task<AppsSettingsState> LoadMemoryAsync(SettingsTurn turn, AppsSettingsState basis)
     {
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory)
         {
@@ -493,6 +528,61 @@ public sealed partial class AppsSettingsDomain
             foreach (var episode in snapshot.Episodes)
             {
                 allItems.Add(new MemoryEntryView(episode.Id, "episode", "episodes", MemoryTrust.Agent.ToString(), episode.Agent, episode.Summary, episode.Importance, episode.RecordedAt, episode.Agent));
+            }
+
+            if (turn.OptionalNeuron<IPersonalMemory>(IPersonalMemory.DefaultKey) is { } personalMemory)
+            {
+                try
+                {
+                    var seenIds = allItems.Select(static i => i.Id).ToHashSet(StringComparer.Ordinal);
+                    var queryText = basis.MemoryQuery.Trim();
+                    if (queryText.Length == 0)
+                    {
+                        var catalogHeaders = await personalMemory.ListEntries(take: 64);
+                        foreach (var header in catalogHeaders)
+                        {
+                            if (!seenIds.Add(header.MemoryId)) { continue; }
+                            var kindLabel = header.Kind.ToString().ToLowerInvariant();
+                            scopes.Add($"personal:{kindLabel}");
+                            allItems.Add(new MemoryEntryView(
+                                header.MemoryId,
+                                "episode",
+                                $"personal:{kindLabel}",
+                                header.Trust == MemoryTrustLevel.OwnerDirect || header.Trust == MemoryTrustLevel.OwnerRule
+                                    ? MemoryTrust.Owner.ToString()
+                                    : MemoryTrust.Agent.ToString(),
+                                header.Title,
+                                header.Summary,
+                                header.Importance,
+                                header.OccurredAt,
+                                kindLabel));
+                        }
+                    }
+
+                    var personalHits = await personalMemory.Search(new PersonalMemorySearchRequest(
+                        Query: queryText,
+                        Limit: 24));
+                    foreach (var hit in personalHits)
+                    {
+                        var effectiveId = !string.IsNullOrWhiteSpace(hit.MemoryId) ? hit.MemoryId! : hit.Id;
+                        if (!seenIds.Add(effectiveId)) { continue; }
+                        scopes.Add($"personal:{hit.Kind}");
+                        allItems.Add(new MemoryEntryView(
+                            effectiveId,
+                            "episode",
+                            $"personal:{hit.Kind}",
+                            MemoryTrust.Agent.ToString(),
+                            hit.Title,
+                            hit.Snippet,
+                            7,
+                            hit.OccurredAt ?? DateTimeOffset.UnixEpoch,
+                            hit.Kind));
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    turn.Log.LogWarning(ex, "Loading personal Qdrant/RelateDB memories in Settings skipped.");
+                }
             }
 
             var query = basis.MemoryQuery.Trim();

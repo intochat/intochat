@@ -1,4 +1,5 @@
 using DigitalBrain.Access;
+using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.RelateDb;
@@ -6,22 +7,158 @@ using IntoChat.OS.Modules.RelateDb;
 namespace IntoChat.OS.Modules.AI;
 
 /// <summary>
-/// Unified personal memory neuron (<c>ai.personal-memory</c>) providing voice-optimized
-/// bilingual hybrid search (via durable DI-registered <see cref="IVectorMemoryIndex"/>)
-/// and structured Cypher 25 graph enrichment (via <see cref="IRelateGraph"/>).
+/// Thin coordinator neuron (<c>ai.personal-memory</c>) delegating catalog domain rules to <see cref="PersonalMemoryCatalogState"/>,
+/// projection shaping to <see cref="MemoryProjectionBuilder"/>, and optional RelateDB calls to <see cref="IMemoryGraphPort"/>.
 /// </summary>
-[Neuron("ai.personal-memory")]
-internal sealed class PersonalMemoryNeuron(
-    IVectorMemoryIndex index,
-    EdgeAuthority? edgeAuthority = null) : DigitalBrain.Neurons.Neuron, IPersonalMemory
+[Neuron("ai.personal-memory", State = "personal-memory-catalog")]
+internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>, IPersonalMemory
 {
-    private readonly EpisodeMemoryPipeline _pipeline = new(index);
+    private const int BatchConcurrency = 16;
+    private readonly IVectorMemoryIndex _index;
+    private readonly EpisodeMemoryPipeline _pipeline;
+    private readonly EdgeAuthority? _edgeAuthority;
+
+    public PersonalMemoryNeuron(
+        IVectorMemoryIndex? index = null,
+        EdgeAuthority? edgeAuthority = null)
+    {
+        _index = index ?? new LocalHybridVectorMemoryIndex();
+        _pipeline = new EpisodeMemoryPipeline(_index);
+        _edgeAuthority = edgeAuthority;
+    }
 
     private IDisposable? EnterModuleScope()
-        => edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
+        => _edgeAuthority?.Enter(_edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
+
+    private IMemoryGraphPort ResolveGraphPort()
+        => TryGetGraph() is { } graph ? new RelateMemoryGraphAdapter(graph, GetLogger()) : IMemoryGraphPort.NoOp;
 
     public Task<PersonalMemoryHit[]> Search(PersonalMemorySearchRequest request, CancellationToken ct = default)
-        => index.SearchAsync(Id.Brain.Value, request, ct);
+        => _index.SearchAsync(Id.Brain.Value, request, ct);
+
+    public async Task<MemoryEntryRecord?> ReadEntry(string memoryId, CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        if (!MemoryId.TryParse(memoryId, out var id))
+        {
+            return null;
+        }
+
+        return Implements<IMemoryEntry>(IMemoryEntry.IdOf(Id.Brain, id.Value))
+            ? await Brain.Get<IMemoryEntry>(id.Value).Read(ct).ConfigureAwait(true)
+            : null;
+    }
+
+    public Task<MemoryCatalogHeader[]> ListEntries(string? kind = null, int skip = 0, int take = 100, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        RequireSameBrain();
+        return Task.FromResult(State.Query(kind, skip, take));
+    }
+
+    public async Task<MemoryEntryRecord> SaveEntry(string memoryId, MemoryEntryWrite entry, CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        var id = new MemoryId(memoryId);
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var record = await WriteEntryGrainOrSynthesizeAsync(id, entry, ct).ConfigureAwait(true);
+        await UpsertCatalogHeadersAsync([MemoryProjectionBuilder.ToHeader(record)]).ConfigureAwait(true);
+        await ProjectRecordsToIndexesAsync([record], graphEntities: null, graphLinks: null, flushGraph: false, ct).ConfigureAwait(true);
+        return record;
+    }
+
+    public async Task<int> SaveBatch(
+        MemoryBatchItem[] entries,
+        MemoryEntity[]? graphEntities = null,
+        MemoryLink[]? graphLinks = null,
+        CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        ArgumentNullException.ThrowIfNull(entries);
+        if (entries.Length is 0 or > 256)
+        {
+            throw new ArgumentOutOfRangeException(nameof(entries), "SaveBatch accepts 1-256 memory items per call.");
+        }
+
+        var records = new MemoryEntryRecord[entries.Length];
+        for (var offset = 0; offset < entries.Length; offset += BatchConcurrency)
+        {
+            var sliceLen = Math.Min(BatchConcurrency, entries.Length - offset);
+            var tasks = new Task<MemoryEntryRecord>[sliceLen];
+            for (var i = 0; i < sliceLen; i++)
+            {
+                var item = entries[offset + i];
+                tasks[i] = WriteEntryGrainOrSynthesizeAsync(new MemoryId(item.MemoryId), item.Entry, ct);
+            }
+
+            var completed = await Task.WhenAll(tasks).ConfigureAwait(true);
+            Array.Copy(completed, 0, records, offset, sliceLen);
+        }
+
+        await UpsertCatalogHeadersAsync([.. records.Select(MemoryProjectionBuilder.ToHeader)]).ConfigureAwait(true);
+        await ProjectRecordsToIndexesAsync(records, graphEntities, graphLinks, flushGraph: true, ct).ConfigureAwait(true);
+        return records.Length;
+    }
+
+    public async Task<bool> ForgetEntry(string memoryId, CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        if (!MemoryId.TryParse(memoryId, out var id))
+        {
+            return false;
+        }
+
+        var forgotten = false;
+        if (Implements<IMemoryEntry>(IMemoryEntry.IdOf(Id.Brain, id.Value)))
+        {
+            forgotten = await Brain.Get<IMemoryEntry>(id.Value).Forget(ct).ConfigureAwait(true);
+        }
+
+        var (nextCatalog, removed) = State.RemoveHeader(id);
+        if (removed)
+        {
+            forgotten = true;
+            await Store(nextCatalog).ConfigureAwait(true);
+        }
+
+        await _index.DeleteByMemoryIdAsync(Id.Brain.Value, id.Value, ct).ConfigureAwait(true);
+
+        using var scope = EnterModuleScope();
+        await ResolveGraphPort().DeleteMemoryNodeAsync(id, ct).ConfigureAwait(true);
+        return forgotten;
+    }
+
+    public async Task<int> RebuildIndexes(CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        if (!Implements<IMemoryEntry>(IMemoryEntry.IdOf(Id.Brain, IMemoryEntry.DefaultKey)))
+        {
+            return 0;
+        }
+
+        var rebuilt = 0;
+        foreach (var batch in State.Entries.Chunk(64))
+        {
+            var records = new List<MemoryEntryRecord>(batch.Length);
+            foreach (var header in batch)
+            {
+                var rec = await Brain.Get<IMemoryEntry>(header.MemoryId).Read(ct).ConfigureAwait(true);
+                if (rec is { Deleted: false })
+                {
+                    records.Add(rec);
+                }
+            }
+
+            if (records.Count > 0)
+            {
+                await ProjectRecordsToIndexesAsync(records, graphEntities: null, graphLinks: null, flushGraph: true, ct).ConfigureAwait(true);
+                rebuilt += records.Count;
+            }
+        }
+
+        return rebuilt;
+    }
 
     public async Task RecordTurnChunk(
         string conversationId,
@@ -32,150 +169,188 @@ internal sealed class PersonalMemoryNeuron(
         string[]? participants = null,
         CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(chunk);
+        if (string.IsNullOrWhiteSpace(chunk.Text))
+        {
+            return;
+        }
+
+        var id = new MemoryId($"conv:{conversationId}");
+        var speaker = string.IsNullOrWhiteSpace(chunk.SpeakerName) ? chunk.SpeakerId : chunk.SpeakerName.Trim();
+        var effectiveTitle = string.IsNullOrWhiteSpace(title) ? $"Conversation ({chunk.OccurredAt:yyyy-MM-dd})" : title.Trim();
+        var utterance = new MemoryUtterance(chunk.ChunkId, chunk.SpeakerId, speaker, chunk.IsOwner, chunk.Text.Trim(), chunk.OccurredAt);
+
+        var entryWrite = new MemoryEntryWrite(
+            Kind: MemoryProjectionBuilder.MapSourceKind(kind),
+            Trust: trust,
+            Title: effectiveTitle,
+            Summary: MemoryProjectionBuilder.ClipSummary($"{speaker}: {chunk.Text.Trim()}"),
+            OccurredAt: chunk.OccurredAt,
+            ConversationId: conversationId,
+            Participants: participants,
+            Transcript: [utterance]);
+
+        var record = await WriteEntryGrainOrSynthesizeAsync(id, entryWrite, ct).ConfigureAwait(true);
+        await UpsertCatalogHeadersAsync([MemoryProjectionBuilder.ToHeader(record)]).ConfigureAwait(true);
+
         using var scope = EnterModuleScope();
         await _pipeline.RecordInstantTurnChunkAsync(
             Id.Brain.Value,
             conversationId,
             kind,
             trust,
-            title,
+            effectiveTitle,
             chunk,
             participants,
             TryGetGraph(),
+            id.Value,
             ct).ConfigureAwait(true);
     }
 
     public async Task<EpisodeIngestResult> RecordEpisode(MemoryEpisodeInput episode, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(episode);
+        var id = new MemoryId($"ep:{episode.EpisodeId}");
+        var decisions = EpisodeMemoryPipeline.ExtractDecisions(episode.Chunks ?? []);
+        var actions = EpisodeMemoryPipeline.ExtractActions(episode.Chunks ?? []);
+        var utterances = (episode.Chunks ?? [])
+            .Where(static c => !string.IsNullOrWhiteSpace(c.Text))
+            .Select(static c => new MemoryUtterance(
+                c.ChunkId,
+                c.SpeakerId,
+                string.IsNullOrWhiteSpace(c.SpeakerName) ? c.SpeakerId : c.SpeakerName.Trim(),
+                c.IsOwner,
+                c.Text.Trim(),
+                c.OccurredAt))
+            .ToArray();
+
+        var occurredAt = episode.EndedAt != default ? episode.EndedAt : episode.StartedAt;
+        var summaryPreview = MemoryProjectionBuilder.BuildEpisodePreview(episode.Title, utterances, decisions, actions);
+        var entryWrite = new MemoryEntryWrite(
+            Kind: MemoryProjectionBuilder.MapSourceKind(episode.Kind),
+            Trust: episode.Trust,
+            Title: string.IsNullOrWhiteSpace(episode.Title) ? episode.EpisodeId : episode.Title.Trim(),
+            Summary: summaryPreview,
+            OccurredAt: occurredAt,
+            SourceRef: episode.EpisodeId,
+            ConversationId: episode.ConversationId,
+            Participants: episode.Participants,
+            Decisions: decisions,
+            ActionItems: actions,
+            Transcript: utterances);
+
+        var savedRecord = await WriteEntryGrainOrSynthesizeAsync(id, entryWrite, ct).ConfigureAwait(true);
+        await UpsertCatalogHeadersAsync([MemoryProjectionBuilder.ToHeader(savedRecord)]).ConfigureAwait(true);
+
         using var scope = EnterModuleScope();
-        var result = await _pipeline.RecordEpisodeAsync(Id.Brain.Value, episode, TryGetGraph(), ct).ConfigureAwait(true);
+        var result = await _pipeline.RecordEpisodeAsync(Id.Brain.Value, episode, TryGetGraph(), id.Value, ct).ConfigureAwait(true);
         if (result.LearnedOwnerPreferences.Length > 0 && Context.ClassOf(IWorkingMemory.NeuronType) is not null)
         {
-            try
-            {
-                var wm = Brain.Get<IWorkingMemory>(IWorkingMemory.DefaultKey);
-                var existing = await wm.GetSlice(WorkingMemorySliceKind.User).ConfigureAwait(true);
-                var lines = (existing?.Content ?? string.Empty)
-                    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .ToList();
-                var changed = false;
-                foreach (var pref in result.LearnedOwnerPreferences)
-                {
-                    if (!lines.Contains("- " + pref, StringComparer.OrdinalIgnoreCase))
-                    {
-                        lines.Add("- " + pref);
-                        changed = true;
-                    }
-                }
-                if (changed)
-                {
-                    var joined = string.Join('\n', lines);
-                    if (joined.Length > WorkingMemoryNeuron.MaxUserCharacters)
-                    {
-                        joined = joined[^WorkingMemoryNeuron.MaxUserCharacters..];
-                    }
-                    await wm.SetSlice(WorkingMemorySliceKind.User, joined).ConfigureAwait(true);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                System.Diagnostics.Trace.TraceInformation($"ai.personal-memory WorkingMemory preference sync skipped: {ex.Message}");
-            }
+            await SyncLearnedPreferencesToWorkingMemoryAsync(result.LearnedOwnerPreferences).ConfigureAwait(true);
         }
+
         return result;
     }
 
     public Task<PersonalTurnContext> BuildTurnContext(string query, int limit = 8, CancellationToken ct = default)
         => _pipeline.BuildTurnContextAsync(Id.Brain.Value, query, Context.Time.GetUtcNow(), TryGetGraph(), limit, ct);
 
-    private IRelateGraph? TryGetGraph()
-    {
-        try
-        {
-            if (Context.ClassOf(IRelateGraph.TypeName) is null && Context.ClassOf("relate") is null)
-            {
-                return null;
-            }
-            return Brain.Get<IRelateGraph>();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            System.Diagnostics.Trace.TraceInformation($"ai.personal-memory RelateDB lookup skipped: {ex.Message}");
-            return null;
-        }
-    }
-
     public async Task<int> Index(MemoryCollection collection, MemoryDocument[] documents, CancellationToken ct = default)
     {
         RequireSameBrain();
         ArgumentNullException.ThrowIfNull(documents);
-        if (documents.Length is 0 or > 256) { throw new ArgumentOutOfRangeException(nameof(documents), "Index 1-256 documents per call."); }
-        var target = collection == MemoryCollection.Summaries
-            ? IVectorMemoryIndex.EpisodicSummariesCollection
-            : IVectorMemoryIndex.TranscriptChunksCollection;
-        await index.UpsertBatchAsync(Id.Brain, target, [.. documents.Select(static d => new VectorMemoryDocument(
-            d.Id, d.Kind, d.Title, d.Text, d.OccurredAt,
-            RecordingFileId: d.RecordingFileId, MeetingEventRef: d.MeetingEventRef,
-            Participants: d.Participants, Language: d.Language, Trust: "imported_history"))], ct).ConfigureAwait(true);
+        if (documents.Length is 0 or > 256)
+        {
+            throw new ArgumentOutOfRangeException(nameof(documents), "Index 1-256 documents per call.");
+        }
+
+        if (collection == MemoryCollection.Summaries)
+        {
+            var batch = documents.Select(static d =>
+            {
+                var entryKind = d.MeetingEventRef is { Length: > 0 }
+                    ? MemoryEntryKind.CalendarMeeting
+                    : d.RecordingFileId is { Length: > 0 }
+                        ? MemoryEntryKind.PlaudRecording
+                        : MemoryEntryKind.ChatEpisode;
+                var memId = d.RecordingFileId is { Length: > 0 } rf
+                    ? $"plaud:{rf}"
+                    : d.MeetingEventRef is { Length: > 0 } me
+                        ? $"cal:{me}"
+                        : d.Id;
+                return new MemoryBatchItem(
+                    memId,
+                    new MemoryEntryWrite(
+                        Kind: entryKind,
+                        Trust: MemoryTrustLevel.ImportedHistory,
+                        Title: d.Title,
+                        Summary: d.Text,
+                        OccurredAt: d.OccurredAt ?? DateTimeOffset.UtcNow,
+                        SourceRef: d.RecordingFileId ?? d.MeetingEventRef ?? d.Id,
+                        MeetingEventRef: d.MeetingEventRef,
+                        RecordingFileId: d.RecordingFileId,
+                        Language: d.Language,
+                        Participants: d.Participants));
+            }).ToArray();
+
+            return await SaveBatch(batch, ct: ct).ConfigureAwait(true);
+        }
+
+        var vectorDocs = documents.Select(static d =>
+        {
+            var pointerId = d.RecordingFileId is { Length: > 0 } rf
+                ? IMemoryEntry.NormalizeKey($"plaud:{rf}")
+                : d.MeetingEventRef is { Length: > 0 } me
+                    ? IMemoryEntry.NormalizeKey($"cal:{me}")
+                    : IMemoryEntry.NormalizeKey(d.Id);
+            return new VectorMemoryDocument(
+                d.Id,
+                d.Kind,
+                d.Title,
+                d.Text,
+                d.OccurredAt,
+                RecordingFileId: d.RecordingFileId,
+                MeetingEventRef: d.MeetingEventRef,
+                Participants: d.Participants,
+                Language: d.Language,
+                Trust: "imported_history",
+                MemoryId: pointerId);
+        }).ToArray();
+
+        await _index.UpsertBatchAsync(Id.Brain, IVectorMemoryIndex.TranscriptChunksCollection, vectorDocs, ct).ConfigureAwait(true);
         return documents.Length;
     }
 
     public async Task<PersonBriefResult?> PersonBrief(string nameOrEmail, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(nameOrEmail)) { return null; }
-        var query = nameOrEmail.Trim().TrimStart('@');
+        if (string.IsNullOrWhiteSpace(nameOrEmail))
+        {
+            return null;
+        }
 
-        var hitsTask = index.SearchAsync(Id.Brain.Value, new PersonalMemorySearchRequest(
+        var query = nameOrEmail.Trim().TrimStart('@');
+        var hitsTask = _index.SearchAsync(Id.Brain.Value, new PersonalMemorySearchRequest(
             Query: string.Empty,
             Person: query,
             Limit: 10), ct);
 
-        string? graphName = null;
-        string? graphEmail = null;
-        string? graphOrg = null;
-        string[] openCommitments = [];
+        using var scope = EnterModuleScope();
+        var (graphName, graphEmail, graphOrg, openCommitments) = await ResolveGraphPort().QueryPersonAsync(query, ct).ConfigureAwait(true);
 
-        try
+        var hits = await hitsTask.ConfigureAwait(true);
+        if (hits.Length == 0 && graphName is null && graphEmail is null)
         {
-            var graph = Brain.Get<IRelateGraph>();
-            var cypher = """
-                MATCH (p:Person)
-                WHERE toLower(p.name) CONTAINS $q OR toLower(p.email) CONTAINS $q
-                OPTIONAL MATCH (p)-[:AFFILIATED_WITH]->(o:Organization)
-                OPTIONAL MATCH (a:ActionItem {status: 'open'})-[:ASSIGNED_TO]->(p)
-                RETURN p.name AS name, p.email AS email, o.name AS org, collect(DISTINCT a.text) AS commitments
-                LIMIT 5
-                """;
-            var res = await graph.QueryRead(cypher, new Dictionary<string, object?> { ["q"] = query.ToLowerInvariant() }, maxRows: 5, ct: ct);
-            if (res.Succeeded && res.Rows.Count > 0)
-            {
-                var row = res.Rows[0];
-                graphName = row.TryGetValue("name", out var n) ? n?.ToString() : null;
-                graphEmail = row.TryGetValue("email", out var e) ? e?.ToString() : null;
-                graphOrg = row.TryGetValue("org", out var o) ? o?.ToString() : null;
-                if (row.TryGetValue("commitments", out var c))
-                {
-                    openCommitments = ExtractStringArray(c);
-                }
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            System.Diagnostics.Trace.TraceInformation($"ai.personal-memory RelateDB PersonBrief skipped: {ex.Message}");
+            return null;
         }
 
-        var hits = await hitsTask;
-        if (hits.Length == 0 && graphName is null && graphEmail is null) { return null; }
-
-        // Deduplicate Qdrant chunk hits by meeting/recording identity so one meeting does not repeat 5x.
         var uniqueMeetings = hits
-            .GroupBy(static h => h.MeetingEventRef ?? h.RecordingFileId ?? h.Title, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(static h => h.MeetingEventRef ?? h.RecordingFileId ?? h.MemoryId ?? h.Title, StringComparer.OrdinalIgnoreCase)
             .Select(static g => g.First())
             .ToArray();
 
         return new PersonBriefResult(
             Name: graphName ?? nameOrEmail.Trim(),
-            Email: graphEmail ?? (nameOrEmail.Contains('@') && nameOrEmail.Contains('.') ? nameOrEmail.Trim() : null),
+            Email: graphEmail ?? (nameOrEmail.Contains('@', StringComparison.Ordinal) && nameOrEmail.Contains('.', StringComparison.Ordinal) ? nameOrEmail.Trim() : null),
             Organization: graphOrg,
             SharedMeetingCount: uniqueMeetings.Length,
             RecentMeetings: [.. uniqueMeetings.Take(5).Select(static h => h.Title)],
@@ -184,79 +359,133 @@ internal sealed class PersonalMemoryNeuron(
 
     public async Task<RecordingReadResult?> ReadRecording(string fileId, int? chapterIndex = null, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(fileId)) { return null; }
+        if (string.IsNullOrWhiteSpace(fileId))
+        {
+            return null;
+        }
+
         var cleanId = fileId.Trim();
+        var entryId = new MemoryId(cleanId.StartsWith("plaud:", StringComparison.OrdinalIgnoreCase) ? cleanId : $"plaud:{cleanId}");
 
-        var hitsTask = index.SearchAsync(Id.Brain.Value, new PersonalMemorySearchRequest(
-            Query: cleanId,
-            Limit: 5), ct);
-
-        string? graphTitle = null;
-        string? graphSummary = null;
-        string[] decisions = [];
-        string[] actionItems = [];
-
-        try
+        MemoryEntryRecord? authoritative = null;
+        if (Implements<IMemoryEntry>(IMemoryEntry.IdOf(Id.Brain, entryId.Value)))
         {
-            var graph = Brain.Get<IRelateGraph>();
-            var cypher = """
-                MATCH (r:Recording {fileId: $fileId})
-                OPTIONAL MATCH (r)-[:PRODUCED_DECISION]->(d:Decision)
-                OPTIONAL MATCH (r)-[:PRODUCED_ACTION]->(a:ActionItem)
-                RETURN r.title AS title, r.summary AS summary, collect(DISTINCT d.text) AS decisions, collect(DISTINCT a.text) AS actions
-                LIMIT 1
-                """;
-            var res = await graph.QueryRead(cypher, new Dictionary<string, object?> { ["fileId"] = cleanId }, maxRows: 1, ct: ct);
-            if (res.Succeeded && res.Rows.Count > 0)
-            {
-                var row = res.Rows[0];
-                graphTitle = row.TryGetValue("title", out var t) ? t?.ToString() : null;
-                graphSummary = row.TryGetValue("summary", out var s) ? s?.ToString() : null;
-                if (row.TryGetValue("decisions", out var d))
-                {
-                    decisions = ExtractStringArray(d);
-                }
-                if (row.TryGetValue("actions", out var a))
-                {
-                    actionItems = ExtractStringArray(a);
-                }
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            System.Diagnostics.Trace.TraceInformation($"ai.personal-memory RelateDB ReadRecording skipped: {ex.Message}");
+            authoritative = await Brain.Get<IMemoryEntry>(entryId.Value).Read(ct).ConfigureAwait(true);
         }
 
-        var hits = await hitsTask;
+        var hitsTask = _index.SearchAsync(Id.Brain.Value, new PersonalMemorySearchRequest(Query: cleanId, Limit: 5), ct);
+
+        using var scope = EnterModuleScope();
+        var (graphTitle, graphSummary, graphDecisions, graphActions) = await ResolveGraphPort().QueryRecordingAsync(cleanId, ct).ConfigureAwait(true);
+
+        var decisions = authoritative is { Decisions.Length: > 0 } ? authoritative.Decisions : graphDecisions;
+        var actionItems = authoritative is { ActionItems.Length: > 0 } ? authoritative.ActionItems : graphActions;
+
+        var hits = await hitsTask.ConfigureAwait(true);
         var match = hits.FirstOrDefault(h => string.Equals(h.RecordingFileId, cleanId, StringComparison.OrdinalIgnoreCase)) ?? hits.FirstOrDefault();
-        if (match is null && graphTitle is null) { return null; }
+        if (authoritative is null && match is null && graphTitle is null)
+        {
+            return null;
+        }
 
         return new RecordingReadResult(
             FileId: cleanId,
-            Title: graphTitle ?? match?.Title ?? cleanId,
-            Summary: graphSummary ?? match?.Snippet ?? string.Empty,
+            Title: authoritative?.Title ?? graphTitle ?? match?.Title ?? cleanId,
+            Summary: authoritative?.Summary ?? graphSummary ?? match?.Snippet ?? string.Empty,
             Decisions: decisions,
-            ActionItems: actionItems);
+            ActionItems: actionItems,
+            ChapterTranscript: MemoryProjectionBuilder.FormatRecordingChapter(authoritative, chapterIndex));
     }
 
-    private static string[] ExtractStringArray(object? value)
+    private async Task<MemoryEntryRecord> WriteEntryGrainOrSynthesizeAsync(
+        MemoryId id,
+        MemoryEntryWrite entry,
+        CancellationToken ct)
     {
-        if (value is System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Array } arr)
+        if (Implements<IMemoryEntry>(IMemoryEntry.IdOf(Id.Brain, id.Value)))
         {
-            var list = new List<string>();
-            foreach (var item in arr.EnumerateArray())
+            return await Brain.Get<IMemoryEntry>(id.Value).Record(entry, ct).ConfigureAwait(true);
+        }
+
+        return MemoryEntryNeuronState.SynthesizeRecord(id, existing: null, entry, Context.Time.GetUtcNow());
+    }
+
+    private async Task UpsertCatalogHeadersAsync(IReadOnlyList<MemoryCatalogHeader> incoming)
+    {
+        var next = State.UpsertHeaders(incoming);
+        if (!ReferenceEquals(next, State))
+        {
+            await Store(next).ConfigureAwait(true);
+        }
+    }
+
+    private async Task ProjectRecordsToIndexesAsync(
+        IReadOnlyList<MemoryEntryRecord> records,
+        MemoryEntity[]? graphEntities,
+        MemoryLink[]? graphLinks,
+        bool flushGraph,
+        CancellationToken ct)
+    {
+        var (summaryDocs, chunkDocs) = MemoryProjectionBuilder.BuildVectorDocuments(records);
+        if (summaryDocs.Count > 0)
+        {
+            await _index.UpsertBatchAsync(Id.Brain, IVectorMemoryIndex.EpisodicSummariesCollection, summaryDocs, ct).ConfigureAwait(true);
+        }
+
+        foreach (var chunkBatch in chunkDocs.Chunk(128))
+        {
+            await _index.UpsertBatchAsync(Id.Brain, IVectorMemoryIndex.TranscriptChunksCollection, chunkBatch, ct).ConfigureAwait(true);
+        }
+
+        using var scope = EnterModuleScope();
+        await ResolveGraphPort().ProjectRecordsAsync(records, graphEntities, graphLinks, flushGraph, ct).ConfigureAwait(true);
+    }
+
+    private async Task SyncLearnedPreferencesToWorkingMemoryAsync(string[] learnedPreferences)
+    {
+        try
+        {
+            var wm = Brain.Get<IWorkingMemory>(IWorkingMemory.DefaultKey);
+            var existing = await wm.GetSlice(WorkingMemorySliceKind.User).ConfigureAwait(true);
+            var lines = (existing?.Content ?? string.Empty)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+            var changed = false;
+            foreach (var pref in learnedPreferences)
             {
-                var s = item.ValueKind == System.Text.Json.JsonValueKind.String ? item.GetString() : item.ToString();
-                if (!string.IsNullOrWhiteSpace(s)) { list.Add(s); }
+                if (!lines.Contains("- " + pref, StringComparer.OrdinalIgnoreCase))
+                {
+                    lines.Add("- " + pref);
+                    changed = true;
+                }
             }
-            return [.. list];
-        }
 
-        if (value is IEnumerable<object?> seq)
+            if (changed)
+            {
+                var joined = string.Join('\n', lines);
+                if (joined.Length > WorkingMemoryNeuron.MaxUserCharacters)
+                {
+                    joined = joined[^WorkingMemoryNeuron.MaxUserCharacters..];
+                }
+
+                await wm.SetSlice(WorkingMemorySliceKind.User, joined).ConfigureAwait(true);
+            }
+        }
+#pragma warning disable CA1031
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
         {
-            return [.. seq.Select(static x => x?.ToString()).Where(static s => !string.IsNullOrWhiteSpace(s)).Select(static s => s!)];
+            GetLogger().LogSwallowed(ex, "WorkingMemory preference sync skipped.");
+        }
+    }
+
+    private IRelateGraph? TryGetGraph()
+    {
+        if (Context.ClassOf(IRelateGraph.TypeName) is null && Context.ClassOf("relate") is null)
+        {
+            return null;
         }
 
-        return [];
+        return Brain.Get<IRelateGraph>();
     }
 }

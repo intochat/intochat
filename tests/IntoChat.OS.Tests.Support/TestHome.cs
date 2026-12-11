@@ -46,17 +46,23 @@ public sealed class TestHome : IDisposable
         => MachineKeyFile.Read(MasterKeyPath, MachineKeyProtectors.ForCurrentPlatform())
             ?? throw new FileNotFoundException($"Expected sealed master key at '{MasterKeyPath}'.", MasterKeyPath);
 
+    // The solution file that marks the repository root.
+    public const string SolutionFile = "Intochat.OS.slnx";
+
+    // The Flutter package: the repository's ui/ folder, which belongs to no solution project.
+    public static string UiRoot => System.IO.Path.Combine(RepoRoot(), "ui");
+
     public static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            if (File.Exists(System.IO.Path.Combine(dir.FullName, "Intochat.OS.slnx")))
+            if (File.Exists(System.IO.Path.Combine(dir.FullName, SolutionFile)))
             {
                 return dir.FullName;
             }
         }
 
-        throw new InvalidOperationException("Repository root containing Intochat.OS.slnx was not found.");
+        throw new InvalidOperationException("Repository root containing " + SolutionFile + " was not found.");
     }
 
     public static async Task<string> ReadPresenceTokenAsync(string presenceFilePath, CancellationToken ct, TimeSpan? timeout = null)

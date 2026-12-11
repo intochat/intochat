@@ -17,7 +17,7 @@ namespace IntoChat.OS.Aspire.Hosting;
 // returns no data and is not offered to API clients, so no URL, argument, console line or command result carries a credential.
 internal static class KernelPageCommands
 {
-    // WebViewTicketEndpoints.MintPath in the kernel (KernelPageCommandFacts keeps them equal).
+    // WebViewTicketEndpoints.MintPath in the kernel; the two must stay equal.
     internal const string TicketMintPath = "/auth/webview-ticket";
 
     internal static readonly (string Name, string Title, string Target)[] Pages =

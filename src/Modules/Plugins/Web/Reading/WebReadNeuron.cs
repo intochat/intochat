@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Modules.Web.Reading;
 
 [Neuron("web.read"), StatelessNeuron]
-internal sealed partial class WebReadNeuron(
+internal sealed class WebReadNeuron(
     IHttpClientFactory? clients = null,
     IOptions<WebModuleOptions>? options = null) : Neuron, IWebRead
 {

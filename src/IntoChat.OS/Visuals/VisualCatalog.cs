@@ -341,7 +341,7 @@ public static class VisualCatalog
             "ISalesforce", "salesforce", "brand:salesforce");
 
         Add(new("Memory", "capability:memory", "#8B5CF6", "Intelligence"),
-            "IMemory", "IPersonalMemory", "ai.memory", "ai.personal-memory", "memory", "capability:memory");
+            "IMemory", "IMemoryEntry", "IPersonalMemory", "ai.memory", "ai.memory-entry", "ai.personal-memory", "memory", "capability:memory");
 
         Add(new("CodeGraph", "capability:codegraph", "#10B981", "Developer"),
             "ICodeGraph", "IRoslyn", "roslyn.codegraph", "roslyn/codegraph", "microsoft.roslyn", "codegraph", "roslyn", "capability:codegraph");

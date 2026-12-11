@@ -199,7 +199,7 @@ public sealed class MunclyAppFacts
             // Prove Settings -> Connections sees the SAME connection/mcp/muncly-crm as Connected (2 tools)!
             var settings = await os.Install<SettingsApp>();
             await settings.Request("navigate", new SettingsNavigate("connections"));
-            await settings.Request("refresh-connections", new SettingsRefreshConnections("connection/mcp/muncly-crm"));
+            await settings.Request("refresh-connections", new SettingsRefreshConnections());
             var connChild = await settings.Screen.Read();
             Assert.NotNull(connChild);
             var connJson = connChild!.View.GetRawText();

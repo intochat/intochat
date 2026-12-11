@@ -265,16 +265,12 @@ internal static class NodeSchema
             .Select(showcase => JsonDocument.Parse(showcase.ExampleJson).RootElement.Clone());
     }
 
-    // Check-or-regenerate: with INTOCHAT_REGENERATE_DART=1 the file is rewritten; otherwise it must match (layout ignored).
-    internal static void CheckOrRegenerate(string target, string generated, string fact)
+    // Pure verification: xUnit tests never mutate source files on disk via magic environment variables.
+    internal static void AssertGeneratedMatchesOnDisk(string target, string generated)
     {
-        if (Environment.GetEnvironmentVariable("INTOCHAT_REGENERATE_DART") == "1")
-        {
-            File.WriteAllText(target, generated);
-            return;
-        }
-        Assert.True(File.Exists(target), $"{target} is missing; run {fact} with INTOCHAT_REGENERATE_DART=1, then dart format.");
-        Assert.True(DartNodeModelsFacts.Normalize(File.ReadAllText(target)) == DartNodeModelsFacts.Normalize(generated),
-            $"{Path.GetFileName(target)} differs from the C# node model; run {fact} with INTOCHAT_REGENERATE_DART=1, then dart format.");
+        Assert.True(File.Exists(target), $"{target} is missing.");
+        Assert.True(
+            DartNodeModelsFacts.Normalize(File.ReadAllText(target)) == DartNodeModelsFacts.Normalize(generated),
+            $"{Path.GetFileName(target)} differs from the C# schema.");
     }
 }

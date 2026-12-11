@@ -217,6 +217,58 @@ internal sealed class AgentTurnEngineNeuron(
             var canRunTurnLoop = hasCatalog
                 && (scopedServices?.GetService<IChatClient>() is not null || modelInference is InferenceService);
 
+            var edge = scopedServices!.GetService<EdgeAuthority>();
+            var capturedCaller = Context.Caller;
+            if (!isSharedRoom && edge is not null)
+            {
+                if (capturedCaller?.Actor is Actor.App { For: { } forPerson } && capturedCaller.Brain == Id.Brain)
+                {
+                    capturedCaller = edge.Agent(forPerson, Id.Brain, replyHandle.ReplyId);
+                }
+                else if (capturedCaller?.For is null)
+                {
+                    // The conversation neuron resolved this author from the kernel-stamped entry (a Said by a person, or
+                    // the caller it admitted), and the router carried it here: the turn acts for an observed person.
+                    var stampedAuthor = string.IsNullOrWhiteSpace(request.OriginPersonAccount)
+                        ? null
+                        : request.OriginPersonAccount.Trim();
+                    IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwnerStamp? ownerStamp = null;
+                    Exception? ownerStampFailure = null;
+                    if (stampedAuthor is null)
+                    {
+                        var identityClient = scopedServices!.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
+                        try
+                        {
+                            ownerStamp = await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners
+                                .ResolveOwnerStampAsync(identityClient, Id.Brain, turnCt).ConfigureAwait(true);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            ownerStampFailure = ex;
+                        }
+                    }
+
+                    if (stampedAuthor is not null)
+                    {
+                        capturedCaller = edge.Person(stampedAuthor, stampedAuthor, Id.Brain);
+                    }
+                    else if (ownerStamp is not null)
+                    {
+                        capturedCaller = ownerStamp.ToPersonCaller(edge);
+                    }
+                    else
+                    {
+                        // A caller with no kernel-stamped person and a brain whose directory resolves no owner has no
+                        // person behind the turn to act for; inventing one would defeat the stamped-caller check in
+                        // AgentTools.Marked, which refuses a tool call that has no person.
+                        var refusal = $"No person is behind this turn on brain '{Id.Brain.Value}': the caller carries no kernel-stamped person and the brain directory resolved no owner.";
+                        Logger.LogWarning(ownerStampFailure, "Refusing agent turn for {ConversationKey} on brain {BrainId}: {Refusal}", conversationKey, Id.Brain.Value, refusal);
+                        await conversation.FailReply(replyHandle.ReplyId, refusal, turnCt).ConfigureAwait(true);
+                        return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: refusal);
+                    }
+                }
+            }
+
             if (canRunTurnLoop)
             {
                 var inputSender = isSharedRoom && !string.IsNullOrWhiteSpace(request.OriginPersonAccount)
@@ -248,46 +300,6 @@ internal sealed class AgentTurnEngineNeuron(
                     IncludeComponentOperations = !isSharedRoom && (seated?.IncludeComponentOperations ?? true),
                     MemoryScopeKey = isSharedRoom ? null : (seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}"),
                 };
-
-                var edge = scopedServices!.GetService<EdgeAuthority>();
-                var capturedCaller = Context.Caller;
-                if (!isSharedRoom && edge is not null)
-                {
-                    if (capturedCaller?.Actor is Actor.App { For: { } forPerson } && capturedCaller.Brain == Id.Brain)
-                    {
-                        capturedCaller = edge.Agent(forPerson, Id.Brain, replyHandle.ReplyId);
-                    }
-                    else if (capturedCaller?.For is null)
-                    {
-                        var identityClient = scopedServices!.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
-                        IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwnerStamp? ownerStamp = null;
-                        Exception? ownerStampFailure = null;
-                        try
-                        {
-                            ownerStamp = await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners
-                                .ResolveOwnerStampAsync(identityClient, Id.Brain, turnCt).ConfigureAwait(true);
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
-                        {
-                            ownerStampFailure = ex;
-                        }
-
-                        if (ownerStamp is not null)
-                        {
-                            capturedCaller = ownerStamp.ToPersonCaller(edge);
-                        }
-                        else
-                        {
-                            // A caller with no kernel-stamped person and a brain whose directory resolves no owner has no
-                            // person behind the turn to act for; inventing one would defeat the stamped-caller check in
-                            // AgentTools.Marked, which refuses a tool call that has no person.
-                            var refusal = $"No person is behind this turn on brain '{Id.Brain.Value}': the caller carries no kernel-stamped person and the brain directory resolved no owner.";
-                            Logger.LogWarning(ownerStampFailure, "Refusing agent turn for {ConversationKey} on brain {BrainId}: {Refusal}", conversationKey, Id.Brain.Value, refusal);
-                            await conversation.FailReply(replyHandle.ReplyId, refusal, turnCt).ConfigureAwait(true);
-                            return new AgentTurnOutcome(false, ReplyMessageId: replyHandle.EntryId.Value, Error: refusal);
-                        }
-                    }
-                }
 
                 var loop = new AgentTurnLoop(scopedServices!);
                 var completedTools = new List<string>();
@@ -346,19 +358,22 @@ internal sealed class AgentTurnEngineNeuron(
             {
                 var llm = Brain.Get<ILLM>();
                 var fallbackPrompt = !string.IsNullOrWhiteSpace(request.UserMessage) ? request.UserMessage : recallQuery;
-                await foreach (var delta in llm.StreamTurn(
-                    fallbackPrompt,
-                    instructions,
-                    contracts,
-                    conversationKey,
-                    resolvedModel,
-                    includeOpenAppOperations: !isSharedRoom,
-                    turnCt).ConfigureAwait(true))
+                using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
                 {
-                    if (!string.IsNullOrEmpty(delta))
+                    await foreach (var delta in llm.StreamTurn(
+                        fallbackPrompt,
+                        instructions,
+                        contracts,
+                        conversationKey,
+                        resolvedModel,
+                        includeOpenAppOperations: !isSharedRoom,
+                        turnCt).ConfigureAwait(true))
                     {
-                        streamedAny = true;
-                        await conversation.StreamDelta(replyHandle.ReplyId, delta, turnCt).ConfigureAwait(true);
+                        if (!string.IsNullOrEmpty(delta))
+                        {
+                            streamedAny = true;
+                            await conversation.StreamDelta(replyHandle.ReplyId, delta, turnCt).ConfigureAwait(true);
+                        }
                     }
                 }
             }
@@ -434,51 +449,17 @@ internal sealed class AgentTurnEngineNeuron(
 
     private async Task<string> LoadMemoryAndPopulateContextAsync(string userMessage, string[] contexts, CancellationToken ct)
     {
-        MemoryRecallPack? pack = null;
-        try
-        {
-            pack = await Brain.Get<IMemory>(IMemory.DefaultKey)
-                .RecallPack(userMessage, activeScope: "owner", limit: 8)
-                .WaitAsync(ct)
-                .ConfigureAwait(true);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Logger.LogDebug(ex, "Memory recall skipped during turn setup.");
-        }
+        using var recallSpan = MemoryTelemetry.Source.StartActivity("memory.turn.preload");
+        recallSpan?.SetTag("brain.id", Id.Brain.Value);
 
-        PersonalTurnContext? personalCtx = null;
-        if (Context.ClassOf("ai.personal-memory") is not null)
-        {
-            try
-            {
-                personalCtx = await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
-                    .BuildTurnContext(userMessage, limit: 8, ct: ct)
-                    .WaitAsync(ct)
-                    .ConfigureAwait(true);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Logger.LogDebug(ex, "Unified Qdrant/RelateDB pre-turn recall skipped during turn setup.");
-            }
-        }
+        var packTask = TryRecallPackAsync(userMessage, ct);
+        var personalTask = TryBuildPersonalTurnContextAsync(userMessage, ct);
+        var sliceTask = TryReadUserSliceAsync(ct);
+        await Task.WhenAll(packTask, personalTask, sliceTask).ConfigureAwait(true);
 
-        string? userSliceText = null;
-        if (Context.ClassOf(IWorkingMemory.NeuronType) is not null)
-        {
-            try
-            {
-                var slice = await Brain.Get<IWorkingMemory>(IWorkingMemory.DefaultKey)
-                    .GetSlice(WorkingMemorySliceKind.User)
-                    .WaitAsync(ct)
-                    .ConfigureAwait(true);
-                userSliceText = slice?.Content;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                Logger.LogDebug(ex, "WorkingMemory User slice read skipped during turn setup.");
-            }
-        }
+        var pack = await packTask.ConfigureAwait(true);
+        var personalCtx = await personalTask.ConfigureAwait(true);
+        var userSliceText = await sliceTask.ConfigureAwait(true);
 
         var recallLines = new List<string>();
         if (pack?.RecalledItems is { Length: > 0 } legacyItems)
@@ -506,7 +487,8 @@ internal sealed class AgentTurnEngineNeuron(
             foreach (var hit in epHits)
             {
                 var datePrefix = hit.OccurredAt is { } ts ? $"[{ts:yyyy-MM-dd HH:mm}] " : string.Empty;
-                var line = $"- {datePrefix}{hit.Title}: {hit.Snippet}".Trim();
+                var idTag = !string.IsNullOrWhiteSpace(hit.MemoryId) ? $" (memoryId={hit.MemoryId})" : string.Empty;
+                var line = $"- {datePrefix}[{hit.Kind}{idTag}] {hit.Title}: {hit.Snippet}".Trim();
                 if (!recallLines.Contains(line, StringComparer.Ordinal))
                 {
                     recallLines.Add(line);
@@ -514,6 +496,7 @@ internal sealed class AgentTurnEngineNeuron(
             }
         }
 
+        var wroteRecallContext = false;
         if (recallLines.Count > 0
             && contexts.Contains("context/memory.recall", StringComparer.Ordinal)
             && Context.ClassOf("agent-context") is not null)
@@ -522,6 +505,7 @@ internal sealed class AgentTurnEngineNeuron(
             {
                 var ctx = Brain.Get<IAgentContext>(ConversationSupport.NormalizeContextNeuronId(Id.Brain, "context/memory.recall"));
                 await ctx.Set(new ContextEntry("recall", string.Join('\n', recallLines), [], [])).WaitAsync(ct).ConfigureAwait(true);
+                wroteRecallContext = true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -567,18 +551,74 @@ internal sealed class AgentTurnEngineNeuron(
             }
         }
 
-        if (personalCtx?.EpisodicHits is { Length: > 0 } directHits)
+        // Inject episodic hits into system instructions ONLY when context/memory.recall was not active/written
+        // (for example, fallback test LLMs without AgentContextNeuron), avoiding duplicate prompt injection!
+        var hasTurnLoopContext = services?.GetService<ModelCatalog>() is not null
+            && (services?.GetService<IChatClient>() is not null || inference is InferenceService);
+        if ((!wroteRecallContext || !hasTurnLoopContext) && recallLines.Count > 0)
         {
             if (sb.Length > 0) { sb.AppendLine(); }
             sb.AppendLine("Relevant personal memory (conversations, calls, meetings):");
-            foreach (var hit in directHits.Take(6))
+            foreach (var line in recallLines.Take(8))
             {
-                var ts = hit.OccurredAt is { } dt ? $"{dt:yyyy-MM-dd HH:mm} · " : string.Empty;
-                sb.Append("- [").Append(ts).Append(hit.Kind).Append("] ").Append(hit.Title).Append(": ").AppendLine(hit.Snippet);
+                sb.AppendLine(line);
             }
         }
 
+        recallSpan?.SetTag("memory.recall_lines", recallLines.Count);
+        recallSpan?.SetTag("memory.owner_rules", pack?.OwnerRules.Length ?? 0);
         return sb.ToString().Trim();
+    }
+
+    private async Task<MemoryRecallPack?> TryRecallPackAsync(string userMessage, CancellationToken ct)
+    {
+        try
+        {
+            return await Brain.Get<IMemory>(IMemory.DefaultKey)
+                .RecallPack(userMessage, activeScope: "owner", limit: 8)
+                .WaitAsync(ct)
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogDebug(ex, "Memory recall skipped during turn setup.");
+            return null;
+        }
+    }
+
+    private async Task<PersonalTurnContext?> TryBuildPersonalTurnContextAsync(string userMessage, CancellationToken ct)
+    {
+        if (Context.ClassOf("ai.personal-memory") is null) { return null; }
+        try
+        {
+            return await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+                .BuildTurnContext(userMessage, limit: 8, ct: ct)
+                .WaitAsync(ct)
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogDebug(ex, "Unified Qdrant/RelateDB pre-turn recall skipped during turn setup.");
+            return null;
+        }
+    }
+
+    private async Task<string?> TryReadUserSliceAsync(CancellationToken ct)
+    {
+        if (Context.ClassOf(IWorkingMemory.NeuronType) is null) { return null; }
+        try
+        {
+            var slice = await Brain.Get<IWorkingMemory>(IWorkingMemory.DefaultKey)
+                .GetSlice(WorkingMemorySliceKind.User)
+                .WaitAsync(ct)
+                .ConfigureAwait(true);
+            return slice?.Content;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogDebug(ex, "WorkingMemory User slice read skipped during turn setup.");
+            return null;
+        }
     }
 
     private static string NormalizeContextKey(string key, string brainId)
@@ -603,7 +643,21 @@ internal sealed class AgentTurnEngineNeuron(
     {
         var basePrompt = !string.IsNullOrWhiteSpace(seated?.Instructions)
             ? seated.Instructions.Trim()
-            : $"You are @{handle}, the helpful reactive assistant of IntoChat OS.";
+            : """
+              You are @__HANDLE__, the helpful reactive assistant of IntoChat OS.
+              When asked to inspect, create, or modify a live C# skill or behavior at runtime, call `workspace_skill_read` (you can read `"ino/ino-router"` to see a working example) and `workspace_skill_evolve`.
+              Behavior scripts are top-level C# statements (do NOT wrap in a class or declare `ct`/`Brain` yourself; `Brain` and `ct` are ambient globals, and standard DigitalBrain/Conversations/GitHub/Gmail/Work namespaces are globally imported):
+              ```csharp
+              await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
+              {
+                  if (ev.Signal.Text.Trim() == "/ping")
+                  {
+                      var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id));
+                      await conv.PostReply("ino", "pong", ct: ct);
+                  }
+              }
+              ```
+              """.Replace("__HANDLE__", handle, StringComparison.Ordinal);
 
         return string.IsNullOrWhiteSpace(ownerRulesBlock)
             ? basePrompt

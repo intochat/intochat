@@ -1,5 +1,6 @@
 using DigitalBrain.Neurons;
 using DigitalBrain.Capabilities.Compute;
+using DigitalBrain.Runtime.Orleans.Storage;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Hosting;
 using DigitalBrain.Runtime.Orleans.Tests.Integration.Synapses;
 using DigitalBrain.Kernel;
@@ -12,7 +13,7 @@ public sealed class TraceStampingFacts(SynapseSilo silo) : IClassFixture<Synapse
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private ISignalHistory History => silo.Services.GetRequiredService<BrainSignalHistories>().For(new BrainId("b1"));
+    private OrleansBrainJournal History => silo.Services.GetRequiredService<OrleansBrainCoordinator>().For("b1");
 
     private async Task<JournaledSignal[]> Journal(string publisher)
         => [.. (await History.Read(NeuronId.Parse(publisher), 0, 100, Ct)).Signals];

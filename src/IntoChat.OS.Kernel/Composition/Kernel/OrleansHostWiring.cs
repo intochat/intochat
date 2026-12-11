@@ -17,11 +17,11 @@ public static class OrleansHostWiring
     public static IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> TopologyProfiles { get; } =
         [new DigitalBrain.Runtime.Orleans.Azure.CloudProfile(OsRuntimeOptions.Value, null)];
 
-    public static void ConfigureServices(IServiceCollection services)
+    public static void ConfigureServices(IServiceCollection services, IConfiguration? configuration = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton(OsRuntimeOptions.Value);
-        if (CloudStorage.IsCloud(services)) { CloudStorage.ConfigureServices(services); }
+        CloudStorage.ConfigureServices(services, configuration);
         if (services.Any(descriptor => !descriptor.IsKeyedService && descriptor.ImplementationInstance is
             DigitalBrain.Runtime.Orleans.ITopologyProfile { Topology: DigitalBrain.Runtime.Orleans.Topology.Local or DigitalBrain.Runtime.Orleans.Topology.LocalCloud }))
         {

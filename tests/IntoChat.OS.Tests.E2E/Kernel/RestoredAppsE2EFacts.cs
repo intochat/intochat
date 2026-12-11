@@ -32,8 +32,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.OS.Kernel.Tests.E2E;
 
 /// <summary>
-/// Restores the historical E2E app workflows (DesktopStartFacts, AppsAppFacts, ShippedAppJourneys,
-/// InoChatFacts, MemoryLoopFacts, SelfImproveFacts, and Files/Storage broker journeys)
+/// Restores the historical E2E app workflows (the desktop start, the settings app, the shipped app
+/// journeys, Ino chat, the memory loop, self-improvement, and the files and storage broker journeys)
 /// against the real DigitalBrain SiloHost environment.
 /// </summary>
 [Collection(nameof(ProductHostCollection))]
@@ -55,7 +55,7 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Equal("ada", profileState.Handle);
         Assert.Equal("Analytical Engine Architect", profileState.Bio);
 
-        // 1. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
+        // 1. SettingsApp lifecycle on the real silo (the settings app's preferences and connections).
         var settingsApp = fixture.AttachSilo<SettingsApp>(brain);
         string RenderSettingsJson()
             => System.Text.Json.JsonSerializer.Serialize(settingsApp.Render(), DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(DigitalBrain.UI.View)));
@@ -64,7 +64,11 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Equal("general", settingsApp.State.Section);
         var hydrated = RenderSettingsJson();
         Assert.Contains("Ada Lovelace", hydrated, StringComparison.Ordinal);
-        Assert.Contains("gpt-5", hydrated, StringComparison.Ordinal);
+
+        // The default model belongs to AI → Models; General no longer renders it, so the fact reads it where it lives.
+        await settingsApp.Navigate(new SettingsNavigate("models"));
+        Assert.Contains("gpt-5", RenderSettingsJson(), StringComparison.Ordinal);
+        await settingsApp.Navigate(new SettingsNavigate("general"));
 
         await settingsApp.SavePreferences(new SettingsSavePreferences(
             DisplayName: "Grace Hopper",
@@ -80,12 +84,13 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Equal("cyber-synaptic", persistedSettings.StylePreset);
         Assert.Equal("split-top", persistedSettings.BarLayout);
 
-        await settingsApp.RefreshConnections(new SettingsRefreshConnections(
-            ConnectionKey: "neuron://local/connection/postgres/analytics",
-            FriendApp: "app:local/apps/datavisualizer"));
+        // Refresh asks the silo what this brain actually holds; the page renders that live list.
+        await settingsApp.RefreshConnections(new SettingsRefreshConnections());
         Assert.Contains("Grace Hopper", RenderSettingsJson(), StringComparison.Ordinal);
         await settingsApp.Navigate(new SettingsNavigate("connections"));
-        Assert.Contains("connection/postgres/analytics", RenderSettingsJson(), StringComparison.Ordinal);
+        var connectionsPage = RenderSettingsJson();
+        Assert.Contains("Accounts", connectionsPage, StringComparison.Ordinal);
+        Assert.Contains("\"conn:refresh\"", connectionsPage, StringComparison.Ordinal);
 
         await fixture.PublishAppViewToSiloAsync(brain, "settings", null, settingsApp.Render());
         var settingsView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/settings/view").Read();

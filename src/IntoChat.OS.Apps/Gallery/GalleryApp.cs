@@ -21,6 +21,7 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
+using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Gallery;
 
@@ -87,6 +88,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         await FollowChild<IMarkdrawCanvas, SelectionChanged>("canvas");
         await FollowChild<IDiffControl, DiffUpdated>("codeDiff");
         await FollowChild<IDiffControl, DiffCommentAdded>("codeDiff");
+        await FollowChild<ISearchBoxControl, Searched>("searchBox");
         foreach (var thread in ThreadSlots)
         {
             await FollowChild<IChatThreadControl, MessageAppended>(thread);
@@ -140,6 +142,20 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     }
 
     [On]
+    public Task FilterNav(GalleryFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        return Show(State with { SearchQuery = filter.Value ?? string.Empty });
+    }
+
+    [On]
+    public Task ClearEventLog(GalleryClearLog clear)
+    {
+        ArgumentNullException.ThrowIfNull(clear);
+        return Show(State with { Log = [] });
+    }
+
+    [On]
     public Task ShowcaseCommand(GalleryShowcaseCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -172,6 +188,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     [On] public Task OnCanvasCleared(CanvasCleared cleared) => Show(Log(cleared));
     [On] public Task OnDiffUpdated(DiffUpdated updated) => Show(Log(updated));
     [On] public Task OnDiffCommentAdded(DiffCommentAdded added) => Show(Log(added));
+    [On] public Task OnSearched(Searched searched) => Show(Log(searched));
 
     private GalleryState Log<TSignal>(TSignal signal) where TSignal : Signal
     {
@@ -200,16 +217,81 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     protected override Node Render(GalleryState state)
     {
         ArgumentNullException.ThrowIfNull(state);
+        var ui = this.Controls();
         var page = GalleryPages.Find(state.Page) ?? GalleryPages.All[0];
-        var nav = Child<IListBoxControl, ListBoxProps>(GalleryPages.Nav, new ListBoxProps(
-            [.. GalleryPages.All.Select(item => new ListBoxItem(item.Id, item.Title, Group: item.Group))], AutomationName: "Gallery pages", SelectedId: page.Id));
-        return new SplitPane(nav, new Column(
-        [
-            new Heading(page.Title, 1, page.Group),
-            .. Page(page, state),
-            new Divider("Event log"),
-            .. EventLog(state),
-        ]));
+        var query = state.SearchQuery.Trim();
+        var visiblePages = string.IsNullOrEmpty(query)
+            ? GalleryPages.All
+            : GalleryPages.All
+                .Where(p => p.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || p.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || p.Group.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || p.Id == page.Id)
+                .ToArray();
+        if (visiblePages.Count == 0)
+        {
+            visiblePages = GalleryPages.All;
+        }
+
+        var sidebar = VStack(Space.Sm)[
+            ui.SearchBox(
+                "nav-filter",
+                "Filter controls & templates…",
+                value: state.SearchQuery,
+                automationName: "Filter gallery pages",
+                onSearch: Sends(new GalleryFilter())),
+            Child<IListBoxControl, ListBoxProps>(
+                GalleryPages.Nav,
+                new ListBoxProps(
+                    [
+                        .. visiblePages.Select(item => new ListBoxItem(
+                            item.Id,
+                            item.Title,
+                            Group: item.Group,
+                            Icon: GalleryDocCatalog.IconOf(item))),
+                    ],
+                    AutomationName: "Gallery pages",
+                    SelectedId: page.Id))
+        ];
+
+        var snippet = GalleryDocCatalog.CSharpSnippetOf(page);
+        var sections = new List<Node>
+        {
+            SettingsSection(
+                $"preview:{page.Id}",
+                page.Group == GalleryPages.ControlNeuron ? "Interactive Control Neuron" : "Live Preview",
+                [.. Page(page, state)],
+                trailing: new TagPill(page.Group, page.Group == GalleryPages.ControlNeuron ? "accent" : "neutral")),
+        };
+
+        if (snippet is not null)
+        {
+            sections.Add(SettingsSection(
+                $"sdk:{page.Id}",
+                "C# Usage",
+                [GalleryDocCatalog.RenderCodeCard(snippet)],
+                flat: true));
+        }
+
+        sections.Add(SettingsSection(
+            "event-log",
+            "Published Neuron Signals",
+            [.. EventLog(state)],
+            trailing: state.Log.Length > 0
+                ? ui.Button("clear-log", "Clear", icon: "trash-2", tone: "ghost", compact: true, onClick: Sends(new GalleryClearLog()))
+                : new TagPill("0 events", "neutral")));
+
+        var body = SettingsPage(
+            key: $"gallery-page:{page.Id}",
+            title: page.Title,
+            line: GalleryDocCatalog.SubtitleOf(page),
+            sections: sections);
+
+        return AppShell(
+            key: "gallery-shell",
+            sidebar: sidebar,
+            body: body,
+            paneToggles: false);
     }
 
     private IEnumerable<Node> Page(GalleryPage page, GalleryState state)
@@ -221,7 +303,15 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         }
         return page.Id switch
         {
-            "control.button" => [Child<IButtonControl, ButtonProps>("control.button", new ButtonProps("Send", Tone: "primary"))],
+            "control.button" =>
+            [
+                HStack(Space.Sm)[
+                    Child<IButtonControl, ButtonProps>("control.button", new ButtonProps("Send", Tone: "primary", Icon: "send")),
+                    this.Controls().Button("btn-secondary", "Secondary", icon: "sparkles", tone: "secondary"),
+                    this.Controls().Button("btn-ghost", "Ghost Action", icon: "wand-sparkles", tone: "ghost"),
+                    this.Controls().Button("btn-danger", "Delete", icon: "trash-2", tone: "danger")
+                ],
+            ],
             "checkBox" => [Child<ICheckBoxControl, CheckBoxProps>("checkBox", new CheckBoxProps("Remember me"))],
             "toggleSwitch" =>
             [
@@ -231,9 +321,33 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
                 new Text(state.ControlledOn ? "The Gallery stored: on" : "The Gallery stored: off"),
             ],
             "expander" => [Child<IExpanderControl, ExpanderProps>("expander", new ExpanderProps("Details", [new Text("Shown while expanded.")]))],
-            "tabStrip" => [Child<ITabStripControl, TabStripProps>("tabStrip", new TabStripProps([new("home", "Home"), new("files", "Files"), new("share", "Share")]))],
-            "comboBox" => [Child<IComboBoxControl, ComboBoxProps>("comboBox", new ComboBoxProps("Theme", [new("light", "Light"), new("dark", "Dark"), new("auto", "Auto")]))],
-            "listBox" => [Child<IListBoxControl, ListBoxProps>("listBox", new ListBoxProps([new("ana", "Ana", "Design"), new("ben", "Ben", "Research"), new("cy", "Cy")]))],
+            "tabStrip" =>
+            [
+                Child<ITabStripControl, TabStripProps>("tabStrip", new TabStripProps(
+                [
+                    new("home", "Home", Icon: "home"),
+                    new("files", "Files", Icon: "folder", Badge: "12"),
+                    new("share", "Share", Icon: "share-2"),
+                ])),
+            ],
+            "comboBox" =>
+            [
+                Child<IComboBoxControl, ComboBoxProps>("comboBox", new ComboBoxProps("Theme",
+                [
+                    new("light", "Light", Subtitle: "Warm daylight paper surface"),
+                    new("dark", "Dark", Subtitle: "High-contrast warm dark ink"),
+                    new("auto", "Auto", Subtitle: "Follow OS appearance schedule"),
+                ])),
+            ],
+            "listBox" =>
+            [
+                Child<IListBoxControl, ListBoxProps>("listBox", new ListBoxProps(
+                [
+                    new("ana", "Ana", "Design Lead · PhotoCraft", Group: "Creative Studio", Icon: "artcraft:photocraft", Badge: "Online", BadgeTone: "done"),
+                    new("ben", "Ben", "Distributed Systems · .NET Aspire", Group: "Engineering", Icon: "brand:aspire", Badge: "Installed", BadgeTone: "accent"),
+                    new("cy", "Cy", "Skill Authoring", Group: "Engineering", Icon: "sparkles", Badge: "v2.1"),
+                ], ShowAppIcons: true)),
+            ],
             "form" => [Child<IFormControl, FormProps>("form", new FormProps(
                 [
                     new FormInput("name", "Name", Placeholder: "Your name", MaxLength: 40), new FormInput("age", "Age", FormFieldKind.Number),
@@ -257,6 +371,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
                 [new("src", "src", IsFolder: true), new("app", "app.cs", "src"), new("docs", "docs", IsFolder: true), new("guide", "guide.md", "docs"), new("readme", "README.md")],
                 AutomationName: "Files"))],
             "slider" => [Child<ISliderControl, SliderProps>("slider", new SliderProps("Volume", 0, 100, 5, "%"))],
+            "searchBox" => [Child<ISearchBoxControl, SearchBoxProps>("searchBox", new SearchBoxProps("Filter skills, apps, or neurons…"))],
             "canvas" => [Child<IMarkdrawCanvas, CanvasProps>("canvas", new CanvasProps("System Architecture", "/work/architecture.markdraw"))],
             "codeDiff" => [Child<IDiffControl, CodeDiffProps>("codeDiff", new CodeDiffProps("Code Diff"))],
             "chatThread" => [Thread("chatThread", new ChatThreadProps("Write a message", AutomationName: "Chat thread"))],
@@ -283,10 +398,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     private Node Chart(string key) => new Column(
     [
         Child<ILiveChartControl, LiveChartProps>(key, new LiveChartProps("Live points")),
-        new Button("append", "Append point", Sends(new GalleryAppend()), Tone: ButtonTone.Accent, AutomationName: "Append point")
-        {
-            Style = OsMixStyles.PrimaryButton(),
-        },
+        this.Controls().Button("append", "Append point", icon: "plus", tone: "primary", automationName: "Append point", onClick: Sends(new GalleryAppend())),
     ]);
 
     private static IEnumerable<Node> EventLog(GalleryState state)

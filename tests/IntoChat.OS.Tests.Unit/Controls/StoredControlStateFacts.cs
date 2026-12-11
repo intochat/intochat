@@ -55,6 +55,7 @@ public sealed class StoredControlStateFacts
                 }
             ),
             ["control.slider"] = (typeof(SliderNeuron), """{"value":2.5}""", node => Assert.Equal(2.5, Assert.IsType<SliderView>(node).Value)),
+            ["control.searchBox"] = (typeof(SearchBoxNeuron), """{"query":"aspire"}""", node => Assert.Equal("aspire", Assert.IsType<SearchBoxView>(node).Query)),
             ["control.chatThread"] = (typeof(ChatThreadNeuron),
                 """{"messages":[{"id":"m1","role":"user","text":"hello","status":"completed","activities":[],"cards":[]}],"showsStop":false,"showsRetry":false,"acceptsText":true}""",
                 node => Assert.Equal("hello", Assert.Single(Assert.IsType<ChatThreadView>(node).Messages).Text)),

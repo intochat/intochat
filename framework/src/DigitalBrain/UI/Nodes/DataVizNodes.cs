@@ -149,9 +149,11 @@ public sealed record WebBrowser(
 /// <param name="Kind">How the client hosts it (<see cref="ChildKind"/> for a child of the view's screen).</param>
 /// <param name="NeuronUri">The neuron.</param>
 /// <param name="Props">A child's props: the setup its parent decides (a <see cref="ControlProps"/> record as JSON); null for none.</param>
+/// <param name="NeuronType">Optional control neuron type (<c>control.listBox</c>, <c>control.tabStrip</c>, …) enabling zero-latency synchronous rendering when controlled props are present.</param>
 [ViewNode("neuronRef")]
 public sealed record NeuronRef([property: JsonPropertyName("refKind")] string Kind, string NeuronUri,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.JsonElement? Props = null) : Node
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.JsonElement? Props = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NeuronType = null) : Node
 {
     /// <summary>The ref kind of a screen's mounted control (<c>Screen.Child</c>), named by its key in the view.</summary>
     public const string ChildKind = "child";

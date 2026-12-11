@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
+using DigitalBrain.Confirmation;
 using DigitalBrain.Rules;
+using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.UI;
 using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
@@ -104,13 +106,22 @@ public sealed record TasksWorkspaceState(
 
     /// <summary>
     /// Legacy: the task list this app kept beside <see cref="ITasks"/> before the ledger became the one home of tasks. It is read once
-    /// by <see cref="TasksApp"/>'s import and never written; see OWED.md.
+    /// by <see cref="TasksApp"/>'s import and never written.
     /// </summary>
     [JsonPropertyName("tasks")]
     public TaskWorkItem[] LegacyTasks { get; init; } = [];
 
     /// <summary>Set once <see cref="LegacyTasks"/> has been copied into <see cref="ITasks"/>.</summary>
     public bool LegacyTasksImported { get; init; }
+
+    [JsonIgnore]
+    public TaskBoard ProjectedBoard { get; init; } = TaskBoard.Empty;
+
+    [JsonIgnore]
+    public Approval[] ProjectedApprovals { get; init; } = [];
+
+    [JsonIgnore]
+    public ConfirmationRequested[] ProjectedConfirmations { get; init; } = [];
 
     [JsonIgnore]
     public string View => ActiveTab;

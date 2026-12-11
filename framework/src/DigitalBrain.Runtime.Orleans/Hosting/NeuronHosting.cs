@@ -17,6 +17,7 @@ internal static class NeuronHosting
         ArgumentNullException.ThrowIfNull(silo);
         ArgumentNullException.ThrowIfNull(assemblies);
         RuntimeProtocol.Register(Signalling.RuntimeOrleansJsonContext.Default);
+        RuntimeProtocol.Register(Storage.BrainOutboxJsonContext.Default);
         foreach (var assembly in assemblies) { silo.Services.AddSingleton(new HostedAssembly(assembly)); }
         silo.Services.AddSingleton(new NeuronBinding(typeof(HostedCaller), static (_, id) => new HostedCaller(id)));
         silo.Services.TryAddSingleton(sp => new NeuronTypeRegistry(

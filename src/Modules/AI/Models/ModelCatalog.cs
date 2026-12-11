@@ -17,7 +17,7 @@ namespace IntoChat.OS.Modules.AI.Models;
 // The one facade from a role or model key to a client. Precedence:
 // turn override -> person role override (IUserSettings) -> deployment RoleMap -> first available card with the role's ability.
 // Delegates probing to LocalRuntimeInventory, policy to ModelDecisionPolicy, and client construction to ProviderClientBuilder.
-public sealed partial class ModelCatalog
+public sealed class ModelCatalog
 {
     private readonly IServiceProvider _services;
     private readonly IOptionsMonitor<AIOptions> _options;

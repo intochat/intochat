@@ -122,10 +122,63 @@ public sealed class MarketplaceViewRendererFacts
         Assert.Equal(["marketplace:app:alice/tasks"], appKindRows);
     }
 
+    [Fact]
+    public void Render_ExperienceDetail_ShowsSingleSelectedFileInsteadOfStackedCodeWall()
+    {
+        var bundle = new ExperienceBundle(
+            Manifest: new ExperienceManifest(
+                ExperienceId: "into-chat/software-engineering",
+                Publisher: "into-chat",
+                Version: "1.0.0",
+                Title: "Software Engineering",
+                Summary: "Autonomous SWE skills",
+                Icon: "code-2",
+                Category: "Experience",
+                ScreenAppKeys: ["engineer"],
+                RequiredContracts: ["IWork"],
+                Sha256: "abcdef0123456789",
+                ScriptCount: 2,
+                FeatureCount: 2,
+                OwnerRuleCount: 0),
+            Scripts:
+            [
+                new ExperienceBehaviorScript("swe/intake", "// intake script", "111"),
+                new ExperienceBehaviorScript("swe/architect", "// architect script", "222"),
+            ],
+            FeatureFiles:
+            [
+                new ExperienceFeatureFile("swe-intake.feature", "Feature: Intake"),
+                new ExperienceFeatureFile("swe-delivery.feature", "Feature: Delivery"),
+            ],
+            OwnerRules: []);
+
+        var defaultRender = MarketplaceViewRenderer.Render(SampleState() with
+        {
+            SelectedKind = "experience",
+            SelectedId = bundle.Manifest.ExperienceId,
+            SelectedExperience = bundle,
+        });
+        var defaultBlocks = AllNodes(defaultRender).OfType<Surface>().Where(static s => s.Kind.StartsWith("code:", StringComparison.Ordinal)).ToArray();
+        var singleDefault = Assert.Single(defaultBlocks);
+        Assert.Equal("intake.cs", singleDefault.Title);
+
+        var featureRender = MarketplaceViewRenderer.Render(SampleState() with
+        {
+            SelectedKind = "experience",
+            SelectedId = bundle.Manifest.ExperienceId,
+            SelectedExperience = bundle,
+            SelectedFile = "feature:swe-delivery.feature",
+        });
+        var featureBlocks = AllNodes(featureRender).OfType<Surface>().Where(static s => s.Kind.StartsWith("code:", StringComparison.Ordinal)).ToArray();
+        var singleFeature = Assert.Single(featureBlocks);
+        Assert.Equal("swe-delivery.feature", singleFeature.Title);
+    }
+
     private static string[] RowKeys(Node root)
         => [.. AllNodes(root)
-            .OfType<SettingRowNode>()
+            .OfType<NavItemNode>()
             .Select(r => r.Key)
+            .Concat(AllNodes(root).OfType<SettingRowNode>().Select(r => r.Key))
             .Where(static k => !string.IsNullOrEmpty(k))];
 
     private static IEnumerable<Node> AllNodes(object? value) => value switch

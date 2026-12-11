@@ -2,7 +2,7 @@ using DigitalBrain.UI;
 
 namespace IntoChat.OS.UI;
 
-/// <summary>Semantic button style presets emitted as typed <see cref="Mix.Style()"/> blocks.</summary>
+/// <summary>Semantic button style presets emitted as typed <see cref="Mix.Style()"/> token blocks.</summary>
 public enum ButtonMixPreset
 {
     Primary,
@@ -12,54 +12,58 @@ public enum ButtonMixPreset
 }
 
 /// <summary>
-/// Shared fluent <see cref="Mix.Style()"/> tokens for IntoChat OS surfaces and controls,
-/// aligned with <c>ui/lib/src/theme/ui_tokens.dart</c> and <c>ui/lib/src/primitives/style.dart</c>.
+/// Pure semantic <see cref="Mix.Style()"/> token definitions for IntoChat OS surfaces and controls.
+/// Pixel geometry (padding, radius, height, density) is owned exclusively by Flutter's <c>UiMixTokens</c> and <c>UiTokens</c>.
 /// </summary>
 public static class OsMixStyles
 {
-    /// <summary>Single primary CTA style of a surface (DESIGN.md flat materiality).</summary>
+    /// <summary>Single primary CTA style of a surface (semantic tokens only).</summary>
     public static UiStyleBuilder PrimaryButton(bool small = false)
-        => Mix.Style()
+    {
+        _ = small;
+        return Mix.Style()
             .Tone(UiTone.Accent)
             .Typography(UiTypography.Label)
-            .Padding(x: small ? 10 : 14, y: small ? 5 : 8)
-            .Radius(small ? 8 : 10)
             .Elevation(UiElevation.Flat)
             .Motion(UiMotion.Snappy)
             .OnHover(s => s.Tone(UiTone.AccentStrong));
+    }
 
-    /// <summary>Standard secondary desktop action button.</summary>
+    /// <summary>Standard secondary desktop action button (semantic tokens only).</summary>
     public static UiStyleBuilder SecondaryButton(bool small = false)
-        => Mix.Style()
+    {
+        _ = small;
+        return Mix.Style()
             .Tone(UiTone.Secondary)
             .Typography(UiTypography.Label)
-            .Padding(x: small ? 10 : 14, y: small ? 5 : 8)
-            .Radius(small ? 8 : 10)
             .Elevation(UiElevation.Flat)
             .Motion(UiMotion.Snappy)
             .OnHover(s => s.Tone(UiTone.Subtle));
+    }
 
-    /// <summary>Quiet borderless toolbar/inline action button.</summary>
+    /// <summary>Quiet borderless toolbar/inline action button (semantic tokens only).</summary>
     public static UiStyleBuilder GhostButton(bool small = false)
-        => Mix.Style()
+    {
+        _ = small;
+        return Mix.Style()
             .Tone(UiTone.Ghost)
             .Typography(UiTypography.Label)
-            .Padding(x: small ? 9 : 12, y: small ? 5 : 7)
-            .Radius(small ? 8 : 10)
             .Motion(UiMotion.Snappy)
             .OnHover(s => s.Tone(UiTone.Subtle));
+    }
 
-    /// <summary>Destructive action button with danger tone.</summary>
+    /// <summary>Destructive action button with danger tone (semantic tokens only).</summary>
     public static UiStyleBuilder DangerButton(bool small = false)
-        => Mix.Style()
+    {
+        _ = small;
+        return Mix.Style()
             .Tone(UiTone.Danger)
             .Typography(UiTypography.Label)
-            .Padding(x: small ? 10 : 14, y: small ? 5 : 8)
-            .Radius(small ? 8 : 10)
             .Elevation(UiElevation.Flat)
             .Motion(UiMotion.Snappy);
+    }
 
-    /// <summary>Returns the canonical <see cref="UiStyleBuilder"/> for a <see cref="ButtonMixPreset"/>.</summary>
+    /// <summary>Returns the canonical semantic <see cref="UiStyleBuilder"/> for a <see cref="ButtonMixPreset"/>.</summary>
     public static UiStyleBuilder ForButtonPreset(ButtonMixPreset preset, bool small = false) => preset switch
     {
         ButtonMixPreset.Primary => PrimaryButton(small),
@@ -73,8 +77,6 @@ public static class OsMixStyles
         => Mix.Style()
             .Tone(UiTone.Accent)
             .Typography(UiTypography.Label)
-            .Padding(x: 18, y: 10)
-            .Radius(10)
             .Elevation(UiElevation.Raised)
             .Motion(UiMotion.Spring)
             .OnHover(s => s.Tone(UiTone.AccentStrong).Elevation(UiElevation.Floating))
@@ -87,8 +89,6 @@ public static class OsMixStyles
             ? Mix.Style()
                 .Tone(UiTone.AccentTint)
                 .Typography(UiTypography.Label)
-                .Padding(x: 12, y: 5)
-                .Radius(999)
                 .Elevation(UiElevation.Flat)
                 .Motion(UiMotion.Snappy)
                 .OnHover(s => s.Tone(UiTone.Accent))
@@ -97,67 +97,52 @@ public static class OsMixStyles
             : Mix.Style()
                 .Tone(UiTone.Ghost)
                 .Typography(UiTypography.Label)
-                .Padding(x: 12, y: 5)
-                .Radius(999)
                 .Motion(UiMotion.Snappy)
                 .OnHover(s => s.Tone(UiTone.Subtle))
                 .OnPress(s => s.Scale(0.97));
 
     /// <summary>Compact inline navigation or cross-app link button.</summary>
     public static UiStyleBuilder LinkAction(bool small = true)
-        => Mix.Style()
+    {
+        _ = small;
+        return Mix.Style()
             .Tone(UiTone.Link)
             .Typography(UiTypography.Label)
-            .Padding(x: small ? 8 : 10, y: small ? 4 : 6)
-            .Radius(8)
             .Motion(UiMotion.Snappy)
             .OnHover(s => s.Tone(UiTone.AccentTint))
             .OnPress(s => s.Scale(0.97));
+    }
 
     /// <summary>Icon-only toolbar / chrome button with snappy micro-scale press feedback.</summary>
     public static UiStyleBuilder IconButton()
         => Mix.Style()
             .Tone(UiTone.Ghost)
-            .Padding(6)
-            .Radius(8)
             .Motion(UiMotion.Snappy)
             .OnHover(s => s.Tone(UiTone.Subtle))
             .OnPress(s => s.Scale(0.94))
             .OnFocus(s => s.Elevation(UiElevation.Subtle));
 
-    /// <summary>Structured card container style with flat Warm Paper/Ink tokens and 1px hairline border.</summary>
+    /// <summary>Structured card container style with flat semantic tokens.</summary>
     public static UiStyleBuilder Card(bool accent = false, bool elevated = false)
     {
         _ = elevated;
         return Mix.Style()
             .Tone(accent ? UiTone.AccentTint : UiTone.Card)
-            .Elevation(UiElevation.Flat)
-            .Padding(16)
-            .Radius(12);
+            .Elevation(UiElevation.Flat);
     }
 
-    /// <summary>Structured surface container style aligned with <see cref="SurfaceKind"/> (flat DESIGN.md materiality).</summary>
-    public static UiStyleBuilder Surface(string kind = SurfaceKind.Elevated, double padding = 18) => kind switch
+    /// <summary>Structured surface container style aligned with <see cref="SurfaceKind"/>.</summary>
+    public static UiStyleBuilder Surface(string kind = SurfaceKind.Elevated, double padding = 18)
     {
-        SurfaceKind.Recessed => Mix.Style()
-            .Tone(UiTone.Subtle)
-            .Elevation(UiElevation.Flat)
-            .Padding(padding)
-            .Radius(12),
-        SurfaceKind.Subtle => Mix.Style()
-            .Tone(UiTone.Subtle)
-            .Elevation(UiElevation.Flat)
-            .Padding(padding)
-            .Radius(12),
-        SurfaceKind.Acrylic => Mix.Style()
-            .Tone(UiTone.Elevated)
-            .Elevation(UiElevation.Flat)
-            .Padding(padding)
-            .Radius(12),
-        _ => Mix.Style()
-            .Tone(UiTone.Elevated)
-            .Elevation(UiElevation.Flat)
-            .Padding(padding)
-            .Radius(12),
-    };
+        _ = padding;
+        return kind switch
+        {
+            SurfaceKind.Recessed or SurfaceKind.Subtle => Mix.Style()
+                .Tone(UiTone.Subtle)
+                .Elevation(UiElevation.Flat),
+            _ => Mix.Style()
+                .Tone(UiTone.Elevated)
+                .Elevation(UiElevation.Flat),
+        };
+    }
 }

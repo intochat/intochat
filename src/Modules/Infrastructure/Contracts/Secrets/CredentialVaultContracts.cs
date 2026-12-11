@@ -82,12 +82,23 @@ public readonly record struct VaultSecretRef
 /// <summary>Metadata for an item in a credential vault. Never carries plaintext secret values.</summary>
 public sealed record VaultItemSummary(string Id, string Title, string VaultName, string Category);
 
+/// <summary>The external credential vault a <see cref="ICredentialVault"/> speaks to. A reference's scheme is the
+/// provider's own (<c>op://</c> for 1Password Connect, <c>bw://</c> for Vaultwarden).</summary>
+public enum CredentialVaultProvider
+{
+    OnePasswordConnect = 0,
+    Vaultwarden = 1,
+}
+
 /// <summary>
 /// Unified domain port for resolving human-managed credentials by <see cref="SecretRef"/>
 /// and browsing vault metadata without duplicating plaintext secrets into OS state.
 /// </summary>
 public interface ICredentialVault
 {
+    /// <summary>Which vault this implementation reads, so a person can tell one connection from another.</summary>
+    CredentialVaultProvider Provider { get; }
+
     /// <summary>Resolves the plaintext value for <paramref name="reference"/>, or <see langword="null"/> if not found.</summary>
     ValueTask<string?> ResolveAsync(VaultSecretRef reference, CancellationToken cancellationToken = default);
 

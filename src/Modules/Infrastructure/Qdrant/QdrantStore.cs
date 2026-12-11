@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -6,6 +7,12 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+
+internal static class QdrantTelemetry
+{
+    public const string SourceName = "IntoChat.Qdrant";
+    public static readonly ActivitySource Source = new(SourceName);
+}
 
 /// <summary>
 /// Backing Qdrant store shared by <see cref="QdrantNeuron"/> and hybrid vector memory.
@@ -76,6 +83,7 @@ internal sealed class QdrantStore : IQdrant
 
         // Ensure multi-tenant keyword index on brainId (is_tenant = true) and integer range index on occurredAtMs.
         await TryEnsurePayloadIndexAsync(escaped, "brainId", new { type = "keyword", is_tenant = true }, ct).ConfigureAwait(false);
+        await TryEnsurePayloadIndexAsync(escaped, "memoryId", "keyword", ct).ConfigureAwait(false);
         await TryEnsurePayloadIndexAsync(escaped, "occurredAtMs", "integer", ct).ConfigureAwait(false);
         await TryEnsurePayloadIndexAsync(escaped, "conversationId", "keyword", ct).ConfigureAwait(false);
         await TryEnsurePayloadIndexAsync(escaped, "kind", "keyword", ct).ConfigureAwait(false);
@@ -153,6 +161,11 @@ internal sealed class QdrantStore : IQdrant
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         if (points is null || points.Length == 0) { return; }
 
+        using var activity = QdrantTelemetry.Source.StartActivity("qdrant.upsert", ActivityKind.Client);
+        activity?.SetTag("db.system", "qdrant");
+        activity?.SetTag("db.collection.name", collection);
+        activity?.SetTag("qdrant.points_count", points.Length);
+
         if (_http is null)
         {
             var bucket = _inMemory.GetOrAdd(collection, static _ => new ConcurrentDictionary<Guid, QdrantPoint>());
@@ -185,6 +198,11 @@ internal sealed class QdrantStore : IQdrant
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         var capped = Math.Clamp(limit, 1, 100);
+
+        using var activity = QdrantTelemetry.Source.StartActivity("qdrant.search", ActivityKind.Client);
+        activity?.SetTag("db.system", "qdrant");
+        activity?.SetTag("db.collection.name", collection);
+        activity?.SetTag("qdrant.limit", capped);
 
         if (_http is null)
         {
@@ -270,12 +288,47 @@ internal sealed class QdrantStore : IQdrant
         return [.. list];
     }
 
+    public async Task DeleteAsync(string collection, QdrantFilter filter, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        ArgumentNullException.ThrowIfNull(filter);
+
+        if (_http is null)
+        {
+            if (!_inMemory.TryGetValue(collection, out var bucket)) { return; }
+            foreach (var kv in bucket)
+            {
+                if (MatchesFilter(kv.Value, filter))
+                {
+                    bucket.TryRemove(kv.Key, out _);
+                }
+            }
+            return;
+        }
+
+        var must = BuildMustClauses(filter);
+        if (must.Count == 0) { return; }
+
+        var body = new { filter = new { must } };
+        using var resp = await _http.PostAsJsonAsync(
+            $"/collections/{Uri.EscapeDataString(collection)}/points/delete?wait=true",
+            body,
+            JsonOptions,
+            ct).ConfigureAwait(false);
+        if (resp.StatusCode == HttpStatusCode.NotFound) { return; }
+        resp.EnsureSuccessStatusCode();
+    }
+
     private static List<object> BuildMustClauses(QdrantFilter? filter)
     {
         var must = new List<object>();
         if (!string.IsNullOrWhiteSpace(filter?.BrainId))
         {
             must.Add(new { key = "brainId", match = new { value = filter.BrainId } });
+        }
+        if (!string.IsNullOrWhiteSpace(filter?.MemoryId))
+        {
+            must.Add(new { key = "memoryId", match = new { value = filter.MemoryId } });
         }
         if (!string.IsNullOrWhiteSpace(filter?.Source))
         {
@@ -322,6 +375,11 @@ internal sealed class QdrantStore : IQdrant
         if (filter is null) { return true; }
         if (!string.IsNullOrWhiteSpace(filter.BrainId)
             && (!point.Payload.TryGetValue("brainId", out var b) || !string.Equals(b, filter.BrainId, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+        if (!string.IsNullOrWhiteSpace(filter.MemoryId)
+            && (!point.Payload.TryGetValue("memoryId", out var m) || !string.Equals(m, filter.MemoryId, StringComparison.Ordinal)))
         {
             return false;
         }

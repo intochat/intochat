@@ -15,7 +15,7 @@ public sealed class GalleryAppContractFacts(FlagshipAppsRuntimeFixture fixture)
         var ct = TestContext.Current.CancellationToken;
         await using var app = await Open(NeuronRuntimeKind.TestOS, ct: ct);
 
-        app.ShouldDisplayText("Message").ShouldDisplayText("Event log");
+        app.ShouldDisplayText("Message").ShouldDisplayText("Published Neuron Signals");
         var gen0 = app.CurrentView.Generation;
 
         await app.Send(new GalleryOpen("jsonTree"), ct);

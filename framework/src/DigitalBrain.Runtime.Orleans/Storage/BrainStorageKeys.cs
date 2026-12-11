@@ -105,7 +105,7 @@ public sealed class BrainStorageKeys(IBrainKeyCustody custody, IOptions<BrainSto
             { throw new CryptographicException("The brain key is missing; existing state must not be opened with a replacement key."); }
             var key = RandomNumberGenerator.GetBytes(32);
             var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            BrainLog.WriteFlushed(pending, custody.Wrap(brainId, context, key));
+            File.WriteAllBytes(pending, custody.Wrap(brainId, context, key));
             try { File.Move(pending, path); }
             catch (IOException) when (File.Exists(path)) { File.Delete(pending); return Task.FromResult(custody.Unwrap(brainId, context, File.ReadAllBytes(path))); }
             return Task.FromResult(key);

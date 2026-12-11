@@ -17,6 +17,24 @@ internal sealed class AttachmentsNeuron(FileAttachmentStore files) : Neuron, IAt
         return [.. rows.Select(static r => r[0]).Where(static n => !string.IsNullOrWhiteSpace(n)).Select(static n => n!)];
     }
 
+    public async Task<string[]> Columns(string attachmentId, string table, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(table);
+        var trimmed = table.Trim();
+        if (!trimmed.All(static ch => char.IsLetterOrDigit(ch) || ch == '_'))
+        {
+            throw new ArgumentException($"Invalid SQLite table identifier '{table}'.", nameof(table));
+        }
+
+        var rows = await Query(
+            attachmentId,
+            $"SELECT name FROM pragma_table_info('{trimmed}')",
+            [],
+            256,
+            ct).ConfigureAwait(true);
+        return [.. rows.Select(static r => r[0]).Where(static n => !string.IsNullOrWhiteSpace(n)).Select(static n => n!)];
+    }
+
     public async Task<string?[][]> Query(string attachmentId, string sql, string?[] parameters, int maxRows, CancellationToken ct = default)
     {
         RequireSameBrain();

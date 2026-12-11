@@ -40,7 +40,7 @@ internal sealed record CompiledAppPackage(
 /// restrictions via Roslyn's <see cref="SemanticModel"/>, and extracts exact capability, signal, and
 /// <c>[PersonOnly]</c> metadata.
 /// </summary>
-internal sealed partial class AppPackageCompiler
+internal sealed class AppPackageCompiler
 {
     internal static AppPackageCompiler Shared { get; } = new();
 
@@ -59,7 +59,15 @@ internal sealed partial class AppPackageCompiler
         global using DigitalBrain.Rules;
         global using DigitalBrain.Time;
         global using DigitalBrain.UI;
+        global using IntoChat.OS.Modules.AI.Memory;
+        global using IntoChat.OS.Modules.Apps;
         global using IntoChat.OS.Modules.Apps.Scripts;
+        global using IntoChat.OS.Modules.Behaviors;
+        global using IntoChat.OS.Modules.Flutter.Conversations;
+        global using IntoChat.OS.Modules.Google.Gmail;
+        global using IntoChat.OS.Modules.Linear;
+        global using IntoChat.OS.Modules.Microsoft.GitHub;
+        global using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
         """;
 
     private const string ScriptGlobalsPath = "DigitalBrainScriptBootstrap.g.cs";
@@ -213,7 +221,7 @@ internal sealed partial class AppPackageCompiler
         foreach (var tree in userTrees)
         {
             var semanticModel = compilation.GetSemanticModel(tree);
-            var inspector = new UserScriptSemanticInspector(
+            var inspector = new BehaviorScriptSemanticInspector(
                 semanticModel,
                 errors,
                 scopedContracts,
@@ -262,6 +270,10 @@ internal sealed partial class AppPackageCompiler
             if (errors.Count == 0)
             {
                 errors.Add("Behavior script compilation failed.");
+            }
+            else if (errors.Any(static e => e.Contains("CS5001", StringComparison.Ordinal)))
+            {
+                errors.Add("Hint: Behavior scripts are top-level C# programs (no wrapping class/Main needed) with pre-bound `Brain` and `ct` globals. Example: `await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) { var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id)); await conv.PostReply(\"ino\", \"hi\", ct: ct); }`");
             }
 
             var failedCaps = new BehaviorCapabilities(
@@ -327,7 +339,7 @@ internal sealed partial class AppPackageCompiler
         return chars.Length == 0 ? "BehaviorScript" : new string(chars);
     }
 
-    private static Type? ResolveLoadedType(string fullName)
+    internal static Type? ResolveLoadedType(string fullName)
     {
         var normalized = NormalizeContractName(fullName);
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
@@ -353,10 +365,10 @@ internal sealed partial class AppPackageCompiler
         return (comma >= 0 ? raw[..comma] : raw).Trim();
     }
 
-    private static string SignalAliasOf(Type signal)
+    internal static string SignalAliasOf(Type signal)
         => signal.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? signal.Name;
 
-    private static string FullTypeName(ITypeSymbol type)
+    internal static string FullTypeName(ITypeSymbol type)
     {
         if (type is INamedTypeSymbol named)
         {
@@ -375,7 +387,7 @@ internal sealed partial class AppPackageCompiler
         return type.ToDisplayString();
     }
 
-    private static string ClrTypeName(INamedTypeSymbol type)
+    internal static string ClrTypeName(INamedTypeSymbol type)
     {
         var def = type.OriginalDefinition;
         var leaf = def.Arity > 0 ? $"{def.Name}`{def.Arity}" : def.Name;

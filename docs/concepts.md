@@ -67,12 +67,12 @@ Neurons whose contracts carry `[Offered]` (such as `ITable`) can also be shared 
 
 A component is the one packaging unit that replaces the module and the system app, one at a time. It lives in `src/Components/<Name>` and owns everything about one capability:
 
-- **Contracts**: the neuron interfaces, signals and records other code may use, in `Contracts/IntoChat.<Name>.Contracts.csproj`. Other modules and components are meant to reference a component only through this assembly; `ComponentFacts` checks that direction for a component's own references, not yet for a module's.
+- **Contracts**: the neuron interfaces, signals and records other code may use, in `Contracts/IntoChat.<Name>.Contracts.csproj`. Other modules and components are meant to reference a component only through this assembly; nothing checks that direction now that `ComponentFacts` is gone.
 - **Neurons**: the implementation, in `Neurons/` inside `IntoChat.<Name>.csproj`.
 - **Signals**: the facts its neurons publish, declared beside the contracts.
 - **Screens**: the apps a person opens, in `Screens/`. A screen is a neuron whose name starts `app.`; C# decides what is on screen and Flutter draws it.
 
-Aspire is the example: `src/Components/Aspire` holds the contracts (`IAspire`, `ICandidate`, `ICandidates`, `IDeployment`), the telemetry, candidate and deployment neurons, the locations candidates boot on (`LocalSlotCandidateSandbox`, `AcaJobCandidateSandbox`, each an `IWorkspaceSandbox` that `EngineerLiveVerifier` probes through), and the `app.aspire` screen (`AspireApp`). `IAspire` reads the running app's resources, logs and traces. Its one writing verb is `Restart`: a person who calls it directly restarts the resource at once; any other caller gets `"pending"` and the restart runs when a person approves it. Refusals are returned values, not exceptions. The rules a component follows are enforced by `ComponentFacts`. See [modules](modules.md).
+Aspire is the example: `src/Components/Aspire` holds the contracts (`IAspire`, `ICandidate`, `ICandidates`, `IDeployment`), the telemetry, candidate and deployment neurons, the locations candidates boot on (`LocalSlotCandidateSandbox`, `AcaJobCandidateSandbox`, each an `IWorkspaceSandbox` that `EngineerLiveVerifier` probes through), and the `app.aspire` screen (`AspireApp`). `IAspire` reads the running app's resources, logs and traces. Its one writing verb is `Restart`: a person who calls it directly restarts the resource at once; any other caller gets `"pending"` and the restart runs when a person approves it. Refusals are returned values, not exceptions. See [modules](modules.md) for the shape a component follows.
 
 Only Aspire has moved so far. Every other module is still in `src/Modules` and every other system app in `src/IntoChat.OS.Apps`; the two layouts coexist.
 

@@ -27,7 +27,7 @@ public static class CreatorInspector
 
         List<Node> children =
         [
-            HStack(Space.Xs)[
+            HStack(Space.Sm)[
                 SectionHeader("Inspector"),
                 FlexSpacer(),
                 GhostButton("Clear selection", "x")
@@ -36,6 +36,7 @@ public static class CreatorInspector
                     .Sends(new CreatorSelect())
             ],
         ];
+
         if (controls?.TabStrip(CreatorView.InspectorTabsKey, InspectorTabsOf(state)) is { } tabs)
         {
             children.Add(tabs);
@@ -73,76 +74,104 @@ public static class CreatorInspector
                     : null;
             if (!string.IsNullOrWhiteSpace(scriptName))
             {
-                yield return HStack(Space.Xs)[
-                    StatusPill(StatusKind.Done, $"script · {scriptName}"),
-                    MutedText(state.Selected.Id)
-                ];
-                yield return HStack(Space.Xs)[
-                    Button("Revoke Grants", "shield-off")
-                        .Key($"inspector-revoke-script:{scriptName}")
-                        .Small()
-                        .Sends(new CreatorRevokeScript(scriptName))
-                ];
+                yield return SettingsSection(
+                    $"inspector-script:{scriptName}",
+                    "Held Script",
+                    [
+                        SettingRow(
+                            $"inspector-script-id:{scriptName}",
+                            scriptName,
+                            state.Selected.Id,
+                            control: StatusWord(StatusKind.Done, "Active"),
+                            below: Button("Revoke Grants", "shield-off")
+                                .Key($"inspector-revoke-script:{scriptName}")
+                                .Small()
+                                .Sends(new CreatorRevokeScript(scriptName)),
+                            icon: "terminal"),
+                    ]);
             }
             else if (inspection.Alias is { } alias)
             {
                 var ghost = inspection.Id.StartsWith("draft:", StringComparison.Ordinal);
-                yield return HStack(Space.Xs)[
-                    StatusPill(ghost ? StatusKind.Working : StatusKind.Done, ghost ? $"Building · {alias}" : alias),
-                    MutedText(inspection.Id)
-                ];
-
-                if (!ghost)
-                {
-                    yield return HStack(Space.Xs)[
+                Node? unitActions = ghost
+                    ? null
+                    : HStack(Space.Xs)[
                         Button("Preview Live", "eye")
                             .Key("preview-unit-live")
                             .Small()
                             .Sends(new CreatorSelect("mode:live")),
-                        new Button("open-unit-window", $"Open {alias}", Intent: AppSignals.OpenApp(alias))
-                        {
-                            Small = true,
-                            Icon = "external-link",
-                            Style = OsMixStyles.LinkAction(),
-                        },
                         Button("Share as App-Post", "share-2")
                             .Key("share-unit")
                             .Small()
-                            .Sends(new CreatorShare(alias))
-                    ];
-                }
-            }
-            else
-            {
-                var isApp = IntoChat.OS.Host.Primitives.AppRef.TryParse(inspection.Id, out var appRef);
-                yield return HStack(Space.Xs)[
-                    StatusPill(StatusKind.Idle, isApp ? appRef.Name : inspection.Id),
-                    MutedText(isApp ? "Compiled App" : "Kernel Neuron")
-                ];
-                if (isApp)
-                {
-                    var app = appRef.Name;
-                    yield return HStack(Space.Xs)[
-                        PrimaryButton($"Preview {app}", "eye")
-                            .Key("preview-compiled-app")
-                            .Small()
-                            .Sends(new CreatorSelect("mode:live")),
-                        new Button("open-app", $"Open {app}", Intent: AppSignals.OpenApp(app))
+                            .Sends(new CreatorShare(alias)),
+                        new Button("open-unit-window", $"Open {alias} ↗", Intent: AppSignals.OpenApp(alias))
                         {
                             Small = true,
                             Icon = "external-link",
                             Style = OsMixStyles.LinkAction(),
                         }
-                    ];
-                }
+                    ].ToNode();
+
+                yield return SettingsSection(
+                    $"inspector-unit:{alias}",
+                    "Inspected Unit",
+                    [
+                        SettingRow(
+                            $"inspector-unit-row:{alias}",
+                            alias,
+                            inspection.Id,
+                            control: StatusWord(ghost ? StatusKind.Working : StatusKind.Done, ghost ? "Building" : "Deployed"),
+                            below: unitActions,
+                            icon: "cpu"),
+                    ]);
+            }
+            else
+            {
+                var isApp = IntoChat.OS.Host.Primitives.AppRef.TryParse(inspection.Id, out var appRef);
+                Node? appActions = isApp
+                    ? HStack(Space.Xs)[
+                        Button($"Preview {appRef.Name}", "eye")
+                            .Key("preview-compiled-app")
+                            .Small()
+                            .Sends(new CreatorSelect("mode:live")),
+                        new Button("open-app", $"Open {appRef.Name} ↗", Intent: AppSignals.OpenApp(appRef.Name))
+                        {
+                            Small = true,
+                            Icon = "external-link",
+                            Style = OsMixStyles.LinkAction(),
+                        }
+                    ].ToNode()
+                    : null;
+
+                yield return SettingsSection(
+                    "inspector-node-meta",
+                    isApp ? "Compiled App" : "Kernel Neuron",
+                    [
+                        SettingRow(
+                            "inspector-node-row",
+                            isApp ? appRef.Name : inspection.Id,
+                            isApp ? inspection.Id : "Kernel address",
+                            control: StatusWord(StatusKind.Idle, isApp ? "App" : "Neuron"),
+                            below: appActions,
+                            icon: isApp ? Icons.LayoutGrid : "cpu"),
+                    ]);
             }
         }
         else if (state.Selected is null && timelineHops.Count == 0 && state.ActiveBehavior is { } behavior)
         {
-            yield return HStack(Space.Xs)[
-                StatusPill(behavior.IsMounted ? StatusKind.Done : StatusKind.Idle, behavior.ScriptId),
-                MutedText(behavior.IsMounted ? "Mounted Behavior" : "Behavior Workbench")
-            ];
+            yield return SettingsSection(
+                $"inspector-behavior:{behavior.ScriptId}",
+                "Active Skill",
+                [
+                    SettingRow(
+                        $"inspector-behavior-row:{behavior.ScriptId}",
+                        behavior.DisplayName,
+                        behavior.ScriptId,
+                        control: StatusWord(
+                            behavior.IsMounted ? StatusKind.Done : StatusKind.Idle,
+                            behavior.IsMounted ? "Mounted" : "Draft"),
+                        icon: "zap"),
+                ]);
         }
         else if (state.Selected is null && timelineHops.Count == 0)
         {
@@ -177,23 +206,33 @@ public static class CreatorInspector
             var buildBadge = inspection.DeployedUnit?.Hash is { Length: > 0 } hash
                 ? $"build {hash[..Math.Min(8, hash.Length)]}"
                 : (inspection.Synapse?.Form.ToString() ?? "Live Source");
-            yield return HStack(Space.Xs)[
-                StatusPill(passPct == 0 ? StatusKind.Error : StatusKind.Done, $"{selectedFile} · {passPct}%"),
-                MutedText(buildBadge)
-            ];
-        }
 
-        if (orderedFiles.Length > 1)
-        {
-            yield return HStack(Space.Xs, [.. orderedFiles.Select(file =>
-            {
-                var isSelected = string.Equals(file, selectedFile, StringComparison.Ordinal);
-                return (Node)(isSelected ? PrimaryButton(file) : GhostButton(file))
-                    .Key($"source-file:{file}")
-                    .Small()
-                    .Style(OsMixStyles.FilterPill(isSelected))
-                    .Sends(new CreatorSelect($"file:{file}"));
-            })]);
+            Node? filePicker = orderedFiles.Length > 1
+                ? HStack(Space.Xs, [.. orderedFiles.Select(file =>
+                {
+                    var isSelected = string.Equals(file, selectedFile, StringComparison.Ordinal);
+                    return (Node)GhostButton(file)
+                        .Key($"source-file:{file}")
+                        .Small()
+                        .Style(OsMixStyles.FilterPill(isSelected))
+                        .Sends(new CreatorSelect($"file:{file}"));
+                })]).ToNode()
+                : null;
+
+            yield return SettingsSection(
+                "inspector-source-meta",
+                "Source Artifact",
+                [
+                    SettingRow(
+                        "inspector-source-file",
+                        selectedFile,
+                        buildBadge,
+                        control: StatusWord(
+                            passPct == 0 ? StatusKind.Error : StatusKind.Done,
+                            string.Create(CultureInfo.InvariantCulture, $"{passPct}% pass")),
+                        below: filePicker,
+                        icon: "code"),
+                ]);
         }
 
         if (selectedFile is not null && inspection.FileText(selectedFile) is { } content)
@@ -225,17 +264,36 @@ public static class CreatorInspector
         if (inspection.Kind == Selection.Edge)
         {
             var parts = BrainGraph.ParseEdge(inspection.Id);
-            yield return MutedText(parts is { } p ? $"{p.From} → {p.To}" : inspection.Id);
+            var traceIds = inspection.Signals
+                .Select(static s => s.TraceId)
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .TakeLast(5)
+                .ToArray();
 
-            foreach (var traceId in inspection.Signals.Select(s => s.TraceId).OfType<string>().Distinct(StringComparer.Ordinal).TakeLast(5))
+            var rows = new List<Node>
             {
-                yield return Button($"Trace {traceId}", "activity")
-                    .Key($"open-trace:{traceId}")
-                    .Small()
-                    .Sends(new CreatorTrace(traceId))
-                    .ToNode();
+                SettingRow(
+                    "inspector-edge-route",
+                    parts is { } p ? $"{p.From} → {p.To}" : inspection.Id,
+                    inspection.Alias is { Length: > 0 } alias ? $"Signal: {alias}" : "Directed synapse edge",
+                    icon: "git-branch"),
+            };
+
+            if (traceIds.Length > 0)
+            {
+                rows.Add(SettingRow(
+                    "inspector-edge-traces",
+                    "Recent Traces",
+                    "Open a causal pulse timeline",
+                    below: HStack(Space.Xs, [.. traceIds.Select(traceId =>
+                        (Node)Button($"Trace {traceId}", "activity")
+                            .Key($"open-trace:{traceId}")
+                            .Small()
+                            .Sends(new CreatorTrace(traceId)))])));
             }
 
+            yield return SettingsSection("inspector-edge-signals", "Synapse Edge", rows);
             yield break;
         }
 
@@ -254,14 +312,24 @@ public static class CreatorInspector
                 [.. diff.Select(row => (IReadOnlyList<string>)row)]);
         }
 
-        foreach (var flowId in timelineHops.Select(h => h.FlowId).OfType<string>().Distinct(StringComparer.Ordinal))
+        var flowIds = timelineHops.Select(static h => h.FlowId).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        if (flowIds.Length > 0)
         {
-            yield return new Button($"open-flow:{flowId}", "Open the flow", Intent: AppSignals.OpenApp("tasks", flowId))
-            {
-                Small = true,
-                Icon = "tasks",
-                Style = OsMixStyles.LinkAction(),
-            };
+            yield return SettingsSection(
+                "inspector-linked-flows",
+                "Linked Tasks & Flows",
+                [
+                    .. flowIds.Select(flowId => (Node)SettingRow(
+                        $"inspector-flow-row:{flowId}",
+                        flowId,
+                        "Correlated execution flow",
+                        control: new Button($"open-flow:{flowId}", "Open the flow ↗", Intent: AppSignals.OpenApp("tasks", flowId))
+                        {
+                            Small = true,
+                            Icon = "tasks",
+                            Style = OsMixStyles.LinkAction(),
+                        }))
+                ]);
         }
     }
 
@@ -276,28 +344,46 @@ public static class CreatorInspector
         }
 
         var creatorGraph = CreatorStateSpaceInspector.CreatorGraph;
-        yield return HStack(Space.Xs)[
-            StatusPill(
-                creatorGraph.IsHealthy ? StatusKind.Done : StatusKind.Error,
-                creatorGraph.IsHealthy ? "Invariants Healthy" : $"{creatorGraph.Violations.Count} Violation(s)"),
-            MutedText(string.Create(
-                CultureInfo.InvariantCulture,
-                $"{creatorGraph.States.Count} states · {creatorGraph.AcceptedTransitions.Count} accepted / {creatorGraph.RejectedTransitions.Count} guarded"))
-        ];
+        yield return SettingsSection(
+            "inspector-state-space",
+            "State-Space Health",
+            [
+                SettingRow(
+                    "inspector-state-space-summary",
+                    "Creator Aggregate",
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{creatorGraph.States.Count} states · {creatorGraph.AcceptedTransitions.Count} accepted / {creatorGraph.RejectedTransitions.Count} guarded"),
+                    control: StatusWord(
+                        creatorGraph.IsHealthy ? StatusKind.Done : StatusKind.Error,
+                        creatorGraph.IsHealthy ? "Invariants Healthy" : $"{creatorGraph.Violations.Count} Violation(s)"),
+                    icon: "git-branch"),
+            ]);
         yield return StateGraphView(creatorGraph);
     }
 
     private static IEnumerable<Node> RenderScenariosTab(CreatorWorkspaceState state, Inspection inspection)
     {
         var alias = inspection.Alias;
-        yield return HStack(Space.Xs)[
-            PrimaryButton("Run scenario", "play")
-                .Key("run-scenario")
-                .Small()
-                .Guard(state.RequiresSelectedNode)
-                .Sends(new CreatorScenario(alias ?? "")),
-            MutedText(alias is { Length: > 0 } ? $"Unit: {alias}" : (state.ActiveBehavior is { } b ? $"Behavior: {b.ScriptId}" : "Select a behavior or unit first."))
-        ];
+        var targetCaption = alias is { Length: > 0 }
+            ? $"Unit: {alias}"
+            : (state.ActiveBehavior is { } b ? $"Behavior: {b.ScriptId}" : "Select a behavior or unit first.");
+
+        yield return SettingsSection(
+            "inspector-scenarios-runner",
+            "Scenario Verification",
+            [
+                SettingRow(
+                    "inspector-scenarios-row",
+                    "Deterministic Runner",
+                    targetCaption,
+                    control: Button("Run scenario", Icons.Play)
+                        .Key("run-scenario")
+                        .Small()
+                        .Guard(state.RequiresSelectedNode)
+                        .Sends(new CreatorScenario(alias ?? "")),
+                    icon: Icons.Play),
+            ]);
 
         if (state.ActiveBehavior is { } activeBehavior && !string.IsNullOrWhiteSpace(activeBehavior.FeatureText))
         {
@@ -335,30 +421,54 @@ public static class CreatorInspector
             return;
         }
 
-        children.Add(SectionHeader("Pending Approval Gate"));
+        var gateItems = new List<Node>(relevant.Length * 2);
         foreach (var apprv in relevant)
         {
-            children.Add(StatusPill(StatusKind.NeedsYou, "Needs Approval"));
             var visual = VisualCatalog.ForApproval(apprv.Subject);
-            children.Add(new ApprovalCardNode(
-                $"gate:{apprv.PlanId}",
-                apprv.PlanId,
-                apprv.Title,
-                apprv.Detail,
-                [],
-                Icon: visual.IconKey,
-                CapabilityLabel: visual.Label));
-            children.Add(HStack(6)[
-                PrimaryButton("Approve & Promote", Icons.Check)
+            var rows = new List<ApprovalRowNode>
+            {
+                new("Subject", "", apprv.Subject),
+                new("Kind", "", apprv.Kind.ToString()),
+            };
+            if (!string.IsNullOrWhiteSpace(apprv.TraceId))
+            {
+                rows.Add(new("Trace", "", apprv.TraceId));
+            }
+
+            gateItems.Add(ApprovalCard(
+                key: $"gate:{apprv.PlanId}",
+                id: apprv.PlanId,
+                title: apprv.Title,
+                summary: apprv.Detail,
+                rows: rows,
+                systemName: "Confirmations",
+                status: "pending",
+                icon: visual.IconKey,
+                capabilityLabel: visual.Label));
+            gateItems.Add(HStack(Space.Sm)[
+                Button("Approve & Promote", Icons.Check)
                     .Key($"approve:{apprv.PlanId}")
                     .Small()
                     .Sends(new CreatorApprove(apprv.PlanId)),
-                Button("Reject & Abort", "x")
+                GhostButton("Reject & Abort", "x")
                     .Key($"reject:{apprv.PlanId}")
                     .Small()
                     .Sends(new CreatorReject(apprv.PlanId))
             ]);
         }
+
+        children.Add(SettingsSection(
+            "inspector-approval-gates",
+            "Pending Approval Gates",
+            [
+                SettingRow(
+                    "inspector-approval-status",
+                    "Owner Confirmation Required",
+                    "Resolve directly in person on this [OwnerSurface]",
+                    control: StatusWord(StatusKind.NeedsYou, string.Create(CultureInfo.InvariantCulture, $"{relevant.Length} pending")),
+                    below: VStack(Space.Sm, [.. gateItems]),
+                    icon: "shield-alert"),
+            ]));
     }
 
     public static TabStripProps InspectorTabsOf(CreatorWorkspaceState state)

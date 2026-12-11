@@ -15,12 +15,12 @@ namespace DigitalBrain.Runtime.Orleans.Testing;
 /// </summary>
 internal static class RuntimeTestHooks
 {
-    /// <summary>Runs a checkpoint of <paramref name="brain"/>'s journal now, trimming each publisher at its retention floor.</summary>
-    public static async Task ForceCheckpoint(IServiceProvider services, string brain, CancellationToken ct)
+    /// <summary>Runs retention compaction on <paramref name="brain"/>'s signal outbox and persists the updated floor.</summary>
+    public static Task ForceCheckpoint(IServiceProvider services, string brain, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(services);
-        var log = await services.GetRequiredService<BrainLogs>().For(brain).ConfigureAwait(false);
-        await log.Checkpoint(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        return services.GetRequiredService<Storage.OrleansBrainCoordinator>().For(brain).CheckpointAsync(ct);
     }
 
     /// <summary>Moves the clock runtime services read for SessionTtl forward by <paramref name="by"/> (04-13).</summary>
@@ -31,13 +31,13 @@ internal static class RuntimeTestHooks
     }
 
     /// <summary>How many live subscriptions <paramref name="subscriber"/> holds for <paramref name="signal"/> from <paramref name="source"/>'s brain.</summary>
-    public static async Task<int> SubscriptionCount(IServiceProvider services, NeuronId subscriber, NeuronId source, Type signal)
+    public static Task<int> SubscriptionCount(IServiceProvider services, NeuronId subscriber, NeuronId source, Type signal)
     {
         ArgumentNullException.ThrowIfNull(services);
-        var log = await services.GetRequiredService<BrainLogs>().For(subscriber.Brain.Value).ConfigureAwait(false);
-        var subs = log.Subscriptions.All.FirstOrDefault(s => s.Subscriber == subscriber);
+        var journal = services.GetRequiredService<Storage.OrleansBrainCoordinator>().For(subscriber.Brain.Value);
+        var subs = journal.Subscriptions.All.FirstOrDefault(s => s.Subscriber == subscriber);
         var alias = SignalAliases.Of(signal);
-        return subs?.Entries.Count(e => (e.Source == source || (e.IsBrainWide && e.Source is null)) && e.Aliases.Contains(alias)) ?? 0;
+        return Task.FromResult(subs?.Entries.Count(e => (e.Source == source || (e.IsBrainWide && e.Source is null)) && e.Aliases.Contains(alias)) ?? 0);
     }
 
     /// <summary>A typed proxy, from outside any neuron, to the hosted neuron <paramref name="id"/>.</summary>

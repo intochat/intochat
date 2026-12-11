@@ -19,7 +19,7 @@ public sealed class NamespaceSchemeFacts
         if (assembly.StartsWith("IntoChat.OS.Modules.", StringComparison.Ordinal)
             && type.IsPublic
             && !ns.StartsWith("IntoChat.OS.Modules.", StringComparison.Ordinal)
-            && !(assembly is "IntoChat.OS.Modules.Plugins" or "IntoChat.OS.Modules.Plugins.Contracts"
+            && !(assembly is "IntoChat.OS.Modules.Plugins" or "IntoChat.OS.Modules.Plugins.Contracts" or "IntoChat.OS.Modules.Workspace" or "IntoChat.OS.Modules.Workspace.Contracts"
                 && (ns == "IntoChat.Muncly" || ns.StartsWith("IntoChat.Muncly.", StringComparison.Ordinal)
                     || ns == "IntoChat.Treg" || ns.StartsWith("IntoChat.Treg.", StringComparison.Ordinal)
                     || ns == "IntoChat.OS.Host.Webhooks"))

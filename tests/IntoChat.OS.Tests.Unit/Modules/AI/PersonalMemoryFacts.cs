@@ -1,7 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.AgentApp;
+using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
@@ -99,10 +99,72 @@ public sealed class PersonalMemoryFacts
     }
 
     [Fact]
-    public void PersonalMemoryIsInCuratedContractsAndInoContexts()
+    public void PersonalMemoryAndMemoryEntryAreInCuratedContractsAndInoContexts()
     {
         Assert.True(AppAgentContractPolicy.IsAllowedContract(typeof(IPersonalMemory).FullName));
+        Assert.True(AppAgentContractPolicy.IsAllowedContract(typeof(IMemoryEntry).FullName));
         Assert.Contains("context/personal.standing", UniversalAgentCapabilities.InoContexts);
+    }
+
+    [Fact]
+    public async Task PerMemoryGrainsPersistSourceOfTruthProjectPointersPurgeOnForgetAndRebuildIndexes()
+    {
+        var index = new LocalHybridVectorMemoryIndex();
+        var services = new ServiceCollection()
+            .AddSingleton<IVectorMemoryIndex>(index)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = OwnerBrain;
+            o.Services = services;
+        });
+        os.Register<MemoryEntryNeuron>();
+        os.Register<PersonalMemoryNeuron>();
+        os.Register<FakeRelateGraphNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+        var pm = os.Brain.Get<IPersonalMemory>();
+
+        // 1. Save an episode -> writes authoritative MemoryEntryNeuron grain + Qdrant pointer
+        await pm.RecordEpisode(new MemoryEpisodeInput(
+            EpisodeId: "call-room-77",
+            ConversationId: "conversations/team",
+            Kind: MemorySourceKind.VoiceVideoCall,
+            Trust: MemoryTrustLevel.SharedParticipant,
+            Title: "Group Architecture Call",
+            StartedAt: new DateTimeOffset(2026, 5, 1, 14, 0, 0, TimeSpan.Zero),
+            EndedAt: new DateTimeOffset(2026, 5, 1, 14, 30, 0, TimeSpan.Zero),
+            Participants: ["Vlad", "Alex"],
+            Chunks:
+            [
+                new MemoryTurnChunkInput("t-1", "vlad", "Vlad", IsOwner: true, "We decided to store each memory as its own Orleans grain blob.", new DateTimeOffset(2026, 5, 1, 14, 5, 0, TimeSpan.Zero)),
+                new MemoryTurnChunkInput("t-2", "alex", "Alex", IsOwner: false, "I will benchmark Qdrant pointer search latency.", new DateTimeOffset(2026, 5, 1, 14, 6, 0, TimeSpan.Zero)),
+            ]), Ct);
+
+        var entry = await pm.ReadEntry("ep:call-room-77", Ct);
+        Assert.NotNull(entry);
+        Assert.Equal(MemoryEntryKind.CallEpisode, entry!.Kind);
+        Assert.Equal(2, entry.Transcript.Length);
+        Assert.Contains(entry.Decisions, static d => d.Contains("Orleans grain blob", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(entry.ActionItems, static a => a.Contains("Qdrant pointer search", StringComparison.OrdinalIgnoreCase));
+
+        var hits = await pm.Search(new PersonalMemorySearchRequest("Orleans grain blob"), Ct);
+        Assert.Contains(hits, static h => h.MemoryId == "ep:call-room-77");
+
+        // 2. Wipe vector index in memory and rebuild strictly from authoritative per-memory Grain Blobs!
+        await index.DeleteByMemoryIdAsync(OwnerBrain.Value, "ep:call-room-77", Ct);
+        Assert.Empty(await pm.Search(new PersonalMemorySearchRequest("Orleans grain blob"), Ct));
+
+        var rebuilt = await pm.RebuildIndexes(Ct);
+        Assert.Equal(1, rebuilt);
+        Assert.Contains(await pm.Search(new PersonalMemorySearchRequest("Orleans grain blob"), Ct), static h => h.MemoryId == "ep:call-room-77");
+
+        // 3. ForgetEntry tombstones the MemoryEntryNeuron grain AND purges Qdrant index pointers!
+        Assert.True(await pm.ForgetEntry("ep:call-room-77", Ct));
+        Assert.Null(await pm.ReadEntry("ep:call-room-77", Ct));
+        Assert.Empty(await pm.Search(new PersonalMemorySearchRequest("Orleans grain blob"), Ct));
+        Assert.Empty(await pm.ListEntries(ct: Ct));
     }
 
     [Neuron(IRelateGraph.TypeName)]

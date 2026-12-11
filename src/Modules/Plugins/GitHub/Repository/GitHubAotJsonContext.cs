@@ -41,6 +41,36 @@ internal sealed record EditIssuePayload(
 internal sealed record IssueLabelsPayload([property: JsonPropertyName("labels")] string[] Labels);
 internal sealed record IssueAssigneesPayload([property: JsonPropertyName("assignees")] string[] Assignees);
 internal sealed record ClosePullRequestPayload([property: JsonPropertyName("state")] string State);
+internal sealed record CreateCommentPayload([property: JsonPropertyName("body")] string Body);
+internal sealed record UpdateGitRefPayload(
+    [property: JsonPropertyName("sha")] string Sha,
+    [property: JsonPropertyName("force")] bool Force);
+internal sealed record CreateGitRefPayload(
+    [property: JsonPropertyName("ref")] string Ref,
+    [property: JsonPropertyName("sha")] string Sha);
+internal sealed record CreatePullRequestPayload(
+    [property: JsonPropertyName("title")] string Title,
+    [property: JsonPropertyName("head")] string Head,
+    [property: JsonPropertyName("base")] string Base,
+    [property: JsonPropertyName("body"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Body,
+    [property: JsonPropertyName("draft")] bool Draft);
+internal sealed record SubmitReviewCommentPayload(
+    [property: JsonPropertyName("path")] string Path,
+    [property: JsonPropertyName("line")] int Line,
+    [property: JsonPropertyName("side")] string Side,
+    [property: JsonPropertyName("body")] string Body);
+internal sealed record SubmitReviewPayload(
+    [property: JsonPropertyName("commit_id")] string CommitId,
+    [property: JsonPropertyName("body"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Body,
+    [property: JsonPropertyName("event")] string Event,
+    [property: JsonPropertyName("comments"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SubmitReviewCommentPayload[]? Comments);
+internal sealed record MergePullRequestPayload(
+    [property: JsonPropertyName("sha")] string Sha,
+    [property: JsonPropertyName("merge_method")] string MergeMethod);
+internal sealed record GitHubMergeResultWire(
+    [property: JsonPropertyName("sha")] string? Sha,
+    [property: JsonPropertyName("merged")] bool Merged,
+    [property: JsonPropertyName("message")] string? Message);
 internal sealed record GraphQlReadyForReviewVariables([property: JsonPropertyName("id")] string Id);
 
 internal sealed record GraphQlReadyForReviewPayload(
@@ -178,6 +208,14 @@ internal sealed record GitHubCheckSuitesPageWire(
 [JsonSerializable(typeof(IssueLabelsPayload))]
 [JsonSerializable(typeof(IssueAssigneesPayload))]
 [JsonSerializable(typeof(ClosePullRequestPayload))]
+[JsonSerializable(typeof(CreateCommentPayload))]
+[JsonSerializable(typeof(UpdateGitRefPayload))]
+[JsonSerializable(typeof(CreateGitRefPayload))]
+[JsonSerializable(typeof(CreatePullRequestPayload))]
+[JsonSerializable(typeof(SubmitReviewCommentPayload))]
+[JsonSerializable(typeof(SubmitReviewPayload))]
+[JsonSerializable(typeof(MergePullRequestPayload))]
+[JsonSerializable(typeof(GitHubMergeResultWire))]
 [JsonSerializable(typeof(GraphQlReadyForReviewPayload))]
 [JsonSerializable(typeof(IssueRevisionPayload))]
 [JsonSerializable(typeof(GitHubRepoMetaWire))]
@@ -186,7 +224,9 @@ internal sealed record GitHubCheckSuitesPageWire(
 [JsonSerializable(typeof(GitHubIssueWire[]))]
 [JsonSerializable(typeof(GitHubPullWire))]
 [JsonSerializable(typeof(GitHubPullWire[]))]
+[JsonSerializable(typeof(GitHubCommentWire))]
 [JsonSerializable(typeof(GitHubCommentWire[]))]
+[JsonSerializable(typeof(GitHubReviewWire))]
 [JsonSerializable(typeof(GitHubReviewWire[]))]
 [JsonSerializable(typeof(GitHubPullFileWire[]))]
 [JsonSerializable(typeof(GitHubCommitStatusWire[]))]

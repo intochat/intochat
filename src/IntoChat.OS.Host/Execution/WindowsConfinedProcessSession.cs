@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 using System.Security.Principal;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
-using Native = IntoChat.OS.Host.Execution.WindowsAppContainerRunner.Native;
+using Native = IntoChat.OS.Host.Execution.WindowsConfinementNative;
 
 namespace IntoChat.OS.Host.Execution;
 
@@ -162,7 +162,7 @@ internal sealed class WindowsConfinedProcessSession : ConfinedProcessSession
     private static Task WaitForProcessHandleAsync(SafeProcessHandle handle, CancellationToken cancellationToken)
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var waitObject = new WindowsAppContainerRunner.ProcessWaitHandle(handle);
+        var waitObject = new ProcessWaitHandle(handle);
 
         RegisteredWaitHandle? registeredWait = null;
         CancellationTokenRegistration ctr = default;

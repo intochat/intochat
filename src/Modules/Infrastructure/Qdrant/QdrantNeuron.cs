@@ -50,4 +50,11 @@ internal sealed class QdrantNeuron(QdrantStore store) : Neuron, IQdrant
         var pinned = (filter ?? new QdrantFilter()) with { BrainId = Id.Brain.Value };
         return store.ScrollAsync(collection, limit, ct, pinned);
     }
+
+    public Task DeleteAsync(string collection, QdrantFilter filter, CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        var pinned = (filter ?? new QdrantFilter()) with { BrainId = Id.Brain.Value };
+        return store.DeleteAsync(collection, pinned, ct);
+    }
 }

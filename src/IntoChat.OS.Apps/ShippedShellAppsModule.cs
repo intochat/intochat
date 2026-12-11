@@ -29,6 +29,7 @@ public sealed class ShippedShellAppsModule : Module
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.OS.Apps.RemoveBackground.RemoveBackgroundExperience.ToExperienceBundle()));
         services.AddSingleton(new ShippedExperienceRegistration(IntoChat.SoftwareEngineering.SoftwareEngineeringExperience.ToExperienceBundle()));
         services.AddSingleton<IDefaultBehaviorSeeder, ShippedInoBehaviorSeeder>();
+        services.AddSingleton<IntoChat.OS.Modules.Behaviors.ISkillVerifier, CreatorSkillVerifier>();
         services.AddEgressClient(
             IntoChat.OS.Modules.Apps.ArtCraftWasmBundleManager.EgressClientName,
             EgressPolicy.Public);
@@ -36,7 +37,10 @@ public sealed class ShippedShellAppsModule : Module
 
     private sealed class ShippedInoBehaviorSeeder : IDefaultBehaviorSeeder
     {
-        public Task EnsureMountedAsync(IBehaviorHost host, CancellationToken ct = default)
-            => InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, ct);
+        public Task EnsureMountedAsync(
+            IBehaviorHost host,
+            CancellationToken ct = default,
+            Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = null)
+            => InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, ct, skillResolver);
     }
 }

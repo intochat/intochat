@@ -1,6 +1,6 @@
 using DigitalBrain.Contracts;
 using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Apps.AgentApp;
+using IntoChat.OS.Modules.Apps.Agents;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.AI.Agents;

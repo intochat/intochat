@@ -324,16 +324,6 @@ public sealed class OsIdentityDirectory : IIdentityDirectoryPort, IIdentityClien
         }
     }
 
-    [Obsolete("Use RevokeAsOwner with grantId")]
-    public async Task RevokeAsOwner(string brainScopeId, string appId, string semanticTypeId, GrantMode mode)
-    {
-        var revoked = await Directory.RevokeAsOwner(brainScopeId, appId, semanticTypeId, mode).ConfigureAwait(false);
-        if (!revoked)
-        {
-            throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
-        }
-    }
-
     public async Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(issuer);

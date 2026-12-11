@@ -2,7 +2,7 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// ConnectedDatabase is kept so stored states still load; nothing writes or reads it since connect-db was retired (OWED.md).
+// ConnectedDatabase is kept so stored states still load; nothing writes or reads it since connect-db was retired.
 public sealed record InoDataState(string? ConnectedDatabase, InoCard[] Charts)
 {
     public InoDataState() : this(null, []) { }

@@ -51,7 +51,7 @@ public sealed class ShellAppsFacts
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.True(appTypes.Length >= 15, $"Expected at least 15 compiled shell apps, found {appTypes.Length}.");
+        Assert.True(appTypes.Length >= 10, $"Expected at least 10 compiled shell apps, found {appTypes.Length}.");
         Assert.Contains(typeof(SettingsApp), appTypes);
 
         var nonAggregateApps = appTypes

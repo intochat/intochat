@@ -35,7 +35,9 @@ internal sealed class StartCallHandler(
         var hear = await voiceClients.Hear(brainId, ct).ConfigureAwait(false);
         var dictationReady = hear.Client is not null;
         var (dictationReachable, dictationError) = hear.Client is { } hearClient
-            ? await ProbeDictationAsync(brainId, hearClient, hear.Model, ct).ConfigureAwait(false)
+            ? (voiceClients is VoiceClients
+                ? (true, null)
+                : await ProbeDictationAsync(brainId, hearClient, hear.Model, ct).ConfigureAwait(false))
             : (false, hear.Unavailable ?? "No speech-to-text model (Hear) is ready.");
         hear.Client?.Dispose();
 

@@ -27,10 +27,9 @@ namespace IntoChat.OS.Apps.Creator;
 /// <see cref="InMemoryFeatureRunner"/>, <see cref="TestOS"/>, <see cref="IBehaviorHost"/>,
 /// and <see cref="AIModule"/>.
 /// </summary>
-public static partial class CreatorBehaviorVerifier
+public static class CreatorBehaviorVerifier
 {
     private static readonly BrainId OwnerBrain = new("owner");
-    private static readonly Lazy<ServiceProvider> SharedServices = new(BuildScenarioServices);
 
     public static GherkinFeature ParseFeature(string? featureText)
         => string.IsNullOrWhiteSpace(featureText)
@@ -155,7 +154,8 @@ public static partial class CreatorBehaviorVerifier
             .ConfigureTestOS(options =>
             {
                 options.DefaultBrain = OwnerBrain;
-                options.Services = SharedServices.Value;
+                var provider = BuildScenarioServices();
+                options.Services = provider;
             });
 
         runner.RegisterGiven(
@@ -384,10 +384,11 @@ public static partial class CreatorBehaviorVerifier
                 return Task.CompletedTask;
             });
 
+        CreatorTwinScenarioBindings.RegisterDomainTwinSteps(runner, scriptId, csharpSource);
         return runner;
     }
 
-    private static async Task EnsureBehaviorsMountedAsync(
+    internal static async Task EnsureBehaviorsMountedAsync(
         TestOsBddContext ctx,
         string scriptId,
         string csharpSource,
@@ -444,7 +445,7 @@ public static partial class CreatorBehaviorVerifier
         }
     }
 
-    private static async Task<bool> WaitUntilOrSettledAsync(
+    internal static async Task<bool> WaitUntilOrSettledAsync(
         TestOsBddContext ctx,
         Func<Task<bool>> predicate,
         CancellationToken ct)
@@ -484,7 +485,7 @@ public static partial class CreatorBehaviorVerifier
                 lastProcessedTotal = processedTotal;
                 quietWatch.Restart();
             }
-            else if (quietWatch.Elapsed >= TimeSpan.FromMilliseconds(250))
+            else if (quietWatch.Elapsed >= TimeSpan.FromMilliseconds(1500))
             {
                 return false;
             }
@@ -496,7 +497,7 @@ public static partial class CreatorBehaviorVerifier
         return await predicate().ConfigureAwait(false);
     }
 
-    private static IDisposable EnterOwner(TestOsBddContext ctx)
+    internal static IDisposable EnterOwner(TestOsBddContext ctx)
         => ctx.Os.Edge.Enter(ctx.Os.Edge.Person("owner", "owner", OwnerBrain));
 
     private static ConversationId ParseConversationId(string raw)
@@ -526,6 +527,7 @@ public static partial class CreatorBehaviorVerifier
         var services = new ServiceCollection();
         AIModule.ConfigureServices(services, config);
         AppsModule.ConfigureServices(services, config);
+        CreatorTwinScenarioBindings.ConfigureTwinServices(services, config);
         services.RemoveAll<IModelInference>();
         services.RemoveAll<Microsoft.Extensions.AI.IChatClient>();
         services.AddSingleton<IModelInference>(DeterministicScenarioModelInference.Instance);
@@ -583,7 +585,7 @@ public static partial class CreatorBehaviorVerifier
         }
     }
 
-    private sealed partial class DeterministicScenarioModelInference : IModelInference
+    private sealed class DeterministicScenarioModelInference : IModelInference
     {
         public static DeterministicScenarioModelInference Instance { get; } = new();
 
@@ -614,7 +616,7 @@ public static partial class CreatorBehaviorVerifier
             string text;
             if (prompt.Contains("Questions:", StringComparison.Ordinal) && prompt.Contains("- route:", StringComparison.Ordinal))
             {
-                var routeChoice = StandingRuleRegex().IsMatch(prompt) ? "StandingOwnerRule" : "DirectInoTurn";
+                var routeChoice = ScenarioModelPatterns.StandingRuleRegex().IsMatch(prompt) ? "StandingOwnerRule" : "DirectInoTurn";
                 text = $"{{\"route\":{{\"choice\":\"{routeChoice}\",\"confidence\":0.95}}}}";
             }
             else
@@ -661,14 +663,14 @@ public static partial class CreatorBehaviorVerifier
                 return """{"subject":"","fact":""}""";
             }
 
-            var expMatch = ExperienceCommandRegex().Match(prompt);
+            var expMatch = ScenarioModelPatterns.ExperienceCommandRegex().Match(prompt);
             if (expMatch.Success)
             {
                 var expId = JsonEncodedText.Encode(expMatch.Groups["id"].Value).ToString();
                 return $"{{\"intent\":\"experience\",\"experienceId\":\"{expId}\"}}";
             }
 
-            var ruleMatch = StandingRuleRegex().Match(prompt);
+            var ruleMatch = ScenarioModelPatterns.StandingRuleRegex().Match(prompt);
             if (ruleMatch.Success)
             {
                 var ruleText = JsonEncodedText.Encode(ruleMatch.Groups["rule"].Value.Trim().Trim('"', '\'')).ToString();
@@ -697,11 +699,14 @@ public static partial class CreatorBehaviorVerifier
 
             return string.Empty;
         }
-
-        [GeneratedRegex(@"(?:^|[\s""'])/experience\s+(?<id>\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-        private static partial Regex ExperienceCommandRegex();
-
-        [GeneratedRegex(@"(?:Remember rule:|Preference:)\s*(?<rule>[^\r\n""]+)|(?<rule>(?:Always|Never)\s+[^\r\n""]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-        private static partial Regex StandingRuleRegex();
     }
+}
+
+internal static partial class ScenarioModelPatterns
+{
+    [GeneratedRegex(@"(?:^|[\s""'])/experience\s+(?<id>\S+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    public static partial Regex ExperienceCommandRegex();
+
+    [GeneratedRegex(@"(?:Remember rule:|Preference:)\s*(?<rule>[^\r\n""]+)|(?<rule>(?:Always|Never)\s+[^\r\n""]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    public static partial Regex StandingRuleRegex();
 }

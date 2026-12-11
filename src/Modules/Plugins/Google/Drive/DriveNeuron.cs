@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using DigitalBrain.Brains;
+using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Storage;
@@ -17,17 +18,43 @@ namespace IntoChat.OS.Modules.Google.Drive;
 internal sealed record DriveState : ConnectionState;
 
 // One Google Drive as storage. Locations are Drive file ids; "root" is My Drive.
-// Google documents are exported as plain text; other Google formats are not text. storage@1 lives in DriveStorage.cs (05-09).
+// Google documents are exported as plain text; other Google formats are not text.
 [DigitalBrain.Neurons.Neuron(DriveScopes.Connector, State = "google-drive")]
-internal sealed partial class DriveNeuron(
+internal sealed class DriveNeuron(
     IOperations operations, IConfirmations? confirmations = null, IStorageWriteAuthorizer? authorizer = null)
-    : ConnectionNeuron<DriveState>
+    : ConnectionNeuron<DriveState>, IStorage, IStorageUpload
 {
-    private const string Root = "root";
-    private const string RootName = "My Drive";
-    private const string FolderType = "application/vnd.google-apps.folder";
-    private const string DocumentType = "application/vnd.google-apps.document";
-    private const int MaxDepth = 32;
+    internal const string ShortcutType = DriveStorageOperations.ShortcutType;
+
+    private DriveStorageOperations? _storage;
+    private DriveWriteOperations? _writes;
+
+    private bool CanWrite => DriveScopes.GrantsWrite(Snapshot.Scopes);
+
+    private DriveStorageOperations StorageOps => _storage ??= new(
+        () => Options,
+        EnterTrace,
+        UseCredentialAsync,
+        RequestAsync,
+        MarkExpired,
+        () => CanWrite);
+
+    private DriveWriteOperations WriteOps => _writes ??= new(
+        StorageOps,
+        this,
+        operations,
+        confirmations,
+        authorizer,
+        () => Context.Id,
+        () => Context.Caller,
+        () => Context.Time,
+        () => Options,
+        EnterTrace,
+        UseCredentialAsync,
+        UseCredentialAsync,
+        RequestAsync,
+        MarkExpired,
+        () => CanWrite);
 
     protected override async Task<OAuthGrant> AcceptGrantAsync(OAuthGrant grant)
     {
@@ -50,6 +77,29 @@ internal sealed partial class DriveNeuron(
             var status => ConnectionProbeResult.Failing($"Google answered the Drive check with HTTP {(int)status}."),
         };
     }
+
+    protected override async Task OnDeactivate(DigitalBrain.Neurons.DeactivationCause cause, CancellationToken cancellationToken)
+    {
+        if (_writes is { } writes) { await writes.DisposeAsync(); }
+        await base.OnDeactivate(cause, cancellationToken);
+    }
+
+    Task<StorageDescriptor> IStorage.Describe(CancellationToken ct) => StorageOps.DescribeAsync(ct);
+    Task<IReadOnlyList<Item>> IStorage.Roots(CancellationToken ct) => StorageOps.RootsAsync(ct);
+    Task<Page<Item>> IStorage.List(ItemId folder, ListQuery query, CancellationToken ct) => StorageOps.ListAsync(folder, query, ct);
+    Task<Item> IStorage.Stat(ItemId id, CancellationToken ct) => StorageOps.StatAsync(id, ct);
+    Task<Content> IStorage.Read(ItemId id, ByteRange? range, CancellationToken ct) => StorageOps.ReadAsync(id, range, ct);
+    Task<Page<Item>> IStorage.Search(SearchQuery query, CancellationToken ct) => StorageOps.SearchAsync(query, ct);
+    Task<IReadOnlyList<Item>> IStorage.Ancestors(ItemId id, CancellationToken ct) => StorageOps.AncestorsAsync(id, ct);
+    Task<StorageReadStream> IStorage.OpenRead(ItemId item, ByteRange? range, CancellationToken ct) => StorageOps.OpenReadAsync(item, range, ct);
+
+    Task<OperationId> IStorage.Write(WritePlan plan, CancellationToken ct) => WriteOps.WriteAsync(plan, ct);
+    Task<StorageWriteStream> IStorage.OpenWrite(WritePlan plan, CancellationToken ct) => WriteOps.OpenWriteAsync(plan, ct);
+
+    public Task<string> BeginUpload(WritePlan plan, CancellationToken ct = default) => WriteOps.BeginUploadAsync(plan, ct);
+    public Task AppendUpload(string upload, long offset, byte[] bytes, CancellationToken ct = default) => WriteOps.AppendUploadAsync(upload, offset, bytes, ct);
+    public Task<ItemId> CommitUpload(string upload, long length, CancellationToken ct = default) => WriteOps.CommitUploadAsync(upload, length, ct);
+    public Task AbortUpload(string upload, CancellationToken ct = default) => WriteOps.AbortUploadAsync(upload, ct);
 
     private Task<HttpResponseMessage> AboutAsync(string accessToken, CancellationToken ct) =>
         RequestAsync(new Uri(Options.Endpoint, "about?fields=user(emailAddress)"), GoogleDriveOperations.About, accessToken, ct);

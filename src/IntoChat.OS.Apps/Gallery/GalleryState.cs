@@ -21,6 +21,14 @@ public sealed record GalleryAppend : Signal;
 [Signal(GalleryPages.ShowcaseCommandSignal)]
 public sealed record GalleryShowcaseCommand(string? Kind = null, string? OriginalSignal = null, string? ArgsJson = null) : Signal;
 
+/// <summary>Filters the Gallery's left-rail navigation by query text.</summary>
+[Signal("gallery.filter")]
+public sealed record GalleryFilter(string? Value = null) : Signal;
+
+/// <summary>Clears the Gallery's signal event log.</summary>
+[Signal("gallery.clearLog")]
+public sealed record GalleryClearLog : Signal;
+
 /// <summary>A signal a slotted control published, as the event log shows it.</summary>
 /// <param name="Control">The slot key of the control that published it.</param>
 /// <param name="Signal">The signal alias.</param>
@@ -38,6 +46,9 @@ public sealed record GalleryState
 
     /// <summary>The page shown: a scenario id or a catalog kind.</summary>
     public string Page { get; init; } = GalleryPages.First;
+
+    /// <summary>Live filter query for the left-rail Gallery navigation list.</summary>
+    public string SearchQuery { get; init; } = "";
 
     /// <summary>The value of the controlled switch demo: the app owns it.</summary>
     public bool ControlledOn { get; init; }
@@ -61,9 +72,9 @@ public sealed record GalleryState
     public GalleryState Logged(GalleryEvent entry) => this with { Log = [.. Log.Append(entry).TakeLast(MaxLog)] };
 
     /// <inheritdoc />
-    public bool Equals(GalleryState? other) => other is not null && Page == other.Page && ControlledOn == other.ControlledOn && Model == other.Model
+    public bool Equals(GalleryState? other) => other is not null && Page == other.Page && SearchQuery == other.SearchQuery && ControlledOn == other.ControlledOn && Model == other.Model
         && Appended == other.Appended && Log.SequenceEqual(other.Log) && Cards.SequenceEqual(other.Cards);
 
     /// <inheritdoc />
-    public override int GetHashCode() => HashCode.Combine(Page, ControlledOn, Model, Appended, Log.Length);
+    public override int GetHashCode() => HashCode.Combine(Page, SearchQuery, ControlledOn, Model, Appended, Log.Length);
 }

@@ -120,7 +120,7 @@ public sealed class ReferenceClosureFacts
 // V-07: every packable project is a DigitalBrain package.
 public sealed class PackageIdAllowlistFacts
 {
-    private static readonly string[] Folders = ["src", "templates"];
+    private static readonly string[] Folders = [Repository.SourceRoot, Repository.TemplatesRoot];
 
     private const int Floor = 12; // Consolidated DigitalBrain package set (Core, Identity.Local, Analyzers, Simulation, Testing, Testing.Bdd, Testing.Silo, Runtime.Http, Runtime.Orleans, Runtime.Orleans.Azure, Deployment.Pulumi, Templates).
 
@@ -128,7 +128,7 @@ public sealed class PackageIdAllowlistFacts
     public void Packable_ids_are_digitalbrain()
     {
         var packable = Folders
-            .SelectMany(folder => Repository.SourceFiles(Path.Combine(Repository.Root, folder), "*.csproj"))
+            .SelectMany(folder => Repository.SourceFiles(folder, "*.csproj"))
             .Select(path => (Path: path, Xml: XDocument.Load(path)))
             .Where(project => project.Xml.Descendants("IsPackable").Any(e => string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase)))
             .Select(project => project.Xml.Descendants("PackageId").FirstOrDefault()?.Value.Trim() ?? Path.GetFileNameWithoutExtension(project.Path))
@@ -193,9 +193,9 @@ public sealed partial class VocabularyWordFacts
     [Fact]
     public void Retired_nouns_are_absent()
     {
-        var files = Repository.SourceFiles(Path.Combine(Repository.Root, "src"), "*.cs")
-            .Concat(Repository.SourceFiles(Path.Combine(Repository.Root, "src"), "*.md"))
-            .Concat(Repository.SourceFiles(Path.Combine(Repository.Root, "docs"), "*.md"))
+        var files = Repository.SourceFiles(Repository.SourceRoot, "*.cs")
+            .Concat(Repository.SourceFiles(Repository.SourceRoot, "*.md"))
+            .Concat(Repository.SourceFiles(Repository.DocsRoot, "*.md"))
             .Concat(File.Exists(Path.Combine(Repository.Root, "README.md")) ? [Path.Combine(Repository.Root, "README.md")] : [])
             .ToList();
         Assert.NotEmpty(files);
@@ -217,7 +217,7 @@ public sealed class FrameworkSourceNamesNoProductFacts
     [Fact]
     public void FrameworkSourceNamesNoProduct()
     {
-        var source = Path.Combine(Repository.Root, "src");
+        var source = Repository.SourceRoot;
         var files = Repository.SourceFiles(source, "*.cs").ToList();
 
         var offenders = new List<string>();

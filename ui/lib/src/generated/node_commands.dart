@@ -63,6 +63,17 @@ Future<ActivationOutcome> actCanvasSelect(
   required String id,
 }) => ctx.act(address, 'control.select', {'id': id});
 
+/// Sends `SyncCanvas` to the `canvas` neuron at [address].
+Future<ActivationOutcome> actCanvasSyncCanvas(
+  NodeContext ctx,
+  String address, {
+  required String markdraw,
+  required int? revision,
+}) => ctx.act(address, 'canvas.sync', {
+  'markdraw': markdraw,
+  'revision': revision,
+});
+
 /// Sends `UpdateElement` to the `canvas` neuron at [address].
 Future<ActivationOutcome> actCanvasUpdateElement(
   NodeContext ctx,
@@ -275,6 +286,13 @@ Future<ActivationOutcome> actQueryTableSort(
   String address, {
   required String column,
 }) => ctx.act(address, 'control.sort', {'column': column});
+
+/// Sends `Search` to the `searchBox` neuron at [address].
+Future<ActivationOutcome> actSearchBoxSearch(
+  NodeContext ctx,
+  String address, {
+  required String value,
+}) => ctx.act(address, 'control.search', {'value': value});
 
 /// Sends `SetValue` to the `slider` neuron at [address].
 Future<ActivationOutcome> actSliderSetValue(

@@ -278,6 +278,32 @@ public static class Kit
         bool paneToggles = true)
         => Ui.AppShell(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl, sidebarResizable, paneToggles);
 
+    /// <summary>Creates a canonical WinUI 3 <c>ListDetailsView</c> master-detail window template.</summary>
+    public static MasterDetailNode MasterDetail(
+        string key,
+        string title,
+        Node master,
+        Node detail,
+        string? subtitle = null,
+        Node? headerActions = null,
+        Node? banner = null,
+        double masterWidth = 340,
+        string automationName = "")
+        => Ui.MasterDetail(key, title, master, detail, subtitle, headerActions, banner, masterWidth, automationName);
+
+    /// <summary>Creates a canonical studio/IDE workbench page with deterministic <c>Expanded</c> stage geometry.</summary>
+    public static WorkbenchPageNode WorkbenchPage(
+        string key,
+        string title,
+        Node stage,
+        string? subtitle = null,
+        Node? headerActions = null,
+        Node? toolbar = null,
+        Node? banner = null,
+        bool padStage = true,
+        string automationName = "")
+        => Ui.WorkbenchPage(key, title, stage, subtitle, headerActions, toolbar, banner, padStage, automationName);
+
     /// <summary>Builds the <see cref="Command"/> that sends typed <see cref="UiNavigateTo"/> arrival arguments to <paramref name="target"/>.</summary>
     public static Command NavigateToCommand<TArgs>(
         TArgs args,
@@ -399,10 +425,6 @@ public static class Kit
 
     /// <summary>An icon-only button; <paramref name="tooltip"/> says what it does (name it: <c>IconButton(icon, tooltip: "...")</c>).</summary>
     public static IconButtonBuilder IconButton(string icon, string tooltip) => new(icon, tooltip);
-
-    /// <summary>Replaced: an icon button names its tooltip.</summary>
-    [Obsolete("An icon button says what it does: IconButton(icon, tooltip: \"...\").", error: true)]
-    public static IconButtonBuilder IconButton(string icon) => throw new NotSupportedException("IconButton(icon, tooltip:)");
 
     /// <summary>Single-line editable text field (<see cref="FieldKind.Text"/>).</summary>
     public static FieldBuilder TextField(string label, string? placeholder = null)

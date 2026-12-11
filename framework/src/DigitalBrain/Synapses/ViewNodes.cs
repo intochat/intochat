@@ -21,6 +21,7 @@ internal static class ViewNodes
             {
                 if (element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
                     && (Has(element, "kind", JsonValueKind.String) || CarriesAction(element))) { return element; }
+                if (IsChildControlRef(element, key)) { return element; }
                 // A command (and its args) is data, not view: a "key" inside it names no node.
                 foreach (var property in element.EnumerateObject().Reverse().Where(p => p.Name is not ("command" or "close" or "onSubmit" or "args"))) { pending.Push(property.Value); }
             }
@@ -33,6 +34,22 @@ internal static class ViewNodes
         return null;
     }
 
+    private static bool IsChildControlRef(JsonElement element, string key)
+        => element.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String && kind.GetString() == "neuronRef"
+            && element.TryGetProperty("refKind", out var refKind) && refKind.ValueKind == JsonValueKind.String && refKind.GetString() == "child"
+            && element.TryGetProperty("neuronUri", out var uri) && uri.ValueKind == JsonValueKind.String && uri.GetString() is { } raw
+            && raw.EndsWith("/" + key, StringComparison.Ordinal);
+
+    private static string? ChildKeyOf(JsonElement node)
+    {
+        if (!node.TryGetProperty("neuronUri", out var uri) || uri.ValueKind != JsonValueKind.String || uri.GetString() is not { } raw)
+        {
+            return null;
+        }
+        var slash = raw.LastIndexOf('/');
+        return slash >= 0 && slash < raw.Length - 1 ? raw[(slash + 1)..] : null;
+    }
+
     // A tab item or select option has no "kind" (only base-typed slots write the discriminator), nor has a card's child button: an action member marks the object.
     private static bool CarriesAction(JsonElement element)
         => Has(element, "command", JsonValueKind.Object) || Has(element, "close", JsonValueKind.Object) || Has(element, "intent", JsonValueKind.Object) || Has(element, "resolve", JsonValueKind.Object) || Has(element, "onSubmit", JsonValueKind.Object);
@@ -43,8 +60,19 @@ internal static class ViewNodes
     // or model picker, its "command" or else its "onSubmit"): target and signal are strings, args optional; null when it has none.
     public static DigitalBrain.UI.Command? CommandOf(JsonElement node)
     {
-        var member = node.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String
-            ? kind.GetString() switch { "infoBar" => "close", "field" => "onSubmit", _ => "command" }
+        var kindStr = node.TryGetProperty("kind", out var kind) && kind.ValueKind == JsonValueKind.String ? kind.GetString() : null;
+        if (kindStr == "neuronRef" && ChildKeyOf(node) is { } childKey)
+        {
+            var neuronType = node.TryGetProperty("neuronType", out var nt) && nt.ValueKind == JsonValueKind.String ? nt.GetString() : null;
+            return neuronType switch
+            {
+                "control.button" => new DigitalBrain.UI.Command(childKey, "control.click"),
+                "control.searchBox" => new DigitalBrain.UI.Command(childKey, "control.search"),
+                _ => null,
+            };
+        }
+        var member = kindStr is not null
+            ? kindStr switch { "infoBar" => "close", "field" => "onSubmit", _ => "command" }
             : Has(node, "command", JsonValueKind.Object) ? "command" : "onSubmit";
         if (!node.TryGetProperty(member, out var command) || command.ValueKind != JsonValueKind.Object) { return null; }
         if (!command.TryGetProperty("target", out var target) || target.ValueKind != JsonValueKind.String

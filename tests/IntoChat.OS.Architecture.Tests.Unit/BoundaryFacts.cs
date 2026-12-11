@@ -1,7 +1,12 @@
 using System.Reflection;
 using ArchUnitNET.Fluent;
 using ArchUnitNET.xUnitV3;
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities;
 using DigitalBrain.Modules;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using IntoChat.OS.Modules.Identity.Contracts.Integrations;
 using IntoChat.OS.Modules.Identity.Directory;
 
@@ -170,5 +175,52 @@ public sealed class BoundaryFacts
         var interfaces = ProductionArchitecture.Types.Where(type => type.IsInterface).ToArray();
         Assert.NotEmpty(interfaces);
         Assert.Empty(interfaces.SelectMany(ContractRules.TestHooks));
+    }
+
+    [Fact]
+    public void CallerPrimitivesResideExclusivelyInDigitalBrain()
+    {
+        var digitalBrain = typeof(DigitalBrain.Neurons.Neuron<>).Assembly;
+        Assert.Equal(digitalBrain, typeof(Caller).Assembly);
+        Assert.Equal(digitalBrain, typeof(Actor).Assembly);
+        Assert.Equal(digitalBrain, typeof(EdgeAuthority).Assembly);
+        Assert.Equal(digitalBrain, typeof(AppPrincipal).Assembly);
+        Assert.DoesNotContain(typeof(CallerApps).Assembly.GetTypes(), static t => t.Name is "Caller" or "Actor" or "EdgeAuthority" or "AppPrincipal");
+    }
+
+    [Fact]
+    public void IdentityImplementationIsComposedExclusivelyByKernel()
+    {
+        var architecture = ProductionArchitecture.Graph.Value;
+        var identityImpl = ProductionArchitecture.Assemblies.Single(static a => a.GetName().Name == "IntoChat.OS.Modules.Identity");
+        var nonKernelConsumers = ProductionArchitecture.Assemblies
+            .Where(static a => a.GetName().Name is not ("IntoChat.OS.Modules.Identity" or "IntoChat.OS.Kernel"))
+            .ToArray();
+
+        ArchRuleDefinition.Types().That().ResideInAssembly(nonKernelConsumers[0], nonKernelConsumers[1..])
+            .Should().NotDependOnAny(ArchRuleDefinition.Types().That().ResideInAssembly(identityImpl))
+            .Because("only IntoChat.OS.Kernel composes the Identity implementation; all other layers use Identity.Contracts")
+            .Check(architecture);
+    }
+
+    [Fact]
+    public void HostLayerReferencesNeitherModulesNorKernel()
+    {
+        var architecture = ProductionArchitecture.Graph.Value;
+        var host = ProductionArchitecture.Assemblies.Single(static a => a.GetName().Name == "IntoChat.OS.Host");
+        var forbidden = ProductionArchitecture.Assemblies
+            .Where(static a =>
+            {
+                var name = a.GetName().Name!;
+                return name.StartsWith("IntoChat.OS.Modules.", StringComparison.Ordinal)
+                    || name.StartsWith("IntoChat.OS.Kernel", StringComparison.Ordinal)
+                    || name is "IntoChat.Aspire" or "IntoChat.Mesh";
+            })
+            .ToArray();
+
+        ArchRuleDefinition.Types().That().ResideInAssembly(host)
+            .Should().NotDependOnAny(ArchRuleDefinition.Types().That().ResideInAssembly(forbidden[0], forbidden[1..]))
+            .Because("IntoChat.OS.Host sits beneath modules, components, and the kernel")
+            .Check(architecture);
     }
 }

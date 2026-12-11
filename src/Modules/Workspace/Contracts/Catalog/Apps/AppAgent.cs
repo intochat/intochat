@@ -98,6 +98,7 @@ public static class AppAgentContractPolicy
         typeof(IFiles).FullName!,
         typeof(IFocus).FullName!,
         "IntoChat.OS.Modules.AI.Memory.IMemory",
+        "IntoChat.OS.Modules.AI.Memory.IMemoryEntry",
         "IntoChat.OS.Modules.AI.Memory.IPersonalMemory",
         "IntoChat.OS.Modules.AI.Memory.IWorkingMemory",
         "IntoChat.OS.Modules.AI.Memory.ISessionJournal",
@@ -113,6 +114,7 @@ public static class AppAgentContractPolicy
         "IntoChat.OS.Modules.Web.IWebRead",
         "IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph",
         "IntoChat.OS.Modules.Flutter.IFlutter",
+        typeof(Behaviors.ISkill).FullName!,
         typeof(Behaviors.IBehaviorAuthoring).FullName!,
         typeof(Behaviors.ILiveChartWriter).FullName!,
     ];

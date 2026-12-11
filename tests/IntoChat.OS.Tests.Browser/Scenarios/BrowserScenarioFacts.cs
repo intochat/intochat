@@ -13,10 +13,8 @@ public sealed class BrowserScenarioFacts(WebShellHost host)
 {
     private static readonly ScenarioRecording Recording = new(TestHome.RepoRoot(), ScenarioRecording.NewRunId());
 
-    // The exported list every client driver reads (ScenarioExportFacts keeps it equal to ShowcaseScenarios.All). Evaluated in this
-    // process, the data-node scenarios found no [Showcase] examples and expected their placeholder text instead (seen live).
-    private static readonly IReadOnlyList<UiScenario> Scenarios =
-        ScenarioJson.Read(File.ReadAllText(Path.Combine(TestHome.RepoRoot(), "ui", "test", "scenarios", "scenarios.json")));
+    // Code-first interactive Gallery scenarios (no committed scenarios.json dump or "has no [Showcase] example yet" placeholder loops).
+    private static readonly IReadOnlyList<UiScenario> Scenarios = ShowcaseScenarios.Interactive;
 
     private static IEnumerable<string> SelectedNames => Scenarios.Select(scenario => scenario.Name)
         .Where(name => Environment.GetEnvironmentVariable("INTOCHAT_SCENARIOS") is not { Length: > 0 } only || only.Split(',').Contains(name));

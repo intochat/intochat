@@ -37,14 +37,14 @@ public sealed record AIProfile
 
     public static AIProfile Cloud { get; } = new(new Dictionary<(Where, ModelRole), ModelCard>
     {
-        [(Where.Cloud, ModelRole.Chat)] = KnownModels.DeepSeekV41Flash,
-        [(Where.Cloud, ModelRole.Fast)] = KnownModels.Gpt54Nano,
-        [(Where.Cloud, ModelRole.Think)] = KnownModels.Gpt56Sol,
-        [(Where.Cloud, ModelRole.Hear)] = KnownModels.Gpt4oTranscribe,
-        [(Where.Cloud, ModelRole.Speak)] = KnownModels.Gpt4oMiniTts,
-        [(Where.Cloud, ModelRole.Talk)] = KnownModels.GptRealtime,
-        [(Where.Cloud, ModelRole.Embed)] = KnownModels.TextEmbedding3Small,
-        [(Where.Cloud, ModelRole.Image)] = KnownModels.GptImage1,
+        [(Where.Cloud, ModelRole.Chat)] = KnownModels.FoundryDeepSeekV41Flash,
+        [(Where.Cloud, ModelRole.Fast)] = KnownModels.FoundryGpt54Mini,
+        [(Where.Cloud, ModelRole.Think)] = KnownModels.FoundryO4Mini,
+        [(Where.Cloud, ModelRole.Hear)] = KnownModels.FoundryGpt4oMiniTranscribe,
+        [(Where.Cloud, ModelRole.Speak)] = KnownModels.FoundryGpt4oMiniTts,
+        [(Where.Cloud, ModelRole.Talk)] = KnownModels.FoundryGptRealtime,
+        [(Where.Cloud, ModelRole.Embed)] = KnownModels.FoundryTextEmbedding3Small,
+        [(Where.Cloud, ModelRole.Image)] = KnownModels.FoundryGptImage1,
     });
 
     /// <summary>

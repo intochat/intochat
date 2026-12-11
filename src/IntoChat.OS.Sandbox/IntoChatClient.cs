@@ -661,35 +661,6 @@ public sealed class IntoChatClient : IBrain
         public ChannelWriter<QueuedSignalEvent> Writer => writer;
 
         public bool Matches(string alias, NeuronId publisher)
-        {
-            if (!aliases.ContainsKey(alias))
-            {
-                return false;
-            }
-
-            if (string.IsNullOrWhiteSpace(from))
-            {
-                return true;
-            }
-
-            if (string.Equals(publisher.ToString(), from, StringComparison.Ordinal)
-                || string.Equals(publisher.Key, from, StringComparison.Ordinal)
-                || string.Equals(publisher.Type, from, StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            var slash = from.IndexOf('/');
-            if (slash > 0)
-            {
-                var left = from.AsSpan(0, slash);
-                var right = from.AsSpan(slash + 1);
-                return right.Equals(publisher.Key, StringComparison.Ordinal)
-                    && (left.Equals(publisher.Brain.Value, StringComparison.Ordinal)
-                        || left.Equals(publisher.Type, StringComparison.Ordinal));
-            }
-
-            return false;
-        }
+            => aliases.ContainsKey(alias) && BrainSourceFilter.Matches(publisher, from);
     }
 }

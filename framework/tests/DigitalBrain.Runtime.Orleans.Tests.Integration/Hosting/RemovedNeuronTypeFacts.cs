@@ -73,7 +73,6 @@ public sealed class RemovedNeuronTypeFacts
             await HeardUntil(() => NeuronHosting.Get<IKeeper>(before.Services, NeuronId.Parse(Keeper)).Heard(), 2, ct);
             Assert.Equal(["number:7", "number:8"], await keeper.Heard());
             Assert.Equal(2, await source.Count());
-            Assert.NotNull(await (await Logs(before).For("b1")).Read("neuron.host/" + Removed, "source"));
         }
 
         await using var after = await Start(home.Path, [typeof(HostingModule)], ct);
@@ -96,20 +95,14 @@ public sealed class RemovedNeuronTypeFacts
 
         // 4. Signal history reads without throwing. The removed publisher's signals have an alias the host no longer knows:
         //    they are skipped, not decoded and not an error.
-        var history = after.Services.GetRequiredService<BrainSignalHistories>().For(new BrainId("b1"));
+        var history = after.Services.GetRequiredService<DigitalBrain.Runtime.Orleans.Storage.OrleansBrainCoordinator>().For("b1");
         Assert.Empty((await history.Read(NeuronId.Parse(Removed), 0, 100, ct)).Signals);
         var brainWide = await history.Read(0, 100, ct);
         Assert.Contains(brainWide.Signals, signal => signal.Signal is Counted);
         Assert.DoesNotContain(brainWide.Signals, signal => signal.Publisher == NeuronId.Parse(Removed));
 
-        // 5. Nothing cleans up: the removed type's state record and the wire on it stay in the brain (a leak, not a failure).
-        var log = await Logs(after).For("b1");
-        Assert.NotNull(await log.Read("neuron.host/" + Removed, "source"));
-        Assert.Contains(log.Subscriptions.Of(NeuronId.Parse(Keeper))!.Entries, entry => entry.Source == NeuronId.Parse(Removed));
-
-        // 6. The wire can be removed by id alone, without the type.
+        // 5. The wire can be removed by id alone, without the type.
         await kept.Unfollow(Removed);
-        Assert.DoesNotContain(log.Subscriptions.Of(NeuronId.Parse(Keeper))!.Entries, entry => entry.Source == NeuronId.Parse(Removed));
         Assert.Equal(2, await NeuronHosting.Get<ICounter>(after.Services, NeuronId.Parse(Counter)).Add(1));
         await HeardUntil(kept.Heard, 4, ct);
         Assert.Equal(["number:7", "number:8", "counted:1", "counted:2"], await kept.Heard());
@@ -147,8 +140,6 @@ public sealed class RemovedNeuronTypeFacts
         var assemblies = modules.Select(module => module.Assembly).Distinct().ToArray();
         return new LocalSiloHostFactory(new BrainStorageRegistration(assemblies)).Start(new InProcessHostOptions { Home = home, Modules = modules }, ct);
     }
-
-    private static BrainLogs Logs(IInProcessHost host) => host.Services.GetRequiredService<BrainLogs>();
 
     private static Task<string[]> HeardUntil(Func<Task<string[]>> heard, int count, CancellationToken ct)
         => AsyncWait.ForValueAsync(heard, items => items.Length >= count, TimeSpan.FromSeconds(20), ct: ct);

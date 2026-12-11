@@ -54,9 +54,9 @@ public sealed class VaultBackendConformanceFacts
         Assert.False(await backend.RemoveAsync("alice", "openai", ct));
 
         // Set & Get
-        await backend.SetAsync("alice", "provider-a", "Provider A", "dummy-alice-aaa", ct); // gitleaks:allow
-        await backend.SetAsync("alice", "provider-b", "Provider B", "dummy-alice-bbb", ct); // gitleaks:allow
-        await backend.SetAsync("bob", "provider-a", "Bob Provider", "dummy-bob-ccc", ct); // gitleaks:allow
+        await backend.SetAsync("alice", "provider-a", "Provider A", "dummy-alice-aaa", ct);
+        await backend.SetAsync("alice", "provider-b", "Provider B", "dummy-alice-bbb", ct);
+        await backend.SetAsync("bob", "provider-a", "Bob Provider", "dummy-bob-ccc", ct);
 
         var aliceFirst = await backend.GetAsync("alice", "provider-a", ct);
         Assert.NotNull(aliceFirst);
@@ -77,7 +77,7 @@ public sealed class VaultBackendConformanceFacts
         Assert.DoesNotContain("dummy-bob-ccc", aliceValues);
 
         // Overwrite existing secret
-        await backend.SetAsync("alice", "provider-a", "Provider A v2", "dummy-alice-ddd", ct); // gitleaks:allow
+        await backend.SetAsync("alice", "provider-a", "Provider A v2", "dummy-alice-ddd", ct);
         var updated = await backend.GetAsync("alice", "provider-a", ct);
         Assert.Equal("dummy-alice-ddd", updated?.Value);
         Assert.Equal("Provider A v2", updated?.Label);
@@ -119,7 +119,7 @@ public sealed class VaultBackendConformanceFacts
         DigitalBrain.Capabilities.Secrets.SecretRef stored;
         using (testOs.Edge.EnterKernel(systemBrain))
         {
-            stored = await vault.Set("provider-c", "Provider C", "dummy-value-eee-eee"); // gitleaks:allow
+            stored = await vault.Set("provider-c", "Provider C", "dummy-value-eee-eee");
             Assert.Equal("secret://alice/provider-c", stored.Reference);
             Assert.Equal("dummy-value-eee-eee", await vault.Resolve(stored));
         }
@@ -173,7 +173,7 @@ public sealed class VaultBackendConformanceFacts
             DeploymentId = "dep-tamper",
         };
         var kvBackend = new AzureKeyVaultSecretStoreBackend(fakeKv, _custody, options);
-        await kvBackend.SetAsync("alice", "item", "Item", "dummy-alice-fff", ct); // gitleaks:allow
+        await kvBackend.SetAsync("alice", "item", "Item", "dummy-alice-fff", ct);
 
         // Copy alice's sealed ciphertext into bob's coordinate slot
         var aliceCoord = SecretCoordinate.Format("dep-tamper", "alice", "item");
@@ -218,11 +218,11 @@ public sealed class VaultBackendConformanceFacts
                 DeploymentId = "dep-softdel",
             });
 
-        await kvBackend.SetAsync("alice", "item", "Item", "dummy-val-one", ct); // gitleaks:allow
+        await kvBackend.SetAsync("alice", "item", "Item", "dummy-val-one", ct);
         Assert.True(await kvBackend.RemoveAsync("alice", "item", ct));
 
         // Re-setting during soft-delete retention triggers 409 -> RecoverDeletedSecretAsync -> retry succeeds.
-        await kvBackend.SetAsync("alice", "item", "Item v2", "dummy-val-two", ct); // gitleaks:allow
+        await kvBackend.SetAsync("alice", "item", "Item v2", "dummy-val-two", ct);
         Assert.Equal(1, fakeKv.RecoveryCount);
         var restored = await kvBackend.GetAsync("alice", "item", ct);
         Assert.Equal("dummy-val-two", restored?.Value);

@@ -9,17 +9,35 @@ internal sealed class MSBuildSolutionLoader : ISolutionLoader
 {
     private static readonly Lock RegistrationGate = new();
 
-    public Task<LoadedSolution> OpenAsync(string solutionPath, IProgress<string> progress, CancellationToken cancellationToken)
+    public async Task<LoadedSolution> OpenAsync(string solutionPath, IProgress<string> progress, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(solutionPath);
         ArgumentNullException.ThrowIfNull(progress);
+        if (Directory.Exists(solutionPath))
+        {
+            progress.Report($"Opening C# directory '{solutionPath}' via fast AdhocWorkspace loader");
+            var loader = new DevBoxRoslynWorkspaceLoader();
+            var loaded = await loader.LoadAsync(solutionPath, cancellationToken).ConfigureAwait(false);
+            return new LoadedSolution(loaded.Workspace, []);
+        }
+
         if (!File.Exists(solutionPath))
         {
             throw new FileNotFoundException($"Solution '{solutionPath}' does not exist.", solutionPath);
         }
 
+        if (solutionPath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+        {
+            var parentDir = Path.GetDirectoryName(Path.GetFullPath(solutionPath))
+                ?? throw new InvalidOperationException($"Cannot resolve parent directory for '{solutionPath}'.");
+            progress.Report($"Opening C# source root '{parentDir}' via fast AdhocWorkspace loader");
+            var loader = new DevBoxRoslynWorkspaceLoader();
+            var loaded = await loader.LoadAsync(parentDir, cancellationToken).ConfigureAwait(false);
+            return new LoadedSolution(loaded.Workspace, []);
+        }
+
         EnsureLocatorRegistered();
-        return OpenCoreAsync(solutionPath, progress, cancellationToken);
+        return await OpenCoreAsync(solutionPath, progress, cancellationToken).ConfigureAwait(false);
     }
 
     // Register lazily when a solution is requested, including in test hosts. This must happen

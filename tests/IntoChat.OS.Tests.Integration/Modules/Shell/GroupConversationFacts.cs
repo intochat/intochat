@@ -8,7 +8,7 @@ using static IntoChat.OS.Modules.Apps.Tests.Integration.Files.FileSharesDoorFact
 namespace IntoChat.OS.Modules.Shell.Tests.Integration;
 
 // Group chat for new rooms uses IRoom (social.room). Personal conversations keep legacy Invite/GroupSay/GroupRead
-// only during the phased OWED.md removal window, and Returned tool outputs default to Visibility.Owner.
+// only during the phased removal window, and Returned tool outputs default to Visibility.Owner.
 public sealed class GroupConversationFacts
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero);

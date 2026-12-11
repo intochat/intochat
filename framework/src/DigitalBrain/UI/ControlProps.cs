@@ -27,12 +27,30 @@ public abstract record ControlProps(bool IsEnabled = true, string? AutomationNam
 
 /// <summary>The props of a button control: what its parent decides.</summary>
 /// <param name="Label">The text drawn on the button.</param>
-/// <param name="Tone">The visual emphasis (e.g. primary, secondary, danger); null uses default.</param>
+/// <param name="Tone">The visual emphasis (e.g. primary, secondary, ghost, danger); null uses default.</param>
 /// <param name="Icon">An optional icon name.</param>
 /// <param name="IsEnabled">False draws it disabled; its parent refuses commands to it.</param>
 /// <param name="AutomationName">The accessible name; null falls back to the label.</param>
-public sealed record ButtonProps(string Label, string? Tone = null, string? Icon = null, bool IsEnabled = true, string? AutomationName = null)
-    : ControlProps(IsEnabled, AutomationName);
+/// <param name="Compact">True renders compact desktop toolbar density (`30px`).</param>
+/// <param name="Tooltip">Optional hover hint or guard explanation.</param>
+/// <param name="OnClick">The parent's own command a click is: the parent's Send runs it on the parent (".") in the same call, and the child is not reached.</param>
+public sealed record ButtonProps(
+    string Label,
+    string? Tone = null,
+    string? Icon = null,
+    bool IsEnabled = true,
+    string? AutomationName = null,
+    bool Compact = false,
+    string? Tooltip = null,
+    Command? OnClick = null)
+    : ControlProps(IsEnabled, AutomationName), ICommandRedirect
+{
+    private const string ClickSignal = "control.click";
+
+    /// <inheritdoc />
+    public Command? RedirectOf(string signal, JsonElement? args)
+        => OnClick is { } click && signal == ClickSignal ? click with { Target = "." } : null;
+}
 
 /// <summary>The props of a check box: what its parent decides.</summary>
 /// <param name="Label">The text beside the box.</param>
@@ -40,7 +58,23 @@ public sealed record ButtonProps(string Label, string? Tone = null, string? Icon
 /// <param name="AutomationName">The accessible name; null falls back to the label.</param>
 /// <param name="IsOn">Set when the parent owns the value (a controlled control): drawn instead of the child's state, and a command
 /// signals Toggled with the value it asks for, every time; the child stores nothing. Null leaves the value to the child.</param>
-public sealed record CheckBoxProps(string Label, bool IsEnabled = true, string? AutomationName = null, bool? IsOn = null) : ControlProps(IsEnabled, AutomationName);
+/// <param name="OnChange">The parent's own command a change is: runs on the parent (".") in the same call with <c>isOn</c> added.</param>
+public sealed record CheckBoxProps(
+    string Label,
+    bool IsEnabled = true,
+    string? AutomationName = null,
+    bool? IsOn = null,
+    Command? OnChange = null) : ControlProps(IsEnabled, AutomationName), ICommandRedirect
+{
+    private const string SetCheckedSignal = "control.setChecked";
+
+    /// <inheritdoc />
+    public Command? RedirectOf(string signal, JsonElement? args)
+        => OnChange is { } change && signal == SetCheckedSignal && args is { ValueKind: JsonValueKind.Object } json
+            && json.TryGetProperty("isOn", out var isOn) && isOn.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? CommandRedirects.With(change, "isOn", isOn)
+                : null;
+}
 
 /// <summary>The props of a toggle switch: what its parent decides.</summary>
 /// <param name="Label">The header beside the switch.</param>
@@ -142,7 +176,8 @@ public static class SelectionRefusals
 /// <param name="Id">The id a selection names.</param>
 /// <param name="Label">The tab's text.</param>
 /// <param name="Icon">An optional icon name.</param>
-public sealed record TabStripItem(string Id, string Label, string? Icon = null);
+/// <param name="Badge">An optional compact count or status badge.</param>
+public sealed record TabStripItem(string Id, string Label, string? Icon = null, string? Badge = null);
 
 /// <summary>The props of a tab strip: what its parent decides.</summary>
 /// <param name="Items">The tabs, in order.</param>
@@ -150,15 +185,28 @@ public sealed record TabStripItem(string Id, string Label, string? Icon = null);
 /// <param name="AutomationName">The accessible name; null falls back to the child key.</param>
 /// <param name="SelectedId">Set when the parent owns the selection (a controlled control): drawn instead of the child's state, and a
 /// Select only signals SelectionChanged; the child stores nothing. Null leaves the selection to the child.</param>
-public sealed record TabStripProps(IReadOnlyList<TabStripItem> Items, bool IsEnabled = true, string? AutomationName = null, string? SelectedId = null)
-    : ControlProps(IsEnabled, AutomationName), ICommandGate
+/// <param name="OnSelect">The parent's own command a selection is: runs on the parent (".") in the same call with <c>id</c> added.</param>
+public sealed record TabStripProps(
+    IReadOnlyList<TabStripItem> Items,
+    bool IsEnabled = true,
+    string? AutomationName = null,
+    string? SelectedId = null,
+    Command? OnSelect = null)
+    : ControlProps(IsEnabled, AutomationName), ICommandGate, ICommandRedirect
 {
     /// <inheritdoc />
     public string? RefusalOf(string signal, JsonElement? args)
         => SelectionRefusals.OfSelect(signal, args, id => Items.Any(item => item.Id == id) ? null : SelectionRefusals.UnknownItem);
 
     /// <inheritdoc />
-    public bool Equals(TabStripProps? other) => other is not null && base.Equals(other) && SelectedId == other.SelectedId && Items.SequenceEqual(other.Items);
+    public Command? RedirectOf(string signal, JsonElement? args)
+        => OnSelect is { } select && signal == SelectionRefusals.SelectSignal && args is { ValueKind: JsonValueKind.Object } json
+            && json.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+                ? CommandRedirects.With(select, "id", id)
+                : null;
+
+    /// <inheritdoc />
+    public bool Equals(TabStripProps? other) => other is not null && base.Equals(other) && SelectedId == other.SelectedId && Equals(OnSelect, other.OnSelect) && Items.SequenceEqual(other.Items);
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), SequenceHash.Of(Items));
@@ -167,7 +215,9 @@ public sealed record TabStripProps(IReadOnlyList<TabStripItem> Items, bool IsEna
 /// <summary>An option of a combo box.</summary>
 /// <param name="Id">The id a selection names.</param>
 /// <param name="Label">The option's text.</param>
-public sealed record ComboBoxOption(string Id, string Label);
+/// <param name="Icon">An optional icon or BrandVisuals slug.</param>
+/// <param name="Subtitle">An optional secondary description.</param>
+public sealed record ComboBoxOption(string Id, string Label, string? Icon = null, string? Subtitle = null);
 
 /// <summary>The props of a combo box: what its parent decides.</summary>
 /// <param name="Header">The text above the box.</param>
@@ -176,26 +226,50 @@ public sealed record ComboBoxOption(string Id, string Label);
 /// <param name="AutomationName">The accessible name; null falls back to the header.</param>
 /// <param name="SelectedId">Set when the parent owns the selection (a controlled control): drawn instead of the child's state, and a
 /// Select only signals SelectionChanged; the child stores nothing. Null leaves the selection to the child.</param>
-public sealed record ComboBoxProps(string Header, IReadOnlyList<ComboBoxOption> Options, bool IsEnabled = true, string? AutomationName = null, string? SelectedId = null)
-    : ControlProps(IsEnabled, AutomationName), ICommandGate
+/// <param name="OnSelect">The parent's own command a selection is: runs on the parent (".") in the same call with <c>id</c> added.</param>
+public sealed record ComboBoxProps(
+    string Header,
+    IReadOnlyList<ComboBoxOption> Options,
+    bool IsEnabled = true,
+    string? AutomationName = null,
+    string? SelectedId = null,
+    Command? OnSelect = null)
+    : ControlProps(IsEnabled, AutomationName), ICommandGate, ICommandRedirect
 {
     /// <inheritdoc />
     public string? RefusalOf(string signal, JsonElement? args)
         => SelectionRefusals.OfSelect(signal, args, id => Options.Any(option => option.Id == id) ? null : SelectionRefusals.UnknownItem);
 
     /// <inheritdoc />
-    public bool Equals(ComboBoxProps? other) => other is not null && base.Equals(other) && Header == other.Header && SelectedId == other.SelectedId && Options.SequenceEqual(other.Options);
+    public Command? RedirectOf(string signal, JsonElement? args)
+        => OnSelect is { } select && signal == SelectionRefusals.SelectSignal && args is { ValueKind: JsonValueKind.Object } json
+            && json.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+                ? CommandRedirects.With(select, "id", id)
+                : null;
+
+    /// <inheritdoc />
+    public bool Equals(ComboBoxProps? other) => other is not null && base.Equals(other) && Header == other.Header && SelectedId == other.SelectedId && Equals(OnSelect, other.OnSelect) && Options.SequenceEqual(other.Options);
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), Header, SequenceHash.Of(Options));
 }
 
-/// <summary>An item of a list box.</summary>
+/// <summary>An item of a list box / navigation list (WinUI's ListView / NavigationView item anatomy).</summary>
 /// <param name="Id">The id a selection names.</param>
 /// <param name="Title">The item's main line.</param>
 /// <param name="Subtitle">An optional muted second line.</param>
 /// <param name="Group">The group the item belongs to: a header is drawn where the group changes from the item before; null draws none.</param>
-public sealed record ListBoxItem(string Id, string Title, string? Subtitle = null, string? Group = null);
+/// <param name="Icon">Optional BrandVisuals app or connector slug (<c>aspire</c>, <c>photocraft</c>, <c>github</c>) or Lucide icon name.</param>
+/// <param name="Badge">Optional trailing badge text (<c>Installed</c>, <c>v1.0.0</c>, <c>3</c>).</param>
+/// <param name="BadgeTone">Semantic tone for <paramref name="Badge"/> (<c>neutral</c>, <c>accent</c>, <c>done</c>, <c>working</c>, <c>error</c>).</param>
+public sealed record ListBoxItem(
+    string Id,
+    string Title,
+    string? Subtitle = null,
+    string? Group = null,
+    string? Icon = null,
+    string? Badge = null,
+    string? BadgeTone = null);
 
 /// <summary>Whether a list box lets a person select an item.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ListSelectionMode>))]
@@ -217,8 +291,17 @@ public enum ListSelectionMode
 /// <param name="AutomationName">The accessible name; null falls back to the child key.</param>
 /// <param name="SelectedId">Set when the parent owns the selection (a controlled control): drawn instead of the child's state, and a
 /// Select only signals SelectionChanged; the child stores nothing. Null leaves the selection to the child.</param>
-public sealed record ListBoxProps(IReadOnlyList<ListBoxItem> Items, ListSelectionMode SelectionMode = ListSelectionMode.Single, bool IsEnabled = true, string? AutomationName = null, string? SelectedId = null)
-    : ControlProps(IsEnabled, AutomationName), ICommandGate
+/// <param name="OnSelect">The parent's own command a selection is: runs on the parent (".") in the same call with <c>id</c> added.</param>
+/// <param name="ShowAppIcons">True renders <see cref="ListBoxItem.Icon"/> as a full squircle <c>IcAppIcon</c> (for storefronts/catalogs); false renders compact navigation glyphs unless prefixed with <c>app:</c>, <c>brand:</c>, or <c>artcraft:</c>.</param>
+public sealed record ListBoxProps(
+    IReadOnlyList<ListBoxItem> Items,
+    ListSelectionMode SelectionMode = ListSelectionMode.Single,
+    bool IsEnabled = true,
+    string? AutomationName = null,
+    string? SelectedId = null,
+    Command? OnSelect = null,
+    bool ShowAppIcons = false)
+    : ControlProps(IsEnabled, AutomationName), ICommandGate, ICommandRedirect
 {
     /// <inheritdoc />
     public string? RefusalOf(string signal, JsonElement? args) => SelectionRefusals.OfSelect(signal, args, id => SelectionMode == ListSelectionMode.None
@@ -226,10 +309,41 @@ public sealed record ListBoxProps(IReadOnlyList<ListBoxItem> Items, ListSelectio
         : Items.Any(item => item.Id == id) ? null : SelectionRefusals.UnknownItem);
 
     /// <inheritdoc />
-    public bool Equals(ListBoxProps? other) => other is not null && base.Equals(other) && SelectionMode == other.SelectionMode && SelectedId == other.SelectedId && Items.SequenceEqual(other.Items);
+    public Command? RedirectOf(string signal, JsonElement? args)
+        => OnSelect is { } select && signal == SelectionRefusals.SelectSignal && args is { ValueKind: JsonValueKind.Object } json
+            && json.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String
+                ? CommandRedirects.With(select, "id", id)
+                : null;
+
+    /// <inheritdoc />
+    public bool Equals(ListBoxProps? other) => other is not null && base.Equals(other) && SelectionMode == other.SelectionMode && SelectedId == other.SelectedId && ShowAppIcons == other.ShowAppIcons && Equals(OnSelect, other.OnSelect) && Items.SequenceEqual(other.Items);
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), SelectionMode, SequenceHash.Of(Items));
+}
+
+/// <summary>The props of a search box control neuron (WinUI's AutoSuggestBox / SearchBox).</summary>
+/// <param name="Placeholder">Hint text drawn when the query is empty.</param>
+/// <param name="Value">Controlled query text when the parent owns the query; null leaves the query to the child neuron.</param>
+/// <param name="IsEnabled">False draws it disabled; its parent refuses commands to it.</param>
+/// <param name="AutomationName">The accessible name; null falls back to <paramref name="Placeholder"/>.</param>
+/// <param name="OnSearch">The parent's own command a search query update is: runs on the parent (".") in the same call with <c>value</c> added.</param>
+public sealed record SearchBoxProps(
+    string Placeholder = "Search…",
+    string? Value = null,
+    bool IsEnabled = true,
+    string? AutomationName = null,
+    Command? OnSearch = null)
+    : ControlProps(IsEnabled, AutomationName), ICommandRedirect
+{
+    private const string SearchSignal = "control.search";
+
+    /// <inheritdoc />
+    public Command? RedirectOf(string signal, JsonElement? args)
+        => OnSearch is { } search && signal == SearchSignal && args is { ValueKind: JsonValueKind.Object } json
+            && json.TryGetProperty("value", out var val) && val.ValueKind == JsonValueKind.String
+                ? CommandRedirects.With(search, "value", val)
+                : null;
 }
 
 /// <summary>What a form field holds and how the client draws it.</summary>

@@ -1,12 +1,9 @@
 using System.Text.Json;
-using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
-using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.SoftwareEngineering.Contracts;
 
 const string codeSchema = """{"type":"object","properties":{"files":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}}}}}}""";
@@ -15,8 +12,11 @@ const string reviewSchema = """{"type":"object","properties":{"verdict":{"enum":
 await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantDeliveryRequested)], ct: ct))
 {
     var llm = Brain.Get<ILLM>(ILLM.DefaultKey);
+    var work = Brain.Get<IWork>();
     if (ev.Signal is InstantDeliveryRequested instant)
     {
+        var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? "conversations/main" : (instant.ConversationId.StartsWith("conversations/", StringComparison.Ordinal) ? instant.ConversationId : $"conversations/{instant.ConversationId}");
+        var instantRun = await work.Begin("swe:developer", $"instant-{ev.Sequence}", $"Instant fix: {instant.Goal}", 1, convKey, ct);
         var devBox = Brain.Get<IDevBox>(DevBoxKeyCodec.NormalizeDevBoxKey(instant.DevBoxId));
         await devBox.EnsureReady(ct: ct);
         var wt = await devBox.ForkWorktree("feat/instant-fix", "main", ct);
@@ -24,12 +24,13 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
         await WriteFilesAsync(devBox, wt.WorktreeId, raw, ["*"], ct);
         _ = await devBox.Exec("dotnet", ["test"], worktreeId: wt.WorktreeId, ct: ct);
         var sha = await devBox.GitCommit($"fix: {instant.Goal}", wt.WorktreeId, ct);
-        var convKey = string.IsNullOrWhiteSpace(instant.ConversationId) ? "conversations/main" : (instant.ConversationId.StartsWith("conversations/", StringComparison.Ordinal) ? instant.ConversationId : $"conversations/{instant.ConversationId}");
+        await work.Complete(instantRun.WorkId, ct);
         await Brain.Get<IConversation>(convKey).PostReply("developer", $"Instant delivery verified on `feat/instant-fix` (`{sha}`).", ct: ct);
         continue;
     }
 
     var d = (IssueDispatchedToDev)ev.Signal;
+    var run = await work.Begin("swe:developer", d.LinearIssueId, $"Deliver {d.LinearIssueId}", SweExperienceDefaults.MaxCodeReviewRounds, "conversations/main", ct);
     var issue = Brain.Get<ILinearIssue>(d.LinearIssueId);
     var issueState = await issue.State(ct);
     await issue.Transition("In Progress", ct);
@@ -60,8 +61,8 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
         feedback = revDoc.RootElement.TryGetProperty("feedback", out var fp) ? fp.GetString() ?? "" : "";
 
         var passed = testRes.ExitCode == 0 && !diags.Any(static x => string.Equals(x.Severity, "Error", StringComparison.OrdinalIgnoreCase)) && approved && written.Count > 0;
-        var entries = written.Select(static p => new DiffFileEntry(p, DiffFileChangeKind.Modified, 1, 0, [])).ToArray();
-        await Brain.Get<IDiffControl>(SweExperienceDefaults.StandaloneDiffKey).Dispatch(new Command(".", "control.setDiff", JsonSerializer.SerializeToElement(new SetDiff(entries, round, SweExperienceDefaults.MaxCodeReviewRounds, passed ? "Passed" : "Failed"), JsonSerializerOptions.Web)));
+        await work.Advance(run.WorkId, round, ev.Sequence, ct);
+        await work.PublishEvent(run.WorkId, new WorkEvent.CodeChanged(run.WorkId, "swe:developer", "conversations/main", DateTimeOffset.UtcNow, [.. written], passed ? $"Round {round} Passed" : $"Round {round} Failed"), ct);
 
         if (passed)
         {
@@ -69,12 +70,13 @@ await foreach (var ev in Brain.On([typeof(IssueDispatchedToDev), typeof(InstantD
             var msWt = info.Worktrees?.FirstOrDefault(w => string.Equals(w.BranchName, baseBranch, StringComparison.OrdinalIgnoreCase));
             if (msWt is not null) { _ = await db.Exec("git", ["merge", "--no-ff", branch, "-m", $"Merge {d.LinearIssueId}"], worktreeId: msWt.WorktreeId, ct: ct); }
             await issue.Comment($"Passed build, Roslyn, and review ({round}/{SweExperienceDefaults.MaxCodeReviewRounds}) @ `{sha}`.", ct);
+            await work.Complete(run.WorkId, ct);
             await Brain.Publish(new StoryPrOpened(d.LinearIssueId, branch, sha, baseBranch, devBoxId, round, $"Review {round}/{SweExperienceDefaults.MaxCodeReviewRounds} Passed"), ct);
             feedback = "DONE"; break;
         }
         if (testRes.ExitCode != 0) { feedback = $"{feedback} Test stderr: {testRes.Stderr}".Trim(); }
     }
-    if (feedback != "DONE") { await issue.Transition("Blocked", ct); await issue.Comment($"Blocked after {SweExperienceDefaults.MaxCodeReviewRounds} rounds: {feedback}", ct); }
+    if (feedback != "DONE") { await work.Fail(run.WorkId, feedback, ct); await issue.Transition("Blocked", ct); await issue.Comment($"Blocked after {SweExperienceDefaults.MaxCodeReviewRounds} rounds: {feedback}", ct); }
 }
 
 static async Task<List<string>> WriteFilesAsync(IDevBox db, string wtId, string rawJson, string[] fence, CancellationToken ct)
@@ -88,10 +90,7 @@ static async Task<List<string>> WriteFilesAsync(IDevBox db, string wtId, string 
         var content = f.TryGetProperty("content", out var cp) ? cp.GetString() : null;
         if (string.IsNullOrWhiteSpace(path) || content is null) { continue; }
         if (fence.Any(fn => { var c = fn.Trim().Replace('\\', '/').Trim('/'); return c == "*" || path.Equals(c, StringComparison.OrdinalIgnoreCase) || path.StartsWith(c + "/", StringComparison.OrdinalIgnoreCase); }))
-        {
-            await db.WriteFile(path, content, wtId, ct);
-            written.Add(path);
-        }
+        { await db.WriteFile(path, content, wtId, ct); written.Add(path); }
     }
     return written;
 }

@@ -65,7 +65,7 @@ public sealed class OneCallerFacts
     [Fact]
     public void EnterKernelOnlyAtAllowedSites()
     {
-        var root = Path.Combine(Repository.Root, "src");
+        var root = Repository.SourceRoot;
         foreach (var (call, sites) in KernelEntries)
         {
             var allowed = sites.Select(site => Path.GetFullPath(Path.Combine(root, site))).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -79,7 +79,7 @@ public sealed class OneCallerFacts
     }
 
     private static IEnumerable<string> FrameworkSources()
-        => Repository.SourceFiles(Path.Combine(Repository.Root, "src"), "*.cs");
+        => Repository.SourceFiles(Repository.SourceRoot, "*.cs");
 
     private static IEnumerable<(string Name, string Text)> PublicInterfaceBodies(string source)
     {

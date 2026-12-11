@@ -123,8 +123,10 @@ public sealed class Creator3PaneFacts
 
         var idleView = CreatorView.Render(idleState, topology, [], Inspection.None);
         var idleShell = Assert.IsType<AppShellNode>(idleView.Root);
-        var workbenchCenter = Assert.IsType<Column>(idleShell.Body);
-        Assert.Contains(workbenchCenter.Children, c => c is SplitPane);
+        Assert.Null(idleShell.Inspector);
+        var workbenchCenter = Assert.IsType<WorkbenchPageNode>(idleShell.Body);
+        Assert.Empty(AllNodes(workbenchCenter).OfType<StatCardNode>());
+        Assert.Contains(AllNodes(workbenchCenter), c => c is Field { Key: "behavior-script-editor" });
 
         var selectedGraphState = idleState.SelectSelection(new Selection(Selection.Node, "owner/apps/files"));
         var graphView = CreatorView.Render(selectedGraphState, topology, [], new Inspection(Selection.Node, "owner/apps/files"));

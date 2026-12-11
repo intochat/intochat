@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -294,9 +295,9 @@ class _UiMixChipState extends State<UiMixChip> {
         : widget.selected
         ? activeBg
         : colors.hairline;
-    final px = resolved.paddingX ?? tokens.p12;
-    final py = resolved.paddingY ?? tokens.p6;
-    final radius = resolved.radius ?? tokens.pill;
+    final px = math.max(0.0, resolved.paddingX ?? tokens.p12);
+    final py = math.max(0.0, resolved.paddingY ?? tokens.p6);
+    final radius = math.max(0.0, resolved.radius ?? tokens.pill);
 
     final chip = NakedToggle(
       value: widget.selected,

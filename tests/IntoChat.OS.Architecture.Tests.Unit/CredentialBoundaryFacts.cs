@@ -42,8 +42,8 @@ public sealed class CredentialBoundaryFacts
         return table;
     }
 
-    // Caller construction and kernel entry are covered by HouseRule04 (EnterKernel only in Kernel.cs and PlatformCall)
-    // and OneCallerOsFacts (no CapabilityCaller, no db.cap.); Caller has no public constructor.
+    // Caller construction and kernel entry are covered by HouseRule04 (EnterKernel only in Kernel.cs and PlatformCall);
+    // Caller has no public constructor.
     [Fact]
     public void OptionsAndContractsConfigurationCannotCarrySecrets()
     {

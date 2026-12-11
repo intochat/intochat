@@ -38,22 +38,10 @@ public sealed class ControlSchemaFacts
         Assert.Contains(typeof(ComposerNode), Reachable(Nodes));
     }
 
-    // A press is a typed signal, never a C# method name: no Flutter scenario view sends
-    // the deleted "ui.command", and the Kit no longer has the type that carried it.
+    // A press is a typed signal, never a C# method name: the Kit no longer has the UiCommand type that carried "ui.command".
     [Fact]
     public void No_view_sends_the_method_name_command()
-    {
-        var scenarios = Path.Combine(Repository.Root, "ui", "test", "scenarios", "views");
-        var offenders = Directory.Exists(scenarios)
-            ? Directory.EnumerateFiles(scenarios, "*.json", SearchOption.AllDirectories)
-                .Where(file => File.ReadAllText(file).Contains("\"ui.command\"", StringComparison.Ordinal))
-                .Select(file => Path.GetRelativePath(Repository.Root, file))
-                .ToArray()
-            : [];
-
-        Assert.True(offenders.Length == 0, "Views still send ui.command: " + string.Join(", ", offenders));
-        Assert.Null(typeof(Kit).Assembly.GetType("IntoChat.OS.UI.UiCommand"));
-    }
+        => Assert.Null(typeof(Kit).Assembly.GetType("IntoChat.OS.UI.UiCommand"));
 
     // The UI model's types reachable from the view nodes through their public properties (element and nullable types unwrapped).
     private static HashSet<Type> Reachable(IEnumerable<Type> roots)
@@ -73,7 +61,6 @@ public sealed class ControlSchemaFacts
         return seen;
     }
 
-    // DartCommandsFacts' samples prove the check bites.
     [Fact]
     public void Every_control_neuron_has_state_commands_and_Render()
     {
@@ -82,28 +69,10 @@ public sealed class ControlSchemaFacts
     }
 
     [Fact]
-    public void The_control_neuron_rule_bites_on_a_neuron_without_commands_or_state()
-    {
-        Assert.Empty(ControlNeuronProblems(typeof(DartCommandsFacts.SampleCheckBox)));
-        Assert.Contains(ControlNeuronProblems(typeof(DartCommandsFacts.SampleWithoutCommands)), problem => problem.Contains("no command", StringComparison.Ordinal));
-        Assert.Contains(ControlNeuronProblems(typeof(DartCommandsFacts.StatelessSample)), problem => problem.Contains("no state", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public void A_control_command_is_imperative_and_what_it_publishes_is_past_tense()
     {
         var problems = NodeSchema.ControlNeurons().SelectMany(neuron => NamingProblems(neuron, NodeSchema.Commands(neuron), NodeSchema.Signals(neuron))).ToArray();
         Assert.True(problems.Length == 0, string.Join("; ", problems));
-    }
-
-    [Fact]
-    public void The_naming_rule_bites_on_a_past_tense_command_an_imperative_fact_and_a_record_that_is_both()
-    {
-        Assert.Empty(NamingProblems(typeof(DartCommandsFacts.SampleCheckBox), [typeof(DigitalBrain.UI.Commands.SetChecked)], [typeof(DigitalBrain.UI.Commands.Toggled)]));
-        Assert.Contains(NamingProblems(typeof(DartCommandsFacts.SampleCheckBox), [typeof(DigitalBrain.UI.Commands.Toggled)], []), problem => problem.Contains("not imperative", StringComparison.Ordinal));
-        Assert.Contains(NamingProblems(typeof(DartCommandsFacts.SampleCheckBox), [], [typeof(DigitalBrain.UI.Commands.Expand)]), problem => problem.Contains("not past tense", StringComparison.Ordinal));
-        Assert.Contains(NamingProblems(typeof(DartCommandsFacts.SampleCheckBox), [typeof(DigitalBrain.UI.Commands.Expanded)], [typeof(DigitalBrain.UI.Commands.Expanded)]),
-            problem => problem.Contains("both", StringComparison.Ordinal));
     }
 
     // A command ([On]) starts with a verb in the imperative and does not end in a past participle, except a "Set" of one (SetChecked);

@@ -59,11 +59,6 @@ public sealed class ExternalTicketFlowFacts(IdentityFixture fixture) : IClassFix
         {
             if (!await directory.RevokeGrantAsOwner(brainId, grantId)) { throw new UnauthorizedAccessException(); }
         }
-        [Obsolete("Use RevokeAsOwner with grantId")]
-        public async Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode)
-        {
-            if (!await directory.RevokeAsOwner(brainId, appId, semanticTypeId, mode)) { throw new UnauthorizedAccessException(); }
-        }
         public async Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null)
         {
             var rule = new IssuerIsKnown(issuer, trustedIssuers);

@@ -22,6 +22,7 @@ using DigitalBrain.UI.Commands;
 using DigitalBrain.UI.Controls;
 using IntoChat.Markdraw.Contracts;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
@@ -60,7 +61,13 @@ public sealed record MarkdrawSelectLayer(int Layer = 1) : Signal;
 [Signal("markdraw.switch-template")]
 public sealed record MarkdrawSwitchTemplate(string? Template = null) : Signal;
 
-[Neuron("app.markdraw"), Screen("app.markdraw", Title = "Markdraw", Icon = "pen-tool", Category = "Studio")]
+[Signal("markdraw.set-view-lens")]
+public sealed record MarkdrawSetViewLens(string? Lens = null, string? Id = null) : Signal;
+
+[Signal("markdraw.select-element")]
+public sealed record MarkdrawSelectElement(string? ElementId = null, string? Id = null) : Signal;
+
+[Neuron("app.markdraw"), Screen("app.markdraw", Title = "Markdraw", Icon = "pen-tool", Category = "Studio", Launch = AppLaunch.Maximized)]
 public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 {
     public const string CanvasChildKey = "markdraw-canvas";
@@ -360,6 +367,26 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     }
 
     [On]
+    public Task SetViewLens(MarkdrawSetViewLens request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ApplyDecisionAsync(State.SwitchViewLens(request.Id ?? request.Lens));
+    }
+
+    [On]
+    public async Task SelectElement(MarkdrawSelectElement request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var targetId = request.Id ?? request.ElementId;
+        var decision = State.SelectElement(targetId);
+        await ApplyDecisionAsync(decision);
+        if (decision.IsAccepted && !string.IsNullOrWhiteSpace(targetId))
+        {
+            await TrySelectCanvasElementAsync(targetId.Trim());
+        }
+    }
+
+    [On]
     public Task OnCanvasSelectionChanged(SelectionChanged signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
@@ -421,99 +448,42 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 
     protected override Node Render(MarkdrawAppState state)
     {
-        var shapeCount = state.Elements.Count(e => e.Kind is not ("arrow" or "line"));
-        var connectorCount = state.Elements.Count(e => e.Kind is "arrow" or "line");
-        var zoomOutTarget = state.ZoomPercent - 25;
-        var zoomInTarget = state.ZoomPercent + 25;
-        var prevLayerTarget = state.ActiveLayer - 1;
-        var nextLayerTarget = state.ActiveLayer + 1;
+        var isDslLens = string.Equals(state.ViewLens, "dsl", StringComparison.OrdinalIgnoreCase);
+        Node? canvasChild = isDslLens
+            ? null
+            : Child<IMarkdrawCanvasMount, CanvasProps>(
+                CanvasChildKey,
+                new CanvasProps(
+                    Title: $"Markdraw · {Path.GetFileName(state.ActiveDocument)}",
+                    Document: state.ActiveDocument,
+                    ShowGrid: true,
+                    IsEnabled: true,
+                    AutomationName: $"Markdraw Canvas {Path.GetFileName(state.ActiveDocument)}",
+                    SelectedElementId: state.SelectedElementId));
 
-        return VStack(Space.Md)[
-            LastRejection is not null
-                ? Banner("Canvas rule refused command", string.Join(" ", LastRejection.Messages), tone: "error")
-                : null,
-            HeaderBar(
-                $"Markdraw · {Path.GetFileName(state.ActiveDocument)}",
-                state.Status,
-                StatusPill(StatusKind.Done, $"{state.Format} · rev {state.Revision}"),
-                Button("Export .excalidraw", "file-json").Key("export-excalidraw").Small().Sends(new MarkdrawExport("excalidraw")).Guard(state.HasCanvasElements()),
-                Button("Export .svg", "image").Key("export-svg").Small().Sends(new MarkdrawExport("svg")).Guard(state.HasCanvasElements()),
-                Button("Diagram CRM Data", "bar-chart-2").Key("diagram-crm-data").Small().Sends(new MarkdrawFromData("Pipeline Opportunities by Amount")),
-                PrimaryButton("Save to Files", "save").Key("save-to-files").Small().Sends(new MarkdrawSave(state.ActiveDocument))),
-            ResponsiveSplit(
-                leading: VStack(Space.Sm)[
-                    Grid(2, Space.Sm)[
-                        StatCard("kpi-markdraw-shapes", "Shapes", $"{shapeCount}", state.Format, BadgeTone.Accent, "box"),
-                        StatCard("kpi-markdraw-links", "Arrows", $"{connectorCount}", $"rev {state.Revision}", BadgeTone.Done, "git-commit")
-                    ],
-                    Card("Studio Tools & Viewport", string.Create(CultureInfo.InvariantCulture, $"Tool: {state.ActiveTool} · {state.ZoomPercent}% · Layer {state.ActiveLayer}"))[
-                        VStack(Space.Xs)[
-                            HStack(Space.Xs)[
-                                (state.ActiveTool == "select" ? PrimaryButton("Select") : GhostButton("Select"))
-                                    .Key("markdraw-tool:select").Small().Sends(new MarkdrawSelectTool("select")),
-                                (state.ActiveTool == "rect" ? PrimaryButton("Rect") : GhostButton("Rect"))
-                                    .Key("markdraw-tool:rect").Small().Sends(new MarkdrawSelectTool("rect")),
-                                (state.ActiveTool == "diamond" ? PrimaryButton("Diamond") : GhostButton("Diamond"))
-                                    .Key("markdraw-tool:diamond").Small().Sends(new MarkdrawSelectTool("diamond")),
-                                (state.ActiveTool == "arrow" ? PrimaryButton("Arrow") : GhostButton("Arrow"))
-                                    .Key("markdraw-tool:arrow").Small().Sends(new MarkdrawSelectTool("arrow"))
-                            ],
-                            HStack(Space.Xs)[
-                                GhostButton("Zoom -").Key("markdraw-zoom:out").Small()
-                                    .Guard(MarkdrawAppState.ValidZoomRule(zoomOutTarget))
-                                    .Sends(new MarkdrawSetZoom(zoomOutTarget)),
-                                GhostButton(string.Create(CultureInfo.InvariantCulture, $"{state.ZoomPercent}%")).Key("markdraw-zoom:reset").Small()
-                                    .Sends(new MarkdrawSetZoom(100)),
-                                GhostButton("Zoom +").Key("markdraw-zoom:in").Small()
-                                    .Guard(MarkdrawAppState.ValidZoomRule(zoomInTarget))
-                                    .Sends(new MarkdrawSetZoom(zoomInTarget)),
-                                GhostButton("L-").Key("markdraw-layer:prev").Small()
-                                    .Guard(MarkdrawAppState.ValidLayerRule(prevLayerTarget))
-                                    .Sends(new MarkdrawSelectLayer(prevLayerTarget)),
-                                GhostButton("L+").Key("markdraw-layer:next").Small()
-                                    .Guard(MarkdrawAppState.ValidLayerRule(nextLayerTarget))
-                                    .Sends(new MarkdrawSelectLayer(nextLayerTarget))
-                            ]
-                        ]
-                    ],
-                    Card("Templates & Drawings", $"{state.WorkspaceDrawings.Length} workspace file(s)")[
-                        VStack(Space.Xs,
-                        [
-                            HStack(Space.Xs)[
-                                GhostButton("Architecture").Key("tpl-architecture").Small().Sends(new MarkdrawSwitchTemplate("architecture")),
-                                GhostButton("Pipeline").Key("tpl-pipeline").Small().Sends(new MarkdrawSwitchTemplate("pipeline"))
-                            ],
-                            .. state.WorkspaceDrawings.Select(path => MutedText(path).Tabular().ToNode()),
-                        ])
-                    ],
-                    !string.IsNullOrWhiteSpace(state.LastExportPath) ? Card("Last Export", state.LastExportPath)[MutedText("Last export path")].ToNode() : null
-                ],
-                trailing: VStack(Space.Md)[
-                    Child<IMarkdrawCanvasMount, CanvasProps>(
-                        CanvasChildKey,
-                        new CanvasProps(
-                            Title: $"Markdraw · {Path.GetFileName(state.ActiveDocument)}",
-                            Document: state.ActiveDocument,
-                            ShowGrid: true,
-                            IsEnabled: true,
-                            AutomationName: $"Markdraw Canvas {Path.GetFileName(state.ActiveDocument)}",
-                            SelectedElementId: state.SelectedElementId)),
-                    Table(
-                        $"Canvas Elements Inventory ({state.Elements.Length} items in {state.ActiveDocument})",
-                        ["ID", "Kind", "Label / Connection", "Geometry"],
-                        state.Elements.Select(e => (IReadOnlyList<string>)
-                        [
-                            e.Id, e.Kind,
-                            e.Kind is "arrow" or "line" && !string.IsNullOrWhiteSpace(e.FromId)
-                                ? $"{e.FromId} -> {e.ToId}" + (string.IsNullOrWhiteSpace(e.Label) ? string.Empty : $" ({e.Label})")
-                                : e.Label,
-                            e.Kind is "arrow" or "line" ? "connector" : $"{e.X},{e.Y} ({e.Width}x{e.Height})",
-                        ]).ToArray(),
-                        sourceNeuronUri: "neuron://local/apps/markdraw#elements") with
-                    { From = "Markdraw" }
-                ],
-                leadingExtent: 260)
-        ];
+        return MarkdrawView.Render(state, canvasChild, LastRejection, this.Controls());
+    }
+
+    private async Task TrySelectCanvasElementAsync(string elementId)
+    {
+        try
+        {
+            if (Context.ClassOf("control.canvas") is null || !string.Equals(State.ViewLens, "canvas", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+#pragma warning disable IL2026, IL3050
+            await Send(new Command(
+                CanvasChildKey,
+                "control.select",
+                JsonSerializer.SerializeToElement(new Select(elementId), WebJson)));
+#pragma warning restore IL2026, IL3050
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "Selecting canvas child element skipped.");
+        }
     }
 
     private async Task EnsureInitialCanvasSyncedAsync()

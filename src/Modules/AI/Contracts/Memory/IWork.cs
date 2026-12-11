@@ -3,7 +3,7 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
-/// <summary>One durable work item, independent of what the work imports or indexes.</summary>
+/// <summary>One durable work item snapshot, carrying both flat compatibility fields and the typed <see cref="State"/> discriminated union.</summary>
 public sealed record WorkSnapshot(
     string WorkId,
     string Owner,
@@ -16,9 +16,11 @@ public sealed record WorkSnapshot(
     long Cursor,
     string? Error,
     DateTimeOffset StartedAt,
-    DateTimeOffset? FinishedAt);
+    DateTimeOffset? FinishedAt,
+    WorkPhaseState? State = null,
+    string? BlockedPrompt = null);
 
-/// <summary>Published whenever a work item begins, advances, completes or fails.</summary>
+/// <summary>Published whenever a work item begins, advances, blocks, unblocks, completes, or fails.</summary>
 [Signal("work.changed")]
 public sealed record WorkChanged(
     string WorkId,
@@ -29,21 +31,18 @@ public sealed record WorkChanged(
     string Phase,
     int Done,
     int Total,
-    string? Error) : Signal;
+    string? Error,
+    string? BlockedPrompt = null) : Signal;
 
 /// <summary>
-/// Generic long-running work capability. A behavior script owns the concrete work (Calendar, Plaud, indexing,
-/// …); this neuron owns only its lifecycle, progress, cursor and durable status.
+/// First-class durable work capability backed by one <c>DurableGrain</c> (<c>WorkItemGrain</c>) per <c>{brainId}/{workId}</c>
+/// on an Orleans silo (with append-blob WAL journaling + <c>Orleans.Streams</c> synchronization), plus seamless <c>TestOS</c> execution.
 /// </summary>
 [NeuronAlias("ai.work"), DefaultNeuronType("ai.work"), DefaultNeuronKey(DefaultKey)]
 public interface IWork
 {
     const string DefaultKey = "default";
 
-    /// <summary>
-    /// Starts the work named by <paramref name="owner"/> and <paramref name="key"/>, or resumes it when it is
-    /// already running. The id is deterministic, so a restarted script finds its own work again.
-    /// </summary>
     Task<WorkSnapshot> Begin(
         string owner,
         string key,
@@ -54,9 +53,18 @@ public interface IWork
 
     Task Advance(string workId, int done, long cursor, CancellationToken ct = default);
 
+    Task<WorkSnapshot> Block(string workId, WorkBlockReason reason, long resumeCursor = 0, CancellationToken ct = default);
+
+    Task<WorkSnapshot> Unblock(string workId, string resolutionPayload, CancellationToken ct = default);
+
+    Task PublishEvent(string workId, WorkEvent evt, CancellationToken ct = default);
+
     Task Complete(string workId, CancellationToken ct = default);
 
     Task Fail(string workId, string error, CancellationToken ct = default);
+
+    [ReadOnlyCall, Interleaves]
+    Task<WorkSnapshot?> Inspect(string workId, CancellationToken ct = default);
 
     [ReadOnlyCall, Interleaves]
     Task<WorkSnapshot[]> List(CancellationToken ct = default);

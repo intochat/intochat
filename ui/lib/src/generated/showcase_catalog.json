@@ -550,6 +550,14 @@
         }
       },
       {
+        "name": "SyncCanvas",
+        "signal": "canvas.sync",
+        "args": {
+          "markdraw": "String",
+          "revision": "int?"
+        }
+      },
+      {
         "name": "UpdateElement",
         "signal": "control.updateElement",
         "args": {
@@ -1201,6 +1209,11 @@
         "name": "isOn",
         "type": "bool?",
         "default": null
+      },
+      {
+        "name": "onChange",
+        "type": "Map<String, Object?>",
+        "default": null
       }
     ],
     "state": [
@@ -1582,6 +1595,11 @@
         "name": "selectedId",
         "type": "String?",
         "default": null
+      },
+      {
+        "name": "onSelect",
+        "type": "Map<String, Object?>",
+        "default": null
       }
     ],
     "state": [
@@ -1703,6 +1721,21 @@
       {
         "name": "icon",
         "type": "String?",
+        "default": null
+      },
+      {
+        "name": "compact",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "tooltip",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "onClick",
+        "type": "Map<String, Object?>",
         "default": null
       }
     ],
@@ -2852,6 +2885,16 @@
         "name": "selectedId",
         "type": "String?",
         "default": null
+      },
+      {
+        "name": "onSelect",
+        "type": "Map<String, Object?>",
+        "default": null
+      },
+      {
+        "name": "showAppIcons",
+        "type": "bool",
+        "default": false
       }
     ],
     "state": [
@@ -3106,6 +3149,79 @@
     ]
   },
   {
+    "kind": "masterDetail",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "master",
+        "type": "Node",
+        "default": null
+      },
+      {
+        "name": "detail",
+        "type": "Node",
+        "default": null
+      },
+      {
+        "name": "subtitle",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "headerActions",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "banner",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "masterWidth",
+        "type": "double",
+        "default": 340
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "masterDetail",
+        "key": "catalog-shell",
+        "title": "Marketplace",
+        "subtitle": "Verified skills and workspace apps.",
+        "masterWidth": 336,
+        "automationName": "Marketplace",
+        "master": {
+          "kind": "text",
+          "value": "Catalog items"
+        },
+        "detail": {
+          "kind": "emptyState",
+          "title": "Select an item",
+          "body": "Choose a skill or app from the list to inspect details."
+        }
+      }
+    ]
+  },
+  {
     "kind": "metricTile",
     "isNeuron": false,
     "props": [
@@ -3242,6 +3358,11 @@
       {
         "name": "props",
         "type": "Object?",
+        "default": null
+      },
+      {
+        "name": "neuronType",
+        "type": "String?",
         "default": null
       }
     ],
@@ -3696,6 +3817,105 @@
         "name": "extents",
         "type": "List<double>?",
         "default": null
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": []
+  },
+  {
+    "kind": "searchBox",
+    "isNeuron": true,
+    "props": [
+      {
+        "name": "isEnabled",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "automationName",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "placeholder",
+        "type": "String",
+        "default": "Search…"
+      },
+      {
+        "name": "value",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "onSearch",
+        "type": "Map<String, Object?>",
+        "default": null
+      }
+    ],
+    "state": [
+      {
+        "name": "query",
+        "type": "String",
+        "default": null
+      }
+    ],
+    "commands": [
+      {
+        "name": "Search",
+        "signal": "control.search",
+        "args": {
+          "value": "String"
+        }
+      }
+    ],
+    "signals": [
+      {
+        "name": "Searched",
+        "signal": "control.searched",
+        "args": {
+          "value": "String"
+        }
+      }
+    ],
+    "examples": [
+      {
+        "kind": "searchBoxView",
+        "key": "filter",
+        "query": "",
+        "props": {
+          "placeholder": "Search skills and apps…",
+          "isEnabled": true,
+          "automationName": "Search skills and apps"
+        }
+      },
+      {
+        "kind": "searchBoxView",
+        "key": "active-search",
+        "query": "aspire",
+        "props": {
+          "placeholder": "Filter items…",
+          "value": "aspire",
+          "isEnabled": true,
+          "automationName": "Filter items"
+        }
+      }
+    ]
+  },
+  {
+    "kind": "searchBoxView",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "query",
+        "type": "String",
+        "default": ""
       }
     ],
     "state": [],
@@ -4370,6 +4590,11 @@
         "name": "selectedId",
         "type": "String?",
         "default": null
+      },
+      {
+        "name": "onSelect",
+        "type": "Map<String, Object?>",
+        "default": null
       }
     ],
     "state": [
@@ -4938,5 +5163,78 @@
     "commands": [],
     "signals": [],
     "examples": []
+  },
+  {
+    "kind": "workbenchPage",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "stage",
+        "type": "Node",
+        "default": null
+      },
+      {
+        "name": "subtitle",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "headerActions",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "toolbar",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "banner",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "padStage",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "workbenchPage",
+        "key": "skill-workbench",
+        "title": "ino-router",
+        "subtitle": "Routes incoming conversation messages",
+        "automationName": "ino-router",
+        "stage": {
+          "kind": "card",
+          "title": "ino-router.cs",
+          "children": [
+            {
+              "kind": "text",
+              "value": "await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct)) {}"
+            }
+          ]
+        }
+      }
+    ]
   }
 ]

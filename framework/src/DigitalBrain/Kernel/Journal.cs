@@ -229,6 +229,8 @@ internal sealed class Journal<TSignal>
 
     public IReadOnlyList<JournalEntry<TSignal>> HeldEntries => _held;
 
+    public IReadOnlyList<TrimmedRange> TrimmedRanges => _trimmed;
+
     public Dictionary<string, Dictionary<string, JournalRecord>> SnapshotRecords()
     {
         var copy = new Dictionary<string, Dictionary<string, JournalRecord>>(StringComparer.Ordinal);
@@ -241,8 +243,33 @@ internal sealed class Journal<TSignal>
 
     public Dictionary<string, PublisherRange> SnapshotMarks() => new(_marks, StringComparer.Ordinal);
 
-    public void Restore(long sequence, long position, Dictionary<string, Dictionary<string, JournalRecord>> records, Dictionary<string, PublisherRange> marks, IEnumerable<JournalEntry<TSignal>> held)
+    public Dictionary<string, long> SnapshotFloors() => new(_floors, StringComparer.Ordinal);
+
+    public void SeedRecord(string owner, string name, JournalRecord record)
     {
+        if (!_records.TryGetValue(owner, out var ownerRecords))
+        {
+            _records[owner] = ownerRecords = new Dictionary<string, JournalRecord>(StringComparer.Ordinal);
+        }
+        ownerRecords[name] = record;
+        if (record.Version > Sequence)
+        {
+            Sequence = record.Version;
+        }
+    }
+
+    public void Restore(
+        long sequence,
+        long position,
+        Dictionary<string, Dictionary<string, JournalRecord>> records,
+        Dictionary<string, PublisherRange> marks,
+        IEnumerable<JournalEntry<TSignal>> held,
+        IEnumerable<TrimmedRange>? trimmed = null,
+        IReadOnlyDictionary<string, long>? floors = null)
+    {
+        var heldCopy = ReferenceEquals(held, _held) ? [.. _held] : held;
+        var trimmedCopy = ReferenceEquals(trimmed, _trimmed) ? [.. _trimmed] : trimmed;
+
         Sequence = sequence;
         Position = position;
         _records.Clear();
@@ -256,12 +283,26 @@ internal sealed class Journal<TSignal>
             _marks[pub] = range;
         }
         _held.Clear();
-        _held.AddRange(held);
+        _held.AddRange(heldCopy);
         _trimmed.Clear();
+        if (trimmedCopy is not null)
+        {
+            _trimmed.AddRange(trimmedCopy);
+        }
         _floors.Clear();
+        if (floors is not null)
+        {
+            foreach (var (pub, floorPos) in floors)
+            {
+                if (floorPos > 0)
+                {
+                    _floors[pub] = floorPos;
+                }
+            }
+        }
         foreach (var (pub, range) in _marks)
         {
-            if (range.Floor <= 0)
+            if (range.Floor <= 0 || _floors.ContainsKey(pub))
             {
                 continue;
             }

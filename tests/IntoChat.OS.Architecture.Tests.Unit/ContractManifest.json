@@ -8,6 +8,7 @@
     "IntoChat.OS.Kernel.Composition.InstanceDirectoryGrain": "kernel.instances",
     "IntoChat.OS.Kernel.Composition.InstanceTypesGrain": "kernel.types",
     "IntoChat.OS.Kernel.Composition.TypeTableGrain": "kernel.typetable",
+    "IntoChat.OS.Modules.AI.Memory.WorkItemGrain": "ai.work.item",
     "IntoChat.OS.Modules.Apps.MarketplaceGrain": "apps.marketplace"
   },
   "GrainInterfaces": {
@@ -16,6 +17,7 @@
     "IntoChat.OS.Connections.Platform.Entries.IBrainEntries": "brain.entries",
     "IntoChat.OS.Connections.Platform.Integrations.IIntegration": "integration.registration",
     "IntoChat.OS.Kernel.Composition.ITypeTable": "kernel.type-table",
+    "IntoChat.OS.Modules.AI.Memory.IWorkItemGrain": "ai.work.item-grain",
     "IntoChat.OS.Modules.Apps.IMarketplace": "apps.marketplace"
   },
   "Contracts": {

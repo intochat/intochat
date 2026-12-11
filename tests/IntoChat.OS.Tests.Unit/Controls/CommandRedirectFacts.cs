@@ -155,6 +155,42 @@ public sealed class CommandRedirectFacts : IAsyncDisposable
         Assert.IsType<Agency.Delegated>(agency);
     }
 
+    [Fact]
+    public void Button_tabs_combo_list_checkbox_and_searchBox_props_redirect_commands_to_parent()
+    {
+        static Command Target(string signal, object? args = null)
+            => new(".", signal, args is null ? null : JsonSerializer.SerializeToElement(args, JsonSerializerOptions.Web));
+
+        var btnRedirect = new ButtonProps("Run", OnClick: Target("app.run")).RedirectOf("control.click", null);
+        Assert.NotNull(btnRedirect);
+        Assert.Equal("app.run", btnRedirect.Signal);
+
+        var tabRedirect = new TabStripProps([new("a", "A")], SelectedId: "a", OnSelect: Target("app.tab"))
+            .RedirectOf("control.select", JsonSerializer.SerializeToElement(new { id = "b" }, JsonSerializerOptions.Web));
+        Assert.NotNull(tabRedirect);
+        Assert.Equal("b", tabRedirect.Args?.GetProperty("id").GetString());
+
+        var comboRedirect = new ComboBoxProps("Studio", [new("photocraft", "PhotoCraft")], SelectedId: "photocraft", OnSelect: Target("app.studio"))
+            .RedirectOf("control.select", JsonSerializer.SerializeToElement(new { id = "filmcraft" }, JsonSerializerOptions.Web));
+        Assert.NotNull(comboRedirect);
+        Assert.Equal("filmcraft", comboRedirect.Args?.GetProperty("id").GetString());
+
+        var listRedirect = new ListBoxProps([new("x", "X")], SelectedId: "x", OnSelect: Target("app.item"))
+            .RedirectOf("control.select", JsonSerializer.SerializeToElement(new { id = "y" }, JsonSerializerOptions.Web));
+        Assert.NotNull(listRedirect);
+        Assert.Equal("y", listRedirect.Args?.GetProperty("id").GetString());
+
+        var checkRedirect = new CheckBoxProps("Agree", IsOn: false, OnChange: Target("app.check"))
+            .RedirectOf("control.setChecked", JsonSerializer.SerializeToElement(new { isOn = true }, JsonSerializerOptions.Web));
+        Assert.NotNull(checkRedirect);
+        Assert.True(checkRedirect.Args?.GetProperty("isOn").GetBoolean());
+
+        var searchRedirect = new SearchBoxProps("Filter", Value: "", OnSearch: Target("app.search"))
+            .RedirectOf("control.search", JsonSerializer.SerializeToElement(new { value = "ino" }, JsonSerializerOptions.Web));
+        Assert.NotNull(searchRedirect);
+        Assert.Equal("ino", searchRedirect.Args?.GetProperty("value").GetString());
+    }
+
     public async ValueTask DisposeAsync()
     {
         _owner.Dispose();

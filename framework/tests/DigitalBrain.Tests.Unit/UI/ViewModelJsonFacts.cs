@@ -19,7 +19,17 @@ public sealed class ViewModelJsonFacts
 
     // Control props that carry their parent's own command (ICommandRedirect): the parent answers the child's change itself, in the same
     // call. They are keyed by the child node they sit on, so they have no Key of their own.
-    private static readonly Type[] RedirectCarriers = [typeof(ToggleSwitchProps), typeof(FormProps)];
+    private static readonly Type[] RedirectCarriers =
+    [
+        typeof(ButtonProps),
+        typeof(CheckBoxProps),
+        typeof(ToggleSwitchProps),
+        typeof(TabStripProps),
+        typeof(ComboBoxProps),
+        typeof(ListBoxProps),
+        typeof(FormProps),
+        typeof(SearchBoxProps),
+    ];
 
     private static bool CarriesAction(Type type) => type.GetProperties().Any(p => ActionMembers.Contains(p.Name)
         || p.PropertyType == typeof(Command) || p.PropertyType == typeof(Intent) || p.PropertyType == typeof(Resolve));

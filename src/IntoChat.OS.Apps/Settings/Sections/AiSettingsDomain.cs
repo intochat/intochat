@@ -53,14 +53,12 @@ public sealed class ModelsSettingsDomain(
         resolveAutomaticModel &= string.IsNullOrWhiteSpace(user?.DefaultModel);
 
         if (section == "billing") { return await ReadComputeSummaryAsync(turn, next); }
-        if (section == "keys")
+        if (section is "keys" or VaultSection.SectionId)
         {
-            var (vaultConnected, vaultItems) = await InspectExternalCredentialVaultsAsync(turn);
             return next with
             {
                 SecretStatuses = await InspectSecretStatusesAsync(turn),
-                ExternalVaultConnected = vaultConnected,
-                ExternalVaultItems = vaultItems,
+                ExternalVaults = await InspectExternalCredentialVaultsAsync(turn),
             };
         }
 
@@ -465,16 +463,30 @@ public sealed class ModelsSettingsDomain(
         return ProviderCredentialCatalog.All.ToDictionary(static k => k.SecretName, k => configured.Contains(k.Id, StringComparer.Ordinal), StringComparer.OrdinalIgnoreCase);
     }
 
-    private async Task<(bool Connected, IReadOnlyList<VaultItemSummary> Items)> InspectExternalCredentialVaultsAsync(SettingsTurn turn)
+    private async Task<IReadOnlyList<CredentialVaultStatus>> InspectExternalCredentialVaultsAsync(SettingsTurn turn)
     {
-        if (_externalVaults.Length == 0) { return (false, []); }
-        var items = new List<VaultItemSummary>();
-        foreach (var vault in _externalVaults)
+        var statuses = new List<CredentialVaultStatus>(CredentialVaultProviders.All.Count);
+        foreach (var provider in CredentialVaultProviders.All)
         {
-            try { items.AddRange(await vault.ListItemsAsync()); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogDebug(ex, "External ICredentialVault.ListItemsAsync skipped."); }
+            var vault = _externalVaults.FirstOrDefault(candidate => candidate.Provider == provider.Provider);
+            if (vault is null)
+            {
+                statuses.Add(new CredentialVaultStatus(provider.Provider, provider.Title, provider.ConfigSection, provider.Scheme, provider.Detail, Connected: false, []));
+                continue;
+            }
+
+            try
+            {
+                statuses.Add(new CredentialVaultStatus(provider.Provider, provider.Title, provider.ConfigSection, provider.Scheme, provider.Detail, Connected: true, await vault.ListItemsAsync()));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogWarning(ex, "External credential vault {Provider} is linked but unreadable; its items are hidden.", provider.Provider);
+                statuses.Add(new CredentialVaultStatus(provider.Provider, provider.Title, provider.ConfigSection, provider.Scheme, provider.Detail, Connected: false, []));
+            }
         }
-        return (true, items);
+
+        return statuses;
     }
 
     private async Task<string?> TryOpenSecretRefAsync(SettingsTurn turn, string secretRef, string field)

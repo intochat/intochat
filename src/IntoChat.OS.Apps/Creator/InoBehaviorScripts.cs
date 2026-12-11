@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Modules.Behaviors;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -14,12 +16,10 @@ public static class InoBehaviorScripts
     public const string RouterScriptId = "ino/ino-router";
     public const string InfraScriptId = "ino/ino-infra";
     public const string MemoryImportScriptId = "ino/ino-memory-import";
-    public const string RecordingsImportScriptId = "ino/ino-recordings-import";
 
     public const string RouterScript = "ino-router.cs";
     public const string InfraScript = "ino-infra.cs";
     public const string MemoryImportScript = "ino-memory-import.cs";
-    public const string RecordingsImportScript = "ino-recordings-import.cs";
 
     private static readonly string[] RetiredScriptIds =
     [
@@ -28,6 +28,8 @@ public static class InoBehaviorScripts
         // Calls are orchestrated in-process now: the assistant's turn-taking lives in the LiveKit
         // session host and the transcript is the ai.call-transcript neuron.
         "ino/ino-call-orchestrator",
+        // Merged into unified ino/ino-memory-import so SQLite uploads are recognized and imported once.
+        "ino/ino-recordings-import",
     ];
 
     // A mounted script wins: it is either a shipped default from a previous run or one the system
@@ -37,7 +39,6 @@ public static class InoBehaviorScripts
         RouterScript,
         InfraScript,
         MemoryImportScript,
-        RecordingsImportScript,
     ];
 
     public static IReadOnlyList<(string ScriptId, string FileName)> DefaultScripts { get; } =
@@ -45,7 +46,6 @@ public static class InoBehaviorScripts
         (RouterScriptId, RouterScript),
         (InfraScriptId, InfraScript),
         (MemoryImportScriptId, MemoryImportScript),
-        (RecordingsImportScriptId, RecordingsImportScript),
     ];
 
     public static string ReadSource(string scriptFileName)
@@ -63,7 +63,30 @@ public static class InoBehaviorScripts
         return reader.ReadToEnd();
     }
 
-    public static async Task EnsureDefaultBehaviorsMountedAsync(IBehaviorHost host, CancellationToken ct = default)
+    public static string DefaultFeatureFor(string scriptId) => scriptId switch
+    {
+        RouterScriptId => CreatorBehaviorCatalog.InoRouterFeatureText,
+        InfraScriptId => """
+            Feature: Default Ino Infrastructure Skill
+              Scenario: Infrastructure database creation request creates database and replies
+                Given a clean DigitalBrain TestOS
+                And Default Ino behaviors are active
+                When user posts "/experience infra create sqlite database analytics" in conversation "main"
+                Then signal "conversation.experience-routed" is journaled
+            """,
+        MemoryImportScriptId => """
+            Feature: Default Ino Unified SQLite Memory Import Skill
+              Scenario: Uploaded Calendar or Plaud SQLite database triggers recognizer and per-memory grain importer
+                Given a clean DigitalBrain TestOS
+                Then script is valid
+            """,
+        _ => string.Empty,
+    };
+
+    public static async Task EnsureDefaultBehaviorsMountedAsync(
+        IBehaviorHost host,
+        CancellationToken ct = default,
+        Func<string, ISkill?>? skillResolver = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         var mounted = await host.ListMounted(ct);
@@ -80,19 +103,43 @@ public static class InoBehaviorScripts
 
         foreach (var (scriptId, fileName) in DefaultScripts)
         {
-            if (mountedById.ContainsKey(scriptId))
-            {
-                continue;
-            }
-
             var source = ReadSource(fileName);
             var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
+            string[] consented = [];
 
-            var result = await host.Mount(scriptId, source, sha256, experienceId: ExperienceId, ct);
-            if (!result.Succeeded)
+            if (mountedById.TryGetValue(scriptId, out var existing))
             {
-                throw new InvalidOperationException(
-                    $"Failed to mount default Ino behavior '{scriptId}': {string.Join("; ", result.Errors)}");
+                consented = existing.ScopedContracts;
+            }
+            else
+            {
+                var result = await host.Mount(scriptId, source, sha256, experienceId: ExperienceId, ct);
+                if (!result.Succeeded)
+                {
+                    throw new InvalidOperationException(
+                        $"Failed to mount default Ino behavior '{scriptId}': {string.Join("; ", result.Errors)}");
+                }
+                consented = result.Manifest?.ScopedContracts ?? [];
+            }
+
+            if (skillResolver?.Invoke(scriptId) is { } skill)
+            {
+                try
+                {
+                    await skill.SyncInstalled(
+                        new SkillInstalledSeed(
+                            Title: scriptId,
+                            Summary: $"Default Ino reactive skill ({fileName}).",
+                            CSharpSource: source,
+                            FeatureText: DefaultFeatureFor(scriptId),
+                            Sha256: sha256,
+                            ConsentedContracts: consented),
+                        ct);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    Trace.TraceWarning($"Optional ISkill sync skipped for default behavior '{scriptId}': {error.Message}");
+                }
             }
         }
     }

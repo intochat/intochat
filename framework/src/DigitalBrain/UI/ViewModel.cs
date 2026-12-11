@@ -57,6 +57,8 @@ public sealed class ViewNodeAttribute(string kind) : Attribute
         ["settingsSection"] = typeof(SettingsSectionNode),
         ["settingRow"] = typeof(SettingRowNode),
         ["threadRow"] = typeof(ThreadRowNode),
+        ["masterDetail"] = typeof(MasterDetailNode),
+        ["workbenchPage"] = typeof(WorkbenchPageNode),
         ["buttonControlView"] = typeof(Controls.ButtonView),
         ["checkBoxView"] = typeof(Controls.CheckBoxView),
         ["toggleSwitchView"] = typeof(Controls.ToggleSwitchView),
@@ -74,6 +76,7 @@ public sealed class ViewNodeAttribute(string kind) : Attribute
         ["sliderView"] = typeof(Controls.SliderView),
         ["canvasView"] = typeof(Controls.CanvasView),
         ["codeDiffView"] = typeof(Controls.CodeDiffView),
+        ["searchBoxView"] = typeof(Controls.SearchBoxView),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>The polymorphic <c>kind</c> discriminator written in JSON.</summary>
@@ -155,8 +158,11 @@ public sealed record View(string Title, Node Root)
 [JsonDerivedType(typeof(Controls.SliderView), "sliderView")]
 [JsonDerivedType(typeof(Controls.CanvasView), "canvasView")]
 [JsonDerivedType(typeof(Controls.CodeDiffView), "codeDiffView")]
+[JsonDerivedType(typeof(Controls.SearchBoxView), "searchBoxView")]
 [JsonDerivedType(typeof(SettingsPageNode), "settingsPage")]
 [JsonDerivedType(typeof(SettingsSectionNode), "settingsSection")]
 [JsonDerivedType(typeof(SettingRowNode), "settingRow")]
 [JsonDerivedType(typeof(ThreadRowNode), "threadRow")]
+[JsonDerivedType(typeof(MasterDetailNode), "masterDetail")]
+[JsonDerivedType(typeof(WorkbenchPageNode), "workbenchPage")]
 public abstract record Node;

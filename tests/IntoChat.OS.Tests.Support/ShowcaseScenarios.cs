@@ -4,11 +4,18 @@ using IntoChat.OS.Apps.Gallery;
 
 namespace IntoChat.OS.Tests.Support;
 
-// The UI Gallery scenarios every driver runs: one per page. They live here (not in a test project) so the export fact and the kernel
-// driver in IntoChat.OS.Tests.Unit, the E2E tier and the Flutter driver (through ui/test/scenarios/scenarios.json) share one list.
+// The UI Gallery scenarios every C# driver runs directly in-memory (zero committed static JSON dumps).
 public static class ShowcaseScenarios
 {
     public static IReadOnlyList<UiScenario> All { get; } = [.. GalleryPages.All.Select(For)];
+
+    // Meaningful interactive scenarios (chat retry, live-chart append, and active control slots) without "has no [Showcase] example yet" data-node placeholders.
+    public static IReadOnlyList<UiScenario> Interactive { get; } =
+    [
+        .. GalleryPages.All
+            .Where(static page => page.Group != GalleryPages.DataNode)
+            .Select(For),
+    ];
 
     private static UiScenario For(GalleryPage page) => page.Id switch
     {
