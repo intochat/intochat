@@ -116,6 +116,8 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         AIClients.AddImageGeneration(services, options, topology);
         services.TryAddSingleton<IAudioConverter, OggOpusToWavConverter>();
         services.TryAddSingleton<FileAttachmentStore>();
+        services.TryAddSingleton<Memory.MemoryImportQueue>();
+        services.AddHostedService<Memory.MemoryImportWorker>();
         services.TryAddSingleton<SharedAttachmentRelay>();
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();

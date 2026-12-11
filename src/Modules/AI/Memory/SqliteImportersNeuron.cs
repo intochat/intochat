@@ -16,12 +16,13 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
     private readonly ISqliteArchiveFactory _archives;
     private readonly IMemoryArchiveSource[] _sources;
     private readonly EdgeAuthority? _edgeAuthority;
+    private readonly MemoryImportQueue? _importQueue;
 
-    public SqliteImportersNeuron(FileAttachmentStore? files = null, EdgeAuthority? edgeAuthority = null)
-        : this(files, edgeAuthority, null, null) { }
+    public SqliteImportersNeuron(FileAttachmentStore? files = null, EdgeAuthority? edgeAuthority = null, MemoryImportQueue? importQueue = null)
+        : this(files, edgeAuthority, null, null, importQueue) { }
 
-    internal SqliteImportersNeuron(FileAttachmentStore? files, EdgeAuthority? edgeAuthority, ISqliteArchiveFactory? archiveFactory, IEnumerable<IMemoryArchiveSource>? archiveSources)
-        => (_edgeAuthority, _archives, _sources) = (edgeAuthority, archiveFactory ?? new SqliteArchiveFactory(files), archiveSources is { } s && s.Any() ? [.. s] : DefaultSources);
+    internal SqliteImportersNeuron(FileAttachmentStore? files, EdgeAuthority? edgeAuthority, ISqliteArchiveFactory? archiveFactory, IEnumerable<IMemoryArchiveSource>? archiveSources, MemoryImportQueue? importQueue = null)
+        => (_edgeAuthority, _archives, _sources, _importQueue) = (edgeAuthority, archiveFactory ?? new SqliteArchiveFactory(files), archiveSources is { } s && s.Any() ? [.. s] : DefaultSources, importQueue);
 
     private IDisposable? EnterModuleScope() => _edgeAuthority?.Enter(_edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
@@ -59,55 +60,52 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
 
         using var moduleScope = EnterModuleScope();
         var (chat, work, memory) = (Brain.Get<IConversation>(conversationKey), Brain.Get<IWork>(), Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey));
-        var graph = Context.ClassOf(IRelateGraph.TypeName) is not null ? Brain.Get<IRelateGraph>() : null;
+        var hasRelateGraph = Context.ClassOf(IRelateGraph.TypeName) is not null;
+        var graph = hasRelateGraph ? Brain.Get<IRelateGraph>() : null;
         var owner = string.IsNullOrWhiteSpace(ownerScriptId) ? source.DefaultOwnerId : ownerScriptId.Trim();
 
         WorkSnapshot? job = null;
         try
         {
             var total = await source.CountAsync(archive, schema, ct).ConfigureAwait(true);
-            var existing = await work.Inspect(WorkId.From(owner, attachmentId), ct).ConfigureAwait(true);
+            var workId = WorkId.From(owner, attachmentId);
+            var existing = await work.Inspect(workId, ct).ConfigureAwait(true);
             if (existing is { IsCancelled: true } or { IsCompleted: true }) { return existing.Done; }
 
             job = existing?.TypedPhase is WorkPhaseState.RunningPhase ? existing : await work.Begin(owner, attachmentId, fileName, total, conversationKey, ct).ConfigureAwait(true);
-            if (job.Done == 0 && job.Cursor == 0) { await source.PrepareAsync(graph, ct).ConfigureAwait(true); }
+            var domainJob = new MemoryImportJob(workId, attachmentId, fileName, source.Id, conversationKey, owner, total, job.Cursor, job.Done);
 
-            var done = job.Done;
-            var cursor = job.Cursor;
-            var pageTask = source.ReadPageAsync(archive, schema, graph, cursor, ct);
-
-            while (true)
+            if (_importQueue is not null)
             {
-                ct.ThrowIfCancellationRequested();
-                var page = await pageTask.ConfigureAwait(true);
-
-                if (await work.Inspect(job.WorkId, ct).ConfigureAwait(true) is { IsCancelled: true })
-                {
-                    await chat.PostReply("ino", $"Import of **{fileName}** cancelled at {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
-                    return done;
-                }
-
-                var hasNext = page.RowCount > 0 && page.HasMore;
-                var nextPageTask = hasNext ? source.ReadPageAsync(archive, schema, graph, page.NextCursor, ct) : null;
-
-                done += page.RowCount;
-                if (page.Items.Length > 0) { await memory.SaveBatch(page.Items, page.Entities, page.Links, ct).ConfigureAwait(true); }
-                if (page.RowCount > 0) { await work.Advance(job.WorkId, done, page.NextCursor, ct).ConfigureAwait(true); }
-
-                if (hasNext)
-                {
-                    if (Math.Max(1, done / Math.Max(1, source.PageSize)) % 4 == 0 && total > source.PageSize)
-                    {
-                        await chat.PostReply("ino", $"Progress importing **{fileName}**: {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
-                    }
-                    pageTask = nextPageTask!;
-                    continue;
-                }
-
-                await work.Complete(job.WorkId, ct).ConfigureAwait(true);
-                await chat.PostReply("ino", $"Finished importing **{fileName}**: {done} {source.Noun} are now stored in durable memory grains and indexed.", ct: ct).ConfigureAwait(true);
-                return done;
+                await _importQueue.EnqueueAsync(new ImportCommand(Brain, Id.Brain, source, archive, schema, domainJob, hasRelateGraph), ct).ConfigureAwait(true);
+                return domainJob.Done;
             }
+
+            if (domainJob.Done == 0 && domainJob.Cursor == 0) { await source.PrepareAsync(graph, ct).ConfigureAwait(true); }
+
+            await foreach (var page in source.ReadPagesAsync(archive, schema, graph, domainJob.Cursor, ct).ConfigureAwait(true))
+            {
+                if (await work.Inspect(domainJob.WorkId, ct).ConfigureAwait(true) is { IsCancelled: true })
+                {
+                    domainJob.Cancel();
+                    await chat.PostReply("ino", $"Import of **{fileName}** cancelled at {domainJob.Done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+                    return domainJob.Done;
+                }
+
+                domainJob.Advance(page.RowCount, page.NextCursor);
+                if (page.Items.Length > 0) { await MemoryImportWorker.SavePageInChunksAsync(memory, page, ct).ConfigureAwait(true); }
+                if (page.RowCount > 0) { await work.Advance(domainJob.WorkId, domainJob.Done, domainJob.Cursor, ct).ConfigureAwait(true); }
+
+                if (page.RowCount > 0 && page.HasMore && domainJob.ShouldReportProgress(source.PageSize))
+                {
+                    await chat.PostReply("ino", $"Progress importing **{fileName}**: {domainJob.Done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+                }
+            }
+
+            domainJob.Complete();
+            await work.Complete(domainJob.WorkId, ct).ConfigureAwait(true);
+            await chat.PostReply("ino", $"Finished importing **{fileName}**: {domainJob.Done} {source.Noun} are now stored in durable memory grains and indexed.", ct: ct).ConfigureAwait(true);
+            return domainJob.Done;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
