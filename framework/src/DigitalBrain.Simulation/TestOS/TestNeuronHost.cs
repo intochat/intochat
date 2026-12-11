@@ -123,11 +123,7 @@ internal sealed class TestNeuronHost : IDisposable
         {
             using (TestCallerAmbient.Instance.Enter(caller))
             {
-                await Turn(interleave: false, async _ =>
-                {
-                    await deferring().ConfigureAwait(false);
-                    return 0;
-                }).ConfigureAwait(false);
+                await deferring().ConfigureAwait(false);
             }
         };
         if (Deferred.Value is { } turn) { turn.Add(work); }
