@@ -323,6 +323,16 @@ internal static class ModelDecisionPolicy
             seen.Add(card.Id.Value);
         }
 
+        for (var i = 0; i < KnownModels.All.Count; i++)
+        {
+            var card = KnownModels.All[i];
+            if (seen.Add(card.Id.Value))
+            {
+                var (ready, reason) = CheckCardAvailability(card, configuration, local, readiness);
+                results.Add(new ModelAvailability(card.Id, ready, reason));
+            }
+        }
+
         if (deviceRouteCards is not null)
         {
             foreach (var deviceCard in deviceRouteCards)
