@@ -9,7 +9,7 @@ internal readonly record struct PlaudContentRow(string? FileId, string Type, str
 
 internal sealed class PlaudArchiveSource : IMemoryArchiveSource
 {
-    public const int DefaultPageSize = 32;
+    public const int DefaultPageSize = 64;
     private const long MatchWindowMs = 10 * 60 * 1000;
 
     public string Id => ISqliteImporters.PlaudId;
