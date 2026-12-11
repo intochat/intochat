@@ -25,6 +25,14 @@ internal sealed class DirectConversationTurnRouter(ILogger<DirectConversationTur
             return;
         }
 
+        if (!isSharedRoomMention
+            && signal.Attachments is { Length: > 0 } atts
+            && atts.All(static a => Attachments.AttachmentValidator.IsSqliteMediaType(a.MediaType))
+            && (string.IsNullOrWhiteSpace(signal.Text) || signal.Text.Contains("import", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
         var agentId = !string.IsNullOrWhiteSpace(leadAgentId)
             ? leadAgentId.Trim().TrimStart('@')
             : (!string.IsNullOrWhiteSpace(firstSeatedAgentId) ? firstSeatedAgentId : defaultAgentId);

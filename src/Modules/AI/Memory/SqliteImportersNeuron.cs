@@ -1,8 +1,11 @@
 using System.Globalization;
+using DigitalBrain.Access;
+using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.RelateDb;
+using Microsoft.Data.Sqlite;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -32,33 +35,153 @@ internal sealed record TableSchema(IReadOnlyDictionary<string, IReadOnlySet<stri
     }
 }
 
-internal interface ISqliteImporter
+/// <summary>
+/// Bounded read-only SQLite query port over a brain-owned attachment.
+/// Backed directly by <see cref="FileAttachmentStore"/> in-process (zero 5,000-row <see cref="IAttachments.MaxRows"/> cap
+/// on large attendee or 90k+ Plaud segment tables), falling back to <see cref="IAttachments"/> when no local file store is bound.
+/// </summary>
+internal interface ISqliteArchiveReader
+{
+    Task<TableSchema> InspectSchemaAsync(CancellationToken ct);
+    Task<string?[][]> QueryAsync(string sql, string?[] parameters, int maxRows, CancellationToken ct);
+}
+
+internal sealed class DirectSqliteArchiveReader(string dbPath) : ISqliteArchiveReader
+{
+    private readonly string _connectionString = new SqliteConnectionStringBuilder
+    {
+        DataSource = dbPath,
+        Mode = SqliteOpenMode.ReadOnly,
+        Pooling = false,
+    }.ToString();
+
+    public async Task<TableSchema> InspectSchemaAsync(CancellationToken ct)
+    {
+        await using var conn = new SqliteConnection(_connectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+
+        var tables = new List<string>();
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name";
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                if (!reader.IsDBNull(0) && reader.GetString(0) is { Length: > 0 } name
+                    && name.All(static ch => char.IsLetterOrDigit(ch) || ch == '_'))
+                {
+                    tables.Add(name);
+                }
+            }
+        }
+
+        var map = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var table in tables)
+        {
+            var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"SELECT name FROM pragma_table_info('{table}')";
+            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                if (!reader.IsDBNull(0) && reader.GetString(0) is { Length: > 0 } col)
+                {
+                    cols.Add(col);
+                }
+            }
+            map[table] = cols;
+        }
+
+        return new TableSchema(map);
+    }
+
+    public async Task<string?[][]> QueryAsync(string sql, string?[] parameters, int maxRows, CancellationToken ct)
+    {
+        await using var conn = new SqliteConnection(_connectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.CommandTimeout = 60;
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            cmd.Parameters.AddWithValue($"@p{i}", (object?)parameters[i] ?? DBNull.Value);
+        }
+
+        var rows = new List<string?[]>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (rows.Count < maxRows && await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var row = new string?[reader.FieldCount];
+            for (var c = 0; c < row.Length; c++)
+            {
+                row[c] = reader.IsDBNull(c) ? null : Convert.ToString(reader.GetValue(c), CultureInfo.InvariantCulture);
+            }
+            rows.Add(row);
+        }
+
+        return [.. rows];
+    }
+}
+
+internal sealed class NeuronAttachmentsArchiveReader(IAttachments attachments, string attachmentId) : ISqliteArchiveReader
+{
+    public async Task<TableSchema> InspectSchemaAsync(CancellationToken ct)
+    {
+        var tables = await attachments.Tables(attachmentId, ct).ConfigureAwait(true);
+        var map = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var table in tables)
+        {
+            if (string.IsNullOrWhiteSpace(table) || !table.All(static ch => char.IsLetterOrDigit(ch) || ch == '_'))
+            {
+                continue;
+            }
+            var cols = await attachments.Columns(attachmentId, table, ct).ConfigureAwait(true);
+            map[table] = cols.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        return new TableSchema(map);
+    }
+
+    public Task<string?[][]> QueryAsync(string sql, string?[] parameters, int maxRows, CancellationToken ct)
+        => attachments.Query(attachmentId, sql, parameters, Math.Clamp(maxRows, 1, IAttachments.MaxRows), ct);
+}
+
+internal sealed record MemoryArchivePage(
+    long NextCursor,
+    int SourceRowCount,
+    bool HasMore,
+    MemoryBatchItem[] Items,
+    MemoryEntity[] Entities,
+    MemoryLink[] Links);
+
+/// <summary>
+/// Pure DDD Archive Source port: inspects a SQLite schema, counts importable rows, and projects one cursor-bounded page
+/// of domain <see cref="MemoryBatchItem"/> aggregates + <see cref="MemoryEntity"/>/<see cref="MemoryLink"/> graph mutations.
+/// </summary>
+internal interface IMemoryArchiveSource
 {
     string Id { get; }
     string Noun { get; }
-    string DefaultOwnerScript { get; }
+    string DefaultOwnerId { get; }
+    int PageSize { get; }
     bool CanImport(TableSchema schema);
-    Task<int> CountAsync(IAttachments sql, TableSchema schema, string attachmentId, CancellationToken ct);
-    Task<int> ImportAsync(
-        IAttachments sql,
+    Task<int> CountAsync(ISqliteArchiveReader sql, TableSchema schema, CancellationToken ct);
+    Task PrepareAsync(IRelateGraph? graph, CancellationToken ct) => Task.CompletedTask;
+    Task<MemoryArchivePage> ReadPageAsync(
+        ISqliteArchiveReader sql,
         TableSchema schema,
-        IPersonalMemory memory,
         IRelateGraph? graph,
-        IWork work,
-        WorkSnapshot job,
-        IConversation chat,
-        string attachmentId,
-        string fileName,
+        long afterCursor,
         CancellationToken ct);
 }
 
-internal sealed class CalendarSqliteImporter : ISqliteImporter
+internal sealed class CalendarArchiveSource : IMemoryArchiveSource
 {
-    private const int Page = 128;
+    public const int DefaultPageSize = 128;
 
     public string Id => ISqliteImporters.CalendarId;
     public string Noun => "meetings";
-    public string DefaultOwnerScript => "ino/ino-memory-import";
+    public string DefaultOwnerId => "ino/ino-memory-import";
+    public int PageSize => DefaultPageSize;
 
     public bool CanImport(TableSchema schema)
     {
@@ -68,32 +191,34 @@ internal sealed class CalendarSqliteImporter : ISqliteImporter
             && (cols.Contains("start_ms") || cols.Contains("start_time_ms") || cols.Contains("start_at_ms"));
     }
 
-    public async Task<int> CountAsync(IAttachments sql, TableSchema schema, string attachmentId, CancellationToken ct)
+    public async Task<int> CountAsync(ISqliteArchiveReader sql, TableSchema schema, CancellationToken ct)
     {
         var statusFilter = StatusFilter(schema);
-        var res = await sql.Query(attachmentId, $"SELECT COUNT(*) FROM events WHERE 1=1 {statusFilter}", [], 1, ct).ConfigureAwait(true);
+        var res = await sql.QueryAsync($"SELECT COUNT(*) FROM events WHERE 1=1 {statusFilter}", [], 1, ct).ConfigureAwait(true);
         return (int)MemoryArchiveProjections.ParseLong(res.FirstOrDefault()?.FirstOrDefault());
     }
 
-    public async Task<int> ImportAsync(
-        IAttachments sql,
+    public async Task PrepareAsync(IRelateGraph? graph, CancellationToken ct)
+    {
+        if (graph is null) { return; }
+        try
+        {
+            await graph.Mutate("MATCH (m:Meeting) WHERE m.seriesKey IS NOT NULL AND NOT (m)--() DETACH DELETE m", ct: ct).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning($"CalendarArchiveSource cleanup skipped: {ex.Message}");
+        }
+    }
+
+    public async Task<MemoryArchivePage> ReadPageAsync(
+        ISqliteArchiveReader sql,
         TableSchema schema,
-        IPersonalMemory memory,
         IRelateGraph? graph,
-        IWork work,
-        WorkSnapshot job,
-        IConversation chat,
-        string attachmentId,
-        string fileName,
+        long afterCursor,
         CancellationToken ct)
     {
-        var (after, done) = job.Phase == "running" ? (job.Cursor, job.Done) : (0L, 0);
-        if (done == 0 && graph is not null)
-        {
-            try { await graph.Mutate("MATCH (m:Meeting) WHERE m.seriesKey IS NOT NULL AND NOT (m)--() DETACH DELETE m", ct: ct).ConfigureAwait(true); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { System.Diagnostics.Trace.TraceWarning($"CalendarSqliteImporter cleanup skipped: {ex.Message}"); }
-        }
-
+        _ = graph;
         var idExpr = schema.SelectOrNull("events", "event_ref", "event_id", "id");
         var titleExpr = schema.SelectOrEmpty("events", "title", "summary", "name");
         var descExpr = schema.SelectOrNull("events", "description", "notes");
@@ -108,70 +233,64 @@ internal sealed class CalendarSqliteImporter : ISqliteImporter
             schema.SelectOrNull("events", "calendar_name"));
         var statusFilter = StatusFilter(schema);
 
+        var rows = await sql.QueryAsync(
+            $"SELECT rowid, {idExpr}, {titleExpr}, {descExpr}, {startExpr}, {endExpr}, {attendeesExpr}, {optionalCols} FROM events WHERE rowid > @p0 {statusFilter} ORDER BY rowid LIMIT @p1",
+            [Num(afterCursor), Num(DefaultPageSize)],
+            DefaultPageSize,
+            ct).ConfigureAwait(true);
+        if (rows.Length == 0)
+        {
+            return new MemoryArchivePage(afterCursor, 0, HasMore: false, [], [], []);
+        }
+
         string?[][]? attendeeRows = null;
         if (schema.HasTable("event_attendees"))
         {
-            var attStatusFilter = schema.ColumnsOf("event_attendees").Contains("response_status")
-                ? "WHERE COALESCE(response_status, 'accepted') != 'declined'"
-                : "";
-            var attRef = schema.SelectOrNull("event_attendees", "event_ref", "event_id");
-            var attEmail = schema.SelectOrNull("event_attendees", "email");
-            var attName = schema.SelectOrNull("event_attendees", "display_name", "name");
-            var attOrg = schema.SelectOrNull("event_attendees", "organizer");
-            attendeeRows = await sql.Query(
-                attachmentId,
-                $"SELECT {attRef}, {attEmail}, {attName}, {attOrg} FROM event_attendees {attStatusFilter}",
-                [],
-                IAttachments.MaxRows,
-                ct).ConfigureAwait(true);
+            var eventRefs = rows.Select(static r => r[1]).Where(static id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
+            if (eventRefs.Length > 0)
+            {
+                var ph = string.Join(",", Enumerable.Range(0, eventRefs.Length).Select(static i => $"@p{i}"));
+                var attRef = schema.SelectOrNull("event_attendees", "event_ref", "event_id");
+                var attEmail = schema.SelectOrNull("event_attendees", "email");
+                var attName = schema.SelectOrNull("event_attendees", "display_name", "name");
+                var attOrg = schema.SelectOrNull("event_attendees", "organizer");
+                var attStatusFilter = schema.ColumnsOf("event_attendees").Contains("response_status")
+                    ? "AND COALESCE(response_status, 'accepted') != 'declined'"
+                    : "";
+                attendeeRows = await sql.QueryAsync(
+                    $"SELECT {attRef}, {attEmail}, {attName}, {attOrg} FROM event_attendees WHERE {attRef} IN ({ph}) {attStatusFilter}",
+                    eventRefs!,
+                    maxRows: 50_000,
+                    ct).ConfigureAwait(true);
+            }
         }
 
-        var pages = 0;
-        while (true)
+        var (notes, entities, links) = MemoryArchiveProjections.ProjectCalendarBatch(rows, attendeeRows);
+        var items = notes.Select(static note =>
         {
-            var rows = await sql.Query(
-                attachmentId,
-                $"SELECT rowid, {idExpr}, {titleExpr}, {descExpr}, {startExpr}, {endExpr}, {attendeesExpr}, {optionalCols} FROM events WHERE rowid > @p0 {statusFilter} ORDER BY rowid LIMIT @p1",
-                [Num(after), Num(Page)],
-                Page,
-                ct).ConfigureAwait(true);
-            if (rows.Length == 0) { break; }
+            var eventRef = Facet(note, MemoryFacets.MeetingEventRef) ?? note.Id;
+            var participants = SplitList(Facet(note, MemoryFacets.Participants));
+            return new MemoryBatchItem(
+                $"cal:{eventRef}",
+                new MemoryEntryWrite(
+                    Kind: MemoryEntryKind.CalendarMeeting,
+                    Trust: MemoryTrustLevel.ImportedHistory,
+                    Title: note.Title,
+                    Summary: note.Text,
+                    OccurredAt: note.OccurredAt ?? DateTimeOffset.UtcNow,
+                    SourceRef: eventRef,
+                    MeetingEventRef: eventRef,
+                    Participants: participants));
+        }).ToArray();
 
-            var (notes, entities, links) = MemoryArchiveProjections.ProjectCalendarBatch(rows, attendeeRows);
-            if (notes.Length > 0)
-            {
-                var items = notes.Select(static note =>
-                {
-                    var eventRef = Facet(note, MemoryFacets.MeetingEventRef) ?? note.Id;
-                    var participants = SplitList(Facet(note, MemoryFacets.Participants));
-                    return new MemoryBatchItem(
-                        $"cal:{eventRef}",
-                        new MemoryEntryWrite(
-                            Kind: MemoryEntryKind.CalendarMeeting,
-                            Trust: MemoryTrustLevel.ImportedHistory,
-                            Title: note.Title,
-                            Summary: note.Text,
-                            OccurredAt: note.OccurredAt ?? DateTimeOffset.UtcNow,
-                            SourceRef: eventRef,
-                            MeetingEventRef: eventRef,
-                            Participants: participants));
-                }).ToArray();
-
-                await memory.SaveBatch(items, entities, links, ct).ConfigureAwait(true);
-            }
-
-            after = MemoryArchiveProjections.ParseLong(rows[^1][0]);
-            done += rows.Length;
-            pages++;
-            await work.Advance(job.WorkId, done, after, ct).ConfigureAwait(true);
-            if (rows.Length == Page && pages % 3 == 0 && job.Total > Page)
-            {
-                await chat.PostReply("ino", $"Progress importing **{fileName}**: {done}/{job.Total} meetings.", ct: ct).ConfigureAwait(true);
-            }
-            if (rows.Length < Page) { break; }
-        }
-
-        return done;
+        var nextCursor = MemoryArchiveProjections.ParseLong(rows[^1][0]);
+        return new MemoryArchivePage(
+            NextCursor: nextCursor,
+            SourceRowCount: rows.Length,
+            HasMore: rows.Length == DefaultPageSize,
+            Items: items,
+            Entities: entities,
+            Links: links);
     }
 
     private static string StatusFilter(TableSchema schema)
@@ -186,14 +305,15 @@ internal sealed class CalendarSqliteImporter : ISqliteImporter
         => string.IsNullOrWhiteSpace(raw) ? null : raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
 
-internal sealed class PlaudSqliteImporter : ISqliteImporter
+internal sealed class PlaudArchiveSource : IMemoryArchiveSource
 {
-    private const int Page = 12;
+    public const int DefaultPageSize = 12;
     private const long Window = 10 * 60 * 1000;
 
     public string Id => ISqliteImporters.PlaudId;
     public string Noun => "recordings";
-    public string DefaultOwnerScript => "ino/ino-memory-import";
+    public string DefaultOwnerId => "ino/ino-memory-import";
+    public int PageSize => DefaultPageSize;
 
     public bool CanImport(TableSchema schema)
     {
@@ -203,25 +323,19 @@ internal sealed class PlaudSqliteImporter : ISqliteImporter
             && (cols.Contains("transcript_text") || cols.Contains("polished_transcript_text") || cols.Contains("primary_summary_md") || cols.Contains("summary"));
     }
 
-    public async Task<int> CountAsync(IAttachments sql, TableSchema schema, string attachmentId, CancellationToken ct)
+    public async Task<int> CountAsync(ISqliteArchiveReader sql, TableSchema schema, CancellationToken ct)
     {
-        var res = await sql.Query(attachmentId, "SELECT COUNT(*) FROM recordings", [], 1, ct).ConfigureAwait(true);
+        var res = await sql.QueryAsync("SELECT COUNT(*) FROM recordings", [], 1, ct).ConfigureAwait(true);
         return (int)MemoryArchiveProjections.ParseLong(res.FirstOrDefault()?.FirstOrDefault());
     }
 
-    public async Task<int> ImportAsync(
-        IAttachments sql,
+    public async Task<MemoryArchivePage> ReadPageAsync(
+        ISqliteArchiveReader sql,
         TableSchema schema,
-        IPersonalMemory memory,
         IRelateGraph? graph,
-        IWork work,
-        WorkSnapshot job,
-        IConversation chat,
-        string attachmentId,
-        string fileName,
+        long afterCursor,
         CancellationToken ct)
     {
-        var (after, done) = job.Phase == "running" ? (job.Cursor, job.Done) : (0L, 0);
         var hasSegments = schema.HasTable("transcript_segments");
         var hasContents = schema.HasTable("content_objects");
 
@@ -235,29 +349,38 @@ internal sealed class PlaudSqliteImporter : ISqliteImporter
             : schema.SelectOrNull("recordings", "polished_transcript_text", "transcript_text", "transcript");
         var outlineExpr = schema.SelectOrNull("recordings", "outline_json");
 
-        var pages = 0;
-        while (true)
+        var rows = await sql.QueryAsync(
+            $"SELECT rowid, {fileIdExpr}, {nameExpr}, {startExpr}, {summaryExpr}, {transcriptExpr}, {outlineExpr} FROM recordings WHERE rowid > @p0 ORDER BY rowid LIMIT @p1",
+            [Num(afterCursor), Num(DefaultPageSize)],
+            DefaultPageSize,
+            ct).ConfigureAwait(true);
+        if (rows.Length == 0)
         {
-            var rows = await sql.Query(
-                attachmentId,
-                $"SELECT rowid, {fileIdExpr}, {nameExpr}, {startExpr}, {summaryExpr}, {transcriptExpr}, {outlineExpr} FROM recordings WHERE rowid > @p0 ORDER BY rowid LIMIT @p1",
-                [Num(after), Num(Page)],
-                Page,
-                ct).ConfigureAwait(true);
-            if (rows.Length == 0) { break; }
+            return new MemoryArchivePage(afterCursor, 0, HasMore: false, [], [], []);
+        }
 
-            var fileIds = rows.Select(static r => r[1]).Where(static id => !string.IsNullOrWhiteSpace(id)).ToArray();
-            var ph = string.Join(",", Enumerable.Range(0, fileIds.Length).Select(static i => $"@p{i}"));
-            var segRows = hasSegments && fileIds.Length > 0
-                ? await sql.Query(attachmentId, $"SELECT file_id, content_type, segment_index, speaker, text FROM transcript_segments WHERE file_id IN ({ph}) ORDER BY file_id, segment_index", fileIds!, IAttachments.MaxRows, ct).ConfigureAwait(true)
-                : null;
-            var contentRows = hasContents && fileIds.Length > 0
-                ? await sql.Query(attachmentId, $"SELECT file_id, content_type, note_tab_name, text_content, items_json FROM content_objects WHERE file_id IN ({ph}) AND (text_content IS NOT NULL OR items_json IS NOT NULL)", fileIds!, 512, ct).ConfigureAwait(true)
-                : null;
+        var fileIds = rows.Select(static r => r[1]).Where(static id => !string.IsNullOrWhiteSpace(id)).ToArray();
+        var ph = string.Join(",", Enumerable.Range(0, fileIds.Length).Select(static i => $"@p{i}"));
+        var segRows = hasSegments && fileIds.Length > 0
+            ? await sql.QueryAsync(
+                $"SELECT file_id, content_type, segment_index, speaker, text FROM transcript_segments WHERE file_id IN ({ph}) ORDER BY file_id, segment_index",
+                fileIds!,
+                maxRows: 100_000,
+                ct).ConfigureAwait(true)
+            : null;
+        var contentRows = hasContents && fileIds.Length > 0
+            ? await sql.QueryAsync(
+                $"SELECT file_id, content_type, note_tab_name, text_content, items_json FROM content_objects WHERE file_id IN ({ph}) AND (text_content IS NOT NULL OR items_json IS NOT NULL)",
+                fileIds!,
+                maxRows: 4_096,
+                ct).ConfigureAwait(true)
+            : null;
 
-            var starts = rows.Select(static r => MemoryArchiveProjections.ParseLong(r[3])).DefaultIfEmpty().ToArray();
-            (long AtMs, string? EventId, string? Title)[] matches = [];
-            if (graph is not null)
+        var starts = rows.Select(static r => MemoryArchiveProjections.ParseLong(r[3])).DefaultIfEmpty().ToArray();
+        (long AtMs, string? EventId, string? Title)[] matches = [];
+        if (graph is not null)
+        {
+            try
             {
                 var meetings = await graph.QueryRead(
                     "MATCH (m:Meeting) WHERE m.startAtMs >= $lo AND m.startAtMs <= $hi RETURN m.eventId AS id, m.title AS title, m.startAtMs AS at",
@@ -268,34 +391,31 @@ internal sealed class PlaudSqliteImporter : ISqliteImporter
                     .Select(static m => (AtMs: MemoryArchiveProjections.ParseLong(m["at"]?.ToString()), EventId: m["id"]?.ToString(), Title: m["title"]?.ToString()))
                     .ToArray();
             }
-
-            var (summaries, chunks, entities, links) = MemoryArchiveProjections.ProjectPlaudBatch(rows, matches, segRows, contentRows, Window);
-            var batchItems = BuildPlaudMemoryBatch(rows, summaries, chunks, entities, segRows);
-            if (batchItems.Length > 0)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                await memory.SaveBatch(batchItems, entities, links, ct).ConfigureAwait(true);
+                System.Diagnostics.Trace.TraceWarning($"PlaudArchiveSource calendar correlation skipped: {ex.Message}");
             }
-
-            after = MemoryArchiveProjections.ParseLong(rows[^1][0]);
-            done += rows.Length;
-            pages++;
-            await work.Advance(job.WorkId, done, after, ct).ConfigureAwait(true);
-            if (rows.Length == Page && pages % 3 == 0 && job.Total > Page)
-            {
-                await chat.PostReply("ino", $"Progress importing **{fileName}**: {done}/{job.Total} recordings.", ct: ct).ConfigureAwait(true);
-            }
-            if (rows.Length < Page) { break; }
         }
 
-        return done;
+        var (summaries, chunks, entities, links) = MemoryArchiveProjections.ProjectPlaudBatch(rows, matches, segRows, contentRows, Window);
+        var batchItems = BuildPlaudMemoryBatch(rows, summaries, chunks, segRows, contentRows);
+
+        var nextCursor = MemoryArchiveProjections.ParseLong(rows[^1][0]);
+        return new MemoryArchivePage(
+            NextCursor: nextCursor,
+            SourceRowCount: rows.Length,
+            HasMore: rows.Length == DefaultPageSize,
+            Items: batchItems,
+            Entities: entities,
+            Links: links);
     }
 
     private static MemoryBatchItem[] BuildPlaudMemoryBatch(
         string?[][] rows,
         MemoryWriteNote[] summaries,
         MemoryWriteNote[] chunks,
-        MemoryEntity[] entities,
-        string?[][]? segRows)
+        string?[][]? segRows,
+        string?[][]? contentRows)
     {
         var summaryByFile = summaries
             .Where(static s => Facet(s, MemoryFacets.RecordingFileId) is not null)
@@ -308,6 +428,10 @@ internal sealed class PlaudSqliteImporter : ISqliteImporter
         var segsByFile = (segRows ?? [])
             .Where(static s => s.Length >= 5 && !string.IsNullOrWhiteSpace(s[0]) && !string.IsNullOrWhiteSpace(s[4]))
             .GroupBy(static s => s[0]!, StringComparer.Ordinal)
+            .ToDictionary(static g => g.Key, static g => g.ToArray(), StringComparer.Ordinal);
+        var contentsByFile = (contentRows ?? [])
+            .Where(static c => c.Length >= 4 && !string.IsNullOrWhiteSpace(c[0]))
+            .GroupBy(static c => c[0]!, StringComparer.Ordinal)
             .ToDictionary(static g => g.Key, static g => g.ToArray(), StringComparer.Ordinal);
 
         var items = new List<MemoryBatchItem>(rows.Length);
@@ -363,12 +487,22 @@ internal sealed class PlaudSqliteImporter : ISqliteImporter
             var actions = MemoryArchiveProjections.ExtractMarkdownOwnerAndTaskItems(r[4])
                 .Select(static a => string.IsNullOrWhiteSpace(a.Assignee) ? a.Text : $"{a.Assignee}: {a.Text}")
                 .ToArray();
-            var topics = entities
-                .Where(static e => string.Equals(e.Kind, "Topic", StringComparison.Ordinal))
-                .Select(static e => e.KeyValue)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(12)
-                .ToArray();
+
+            var fileTopics = new List<string>();
+            if (r.Length > 6 && !string.IsNullOrWhiteSpace(r[6]))
+            {
+                ExtractOutlineTopicTitles(r[6]!, fileTopics);
+            }
+            if (contentsByFile.TryGetValue(fileId, out var fileContents))
+            {
+                foreach (var co in fileContents)
+                {
+                    if (co.Length > 4 && string.Equals(co[1], "OUTLINE", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(co[4]))
+                    {
+                        ExtractOutlineTopicTitles(co[4]!, fileTopics);
+                    }
+                }
+            }
 
             items.Add(new MemoryBatchItem(
                 $"plaud:{fileId}",
@@ -383,11 +517,36 @@ internal sealed class PlaudSqliteImporter : ISqliteImporter
                     RecordingFileId: fileId,
                     Participants: participants,
                     ActionItems: actions,
-                    Topics: topics,
+                    Topics: [.. fileTopics.Take(12)],
                     Transcript: [.. utterances])));
         }
 
         return [.. items];
+    }
+
+    private static void ExtractOutlineTopicTitles(string json, List<string> target)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array) { return; }
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                if (el.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && el.TryGetProperty("topic", out var topicProp)
+                    && topicProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    var topic = topicProp.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(topic) && !target.Contains(topic, StringComparer.OrdinalIgnoreCase))
+                    {
+                        target.Add(topic);
+                    }
+                }
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
     }
 
     private static string? Facet(MemoryWriteNote note, string key)
@@ -397,38 +556,43 @@ internal sealed class PlaudSqliteImporter : ISqliteImporter
 }
 
 [Neuron("ai.sqlite-importers")]
-internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
+internal sealed class SqliteImportersNeuron(
+    FileAttachmentStore? files = null,
+    EdgeAuthority? edgeAuthority = null) : Neuron, ISqliteImporters
 {
     static SqliteImportersNeuron()
     {
         DigitalBrain.Invocation.RuntimeProtocol.Register(WorkJsonContext.Default);
     }
 
-    private static readonly ISqliteImporter[] Importers =
+    internal static readonly IMemoryArchiveSource[] Sources =
     [
-        new CalendarSqliteImporter(),
-        new PlaudSqliteImporter(),
+        new CalendarArchiveSource(),
+        new PlaudArchiveSource(),
     ];
+
+    private IDisposable? EnterModuleScope()
+        => edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
     public async Task<ImportRecognition> Recognize(string attachmentId, string? expectedImporterId = null, CancellationToken ct = default)
     {
         RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
 
-        var sql = Get<IAttachments>();
-        var schema = await InspectSchemaAsync(sql, attachmentId, ct).ConfigureAwait(true);
+        var reader = await ResolveReaderAsync(attachmentId, ct).ConfigureAwait(true);
+        var schema = await reader.InspectSchemaAsync(ct).ConfigureAwait(true);
         var tables = schema.Columns.Keys.OrderBy(static k => k, StringComparer.Ordinal).ToArray();
 
-        foreach (var importer in Importers)
+        foreach (var source in Sources)
         {
-            if (!string.IsNullOrWhiteSpace(expectedImporterId) && !string.Equals(importer.Id, expectedImporterId, StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(expectedImporterId) && !string.Equals(source.Id, expectedImporterId, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
-            if (importer.CanImport(schema))
+            if (source.CanImport(schema))
             {
-                var total = await importer.CountAsync(sql, schema, attachmentId, ct).ConfigureAwait(true);
-                return new ImportRecognition(true, importer.Id, total, tables, importer.Noun);
+                var total = await source.CountAsync(reader, schema, ct).ConfigureAwait(true);
+                return new ImportRecognition(true, source.Id, total, tables, source.Noun);
             }
         }
 
@@ -448,40 +612,84 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
         ArgumentException.ThrowIfNullOrWhiteSpace(importerId);
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationKey);
 
-        var importer = Importers.FirstOrDefault(i => string.Equals(i.Id, importerId, StringComparison.OrdinalIgnoreCase))
+        var source = Sources.FirstOrDefault(i => string.Equals(i.Id, importerId, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException($"Unknown SQLite importer '{importerId}'.", nameof(importerId));
 
-        var sql = Get<IAttachments>();
-        var schema = await InspectSchemaAsync(sql, attachmentId, ct).ConfigureAwait(true);
-        if (!importer.CanImport(schema))
+        var reader = await ResolveReaderAsync(attachmentId, ct).ConfigureAwait(true);
+        var schema = await reader.InspectSchemaAsync(ct).ConfigureAwait(true);
+        if (!source.CanImport(schema))
         {
-            throw new InvalidOperationException($"Attachment '{fileName}' does not match '{importer.Id}' SQLite schema.");
+            throw new InvalidOperationException($"Attachment '{fileName}' does not match '{source.Id}' SQLite schema.");
         }
 
-        var chat = Get<IConversation>(conversationKey);
-        var work = Get<IWork>();
-        var memory = Get<IPersonalMemory>(IPersonalMemory.DefaultKey);
-        var graph = Context.ClassOf(IRelateGraph.TypeName) is not null ? Get<IRelateGraph>() : null;
-        var scriptOwner = string.IsNullOrWhiteSpace(ownerScriptId) ? importer.DefaultOwnerScript : ownerScriptId.Trim();
+        using var moduleScope = EnterModuleScope();
+        var chat = Brain.Get<IConversation>(conversationKey);
+        var work = Brain.Get<IWork>();
+        var memory = Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey);
+        var graph = Context.ClassOf(IRelateGraph.TypeName) is not null ? Brain.Get<IRelateGraph>() : null;
+        var scriptOwner = string.IsNullOrWhiteSpace(ownerScriptId) ? source.DefaultOwnerId : ownerScriptId.Trim();
 
         WorkSnapshot? job = null;
         try
         {
-            var total = await importer.CountAsync(sql, schema, attachmentId, ct).ConfigureAwait(true);
+            var total = await source.CountAsync(reader, schema, ct).ConfigureAwait(true);
             job = await work.Begin(scriptOwner, attachmentId, fileName, total, conversationKey, ct).ConfigureAwait(true);
-            if (job.Done > 0)
+            if (string.Equals(job.Phase, "completed", StringComparison.Ordinal))
             {
-                await chat.PostReply("ino", $"Resuming **{fileName}**: {job.Done}/{total} {importer.Noun}.", ct: ct).ConfigureAwait(true);
+                return job.Done;
             }
 
-            var done = await importer.ImportAsync(sql, schema, memory, graph, work, job, chat, attachmentId, fileName, ct).ConfigureAwait(true);
+            var (after, done) = job.Phase == "running" ? (job.Cursor, job.Done) : (0L, 0);
+            if (done > 0)
+            {
+                await chat.PostReply("ino", $"Resuming **{fileName}**: {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+            }
+            else
+            {
+                await source.PrepareAsync(graph, ct).ConfigureAwait(true);
+            }
+
+            var pages = 0;
+            while (true)
+            {
+                ct.ThrowIfCancellationRequested();
+                var page = await source.ReadPageAsync(reader, schema, graph, after, ct).ConfigureAwait(true);
+                if (page.SourceRowCount == 0)
+                {
+                    break;
+                }
+
+                if (page.Items.Length > 0)
+                {
+                    await memory.SaveBatch(page.Items, page.Entities, page.Links, ct).ConfigureAwait(true);
+                }
+
+                after = page.NextCursor;
+                done += page.SourceRowCount;
+                pages++;
+                await work.Advance(job.WorkId, done, after, ct).ConfigureAwait(true);
+
+                if (page.HasMore && pages % 3 == 0 && total > source.PageSize)
+                {
+                    await chat.PostReply("ino", $"Progress importing **{fileName}**: {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+                }
+
+                if (!page.HasMore)
+                {
+                    break;
+                }
+
+                // Yield between bounded pages so interleaved progress/read calls and signal fanout flush immediately.
+                await Task.Yield();
+            }
+
             await work.Complete(job.WorkId, ct).ConfigureAwait(true);
-            await chat.PostReply("ino", $"Finished importing **{fileName}**: {done} {importer.Noun} are now stored in durable memory grains and indexed.", ct: ct).ConfigureAwait(true);
+            await chat.PostReply("ino", $"Finished importing **{fileName}**: {done} {source.Noun} are now stored in durable memory grains and indexed.", ct: ct).ConfigureAwait(true);
             return done;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceError($"SqliteImportersNeuron ({importer.Id}) failed for {fileName}: {ex}");
+            GetLogger().LogSwallowed(ex, $"SqliteImportersNeuron ({source.Id}) failed for {fileName}");
             if (job is not null)
             {
                 await work.Fail(job.WorkId, ex.Message, ct).ConfigureAwait(true);
@@ -491,23 +699,20 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
         }
     }
 
-    internal static async Task<TableSchema> InspectSchemaAsync(IAttachments sql, string attachmentId, CancellationToken ct)
+    private async Task<ISqliteArchiveReader> ResolveReaderAsync(string attachmentId, CancellationToken ct)
     {
-        var tables = await sql.Tables(attachmentId, ct).ConfigureAwait(true);
-        var map = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var table in tables)
+        if (files is not null)
         {
-            if (string.IsNullOrWhiteSpace(table) || !table.All(static ch => char.IsLetterOrDigit(ch) || ch == '_'))
+            var meta = await files.TryReadMetadataAsync(Id.Brain, attachmentId, ct).ConfigureAwait(true);
+            if (meta is not null
+                && AttachmentValidator.IsSqliteMediaType(meta.MediaType)
+                && await files.TryResolveBlobPathAsync(Id.Brain, attachmentId, ct).ConfigureAwait(true) is { } blobPath)
             {
-                continue;
+                return new DirectSqliteArchiveReader(blobPath);
             }
-            var cols = await sql.Columns(attachmentId, table, ct).ConfigureAwait(true);
-            map[table] = cols.ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
-        return new TableSchema(map);
+
+        using var moduleScope = EnterModuleScope();
+        return new NeuronAttachmentsArchiveReader(Brain.Get<IAttachments>(), attachmentId);
     }
-
-    private T Get<T>() where T : class => Brain.Get<T>();
-
-    private T Get<T>(string key) where T : class => Brain.Get<T>(key);
 }

@@ -51,21 +51,20 @@ public sealed class MemoryImportPipelineFacts
             os.Register<BehaviorHostNeuron>();
 
             using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
-            var host = os.Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey);
-            var source = InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryImportScript);
-            var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
-            var mount = await host.Mount(InoBehaviorScripts.MemoryImportScriptId, source, sha, InoBehaviorScripts.ExperienceId, Ct);
-            Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
-
             var work = os.Brain.Get<IWork>();
+            var conversation = os.Brain.Get<IntoChat.OS.Modules.Flutter.Conversations.IConversation>("conversations/main");
 
-            await os.Brain.Publish(new AttachmentStored(
-                calendar.Id, calendar.FileName, calendar.MediaType, "conversations/main"), Ct);
+            // Posting a message with .sqlite attachments triggers native in-process MemoryIngestionNeuron ([Reacts])
+            // with zero out-of-process sandbox script dependency!
+            await conversation.PostUserMessage("IMPORT MY CALENDAR", [calendar], clientMessageId: "import-cal-1", ct: Ct);
             await WaitForWorkAsync(work, InoBehaviorScripts.MemoryImportScriptId, calendar.Id);
 
-            await os.Brain.Publish(new AttachmentStored(
-                plaud.Id, plaud.FileName, plaud.MediaType, "conversations/main"), Ct);
+            await conversation.PostUserMessage("IMPORT MY PLAUD", [plaud], clientMessageId: "import-plaud-1", ct: Ct);
             await WaitForWorkAsync(work, InoBehaviorScripts.MemoryImportScriptId, plaud.Id);
+
+            var imports = await os.Brain.Get<IPersonalMemory>().ListImports(Ct);
+            Assert.Equal(2, imports.Length);
+            Assert.All(imports, static j => Assert.Equal("completed", j.Phase));
 
             // Verify each imported meeting & recording lives as its own authoritative IMemoryEntry grain Blob!
             var meetingGrain = await os.Brain.Get<IMemoryEntry>("cal:ev-1").Read(Ct);
@@ -167,6 +166,102 @@ public sealed class MemoryImportPipelineFacts
         Assert.Equal("gpt-4o-transcribe", inner.LastModelId);
         Assert.Null(ProviderClientBuilder.DeploymentNormalizingTextToSpeechClient.Normalize(null));
         Assert.Equal("gpt-4o-mini-tts", ProviderClientBuilder.DeploymentNormalizingTextToSpeechClient.Normalize(new TextToSpeechOptions { ModelId = "foundry/gpt-4o-mini-tts" })!.ModelId);
+    }
+
+    [Fact]
+    public async Task ExternalOAuthBrainTurnStampsVerifiedPrincipalInsteadOfAccountAndUnifiesMemoryStores()
+    {
+        var extPrincipal = "ext-00e94b38c7fa3b1b5de1366691bf0b46";
+        var extAccount = $"account-{extPrincipal}";
+        var extBrain = new BrainId($"brain-{extPrincipal}");
+
+        var index = new LocalHybridVectorMemoryIndex();
+        var graph = new RecordingGraphStore();
+        var identity = new StubOAuthIdentityClient(extBrain.Value, extAccount, extPrincipal);
+        DigitalBrain.Access.EdgeAuthority? capturedEdge = null;
+        var services = new ServiceCollection()
+            .AddSingleton<IVectorMemoryIndex>(index)
+            .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton<IRelateGraphs>(new SingleGraph(graph))
+            .AddSingleton<ISecretRedactor>(NoSecretsRedactor.Instance)
+            .AddSingleton<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>(identity)
+            .AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults("ino"))
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton(_ => capturedEdge ?? throw new InvalidOperationException("EdgeAuthority not yet captured."));
+
+        await using var os = TestOS.Local(o => { o.DefaultBrain = extBrain; o.Services = services.BuildServiceProvider(); });
+        capturedEdge = os.Edge;
+        os.Register<ConversationNeuron>();
+        os.Register<MemoryNeuron>();
+        os.Register<IntoChat.OS.Modules.AI.PersonalMemoryNeuron>();
+        os.Register<MemoryEntryNeuron>();
+        os.Register<MemoryConsolidationNeuron>();
+        os.Register<IntoChat.OS.Modules.AI.AgentTurnEngineNeuron>();
+        os.Register<RelateGraphNeuron>();
+        os.Register<CapturingCallerLlmNeuron>();
+
+        // 1. User signed in via OAuth (PrincipalId = "ext-...", AccountId = "account-ext-...", BrainId = "brain-ext-...")
+        using (os.Edge.Enter(os.Edge.Person(extPrincipal, extAccount, extBrain)))
+        {
+            var memory = os.Brain.Get<IMemory>();
+            var fact = await memory.RememberFact("customer", "Prefers bilingual RelateDB graphs");
+            var rule = await memory.RememberRule("imports", "Import Calendar before Plaud for meeting correlation");
+
+            // Phase 2 unification: IMemory writes automatically project into IPersonalMemory grains + vector index!
+            var factEntry = await os.Brain.Get<IPersonalMemory>().ReadEntry($"fact:{fact.Id}", Ct);
+            Assert.NotNull(factEntry);
+            Assert.Equal(MemoryEntryKind.Fact, factEntry!.Kind);
+
+            var ruleEntry = await os.Brain.Get<IPersonalMemory>().ReadEntry($"note:{rule.Id}", Ct);
+            Assert.NotNull(ruleEntry);
+            Assert.Equal(MemoryEntryKind.Rule, ruleEntry!.Kind);
+        }
+
+        // 2. Simulate Scheduler / Router / 2s Watchdog firing AgentTurnEngineNeuron with OriginPersonAccount = "account-ext-..."
+        CapturingCallerLlmNeuron.LastCapturedFor = null;
+        using (os.Edge.Enter(os.Edge.Scheduler(extBrain)))
+        {
+            var outcome = await os.Brain.Get<IntoChat.OS.Modules.AI.Agents.IAgentTurnEngine>().ExecuteTurnAsync(
+                new IntoChat.OS.Modules.AI.Agents.AgentTurnRequest(
+                    "ino",
+                    "conversations/main",
+                    "Do you have access to my memories?",
+                    MessageId: "said/turn-1",
+                    OriginPersonAccount: extAccount),
+                Ct);
+            Assert.True(outcome.Succeeded, outcome.Error);
+        }
+
+        // Verify the turn stamped Principal = "ext-..." (NOT "account-ext-..."), and CapabilityGrantPolicy admits Agent!
+        Assert.NotNull(CapturingCallerLlmNeuron.LastCapturedFor);
+        Assert.Equal(extPrincipal, CapturingCallerLlmNeuron.LastCapturedFor!.Principal);
+        Assert.Equal(extAccount, CapturingCallerLlmNeuron.LastCapturedFor.Account);
+
+        var agentCaller = os.Edge.Agent(CapturingCallerLlmNeuron.LastCapturedFor, extBrain, "conversations/main");
+        var member = new DigitalBrain.Capabilities.Identity.Member
+        {
+            PrincipalId = extPrincipal,
+            AccountId = extAccount,
+            BrainId = extBrain.Value,
+            Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner,
+            DisplayName = "OAuth Customer",
+        };
+        var decision = IntoChat.OS.Modules.Identity.Grants.CapabilityGrantPolicy.Evaluate(
+            agentCaller,
+            new DigitalBrain.Capabilities.Identity.CallRequest
+            {
+                TargetNeuron = $"ai.personal-memory/{extBrain.Value}/main",
+                Operation = "ai.personal-memory.Search",
+            },
+            member,
+            []);
+        Assert.NotNull(decision);
+        Assert.True(decision!.Allowed, decision.Explanation);
+
+        await os.Idle();
+        // Verify settled 1:1 conversation turn also created Memory-[MEMORY_OF]->Episode in RelateDB!
+        Assert.Contains(graph.Relationships, static r => r == "Memory-[MEMORY_OF]->Episode");
+        Assert.Contains(graph.Relationships, static r => r == "Person-[PARTICIPATED_IN]->Episode");
     }
 
     private static async Task WaitForWorkAsync(IWork work, string owner, string key)
@@ -341,5 +436,71 @@ public sealed class MemoryImportPipelineFacts
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
         public void Dispose() { }
+    }
+
+    [DigitalBrain.Neurons.Neuron("ai.llm"), DigitalBrain.Neurons.StatelessNeuron]
+    private sealed class CapturingCallerLlmNeuron : DigitalBrain.Neurons.Neuron, ILLM
+    {
+        public static DigitalBrain.Access.Actor.Person? LastCapturedFor { get; set; }
+
+        public Task<IntoChat.OS.Modules.AI.Inference.ModelDescriptor> Describe(ModelSelection? selection = null) => throw new NotSupportedException();
+        public Task<IntoChat.OS.Modules.AI.Inference.InferenceResult> Generate(IntoChat.OS.Modules.AI.Inference.InferenceRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public IAsyncEnumerable<IntoChat.OS.Modules.AI.Inference.InferenceUpdate> GenerateStreaming(IntoChat.OS.Modules.AI.Inference.InferenceRequest request, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default) => Task.FromResult("ok");
+        public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default) => Task.FromResult("{}");
+
+        public async IAsyncEnumerable<string> StreamAsync(string prompt, string? systemPrompt = null, ModelSelection? model = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            LastCapturedFor = Context.Caller?.For;
+            yield return "Yes, I have full access to your memories.";
+            await Task.CompletedTask;
+        }
+
+        public IAsyncEnumerable<string> StreamTurn(string prompt, string? systemPrompt = null, string[]? toolContracts = null, string? conversationKey = null, ModelSelection? model = null, bool includeOpenAppOperations = false, CancellationToken cancellationToken = default)
+            => StreamAsync(prompt, systemPrompt, model, cancellationToken);
+    }
+
+    private sealed class StubOAuthIdentityClient(string brainId, string accountId, string principalId)
+        : IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient
+    {
+        private readonly DigitalBrain.Capabilities.Identity.Account _account = new()
+        {
+            AccountId = accountId,
+            Name = "OAuth Customer",
+            OwnerPrincipalId = principalId,
+        };
+
+        private readonly DigitalBrain.Capabilities.Identity.Member _owner = new()
+        {
+            PrincipalId = principalId,
+            AccountId = accountId,
+            BrainId = brainId,
+            Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner,
+            DisplayName = "OAuth Customer",
+        };
+
+        public Task<DigitalBrain.Capabilities.Identity.Account?> ReadAccount(string id)
+            => Task.FromResult(string.Equals(id, accountId, StringComparison.Ordinal) ? _account : null);
+        public Task<DigitalBrain.Capabilities.Identity.Account?> OwnerOfBrain(string id)
+            => Task.FromResult(string.Equals(id, brainId, StringComparison.Ordinal) ? _account : null);
+        public Task<DigitalBrain.Capabilities.Identity.Member?> Membership(string b, string p)
+            => Task.FromResult(string.Equals(b, brainId, StringComparison.Ordinal) && string.Equals(p, principalId, StringComparison.Ordinal) ? _owner : null);
+        public Task EnsureAccount(DigitalBrain.Capabilities.Identity.Account account) => Task.CompletedTask;
+        public Task<DigitalBrain.Capabilities.Identity.BrainProvision> CreateBrain(string a, string p, string op, string dn, DigitalBrain.Capabilities.Identity.BrainKind kind) => throw new NotSupportedException();
+        public Task<DigitalBrain.Capabilities.Identity.BrainProvision> EnsureBrain(DigitalBrain.Capabilities.Identity.Member owner) => throw new NotSupportedException();
+        public Task<DigitalBrain.Capabilities.Identity.BrainProvision> ProvisionOwner(DigitalBrain.Capabilities.Identity.Member owner) => throw new NotSupportedException();
+        public Task<bool> IsRegistered(string p) => Task.FromResult(string.Equals(p, principalId, StringComparison.Ordinal));
+        public Task<DigitalBrain.Capabilities.Identity.BrainProvision> RegisterPrincipal(string p, string dn) => throw new NotSupportedException();
+        public Task<DigitalBrain.Capabilities.Identity.BrainProvision?> CompleteRegistration(string p) => throw new NotSupportedException();
+        public Task<DigitalBrain.Capabilities.Identity.BrainEntry[]> BrainsOf(string p) => Task.FromResult<DigitalBrain.Capabilities.Identity.BrainEntry[]>([new(brainId, DigitalBrain.Capabilities.Identity.BrainKind.Personal)]);
+        public Task<DigitalBrain.Capabilities.Identity.BrainKind> KindOf(string b) => Task.FromResult(DigitalBrain.Capabilities.Identity.BrainKind.Personal);
+        public Task<bool> BrainExists(string b) => Task.FromResult(string.Equals(b, brainId, StringComparison.Ordinal));
+        public Task<DigitalBrain.Capabilities.Identity.Member?> EnsureMember(DigitalBrain.Capabilities.Identity.Member member) => Task.FromResult<DigitalBrain.Capabilities.Identity.Member?>(member);
+        public Task RemoveMember(string b, string a) => Task.CompletedTask;
+        public Task RemovePrincipalMember(string b, string p) => Task.CompletedTask;
+        public Task<DigitalBrain.Capabilities.Identity.CallDecision?> Authorize(DigitalBrain.Access.Caller? caller, DigitalBrain.Capabilities.Identity.CallRequest request) => Task.FromResult<DigitalBrain.Capabilities.Identity.CallDecision?>(DigitalBrain.Capabilities.Identity.CallDecision.Allow());
+        public Task<DigitalBrain.Capabilities.Identity.Grant[]> ListGrants(string b) => Task.FromResult<DigitalBrain.Capabilities.Identity.Grant[]>([]);
+        public Task<DigitalBrain.Capabilities.Identity.Grant> GrantAsOwner(string b, DigitalBrain.Capabilities.Identity.Grant grant) => Task.FromResult(grant);
+        public Task RevokeAsOwner(string b, string grantId) => Task.CompletedTask;
     }
 }

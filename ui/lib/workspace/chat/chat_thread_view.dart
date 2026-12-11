@@ -75,8 +75,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   bool _composerFocused = false;
   bool _uploadingAttachment = false;
   StreamSubscription<Map<String, dynamic>>? _workProgressSub;
+  bool _workActive = false;
   double? _workProgress;
   String? _workTitle;
+  int _workDone = 0;
+  int _workTotal = 0;
   String? _copiedEntryId;
   String? _lastThreadId;
   int _lastEntryCount = 0;
@@ -126,8 +129,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     _workProgressSub = null;
     final session = widget.session;
     if (session == null) {
+      _workActive = false;
       _workProgress = null;
       _workTitle = null;
+      _workDone = 0;
+      _workTotal = 0;
       return;
     }
     _workProgressSub = session
@@ -148,17 +154,28 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           final title = event['title'] as String?;
           final blockedPrompt = event['blockedPrompt'] as String?;
           setState(() {
-            if (phase == 'running' && total > 0) {
-              _workProgress = (done / total).clamp(0.0, 1.0);
+            if (phase == 'running') {
+              _workActive = true;
+              _workDone = done;
+              _workTotal = total;
+              _workProgress = (total > 0 && done > 0)
+                  ? (done / total).clamp(0.0, 1.0)
+                  : null;
               _workTitle = title;
             } else if (phase == 'blocked') {
+              _workActive = true;
+              _workDone = done;
+              _workTotal = total;
               _workProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
               _workTitle = blockedPrompt != null && blockedPrompt.isNotEmpty
                   ? 'Blocked: $blockedPrompt'
                   : (title != null ? 'Blocked: $title' : 'Blocked');
             } else {
+              _workActive = false;
               _workProgress = null;
               _workTitle = null;
+              _workDone = 0;
+              _workTotal = 0;
             }
           });
         });
@@ -1099,7 +1116,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_workProgress != null) ...[
+                if (_workActive) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
                     child: Row(
@@ -1112,7 +1129,9 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${_workTitle ?? 'Importing'} · ${(_workProgress! * 100).round()}%',
+                          _workTotal > 0
+                              ? '${_workTitle ?? 'Importing'} · $_workDone/$_workTotal (${((_workDone / _workTotal).clamp(0.0, 1.0) * 100).round()}%)'
+                              : '${_workTitle ?? 'Importing'}…',
                           style: UiType.textStyle(11.5, color: c.textMuted),
                         ),
                       ],

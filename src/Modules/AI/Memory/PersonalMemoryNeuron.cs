@@ -255,6 +255,36 @@ internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>,
     public Task<PersonalTurnContext> BuildTurnContext(string query, int limit = 8, CancellationToken ct = default)
         => _pipeline.BuildTurnContextAsync(Id.Brain.Value, query, Context.Time.GetUtcNow(), TryGetGraph(), limit, ct);
 
+    public async Task<string> QueueArchiveImport(
+        string attachmentId,
+        string? fileName = null,
+        string? conversationKey = null,
+        CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
+        var cleanId = attachmentId.Trim();
+        var effectiveName = string.IsNullOrWhiteSpace(fileName) ? $"{cleanId}.sqlite" : fileName.Trim();
+        var effectiveConv = string.IsNullOrWhiteSpace(conversationKey) ? "conversations/main" : conversationKey.Trim();
+
+        await Publish(new Attachments.AttachmentStored(cleanId, effectiveName, Attachments.AttachmentValidator.SqliteMediaType, effectiveConv))
+            .ConfigureAwait(true);
+        return $"Queued SQLite memory import for '{effectiveName}' ({cleanId}). Call ai_personal_memory_list_imports to track live progress.";
+    }
+
+    public async Task<WorkSnapshot[]> ListImports(CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        if (Context.ClassOf("ai.work") is null)
+        {
+            return [];
+        }
+
+        using var scope = EnterModuleScope();
+        var all = await Brain.Get<IWork>().List(ct).ConfigureAwait(true);
+        return [.. all.Where(static w => w.Owner.Contains("memory-import", StringComparison.OrdinalIgnoreCase))];
+    }
+
     public async Task<int> Index(MemoryCollection collection, MemoryDocument[] documents, CancellationToken ct = default)
     {
         RequireSameBrain();

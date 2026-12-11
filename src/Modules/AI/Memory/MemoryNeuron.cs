@@ -45,13 +45,21 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 
     private readonly IMemoryEmbedder _embedder;
     private readonly IBrainActivityTap? _activityTap;
+    private readonly DigitalBrain.Access.EdgeAuthority? _edgeAuthority;
 
-    public MemoryNeuron(IMemoryEmbedder embedder, IBrainActivityTap? activityTap = null)
+    public MemoryNeuron(
+        IMemoryEmbedder embedder,
+        IBrainActivityTap? activityTap = null,
+        DigitalBrain.Access.EdgeAuthority? edgeAuthority = null)
     {
         ArgumentNullException.ThrowIfNull(embedder);
         _embedder = embedder;
         _activityTap = activityTap;
+        _edgeAuthority = edgeAuthority;
     }
+
+    private IDisposable? EnterModuleScope()
+        => _edgeAuthority?.Enter(_edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
     public Task<MemorySnapshot> Read()
     {
@@ -122,6 +130,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var episodes = State.Episodes.Append(episode).TakeLast(MaxEpisodes).ToArray();
         var next = State with { Revision = State.Revision + 1, Episodes = episodes };
         await PersistStateAsync(next).ConfigureAwait(true);
+        await MirrorEpisodeToPersonalMemoryAsync(episode).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, nameof(CaptureEpisode), start);
         return episode;
     }
@@ -146,6 +155,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             .ToArray();
         await PersistStateAsync(State with { Revision = State.Revision + 1, Facts = updatedFacts }).ConfigureAwait(true);
         await MirrorFactToRelateAsync(fact).ConfigureAwait(true);
+        await MirrorFactToPersonalMemoryAsync(fact).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, nameof(RememberFact), start);
         return fact;
     }
@@ -195,6 +205,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var next = State with { Revision = State.Revision + 1, Notes = updatedNotes };
         await PersistStateAsync(next).ConfigureAwait(true);
         await MirrorNoteToRelateAsync(note).ConfigureAwait(true);
+        await MirrorNoteToPersonalMemoryAsync(note).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, method, start);
         return note;
     }
@@ -217,6 +228,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var next = State with { Revision = State.Revision + 1, Notes = updatedNotes };
         await PersistStateAsync(next).ConfigureAwait(true);
         await MirrorNoteToRelateAsync(promoted).ConfigureAwait(true);
+        await MirrorNoteToPersonalMemoryAsync(promoted).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, nameof(PromoteNote), start);
         return promoted;
     }
@@ -238,6 +250,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             var remainingNotes = State.Notes.Where(n => !string.Equals(n.Id, trimmed, StringComparison.Ordinal)).ToArray();
             await PersistStateAsync(State with { Revision = State.Revision + 1, Notes = remainingNotes }).ConfigureAwait(true);
             await DeleteFromRelateAsync(trimmed, ct).ConfigureAwait(true);
+            await DeleteFromPersonalMemoryAsync($"note:{trimmed}", ct).ConfigureAwait(true);
             RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
             return true;
         }
@@ -247,6 +260,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             var remainingEpisodes = State.Episodes.Where(e => !string.Equals(e.Id, trimmed, StringComparison.Ordinal)).ToArray();
             await PersistStateAsync(State with { Revision = State.Revision + 1, Episodes = remainingEpisodes }).ConfigureAwait(true);
             await DeleteFromRelateAsync(trimmed, ct).ConfigureAwait(true);
+            await DeleteFromPersonalMemoryAsync($"ep:{trimmed}", ct).ConfigureAwait(true);
             RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
             return true;
         }
@@ -256,6 +270,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             var remainingFacts = State.Facts.Where(f => !string.Equals(f.Id, trimmed, StringComparison.Ordinal)).ToArray();
             await PersistStateAsync(State with { Revision = State.Revision + 1, Facts = remainingFacts }).ConfigureAwait(true);
             await DeleteFromRelateAsync(trimmed, ct).ConfigureAwait(true);
+            await DeleteFromPersonalMemoryAsync($"fact:{trimmed}", ct).ConfigureAwait(true);
             RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
             return true;
         }
@@ -753,6 +768,8 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         try
         {
             if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
+            var agentCaller = IsAgentCaller();
+            using var scope = EnterModuleScope();
             var graph = Brain.Get<IRelateGraph>();
             await MemoryGraphOntology.UpsertSupersededMemoryNodeAsync(
                 graph,
@@ -761,7 +778,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
                 nodeId: fact.Id,
                 subject: fact.Subject,
                 body: fact.Text,
-                trust: IsAgentCaller() ? "agent" : "owner",
+                trust: agentCaller ? "agent" : "owner",
                 importance: fact.Importance,
                 recordedAt: fact.RecordedAt).ConfigureAwait(true);
         }
@@ -776,6 +793,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         try
         {
             if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
+            using var scope = EnterModuleScope();
             var graph = Brain.Get<IRelateGraph>();
             var label = string.Equals(note.Kind, "rule", StringComparison.OrdinalIgnoreCase) ? "Rule" : "Preference";
             await MemoryGraphOntology.UpsertSupersededMemoryNodeAsync(
@@ -800,6 +818,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         try
         {
             if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
+            using var scope = EnterModuleScope();
             var graph = Brain.Get<IRelateGraph>();
             await graph.Mutate(
                 "MATCH (n) WHERE (n:Fact OR n:Rule OR n:Preference OR n:Episode) AND (n.id = $scoped OR n.id ENDS WITH $suffix) DETACH DELETE n",
@@ -817,6 +836,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         try
         {
             if (Context.ClassOf("relate.graph") is null && Context.ClassOf("relate") is null) { return; }
+            using var scope = EnterModuleScope();
             var graph = Brain.Get<IRelateGraph>();
             var srcKey = $"{Id.Key}:{edge.SourceEntity}";
             var dstKey = $"{Id.Key}:{edge.TargetEntity}";
@@ -831,6 +851,99 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             System.Diagnostics.Trace.TraceInformation($"ai.memory RelateDB edge mirror skipped: {ex.Message}");
+        }
+    }
+
+    private async Task MirrorFactToPersonalMemoryAsync(MemoryFact fact)
+    {
+        if (Context.ClassOf("ai.personal-memory") is null) { return; }
+        try
+        {
+            var agentCaller = IsAgentCaller();
+            using var scope = EnterModuleScope();
+            await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+                .SaveEntry($"fact:{fact.Id}", new MemoryEntryWrite(
+                    Kind: MemoryEntryKind.Fact,
+                    Trust: agentCaller ? MemoryTrustLevel.SharedParticipant : MemoryTrustLevel.OwnerDirect,
+                    Title: fact.Subject,
+                    Summary: $"{fact.Subject}: {fact.Text}",
+                    OccurredAt: fact.RecordedAt,
+                    Scope: Id.Key,
+                    Importance: fact.Importance,
+                    SourceRef: fact.Id))
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"ai.memory IPersonalMemory fact sync skipped: {ex.Message}");
+        }
+    }
+
+    private async Task MirrorNoteToPersonalMemoryAsync(MemoryNote note)
+    {
+        if (Context.ClassOf("ai.personal-memory") is null) { return; }
+        try
+        {
+            var isRule = string.Equals(note.Kind, "rule", StringComparison.OrdinalIgnoreCase);
+            var trust = note.Trust == MemoryTrust.Owner
+                ? (isRule ? MemoryTrustLevel.OwnerRule : MemoryTrustLevel.OwnerDirect)
+                : MemoryTrustLevel.SharedParticipant;
+            using var scope = EnterModuleScope();
+            await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+                .SaveEntry($"note:{note.Id}", new MemoryEntryWrite(
+                    Kind: isRule ? MemoryEntryKind.Rule : MemoryEntryKind.Preference,
+                    Trust: trust,
+                    Title: note.Subject,
+                    Summary: note.Body,
+                    OccurredAt: note.RecordedAt,
+                    Scope: note.Scope,
+                    Importance: note.Importance,
+                    SourceRef: note.Id,
+                    Topics: note.Entities))
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"ai.memory IPersonalMemory note sync skipped: {ex.Message}");
+        }
+    }
+
+    private async Task MirrorEpisodeToPersonalMemoryAsync(MemoryEpisode episode)
+    {
+        if (Context.ClassOf("ai.personal-memory") is null) { return; }
+        try
+        {
+            using var scope = EnterModuleScope();
+            await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+                .SaveEntry($"ep:{episode.Id}", new MemoryEntryWrite(
+                    Kind: MemoryEntryKind.ChatEpisode,
+                    Trust: MemoryTrustLevel.OwnerDirect,
+                    Title: $"Episode ({episode.Agent})",
+                    Summary: episode.Summary,
+                    OccurredAt: episode.RecordedAt,
+                    Scope: Id.Key,
+                    Importance: episode.Importance,
+                    SourceRef: episode.Id,
+                    Participants: [episode.Agent]))
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"ai.memory IPersonalMemory episode sync skipped: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteFromPersonalMemoryAsync(string memoryId, CancellationToken ct)
+    {
+        if (Context.ClassOf("ai.personal-memory") is null) { return; }
+        try
+        {
+            using var scope = EnterModuleScope();
+            await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey).ForgetEntry(memoryId, ct).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceInformation($"ai.memory IPersonalMemory delete sync skipped: {ex.Message}");
         }
     }
 

@@ -41,7 +41,7 @@ public readonly record struct MemoryId
 internal sealed record MemoryEntryNeuronState
 {
     public const int MaxSummaryCharacters = 4_000;
-    public const int MaxTranscriptUtterances = 2_000;
+    public const int MaxTranscriptUtterances = 10_000;
     public const string OwnerOnlyRuleCode = "owner-only";
     public const string TitleRequiredRuleCode = "memory.title-required";
 

@@ -350,6 +350,15 @@ internal sealed class ConversationNeuron(
             return;
         }
 
+        // Pure SQLite memory archive uploads (empty prompt or "import...") are handled deterministically in-process by MemoryIngestionNeuron.
+        if (!isSharedRoomMention
+            && signal.Attachments is { Length: > 0 } atts
+            && atts.All(static a => Attachments.AttachmentValidator.IsSqliteMediaType(a.MediaType))
+            && (string.IsNullOrWhiteSpace(signal.Text) || signal.Text.Contains("import", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
         if (!isSharedRoomMention && State.Agents.Length > 0 && State.Agents.All(static a => !string.IsNullOrWhiteSpace(a.Definition.Responder)))
         {
             return;

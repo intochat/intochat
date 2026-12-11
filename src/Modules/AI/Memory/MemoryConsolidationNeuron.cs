@@ -75,6 +75,20 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
             }
             if (chunks.Count == 0) { return; }
 
+            // Maintain rolling per-conversation transcript grain (conv:{conversationId}) alongside turn episode consolidation
+            var convTitle = $"Chat with {agentName}";
+            foreach (var chunk in chunks)
+            {
+                await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
+                    .RecordTurnChunk(
+                        settled.ConversationId,
+                        MemorySourceKind.AssistantChat,
+                        MemoryTrustLevel.OwnerDirect,
+                        convTitle,
+                        chunk,
+                        [ownerName, agentName]);
+            }
+
             await Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey)
                 .RecordEpisode(new MemoryEpisodeInput(
                     EpisodeId: $"turn-{settled.ConversationId}-{settled.RunId}",

@@ -28,8 +28,9 @@ public static class InoBehaviorScripts
         // Calls are orchestrated in-process now: the assistant's turn-taking lives in the LiveKit
         // session host and the transcript is the ai.call-transcript neuron.
         "ino/ino-call-orchestrator",
-        // Merged into unified ino/ino-memory-import so SQLite uploads are recognized and imported once.
+        // SQLite memory archives are ingested natively in-process by MemoryIngestionNeuron ([Reacts]).
         "ino/ino-recordings-import",
+        MemoryImportScriptId,
     ];
 
     // A mounted script wins: it is either a shipped default from a previous run or one the system
@@ -38,14 +39,12 @@ public static class InoBehaviorScripts
     [
         RouterScript,
         InfraScript,
-        MemoryImportScript,
     ];
 
     public static IReadOnlyList<(string ScriptId, string FileName)> DefaultScripts { get; } =
     [
         (RouterScriptId, RouterScript),
         (InfraScriptId, InfraScript),
-        (MemoryImportScriptId, MemoryImportScript),
     ];
 
     public static string ReadSource(string scriptFileName)

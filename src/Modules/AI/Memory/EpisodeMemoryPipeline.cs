@@ -354,29 +354,40 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         try
         {
             var epKey = $"{brainId}:{conversationId}";
+            var occurredIso = chunk.OccurredAt.ToString("O");
+            await graph.UpsertNodeAsync("Memory", "memoryId", memoryId, new Dictionary<string, object?>
+            {
+                ["memoryId"] = memoryId,
+                ["kind"] = kindTag,
+                ["title"] = title,
+                ["occurredAt"] = occurredIso,
+                ["occurredAtMs"] = chunk.OccurredAt.ToUnixTimeMilliseconds(),
+            }, ct).ConfigureAwait(false);
             await graph.UpsertNodeAsync("Episode", "id", epKey, new Dictionary<string, object?>
             {
                 ["memoryId"] = memoryId,
                 ["title"] = title,
                 ["kind"] = kindTag,
                 ["conversationId"] = conversationId,
-                ["occurredAt"] = chunk.OccurredAt.ToString("O"),
+                ["occurredAt"] = occurredIso,
             }, ct).ConfigureAwait(false);
+            await graph.UpsertRelationshipAsync("Memory", "memoryId", memoryId, "MEMORY_OF", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
 
             foreach (var person in participants)
             {
                 if (MemoryArchiveProjections.TryParseParticipant(person) is { } parsed)
                 {
-                    await graph.UpsertNodeAsync("Person", "name", parsed.Name, new Dictionary<string, object?>
+                    await graph.UpsertNodeAsync("Person", "key", parsed.Key, new Dictionary<string, object?>
                     {
-                        ["key"] = parsed.Key,
+                        ["name"] = parsed.Name,
                         ["email"] = parsed.Email,
                     }, ct).ConfigureAwait(false);
-                    await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                    await graph.UpsertRelationshipAsync("Person", "key", parsed.Key, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
                 }
                 else
                 {
-                    await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                    await graph.UpsertNodeAsync("Person", "key", person, new Dictionary<string, object?> { ["name"] = person }, ct).ConfigureAwait(false);
+                    await graph.UpsertRelationshipAsync("Person", "key", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
                 }
             }
 
@@ -415,7 +426,16 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         try
         {
             var epKey = $"{brainId}:{episode.EpisodeId}";
-            var occurredIso = (episode.EndedAt != default ? episode.EndedAt : episode.StartedAt).ToString("O");
+            var occurredAt = episode.EndedAt != default ? episode.EndedAt : episode.StartedAt;
+            var occurredIso = occurredAt.ToString("O");
+            await graph.UpsertNodeAsync("Memory", "memoryId", memoryId, new Dictionary<string, object?>
+            {
+                ["memoryId"] = memoryId,
+                ["kind"] = kindTag,
+                ["title"] = episode.Title,
+                ["occurredAt"] = occurredIso,
+                ["occurredAtMs"] = occurredAt.ToUnixTimeMilliseconds(),
+            }, ct).ConfigureAwait(false);
             await graph.UpsertNodeAsync("Episode", "id", epKey, new Dictionary<string, object?>
             {
                 ["memoryId"] = memoryId,
@@ -425,21 +445,23 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
                 ["summary"] = summaryText,
                 ["occurredAt"] = occurredIso,
             }, ct).ConfigureAwait(false);
+            await graph.UpsertRelationshipAsync("Memory", "memoryId", memoryId, "MEMORY_OF", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
 
             foreach (var person in participants)
             {
                 if (MemoryArchiveProjections.TryParseParticipant(person) is { } parsed)
                 {
-                    await graph.UpsertNodeAsync("Person", "name", parsed.Name, new Dictionary<string, object?>
+                    await graph.UpsertNodeAsync("Person", "key", parsed.Key, new Dictionary<string, object?>
                     {
-                        ["key"] = parsed.Key,
+                        ["name"] = parsed.Name,
                         ["email"] = parsed.Email,
                     }, ct).ConfigureAwait(false);
-                    await graph.UpsertRelationshipAsync("Person", "name", parsed.Name, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                    await graph.UpsertRelationshipAsync("Person", "key", parsed.Key, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
                 }
                 else
                 {
-                    await graph.UpsertRelationshipAsync("Person", "name", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
+                    await graph.UpsertNodeAsync("Person", "key", person, new Dictionary<string, object?> { ["name"] = person }, ct).ConfigureAwait(false);
+                    await graph.UpsertRelationshipAsync("Person", "key", person, "PARTICIPATED_IN", "Episode", "id", epKey, ct: ct).ConfigureAwait(false);
                 }
             }
 
