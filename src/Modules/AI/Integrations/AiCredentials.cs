@@ -32,7 +32,7 @@ internal sealed class RegistrationCredentials(
         if (!BrainScope.IsValidId(brainId) || !AiIntegrations.KeyedProviders.Contains(provider)) { return null; }
         if (credentialResolver is not null)
         {
-            return await credentialResolver.ResolveApiKeyAsync(new DigitalBrain.BrainId(brainId), provider, cancellationToken).ConfigureAwait(false);
+            return (await credentialResolver.ResolveAsync(new DigitalBrain.BrainId(brainId), provider, cancellationToken).ConfigureAwait(false)).ApiKey;
         }
         if (brainKeys is null) { return null; }
         using var own = edge?.Enter(edge.Module(AIModule.ModuleName, new DigitalBrain.BrainId(brainId)));
@@ -60,7 +60,7 @@ internal sealed class RegistrationCredentials(
         {
             if (credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
             {
-                var resolved = await credentialResolver.ResolveApiKeyAsync(DigitalBrain.BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false);
+                var resolved = (await credentialResolver.ResolveAsync(DigitalBrain.BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
                 if (resolved is { Length: > 0 })
                 {
                     return new ReleasedIntegration
@@ -95,7 +95,7 @@ internal sealed class RegistrationCredentials(
             var snapshot = await integrations.Get(integrationId).ReadAsync(cancellationToken).ConfigureAwait(false);
             if (snapshot.Status != IntegrationStatus.Ready && credentialResolver is not null && KeyedProvider(integrationId) is { } provider)
             {
-                var resolved = await credentialResolver.ResolveApiKeyAsync(DigitalBrain.BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false);
+                var resolved = (await credentialResolver.ResolveAsync(DigitalBrain.BrainId.Kernel, provider, cancellationToken).ConfigureAwait(false)).ApiKey;
                 if (resolved is { Length: > 0 })
                 {
                     snapshot = snapshot with { Status = IntegrationStatus.Ready, MissingFields = [] };

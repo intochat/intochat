@@ -9,7 +9,7 @@ using Microsoft.Extensions.Configuration;
 namespace IntoChat.OS.Modules.AI;
 
 /// <summary>
-/// Resolves cloud AI provider API keys by checking the brain's Vault first and falling back to
+/// Resolves cloud AI provider credentials by checking the brain's Vault first and falling back to
 /// <see cref="IConfiguration"/> (e.g. Aspire-injected parameters).
 /// </summary>
 internal sealed class LayeredCredentialResolver(
@@ -17,24 +17,25 @@ internal sealed class LayeredCredentialResolver(
     IBrainProviderKeys? brainKeys = null,
     EdgeAuthority? edge = null) : ICredentialResolver
 {
-    public async ValueTask<string?> ResolveApiKeyAsync(BrainId brainId, AiProvider provider, CancellationToken ct = default)
+    public async ValueTask<ResolvedCredentials> ResolveAsync(BrainId? brainId, AiProvider provider, CancellationToken ct = default)
     {
         if (!AiIntegrations.KeyedProviders.Contains(provider))
         {
-            return null;
+            return new ResolvedCredentials(null);
         }
 
         var integrationId = AiIntegrations.IdOf(provider);
+        string? apiKey = null;
 
-        if (brainKeys is not null && BrainScope.IsValidId(brainId.Value))
+        if (brainId is { } brain && brainKeys is not null && BrainScope.IsValidId(brain.Value))
         {
-            using var own = edge?.Enter(edge.Module(AIModule.ModuleName, brainId));
+            using var own = edge?.Enter(edge.Module(AIModule.ModuleName, brain));
             try
             {
-                var vaultKey = await brainKeys.Release(brainId.Value, integrationId, ct).ConfigureAwait(false);
+                var vaultKey = await brainKeys.Release(brain.Value, integrationId, ct).ConfigureAwait(false);
                 if (vaultKey is { Length: > 0 })
                 {
-                    return vaultKey;
+                    apiKey = vaultKey;
                 }
             }
             catch (ArgumentException)
@@ -43,7 +44,11 @@ internal sealed class LayeredCredentialResolver(
             }
         }
 
-        var configKey = configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.ApiKeyField)];
-        return configKey is { Length: > 0 } ? configKey : null;
+        apiKey ??= configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.ApiKeyField)];
+        var endpoint = configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.EndpointField)];
+
+        return new ResolvedCredentials(
+            string.IsNullOrWhiteSpace(apiKey) ? null : apiKey,
+            string.IsNullOrWhiteSpace(endpoint) ? null : endpoint);
     }
 }

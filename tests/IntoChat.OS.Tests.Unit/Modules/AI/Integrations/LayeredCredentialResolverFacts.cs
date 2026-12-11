@@ -34,9 +34,9 @@ public sealed class LayeredCredentialResolverFacts
 
         var resolver = new LayeredCredentialResolver(config, vault);
 
-        var resolved = await resolver.ResolveApiKeyAsync(BrainA, provider, CancellationToken.None);
+        var resolved = await resolver.ResolveAsync(BrainA, provider, CancellationToken.None);
 
-        Assert.Equal("vault-key", resolved);
+        Assert.Equal("vault-key", resolved.ApiKey);
     }
 
     [Theory]
@@ -58,9 +58,9 @@ public sealed class LayeredCredentialResolverFacts
         var vault = new FakeBrainProviderKeys();
         var resolver = new LayeredCredentialResolver(config, vault);
 
-        var resolved = await resolver.ResolveApiKeyAsync(BrainA, provider, CancellationToken.None);
+        var resolved = await resolver.ResolveAsync(BrainA, provider, CancellationToken.None);
 
-        Assert.Equal("config-fallback-key", resolved);
+        Assert.Equal("config-fallback-key", resolved.ApiKey);
     }
 
     [Fact]
@@ -72,11 +72,11 @@ public sealed class LayeredCredentialResolverFacts
 
         var resolver = new LayeredCredentialResolver(config, vault);
 
-        var resolvedA = await resolver.ResolveApiKeyAsync(BrainA, AiProvider.OpenAI, CancellationToken.None);
-        var resolvedB = await resolver.ResolveApiKeyAsync(BrainB, AiProvider.OpenAI, CancellationToken.None);
+        var resolvedA = await resolver.ResolveAsync(BrainA, AiProvider.OpenAI, CancellationToken.None);
+        var resolvedB = await resolver.ResolveAsync(BrainB, AiProvider.OpenAI, CancellationToken.None);
 
-        Assert.Equal("brain-a-secret", resolvedA);
-        Assert.Null(resolvedB);
+        Assert.Equal("brain-a-secret", resolvedA.ApiKey);
+        Assert.Null(resolvedB.ApiKey);
     }
 
     private sealed class FakeBrainProviderKeys : IBrainProviderKeys
