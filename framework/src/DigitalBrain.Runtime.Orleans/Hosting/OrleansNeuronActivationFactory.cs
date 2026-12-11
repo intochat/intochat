@@ -38,7 +38,8 @@ internal sealed class OrleansNeuronActivationFactory(
         IHostTicks ticks,
         Action<Func<Task>> defer,
         ICallerCarrier callers,
-        CancellationToken cancellationToken)
+        Func<NeuronId, NeuronRegistration, IBrainJournal, ISignalNudge, Func<Stamp>, INeuronStore>? storeFactory = null,
+        CancellationToken cancellationToken = default)
     {
         (BrainId Brain, UnitHandle Handle)? unit = null;
         try
@@ -81,7 +82,7 @@ internal sealed class OrleansNeuronActivationFactory(
             var nudge = CreateNudge(id, brainJournal, view, payloads, signalTypeOf, neuronClassOf, declarativeReacts, loggerFactory);
 
             var context = CreateContext(
-                id, registration, bound, time, brainJournal, journal, nudge, delivery, ticks, defer, activityTap, loggerFactory);
+                id, registration, bound, time, brainJournal, journal, nudge, delivery, ticks, defer, activityTap, loggerFactory, storeFactory);
 
             NeuronAttachment.Attach(neuron, context);
             // An activation resumes stored work: it runs as the scheduler of its brain, whoever's call woke it (owner decision 3,
@@ -210,23 +211,25 @@ internal sealed class OrleansNeuronActivationFactory(
         IHostTicks ticks,
         Action<Func<Task>> defer,
         IBrainActivityTap? activityTap,
-        ILoggerFactory? loggerFactory)
+        ILoggerFactory? loggerFactory,
+        Func<NeuronId, NeuronRegistration, IBrainJournal, ISignalNudge, Func<Stamp>, INeuronStore>? storeFactory = null)
     {
         var silo = serviceProvider.GetRequiredService<ILocalSiloDetails>().SiloAddress.ToString();
         var admission = new GrainAdmission(grains, types);
         var wires = new Subscribing(id, registration.Policy == HostPolicy.Stateless, delivery, admission, time);
         var timers = new HostTimers(ticks, registration);
 
-        var kernelState = new KernelState(
-            id,
-            registration.StateName,
-            registration.Policy == HostPolicy.Stateless,
-            journal,
-            nudge,
-            () => new Stamp(CurrentCause.Stamp().TraceId, CurrentCause.Stamp().CausationId),
-            ticks.Deactivate);
-
-        INeuronStore store = new KernelNeuronStore(kernelState);
+        Func<Stamp> stamp = () => new Stamp(CurrentCause.Stamp().TraceId, CurrentCause.Stamp().CausationId);
+        INeuronStore store = storeFactory is not null
+            ? storeFactory(id, registration, journal, nudge, stamp)
+            : new KernelNeuronStore(new KernelState(
+                id,
+                registration.StateName,
+                registration.Policy == HostPolicy.Stateless,
+                journal,
+                nudge,
+                stamp,
+                ticks.Deactivate));
         if (activityTap is not null)
         {
             store = new InstrumentedNeuronStore(store, id, activityTap, time, () => CurrentCause.Stamp().TraceId);

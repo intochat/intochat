@@ -36,6 +36,13 @@ public sealed class ReentrantAttribute : Attribute;
 public sealed class StatelessNeuronAttribute : Attribute;
 
 /// <summary>
+/// Hosts a stateful neuron on <c>Orleans.Journaling</c> (<c>DurableGrain</c> / <c>IDurableStateManager</c>) with O(1) append-only
+/// WAL journaling on an Orleans silo, while executing identically in-memory under <c>TestOS</c>.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = true)]
+public sealed class DurableNeuronAttribute : Attribute;
+
+/// <summary>
 /// Declares that a component reacts to a signal from a source type (e.g., via <c>Follow</c>).
 /// Declarative auto-wake targets singleton <c>"default"</c>-keyed neurons and applies to durable
 /// journaled signals (ephemeral offers are delivered only to active subscribers).

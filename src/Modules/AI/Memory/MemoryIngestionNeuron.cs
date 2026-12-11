@@ -126,9 +126,9 @@ internal sealed class MemoryIngestionNeuron(
             if (allowRetry)
             {
                 var work = Brain.Get<IWork>();
-                var workId = WorkNeuron.IdOf(OwnerId, cleanId);
+                var workId = WorkId.From(OwnerId, cleanId);
                 var existing = await work.Inspect(workId).ConfigureAwait(true);
-                if (existing is { Phase: "cancelled" or "failed" })
+                if (existing?.TypedPhase is WorkPhaseState.CancelledPhase or WorkPhaseState.FailedPhase)
                 {
                     await work.Begin(OwnerId, cleanId, fileName, match.Total, conversationKey).ConfigureAwait(true);
                 }
@@ -190,9 +190,9 @@ internal sealed class MemoryIngestionNeuron(
         {
             using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
             var work = Brain.Get<IWork>();
-            var workId = WorkNeuron.IdOf(pending.OwnerScriptId, pending.AttachmentId);
+            var workId = WorkId.From(pending.OwnerScriptId, pending.AttachmentId);
             var currentWork = await work.Inspect(workId, ct).ConfigureAwait(true);
-            if (currentWork is { Phase: "cancelled" })
+            if (currentWork is { IsCancelled: true })
             {
                 await Brain.Get<IConversation>(pending.ConversationKey)
                     .PostReply("ino", $"Import of **{pending.FileName}** cancelled.", ct: ct)

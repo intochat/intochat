@@ -42,6 +42,7 @@ internal sealed record MemoryEntryNeuronState
 {
     public const int MaxSummaryCharacters = 4_000;
     public const int MaxTranscriptUtterances = 10_000;
+    public const int MaxTranscriptCharacters = 80_000;
     public const string OwnerOnlyRuleCode = "owner-only";
     public const string TitleRequiredRuleCode = "memory.title-required";
 
@@ -222,9 +223,7 @@ internal sealed record MemoryEntryNeuronState
 
         if (existing is null || existing.Length == 0)
         {
-            return incoming.Length <= MaxTranscriptUtterances
-                ? [.. incoming]
-                : incoming[^MaxTranscriptUtterances..];
+            return ClampTranscriptBounds(incoming);
         }
 
         var merged = new List<MemoryUtterance>(existing.Length + incoming.Length);
@@ -262,8 +261,21 @@ internal sealed record MemoryEntryNeuronState
             }
         }
 
-        return merged.Count <= MaxTranscriptUtterances
-            ? [.. merged]
-            : [.. merged.Skip(merged.Count - MaxTranscriptUtterances)];
+        return ClampTranscriptBounds(merged);
+    }
+
+    private static MemoryUtterance[] ClampTranscriptBounds(IReadOnlyList<MemoryUtterance> items)
+    {
+        var start = Math.Max(0, items.Count - MaxTranscriptUtterances);
+        var chars = 0;
+        var keepFrom = items.Count;
+        for (var i = items.Count - 1; i >= start; i--)
+        {
+            var len = items[i].Text?.Length ?? 0;
+            if (keepFrom < items.Count && chars + len > MaxTranscriptCharacters) { break; }
+            chars += len;
+            keepFrom = i;
+        }
+        return [.. items.Skip(keepFrom)];
     }
 }
