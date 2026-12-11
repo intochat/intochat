@@ -23,6 +23,7 @@ internal sealed class AIHostingState(
     private readonly Dictionary<(Where Map, ModelRole Role), ModelId> _roles = [];
     private IResourceBuilder<OllamaResource>? _ollama;
     private IResourceBuilder<ParameterResource>? _openAiApiKey;
+    private IResourceBuilder<ParameterResource>? _openRouterApiKey;
 
     internal bool EnableSensitiveData { get; set; }
     internal string? Reasoning { get; set; }
@@ -44,6 +45,10 @@ internal sealed class AIHostingState(
         {
             EnsureOpenAiApiKey();
         }
+        else if (RequiresOpenRouterApiKey(card))
+        {
+            EnsureOpenRouterApiKey();
+        }
     }
 
     internal void SetRoles(AIRoleOptions roles)
@@ -58,15 +63,28 @@ internal sealed class AIHostingState(
         foreach (var (role, id) in map.Cloud)
         {
             _roles[(Where.Cloud, role)] = id;
-            if (KnownModels.Find(id.Value) is { } card && RequiresOpenAiApiKey(card))
+            if (KnownModels.Find(id.Value) is { } card)
             {
-                EnsureOpenAiApiKey();
+                if (RequiresOpenAiApiKey(card))
+                {
+                    EnsureOpenAiApiKey();
+                }
+                else if (RequiresOpenRouterApiKey(card))
+                {
+                    EnsureOpenRouterApiKey();
+                }
             }
         }
     }
 
     private static bool RequiresOpenAiApiKey(ModelCard card)
         => card.Provider == AiProvider.OpenAI;
+
+    private static bool RequiresOpenRouterApiKey(ModelCard card)
+        => card.Provider == AiProvider.OpenRouter;
+
+    private void EnsureOpenRouterApiKey()
+        => _openRouterApiKey ??= brain.ApplicationBuilder.AddOptionalParameter("openrouter-api-key", secret: true);
 
     /// <summary>
     /// An OpenAI card needs the key wherever the deployment publishes the parameter, and a local
@@ -120,6 +138,11 @@ internal sealed class AIHostingState(
         {
             builder.WithEnvironment("OpenAI__ApiKey", _openAiApiKey)
                 .WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("openai", "ApiKey")), _openAiApiKey);
+        }
+
+        if (_openRouterApiKey is not null)
+        {
+            builder.WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("openrouter", "ApiKey")), _openRouterApiKey);
         }
 
         foreach (var ((where, role), modelId) in _roles)
