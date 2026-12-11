@@ -16,13 +16,12 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
     private readonly ISqliteArchiveFactory _archives;
     private readonly IMemoryArchiveSource[] _sources;
     private readonly EdgeAuthority? _edgeAuthority;
-    private readonly MemoryImportQueue? _importQueue;
 
-    public SqliteImportersNeuron(FileAttachmentStore? files = null, EdgeAuthority? edgeAuthority = null, MemoryImportQueue? importQueue = null)
-        : this(files, edgeAuthority, null, null, importQueue) { }
+    public SqliteImportersNeuron(FileAttachmentStore? files = null, EdgeAuthority? edgeAuthority = null)
+        : this(files, edgeAuthority, null, null) { }
 
-    internal SqliteImportersNeuron(FileAttachmentStore? files, EdgeAuthority? edgeAuthority, ISqliteArchiveFactory? archiveFactory, IEnumerable<IMemoryArchiveSource>? archiveSources, MemoryImportQueue? importQueue = null)
-        => (_edgeAuthority, _archives, _sources, _importQueue) = (edgeAuthority, archiveFactory ?? new SqliteArchiveFactory(files), archiveSources is { } s && s.Any() ? [.. s] : DefaultSources, importQueue);
+    internal SqliteImportersNeuron(FileAttachmentStore? files, EdgeAuthority? edgeAuthority, ISqliteArchiveFactory? archiveFactory, IEnumerable<IMemoryArchiveSource>? archiveSources)
+        => (_edgeAuthority, _archives, _sources) = (edgeAuthority, archiveFactory ?? new SqliteArchiveFactory(files), archiveSources is { } s && s.Any() ? [.. s] : DefaultSources);
 
     private IDisposable? EnterModuleScope() => _edgeAuthority?.Enter(_edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
@@ -75,12 +74,6 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
             job = existing?.TypedPhase is WorkPhaseState.RunningPhase ? existing : await work.Begin(owner, attachmentId, fileName, total, conversationKey, ct).ConfigureAwait(true);
             var domainJob = new MemoryImportJob(workId, attachmentId, fileName, source.Id, conversationKey, owner, total, job.Cursor, job.Done);
 
-            if (_importQueue is not null)
-            {
-                await _importQueue.EnqueueAsync(new ImportCommand(Brain, Id.Brain, source, archive, schema, domainJob, hasRelateGraph), ct).ConfigureAwait(true);
-                return domainJob.Done;
-            }
-
             if (domainJob.Done == 0 && domainJob.Cursor == 0) { await source.PrepareAsync(graph, ct).ConfigureAwait(true); }
 
             await foreach (var page in source.ReadPagesAsync(archive, schema, graph, domainJob.Cursor, ct).ConfigureAwait(true))
@@ -93,7 +86,7 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
                 }
 
                 domainJob.Advance(page.RowCount, page.NextCursor);
-                if (page.Items.Length > 0) { await MemoryImportWorker.SavePageInChunksAsync(memory, page, ct).ConfigureAwait(true); }
+                if (page.Items.Length > 0) { await MemoryBatchWriter.WritePageAsync(memory, page, ct).ConfigureAwait(true); }
                 if (page.RowCount > 0) { await work.Advance(domainJob.WorkId, domainJob.Done, domainJob.Cursor, ct).ConfigureAwait(true); }
 
                 if (page.RowCount > 0 && page.HasMore && domainJob.ShouldReportProgress(source.PageSize))
@@ -157,7 +150,7 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
             }
 
             var done = job.Done + page.RowCount;
-            if (page.Items.Length > 0) { await memory.SaveBatch(page.Items, page.Entities, page.Links, ct).ConfigureAwait(true); }
+            if (page.Items.Length > 0) { await MemoryBatchWriter.WritePageAsync(memory, page, ct).ConfigureAwait(true); }
             if (page.RowCount > 0) { await work.Advance(job.WorkId, done, page.NextCursor, ct).ConfigureAwait(true); }
 
             if (page.RowCount > 0 && page.HasMore)

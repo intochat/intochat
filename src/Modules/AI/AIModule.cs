@@ -94,6 +94,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(AiInferenceJson.Default);
         DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalFormatResolver(services, WorkJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<ICredentialResolver, LayeredCredentialResolver>();
         services.TryAddSingleton<IAiCredentials, RegistrationCredentials>();
         services.TryAddSingleton<BrainKeyAvailability>();
         services.TryAddSingleton<ProviderPublicEndpoints>();
@@ -116,8 +117,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         AIClients.AddImageGeneration(services, options, topology);
         services.TryAddSingleton<IAudioConverter, OggOpusToWavConverter>();
         services.TryAddSingleton<FileAttachmentStore>();
-        services.TryAddSingleton<Memory.MemoryImportQueue>();
-        services.AddHostedService<Memory.MemoryImportWorker>();
         services.TryAddSingleton<SharedAttachmentRelay>();
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
