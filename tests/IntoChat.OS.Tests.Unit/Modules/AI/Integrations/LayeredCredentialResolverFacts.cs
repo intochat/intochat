@@ -132,9 +132,6 @@ public sealed class LayeredCredentialResolverFacts
         public Task<string?> Release(string brainId, string integrationId, CancellationToken ct = default)
             => Task.FromResult(_keys.TryGetValue((brainId, integrationId), out var key) ? key : null);
 
-        public Task<bool> Exists(string brainId, string integrationId, CancellationToken ct = default)
-            => Task.FromResult(_keys.ContainsKey((brainId, integrationId)));
-
         public Task Put(string brainId, string integrationId, string key, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
