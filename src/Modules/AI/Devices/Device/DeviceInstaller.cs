@@ -11,10 +11,38 @@ namespace IntoChat.OS.Modules.Devices;
 
 // Per-process install runner: executes strictly one model download at a time across all brains on this machine,
 // deduplicating concurrent requests for the same model and reporting progress back through IDeviceInstallReports.
-internal sealed class DeviceInstaller(EdgeAuthority? edge = null, ILogger<DeviceInstaller>? logger = null) : IHostedService, IDisposable
+internal sealed partial class DeviceInstaller(EdgeAuthority? edge = null, ILogger<DeviceInstaller>? logger = null) : IHostedService, IDisposable
 {
-    private readonly ILogger<DeviceInstaller> _logger = logger ?? NullLogger<DeviceInstaller>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DeviceInstaller>.Instance;
     private sealed record Target(NeuronId DeviceId, IDeviceInstallReports Reports);
+
+    private sealed class OrderedProgress(Func<InstallProgress, Task> handler) : IProgress<InstallProgress>
+    {
+        private readonly Lock _sync = new();
+        private Task _tail = Task.CompletedTask;
+
+        public void Report(InstallProgress value)
+        {
+            lock (_sync)
+            {
+                _tail = ChainAsync(_tail, handler, value);
+            }
+        }
+
+        public Task DrainAsync()
+        {
+            lock (_sync)
+            {
+                return _tail;
+            }
+        }
+
+        private static async Task ChainAsync(Task previous, Func<InstallProgress, Task> next, InstallProgress value)
+        {
+            await previous.ConfigureAwait(false);
+            await next(value).ConfigureAwait(false);
+        }
+    }
 
     private sealed class Job(ModelId model, ILocalRuntime runtime, Target initialTarget, CancellationToken shutdownToken)
     {
@@ -284,11 +312,11 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null, ILogger<Device
         InstallProgress? terminal = null;
         try
         {
-            var progressReporter = new Progress<InstallProgress>(progress =>
+            var progressReporter = new OrderedProgress(progress =>
             {
                 if (job.CancelledByShutdown || _shutdown.IsCancellationRequested || terminal is not null)
                 {
-                    return;
+                    return Task.CompletedTask;
                 }
 
                 if (progress.State is InstallState.Ready or InstallState.Failed or InstallState.Cancelled)
@@ -296,10 +324,11 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null, ILogger<Device
                     terminal = progress;
                 }
 
-                _ = BroadcastAsync(job, progress);
+                return BroadcastAsync(job, progress);
             });
 
             await job.Runtime.InstallAsync(job.Model, progressReporter, job.Cts.Token).ConfigureAwait(false);
+            await progressReporter.DrainAsync().ConfigureAwait(false);
 
             if (terminal is null && !job.CancelledByShutdown && !_shutdown.IsCancellationRequested)
             {
@@ -324,7 +353,7 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null, ILogger<Device
         {
             if (!job.CancelledByShutdown && !_shutdown.IsCancellationRequested)
             {
-                _logger.LogSwallowed(error, $"installing model '{job.Model.Value}' on runtime '{job.Runtime.Id.Value}'");
+                LogModelInstallFailed(_logger, error, job.Model.Value, job.Runtime.Id.Value);
                 await BroadcastAsync(
                     job,
                     new InstallProgress(job.Model, InstallState.Failed, job.LastProgress?.Percent ?? 0, job.LastProgress?.Bytes ?? 0, job.LastProgress?.TotalBytes ?? 0, error.Message))
@@ -376,8 +405,14 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null, ILogger<Device
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, $"reporting install progress for '{progress.Model.Value}' to '{target.DeviceId}'");
+                LogProgressReportFailed(_logger, error, progress.Model.Value, target.DeviceId);
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure installing model '{ModelId}' on runtime '{RuntimeId}'")]
+    private static partial void LogModelInstallFailed(ILogger logger, Exception exception, string modelId, string runtimeId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reporting install progress for '{ModelId}' to '{DeviceId}'")]
+    private static partial void LogProgressReportFailed(ILogger logger, Exception exception, string modelId, NeuronId deviceId);
 }

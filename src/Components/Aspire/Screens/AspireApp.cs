@@ -55,7 +55,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
 {
     public const string AppName = "aspire";
 
-    private readonly ILogger _logger;
+    private ILogger Log { get; }
 
     private IConfiguration? Configuration { get; }
 
@@ -65,7 +65,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     public AspireApp(IConfiguration? configuration = null, ILogger<AspireApp>? logger = null)
     {
         Configuration = configuration;
-        _logger = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
+        Log = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<AspireApp>(
@@ -91,7 +91,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        _logger.LogDebug("Activated AspireApp screen ({Alias}).", SafeScreenLabel());
+        Log.LogDebug("Activated AspireApp screen ({Alias}).", SafeScreenLabel());
         var hydrated = HydrateEndpointFromConfiguration(State);
         if (hydrated != State)
         {
@@ -193,7 +193,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
         {
-            _logger.LogInformation("Aspire dashboard external URL requested: {DashboardUrl}", uri.AbsoluteUri);
+            Log.LogInformation("Aspire dashboard external URL requested: {DashboardUrl}", uri.AbsoluteUri);
         }
         return Task.CompletedTask;
     }
@@ -319,7 +319,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
         }
         catch (InvalidOperationException ex)
         {
-            _logger.LogDebug(ex, "AspireApp neuron ID unavailable during standalone activation.");
+            Log.LogDebug(ex, "AspireApp neuron ID unavailable during standalone activation.");
             return "app.aspire";
         }
     }

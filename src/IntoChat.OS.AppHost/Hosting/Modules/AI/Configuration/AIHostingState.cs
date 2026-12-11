@@ -19,6 +19,7 @@ internal sealed class AIHostingState(
     internal const string OllamaImageTag = "0.40.6";
 
     private readonly HashSet<ModelId> _models = [];
+    private readonly HashSet<AiProvider> _requestedProviders = [];
     private readonly Dictionary<ModelId, IResourceBuilder<OllamaModelResource>> _ollamaModels = [];
     private readonly Dictionary<(Where Map, ModelRole Role), ModelId> _roles = [];
     private IResourceBuilder<OllamaResource>? _ollama;
@@ -35,6 +36,7 @@ internal sealed class AIHostingState(
             return;
         }
 
+        _requestedProviders.Add(card.Provider);
         if (card.Provider == AiProvider.Ollama)
         {
             _ollamaModels[card.Id] = EnsureOllama().AddModel(brain.ResourceName(OllamaResourceName(card.Id.Value)), card.Id.Value);
@@ -53,6 +55,10 @@ internal sealed class AIHostingState(
         foreach (var (role, id) in map.Cloud)
         {
             _roles[(Where.Cloud, role)] = id;
+            if (KnownModels.Find(id.Value) is { } card)
+            {
+                _requestedProviders.Add(card.Provider);
+            }
         }
     }
 
@@ -95,11 +101,22 @@ internal sealed class AIHostingState(
                 AzureFoundryEndpoint.Trim());
         }
 
-        // Declaratively wire keyed provider secrets so dynamic catalogs (e.g. KnownModels.All)
+        // In run mode, declaratively wire keyed provider secrets so dynamic catalogs (KnownModels.All)
         // can resolve host-configured keys even when no model for that provider was statically added.
-        string[] keyedProviders = ["openai", "openrouter"];
-        foreach (var providerId in keyedProviders)
+        // In publish mode, emit only parameters explicitly requested by the deployment's declared models/roles.
+        var isPublish = brain.ApplicationBuilder.ExecutionContext.IsPublishMode;
+        (AiProvider Provider, string Id)[] keyedProviders =
+        [
+            (AiProvider.OpenAI, "openai"),
+            (AiProvider.OpenRouter, "openrouter"),
+        ];
+        foreach (var (provider, providerId) in keyedProviders)
         {
+            if (isPublish && !_requestedProviders.Contains(provider))
+            {
+                continue;
+            }
+
             var param = brain.ApplicationBuilder.AddOptionalParameter($"{providerId}-api-key", secret: true);
             builder.WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key(providerId, "ApiKey")), param);
             if (providerId == "openai")

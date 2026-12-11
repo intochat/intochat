@@ -58,7 +58,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     private WorkspaceSettingsDomain Workspace { get; }
     private AppsSettingsDomain Apps { get; }
     private DangerDomain Danger { get; } = new();
-    private readonly ILogger _logger;
+    private ILogger Log { get; }
 
     public SettingsApp() : this(preferenceStore: null) { }
 
@@ -91,7 +91,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration);
         Workspace = new WorkspaceSettingsDomain();
         Apps = new AppsSettingsDomain();
-        _logger = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
+        Log = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
     }
 
     public static IReadOnlyList<SettingsSearchEntry> SearchIndex { get; } =
@@ -149,7 +149,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     public View Render() => PreviewView(State);
 
     private SettingsHost Sections { get; } = SettingsHost.Default;
-    private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => _logger.LogDebug(err, "Brain id unavailable in SettingsApp.")), _logger);
+    private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable in SettingsApp.")), Log);
     private SettingsChildren ChildBuilders => new(
         Child<IToggleSwitchControl, ToggleSwitchProps>,
         Child<IComboBoxControl, ComboBoxProps>,
@@ -177,7 +177,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.VoicePersona);
         await FollowChild<IFormControl, Submitted>(SettingsControls.ApiKeys);
         foreach (var provider in ProviderCredentialCatalog.All) { await FollowChild<IFormControl, Submitted>(SettingsControls.ProviderKeyFormKey(provider.Id)); }
-        if (Models.MachineId is { Value.Length: > 0 } machine) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{machine.Value}", _logger); }
+        if (Models.MachineId is { Value.Length: > 0 } machine) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{machine.Value}", Log); }
 
         foreach (var key in SettingsControls.NotificationToggleKeys) { await FollowChild<IToggleSwitchControl, Toggled>(key); }
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.MemoryScope);
@@ -430,7 +430,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
                 if (Decision.Check("confirm-delete", SettingsRules.SheetResetConfirmationRule(Val("confirmation"))) is { } refusedReset) { await RejectAsync(refusedReset.Rejection); return; }
                 var afterStop = State;
                 try { (afterStop, _) = await Danger.StopInoAsync(Turn, State, new SettingsStopIno(CancelFlows: true, Confirmed: true)); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogDebug(ex, "Security posture stop optional during brain reset confirmation."); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Security posture stop optional during brain reset confirmation."); }
                 await UpdateAsync(afterStop with { Sheet = null, Status = "Brain reset confirmed." });
                 return;
             case "conflict":

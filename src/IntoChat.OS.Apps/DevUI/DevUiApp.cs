@@ -462,13 +462,13 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
 {
     public const string AppName = "devui";
 
-    private readonly ILogger _logger;
+    private ILogger Log { get; }
 
     public DevUiApp() : this(null) { }
 
     [ActivatorUtilitiesConstructor]
     public DevUiApp(ILogger<DevUiApp>? logger = null)
-        => _logger = (ILogger?)logger ?? NullLogger<DevUiApp>.Instance;
+        => Log = (ILogger?)logger ?? NullLogger<DevUiApp>.Instance;
 
     public static AppBundle Bundle => AppBundle.FromScreen<DevUiApp>(
         AppName,
@@ -491,7 +491,7 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        _logger.LogDebug("Activated DevUiApp operator console.");
+        Log.LogDebug("Activated DevUiApp operator console.");
     }
 
     public Task OnNavigatedTo(NavigationArrival<BrowserNavArgs> arrival, CancellationToken cancellationToken = default)
