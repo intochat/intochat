@@ -1,4 +1,5 @@
 using System.Text.Json;
+using IntoChat.OS.Modules.RelateDb;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -9,12 +10,13 @@ namespace IntoChat.OS.Modules.AI.Memory;
 internal static class MemoryBatchWriter
 {
     internal const int MaxItemsPerCall = 64;
-    internal const int MaxBatchBytes = 400_000;
-    private const int MaxSingleItemBytes = 350_000;
+    internal const int MaxBatchBytes = 750_000;
+    private const int MaxSingleItemBytes = 700_000;
 
     public static async Task WritePageAsync(
         IPersonalMemory memory,
         MemoryArchivePage page,
+        IRelateGraph? graph = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(memory);
@@ -31,18 +33,18 @@ internal static class MemoryBatchWriter
 
         foreach (var rawItem in page.Items)
         {
-            var item = BoundItemSize(rawItem);
-            var itemBytes = JsonSerializer.SerializeToUtf8Bytes(item).Length;
+            var (item, itemBytes) = BoundItemSize(rawItem);
 
             if (chunk.Count > 0 && (chunk.Count >= MaxItemsPerCall || chunkBytes + itemBytes > MaxBatchBytes))
             {
-                await FlushChunkAsync(
+                graphSent = await FlushChunkAsync(
                     memory,
+                    graph,
                     chunk,
+                    chunkBytes,
                     graphSent ? null : page.Entities,
                     graphSent ? null : page.Links,
-                    ct).ConfigureAwait(false);
-                graphSent = true;
+                    ct).ConfigureAwait(false) || graphSent;
                 chunk.Clear();
                 chunkBytes = 0;
             }
@@ -53,67 +55,122 @@ internal static class MemoryBatchWriter
 
         if (chunk.Count > 0)
         {
-            await FlushChunkAsync(
+            _ = await FlushChunkAsync(
                 memory,
+                graph,
                 chunk,
+                chunkBytes,
                 graphSent ? null : page.Entities,
                 graphSent ? null : page.Links,
                 ct).ConfigureAwait(false);
         }
     }
 
-    private static async Task FlushChunkAsync(
+    private static async Task<bool> FlushChunkAsync(
         IPersonalMemory memory,
+        IRelateGraph? graph,
         List<MemoryBatchItem> chunk,
+        int chunkBytes,
         MemoryEntity[]? entities,
         MemoryLink[]? links,
         CancellationToken ct)
     {
-        // Attach graph entities/links to the first non-empty item chunk (PersonalMemoryNeuron.SaveBatch
-        // requires 1-256 entries). If entities+links themselves exceed MaxBatchBytes, send them in slices
-        // alongside the chunk or truncate oversized batches safely.
-        if ((entities is { Length: > 0 } || links is { Length: > 0 })
-            && EstimateGraphBytes(entities, links) > MaxBatchBytes / 2)
+        var hasGraph = entities is { Length: > 0 } || links is { Length: > 0 };
+        if (!hasGraph)
         {
-            var entitySlices = ChunkArray(entities, 64);
-            var linkSlices = ChunkArray(links, 128);
-            var maxSlices = Math.Max(entitySlices.Count, linkSlices.Count);
-
-            for (var i = 0; i < maxSlices; i++)
-            {
-                var eSlice = i < entitySlices.Count ? entitySlices[i] : null;
-                var lSlice = i < linkSlices.Count ? linkSlices[i] : null;
-                // PersonalMemoryNeuron.SaveBatch requires at least 1 entry; reuse the first item on overflow slices.
-                var entries = i == 0 ? [.. chunk] : new[] { chunk[0] };
-                await memory.SaveBatch(entries, eSlice, lSlice, ct).ConfigureAwait(false);
-            }
-            return;
+            await memory.SaveBatch([.. chunk], null, null, ct).ConfigureAwait(false);
+            return false;
         }
 
-        await memory.SaveBatch([.. chunk], entities, links, ct).ConfigureAwait(false);
+        var graphBytes = EstimateGraphBytes(entities, links);
+        if (chunkBytes + graphBytes <= MaxBatchBytes)
+        {
+            await memory.SaveBatch([.. chunk], entities, links, ct).ConfigureAwait(false);
+            return true;
+        }
+
+        // When graph entities/links overflow the 1 MiB RPC argument budget alongside the item chunk,
+        // write the item chunk once cleanly and project the extra graph slices directly via RelateDB
+        // (or single-item slices when no direct graph port is provided) without re-indexing the whole chunk.
+        if (graph is not null)
+        {
+            await memory.SaveBatch([.. chunk], null, null, ct).ConfigureAwait(false);
+            for (var i = 0; i < (entities?.Length ?? 0); i += 256)
+            {
+                var slice = entities!.Skip(i).Take(256).ToArray();
+                await MemoryGraphOntology.ExecuteBatchedGraphWriteAsync(graph, slice, [], ct).ConfigureAwait(false);
+            }
+
+            for (var i = 0; i < (links?.Length ?? 0); i += 256)
+            {
+                var slice = links!.Skip(i).Take(256).ToArray();
+                await MemoryGraphOntology.ExecuteBatchedGraphWriteAsync(graph, [], slice, ct).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        var entitySlices = ChunkArray(entities, 64);
+        var linkSlices = ChunkArray(links, 128);
+        var maxSlices = Math.Max(1, Math.Max(entitySlices.Count, linkSlices.Count));
+        for (var i = 0; i < maxSlices; i++)
+        {
+            var eSlice = i < entitySlices.Count ? entitySlices[i] : null;
+            var lSlice = i < linkSlices.Count ? linkSlices[i] : null;
+            var entries = i == 0 ? [.. chunk] : new[] { chunk[0] with { Entry = chunk[0].Entry with { Transcript = null } } };
+            await memory.SaveBatch(entries, eSlice, lSlice, ct).ConfigureAwait(false);
+        }
+
+        return true;
     }
 
-    private static MemoryBatchItem BoundItemSize(MemoryBatchItem item)
+    private static (MemoryBatchItem Item, int Bytes) BoundItemSize(MemoryBatchItem item)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(item).Length;
         if (bytes <= MaxSingleItemBytes)
         {
-            return item;
+            return (item, bytes);
         }
 
         var entry = item.Entry;
         var summary = entry.Summary ?? string.Empty;
-        if (summary.Length > 0)
+        if (summary.Length > MemoryEntryNeuronState.MaxSummaryCharacters)
         {
-            // Trim summary proportionally so the serialized MemoryBatchItem fits comfortably under MaxSingleItemBytes.
-            var targetChars = Math.Max(1024, (int)(summary.Length * ((double)MaxSingleItemBytes / bytes) * 0.85));
-            if (targetChars < summary.Length)
+            entry = entry with { Summary = string.Concat(summary.AsSpan(0, MemoryEntryNeuronState.MaxSummaryCharacters - 16), "\n...[truncated]") };
+            item = item with { Entry = entry };
+            bytes = JsonSerializer.SerializeToUtf8Bytes(item).Length;
+            if (bytes <= MaxSingleItemBytes)
             {
-                entry = entry with { Summary = string.Concat(summary.AsSpan(0, targetChars), "\n...[truncated]") };
+                return (item, bytes);
             }
         }
 
-        return item with { Entry = entry };
+        if (entry.Transcript is { Length: > 0 } transcript)
+        {
+            var ratio = Math.Clamp((double)MaxSingleItemBytes / bytes * 0.85, 0.1, 0.9);
+            var keepCount = Math.Max(1, (int)(transcript.Length * ratio));
+            while (bytes > MaxSingleItemBytes && keepCount >= 1)
+            {
+                var trimmed = transcript[..keepCount];
+                if (keepCount == 1 && trimmed[0].Text.Length > 2048)
+                {
+                    var maxChars = Math.Max(512, (int)(trimmed[0].Text.Length * ratio));
+                    trimmed = [trimmed[0] with { Text = trimmed[0].Text[..Math.Min(maxChars, trimmed[0].Text.Length)] }];
+                }
+
+                entry = entry with { Transcript = trimmed };
+                item = item with { Entry = entry };
+                bytes = JsonSerializer.SerializeToUtf8Bytes(item).Length;
+                if (keepCount == 1)
+                {
+                    break;
+                }
+
+                keepCount = Math.Max(1, keepCount / 2);
+            }
+        }
+
+        return (item, bytes);
     }
 
     private static int EstimateGraphBytes(MemoryEntity[]? entities, MemoryLink[]? links)

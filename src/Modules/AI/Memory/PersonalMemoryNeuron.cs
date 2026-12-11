@@ -13,7 +13,7 @@ namespace IntoChat.OS.Modules.AI;
 [Neuron("ai.personal-memory", State = "personal-memory-catalog")]
 internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>, IPersonalMemory
 {
-    private const int BatchConcurrency = 16;
+    private const int BatchConcurrency = 32;
     private readonly IVectorMemoryIndex _index;
     private readonly EpisodeMemoryPipeline _pipeline;
     private readonly EdgeAuthority? _edgeAuthority;
@@ -97,7 +97,9 @@ internal sealed class PersonalMemoryNeuron : Neuron<PersonalMemoryCatalogState>,
         }
 
         await UpsertCatalogHeadersAsync([.. records.Select(MemoryProjectionBuilder.ToHeader)]).ConfigureAwait(true);
-        await ProjectRecordsToIndexesAsync(records, graphEntities, graphLinks, flushGraph: true, ct).ConfigureAwait(true);
+        // RelateGraphNeuron already checkpoints on a 30s timer and on deactivation (and SqliteImportersNeuron flushes once
+        // on job completion), so per-chunk SaveBatch mutations never close/copy/upload the whole .rl file mid-import.
+        await ProjectRecordsToIndexesAsync(records, graphEntities, graphLinks, flushGraph: false, ct).ConfigureAwait(true);
         return records.Length;
     }
 

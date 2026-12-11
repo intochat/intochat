@@ -26,6 +26,19 @@ internal sealed class MemoryEntryNeuron : Neuron<MemoryEntryNeuronState>, IMemor
         ArgumentException.ThrowIfNullOrWhiteSpace(input.Title);
 
         var decision = State.DecideRecord(new MemoryId(Id.Key), input, caller.Actor, Context.Time.GetUtcNow());
+        // Bulk imported archive items (Calendar/Plaud history) use state-only Store(next) so multi-thousand-row imports
+        // commit each IMemoryEntry record in O(1) without flooding the brain's signal outbox with unsubscribed events.
+        if (input.Trust == MemoryTrustLevel.ImportedHistory)
+        {
+            if (decision.IsRefused)
+            {
+                throw new RuleViolationException(decision.Rejection);
+            }
+
+            await Store(decision.Next).ConfigureAwait(true);
+            return decision.Next!.Record!;
+        }
+
         await CommitOrThrowAsync(decision).ConfigureAwait(true);
         return decision.Next!.Record!;
     }

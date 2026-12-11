@@ -33,8 +33,9 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
         RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
 
-        var archive = await OpenArchiveAsync(attachmentId, ct).ConfigureAwait(true);
+        await using var archive = await OpenArchiveAsync(attachmentId, ct).ConfigureAwait(true);
         var schema = await archive.InspectSchemaAsync(ct).ConfigureAwait(true);
+
         var source = _sources.FirstOrDefault(s =>
             (string.IsNullOrWhiteSpace(expectedImporterId) || string.Equals(s.Id, expectedImporterId, StringComparison.OrdinalIgnoreCase))
             && s.CanImport(schema));
@@ -53,7 +54,7 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
 
         var source = _sources.FirstOrDefault(s => string.Equals(s.Id, importerId, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException($"Unknown SQLite importer '{importerId}'.", nameof(importerId));
-        var archive = await OpenArchiveAsync(attachmentId, ct).ConfigureAwait(true);
+        await using var archive = await OpenArchiveAsync(attachmentId, ct).ConfigureAwait(true);
         var schema = await archive.InspectSchemaAsync(ct).ConfigureAwait(true);
         if (!source.CanImport(schema)) { throw new InvalidOperationException($"Attachment '{fileName}' does not match '{source.Id}' SQLite schema."); }
 
@@ -86,12 +87,21 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
                 }
 
                 domainJob.Advance(page.RowCount, page.NextCursor);
-                if (page.Items.Length > 0) { await MemoryBatchWriter.WritePageAsync(memory, page, ct).ConfigureAwait(true); }
+                if (page.Items.Length > 0) { await MemoryBatchWriter.WritePageAsync(memory, page, graph, ct).ConfigureAwait(true); }
                 if (page.RowCount > 0) { await work.Advance(domainJob.WorkId, domainJob.Done, domainJob.Cursor, ct).ConfigureAwait(true); }
 
                 if (page.RowCount > 0 && page.HasMore && domainJob.ShouldReportProgress(source.PageSize))
                 {
                     await chat.PostReply("ino", $"Progress importing **{fileName}**: {domainJob.Done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+                }
+            }
+
+            if (graph is not null)
+            {
+                try { await graph.FlushCheckpointAsync(ct).ConfigureAwait(true); }
+                catch (Exception flushEx) when (flushEx is not OperationCanceledException)
+                {
+                    GetLogger().LogSwallowed(flushEx, $"RelateDB final checkpoint skipped for {fileName}");
                 }
             }
 
@@ -119,7 +129,7 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
 
         var source = _sources.FirstOrDefault(s => string.Equals(s.Id, importerId, StringComparison.OrdinalIgnoreCase))
             ?? throw new ArgumentException($"Unknown SQLite importer '{importerId}'.", nameof(importerId));
-        var archive = await OpenArchiveAsync(attachmentId, ct).ConfigureAwait(true);
+        await using var archive = await OpenArchiveAsync(attachmentId, ct).ConfigureAwait(true);
         var schema = await archive.InspectSchemaAsync(ct).ConfigureAwait(true);
         if (!source.CanImport(schema)) { throw new InvalidOperationException($"Attachment '{fileName}' does not match '{source.Id}' SQLite schema."); }
 
@@ -133,8 +143,8 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
         WorkSnapshot? job = null;
         try
         {
-            var total = await source.CountAsync(archive, schema, ct).ConfigureAwait(true);
             var existing = await work.Inspect(WorkId.From(owner, attachmentId), ct).ConfigureAwait(true);
+            var total = existing is { Total: > 0 } ? existing.Total : await source.CountAsync(archive, schema, ct).ConfigureAwait(true);
             if (existing is { IsCancelled: true } or { IsCompleted: true }) { return Result(existing.Done, total, false, existing.IsCancelled); }
 
             job = existing?.TypedPhase is WorkPhaseState.RunningPhase ? existing : await work.Begin(owner, attachmentId, fileName, total, conversationKey, ct).ConfigureAwait(true);
@@ -150,7 +160,7 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
             }
 
             var done = job.Done + page.RowCount;
-            if (page.Items.Length > 0) { await MemoryBatchWriter.WritePageAsync(memory, page, ct).ConfigureAwait(true); }
+            if (page.Items.Length > 0) { await MemoryBatchWriter.WritePageAsync(memory, page, graph, ct).ConfigureAwait(true); }
             if (page.RowCount > 0) { await work.Advance(job.WorkId, done, page.NextCursor, ct).ConfigureAwait(true); }
 
             if (page.RowCount > 0 && page.HasMore)
@@ -160,6 +170,15 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
                     await chat.PostReply("ino", $"Progress importing **{fileName}**: {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
                 }
                 return Result(done, total, hasMore: true);
+            }
+
+            if (graph is not null)
+            {
+                try { await graph.FlushCheckpointAsync(ct).ConfigureAwait(true); }
+                catch (Exception flushEx) when (flushEx is not OperationCanceledException)
+                {
+                    GetLogger().LogSwallowed(flushEx, $"RelateDB final checkpoint skipped for {fileName}");
+                }
             }
 
             await work.Complete(job.WorkId, ct).ConfigureAwait(true);

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain.Cryptography;
@@ -53,6 +54,7 @@ internal sealed class ConfiguredBrainKeyCustody(IConfiguration configuration, IS
 public sealed class BrainStorageKeys(IBrainKeyCustody custody, IOptions<BrainStoreOptions> options)
 {
     private readonly Lock gate = new();
+    private readonly ConcurrentDictionary<string, byte[]> _cache = new(StringComparer.Ordinal);
 
     // The brain a grain key belongs to: its first '/'-segment, or the whole key.
     internal static string BrainOf(string key)
@@ -75,9 +77,20 @@ public sealed class BrainStorageKeys(IBrainKeyCustody custody, IOptions<BrainSto
     /// </summary>
     public Task<byte[]?> TryGetExisting(string brainId, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+        if (!string.IsNullOrEmpty(brainId) && _cache.TryGetValue(brainId, out var cached))
+        {
+            return Task.FromResult<byte[]?>(cached);
+        }
+
         lock (gate)
         {
             ct.ThrowIfCancellationRequested();
+            if (_cache.TryGetValue(brainId, out cached))
+            {
+                return Task.FromResult<byte[]?>(cached);
+            }
+
             var directory = DirectoryOf(brainId);
             var path = Path.Combine(directory, "brain.key");
             if (!File.Exists(path))
@@ -86,28 +99,55 @@ public sealed class BrainStorageKeys(IBrainKeyCustody custody, IOptions<BrainSto
             }
 
             var context = "brain-store-key|" + brainId;
-            return Task.FromResult<byte[]?>(custody.Unwrap(brainId, context, File.ReadAllBytes(path)));
+            var unwrapped = custody.Unwrap(brainId, context, File.ReadAllBytes(path));
+            _cache[brainId] = unwrapped;
+            return Task.FromResult<byte[]?>(unwrapped);
         }
     }
 
     /// <summary>Loads or creates and persists the symmetric storage key for <paramref name="brainId"/>.</summary>
     public Task<byte[]> GetOrCreate(string brainId, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+        if (!string.IsNullOrEmpty(brainId) && _cache.TryGetValue(brainId, out var cached))
+        {
+            return Task.FromResult(cached);
+        }
+
         lock (gate)
         {
             ct.ThrowIfCancellationRequested();
+            if (_cache.TryGetValue(brainId, out cached))
+            {
+                return Task.FromResult(cached);
+            }
+
             var directory = DirectoryOf(brainId);
             Directory.CreateDirectory(directory);
             var path = Path.Combine(directory, "brain.key");
             var context = "brain-store-key|" + brainId;
-            if (File.Exists(path)) { return Task.FromResult(custody.Unwrap(brainId, context, File.ReadAllBytes(path))); }
+            if (File.Exists(path))
+            {
+                var existing = custody.Unwrap(brainId, context, File.ReadAllBytes(path));
+                _cache[brainId] = existing;
+                return Task.FromResult(existing);
+            }
+
             if (Directory.EnumerateFiles(directory).Any(file => Path.GetExtension(file) is ".log" or ".snapshot"))
             { throw new CryptographicException("The brain key is missing; existing state must not be opened with a replacement key."); }
             var key = RandomNumberGenerator.GetBytes(32);
             var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllBytes(pending, custody.Wrap(brainId, context, key));
             try { File.Move(pending, path); }
-            catch (IOException) when (File.Exists(path)) { File.Delete(pending); return Task.FromResult(custody.Unwrap(brainId, context, File.ReadAllBytes(path))); }
+            catch (IOException) when (File.Exists(path))
+            {
+                File.Delete(pending);
+                var raced = custody.Unwrap(brainId, context, File.ReadAllBytes(path));
+                _cache[brainId] = raced;
+                return Task.FromResult(raced);
+            }
+
+            _cache[brainId] = key;
             return Task.FromResult(key);
         }
     }

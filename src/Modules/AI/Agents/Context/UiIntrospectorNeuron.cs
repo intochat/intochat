@@ -49,7 +49,7 @@ internal sealed class UiIntrospectorNeuron : Neuron<UiIntrospectorState>, IUiInt
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UiIntrospectorNeuron>.Instance.LogSwallowed(error, "reading a screen through the screen directory");
+            GetLogger().LogSwallowed(error, "reading a screen through the screen directory");
             return null;
         }
     }
@@ -68,7 +68,7 @@ internal sealed class UiIntrospectorNeuron : Neuron<UiIntrospectorState>, IUiInt
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<UiIntrospectorNeuron>.Instance.LogSwallowed(error, "listing screens through the screen directory");
+            GetLogger().LogSwallowed(error, "listing screens through the screen directory");
             return [];
         }
 

@@ -94,12 +94,14 @@ public sealed class LayeredCredentialResolverFacts
 
         public Task Put(string brainId, string integrationId, string key, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             _keys[(brainId, integrationId)] = key;
             return Task.CompletedTask;
         }
 
         public Task Remove(string brainId, string integrationId, CancellationToken ct = default)
         {
+            ct.ThrowIfCancellationRequested();
             _keys.Remove((brainId, integrationId));
             return Task.CompletedTask;
         }

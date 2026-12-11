@@ -48,6 +48,8 @@ internal sealed class PlainInstanceRegistration(IServiceProvider services, IGrai
     private async Task RegisterAsync(IIncomingGrainCallContext context, RuntimeInvocation call)
     {
         if (IsReadOnly(call) || !DigitalBrain.NeuronId.TryParse(context.TargetId.Key.ToString()!, out var id)) { return; }
+        // High-cardinality per-memory records are indexed by PersonalMemoryCatalogState; skip kernel InstanceDirectory churn (bounded at 4,096).
+        if (string.Equals(id.Type, "ai.memory-entry", StringComparison.Ordinal)) { return; }
         if (StateNameOf(id.Type) is not { } stateName) { return; }
         var fullKey = id.FullKey();
         if (BrainKey.ScopeOf(fullKey) is not { } brain) { return; }

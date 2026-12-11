@@ -15,7 +15,7 @@ var hybrid = AIProfile.Local + new AIProfile(new Dictionary<(Where, ModelRole), 
     [(Where.Cloud, ModelRole.Think)] = KnownModels.DeepSeekV41Flash,
 });
 
-var os = builder.AddIntoChatOS("os", hybrid);
+var os = builder.AddIntoChatOS("os", AIProfile.Cloud);
 
 var kernel = builder.AddIntoChatKernel(os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
     .WithReference(qdrant).WaitFor(qdrant)

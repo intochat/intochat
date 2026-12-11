@@ -118,8 +118,9 @@ public sealed class WorkAndMemoryImportSiloFacts(InoSiloFixture fixture)
         Assert.NotNull(inspectedCancelled);
         Assert.Equal("cancelled", inspectedCancelled!.Phase);
 
-        // 5. Verify heavy Cyrillic Plaud page (> 1.5 MiB escaped JSON) sub-batches under NeuronBinder's 1 MiB argument cap
-        var heavyPlaudBytes = BuildHeavyCyrillicPlaudSqlite(recordingCount: 12, segmentsPerRecording: 220);
+        // 5. Verify heavy multi-page Cyrillic Plaud archive (40 recordings across 2 pages of 32, including a 40k-char Cyrillic transcript
+        // exceeding 700 KB when JSON-escaped) imports cleanly under NeuronBinder's 1 MiB argument cap without polluting InstanceDirectory.
+        var heavyPlaudBytes = BuildHeavyCyrillicPlaudSqlite(recordingCount: 40, segmentsPerRecording: 220, includeMaxCyrillicRecording: true);
         var plaudValidated = AttachmentValidator.ValidateUpload("plaud-heavy.sqlite", AttachmentValidator.SqliteMediaType, heavyPlaudBytes);
         var plaudSaved = await files.SaveAsync(brainId, null, plaudValidated, heavyPlaudBytes, null, Ct);
         var plaudRef = new AttachmentRef(plaudSaved.Id, plaudSaved.Kind, plaudSaved.FileName, plaudSaved.MediaType, plaudSaved.SizeBytes, plaudSaved.Url);
@@ -146,7 +147,15 @@ public sealed class WorkAndMemoryImportSiloFacts(InoSiloFixture fixture)
         Assert.NotNull(plaudWork);
         Assert.Null(plaudWork!.Error);
         Assert.Equal("completed", plaudWork.Phase);
-        Assert.Equal(12, plaudWork.Done);
+        Assert.Equal(40, plaudWork.Done);
+
+        var oversizedEntry = await personalMemory.ReadEntry("plaud:heavy-rec-1", Ct);
+        Assert.NotNull(oversizedEntry);
+        Assert.NotEmpty(oversizedEntry!.Transcript);
+
+        var instanceDirectory = fixture.Services.GetRequiredService<Orleans.IGrainFactory>()
+            .GetGrain<DigitalBrain.Runtime.Orleans.IInstanceDirectory>(DigitalBrain.Runtime.Orleans.InstanceDirectoryKey.Of(brain, IMemoryEntry.Type));
+        Assert.Empty(await instanceDirectory.List());
 
         // 6. Verify ScreenDirectoryNeuron.Read("ino") resolves cleanly without activating unhosted 'app.ino' or 'ino' screen grains
         var screenDir = SiloNeurons.Get<IScreenDirectory>(fixture.Services, new NeuronId(brainId, IScreenDirectory.TypeName, "main"));
@@ -154,7 +163,7 @@ public sealed class WorkAndMemoryImportSiloFacts(InoSiloFixture fixture)
         Assert.Null(inoSnap);
     }
 
-    private static byte[] BuildHeavyCyrillicPlaudSqlite(int recordingCount, int segmentsPerRecording)
+    private static byte[] BuildHeavyCyrillicPlaudSqlite(int recordingCount, int segmentsPerRecording, bool includeMaxCyrillicRecording = false)
     {
         var tempFile = Path.Combine(Path.GetTempPath(), $"silo-plaud-{Guid.NewGuid():N}.sqlite");
         try
@@ -177,6 +186,7 @@ public sealed class WorkAndMemoryImportSiloFacts(InoSiloFixture fixture)
 
                 for (var r = 1; r <= recordingCount; r++)
                 {
+                    var segCount = includeMaxCyrillicRecording && r == 1 ? 350 : segmentsPerRecording;
                     using (var insRec = conn.CreateCommand())
                     {
                         insRec.Transaction = tx;
@@ -184,7 +194,9 @@ public sealed class WorkAndMemoryImportSiloFacts(InoSiloFixture fixture)
                         insRec.Parameters.AddWithValue("$id", $"heavy-rec-{r}");
                         insRec.Parameters.AddWithValue("$name", $"Совещание по архитектуре #{r}");
                         insRec.Parameters.AddWithValue("$at", start + (r * 600_000L));
-                        insRec.Parameters.AddWithValue("$sum", $"Итоги совещания #{r}: проверен импорт больших транскриптов.");
+                        insRec.Parameters.AddWithValue("$sum", includeMaxCyrillicRecording && r == 1
+                            ? string.Concat(Enumerable.Repeat("Итоги совещания по архитектуре памяти и графа. ", 120))
+                            : $"Итоги совещания #{r}: проверен импорт больших транскриптов.");
                         insRec.ExecuteNonQuery();
                     }
 
@@ -196,7 +208,7 @@ public sealed class WorkAndMemoryImportSiloFacts(InoSiloFixture fixture)
                     var pSpk = insSeg.Parameters.Add("$spk", SqliteType.Text);
                     var pTxt = insSeg.Parameters.Add("$txt", SqliteType.Text);
                     pId.Value = $"heavy-rec-{r}";
-                    for (var s = 0; s < segmentsPerRecording; s++)
+                    for (var s = 0; s < segCount; s++)
                     {
                         pIdx.Value = s;
                         pSpk.Value = (s % 2 == 0) ? "Спикер А" : "Спикер Б";

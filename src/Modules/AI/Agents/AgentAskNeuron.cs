@@ -68,11 +68,11 @@ internal sealed class AgentAskNeuron(IModelInference inference, IServiceProvider
         try
         {
             var edge = services.GetService<EdgeAuthority>();
-            return await ToolSourceTools.ForKeys(surface, normalized, edge, Id.FullKey(), CancellationToken.None).ConfigureAwait(true);
+            return await ToolSourceTools.ForKeys(surface, normalized, edge, Id.FullKey(), CancellationToken.None, GetLogger()).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentAskNeuron>.Instance.LogSwallowed(error, "resolving tool sources for ai.ask; falling back to plain model answer");
+            GetLogger().LogSwallowed(error, "resolving tool sources for ai.ask; falling back to plain model answer");
             return [];
         }
     }

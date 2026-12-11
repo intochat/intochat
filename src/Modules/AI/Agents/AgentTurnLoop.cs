@@ -17,6 +17,8 @@ using IntoChat.OS.Modules.Web;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Surface;
 
@@ -30,6 +32,8 @@ internal sealed class AgentTurnLoop(
     Func<string, CancellationToken, Task<ContextSnapshot>>? readContext = null,
     Func<string, CancellationToken, Task<IReadOnlyList<string>>>? readOpenApps = null)
 {
+    private readonly ILogger _logger = services.GetService<ILoggerFactory>()?.CreateLogger<AgentTurnLoop>() ?? NullLogger<AgentTurnLoop>.Instance;
+
     public async IAsyncEnumerable<AgentTurnEvent> Run(TurnPlan plan, [EnumeratorCancellation] CancellationToken ct)
     {
         var telemetryConversation = plan.Conversation.StartsWith(plan.ScopeId + "/conversations/", StringComparison.Ordinal)
@@ -46,7 +50,7 @@ internal sealed class AgentTurnLoop(
             catch (Exception error)
             {
                 // Only the run's own token makes a cancellation; a provider or tool timing out is a failure.
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent turn step failed");
+                _logger.LogSwallowed(error, "agent turn step failed");
                 var cancelled = error is OperationCanceledException && ct.IsCancellationRequested;
                 failure = new(cancelled ? "The run was interrupted." : error.Message, cancelled)
                 {
@@ -69,7 +73,7 @@ internal sealed class AgentTurnLoop(
         return parts.Length > 1 ? parts[1] : conversation;
     }
 
-    private bool SensitiveTelemetry => services.GetService<global::Microsoft.Extensions.Options.IOptions<AIOptions>>()?.Value.Telemetry.EnableSensitiveData ?? false;
+    private bool SensitiveTelemetry => services.GetService<IOptions<AIOptions>>()?.Value.Telemetry.EnableSensitiveData ?? false;
 
     private async IAsyncEnumerable<AgentTurnEvent> Steps(TurnPlan plan, Activity? turn, [EnumeratorCancellation] CancellationToken ct)
     {
@@ -115,7 +119,7 @@ internal sealed class AgentTurnLoop(
                 routableTools.AddRange(contractTools);
                 if (plan.ToolSources is null)
                 {
-                    var sourceTools = await ToolSourceTools.For(restricted, contractTypes, edge, plan.Conversation, ct);
+                    var sourceTools = await ToolSourceTools.For(restricted, contractTypes, edge, plan.Conversation, ct, _logger);
                     routableTools.AddRange(sourceTools);
                 }
                 allTools.AddRange(meta);
@@ -126,7 +130,7 @@ internal sealed class AgentTurnLoop(
         if (plan.ToolSources is { Length: > 0 } scopedKeys && surface is not null)
         {
             edge ??= services.GetService<DigitalBrain.Access.EdgeAuthority>();
-            var scopedTools = await ToolSourceTools.ForKeys(surface, scopedKeys, edge, plan.Conversation, ct);
+            var scopedTools = await ToolSourceTools.ForKeys(surface, scopedKeys, edge, plan.Conversation, ct, _logger);
             routableTools.AddRange(scopedTools);
             allTools.AddRange(scopedTools);
         }
@@ -300,7 +304,7 @@ internal sealed class AgentTurnLoop(
                             }
                             catch (Exception error)
                             {
-                                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent tool invocation faulted before rethrow");
+                                _logger.LogSwallowed(error, "agent tool invocation faulted before rethrow");
                                 AgentTelemetry.Failed(toolSpan, error);
                                 fault = ExceptionDispatchInfo.Capture(error);
                             }
@@ -419,7 +423,7 @@ internal sealed class AgentTurnLoop(
                 }
                 catch (Exception error)
                 {
-                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent turn background loop cleanup");
+                    _logger.LogSwallowed(error, "agent turn background loop cleanup");
                 }
             }
         }
@@ -532,7 +536,7 @@ internal sealed class AgentTurnLoop(
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "reading IWebSearch.Provider for native search decision");
+            _logger.LogSwallowed(error, "reading IWebSearch.Provider for native search decision");
             return false;
         }
     }
@@ -588,7 +592,7 @@ internal sealed class AgentTurnLoop(
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "reading open workspace apps for scoped component operations");
+            _logger.LogSwallowed(error, "reading open workspace apps for scoped component operations");
             return [];
         }
     }

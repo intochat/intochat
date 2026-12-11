@@ -256,6 +256,8 @@ public interface ICounter
 {
     Task<int> Add(int by);
 
+    Task<int> StoreQuiet(int value);
+
     Task<int> Value();
 
     Task Note(string text);
@@ -290,6 +292,12 @@ public sealed class CounterNeuron(ISignalHistory? history = null) : Neuron<Count
     {
         var next = State with { Value = State.Value + by };
         await Save(next, new Counted(next.Value));
+        return State.Value;
+    }
+
+    public async Task<int> StoreQuiet(int value)
+    {
+        await Store(State with { Value = value });
         return State.Value;
     }
 

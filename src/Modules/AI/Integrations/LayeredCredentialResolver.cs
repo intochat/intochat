@@ -5,17 +5,27 @@ using DigitalBrain.Capabilities.Connections.Connectors;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.AI;
 
+internal sealed class AiProviderCredentialsOptions
+{
+    public Dictionary<string, (string? ApiKey, string? Endpoint)> Providers { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public (string? ApiKey, string? Endpoint) Get(string integrationId)
+        => Providers.TryGetValue(integrationId, out var entry) ? entry : (null, null);
+}
+
 /// <summary>
 /// Resolves cloud AI provider credentials by checking the brain's Vault first and falling back to
-/// <see cref="IConfiguration"/> (e.g. Aspire-injected parameters).
+/// host-configured <see cref="AiProviderCredentialsOptions"/> / <see cref="IConfiguration"/>.
 /// </summary>
 internal sealed class LayeredCredentialResolver(
     IConfiguration? configuration = null,
     IBrainProviderKeys? brainKeys = null,
-    EdgeAuthority? edge = null) : ICredentialResolver
+    EdgeAuthority? edge = null,
+    IOptionsMonitor<AiProviderCredentialsOptions>? hostDefaults = null) : ICredentialResolver
 {
     public async ValueTask<ResolvedCredentials> ResolveAsync(BrainId? brainId, AiProvider provider, CancellationToken ct = default)
     {
@@ -44,8 +54,9 @@ internal sealed class LayeredCredentialResolver(
             }
         }
 
-        apiKey ??= configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.ApiKeyField)];
-        var endpoint = configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.EndpointField)];
+        var (defaultKey, defaultEndpoint) = hostDefaults?.CurrentValue.Get(integrationId) ?? (null, null);
+        apiKey ??= defaultKey ?? configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.ApiKeyField)];
+        var endpoint = defaultEndpoint ?? configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.EndpointField)];
 
         return new ResolvedCredentials(
             string.IsNullOrWhiteSpace(apiKey) ? null : apiKey,

@@ -47,11 +47,42 @@ internal sealed class SqliteArchiveFactory(FileAttachmentStore? files = null) : 
                 ? SqliteArchive.FromFile(p) : SqliteArchive.FromAttachments(fallback(), attachmentId);
 }
 
-internal sealed class SqliteArchive(string? connectionString, (IAttachments Port, string Id)? fallback = null)
+internal sealed class SqliteArchive(string? connectionString, (IAttachments Port, string Id)? fallback = null) : IAsyncDisposable, IDisposable
 {
+    private SqliteConnection? _sharedConnection;
+
     public static SqliteArchive FromFile(string path) => new(
         new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
     public static SqliteArchive FromAttachments(IAttachments port, string id) => new(null, (port, id));
+
+    private async ValueTask<SqliteConnection> GetOpenConnectionAsync(CancellationToken ct)
+    {
+        if (_sharedConnection is { State: System.Data.ConnectionState.Open } open)
+        {
+            return open;
+        }
+
+        _sharedConnection?.Dispose();
+        var conn = new SqliteConnection(connectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        _sharedConnection = conn;
+        return conn;
+    }
+
+    public void Dispose()
+    {
+        _sharedConnection?.Dispose();
+        _sharedConnection = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_sharedConnection is { } conn)
+        {
+            _sharedConnection = null;
+            await conn.DisposeAsync().ConfigureAwait(false);
+        }
+    }
 
     public async Task<SqliteSchema> InspectSchemaAsync(CancellationToken ct)
     {
@@ -77,8 +108,7 @@ internal sealed class SqliteArchive(string? connectionString, (IAttachments Port
             var raw = await fb.Port.Query(fb.Id, sql, args, Math.Clamp(maxRows, 1, IAttachments.MaxRows), ct).ConfigureAwait(true);
             return [.. raw.Select(cells => mapRow(new SqliteRow(null, cells)))];
         }
-        await using var conn = new SqliteConnection(connectionString);
-        await conn.OpenAsync(ct).ConfigureAwait(false);
+        var conn = await GetOpenConnectionAsync(ct).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
         (cmd.CommandText, cmd.CommandTimeout) = (sql, 60);
         for (var i = 0; i < args.Length; i++) { cmd.Parameters.AddWithValue($"@p{i}", (object?)args[i] ?? DBNull.Value); }

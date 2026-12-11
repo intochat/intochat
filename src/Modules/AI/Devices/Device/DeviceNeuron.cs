@@ -124,7 +124,7 @@ internal sealed class DeviceNeuron(
         return new DeviceView(thisMachine.Value, hw, probes, [.. models], [.. State.Queue, .. State.Recent]);
     }
 
-    public Task Install(ModelId model) => EnqueueInstallAsync(model, switchWhenReady: null);
+    public async Task Install(ModelId model) => _ = await EnqueueInstallAsync(model, switchWhenReady: null).ConfigureAwait(true);
 
     public async Task Use(ModelRole role, ModelId model)
     {
@@ -252,13 +252,16 @@ internal sealed class DeviceNeuron(
         }
     }
 
-    private async Task EnqueueInstallAsync(ModelId model, ModelRole? switchWhenReady, ResolvedModel? preResolved = null)
+    private async Task<InstallResult> EnqueueInstallAsync(ModelId model, ModelRole? switchWhenReady, ResolvedModel? preResolved = null)
     {
         EnsureThisMachine();
         ArgumentException.ThrowIfNullOrWhiteSpace(model.Value);
 
-        var resolved = preResolved ?? await ResolveRuntimeAsync(model, CancellationToken.None).ConfigureAwait(true)
-            ?? throw new ArgumentException($"No runtime on this device offers '{model.Value}'.", nameof(model));
+        var resolved = preResolved ?? await ResolveRuntimeAsync(model, CancellationToken.None).ConfigureAwait(true);
+        if (resolved is null)
+        {
+            return new InstallResult.NoRuntimeAvailable(model);
+        }
 
         if (resolved.IsInstalled)
         {
@@ -266,7 +269,7 @@ internal sealed class DeviceNeuron(
             {
                 await SetRoleAsync(role, model).ConfigureAwait(true);
             }
-            return;
+            return new InstallResult.AlreadyInstalled();
         }
 
         var existingIndex = FindQueueIndex(model);
@@ -281,7 +284,7 @@ internal sealed class DeviceNeuron(
                     new InstallChanged(model, updated[existingIndex].State, updated[existingIndex].Percent)).ConfigureAwait(true);
             }
             installer.Enqueue(Id, model, resolved.Runtime, SelfInstallReports);
-            return;
+            return new InstallResult.Queued(State.Queue[existingIndex]);
         }
 
         var activeNow = installer.Enqueue(Id, model, resolved.Runtime, SelfInstallReports);
@@ -299,6 +302,14 @@ internal sealed class DeviceNeuron(
         await Save(
             State with { Queue = [.. State.Queue, entry] },
             new InstallChanged(model, initialState, 0)).ConfigureAwait(true);
+        return new InstallResult.Queued(entry);
+    }
+
+    internal abstract record InstallResult
+    {
+        public sealed record Queued(Install Entry) : InstallResult;
+        public sealed record AlreadyInstalled : InstallResult;
+        public sealed record NoRuntimeAvailable(ModelId Model) : InstallResult;
     }
 
     private async Task SetRoleAsync(ModelRole role, ModelId model)
