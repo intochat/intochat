@@ -108,10 +108,115 @@ public sealed class WorkAndMemoryImportSiloFacts(InoSiloFixture fixture)
         Assert.Contains(entries, static e => e.Title.Contains("Silo Meeting #1", StringComparison.Ordinal));
         Assert.Contains(entries, static e => e.Title.Contains("Silo Meeting #70", StringComparison.Ordinal));
 
-        // 4. Verify ScreenDirectoryNeuron.Read("ino") resolves cleanly without activating unhosted 'app.ino' or 'ino' screen grains
+        // 4. Verify mid-flight cancellation via IWork.Cancel & IPersonalMemory.CancelImport on DurableGrain
+        var cancellableRun = await work.Begin("ino/ino-memory-import", "att-cancel-1", "plaud.sqlite", 794, "conversations/import-silo", Ct);
+        await work.Advance(cancellableRun.WorkId, 24, cursor: 24, ct: Ct);
+        var cancelledSnap = await personalMemory.CancelImport("att-cancel-1", "Stopped by user", Ct);
+        Assert.NotNull(cancelledSnap);
+        Assert.Equal("cancelled", cancelledSnap!.Phase);
+        var inspectedCancelled = await work.Inspect(cancellableRun.WorkId, Ct);
+        Assert.NotNull(inspectedCancelled);
+        Assert.Equal("cancelled", inspectedCancelled!.Phase);
+
+        // 5. Verify heavy Cyrillic Plaud page (> 1.5 MiB escaped JSON) sub-batches under NeuronBinder's 1 MiB argument cap
+        var heavyPlaudBytes = BuildHeavyCyrillicPlaudSqlite(recordingCount: 12, segmentsPerRecording: 220);
+        var plaudValidated = AttachmentValidator.ValidateUpload("plaud-heavy.sqlite", AttachmentValidator.SqliteMediaType, heavyPlaudBytes);
+        var plaudSaved = await files.SaveAsync(brainId, null, plaudValidated, heavyPlaudBytes, null, Ct);
+        var plaudRef = new AttachmentRef(plaudSaved.Id, plaudSaved.Kind, plaudSaved.FileName, plaudSaved.MediaType, plaudSaved.SizeBytes, plaudSaved.Url);
+
+        await conversation.PostUserMessage(
+            "Import heavy Plaud",
+            [plaudRef],
+            clientMessageId: "msg-silo-plaud-heavy",
+            ct: Ct);
+
+        var plaudDeadline = DateTimeOffset.UtcNow.AddSeconds(25);
+        WorkSnapshot? plaudWork = null;
+        while (DateTimeOffset.UtcNow < plaudDeadline)
+        {
+            var imports = await personalMemory.ListImports(Ct);
+            plaudWork = imports.FirstOrDefault(w => w.Key == plaudSaved.Id);
+            if (plaudWork is { Phase: "completed" or "failed" })
+            {
+                break;
+            }
+            await Task.Delay(100, Ct);
+        }
+
+        Assert.NotNull(plaudWork);
+        Assert.Null(plaudWork!.Error);
+        Assert.Equal("completed", plaudWork.Phase);
+        Assert.Equal(12, plaudWork.Done);
+
+        // 6. Verify ScreenDirectoryNeuron.Read("ino") resolves cleanly without activating unhosted 'app.ino' or 'ino' screen grains
         var screenDir = SiloNeurons.Get<IScreenDirectory>(fixture.Services, new NeuronId(brainId, IScreenDirectory.TypeName, "main"));
         var inoSnap = await screenDir.Read("ino");
         Assert.Null(inoSnap);
+    }
+
+    private static byte[] BuildHeavyCyrillicPlaudSqlite(int recordingCount, int segmentsPerRecording)
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"silo-plaud-{Guid.NewGuid():N}.sqlite");
+        try
+        {
+            var start = DateTimeOffset.Parse("2026-12-10T14:00:00Z").ToUnixTimeMilliseconds();
+            var cyrillicSentence = "Обсуждение архитектуры распределённой памяти, графа знаний RelateDB и векторного поиска Qdrant для продакшн импорта записей клиента.";
+            using (var conn = new SqliteConnection($"Data Source={tempFile};Pooling=False"))
+            {
+                conn.Open();
+                using var tx = conn.BeginTransaction();
+                using (var create = conn.CreateCommand())
+                {
+                    create.Transaction = tx;
+                    create.CommandText = """
+                        CREATE TABLE recordings (file_id TEXT, name TEXT, start_at_ms INTEGER, primary_summary_md TEXT, transcript_text TEXT, outline_json TEXT);
+                        CREATE TABLE transcript_segments (file_id TEXT, content_type TEXT, segment_index INTEGER, speaker TEXT, text TEXT);
+                        """;
+                    create.ExecuteNonQuery();
+                }
+
+                for (var r = 1; r <= recordingCount; r++)
+                {
+                    using (var insRec = conn.CreateCommand())
+                    {
+                        insRec.Transaction = tx;
+                        insRec.CommandText = "INSERT INTO recordings VALUES ($id, $name, $at, $sum, '', NULL);";
+                        insRec.Parameters.AddWithValue("$id", $"heavy-rec-{r}");
+                        insRec.Parameters.AddWithValue("$name", $"Совещание по архитектуре #{r}");
+                        insRec.Parameters.AddWithValue("$at", start + (r * 600_000L));
+                        insRec.Parameters.AddWithValue("$sum", $"Итоги совещания #{r}: проверен импорт больших транскриптов.");
+                        insRec.ExecuteNonQuery();
+                    }
+
+                    using var insSeg = conn.CreateCommand();
+                    insSeg.Transaction = tx;
+                    insSeg.CommandText = "INSERT INTO transcript_segments VALUES ($id, 'POLISHED_TRANSCRIPT', $idx, $spk, $txt);";
+                    var pId = insSeg.Parameters.Add("$id", SqliteType.Text);
+                    var pIdx = insSeg.Parameters.Add("$idx", SqliteType.Integer);
+                    var pSpk = insSeg.Parameters.Add("$spk", SqliteType.Text);
+                    var pTxt = insSeg.Parameters.Add("$txt", SqliteType.Text);
+                    pId.Value = $"heavy-rec-{r}";
+                    for (var s = 0; s < segmentsPerRecording; s++)
+                    {
+                        pIdx.Value = s;
+                        pSpk.Value = (s % 2 == 0) ? "Спикер А" : "Спикер Б";
+                        pTxt.Value = $"{cyrillicSentence} Сегмент #{s}.";
+                        insSeg.ExecuteNonQuery();
+                    }
+                }
+
+                tx.Commit();
+            }
+
+            return File.ReadAllBytes(tempFile);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
     }
 
     private static byte[] BuildMultiPageCalendarSqlite(int count)

@@ -84,6 +84,9 @@ public interface IPersonalMemory
     [Description("List active and completed background memory import jobs and their live progress (done/total/phase).")]
     [ReadOnlyCall, Interleaves]
     Task<WorkSnapshot[]> ListImports(CancellationToken ct = default);
+
+    [Description("Cancel a running or blocked background memory import job by its workId or attachmentId.")]
+    Task<WorkSnapshot?> CancelImport(string workIdOrAttachmentId, string? reason = null, CancellationToken ct = default);
 }
 
 public sealed record MemoryBatchItem(string MemoryId, MemoryEntryWrite Entry);

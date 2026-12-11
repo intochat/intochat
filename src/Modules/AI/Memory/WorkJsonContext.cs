@@ -32,5 +32,5 @@ namespace IntoChat.OS.Modules.AI.Memory;
 [JsonSerializable(typeof(WorkEvent.ArtifactProduced), TypeInfoPropertyName = "WorkEventArtifactProduced")]
 [JsonSerializable(typeof(WorkEvent.Finished), TypeInfoPropertyName = "WorkEventFinished")]
 [JsonSerializable(typeof(ImportRecognition))]
-[JsonSerializable(typeof(SqliteImportPageCompleted))]
+[JsonSerializable(typeof(SqliteImportStepResult))]
 internal sealed partial class WorkJsonContext : JsonSerializerContext;

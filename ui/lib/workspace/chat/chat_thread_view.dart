@@ -77,9 +77,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   StreamSubscription<Map<String, dynamic>>? _workProgressSub;
   bool _workActive = false;
   double? _workProgress;
+  String? _workId;
   String? _workTitle;
   int _workDone = 0;
   int _workTotal = 0;
+  bool _cancellingWork = false;
   String? _copiedEntryId;
   String? _lastThreadId;
   int _lastEntryCount = 0;
@@ -126,10 +128,12 @@ class _ChatThreadViewState extends State<ChatThreadView> {
 
   void _resetWorkProgress() {
     _workActive = false;
+    _workId = null;
     _workProgress = null;
     _workTitle = null;
     _workDone = 0;
     _workTotal = 0;
+    _cancellingWork = false;
   }
 
   bool _matchesActiveThread(String convKey, String? activeId) {
@@ -139,12 +143,14 @@ class _ChatThreadViewState extends State<ChatThreadView> {
 
   void _applyWorkSnapshot(Map<String, dynamic> event) {
     final phase = event['phase'] as String? ?? '';
+    final workId = event['workId'] as String?;
     final done = (event['done'] as num?)?.toInt() ?? 0;
     final total = (event['total'] as num?)?.toInt() ?? 0;
     final title = event['title'] as String?;
     final blockedPrompt = event['blockedPrompt'] as String?;
     if (phase == 'running') {
       _workActive = true;
+      _workId = workId;
       _workDone = done;
       _workTotal = total;
       _workProgress = (total > 0 && done > 0)
@@ -153,6 +159,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
       _workTitle = title;
     } else if (phase == 'blocked') {
       _workActive = true;
+      _workId = workId;
       _workDone = done;
       _workTotal = total;
       _workProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
@@ -161,6 +168,30 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           : (title != null ? 'Blocked: $title' : 'Blocked');
     } else {
       _resetWorkProgress();
+    }
+  }
+
+  Future<void> _cancelActiveWork() async {
+    final session = widget.session;
+    final workId = _workId;
+    if (session == null || workId == null || workId.isEmpty || _cancellingWork) {
+      return;
+    }
+    setState(() => _cancellingWork = true);
+    try {
+      await session.callNeuron(
+        'ai.work',
+        'default',
+        'Cancel',
+        [workId, 'Stopped by user'],
+      );
+      if (mounted) {
+        setState(_resetWorkProgress);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _cancellingWork = false);
+      }
     }
   }
 
@@ -1181,11 +1212,26 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          _workTotal > 0
-                              ? '${_workTitle ?? 'Importing'} · $_workDone/$_workTotal (${((_workDone / _workTotal).clamp(0.0, 1.0) * 100).round()}%)'
-                              : '${_workTitle ?? 'Importing'}…',
+                          _cancellingWork
+                              ? 'Stopping ${_workTitle ?? 'import'}…'
+                              : (_workTotal > 0
+                                    ? '${_workTitle ?? 'Importing'} · $_workDone/$_workTotal (${((_workDone / _workTotal).clamp(0.0, 1.0) * 100).round()}%)'
+                                    : '${_workTitle ?? 'Importing'}…'),
                           style: UiType.textStyle(11.5, color: c.textMuted),
                         ),
+                        if (_workId != null && _workId!.isNotEmpty) ...[
+                          const SizedBox(width: 4),
+                          UiMixIconButton(
+                            key: const ValueKey('chat-work-cancel'),
+                            icon: LucideIcons.x,
+                            tooltip: 'Stop import',
+                            size: 22,
+                            iconSize: 13,
+                            onPressed: _cancellingWork
+                                ? null
+                                : () => unawaited(_cancelActiveWork()),
+                          ),
+                        ],
                       ],
                     ),
                   ),

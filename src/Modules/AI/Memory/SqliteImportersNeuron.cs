@@ -466,13 +466,24 @@ internal sealed class PlaudArchiveSource : IMemoryArchiveSource
                 foreach (var s in segs.Where(s => !hasPolished || string.Equals(s[1], "POLISHED_TRANSCRIPT", StringComparison.OrdinalIgnoreCase)))
                 {
                     var speaker = string.IsNullOrWhiteSpace(s[3]) ? "Speaker" : s[3]!.Trim();
-                    utterances.Add(new MemoryUtterance(
-                        TurnId: $"seg-{s[2]}",
-                        SpeakerId: speaker,
-                        SpeakerName: speaker,
-                        IsOwner: false,
-                        Text: s[4]!.Trim(),
-                        OccurredAt: occurredAt));
+                    var text = s[4]!.Trim();
+                    if (utterances.Count > 0
+                        && string.Equals(utterances[^1].SpeakerId, speaker, StringComparison.Ordinal)
+                        && utterances[^1].Text.Length + 1 + text.Length <= 1_600)
+                    {
+                        var prev = utterances[^1];
+                        utterances[^1] = prev with { Text = $"{prev.Text} {text}" };
+                    }
+                    else
+                    {
+                        utterances.Add(new MemoryUtterance(
+                            TurnId: $"seg-{s[2]}",
+                            SpeakerId: speaker,
+                            SpeakerName: speaker,
+                            IsOwner: false,
+                            Text: text,
+                            OccurredAt: occurredAt));
+                    }
                 }
             }
             else if (!string.IsNullOrWhiteSpace(r[5]))
@@ -599,14 +610,14 @@ internal sealed class SqliteImportersNeuron(
         return new ImportRecognition(false, null, 0, tables);
     }
 
-    public Task<SqliteImportPageCompleted> ImportPage(
+    public Task<SqliteImportStepResult> ImportPage(
         string attachmentId,
         string fileName,
         string importerId,
         string conversationKey,
         string? ownerScriptId = null,
         CancellationToken ct = default)
-        => ExecutePageCoreAsync(attachmentId, fileName, importerId, conversationKey, ownerScriptId, publishSignal: true, ct);
+        => ExecutePageCoreAsync(attachmentId, fileName, importerId, conversationKey, ownerScriptId, ct);
 
     public async Task<int> Import(
         string attachmentId,
@@ -618,7 +629,7 @@ internal sealed class SqliteImportersNeuron(
     {
         while (true)
         {
-            var step = await ExecutePageCoreAsync(attachmentId, fileName, importerId, conversationKey, ownerScriptId, publishSignal: false, ct)
+            var step = await ExecutePageCoreAsync(attachmentId, fileName, importerId, conversationKey, ownerScriptId, ct)
                 .ConfigureAwait(true);
             if (!step.HasMore)
             {
@@ -629,13 +640,12 @@ internal sealed class SqliteImportersNeuron(
         }
     }
 
-    private async Task<SqliteImportPageCompleted> ExecutePageCoreAsync(
+    private async Task<SqliteImportStepResult> ExecutePageCoreAsync(
         string attachmentId,
         string fileName,
         string importerId,
         string conversationKey,
         string? ownerScriptId,
-        bool publishSignal,
         CancellationToken ct)
     {
         RequireSameBrain();
@@ -659,15 +669,26 @@ internal sealed class SqliteImportersNeuron(
         var memory = Brain.Get<IPersonalMemory>(IPersonalMemory.DefaultKey);
         var graph = Context.ClassOf(IRelateGraph.TypeName) is not null ? Brain.Get<IRelateGraph>() : null;
         var scriptOwner = string.IsNullOrWhiteSpace(ownerScriptId) ? source.DefaultOwnerId : ownerScriptId.Trim();
+        var workId = WorkNeuron.IdOf(scriptOwner, attachmentId);
 
         WorkSnapshot? job = null;
         try
         {
             var total = await source.CountAsync(reader, schema, ct).ConfigureAwait(true);
+            var existing = await work.Inspect(workId, ct).ConfigureAwait(true);
+            if (existing is { Phase: "cancelled" })
+            {
+                return new SqliteImportStepResult(attachmentId, fileName, source.Id, conversationKey, scriptOwner, existing.Done, total, HasMore: false, Cancelled: true);
+            }
+            if (existing is { Phase: "completed" })
+            {
+                return new SqliteImportStepResult(attachmentId, fileName, source.Id, conversationKey, scriptOwner, existing.Done, total, HasMore: false);
+            }
+
             job = await work.Begin(scriptOwner, attachmentId, fileName, total, conversationKey, ct).ConfigureAwait(true);
             if (string.Equals(job.Phase, "completed", StringComparison.Ordinal))
             {
-                return new SqliteImportPageCompleted(attachmentId, fileName, source.Id, conversationKey, scriptOwner, job.Done, total, HasMore: false);
+                return new SqliteImportStepResult(attachmentId, fileName, source.Id, conversationKey, scriptOwner, job.Done, total, HasMore: false);
             }
 
             var (after, done) = job.Phase == "running" ? (job.Cursor, job.Done) : (0L, 0);
@@ -678,15 +699,32 @@ internal sealed class SqliteImportersNeuron(
 
             ct.ThrowIfCancellationRequested();
             var page = await source.ReadPageAsync(reader, schema, graph, after, ct).ConfigureAwait(true);
+
+            // Re-check cancellation before writing/advancing in case the user hit Stop while ReadPageAsync ran.
+            var latestBeforeSave = await work.Inspect(job.WorkId, ct).ConfigureAwait(true);
+            if (latestBeforeSave is { Phase: "cancelled" })
+            {
+                await chat.PostReply("ino", $"Import of **{fileName}** cancelled at {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+                return new SqliteImportStepResult(attachmentId, fileName, source.Id, conversationKey, scriptOwner, done, total, HasMore: false, Cancelled: true);
+            }
+
             if (page.SourceRowCount > 0)
             {
                 if (page.Items.Length > 0)
                 {
-                    await memory.SaveBatch(page.Items, page.Entities, page.Links, ct).ConfigureAwait(true);
+                    await SavePageWithinArgumentBudgetAsync(memory, page, ct).ConfigureAwait(true);
                 }
 
                 after = page.NextCursor;
                 done += page.SourceRowCount;
+
+                var latestBeforeAdvance = await work.Inspect(job.WorkId, ct).ConfigureAwait(true);
+                if (latestBeforeAdvance is { Phase: "cancelled" })
+                {
+                    await chat.PostReply("ino", $"Import of **{fileName}** cancelled at {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+                    return new SqliteImportStepResult(attachmentId, fileName, source.Id, conversationKey, scriptOwner, done, total, HasMore: false, Cancelled: true);
+                }
+
                 await work.Advance(job.WorkId, done, after, ct).ConfigureAwait(true);
             }
 
@@ -699,31 +737,26 @@ internal sealed class SqliteImportersNeuron(
                     await chat.PostReply("ino", $"Progress importing **{fileName}**: {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
                 }
 
-                var progressed = new SqliteImportPageCompleted(attachmentId, fileName, source.Id, conversationKey, scriptOwner, done, total, HasMore: true);
-                if (publishSignal)
-                {
-                    await Publish(progressed).ConfigureAwait(true);
-                }
-
-                return progressed;
+                return new SqliteImportStepResult(attachmentId, fileName, source.Id, conversationKey, scriptOwner, done, total, HasMore: true);
             }
 
             await work.Complete(job.WorkId, ct).ConfigureAwait(true);
             await chat.PostReply("ino", $"Finished importing **{fileName}**: {done} {source.Noun} are now stored in durable memory grains and indexed.", ct: ct).ConfigureAwait(true);
 
-            var finished = new SqliteImportPageCompleted(attachmentId, fileName, source.Id, conversationKey, scriptOwner, done, total, HasMore: false);
-            if (publishSignal)
-            {
-                await Publish(finished).ConfigureAwait(true);
-            }
-
-            return finished;
+            return new SqliteImportStepResult(attachmentId, fileName, source.Id, conversationKey, scriptOwner, done, total, HasMore: false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             GetLogger().LogSwallowed(ex, $"SqliteImportersNeuron ({source.Id}) failed for {fileName}");
             if (job is not null)
             {
+                var current = await work.Inspect(job.WorkId, ct).ConfigureAwait(true);
+                if (current is { Phase: "cancelled" })
+                {
+                    await chat.PostReply("ino", $"Import of **{fileName}** cancelled at {job.Done}/{job.Total} {source.Noun}.", ct: ct).ConfigureAwait(true);
+                    return new SqliteImportStepResult(attachmentId, fileName, source.Id, conversationKey, scriptOwner, job.Done, job.Total, HasMore: false, Cancelled: true);
+                }
+
                 await work.Fail(job.WorkId, ex.Message, ct).ConfigureAwait(true);
             }
             await chat.PostReply("ino", $"Import of **{fileName}** stopped: {ex.Message}", ct: ct).ConfigureAwait(true);
@@ -747,4 +780,118 @@ internal sealed class SqliteImportersNeuron(
         using var moduleScope = EnterModuleScope();
         return new NeuronAttachmentsArchiveReader(Brain.Get<IAttachments>(), attachmentId);
     }
+
+    // NeuronBinder enforces DefaultMaximumArgumentBytes = 1,048,576 (1 MiB) on every neuron invocation
+    // (both IPersonalMemory.SaveBatch and IMemoryEntry.Record), and System.Text.Json escapes non-ASCII
+    // Cyrillic characters as 6-byte \u04xx sequences. Measure exact wire UTF-8 bytes and sub-batch cleanly.
+    internal const int MaxSingleEntryWireBytes = 720 * 1024;
+    internal const int MaxSaveBatchWireBytes = 800 * 1024;
+
+    internal static async Task SavePageWithinArgumentBudgetAsync(
+        IPersonalMemory memory,
+        MemoryArchivePage page,
+        CancellationToken ct)
+    {
+        var boundedItems = new (MemoryBatchItem Item, int WireBytes)[page.Items.Length];
+        for (var i = 0; i < page.Items.Length; i++)
+        {
+            boundedItems[i] = BoundSingleItemWireBytes(page.Items[i]);
+        }
+
+        var entities = page.Entities ?? [];
+        var links = page.Links ?? [];
+        var graphWireBytes = MeasureWireBytes(entities, typeof(MemoryEntity[]))
+                           + MeasureWireBytes(links, typeof(MemoryLink[]));
+
+        var batches = new List<List<MemoryBatchItem>>();
+        var currentBatch = new List<MemoryBatchItem>();
+        var currentBytes = 64; // JSON array framing overhead
+
+        foreach (var (item, itemBytes) in boundedItems)
+        {
+            if (currentBatch.Count > 0 && currentBytes + itemBytes > MaxSaveBatchWireBytes)
+            {
+                batches.Add(currentBatch);
+                currentBatch = [];
+                currentBytes = 64;
+            }
+
+            currentBatch.Add(item);
+            currentBytes += itemBytes + 2;
+        }
+
+        if (currentBatch.Count > 0)
+        {
+            batches.Add(currentBatch);
+        }
+
+        for (var b = 0; b < batches.Count; b++)
+        {
+            var isLast = b == batches.Count - 1;
+            var batchArray = batches[b].ToArray();
+            if (!isLast)
+            {
+                await memory.SaveBatch(batchArray, graphEntities: null, graphLinks: null, ct).ConfigureAwait(true);
+                continue;
+            }
+
+            var lastItemsBytes = MeasureWireBytes(batchArray, typeof(MemoryBatchItem[]));
+            if (lastItemsBytes + graphWireBytes <= MaxSaveBatchWireBytes)
+            {
+                await memory.SaveBatch(batchArray, entities, links, ct).ConfigureAwait(true);
+            }
+            else
+            {
+                // Save items first without graph payload, then attach graph mutations to the lightweight last item
+                // (re-saving a deterministic MemoryId is idempotent) in bounded graph chunks.
+                if (batchArray.Length > 1)
+                {
+                    await memory.SaveBatch(batchArray[..^1], graphEntities: null, graphLinks: null, ct).ConfigureAwait(true);
+                }
+
+                var anchor = new[] { batchArray[^1] };
+                const int GraphChunkSize = 250;
+                var maxGraphSlices = Math.Max(
+                    1,
+                    Math.Max(
+                        (entities.Length + GraphChunkSize - 1) / GraphChunkSize,
+                        (links.Length + GraphChunkSize - 1) / GraphChunkSize));
+
+                for (var s = 0; s < maxGraphSlices; s++)
+                {
+                    var entSlice = entities.Skip(s * GraphChunkSize).Take(GraphChunkSize).ToArray();
+                    var linkSlice = links.Skip(s * GraphChunkSize).Take(GraphChunkSize).ToArray();
+                    await memory.SaveBatch(anchor, entSlice, linkSlice, ct).ConfigureAwait(true);
+                }
+            }
+        }
+    }
+
+    private static (MemoryBatchItem Item, int WireBytes) BoundSingleItemWireBytes(MemoryBatchItem item)
+    {
+        var bytes = MeasureWireBytes(item, typeof(MemoryBatchItem));
+        if (bytes <= MaxSingleEntryWireBytes || item.Entry.Transcript is not { Length: > 1 } transcript)
+        {
+            return (item, bytes);
+        }
+
+        var keep = transcript.Length;
+        var candidate = item;
+        while (bytes > MaxSingleEntryWireBytes && keep > 1)
+        {
+            var ratio = (double)MaxSingleEntryWireBytes / bytes;
+            var nextKeep = Math.Clamp((int)(keep * ratio * 0.9), 1, keep - 1);
+            keep = nextKeep;
+            candidate = item with
+            {
+                Entry = item.Entry with { Transcript = transcript[..keep] },
+            };
+            bytes = MeasureWireBytes(candidate, typeof(MemoryBatchItem));
+        }
+
+        return (candidate, bytes);
+    }
+
+    private static int MeasureWireBytes(object value, Type type)
+        => DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(value, type).Length;
 }

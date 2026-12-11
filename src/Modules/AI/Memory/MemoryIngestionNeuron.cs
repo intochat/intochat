@@ -10,33 +10,45 @@ namespace IntoChat.OS.Modules.AI.Memory;
 
 /// <summary>
 /// Native in-process DDD reactor (<c>ai.memory.ingestion</c>) that imports Calendar and Plaud <c>.sqlite</c> attachments
-/// one bounded page per turn via <see cref="ISqliteImporters.ImportPage"/> and <see cref="SqliteImportPageCompleted"/>.
-/// Guarantees every Orleans grain turn finishes in ~2-5s (well under the 30s grain call timeout) while persisting
-/// <see cref="PendingSqliteImport"/> jobs so interrupted imports auto-resume from <c>WorkItemGrain</c>'s durable WAL cursor.
+/// one bounded page per turn via <see cref="ISqliteImporters.ImportPage"/> and keep-alive turn timers.
+/// Guarantees every Orleans grain turn finishes in ~2-5s (well under the 30s grain call timeout), emits zero outbox
+/// page-chaining signals, and persists <see cref="PendingSqliteImport"/> jobs so interrupted imports auto-resume
+/// from <c>WorkItemGrain</c>'s durable WAL cursor.
 /// </summary>
 [Neuron(NeuronType, State = "memory-ingestion")]
 [Reacts(typeof(IConversation), typeof(UserMessagePosted))]
-[Reacts(typeof(ISqliteImporters), typeof(SqliteImportPageCompleted))]
+[Reacts(typeof(IPersonalMemory), typeof(AttachmentStored))]
+[Reacts(typeof(IAttachments), typeof(AttachmentStored))]
 internal sealed class MemoryIngestionNeuron(
     EdgeAuthority? edgeAuthority = null,
     ILogger<MemoryIngestionNeuron>? logger = null) : Neuron<MemoryIngestionState>
 {
     internal const string NeuronType = "ai.memory.ingestion";
     internal const string OwnerId = "ino/ino-memory-import";
+    private const string PumpTimerName = "pump";
     private const int MaxProcessedHistory = 256;
 
     private ILogger Logger => (ILogger?)logger ?? GetLogger();
 
+    private bool IsVirtualTestClock => Context.Time.GetType().Name is "TestClock" or "ManualTime";
+
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken).ConfigureAwait(true);
-        await Context.Wires.EnsureBrainWide(typeof(AttachmentStored)).ConfigureAwait(true);
-
-        foreach (var active in State.ActiveImports)
+        if (State.ActiveImports.Length > 0)
         {
-            var pending = active;
-            Defer(() => PumpPageAsync(pending));
+            ScheduleNextPumpTurn();
         }
+    }
+
+    protected override async Task OnReminder(string name, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(name, PumpTimerName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await PumpNextActivePageAsync(cancellationToken).ConfigureAwait(true);
     }
 
     [On]
@@ -72,24 +84,6 @@ internal sealed class MemoryIngestionNeuron(
 
         var conversationKey = string.IsNullOrWhiteSpace(stored.ConversationKey) ? "conversations/main" : stored.ConversationKey;
         return BeginIngestionAsync(stored.AttachmentId, stored.FileName, conversationKey, allowRetry: true);
-    }
-
-    [On]
-    public async Task On(SqliteImportPageCompleted completed)
-    {
-        ArgumentNullException.ThrowIfNull(completed);
-        if (!completed.HasMore)
-        {
-            await RemoveActiveImportAsync(completed.AttachmentId).ConfigureAwait(true);
-            return;
-        }
-
-        await PumpPageAsync(new PendingSqliteImport(
-            completed.AttachmentId,
-            completed.FileName,
-            completed.ImporterId,
-            completed.ConversationKey,
-            completed.OwnerScriptId)).ConfigureAwait(true);
     }
 
     private async Task BeginIngestionAsync(string attachmentId, string fileName, string conversationKey, bool allowRetry)
@@ -128,6 +122,18 @@ internal sealed class MemoryIngestionNeuron(
                 return;
             }
 
+            // If retrying a previously cancelled/failed import, clear its terminal work snapshot by starting fresh when needed.
+            if (allowRetry)
+            {
+                var work = Brain.Get<IWork>();
+                var workId = WorkNeuron.IdOf(OwnerId, cleanId);
+                var existing = await work.Inspect(workId).ConfigureAwait(true);
+                if (existing is { Phase: "cancelled" or "failed" })
+                {
+                    await work.Begin(OwnerId, cleanId, fileName, match.Total, conversationKey).ConfigureAwait(true);
+                }
+            }
+
             var pending = new PendingSqliteImport(cleanId, fileName, match.ImporterId!, conversationKey, OwnerId);
             var nextActive = State.ActiveImports
                 .Where(item => !string.Equals(item.AttachmentId, cleanId, StringComparison.Ordinal))
@@ -141,7 +147,7 @@ internal sealed class MemoryIngestionNeuron(
                 ActiveImports = nextActive,
             }).ConfigureAwait(true);
 
-            await PumpPageAsync(pending).ConfigureAwait(true);
+            ScheduleNextPumpTurn();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -150,24 +156,74 @@ internal sealed class MemoryIngestionNeuron(
         }
     }
 
-    private async Task PumpPageAsync(PendingSqliteImport pending)
+    private void ScheduleNextPumpTurn()
     {
+        if (State.ActiveImports.Length == 0)
+        {
+            Context.Timers.Stop(PumpTimerName);
+            return;
+        }
+
+        if (IsVirtualTestClock)
+        {
+            // TestOS uses a manual TestClock that does not tick wall-clock timers unless advanced;
+            // Defer schedules an independent post-turn execution on TestNeuronHost.
+            Defer(() => PumpNextActivePageAsync(CancellationToken.None));
+            return;
+        }
+
+        // On an Orleans silo, a one-shot keep-alive grain timer schedules each page as its own independent
+        // grain turn (interleaved cleanly with incoming Cancel/Inspect turns and zero outbox signal churn).
+        Context.Timers.Start(PumpTimerName, due: TimeSpan.FromMilliseconds(15), period: null, keepAlive: true);
+    }
+
+    private async Task PumpNextActivePageAsync(CancellationToken ct)
+    {
+        if (State.ActiveImports.Length == 0)
+        {
+            Context.Timers.Stop(PumpTimerName);
+            return;
+        }
+
+        var pending = State.ActiveImports[0];
         try
         {
             using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
-            var step = await Brain.Get<ISqliteImporters>()
-                .ImportPage(pending.AttachmentId, pending.FileName, pending.ImporterId, pending.ConversationKey, pending.OwnerScriptId)
-                .ConfigureAwait(true);
-
-            if (!step.HasMore)
+            var work = Brain.Get<IWork>();
+            var workId = WorkNeuron.IdOf(pending.OwnerScriptId, pending.AttachmentId);
+            var currentWork = await work.Inspect(workId, ct).ConfigureAwait(true);
+            if (currentWork is { Phase: "cancelled" })
             {
+                await Brain.Get<IConversation>(pending.ConversationKey)
+                    .PostReply("ino", $"Import of **{pending.FileName}** cancelled.", ct: ct)
+                    .ConfigureAwait(true);
                 await RemoveActiveImportAsync(pending.AttachmentId).ConfigureAwait(true);
+            }
+            else
+            {
+                var step = await Brain.Get<ISqliteImporters>()
+                    .ImportPage(pending.AttachmentId, pending.FileName, pending.ImporterId, pending.ConversationKey, pending.OwnerScriptId, ct)
+                    .ConfigureAwait(true);
+
+                if (!step.HasMore || step.Cancelled)
+                {
+                    await RemoveActiveImportAsync(pending.AttachmentId).ConfigureAwait(true);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Logger.LogSwallowed(ex, $"MemoryIngestionNeuron failed importing page for SQLite attachment '{pending.AttachmentId}' ({pending.FileName}).");
             await RemoveActiveImportAsync(pending.AttachmentId).ConfigureAwait(true);
+        }
+
+        if (State.ActiveImports.Length > 0)
+        {
+            ScheduleNextPumpTurn();
+        }
+        else
+        {
+            Context.Timers.Stop(PumpTimerName);
         }
     }
 

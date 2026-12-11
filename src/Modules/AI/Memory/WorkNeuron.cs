@@ -144,6 +144,25 @@ internal static class WorkDomain
         return (failed, evt, $"[{now:O}] Failed: {message}");
     }
 
+    public static (WorkPhaseState Phase, WorkEvent.Finished? Event, string? LogLine) Cancel(
+        WorkMetadata meta,
+        WorkPhaseState? currentPhase,
+        string? cancelledBy,
+        string? reason,
+        DateTimeOffset now)
+    {
+        if (currentPhase is WorkPhaseState.CancelledPhase or WorkPhaseState.CompletedPhase or WorkPhaseState.FailedPhase)
+        {
+            return (currentPhase, null, null);
+        }
+
+        var actor = string.IsNullOrWhiteSpace(cancelledBy) ? "user" : cancelledBy.Trim();
+        var detail = string.IsNullOrWhiteSpace(reason) ? actor : $"{actor} ({reason.Trim()})";
+        var cancelled = new WorkPhaseState.CancelledPhase(detail, now);
+        var evt = new WorkEvent.Finished(meta.WorkId, meta.Owner, meta.ConversationKey, now, cancelled);
+        return (cancelled, evt, $"[{now:O}] Cancelled: {detail}");
+    }
+
     public static (WorkMetadata Meta, WorkPhaseState Phase) Rehydrate(WorkSnapshot snapshot)
     {
         var meta = new WorkMetadata(
@@ -160,6 +179,7 @@ internal static class WorkDomain
             "running" => new WorkPhaseState.RunningPhase("Running", snapshot.Done, snapshot.Total, snapshot.Cursor),
             "completed" => new WorkPhaseState.CompletedPhase(snapshot.Title, snapshot.FinishedAt ?? snapshot.StartedAt),
             "failed" => new WorkPhaseState.FailedPhase(snapshot.Error ?? "Work failed.", true, snapshot.Cursor, snapshot.FinishedAt ?? snapshot.StartedAt),
+            "cancelled" => new WorkPhaseState.CancelledPhase(snapshot.Error ?? "user", snapshot.FinishedAt ?? snapshot.StartedAt),
             _ => new WorkPhaseState.QueuedPhase(snapshot.StartedAt),
         };
 
@@ -188,6 +208,7 @@ internal interface IWorkItemGrain : IGrainWithStringKey
     Task PublishEventAsync(byte[] eventJson, CancellationToken ct = default);
     Task<byte[]> CompleteAsync(CancellationToken ct = default);
     Task<byte[]> FailAsync(string error, CancellationToken ct = default);
+    Task<byte[]> CancelAsync(string cancelledBy, string? reason, CancellationToken ct = default);
     Task<byte[]?> InspectAsync(CancellationToken ct = default);
 }
 
@@ -333,6 +354,20 @@ internal sealed class WorkItemGrain : DurableGrain, IWorkItemGrain
             await EmitStreamAsync(evt);
         }
         return EncodeSnapshot(WorkDomain.ToSnapshot(meta, failed));
+    }
+
+    public async Task<byte[]> CancelAsync(string cancelledBy, string? reason, CancellationToken ct = default)
+    {
+        var meta = RequireMeta();
+        var (cancelled, evt, logLine) = WorkDomain.Cancel(meta, CurrentPhase, cancelledBy, reason, _clock.GetUtcNow());
+        if (evt is not null)
+        {
+            SetPhase(cancelled);
+            if (logLine is not null) { _log.Add(logLine); }
+            await WriteStateAsync(ct);
+            await EmitStreamAsync(evt);
+        }
+        return EncodeSnapshot(WorkDomain.ToSnapshot(meta, cancelled));
     }
 
     public Task<byte[]?> InspectAsync(CancellationToken ct = default)
@@ -554,6 +589,42 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
         }
 
         await RecordAndPublishAsync(snapshot, new WorkEvent.Finished(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, now, snapshot.State!)).ConfigureAwait(true);
+    }
+
+    public async Task<WorkSnapshot> Cancel(string workId, string? reason = null, CancellationToken ct = default)
+    {
+        var caller = RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(workId);
+        var cleanWorkId = workId.Trim();
+        var actor = caller.For?.Principal ?? caller.Actor.ToString();
+        var now = Context.Time.GetUtcNow();
+        WorkSnapshot snapshot;
+
+        if (grains is not null)
+        {
+            if (State.Runs.FirstOrDefault(r => string.Equals(r.WorkId, cleanWorkId, StringComparison.Ordinal)) is { Phase: "completed" or "failed" or "cancelled" } terminal)
+            {
+                return terminal;
+            }
+            snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(cleanWorkId).CancelAsync(actor, reason, ct).ConfigureAwait(true));
+            if (snapshot.Phase is "completed" or "failed")
+            {
+                return snapshot;
+            }
+        }
+        else
+        {
+            var (meta, currentPhase) = WorkDomain.Rehydrate(FindLocal(cleanWorkId));
+            var (cancelled, evt, _) = WorkDomain.Cancel(meta, currentPhase, actor, reason, now);
+            snapshot = WorkDomain.ToSnapshot(meta, cancelled);
+            if (evt is null)
+            {
+                return snapshot;
+            }
+        }
+
+        await RecordAndPublishAsync(snapshot, new WorkEvent.Finished(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, now, snapshot.State!)).ConfigureAwait(true);
+        return snapshot;
     }
 
     public async Task<WorkSnapshot?> Inspect(string workId, CancellationToken ct = default)

@@ -75,7 +75,14 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
             _class = activated.NeuronClass;
             _delivery = activated.Delivery;
             _unit = activated.Unit;
-            await activated.Delivery.CatchUp().ConfigureAwait(true);
+
+            // Dispatch initial catch-up as an independent post-activation [OneWay] turn rather than blocking
+            // OnActivateAsync: long reaction chains can never trip Orleans's 30s ActivationTimeout or leave
+            // invalidated zombie activations racing on /subscriptions versions.
+            using (_callers.Enter(Caller.OfScheduler(id.Brain)))
+            {
+                _ = grains.GetGrain<Synapses.ISynapseHost>(this.GetGrainId()).CatchUp();
+            }
         }
         catch
         {

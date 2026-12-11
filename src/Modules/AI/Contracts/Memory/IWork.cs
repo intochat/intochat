@@ -63,6 +63,8 @@ public interface IWork
 
     Task Fail(string workId, string error, CancellationToken ct = default);
 
+    Task<WorkSnapshot> Cancel(string workId, string? reason = null, CancellationToken ct = default);
+
     [ReadOnlyCall, Interleaves]
     Task<WorkSnapshot?> Inspect(string workId, CancellationToken ct = default);
 
