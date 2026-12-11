@@ -196,8 +196,9 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                                       key: ValueKey('all-apps-tile-${spec.id}'),
                                       spec: spec,
                                       onTap: () {
-                                        if (CreativeStudioFolderCatalog
-                                            .isCreativeStudioGroup(spec.id)) {
+                                        if (CreativeStudioFolderCatalog.isCreativeStudioGroup(
+                                          spec.id,
+                                        )) {
                                           setState(
                                             () =>
                                                 _creativeFolderExpanded = true,

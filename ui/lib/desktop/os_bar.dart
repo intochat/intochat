@@ -421,7 +421,8 @@ class _DockAppItemState extends State<_DockAppItem> {
                     scale: _hover ? 1.15 : 1.0,
                     duration: UiTokens.of(context).fast,
                     curve: UiTokens.of(context).ease,
-                    child: CreativeStudioFolderCatalog.isCreativeStudioGroup(
+                    child:
+                        CreativeStudioFolderCatalog.isCreativeStudioGroup(
                           widget.spec.id,
                         )
                         ? const IcAppFolderBadge(size: 23)

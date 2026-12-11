@@ -499,21 +499,17 @@ abstract final class UiStyleMapper {
     // Resolve concrete non-negative doubles from MixScope / UiTokens (NEVER
     // arithmetic on `UiMixTokens.<doubleToken>()`, which returns a negative
     // DoubleRef sentinel in Mix 2.5!).
-    final spaceSmall = math.max(
-      0.0,
-      UiMixTokens.spaceSmall.resolve(context),
-    );
-    final spaceMedium = math.max(
-      0.0,
-      UiMixTokens.spaceMedium.resolve(context),
-    );
+    final spaceSmall = math.max(0.0, UiMixTokens.spaceSmall.resolve(context));
+    final spaceMedium = math.max(0.0, UiMixTokens.spaceMedium.resolve(context));
     final px = math.max(
       0.0,
-      resolved.paddingX ?? (compact ? tokens.p10 : math.max(10.0, spaceMedium - 2)),
+      resolved.paddingX ??
+          (compact ? tokens.p10 : math.max(10.0, spaceMedium - 2)),
     );
     final py = math.max(
       0.0,
-      resolved.paddingY ?? (compact ? math.max(4.0, spaceSmall - 3) : spaceSmall),
+      resolved.paddingY ??
+          (compact ? math.max(4.0, spaceSmall - 3) : spaceSmall),
     );
     final resolvedRadius = resolved.radius != null
         ? math.max(0.0, resolved.radius!)

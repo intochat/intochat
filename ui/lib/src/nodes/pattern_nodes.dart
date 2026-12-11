@@ -270,17 +270,13 @@ Widget renderMasterDetail(MasterDetailNode node, NodeContext ctx) {
                 color: c.strong,
               ),
             ),
-            if (node.subtitle != null &&
-                node.subtitle!.trim().isNotEmpty) ...[
+            if (node.subtitle != null && node.subtitle!.trim().isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
                 node.subtitle!.trim(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: type.meta.copyWith(
-                  fontSize: 12.5,
-                  color: c.muted,
-                ),
+                style: type.meta.copyWith(fontSize: 12.5, color: c.muted),
               ),
             ],
           ],
@@ -337,10 +333,7 @@ Widget renderMasterDetail(MasterDetailNode node, NodeContext ctx) {
         final detailFills = NodeRenderer.fills(node.detail);
         final rawDetail = NodeRenderer.render(node.detail, inner);
         final detailContent = detailFills
-            ? Padding(
-                padding: const EdgeInsets.all(20),
-                child: rawDetail,
-              )
+            ? Padding(padding: const EdgeInsets.all(20), child: rawDetail)
             : SingleChildScrollView(
                 primary: false,
                 padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
@@ -363,10 +356,7 @@ Widget renderMasterDetail(MasterDetailNode node, NodeContext ctx) {
               Container(height: 1, color: c.hairline),
               masterContent,
               Container(height: 1, color: c.hairline),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: rawDetail,
-              ),
+              Padding(padding: const EdgeInsets.all(16), child: rawDetail),
             ],
           );
           return boundedHeight
@@ -384,15 +374,10 @@ Widget renderMasterDetail(MasterDetailNode node, NodeContext ctx) {
               width: clampedMasterWidth,
               decoration: BoxDecoration(
                 color: c.recessed.withValues(alpha: 0.55),
-                border: Border(
-                  right: BorderSide(color: c.hairline, width: 1),
-                ),
+                border: Border(right: BorderSide(color: c.hairline, width: 1)),
               ),
               child: boundedHeight
-                  ? SingleChildScrollView(
-                      primary: false,
-                      child: masterContent,
-                    )
+                  ? SingleChildScrollView(primary: false, child: masterContent)
                   : masterContent,
             ),
             Expanded(
@@ -403,10 +388,12 @@ Widget renderMasterDetail(MasterDetailNode node, NodeContext ctx) {
                   key: ValueKey(
                     'master-detail-stage:${NodeRenderer.keyOf(node.detail) ?? node.detail.kind}',
                   ),
-                  child: boundedHeight ? detailContent : Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: rawDetail,
-                  ),
+                  child: boundedHeight
+                      ? detailContent
+                      : Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: rawDetail,
+                        ),
                 ),
               ),
             ),
@@ -482,17 +469,13 @@ Widget renderWorkbenchPage(WorkbenchPageNode node, NodeContext ctx) {
                   color: c.strong,
                 ),
               ),
-            if (node.subtitle != null &&
-                node.subtitle!.trim().isNotEmpty) ...[
+            if (node.subtitle != null && node.subtitle!.trim().isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
                 node.subtitle!.trim(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: type.meta.copyWith(
-                  fontSize: 12,
-                  color: c.muted,
-                ),
+                style: type.meta.copyWith(fontSize: 12, color: c.muted),
               ),
             ],
           ],

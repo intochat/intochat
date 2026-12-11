@@ -37,11 +37,11 @@ void main() {
     ],
   );
 
-  testWidgets('fills a 600-wide parent at 48 high with radius 12', (
+  testWidgets('fills a 600-wide parent at 36 high with radius 12', (
     tester,
   ) async {
     await host(tester, select(onChanged: (_) {}, value: 'a'));
-    expect(tester.getSize(find.byKey(boxKey)), const Size(600, 48));
+    expect(tester.getSize(find.byKey(boxKey)), const Size(600, 36));
     final d = mixBox(tester, find.byKey(boxKey)).decoration as BoxDecoration;
     expect(d.borderRadius, BorderRadius.circular(12));
     expect((d.border as Border).top.color, c.inputBorder);

@@ -144,7 +144,7 @@ void main() {
     );
   });
 
-  testWidgets('select trigger is 48 high with radius 12', (tester) async {
+  testWidgets('select trigger is 36 high with radius 12', (tester) async {
     await host(
       tester,
       UiMixSelect<String>(
@@ -155,7 +155,7 @@ void main() {
       ),
     );
     final box = find.byKey(const ValueKey('ui_kit_select_box'));
-    expect(tester.getSize(box).height, 48);
+    expect(tester.getSize(box).height, 36);
     final d = mixBox(tester, box).decoration as BoxDecoration;
     expect(d.borderRadius, BorderRadius.circular(12));
   });

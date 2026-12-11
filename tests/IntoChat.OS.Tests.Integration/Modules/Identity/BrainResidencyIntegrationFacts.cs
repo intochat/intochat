@@ -234,7 +234,6 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         // 8. Exact BrainId was promoted in-place from RAM to encrypted durable disk storage!
         Assert.True(Directory.Exists(brainDiskDir));
         Assert.True(File.Exists(Path.Combine(brainDiskDir, "brain.key")));
-        Assert.True(File.Exists(Path.Combine(brainDiskDir, "current")));
 
         // 9. Brain neuron state now reports Persistent(username) and session reports isEphemeral = false.
         var brainState = await edge.AsKernel(

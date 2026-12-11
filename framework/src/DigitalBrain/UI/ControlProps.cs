@@ -259,7 +259,7 @@ public sealed record ComboBoxProps(
 /// <param name="Title">The item's main line.</param>
 /// <param name="Subtitle">An optional muted second line.</param>
 /// <param name="Group">The group the item belongs to: a header is drawn where the group changes from the item before; null draws none.</param>
-/// <param name="Icon">Optional BrandVisuals app/provider slug (<c>aspire</c>, <c>photocraft</c>, <c>github</c>) or Lucide icon name.</param>
+/// <param name="Icon">Optional BrandVisuals app or connector slug (<c>aspire</c>, <c>photocraft</c>, <c>github</c>) or Lucide icon name.</param>
 /// <param name="Badge">Optional trailing badge text (<c>Installed</c>, <c>v1.0.0</c>, <c>3</c>).</param>
 /// <param name="BadgeTone">Semantic tone for <paramref name="Badge"/> (<c>neutral</c>, <c>accent</c>, <c>done</c>, <c>working</c>, <c>error</c>).</param>
 public sealed record ListBoxItem(
@@ -292,7 +292,7 @@ public enum ListSelectionMode
 /// <param name="SelectedId">Set when the parent owns the selection (a controlled control): drawn instead of the child's state, and a
 /// Select only signals SelectionChanged; the child stores nothing. Null leaves the selection to the child.</param>
 /// <param name="OnSelect">The parent's own command a selection is: runs on the parent (".") in the same call with <c>id</c> added.</param>
-/// <param name="ShowAppIcons">True renders <see cref="ListBoxItem.Icon"/> as a full squircle <c>IcAppIcon</c> (for storefronts/catalogs); false renders compact navigation glyphs unless prefixed with <c>app:</c>, <c>brand:</c>, <c>artcraft:</c>, or <c>provider:</c>.</param>
+/// <param name="ShowAppIcons">True renders <see cref="ListBoxItem.Icon"/> as a full squircle <c>IcAppIcon</c> (for storefronts/catalogs); false renders compact navigation glyphs unless prefixed with <c>app:</c>, <c>brand:</c>, or <c>artcraft:</c>.</param>
 public sealed record ListBoxProps(
     IReadOnlyList<ListBoxItem> Items,
     ListSelectionMode SelectionMode = ListSelectionMode.Single,

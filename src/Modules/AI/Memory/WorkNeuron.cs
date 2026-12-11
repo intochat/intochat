@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using Orleans;
@@ -19,6 +20,164 @@ internal sealed record WorkMetadata(
     [property: Id(5)] int Total,
     [property: Id(6)] DateTimeOffset StartedAt);
 
+/// <summary>
+/// Pure DDD state machine transitions for <see cref="IWork"/> items, shared identically between
+/// Orleans <see cref="WorkItemGrain"/> (<see cref="DurableGrain"/>) and <c>TestOS</c> in-memory execution.
+/// </summary>
+internal static class WorkDomain
+{
+    public static (WorkMetadata Meta, WorkPhaseState Phase, WorkEvent.Started? Started, string? LogLine) Begin(
+        string workId,
+        WorkMetadata? existingMeta,
+        WorkPhaseState? existingPhase,
+        string owner,
+        string key,
+        string title,
+        int total,
+        string conversationKey,
+        DateTimeOffset now)
+    {
+        if (existingMeta is not null && existingPhase is WorkPhaseState.RunningPhase or WorkPhaseState.BlockedPhase)
+        {
+            return (existingMeta, existingPhase, null, null);
+        }
+
+        var clampedTotal = Math.Max(0, total);
+        var meta = new WorkMetadata(workId, owner.Trim(), key.Trim(), title, conversationKey.Trim(), clampedTotal, now);
+        var running = new WorkPhaseState.RunningPhase("Starting", 0, clampedTotal, 0);
+        var started = new WorkEvent.Started(workId, meta.Owner, meta.ConversationKey, now, title, clampedTotal);
+        return (meta, running, started, $"[{now:O}] Started: {title}");
+    }
+
+    public static (WorkPhaseState.RunningPhase Phase, WorkEvent.Progressed Event, string LogLine) Advance(
+        WorkMetadata meta,
+        WorkPhaseState? currentPhase,
+        int done,
+        long cursor,
+        DateTimeOffset now)
+    {
+        if (currentPhase is not WorkPhaseState.RunningPhase current)
+        {
+            throw new InvalidOperationException($"Work '{meta.WorkId}' is not running.");
+        }
+
+        var clampedDone = Math.Max(0, Math.Min(done, meta.Total));
+        var next = new WorkPhaseState.RunningPhase(current.ActiveStep, clampedDone, meta.Total, cursor);
+        var evt = new WorkEvent.Progressed(meta.WorkId, meta.Owner, meta.ConversationKey, now, current.ActiveStep, clampedDone, meta.Total, cursor);
+        return (next, evt, $"[{now:O}] Progress {clampedDone}/{meta.Total} (cursor={cursor})");
+    }
+
+    public static (WorkPhaseState.BlockedPhase Phase, WorkEvent.Blocked Event, string LogLine) Block(
+        WorkMetadata meta,
+        WorkPhaseState? currentPhase,
+        WorkBlockReason reason,
+        long resumeCursor,
+        DateTimeOffset now)
+    {
+        var done = currentPhase switch
+        {
+            WorkPhaseState.RunningPhase r => r.Done,
+            WorkPhaseState.BlockedPhase b => b.Done,
+            _ => 0,
+        };
+        var blocked = new WorkPhaseState.BlockedPhase(reason, now, done, meta.Total, resumeCursor);
+        var evt = new WorkEvent.Blocked(meta.WorkId, meta.Owner, meta.ConversationKey, now, reason);
+        return (blocked, evt, $"[{now:O}] Blocked: {reason.SummaryText}");
+    }
+
+    public static (WorkPhaseState.RunningPhase Phase, WorkEvent.Unblocked Event, string LogLine) Unblock(
+        WorkMetadata meta,
+        WorkPhaseState? currentPhase,
+        string? resolutionPayload,
+        DateTimeOffset now)
+    {
+        if (currentPhase is not WorkPhaseState.BlockedPhase blocked)
+        {
+            throw new InvalidOperationException($"Work '{meta.WorkId}' is not blocked.");
+        }
+
+        var resolution = resolutionPayload ?? string.Empty;
+        var running = new WorkPhaseState.RunningPhase("Resumed", blocked.Done, meta.Total, blocked.ResumeCursor);
+        var evt = new WorkEvent.Unblocked(meta.WorkId, meta.Owner, meta.ConversationKey, now, resolution);
+        return (running, evt, $"[{now:O}] Unblocked");
+    }
+
+    public static (WorkPhaseState.CompletedPhase Phase, WorkEvent.Finished? Event, string? LogLine) Complete(
+        WorkMetadata meta,
+        WorkPhaseState? currentPhase,
+        DateTimeOffset now)
+    {
+        if (currentPhase is WorkPhaseState.CompletedPhase already)
+        {
+            return (already, null, null);
+        }
+        if (currentPhase is not WorkPhaseState.RunningPhase)
+        {
+            throw new InvalidOperationException($"Work '{meta.WorkId}' is not running.");
+        }
+
+        var completed = new WorkPhaseState.CompletedPhase(meta.Title, now);
+        var evt = new WorkEvent.Finished(meta.WorkId, meta.Owner, meta.ConversationKey, now, completed);
+        return (completed, evt, $"[{now:O}] Completed");
+    }
+
+    public static (WorkPhaseState.FailedPhase Phase, WorkEvent.Finished? Event, string? LogLine) Fail(
+        WorkMetadata meta,
+        WorkPhaseState? currentPhase,
+        string? error,
+        DateTimeOffset now)
+    {
+        if (currentPhase is WorkPhaseState.FailedPhase already)
+        {
+            return (already, null, null);
+        }
+
+        var cursor = currentPhase switch
+        {
+            WorkPhaseState.RunningPhase r => r.Cursor,
+            WorkPhaseState.BlockedPhase b => b.ResumeCursor,
+            _ => 0L,
+        };
+        var message = error ?? "Work failed.";
+        var failed = new WorkPhaseState.FailedPhase(message, Retryable: true, cursor, now);
+        var evt = new WorkEvent.Finished(meta.WorkId, meta.Owner, meta.ConversationKey, now, failed);
+        return (failed, evt, $"[{now:O}] Failed: {message}");
+    }
+
+    public static (WorkMetadata Meta, WorkPhaseState Phase) Rehydrate(WorkSnapshot snapshot)
+    {
+        var meta = new WorkMetadata(
+            snapshot.WorkId,
+            snapshot.Owner,
+            snapshot.Key,
+            snapshot.Title,
+            snapshot.ConversationKey,
+            snapshot.Total,
+            snapshot.StartedAt);
+
+        var phase = snapshot.State ?? snapshot.Phase switch
+        {
+            "running" => new WorkPhaseState.RunningPhase("Running", snapshot.Done, snapshot.Total, snapshot.Cursor),
+            "completed" => new WorkPhaseState.CompletedPhase(snapshot.Title, snapshot.FinishedAt ?? snapshot.StartedAt),
+            "failed" => new WorkPhaseState.FailedPhase(snapshot.Error ?? "Work failed.", true, snapshot.Cursor, snapshot.FinishedAt ?? snapshot.StartedAt),
+            _ => new WorkPhaseState.QueuedPhase(snapshot.StartedAt),
+        };
+
+        return (meta, phase);
+    }
+
+    public static WorkSnapshot ToSnapshot(WorkMetadata meta, WorkPhaseState phase) => phase switch
+    {
+        WorkPhaseState.QueuedPhase q => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, 0, meta.Total, 0, null, q.QueuedAt, null, phase, null),
+        WorkPhaseState.RunningPhase r => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, r.Done, meta.Total, r.Cursor, null, meta.StartedAt, null, phase, null),
+        WorkPhaseState.BlockedPhase b => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, b.Done, meta.Total, b.ResumeCursor, null, meta.StartedAt, null, phase, b.Reason.SummaryText),
+        WorkPhaseState.CompletedPhase c => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, meta.Total, meta.Total, 0, null, meta.StartedAt, c.CompletedAt, phase, null),
+        WorkPhaseState.FailedPhase f => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, 0, meta.Total, f.LastCursor, f.Error, meta.StartedAt, f.FailedAt, phase, null),
+        WorkPhaseState.CancelledPhase x => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, 0, meta.Total, 0, $"Cancelled by {x.CancelledBy}", meta.StartedAt, x.CancelledAt, phase, null),
+        _ => throw new InvalidOperationException($"Unhandled WorkPhaseState '{phase.GetType().Name}'."),
+    };
+}
+
 [Alias("ai.work.item-grain")]
 internal interface IWorkItemGrain : IGrainWithStringKey
 {
@@ -33,8 +192,8 @@ internal interface IWorkItemGrain : IGrainWithStringKey
 }
 
 /// <summary>
-/// Per-work-item Orleans 10.4.2 <see cref="DurableGrain"/> persisting O(1) JSONL delta mutations to Azure Append Blobs
-/// (Azurite locally, Azure Storage in Cloud) and synchronizing collaborating agents &amp; skills via <c>Orleans.Streams</c>.
+/// Per-work-item Orleans 10.4.2 <see cref="DurableGrain"/> persisting O(1) JSONL delta mutations (Volatile locally,
+/// Azure Append Blobs on Azurite/Cloud) and synchronizing collaborating agents &amp; skills via <c>Orleans.Streams</c>.
 /// </summary>
 [GrainType("ai.work.item")]
 internal sealed class WorkItemGrain : DurableGrain, IWorkItemGrain
@@ -55,17 +214,17 @@ internal sealed class WorkItemGrain : DurableGrain, IWorkItemGrain
     }
 
     private WorkPhaseState? CurrentPhase => _phaseJson.Value is { Length: > 0 } b
-        ? (WorkPhaseState?)DigitalBrain.Invocation.RuntimeProtocol.Deserialize(b, typeof(WorkPhaseState))
+        ? (WorkPhaseState?)RuntimeProtocol.Deserialize(b, typeof(WorkPhaseState))
         : null;
 
     private void SetPhase(WorkPhaseState state)
-        => _phaseJson.Value = DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(state, typeof(WorkPhaseState));
+        => _phaseJson.Value = RuntimeProtocol.SerializeToUtf8Bytes(state, typeof(WorkPhaseState));
 
     internal static byte[] EncodeSnapshot(WorkSnapshot s)
-        => DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(s, typeof(WorkSnapshot));
+        => RuntimeProtocol.SerializeToUtf8Bytes(s, typeof(WorkSnapshot));
 
     internal static WorkSnapshot DecodeSnapshot(byte[] b)
-        => (WorkSnapshot)DigitalBrain.Invocation.RuntimeProtocol.Deserialize(b, typeof(WorkSnapshot))!;
+        => (WorkSnapshot)RuntimeProtocol.Deserialize(b, typeof(WorkSnapshot))!;
 
     private (string BrainId, string WorkId) SplitKey()
     {
@@ -82,88 +241,61 @@ internal sealed class WorkItemGrain : DurableGrain, IWorkItemGrain
         string conversationKey,
         CancellationToken ct = default)
     {
-        if (_meta.Value is not null && CurrentPhase is WorkPhaseState.RunningPhase or WorkPhaseState.BlockedPhase)
+        var (_, workId) = SplitKey();
+        var (meta, phase, started, logLine) = WorkDomain.Begin(
+            workId, _meta.Value, CurrentPhase, owner, key, title, total, conversationKey, _clock.GetUtcNow());
+
+        if (started is not null)
         {
-            return EncodeSnapshot(ToSnapshot(_meta.Value, CurrentPhase));
+            _meta.Value = meta;
+            SetPhase(phase);
+            if (logLine is not null) { _log.Add(logLine); }
+            await WriteStateAsync(ct);
+            await EmitStreamAsync(started);
         }
 
-        var (_, workId) = SplitKey();
-        var now = _clock.GetUtcNow();
-        var clampedTotal = Math.Max(0, total);
-        var meta = new WorkMetadata(workId, owner.Trim(), key.Trim(), title, conversationKey.Trim(), clampedTotal, now);
-        var running = new WorkPhaseState.RunningPhase("Starting", 0, clampedTotal, 0);
-
-        _meta.Value = meta;
-        SetPhase(running);
-        _log.Add($"[{now:O}] Started: {title}");
-        await WriteStateAsync(ct);
-
-        await EmitStreamAsync(new WorkEvent.Started(workId, meta.Owner, meta.ConversationKey, now, title, clampedTotal));
-        return EncodeSnapshot(ToSnapshot(meta, running));
+        return EncodeSnapshot(WorkDomain.ToSnapshot(meta, phase));
     }
 
     public async Task<byte[]> AdvanceAsync(int done, long cursor, CancellationToken ct = default)
     {
         var meta = RequireMeta();
-        if (CurrentPhase is not WorkPhaseState.RunningPhase current)
-        {
-            throw new InvalidOperationException($"Work '{meta.WorkId}' is not running.");
-        }
-
-        var now = _clock.GetUtcNow();
-        var clampedDone = Math.Max(0, Math.Min(done, meta.Total));
-        var next = new WorkPhaseState.RunningPhase(current.ActiveStep, clampedDone, meta.Total, cursor);
+        var (next, evt, logLine) = WorkDomain.Advance(meta, CurrentPhase, done, cursor, _clock.GetUtcNow());
         SetPhase(next);
-        _log.Add($"[{now:O}] Progress {clampedDone}/{meta.Total} (cursor={cursor})");
+        _log.Add(logLine);
         await WriteStateAsync(ct);
-
-        await EmitStreamAsync(new WorkEvent.Progressed(meta.WorkId, meta.Owner, meta.ConversationKey, now, current.ActiveStep, clampedDone, meta.Total, cursor));
-        return EncodeSnapshot(ToSnapshot(meta, next));
+        await EmitStreamAsync(evt);
+        return EncodeSnapshot(WorkDomain.ToSnapshot(meta, next));
     }
 
     public async Task<byte[]> BlockAsync(byte[] reasonJson, long resumeCursor, CancellationToken ct = default)
     {
-        var reason = (WorkBlockReason?)DigitalBrain.Invocation.RuntimeProtocol.Deserialize(reasonJson, typeof(WorkBlockReason))
+        var reason = (WorkBlockReason?)RuntimeProtocol.Deserialize(reasonJson, typeof(WorkBlockReason))
             ?? throw new ArgumentNullException(nameof(reasonJson));
         var meta = RequireMeta();
-        var now = _clock.GetUtcNow();
-        var done = CurrentPhase switch
-        {
-            WorkPhaseState.RunningPhase r => r.Done,
-            WorkPhaseState.BlockedPhase b => b.Done,
-            _ => 0,
-        };
-        var blocked = new WorkPhaseState.BlockedPhase(reason, now, done, meta.Total, resumeCursor);
+        var (blocked, evt, logLine) = WorkDomain.Block(meta, CurrentPhase, reason, resumeCursor, _clock.GetUtcNow());
         SetPhase(blocked);
-        _log.Add($"[{now:O}] Blocked: {reason.SummaryText}");
+        _log.Add(logLine);
         await WriteStateAsync(ct);
-
-        await EmitStreamAsync(new WorkEvent.Blocked(meta.WorkId, meta.Owner, meta.ConversationKey, now, reason));
-        return EncodeSnapshot(ToSnapshot(meta, blocked));
+        await EmitStreamAsync(evt);
+        return EncodeSnapshot(WorkDomain.ToSnapshot(meta, blocked));
     }
 
     public async Task<byte[]> UnblockAsync(string resolutionPayload, CancellationToken ct = default)
     {
         var meta = RequireMeta();
-        if (CurrentPhase is not WorkPhaseState.BlockedPhase blocked)
-        {
-            throw new InvalidOperationException($"Work '{meta.WorkId}' is not blocked.");
-        }
-
-        var now = _clock.GetUtcNow();
-        _artifacts["last_unblock_resolution"] = resolutionPayload ?? string.Empty;
-        var running = new WorkPhaseState.RunningPhase("Resumed", blocked.Done, meta.Total, blocked.ResumeCursor);
+        var (running, evt, logLine) = WorkDomain.Unblock(meta, CurrentPhase, resolutionPayload, _clock.GetUtcNow());
+        _artifacts["last_unblock_resolution"] = evt.ResolutionPayload;
         SetPhase(running);
-        _log.Add($"[{now:O}] Unblocked");
+        _log.Add(logLine);
         await WriteStateAsync(ct);
-
-        await EmitStreamAsync(new WorkEvent.Unblocked(meta.WorkId, meta.Owner, meta.ConversationKey, now, resolutionPayload ?? string.Empty));
-        return EncodeSnapshot(ToSnapshot(meta, running));
+        await EmitStreamAsync(evt);
+        return EncodeSnapshot(WorkDomain.ToSnapshot(meta, running));
     }
 
     public async Task PublishEventAsync(byte[] eventJson, CancellationToken ct = default)
     {
-        var evt = (WorkEvent?)DigitalBrain.Invocation.RuntimeProtocol.Deserialize(eventJson, typeof(WorkEvent))
+        var evt = (WorkEvent?)RuntimeProtocol.Deserialize(eventJson, typeof(WorkEvent))
             ?? throw new ArgumentNullException(nameof(eventJson));
         var now = _clock.GetUtcNow();
         if (evt is WorkEvent.ArtifactProduced art)
@@ -178,53 +310,35 @@ internal sealed class WorkItemGrain : DurableGrain, IWorkItemGrain
     public async Task<byte[]> CompleteAsync(CancellationToken ct = default)
     {
         var meta = RequireMeta();
-        if (CurrentPhase is WorkPhaseState.CompletedPhase already)
+        var (completed, evt, logLine) = WorkDomain.Complete(meta, CurrentPhase, _clock.GetUtcNow());
+        if (evt is not null)
         {
-            return EncodeSnapshot(ToSnapshot(meta, already));
+            SetPhase(completed);
+            if (logLine is not null) { _log.Add(logLine); }
+            await WriteStateAsync(ct);
+            await EmitStreamAsync(evt);
         }
-        if (CurrentPhase is not WorkPhaseState.RunningPhase)
-        {
-            throw new InvalidOperationException($"Work '{meta.WorkId}' is not running.");
-        }
-
-        var now = _clock.GetUtcNow();
-        var completed = new WorkPhaseState.CompletedPhase(meta.Title, now);
-        SetPhase(completed);
-        _log.Add($"[{now:O}] Completed");
-        await WriteStateAsync(ct);
-
-        await EmitStreamAsync(new WorkEvent.Finished(meta.WorkId, meta.Owner, meta.ConversationKey, now, completed));
-        return EncodeSnapshot(ToSnapshot(meta, completed));
+        return EncodeSnapshot(WorkDomain.ToSnapshot(meta, completed));
     }
 
     public async Task<byte[]> FailAsync(string error, CancellationToken ct = default)
     {
         var meta = RequireMeta();
-        if (CurrentPhase is WorkPhaseState.FailedPhase already)
+        var (failed, evt, logLine) = WorkDomain.Fail(meta, CurrentPhase, error, _clock.GetUtcNow());
+        if (evt is not null)
         {
-            return EncodeSnapshot(ToSnapshot(meta, already));
+            SetPhase(failed);
+            if (logLine is not null) { _log.Add(logLine); }
+            await WriteStateAsync(ct);
+            await EmitStreamAsync(evt);
         }
-
-        var now = _clock.GetUtcNow();
-        var cursor = CurrentPhase switch
-        {
-            WorkPhaseState.RunningPhase r => r.Cursor,
-            WorkPhaseState.BlockedPhase b => b.ResumeCursor,
-            _ => 0L,
-        };
-        var failed = new WorkPhaseState.FailedPhase(error ?? "Work failed.", Retryable: true, cursor, now);
-        SetPhase(failed);
-        _log.Add($"[{now:O}] Failed: {error}");
-        await WriteStateAsync(ct);
-
-        await EmitStreamAsync(new WorkEvent.Finished(meta.WorkId, meta.Owner, meta.ConversationKey, now, failed));
-        return EncodeSnapshot(ToSnapshot(meta, failed));
+        return EncodeSnapshot(WorkDomain.ToSnapshot(meta, failed));
     }
 
     public Task<byte[]?> InspectAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(_meta.Value is { } m && CurrentPhase is { } p ? EncodeSnapshot(ToSnapshot(m, p)) : null);
+        return Task.FromResult(_meta.Value is { } m && CurrentPhase is { } p ? EncodeSnapshot(WorkDomain.ToSnapshot(m, p)) : null);
     }
 
     private WorkMetadata RequireMeta()
@@ -236,7 +350,7 @@ internal sealed class WorkItemGrain : DurableGrain, IWorkItemGrain
         {
             var (brainId, workId) = SplitKey();
             var streams = this.GetStreamProvider(BrainStorageHosting.StreamProviderName);
-            var payload = DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(evt, typeof(WorkEvent));
+            var payload = RuntimeProtocol.SerializeToUtf8Bytes(evt, typeof(WorkEvent));
             await streams.GetStream<byte[]>(StreamId.Create("work", $"{brainId}/{workId}")).OnNextAsync(payload);
             if (evt is WorkEvent.CodeChanged)
             {
@@ -248,17 +362,6 @@ internal sealed class WorkItemGrain : DurableGrain, IWorkItemGrain
             System.Diagnostics.Trace.TraceWarning($"WorkItemGrain stream emit skipped: {ex.Message}");
         }
     }
-
-    internal static WorkSnapshot ToSnapshot(WorkMetadata meta, WorkPhaseState phase) => phase switch
-    {
-        WorkPhaseState.QueuedPhase q => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, 0, meta.Total, 0, null, q.QueuedAt, null, phase, null),
-        WorkPhaseState.RunningPhase r => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, r.Done, meta.Total, r.Cursor, null, meta.StartedAt, null, phase, null),
-        WorkPhaseState.BlockedPhase b => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, b.Done, meta.Total, b.ResumeCursor, null, meta.StartedAt, null, phase, b.Reason.SummaryText),
-        WorkPhaseState.CompletedPhase c => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, meta.Total, meta.Total, 0, null, meta.StartedAt, c.CompletedAt, phase, null),
-        WorkPhaseState.FailedPhase f => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, 0, meta.Total, f.LastCursor, f.Error, meta.StartedAt, f.FailedAt, phase, null),
-        WorkPhaseState.CancelledPhase x => new(meta.WorkId, meta.Owner, meta.Key, meta.Title, meta.ConversationKey, phase.PhaseName, 0, meta.Total, 0, $"Cancelled by {x.CancelledBy}", meta.StartedAt, x.CancelledAt, phase, null),
-        _ => throw new InvalidOperationException($"Unhandled WorkPhaseState '{phase.GetType().Name}'."),
-    };
 }
 
 internal sealed record WorkIndexState
@@ -278,7 +381,7 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
 
     static WorkNeuron()
     {
-        DigitalBrain.Invocation.RuntimeProtocol.Register(WorkJsonContext.Default);
+        RuntimeProtocol.Register(WorkJsonContext.Default);
     }
 
     public WorkNeuron(IGrainFactory? grains = null) => this.grains = grains;
@@ -297,47 +400,54 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationKey);
 
         var workId = IdOf(owner, key);
+        var now = Context.Time.GetUtcNow();
         WorkSnapshot snapshot;
+
         if (grains is not null)
         {
+            var existingInIndex = State.Runs.FirstOrDefault(r => string.Equals(r.WorkId, workId, StringComparison.Ordinal));
             snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(workId).BeginAsync(owner, key, title, total, conversationKey, ct).ConfigureAwait(true));
+            if (existingInIndex is { Phase: "running" or "blocked" } && snapshot.StartedAt == existingInIndex.StartedAt)
+            {
+                await Publish(Changed(snapshot)).ConfigureAwait(true);
+                return snapshot;
+            }
         }
         else
         {
             var existing = State.Runs.FirstOrDefault(r => string.Equals(r.WorkId, workId, StringComparison.Ordinal));
-            if (existing is { Phase: "running" or "blocked" })
+            var (existingMeta, existingPhase) = existing is not null ? WorkDomain.Rehydrate(existing) : (null, null);
+            var (meta, phase, started, _) = WorkDomain.Begin(workId, existingMeta, existingPhase, owner, key, title, total, conversationKey, now);
+            snapshot = WorkDomain.ToSnapshot(meta, phase);
+            if (started is null)
             {
-                await Publish(Changed(existing)).ConfigureAwait(true);
-                return existing;
+                await Publish(Changed(snapshot)).ConfigureAwait(true);
+                return snapshot;
             }
-            var now = Context.Time.GetUtcNow();
-            var clampedTotal = Math.Max(0, total);
-            var running = new WorkPhaseState.RunningPhase("Starting", 0, clampedTotal, 0);
-            snapshot = WorkItemGrain.ToSnapshot(new WorkMetadata(workId, owner.Trim(), key.Trim(), title, conversationKey.Trim(), clampedTotal, now), running);
         }
 
-        await RecordAndPublishAsync(snapshot, new WorkEvent.Started(workId, snapshot.Owner, snapshot.ConversationKey, Context.Time.GetUtcNow(), snapshot.Title, snapshot.Total)).ConfigureAwait(true);
+        await RecordAndPublishAsync(snapshot, new WorkEvent.Started(workId, snapshot.Owner, snapshot.ConversationKey, now, snapshot.Title, snapshot.Total)).ConfigureAwait(true);
         return snapshot;
     }
 
     public async Task Advance(string workId, int done, long cursor, CancellationToken ct = default)
     {
         RequireSameBrain();
+        var now = Context.Time.GetUtcNow();
         WorkSnapshot snapshot;
+
         if (grains is not null)
         {
             snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(workId).AdvanceAsync(done, cursor, ct).ConfigureAwait(true));
         }
         else
         {
-            var current = FindLocal(workId);
-            if (current.Phase != "running") { throw new InvalidOperationException($"Work '{workId}' is not running."); }
-            var clamped = Math.Max(0, Math.Min(done, current.Total));
-            var phase = new WorkPhaseState.RunningPhase("Running", clamped, current.Total, cursor);
-            snapshot = current with { Done = clamped, Cursor = cursor, State = phase };
+            var (meta, currentPhase) = WorkDomain.Rehydrate(FindLocal(workId));
+            var (next, _, _) = WorkDomain.Advance(meta, currentPhase, done, cursor, now);
+            snapshot = WorkDomain.ToSnapshot(meta, next);
         }
 
-        await RecordAndPublishAsync(snapshot, new WorkEvent.Progressed(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, Context.Time.GetUtcNow(), snapshot.Title, snapshot.Done, snapshot.Total, snapshot.Cursor)).ConfigureAwait(true);
+        await RecordAndPublishAsync(snapshot, new WorkEvent.Progressed(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, now, snapshot.Title, snapshot.Done, snapshot.Total, snapshot.Cursor)).ConfigureAwait(true);
     }
 
     public async Task<WorkSnapshot> Block(string workId, WorkBlockReason reason, long resumeCursor = 0, CancellationToken ct = default)
@@ -346,16 +456,17 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
         ArgumentNullException.ThrowIfNull(reason);
         var now = Context.Time.GetUtcNow();
         WorkSnapshot snapshot;
+
         if (grains is not null)
         {
-            var reasonJson = DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(reason, typeof(WorkBlockReason));
+            var reasonJson = RuntimeProtocol.SerializeToUtf8Bytes(reason, typeof(WorkBlockReason));
             snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(workId).BlockAsync(reasonJson, resumeCursor, ct).ConfigureAwait(true));
         }
         else
         {
-            var current = FindLocal(workId);
-            var blocked = new WorkPhaseState.BlockedPhase(reason, now, current.Done, current.Total, resumeCursor);
-            snapshot = current with { Phase = "blocked", Cursor = resumeCursor, State = blocked, BlockedPrompt = reason.SummaryText };
+            var (meta, currentPhase) = WorkDomain.Rehydrate(FindLocal(workId));
+            var (blocked, _, _) = WorkDomain.Block(meta, currentPhase, reason, resumeCursor, now);
+            snapshot = WorkDomain.ToSnapshot(meta, blocked);
         }
 
         await RecordAndPublishAsync(snapshot, new WorkEvent.Blocked(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, now, reason)).ConfigureAwait(true);
@@ -367,19 +478,19 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
         RequireSameBrain();
         var now = Context.Time.GetUtcNow();
         WorkSnapshot snapshot;
+
         if (grains is not null)
         {
             snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(workId).UnblockAsync(resolutionPayload, ct).ConfigureAwait(true));
         }
         else
         {
-            var current = FindLocal(workId);
-            if (current.Phase != "blocked") { throw new InvalidOperationException($"Work '{workId}' is not blocked."); }
-            var running = new WorkPhaseState.RunningPhase("Resumed", current.Done, current.Total, current.Cursor);
-            snapshot = current with { Phase = "running", State = running, BlockedPrompt = null };
+            var (meta, currentPhase) = WorkDomain.Rehydrate(FindLocal(workId));
+            var (running, _, _) = WorkDomain.Unblock(meta, currentPhase, resolutionPayload, now);
+            snapshot = WorkDomain.ToSnapshot(meta, running);
         }
 
-        await RecordAndPublishAsync(snapshot, new WorkEvent.Unblocked(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, now, resolutionPayload)).ConfigureAwait(true);
+        await RecordAndPublishAsync(snapshot, new WorkEvent.Unblocked(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, now, resolutionPayload ?? string.Empty)).ConfigureAwait(true);
         return snapshot;
     }
 
@@ -389,7 +500,7 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
         ArgumentNullException.ThrowIfNull(evt);
         if (grains is not null)
         {
-            var eventJson = DigitalBrain.Invocation.RuntimeProtocol.SerializeToUtf8Bytes(evt, typeof(WorkEvent));
+            var eventJson = RuntimeProtocol.SerializeToUtf8Bytes(evt, typeof(WorkEvent));
             await ItemGrain(workId).PublishEventAsync(eventJson, ct).ConfigureAwait(true);
         }
         await Publish(evt).ConfigureAwait(true);
@@ -400,17 +511,21 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
         RequireSameBrain();
         var now = Context.Time.GetUtcNow();
         WorkSnapshot snapshot;
+
         if (grains is not null)
         {
-            snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(workId).CompleteAsync(ct).ConfigureAwait(true));
+            if (State.Runs.FirstOrDefault(r => string.Equals(r.WorkId, workId?.Trim(), StringComparison.Ordinal)) is { Phase: "completed" })
+            {
+                return;
+            }
+            snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(workId!).CompleteAsync(ct).ConfigureAwait(true));
         }
         else
         {
-            var current = FindLocal(workId);
-            if (current.Phase == "completed") { return; }
-            if (current.Phase != "running") { throw new InvalidOperationException($"Work '{workId}' is not running."); }
-            var completed = new WorkPhaseState.CompletedPhase(current.Title, now);
-            snapshot = current with { Phase = "completed", Done = current.Total, Error = null, FinishedAt = now, State = completed, BlockedPrompt = null };
+            var (meta, currentPhase) = WorkDomain.Rehydrate(FindLocal(workId));
+            var (completed, evt, _) = WorkDomain.Complete(meta, currentPhase, now);
+            if (evt is null) { return; }
+            snapshot = WorkDomain.ToSnapshot(meta, completed);
         }
 
         await RecordAndPublishAsync(snapshot, new WorkEvent.Finished(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, now, snapshot.State!)).ConfigureAwait(true);
@@ -421,16 +536,21 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
         RequireSameBrain();
         var now = Context.Time.GetUtcNow();
         WorkSnapshot snapshot;
+
         if (grains is not null)
         {
-            snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(workId).FailAsync(error, ct).ConfigureAwait(true));
+            if (State.Runs.FirstOrDefault(r => string.Equals(r.WorkId, workId?.Trim(), StringComparison.Ordinal)) is { Phase: "failed" })
+            {
+                return;
+            }
+            snapshot = WorkItemGrain.DecodeSnapshot(await ItemGrain(workId!).FailAsync(error, ct).ConfigureAwait(true));
         }
         else
         {
-            var current = FindLocal(workId);
-            if (current.Phase == "failed") { return; }
-            var failed = new WorkPhaseState.FailedPhase(error, Retryable: true, current.Cursor, now);
-            snapshot = current with { Phase = "failed", Error = error, FinishedAt = now, State = failed, BlockedPrompt = null };
+            var (meta, currentPhase) = WorkDomain.Rehydrate(FindLocal(workId));
+            var (failed, evt, _) = WorkDomain.Fail(meta, currentPhase, error, now);
+            if (evt is null) { return; }
+            snapshot = WorkDomain.ToSnapshot(meta, failed);
         }
 
         await RecordAndPublishAsync(snapshot, new WorkEvent.Finished(snapshot.WorkId, snapshot.Owner, snapshot.ConversationKey, now, snapshot.State!)).ConfigureAwait(true);
@@ -443,7 +563,7 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
         if (grains is not null)
         {
             var raw = await ItemGrain(workId).InspectAsync(ct).ConfigureAwait(true);
-            return raw is null ? null : WorkItemGrain.DecodeSnapshot(raw);
+            if (raw is not null) { return WorkItemGrain.DecodeSnapshot(raw); }
         }
         return State.Runs.FirstOrDefault(r => string.Equals(r.WorkId, workId.Trim(), StringComparison.Ordinal));
     }

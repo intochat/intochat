@@ -33,18 +33,11 @@ abstract final class TestNodes {
     double gap = 8,
     double padding = 0,
     List<double>? extents,
-  }) => RowNode(
-    children: children,
-    gap: gap,
-    padding: padding,
-    extents: extents,
-  );
+  }) =>
+      RowNode(children: children, gap: gap, padding: padding, extents: extents);
 
-  static HeadingNode heading(
-    String value, {
-    int level = 2,
-    String? subtitle,
-  }) => HeadingNode(value: value, level: level, subtitle: subtitle);
+  static HeadingNode heading(String value, {int level = 2, String? subtitle}) =>
+      HeadingNode(value: value, level: level, subtitle: subtitle);
 
   static TextNode text(
     String value, {
@@ -143,8 +136,9 @@ abstract final class TestNodes {
 final class CapturedNodeActions {
   final List<UiAction> all = <UiAction>[];
 
-  List<Map<String, dynamic>> get asJson =>
-      [for (final action in all) action.toJson()];
+  List<Map<String, dynamic>> get asJson => [
+    for (final action in all) action.toJson(),
+  ];
 
   bool get isEmpty => all.isEmpty;
 

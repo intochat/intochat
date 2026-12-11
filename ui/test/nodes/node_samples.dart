@@ -523,11 +523,7 @@ const nodeSamples = <String, Map<String, dynamic>>{
     'stage': {'kind': 'text', 'value': 'Stage'},
     'automationName': 'Workbench',
   },
-  'searchBoxView': {
-    'kind': 'searchBoxView',
-    'key': 'search',
-    'value': 'ino',
-  },
+  'searchBoxView': {'kind': 'searchBoxView', 'key': 'search', 'value': 'ino'},
   'canvasView': {
     'kind': 'canvasView',
     'key': 'canvas',

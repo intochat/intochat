@@ -409,10 +409,7 @@ class _FolderStudioTile extends StatelessWidget {
               ),
             )
             .animate(
-              AnimationConfig.curve(
-                duration: tokens.fast,
-                curve: tokens.ease,
-              ),
+              AnimationConfig.curve(duration: tokens.fast, curve: tokens.ease),
             );
 
         return Box(
@@ -441,10 +438,7 @@ class _FolderStudioTile extends StatelessWidget {
                       studio.subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: type.meta.copyWith(
-                        fontSize: 11.5,
-                        color: c.muted,
-                      ),
+                      style: type.meta.copyWith(fontSize: 11.5, color: c.muted),
                     ),
                     const SizedBox(height: 3),
                     Text(

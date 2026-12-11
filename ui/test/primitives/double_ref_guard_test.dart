@@ -6,40 +6,37 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 void main() {
   group('DoubleRef negative-sentinel & non-negative padding architecture guard', () {
-    test(
-      'ui/lib never performs arithmetic or comparisons directly on MixToken<double>() DoubleRef sentinels',
-      () {
-        final libDir = Directory('lib');
-        final dartFiles = libDir
-            .listSync(recursive: true)
-            .whereType<File>()
-            .where((f) => f.path.endsWith('.dart'));
+    test('ui/lib never performs arithmetic or comparisons directly on MixToken<double>() DoubleRef sentinels', () {
+      final libDir = Directory('lib');
+      final dartFiles = libDir
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'));
 
-        // Mix 2.5's `MixToken<double>.call()` returns an erased negative float
-        // sentinel (`-0.000001`). Any `+`, `-`, `*`, `/`, or `.clamp(` on it
-        // corrupts the sentinel and produces negative padding/sizes.
-        final forbiddenPattern = RegExp(
-          r'UiMixTokens\.(spaceSmall|spaceMedium|spaceLarge)\(\)\s*([+\-*/%]|\.clamp\()',
-        );
+      // Mix 2.5's `MixToken<double>.call()` returns an erased negative float
+      // sentinel (`-0.000001`). Any `+`, `-`, `*`, `/`, or `.clamp(` on it
+      // corrupts the sentinel and produces negative padding/sizes.
+      final forbiddenPattern = RegExp(
+        r'UiMixTokens\.(spaceSmall|spaceMedium|spaceLarge)\(\)\s*([+\-*/%]|\.clamp\()',
+      );
 
-        final violations = <String>[];
-        for (final f in dartFiles) {
-          final lines = f.readAsLinesSync();
-          for (var i = 0; i < lines.length; i++) {
-            if (forbiddenPattern.hasMatch(lines[i])) {
-              violations.add('${f.path}:${i + 1}: ${lines[i].trim()}');
-            }
+      final violations = <String>[];
+      for (final f in dartFiles) {
+        final lines = f.readAsLinesSync();
+        for (var i = 0; i < lines.length; i++) {
+          if (forbiddenPattern.hasMatch(lines[i])) {
+            violations.add('${f.path}:${i + 1}: ${lines[i].trim()}');
           }
         }
+      }
 
-        expect(
-          violations,
-          isEmpty,
-          reason:
-              'Never perform arithmetic on UiMixTokens.<doubleToken>() DoubleRef sentinels; use .resolve(context) instead:\n${violations.join('\n')}',
-        );
-      },
-    );
+      expect(
+        violations,
+        isEmpty,
+        reason:
+            'Never perform arithmetic on UiMixTokens.<doubleToken>() DoubleRef sentinels; use .resolve(context) instead:\n${violations.join('\n')}',
+      );
+    });
 
     testWidgets(
       'UiMixButton renders structured C# OsMixStyles (regular, compact, FilterPill, negative-clamped wire) across presets & compact density without ErrorWidget',

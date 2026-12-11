@@ -169,7 +169,9 @@ Widget renderTabStripView(TabStripViewNode node, NodeContext ctx) {
       labels: [for (final item in props.items) item.label],
       icons: [
         for (final item in props.items)
-          item.icon != null && item.icon!.isNotEmpty ? uiIcon(item.icon!) : null,
+          item.icon != null && item.icon!.isNotEmpty
+              ? uiIcon(item.icon!)
+              : null,
       ],
       badges: [for (final item in props.items) item.badge],
       // A selected id that names no tab of the props selects none.
@@ -203,11 +205,7 @@ Widget renderComboBoxView(ComboBoxViewNode node, NodeContext ctx) {
       value: selected,
       items: [
         for (final option in props.options)
-          UiMixSelectItem(
-            option.id,
-            option.label,
-            detail: option.subtitle,
-          ),
+          UiMixSelectItem(option.id, option.label, detail: option.subtitle),
       ],
       onChanged: enabled
           ? (id) {
@@ -669,7 +667,11 @@ class _SearchBoxControlViewState extends State<_SearchBoxControlView> {
     final props = SearchBoxProps.fromJson(widget.ctx.childProps);
     final enabled = props.isEnabled && widget.ctx.interactive;
     return Semantics(
-      label: controlNameOf(props.automationName, props.placeholder, widget.node.key),
+      label: controlNameOf(
+        props.automationName,
+        props.placeholder,
+        widget.node.key,
+      ),
       container: true,
       enabled: enabled,
       child: UiMixField(

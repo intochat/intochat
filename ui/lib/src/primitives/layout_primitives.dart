@@ -468,7 +468,9 @@ class _UiMixTabsState extends State<UiMixTabs> {
         style: BoxStyler()
             .color(UiMixTokens.recessed())
             .padding(EdgeInsetsGeometryMix.all(3))
-            .borderRadius(BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()))
+            .borderRadius(
+              BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()),
+            )
             .border(
               BoxBorderMix.all(
                 BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
@@ -517,9 +519,7 @@ class _UiMixTabsState extends State<UiMixTabs> {
                                     ? c.recessed.withValues(alpha: 0.6)
                                     : Colors.transparent,
                               )
-                              .borderRadius(
-                                BorderRadiusGeometryMix.circular(7),
-                              )
+                              .borderRadius(BorderRadiusGeometryMix.circular(7))
                               .padding(
                                 EdgeInsetsGeometryMix.symmetric(
                                   vertical: 5,
@@ -566,9 +566,7 @@ class _UiMixTabsState extends State<UiMixTabs> {
                                     vertical: 1,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: active
-                                        ? c.accentTint
-                                        : c.recessed,
+                                    color: active ? c.accentTint : c.recessed,
                                     borderRadius: BorderRadius.circular(99),
                                   ),
                                   child: Text(

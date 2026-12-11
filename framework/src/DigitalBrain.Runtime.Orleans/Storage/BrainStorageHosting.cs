@@ -74,6 +74,7 @@ public static class BrainStorageHosting
 
     internal static IServiceCollection AddBrainStorageServices(IServiceCollection services, Assembly[] signalAssemblies)
     {
+        DigitalBrain.Invocation.RuntimeProtocol.Register(BrainOutboxJsonContext.Default);
         var runtime = RuntimeOptions.From(services);
         services.AddOptions<BrainStoreOptions>()
             .PostConfigure<IConfiguration>((options, configuration) => options.Directory = StateHome.Resolve(configuration, runtime).State);
@@ -101,7 +102,8 @@ public static class BrainStorageHosting
                 sp.GetRequiredService<JournalPayloads>(),
                 sp.GetRequiredService<TimeProvider>(),
                 sp.GetRequiredService<IRetentionPolicy>(),
-                sp.GetService<DigitalBrain.Brains.IBrainResidencyRegistry>());
+                sp.GetService<DigitalBrain.Brains.IBrainResidencyRegistry>(),
+                sp.GetService<BrainStorageKeys>());
 
             coordinator.OnJournalCreated = journal =>
             {

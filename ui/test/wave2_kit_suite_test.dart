@@ -42,9 +42,18 @@ void main() {
 
   group('UK-6 Icons & Brand Visuals (Light & Dark)', () {
     test('uiIcon and shellIcon normalize kebab-case, camelCase, and snake_case slugs', () {
-      for (final slug in ['loader-circle', 'loaderCircle', 'bar_chart_2', 'RefreshCw']) {
+      for (final slug in [
+        'loader-circle',
+        'loaderCircle',
+        'bar_chart_2',
+        'RefreshCw',
+      ]) {
         expect(uiIcon(slug), isNotNull, reason: 'uiIcon("$slug") was null');
-        expect(shellIcon(slug), isNotNull, reason: 'shellIcon("$slug") was null');
+        expect(
+          shellIcon(slug),
+          isNotNull,
+          reason: 'shellIcon("$slug") was null',
+        );
       }
     });
 

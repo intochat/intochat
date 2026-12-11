@@ -19,7 +19,12 @@ void main() {
   });
 
   test('NodeContracts resolves every served shell surface kind', () {
-    for (final kind in const ['view', 'confirmation', 'viewport', 'webbrowser']) {
+    for (final kind in const [
+      'view',
+      'confirmation',
+      'viewport',
+      'webbrowser',
+    ]) {
       expect(NodeContracts.tryResolve(kind), isNotNull, reason: kind);
     }
   });

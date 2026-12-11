@@ -15,13 +15,12 @@ namespace DigitalBrain.Runtime.Orleans.Testing;
 /// </summary>
 internal static class RuntimeTestHooks
 {
-    /// <summary>No-op compatibility hook now that state persists directly via official Orleans IGrainStorage / Journaling.</summary>
+    /// <summary>Runs retention compaction on <paramref name="brain"/>'s signal outbox and persists the updated floor.</summary>
     public static Task ForceCheckpoint(IServiceProvider services, string brain, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(services);
         ct.ThrowIfCancellationRequested();
-        _ = services.GetRequiredService<Storage.OrleansBrainCoordinator>().For(brain);
-        return Task.CompletedTask;
+        return services.GetRequiredService<Storage.OrleansBrainCoordinator>().For(brain).CheckpointAsync(ct);
     }
 
     /// <summary>Moves the clock runtime services read for SessionTtl forward by <paramref name="by"/> (04-13).</summary>

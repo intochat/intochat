@@ -75,11 +75,7 @@ final class UiListItem extends StatelessWidget {
 
     final glyph = uiIcon(raw);
     if (glyph == null) return null;
-    return Icon(
-      glyph,
-      size: 16,
-      color: selected ? c.accent : c.muted,
-    );
+    return Icon(glyph, size: 16, color: selected ? c.accent : c.muted);
   }
 
   @override
@@ -194,7 +190,8 @@ final class UiListItem extends StatelessWidget {
                           UiBadge.fromWire(
                             label: cleanBadge,
                             tone: badgeTone ?? 'neutral',
-                            statusBadge: badgeTone != null &&
+                            statusBadge:
+                                badgeTone != null &&
                                 badgeTone!.trim().isNotEmpty &&
                                 badgeTone!.trim().toLowerCase() != 'neutral',
                           ),

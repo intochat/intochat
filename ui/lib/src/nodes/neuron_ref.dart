@@ -105,11 +105,7 @@ Widget renderNeuronRef(NeuronRefNode node, NodeContext ctx) {
   );
   if (fastChild != null) return fastChild;
 
-  return ctx.reference?.call(
-        node.refKind,
-        node.neuronUri,
-        propsMap,
-      ) ??
+  return ctx.reference?.call(node.refKind, node.neuronUri, propsMap) ??
       _NeuronUriChip(neuronUri: node.neuronUri);
 }
 
