@@ -256,47 +256,70 @@ Widget renderMasterDetail(MasterDetailNode node, NodeContext ctx) {
         final compact =
             constraints.hasBoundedWidth && constraints.maxWidth < 720;
 
+        final headerTitleBlock = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              node.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: type.title.copyWith(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: c.strong,
+              ),
+            ),
+            if (node.subtitle != null &&
+                node.subtitle!.trim().isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                node.subtitle!.trim(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: type.meta.copyWith(
+                  fontSize: 12.5,
+                  color: c.muted,
+                ),
+              ),
+            ],
+          ],
+        );
+
         final header = Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: compact && node.headerActions != null
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      node.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: type.title.copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: c.strong,
-                      ),
+                    headerTitleBlock,
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      primary: false,
+                      scrollDirection: Axis.horizontal,
+                      child: NodeRenderer.render(node.headerActions!, inner),
                     ),
-                    if (node.subtitle != null &&
-                        node.subtitle!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        node.subtitle!.trim(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: type.meta.copyWith(
-                          fontSize: 12.5,
-                          color: c.muted,
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: headerTitleBlock),
+                    if (node.headerActions != null) ...[
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          primary: false,
+                          scrollDirection: Axis.horizontal,
+                          child: NodeRenderer.render(
+                            node.headerActions!,
+                            inner,
+                          ),
                         ),
                       ),
                     ],
                   ],
                 ),
-              ),
-              if (node.headerActions != null) ...[
-                const SizedBox(width: 12),
-                NodeRenderer.render(node.headerActions!, inner),
-              ],
-            ],
-          ),
         );
 
         final bannerWidget = node.banner == null
@@ -442,6 +465,39 @@ Widget renderWorkbenchPage(WorkbenchPageNode node, NodeContext ctx) {
               )
             : Padding(padding: stagePadding, child: renderedStage);
 
+        final compactHeader =
+            constraints.hasBoundedWidth && constraints.maxWidth < 640;
+        final titleColumn = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (node.title.trim().isNotEmpty)
+              Text(
+                node.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: type.title.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: c.strong,
+                ),
+              ),
+            if (node.subtitle != null &&
+                node.subtitle!.trim().isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                node.subtitle!.trim(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: type.meta.copyWith(
+                  fontSize: 12,
+                  color: c.muted,
+                ),
+              ),
+            ],
+          ],
+        );
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: boundedHeight ? MainAxisSize.max : MainAxisSize.min,
@@ -449,46 +505,41 @@ Widget renderWorkbenchPage(WorkbenchPageNode node, NodeContext ctx) {
             if (hasHeader)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: compactHeader && node.headerActions != null
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (node.title.trim().isNotEmpty)
-                            Text(
-                              node.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: type.title.copyWith(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: c.strong,
-                              ),
+                          titleColumn,
+                          const SizedBox(height: 10),
+                          SingleChildScrollView(
+                            primary: false,
+                            scrollDirection: Axis.horizontal,
+                            child: NodeRenderer.render(
+                              node.headerActions!,
+                              inner,
                             ),
-                          if (node.subtitle != null &&
-                              node.subtitle!.trim().isNotEmpty) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              node.subtitle!.trim(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: type.meta.copyWith(
-                                fontSize: 12,
-                                color: c.muted,
+                          ),
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: titleColumn),
+                          if (node.headerActions != null) ...[
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: SingleChildScrollView(
+                                primary: false,
+                                scrollDirection: Axis.horizontal,
+                                child: NodeRenderer.render(
+                                  node.headerActions!,
+                                  inner,
+                                ),
                               ),
                             ),
                           ],
                         ],
                       ),
-                    ),
-                    if (node.headerActions != null) ...[
-                      const SizedBox(width: 12),
-                      NodeRenderer.render(node.headerActions!, inner),
-                    ],
-                  ],
-                ),
               ),
             if (node.banner != null)
               Padding(

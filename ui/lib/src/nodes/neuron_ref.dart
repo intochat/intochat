@@ -129,9 +129,9 @@ Widget? _tryRenderControlledChildFastPath({
   required Map<String, dynamic> propsMap,
   required NodeContext ctx,
 }) {
-  if (node.refKind != 'child') return null;
-  final type = node.neuronType?.trim() ?? '';
-  if (type.isEmpty || propsMap.isEmpty) return null;
+  if (!isChildNeuronRefKind(node.refKind)) return null;
+  final fastKind = parseFastChildControlKind(node.neuronType, propsMap);
+  if (fastKind == null) return null;
   final childKey = _extractChildKey(rawUri);
   if (childKey.isEmpty) return null;
 
@@ -171,26 +171,26 @@ Widget? _tryRenderControlledChildFastPath({
     childProps: propsMap,
   );
 
-  final Widget? rendered = switch (type) {
-    'control.button' => keyedControl(
+  final Widget rendered = switch (fastKind) {
+    FastChildControlKind.button => keyedControl(
       childKey,
       renderButtonView(ButtonViewNode(key: childKey, clickCount: 0), childCtx),
     ),
-    'control.checkBox' when propsMap['isOn'] is bool => keyedControl(
+    FastChildControlKind.checkBox => keyedControl(
       childKey,
       renderCheckBoxView(
         CheckBoxViewNode(key: childKey, isOn: propsMap['isOn'] as bool),
         childCtx,
       ),
     ),
-    'control.toggleSwitch' when propsMap['isOn'] is bool => keyedControl(
+    FastChildControlKind.toggleSwitch => keyedControl(
       childKey,
       renderToggleSwitchView(
         ToggleSwitchViewNode(key: childKey, isOn: propsMap['isOn'] as bool),
         childCtx,
       ),
     ),
-    'control.tabStrip' when propsMap['selectedId'] is String => keyedControl(
+    FastChildControlKind.tabStrip => keyedControl(
       childKey,
       renderTabStripView(
         TabStripViewNode(
@@ -200,7 +200,7 @@ Widget? _tryRenderControlledChildFastPath({
         childCtx,
       ),
     ),
-    'control.comboBox' when propsMap['selectedId'] is String => keyedControl(
+    FastChildControlKind.comboBox => keyedControl(
       childKey,
       renderComboBoxView(
         ComboBoxViewNode(
@@ -210,33 +210,27 @@ Widget? _tryRenderControlledChildFastPath({
         childCtx,
       ),
     ),
-    'control.listBox'
-        when propsMap['selectedId'] is String ||
-            propsMap['selectionMode'] == 'None' ||
-            propsMap['onSelect'] != null =>
-      keyedControl(
-        childKey,
-        renderListBoxView(
-          ListBoxViewNode(
-            key: childKey,
-            selectedId: propsMap['selectedId'] as String?,
-          ),
-          childCtx,
+    FastChildControlKind.listBox => keyedControl(
+      childKey,
+      renderListBoxView(
+        ListBoxViewNode(
+          key: childKey,
+          selectedId: propsMap['selectedId'] as String?,
         ),
+        childCtx,
       ),
-    'control.searchBox'
-        when propsMap['value'] is String || propsMap['onSearch'] != null =>
-      keyedControl(
-        childKey,
-        renderSearchBoxView(
-          SearchBoxViewNode(
-            key: childKey,
-            query: (propsMap['value'] as String?) ?? '',
-          ),
-          childCtx,
+    ),
+    FastChildControlKind.searchBox => keyedControl(
+      childKey,
+      renderSearchBoxView(
+        SearchBoxViewNode(
+          key: childKey,
+          query: (propsMap['value'] as String?) ?? '',
         ),
+        childCtx,
       ),
-    'control.slider' when propsMap['value'] is num => keyedControl(
+    ),
+    FastChildControlKind.slider => keyedControl(
       childKey,
       renderSliderView(
         SliderViewNode(
@@ -246,10 +240,8 @@ Widget? _tryRenderControlledChildFastPath({
         childCtx,
       ),
     ),
-    _ => null,
   };
 
-  if (rendered == null) return null;
   return _LiveChildMountTracker(
     key: ValueKey('fast-child:$root/$nextChildPath'),
     root: root,

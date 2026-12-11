@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -120,6 +121,10 @@ final class UiMixSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = UiColors.of(context);
+    final surfaceColor = UiMixTokens.surface.resolve(context);
+    final recessedColor = UiMixTokens.recessed.resolve(context);
+    final spaceMedium = math.max(0.0, UiMixTokens.spaceMedium.resolve(context));
+    final cardRadius = math.max(0.0, UiMixTokens.cardRadius.resolve(context).x);
 
     final styleShadows =
         shadows ??
@@ -131,10 +136,6 @@ final class UiMixSurface extends StatelessWidget {
     if (blurSigma != null ||
         colors.isGlass ||
         (styleShadows != null && styleShadows.isNotEmpty)) {
-      final surfaceColor = UiMixTokens.surface.resolve(context);
-      final recessedColor = UiMixTokens.recessed.resolve(context);
-      final spaceMedium = UiMixTokens.spaceMedium.resolve(context);
-      final cardRadius = UiMixTokens.cardRadius.resolve(context).x;
       final bg =
           color ??
           (style != null && style!.tone != 'default'
@@ -168,19 +169,21 @@ final class UiMixSurface extends StatelessWidget {
       final bg =
           color ??
           (style != null && style!.tone != 'default'
-              ? UiStyleMapper.resolveToneBackgroundToken(style!.tone)
+              ? UiStyleMapper.resolveToneBackground(colors, style!.tone)
               : switch (variant) {
-                  UiMixSurfaceVariant.card => UiMixTokens.surface(),
-                  UiMixSurfaceVariant.elevated => UiMixTokens.surface(),
-                  UiMixSurfaceVariant.recessed => UiMixTokens.recessed(),
+                  UiMixSurfaceVariant.card => surfaceColor,
+                  UiMixSurfaceVariant.elevated => surfaceColor,
+                  UiMixSurfaceVariant.recessed => recessedColor,
                 });
-      final customRadius = radius ?? style?.radius;
-      final borderRadius = customRadius != null
-          ? BorderRadiusGeometryMix.circular(customRadius)
-          : BorderRadiusGeometryMix.all(UiMixTokens.cardRadius());
-      final effectiveBorder = borderColor ?? UiMixTokens.hairline();
-      final px = style?.paddingX ?? UiMixTokens.spaceMedium();
-      final py = style?.paddingY ?? UiMixTokens.spaceMedium();
+      final effectiveRadius = math.max(
+        0.0,
+        radius ?? style?.radius ?? cardRadius,
+      );
+      final borderRadius = BorderRadiusGeometryMix.circular(effectiveRadius);
+      final effectiveBorder =
+          borderColor ?? UiMixTokens.hairline.resolve(context);
+      final px = math.max(0.0, style?.paddingX ?? spaceMedium);
+      final py = math.max(0.0, style?.paddingY ?? spaceMedium);
 
       var boxStyle = BoxStyler()
           .color(bg)
@@ -571,7 +574,7 @@ class _UiMixTabsState extends State<UiMixTabs> {
                                   child: Text(
                                     tabBadge,
                                     style: UiType.tabularStyle(
-                                      11,
+                                      11.5,
                                       weight: FontWeight.w600,
                                       color: active ? c.accent : c.muted,
                                     ),

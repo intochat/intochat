@@ -781,7 +781,7 @@ class _AppTileCardState extends State<_AppTileCard> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: UiType.tabularStyle(
-                            11,
+                            11.5,
                             weight: FontWeight.w500,
                             color: _hover && interactive ? c.accent : c.subtle,
                           ),

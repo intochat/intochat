@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -284,7 +286,7 @@ class _UiMixFieldState extends State<UiMixField> {
           : SizedBox(
               // The 1 px border sits outside this box, so the field stays
               // inputHeight tall overall.
-              height: tokens.inputHeight - 2,
+              height: math.max(24.0, tokens.inputHeight - 2),
               child: leadingGlyph == null && resolvedSuffix == null
                   ? Align(alignment: Alignment.centerLeft, child: input)
                   : Row(

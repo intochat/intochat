@@ -117,7 +117,19 @@ const nodeSamples = <String, Map<String, dynamic>>{
       {'kind': 'button', ..._button},
     ],
   },
-  'button': {'kind': 'button', ..._button, 'tone': 'accent'},
+  'button': {
+    'kind': 'button',
+    ..._button,
+    'tone': 'accent',
+    'small': true,
+    'style': {
+      'tone': 'accent',
+      'typography': 'label',
+      'elevation': 'flat',
+      'motion': 'snappy',
+      'hover': {'tone': 'accentstrong'},
+    },
+  },
   'iconButton': {
     'kind': 'iconButton',
     'key': 'refresh',

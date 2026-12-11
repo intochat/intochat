@@ -442,7 +442,7 @@ class _FolderStudioTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: type.meta.copyWith(
-                        fontSize: 11,
+                        fontSize: 11.5,
                         color: c.muted,
                       ),
                     ),
@@ -452,7 +452,7 @@ class _FolderStudioTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: UiType.tabularStyle(
-                        10.5,
+                        11.5,
                         weight: FontWeight.w500,
                         color: hovered ? c.accent : c.subtle,
                       ),

@@ -181,18 +181,54 @@ final class UiMixButton extends StatelessWidget {
                   ],
                 );
 
-          Widget box = Box(
+          final targetHeight = compact
+              ? tokens.buttonSmallHeight
+              : tokens.buttonHeight;
+          final effectiveStyle = resolved.paddingY == null
+              ? UiStyleData(
+                  tone: style.tone,
+                  typography: style.typography,
+                  elevation: style.elevation,
+                  icon: style.icon,
+                  motion: style.motion,
+                  paddingX: style.paddingX ?? (compact ? 10.0 : 14.0),
+                  paddingY: 0.0,
+                  gap: style.gap,
+                  radius: style.radius ?? tokens.button,
+                  scale: style.scale,
+                  hover: style.hover,
+                  press: style.press,
+                  focus: style.focus,
+                )
+              : style;
+
+          final decorated = Box(
             style: UiStyleMapper.boxStyler(
               context,
-              style,
+              effectiveStyle,
               isHovered: hovered,
               isPressed: pressed,
               isFocused: focused,
               isEnabled: _interactive,
               compact: compact,
             ),
-            child: fullWidth ? Center(child: content) : content,
+            child: Center(
+              widthFactor: fullWidth ? null : 1,
+              heightFactor: 1,
+              child: content,
+            ),
           );
+
+          Widget box = resolved.paddingY != null
+              ? decorated
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final h = constraints.maxHeight < targetHeight
+                        ? constraints.maxHeight
+                        : targetHeight;
+                    return SizedBox(height: h, child: decorated);
+                  },
+                );
           if (fullWidth) {
             box = SizedBox(width: double.infinity, child: box);
           }
