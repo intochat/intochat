@@ -79,9 +79,51 @@ Drop your module folder under `src/Modules/`, implement a `Module` class with `[
 | :--- | :--- | :--- |
 | **Kernel** | [`src/IntoChat.OS.Kernel`](src/IntoChat.OS.Kernel), [`src/IntoChat.OS.Sandbox`](src/IntoChat.OS.Sandbox) | Host process that runs a brain on a machine + isolated Roslyn/sandbox runtime |
 | **System Apps** | [`src/IntoChat.OS.Apps`](src/IntoChat.OS.Apps) | Ino, Creator, Desktop, Settings, Tasks, and built-in DigitalBrain apps |
-| **Modules** | [`src/Modules`](src/Modules) | 26 modules: AI, GitHub, Google, Postgres, Storage, Playwright, MCP, and more |
+| **Modules** | [`src/Modules`](src/Modules) | 26+ modules: RelateDB (Cypher 25), AI, GitHub, Google, Postgres, Storage, Playwright, MCP, and more |
 | **Shell** | [`ui/`](ui) *(Flutter)*, [`src/IntoChat.OS.Desktop`](src/IntoChat.OS.Desktop) *(launcher)* | Cross-platform shell for Desktop, Web, and Mobile |
 | **DigitalBrain** | [`framework/`](framework/README.md) | Core runtime, primitives (Neurons, Signals, Synapses), and templates |
+
+---
+
+## Use case
+
+Knowledge workers accumulate hundreds of hours of meetings, voice notes, and chat threads across disconnected tools (in our real-world benchmark: **1,075 Google Calendar meetings** and **794 Plaud AI recordings** / **448.6 hours** of transcripts over six months). Vector search alone retrieves isolated text chunks without understanding **who** attended **which** recurring meeting series, **which** audio transcript belongs to **which** calendar event, **who** owns open action items, or **which** newer decisions supersede older ones.
+
+IntoChat OS embeds **RelateDB** (`Ambystech.Relate`, Cypher 25) per sovereign user brain so your personal AI agent (**Ino**) traverses connected people, meetings, recordings, decisions, action items, and preferences in `<2 ms`—powering both **chat** (e.g., drafting accurate go-live slide decks in one prompt) and **real-time full-duplex voice-to-voice calls** without ever re-explaining your work context.
+
+## How it uses Relate
+
+- **Mode**: `single file` (`RelateDatabase.Open(storePath)` via [`src/Modules/Infrastructure/RelateDb/`](src/Modules/Infrastructure/RelateDb/))
+- **Why this mode**: IntoChat OS isolates one sovereign graph store (`relate.rl`) per user brain on fast local SSD (`~/.intochat/brains/{brain}/relate.rl` locally, or `/tmp` SSD in containers) for sub-2ms in-process Cypher 25 reads while taking clean atomic file snapshots with ETag-guarded replication/hydration to Azure Blob Storage / Azurite (`relate-graphs/{brain}/relate.rl`).
+- **What the graph models**:
+  - **Calendar & Voice Archives** ([`CalendarArchiveSource.cs`](src/Modules/AI/Memory/CalendarArchiveSource.cs), [`PlaudArchiveSource.cs`](src/Modules/AI/Memory/PlaudArchiveSource.cs)): `:Calendar`, `:MeetingSeries`, `:Meeting`, `:Recording`, `:Person`, `:Topic`, `:Highlight`, and `:ActionItem`, correlating unlinked voice recordings to calendar events within ±10 minutes via `(:Recording)-[:RECORDING_OF]->(:Meeting)` using batched Cypher 25 `UNWIND ... MERGE` writes.
+  - **Live Chat & Voice Episodes** ([`EpisodeMemoryPipeline.cs`](src/Modules/AI/Memory/EpisodeMemoryPipeline.cs), [`CallMemoryIndexer.cs`](src/Modules/AI/Calls/Application/CallMemoryIndexer.cs)): `:Memory`, `:Episode`, `:Decision`, `:ActionItem`, and owner-only `:Preference` nodes recalled before every chat and live voice turn.
+  - **Auditable Belief Lineage** ([`MemoryGraphOntology.cs`](src/Modules/AI/Memory/MemoryGraphOntology.cs)): `(curr)-[:SUPERSEDES]->(prev)` edges so active queries filter `WHERE NOT ()-[:SUPERSEDES]->(n)` while keeping historical beliefs auditable, plus a built-in read-only local **RelateDB Studio** (`/relate/`, `EXPLAIN`-classified + transactionally rolled-back reads).
+
+## Setup and run
+
+1. **Prerequisites**: .NET 11 Preview SDK (pinned in [`global.json`](global.json)), Docker (Linux containers, for local Aspire resources), and either **[Ollama](https://ollama.com)** (100% free local inference, no API key required) or your own cloud LLM/voice API key.
+2. **Verify & start locally**:
+   ```bash
+   git clone https://github.com/intochat/intochat.git
+   cd intochat
+   dotnet run intochat.cs preflight   # verify SDK, Docker, and local Ollama
+   dotnet run intochat.cs local       # launch IntoChat OS local profile (or omit 'local' to launch with Flutter desktop shell)
+   ```
+3. **LLM / Voice provider configuration**:
+   - **Zero-key local mode**: Runs out of the box against your local Ollama models (and local Whisper / SherpaOnnx Kokoro voice).
+   - **Cloud LLM & Realtime Voice (optional)**: Open **Settings → Connections / AI** in the IntoChat OS UI and enter your own API key for **OpenAI** (e.g., `gpt-4.1-mini` / `gpt-realtime` for live voice-to-voice calls) or **Anthropic** (`claude-sonnet-4-5`). No API keys are committed to this repository.
+4. **Explore RelateDB & run tests**:
+   - Drop a `calendar.sqlite` or `plaud.sqlite` export into chat with Ino, or open **RelateDB Studio** at `/relate/` on your local kernel endpoint to run read-only Cypher 25 queries and explore the live force-directed graph.
+   - Run the RelateDB unit & integration test suite directly:
+     ```bash
+     dotnet test tests/IntoChat.OS.Tests.Unit --filter "FullyQualifiedName~Relate"
+     ```
+
+## Where the data lives
+
+- **Inspectable persistent sample store in this repo**: [`examples/relate/demo-memory.rl`](examples/relate/demo-memory.rl) (documented in [`examples/relate/README.md`](examples/relate/README.md) — a sanitized single-file RelateDB store populated with the full IntoChat OS Cypher 25 memory ontology).
+- **Runtime persistent store per brain**: `~/.intochat/brains/{brainId}/relate.rl` on local runs (managed by [`RelateGraphs.cs`](src/Modules/Infrastructure/RelateDb/RelateGraphs.cs)), checkpointed every 30s when dirty to `relate-graphs/{brainId}/relate.rl` in Blob Storage / Azurite.
 
 ---
 
