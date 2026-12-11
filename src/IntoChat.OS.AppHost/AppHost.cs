@@ -10,17 +10,14 @@ var livekit = builder.AddLiveKit("livekit");
 
 var hybrid = AIProfile.Local + new AIProfile(new Dictionary<(Where, ModelRole), ModelCard>
 {
-    [(Where.Cloud, ModelRole.Chat)] = KnownModels.FoundryDeepSeekV41Flash,
-    [(Where.Cloud, ModelRole.Fast)] = KnownModels.FoundryDeepSeekV41Flash,
-    [(Where.Cloud, ModelRole.Think)] = KnownModels.FoundryDeepSeekV41Flash,
+    [(Where.Cloud, ModelRole.Chat)] = KnownModels.DeepSeekV41Flash,
+    [(Where.Cloud, ModelRole.Fast)] = KnownModels.DeepSeekV41Flash,
+    [(Where.Cloud, ModelRole.Think)] = KnownModels.DeepSeekV41Flash,
 });
 
 var os = builder.AddIntoChatOS("os", hybrid);
 
-var openRouterKey = builder.AddParameter("openrouter-api-key", secret: true);
-
 var kernel = builder.AddIntoChatKernel(os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
-    .WithEnvironment("AI__OpenRouter__ApiKey", openRouterKey)
     .WithReference(qdrant).WaitFor(qdrant)
     .WithReference(livekit).WaitFor(livekit);
 
