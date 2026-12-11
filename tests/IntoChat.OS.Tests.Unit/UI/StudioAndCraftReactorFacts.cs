@@ -81,7 +81,15 @@ public sealed class StudioAndCraftReactorFacts
 
             var wasmView = app.PreviewView(initialState);
             var wasmJson = JsonSerializer.Serialize(wasmView, RuntimeProtocol.OptionsFor(typeof(View)));
-            Assert.Contains("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
+            if (string.Equals(descriptor.Id, IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.HubId, StringComparison.Ordinal))
+            {
+                Assert.DoesNotContain("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("studio-photocraft", wasmJson, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
+            }
 
             var mcpView = app.PreviewView(initialState with { ExecutionMode = "mcp" });
             var json = JsonSerializer.Serialize(mcpView, RuntimeProtocol.OptionsFor(typeof(View)));

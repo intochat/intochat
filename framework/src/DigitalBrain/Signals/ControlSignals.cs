@@ -217,3 +217,13 @@ public sealed record Click : Signal;
 /// <param name="Key">The button control's key.</param>
 [Signal("control.clicked")]
 public sealed record Clicked(string Key) : Signal;
+
+/// <summary>Submits or updates a search box query.</summary>
+/// <param name="Value">The query text.</param>
+[Signal("control.search")]
+public sealed record Search(string Value = "") : Signal;
+
+/// <summary>A search box query changed.</summary>
+/// <param name="Value">The query text.</param>
+[Signal("control.searched")]
+public sealed record Searched(string Value) : Signal;

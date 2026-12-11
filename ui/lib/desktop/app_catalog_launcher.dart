@@ -7,16 +7,18 @@ export 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
 /// Categorized "All Apps" Launcher modal displaying all apps provided by the
 /// desktop view (`AppTileNode` catalog) with search and dynamic category filters.
 class AllAppsLauncherOverlay extends StatefulWidget {
+  final List<SmartAppTileSpec> apps;
+  final ValueChanged<String> onLaunchApp;
+  final void Function(String studioId)? onLaunchCreativeStudio;
+  final VoidCallback onClose;
+
   const AllAppsLauncherOverlay({
     super.key,
     this.apps = const [],
     required this.onLaunchApp,
+    this.onLaunchCreativeStudio,
     required this.onClose,
   });
-
-  final List<SmartAppTileSpec> apps;
-  final ValueChanged<String> onLaunchApp;
-  final VoidCallback onClose;
 
   @override
   State<AllAppsLauncherOverlay> createState() => _AllAppsLauncherOverlayState();
@@ -25,6 +27,7 @@ class AllAppsLauncherOverlay extends StatefulWidget {
 class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedCategory = 'All';
+  bool _creativeFolderExpanded = false;
 
   List<String> _availableCategories() {
     final categories = <String>['All'];
@@ -78,129 +81,131 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
               radius: UiTokens.of(context).panel,
               padding: const EdgeInsets.all(22),
               shadows: UiShadows.xl(c),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Header row
-                  Row(
-                    children: [
-                      Icon(LucideIcons.layoutGrid, size: 18, color: c.accent),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'All Applications & Neurons (${widget.apps.length})',
-                              style: UiType.textStyle(
-                                15,
-                                weight: FontWeight.w700,
-                                color: c.textStrong,
-                              ),
-                            ),
-                            Text(
-                              'DigitalBrain OS Native Grains · .NET Aspire · ArtCraft Studio (WASM / MCP / CLI)',
-                              style: UiType.textStyle(12, color: c.textMuted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(
-                        width: 260,
-                        height: 36,
-                        child: TextField(
-                          key: const ValueKey('all-apps-search-input'),
-                          controller: _searchController,
-                          onChanged: (_) => setState(() {}),
-                          style: UiType.textStyle(13, color: c.textStrong),
-                          decoration: InputDecoration(
-                            hintText: 'Filter ${widget.apps.length} apps…',
-                            hintStyle: UiType.textStyle(
-                              12.5,
-                              color: c.textMuted,
-                            ),
-                            prefixIcon: Icon(
-                              LucideIcons.search,
-                              size: 14,
-                              color: c.textMuted,
-                            ),
-                            filled: true,
-                            fillColor: c.surfaceSunk,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                UiTokens.of(context).button,
-                              ),
-                              borderSide: BorderSide(color: c.borderInput),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                UiTokens.of(context).button,
-                              ),
-                              borderSide: BorderSide(color: c.borderInput),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      UiMixButton.preset(
-                        key: const ValueKey('all-apps-close-btn'),
-                        label: 'Close',
-                        style: UiMixButtonStyle.secondary,
-                        compact: true,
-                        iconData: LucideIcons.x,
-                        onPressed: widget.onClose,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  // Category filter bar
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final cat in _availableCategories())
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: UiMixButton.preset(
-                              key: ValueKey('all-apps-cat-$cat'),
-                              label: cat,
-                              compact: true,
-                              style: _selectedCategory == cat
-                                  ? UiMixButtonStyle.primary
-                                  : UiMixButtonStyle.secondary,
-                              onPressed: () =>
-                                  setState(() => _selectedCategory = cat),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  // Grid of apps
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
+              child: AnimatedSwitcher(
+                duration: UiTokens.of(context).fast,
+                switchInCurve: UiTokens.of(context).ease,
+                child: _creativeFolderExpanded
+                    ? CreativeStudioFolderSheet(
+                        key: const ValueKey('launcher-creative-folder-open'),
+                        onBack: () =>
+                            setState(() => _creativeFolderExpanded = false),
+                        onSelectStudio: (studioId) {
+                          widget.onClose();
+                          if (widget.onLaunchCreativeStudio != null) {
+                            widget.onLaunchCreativeStudio!(studioId);
+                          } else {
+                            widget.onLaunchApp('creative-studio');
+                          }
+                        },
+                      )
+                    : Column(
+                        key: const ValueKey('launcher-all-apps-grid'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final spec in filtered)
-                            _AllAppsLauncherCard(
-                              key: ValueKey('all-apps-tile-${spec.id}'),
-                              spec: spec,
-                              onTap: () {
-                                widget.onClose();
-                                widget.onLaunchApp(spec.id);
-                              },
+                          // Header row
+                          Row(
+                            children: [
+                              Icon(
+                                LucideIcons.layoutGrid,
+                                size: 18,
+                                color: c.accent,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Applications (${widget.apps.length})',
+                                      style: UiType.textStyle(
+                                        15,
+                                        weight: FontWeight.w700,
+                                        color: c.textStrong,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Workspace apps, developer tools, and Creative Studio app group',
+                                      style: UiType.textStyle(
+                                        12,
+                                        color: c.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                width: 256,
+                                child: UiMixField(
+                                  fieldKey: const ValueKey(
+                                    'all-apps-search-input',
+                                  ),
+                                  label: '',
+                                  controller: _searchController,
+                                  placeholder:
+                                      'Filter ${widget.apps.length} apps…',
+                                  leadingIcon: 'search',
+                                  clearable: true,
+                                  autocorrect: false,
+                                  onChanged: (_) => setState(() {}),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              UiMixButton.preset(
+                                key: const ValueKey('all-apps-close-btn'),
+                                label: 'Close',
+                                style: UiMixButtonStyle.secondary,
+                                compact: true,
+                                iconData: LucideIcons.x,
+                                onPressed: widget.onClose,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          // Category filter bar
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: UiMixTabs(
+                              labels: _availableCategories(),
+                              index: _availableCategories()
+                                  .indexOf(_selectedCategory)
+                                  .clamp(0, _availableCategories().length - 1),
+                              onChanged: (idx) => setState(
+                                () => _selectedCategory =
+                                    _availableCategories()[idx],
+                              ),
                             ),
+                          ),
+                          const SizedBox(height: 16),
+                          // Grid of apps
+                          Expanded(
+                            child: SingleChildScrollView(
+                              child: Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                children: [
+                                  for (final spec in filtered)
+                                    _AllAppsLauncherCard(
+                                      key: ValueKey('all-apps-tile-${spec.id}'),
+                                      spec: spec,
+                                      onTap: () {
+                                        if (CreativeStudioFolderCatalog
+                                            .isCreativeStudioGroup(spec.id)) {
+                                          setState(
+                                            () =>
+                                                _creativeFolderExpanded = true,
+                                          );
+                                          return;
+                                        }
+                                        widget.onClose();
+                                        widget.onLaunchApp(spec.id);
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
@@ -230,8 +235,15 @@ class _AllAppsLauncherCardState extends State<_AllAppsLauncherCard> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
+    final isGroup = CreativeStudioFolderCatalog.isCreativeStudioGroup(
+      widget.spec.id,
+    );
     final isArtCraft = isArtCraftApp(widget.spec.id);
-    final runtimeBadge = isArtCraft ? 'WASM · MCP · CLI' : 'Orleans Grain';
+    final subtitleText = isGroup
+        ? '16 Craft Studios · Folder'
+        : (widget.spec.description?.trim().isNotEmpty == true
+              ? widget.spec.description!.trim()
+              : widget.spec.category);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -241,53 +253,64 @@ class _AllAppsLauncherCardState extends State<_AllAppsLauncherCard> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: UiTokens.of(context).fast,
-          width: 174,
+          width: 212,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: _hover ? c.accentTint : c.surfaceSunk,
             borderRadius: BorderRadius.circular(UiTokens.of(context).card),
-            border: Border.all(color: _hover ? c.accent : c.borderHairline),
+            border: Border.all(
+              color: _hover
+                  ? c.accent.withValues(alpha: 0.5)
+                  : c.borderHairline,
+            ),
           ),
           child: Row(
             children: [
-              IcAppIcon(
-                appId: widget.spec.id,
-                icon: widget.spec.icon,
-                accentHex: widget.spec.accentHex,
-                size: 36,
-              ),
+              if (isGroup)
+                const IcAppFolderBadge(size: 38)
+              else
+                IcAppIcon(
+                  appId: widget.spec.id,
+                  icon: widget.spec.icon,
+                  accentHex: widget.spec.accentHex,
+                  size: 38,
+                ),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      widget.spec.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: UiType.textStyle(
-                        13,
-                        weight: FontWeight.w700,
-                        color: c.textStrong,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            widget.spec.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.textStyle(
+                              13,
+                              weight: FontWeight.w600,
+                              color: c.textStrong,
+                            ),
+                          ),
+                        ),
+                        if (isGroup)
+                          Icon(
+                            LucideIcons.chevronRight,
+                            size: 14,
+                            color: _hover ? c.accent : c.textMuted,
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      widget.spec.category,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: UiType.textStyle(12, color: c.textMuted),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      runtimeBadge,
+                      subtitleText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: UiType.textStyle(
-                        12,
-                        weight: FontWeight.w600,
-                        color: isArtCraft ? c.accent : c.textMuted,
+                        11.5,
+                        color: isGroup || isArtCraft ? c.accent : c.textMuted,
                       ),
                     ),
                   ],

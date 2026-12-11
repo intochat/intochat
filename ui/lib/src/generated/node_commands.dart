@@ -287,6 +287,13 @@ Future<ActivationOutcome> actQueryTableSort(
   required String column,
 }) => ctx.act(address, 'control.sort', {'column': column});
 
+/// Sends `Search` to the `searchBox` neuron at [address].
+Future<ActivationOutcome> actSearchBoxSearch(
+  NodeContext ctx,
+  String address, {
+  required String value,
+}) => ctx.act(address, 'control.search', {'value': value});
+
 /// Sends `SetValue` to the `slider` neuron at [address].
 Future<ActivationOutcome> actSliderSetValue(
   NodeContext ctx,

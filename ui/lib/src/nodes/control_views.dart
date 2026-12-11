@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../generated/node_commands.dart';
 import '../primitives/primitives.dart';
 import '../theme/ui_colors.dart';
+import '../theme/ui_icon.dart';
+import '../theme/ui_theme.dart';
 import '../theme/wire_node_values.dart';
 import 'node_common.dart';
 import 'node_context.dart';
@@ -22,6 +26,8 @@ Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
         key: ValueKey('buttonControl:${node.key}'),
         label: props.label,
         icon: props.icon,
+        compact: props.compact,
+        tooltip: props.tooltip,
         preset: preset,
         enabled: enabled,
         onPressed: enabled ? () => actButtonClick(ctx, '.') : null,
@@ -161,6 +167,11 @@ Widget renderTabStripView(TabStripViewNode node, NodeContext ctx) {
     enabled: enabled,
     child: UiMixTabs(
       labels: [for (final item in props.items) item.label],
+      icons: [
+        for (final item in props.items)
+          item.icon != null && item.icon!.isNotEmpty ? uiIcon(item.icon!) : null,
+      ],
+      badges: [for (final item in props.items) item.badge],
       // A selected id that names no tab of the props selects none.
       index: index,
       disabled: enabled
@@ -192,7 +203,11 @@ Widget renderComboBoxView(ComboBoxViewNode node, NodeContext ctx) {
       value: selected,
       items: [
         for (final option in props.options)
-          UiMixSelectItem(option.id, option.label),
+          UiMixSelectItem(
+            option.id,
+            option.label,
+            detail: option.subtitle,
+          ),
       ],
       onChanged: enabled
           ? (id) {
@@ -218,39 +233,48 @@ Widget renderListBoxView(ListBoxViewNode node, NodeContext ctx) {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
+      spacing: 2,
       children: [
         for (final (index, item) in props.items.indexed) ...[
           // A group header where the group changes from the item before.
           if (item.group != null &&
+              item.group!.trim().isNotEmpty &&
               (index == 0 || props.items[index - 1].group != item.group))
             Padding(
               key: ValueKey('${node.key}/group:$index:${item.group}'),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              padding: EdgeInsets.fromLTRB(10, index == 0 ? 4 : 12, 10, 4),
               child: Builder(
-                builder: (context) => Text(
-                  item.group!,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
+                builder: (context) {
+                  final c = UiColors.of(context);
+                  return Text(
+                    item.group!.toUpperCase(),
+                    style: UiType.textStyle(
+                      11,
+                      weight: FontWeight.w700,
+                      color: c.muted,
+                      letterSpacing: 0.6,
+                    ),
+                  );
+                },
               ),
             ),
           // A browser finds an item by its id: `flt-semantics-identifier="item:<id>"`.
-          Semantics(
-            identifier: 'item:${item.id}',
-            container: true,
-            explicitChildNodes: true,
-            child: ListTile(
-              key: ValueKey('${node.key}/${item.id}'),
-              dense: true,
-              enabled: props.isEnabled,
-              selected:
-                  props.selectionMode == ListSelectionMode.single &&
-                  item.id == selectedId,
-              title: Text(item.title),
-              subtitle: item.subtitle == null ? null : Text(item.subtitle!),
-              onTap: selectable && item.id != selectedId
-                  ? () => actListBoxSelect(ctx, '.', id: item.id)
-                  : null,
-            ),
+          UiListItem(
+            key: ValueKey('${node.key}/${item.id}'),
+            semanticsId: 'item:${item.id}',
+            title: item.title,
+            subtitle: item.subtitle,
+            icon: item.icon,
+            showAppIcon: props.showAppIcons,
+            badge: item.badge,
+            badgeTone: item.badgeTone,
+            enabled: props.isEnabled,
+            selected:
+                props.selectionMode == ListSelectionMode.single &&
+                item.id == selectedId,
+            onTap: selectable && item.id != selectedId
+                ? () => actListBoxSelect(ctx, '.', id: item.id)
+                : null,
           ),
         ],
       ],
@@ -548,4 +572,118 @@ String secretStoreFailureText(Object error) {
   }
   if (error is StateError) return 'Secret not stored: ${error.message}';
   return 'Secret not stored: $error';
+}
+
+// --- src/nodes/search_box_view.dart ---
+Widget renderSearchBoxView(SearchBoxViewNode node, NodeContext ctx) =>
+    _SearchBoxControlView(
+      key: ValueKey('searchBox:${node.key}'),
+      node: node,
+      ctx: ctx,
+    );
+
+class _SearchBoxControlView extends StatefulWidget {
+  const _SearchBoxControlView({
+    super.key,
+    required this.node,
+    required this.ctx,
+  });
+
+  final SearchBoxViewNode node;
+  final NodeContext ctx;
+
+  @override
+  State<_SearchBoxControlView> createState() => _SearchBoxControlViewState();
+}
+
+class _SearchBoxControlViewState extends State<_SearchBoxControlView> {
+  static const _debounceDuration = Duration(milliseconds: 140);
+  late final TextEditingController _controller;
+  final FocusNode _focus = FocusNode();
+  Timer? _debounce;
+  bool _dirty = false;
+  int _sent = 0;
+
+  String _serverQuery() {
+    final props = SearchBoxProps.fromJson(widget.ctx.childProps);
+    return props.value ?? widget.node.query;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: _serverQuery());
+    _focus.addListener(_onFocusChange);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SearchBoxControlView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final incoming = _serverQuery();
+    if (!_focus.hasFocus && !_dirty && _controller.text != incoming) {
+      _controller.text = incoming;
+    }
+  }
+
+  void _onFocusChange() {
+    if (!_focus.hasFocus && _debounce != null) {
+      _flush();
+    }
+  }
+
+  void _onChanged(String value) {
+    _dirty = true;
+    _debounce?.cancel();
+    if (value.isEmpty) {
+      _flush();
+      return;
+    }
+    _debounce = Timer(_debounceDuration, _flush);
+  }
+
+  void _flush() {
+    _debounce?.cancel();
+    _debounce = null;
+    final current = _controller.text;
+    final token = ++_sent;
+    unawaited(
+      actSearchBoxSearch(widget.ctx, '.', value: current)
+          .whenComplete(() {
+            if (token == _sent) _dirty = false;
+          })
+          .catchError((Object _) => ActivationOutcome.refused),
+    );
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _focus.removeListener(_onFocusChange);
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final props = SearchBoxProps.fromJson(widget.ctx.childProps);
+    final enabled = props.isEnabled && widget.ctx.interactive;
+    return Semantics(
+      label: controlNameOf(props.automationName, props.placeholder, widget.node.key),
+      container: true,
+      enabled: enabled,
+      child: UiMixField(
+        label: '',
+        controller: _controller,
+        focusNode: _focus,
+        placeholder: props.placeholder,
+        clearable: true,
+        leadingIcon: 'search',
+        autocorrect: false,
+        enabled: enabled,
+        onChanged: enabled ? _onChanged : null,
+        onSubmitted: enabled ? (_) => _flush() : null,
+      ),
+    );
+  }
 }

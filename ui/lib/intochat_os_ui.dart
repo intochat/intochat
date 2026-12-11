@@ -55,6 +55,7 @@ export 'src/design/keys.dart';
 export 'package:lucide_icons_flutter/lucide_icons.dart';
 
 export 'src/design/app_tile.dart';
+export 'src/design/app_folder_group.dart';
 export 'src/design/prompt_dock.dart';
 export 'src/design/split_stage_canvas.dart';
 export 'src/design/voice_huddle_strip.dart';

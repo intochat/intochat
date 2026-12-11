@@ -46,8 +46,13 @@ abstract final class NodeRenderer {
     QueryTableViewNode() => true,
     BrainSceneNode() => true,
     CanvasViewNode() => true,
+    MasterDetailNode() => true,
+    WorkbenchPageNode() => true,
     WebBrowserNode() => true,
-    NeuronRefNode(:final refKind) => isFillingNeuronRefKind(refKind),
+    NeuronRefNode(:final refKind, :final neuronType) => isFillingNeuronRefKind(
+      refKind,
+      neuronType: neuronType,
+    ),
     CollectionNode(:final entries) =>
       entries.length >= kVirtualizedCollectionThreshold,
     RowNode(:final children) => children.any(fills),
@@ -112,6 +117,9 @@ abstract final class NodeRenderer {
     SettingsSectionNode(:final key) => key,
     SettingRowNode(:final key) => key,
     ThreadRowNode(:final key) => key,
+    MasterDetailNode(:final key) => key,
+    WorkbenchPageNode(:final key) => key,
+    SearchBoxViewNode(:final key) => key,
     WebBrowserNode(:final key) => key,
     _ => null,
   };
@@ -178,10 +186,13 @@ abstract final class NodeRenderer {
       StepperViewNode() => renderStepperView(node, ctx),
       TreeViewNode() => renderTreeView(node, ctx),
       SliderViewNode() => renderSliderView(node, ctx),
+      SearchBoxViewNode() => renderSearchBoxView(node, ctx),
       SettingsPageNode() => renderSettingsPage(node, ctx),
       SettingsSectionNode() => renderSettingsSection(node, ctx),
       SettingRowNode() => renderSettingRow(node, ctx),
       ThreadRowNode() => renderThreadRow(node, ctx),
+      MasterDetailNode() => renderMasterDetail(node, ctx),
+      WorkbenchPageNode() => renderWorkbenchPage(node, ctx),
       UnknownNode() => const _Unsupported(),
     };
   }

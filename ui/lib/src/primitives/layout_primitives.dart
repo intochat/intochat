@@ -374,10 +374,14 @@ final class UiMixTabs extends StatefulWidget {
     required this.labels,
     required this.index,
     required this.onChanged,
+    this.icons = const [],
+    this.badges = const [],
     this.disabled = const {},
   });
 
   final List<String> labels;
+  final List<IconData?> icons;
+  final List<String?> badges;
   final int index;
   final ValueChanged<int> onChanged;
   final Set<int> disabled;
@@ -456,19 +460,24 @@ class _UiMixTabsState extends State<UiMixTabs> {
       selectedTabId: selectedTabId,
       onChanged: _handleChanged,
       child: Box(
-        style: BoxStyler().border(
-          BorderMix(
-            bottom: BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
-          ),
-        ),
+        style: BoxStyler()
+            .color(UiMixTokens.recessed())
+            .padding(EdgeInsetsGeometryMix.all(3))
+            .borderRadius(BorderRadiusGeometryMix.all(UiMixTokens.controlRadius()))
+            .border(
+              BoxBorderMix.all(
+                BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
+              ),
+            ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           primary: false,
           child: NakedTabBar(
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 for (var i = 0; i < widget.labels.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 4),
+                  if (i > 0) const SizedBox(width: 2),
                   NakedTab(
                     key: _keys[i],
                     tabId: _tabId(i),
@@ -478,44 +487,100 @@ class _UiMixTabsState extends State<UiMixTabs> {
                       final off = tabState.isDisabled;
                       final focused = tabState.isFocused;
                       final hovered = tabState.isHovered;
+                      final tabIcon = i < widget.icons.length
+                          ? widget.icons[i]
+                          : null;
+                      final tabBadge = i < widget.badges.length
+                          ? widget.badges[i]?.trim()
+                          : null;
+
                       return Opacity(
                         opacity: off ? 0.45 : 1.0,
                         child: Box(
                           key: ValueKey('ui_mix_tab_$i'),
                           style: BoxStyler()
                               .color(
-                                focused
+                                active
+                                    ? UiMixTokens.surface()
+                                    : focused
                                     ? UiMixTokens.accentTint()
                                     : hovered && !off
-                                    ? UiMixTokens.recessed().withValues(
-                                        alpha: 0.6,
+                                    ? UiMixTokens.surface().withValues(
+                                        alpha: 0.45,
                                       )
                                     : Colors.transparent,
                               )
+                              .borderRadius(
+                                BorderRadiusGeometryMix.circular(7),
+                              )
                               .padding(
                                 EdgeInsetsGeometryMix.symmetric(
-                                  vertical: 9,
+                                  vertical: 5,
                                   horizontal: 10,
                                 ),
                               )
                               .border(
-                                BorderMix(
-                                  bottom: BorderSideMix.color(
-                                    active
-                                        ? UiMixTokens.accent()
+                                BoxBorderMix.all(
+                                  BorderSideMix.color(
+                                    focused
+                                        ? UiMixTokens.focus()
+                                        : active
+                                        ? UiMixTokens.hairline()
                                         : Colors.transparent,
-                                  ).width(2.0),
+                                  ).width(focused ? 1.5 : 1.0),
+                                ),
+                              )
+                              .animate(
+                                AnimationConfig.curve(
+                                  duration: UiTokens.of(context).fast,
+                                  curve: UiTokens.of(context).ease,
                                 ),
                               ),
-                          child: Text(
-                            widget.labels[i],
-                            style: type.body.copyWith(
-                              fontSize: 12,
-                              color: active ? c.strong : c.muted,
-                              fontWeight: active
-                                  ? FontWeight.w700
-                                  : FontWeight.w400,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (tabIcon != null) ...[
+                                Icon(
+                                  tabIcon,
+                                  size: 13.5,
+                                  color: active ? c.accent : c.muted,
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Text(
+                                widget.labels[i],
+                                style: type.body.copyWith(
+                                  fontSize: 12.5,
+                                  color: active ? c.strong : c.muted,
+                                  fontWeight: active
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                              if (tabBadge != null && tabBadge.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? c.accentTint
+                                        : c.recessed,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    tabBadge,
+                                    style: UiType.tabularStyle(
+                                      11,
+                                      weight: FontWeight.w600,
+                                      color: active ? c.accent : c.muted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       );

@@ -43,5 +43,7 @@ internal static class ControlSamples
         [typeof(DiffNeuron)] = new(new CodeDiffProps("Review"), new CodeDiffState(),
             [new SetDiff([new DiffFileEntry("Auth/TokenService.cs", DiffFileChangeKind.Modified, 1, 0, [new DiffHunkEntry("@@ -1,1 +1,2 @@", [new DiffLineEntry(DiffLineKind.Added, "return true;", null, 2)])])], ReviewRound: 1, MaxRounds: 3, Verdict: "Passed"),
              new AddInlineComment("Auth/TokenService.cs", 2, "@reviewer", "Ship it.")]),
+        [typeof(SearchBoxNeuron)] = new(new SearchBoxProps("Search skills and apps…"), new SearchBoxState(),
+            [new Search("aspire"), new Search("")]),
     };
 }

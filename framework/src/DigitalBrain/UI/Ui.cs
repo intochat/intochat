@@ -118,4 +118,30 @@ public static class Ui
         Command? command = null,
         string automationName = "") =>
         new(key, appId, title, icon, category, launch, dock, appKind, description, command, automationName);
+
+    /// <summary>Creates a canonical WinUI 3 <c>ListDetailsView</c> master-detail window template.</summary>
+    public static MasterDetailNode MasterDetail(
+        string key,
+        string title,
+        Node master,
+        Node detail,
+        string? subtitle = null,
+        Node? headerActions = null,
+        Node? banner = null,
+        double masterWidth = 340,
+        string automationName = "") =>
+        new(key, title, master, detail, subtitle, headerActions, banner, masterWidth, automationName);
+
+    /// <summary>Creates a canonical studio/IDE workbench page with deterministic <c>Expanded</c> stage geometry.</summary>
+    public static WorkbenchPageNode WorkbenchPage(
+        string key,
+        string title,
+        Node stage,
+        string? subtitle = null,
+        Node? headerActions = null,
+        Node? toolbar = null,
+        Node? banner = null,
+        bool padStage = true,
+        string automationName = "") =>
+        new(key, title, stage, subtitle, headerActions, toolbar, banner, padStage, automationName);
 }

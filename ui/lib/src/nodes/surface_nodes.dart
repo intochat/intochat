@@ -522,9 +522,9 @@ class _NavItemPillState extends State<_NavItemPill> {
     final selected = node.selected;
     final interactive = widget.ctx.interactive;
     final bg = selected
-        ? c.accent
+        ? c.accentTint
         : (_hover && interactive ? c.menuHover : Colors.transparent);
-    final fg = selected ? c.onAccent : (_hover ? c.strong : c.body);
+    final fg = selected ? c.strong : (_hover ? c.strong : c.body);
     final iconData =
         (node.icon.isNotEmpty ? uiIcon(node.icon) : null) ??
         LucideIcons.circleDot;
@@ -578,15 +578,30 @@ class _NavItemPillState extends State<_NavItemPill> {
                 decoration: BoxDecoration(
                   color: bg,
                   borderRadius: BorderRadius.circular(tokens.sm),
-                  border: _focused ? Border.all(color: c.accent) : null,
+                  border: _focused
+                      ? Border.all(color: c.accent)
+                      : selected
+                      ? Border.all(color: c.accent.withValues(alpha: 0.28))
+                      : null,
                 ),
                 child: Row(
                   children: [
-                    const SizedBox(width: 10),
+                    if (selected)
+                      Container(
+                        width: 3,
+                        height: hasSubtitle ? 20 : 15,
+                        margin: const EdgeInsets.only(left: 3, right: 6),
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      )
+                    else
+                      const SizedBox(width: 10),
                     Icon(
                       iconData,
                       size: 16,
-                      color: selected ? c.onAccent : c.muted,
+                      color: selected ? c.accent : c.muted,
                     ),
                     SizedBox(width: tokens.p6),
                     Expanded(

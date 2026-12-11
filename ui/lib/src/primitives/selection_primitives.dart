@@ -936,8 +936,8 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
 
     var boxStyle = BoxStyler()
         .color(UiMixTokens.surface())
-        .height(48)
-        .padding(EdgeInsetsGeometryMix.symmetric(horizontal: 14))
+        .height(tokens.inputHeight)
+        .padding(EdgeInsetsGeometryMix.symmetric(horizontal: 12))
         .borderRadius(BorderRadiusGeometryMix.circular(radius))
         .border(
           BoxBorderMix.all(

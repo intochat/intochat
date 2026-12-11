@@ -87,6 +87,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         await FollowChild<IMarkdrawCanvas, SelectionChanged>("canvas");
         await FollowChild<IDiffControl, DiffUpdated>("codeDiff");
         await FollowChild<IDiffControl, DiffCommentAdded>("codeDiff");
+        await FollowChild<ISearchBoxControl, Searched>("searchBox");
         foreach (var thread in ThreadSlots)
         {
             await FollowChild<IChatThreadControl, MessageAppended>(thread);
@@ -172,6 +173,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     [On] public Task OnCanvasCleared(CanvasCleared cleared) => Show(Log(cleared));
     [On] public Task OnDiffUpdated(DiffUpdated updated) => Show(Log(updated));
     [On] public Task OnDiffCommentAdded(DiffCommentAdded added) => Show(Log(added));
+    [On] public Task OnSearched(Searched searched) => Show(Log(searched));
 
     private GalleryState Log<TSignal>(TSignal signal) where TSignal : Signal
     {
@@ -257,6 +259,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
                 [new("src", "src", IsFolder: true), new("app", "app.cs", "src"), new("docs", "docs", IsFolder: true), new("guide", "guide.md", "docs"), new("readme", "README.md")],
                 AutomationName: "Files"))],
             "slider" => [Child<ISliderControl, SliderProps>("slider", new SliderProps("Volume", 0, 100, 5, "%"))],
+            "searchBox" => [Child<ISearchBoxControl, SearchBoxProps>("searchBox", new SearchBoxProps("Filter skills, apps, or neurons…"))],
             "canvas" => [Child<IMarkdrawCanvas, CanvasProps>("canvas", new CanvasProps("System Architecture", "/work/architecture.markdraw"))],
             "codeDiff" => [Child<IDiffControl, CodeDiffProps>("codeDiff", new CodeDiffProps("Code Diff"))],
             "chatThread" => [Thread("chatThread", new ChatThreadProps("Write a message", AutomationName: "Chat thread"))],

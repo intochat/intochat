@@ -7,6 +7,9 @@ import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import '../theme/wire_node_values.dart';
 import '../composition/child_route.dart';
+import '../composition/live_child_neurons.dart';
+import 'control_views.dart';
+import 'node_common.dart' show keyedControl;
 import 'node_context.dart';
 
 /// Maximum nested `NeuronRef` composition depth before halting recursion.
@@ -85,12 +88,222 @@ Widget renderNeuronRef(NeuronRefNode node, NodeContext ctx) {
   }
 
   final props = node.props;
+  final propsMap = props is Map
+      ? Map<String, dynamic>.from(props)
+      : const <String, dynamic>{};
+
+  // Zero-latency synchronous fast-path for controlled UI ControlNeurons:
+  // When a `child` carries its `neuronType` and controlled props (so the parent
+  // already decided the drawn value), render on Frame 1 with zero HTTP round-trip
+  // or EmbedSkeleton flicker, while keeping LiveChildNeurons registration,
+  // `flt-semantics-identifier="child:<path>"`, and `POST /act` routing identical!
+  final fastChild = _tryRenderControlledChildFastPath(
+    node: node,
+    rawUri: rawUri,
+    propsMap: propsMap,
+    ctx: ctx,
+  );
+  if (fastChild != null) return fastChild;
+
   return ctx.reference?.call(
         node.refKind,
         node.neuronUri,
-        props is Map ? Map<String, dynamic>.from(props) : const {},
+        propsMap,
       ) ??
       _NeuronUriChip(neuronUri: node.neuronUri);
+}
+
+String _extractChildKey(String rawUri) {
+  if (isChildKey(rawUri)) return rawUri;
+  final slash = rawUri.lastIndexOf('/');
+  if (slash > 0 && slash + 1 < rawUri.length) {
+    final tail = rawUri.substring(slash + 1);
+    if (isChildKey(tail)) return tail;
+  }
+  return '';
+}
+
+Widget? _tryRenderControlledChildFastPath({
+  required NeuronRefNode node,
+  required String rawUri,
+  required Map<String, dynamic> propsMap,
+  required NodeContext ctx,
+}) {
+  if (node.refKind != 'child') return null;
+  final type = node.neuronType?.trim() ?? '';
+  if (type.isEmpty || propsMap.isEmpty) return null;
+  final childKey = _extractChildKey(rawUri);
+  if (childKey.isEmpty) return null;
+
+  final nextChildPath = ctx.childPath.isEmpty
+      ? childKey
+      : '${ctx.childPath}/$childKey';
+  final root = ctx.neuron;
+  final childCtx = NodeContext(
+    view: '$root/children/$nextChildPath',
+    generation: ctx.generation,
+    send: ctx.send,
+    load: ctx.load,
+    reload: ctx.reload,
+    watch: ctx.watch,
+    watchSignal: ctx.watchSignal,
+    callNeuron: ctx.callNeuron,
+    onActivate: ctx.onActivate,
+    knowsApp: ctx.knowsApp,
+    reference: ctx.reference,
+    events: ctx.events,
+    confirmation: false,
+    enabled: ctx.enabled,
+    depth: ctx.depth + 1,
+    childDepth: ctx.childDepth + 1,
+    childAncestors: {...ctx.childAncestors, '$root/children/$nextChildPath'},
+    actNeuron: root,
+    childPath: nextChildPath,
+    transcribe: ctx.transcribe,
+    talk: ctx.talk,
+    speak: ctx.speak,
+    fetchAttachment: ctx.fetchAttachment,
+    uploadAttachment: ctx.uploadAttachment,
+    sendWithAttachments: ctx.sendWithAttachments,
+    storeSecret: ctx.storeSecret,
+    createAudioOut: ctx.createAudioOut,
+    createMicStream: ctx.createMicStream,
+    childProps: propsMap,
+  );
+
+  final Widget? rendered = switch (type) {
+    'control.button' => keyedControl(
+      childKey,
+      renderButtonView(ButtonViewNode(key: childKey, clickCount: 0), childCtx),
+    ),
+    'control.checkBox' when propsMap['isOn'] is bool => keyedControl(
+      childKey,
+      renderCheckBoxView(
+        CheckBoxViewNode(key: childKey, isOn: propsMap['isOn'] as bool),
+        childCtx,
+      ),
+    ),
+    'control.toggleSwitch' when propsMap['isOn'] is bool => keyedControl(
+      childKey,
+      renderToggleSwitchView(
+        ToggleSwitchViewNode(key: childKey, isOn: propsMap['isOn'] as bool),
+        childCtx,
+      ),
+    ),
+    'control.tabStrip' when propsMap['selectedId'] is String => keyedControl(
+      childKey,
+      renderTabStripView(
+        TabStripViewNode(
+          key: childKey,
+          selectedId: propsMap['selectedId'] as String,
+        ),
+        childCtx,
+      ),
+    ),
+    'control.comboBox' when propsMap['selectedId'] is String => keyedControl(
+      childKey,
+      renderComboBoxView(
+        ComboBoxViewNode(
+          key: childKey,
+          selectedId: propsMap['selectedId'] as String,
+        ),
+        childCtx,
+      ),
+    ),
+    'control.listBox'
+        when propsMap['selectedId'] is String ||
+            propsMap['selectionMode'] == 'None' ||
+            propsMap['onSelect'] != null =>
+      keyedControl(
+        childKey,
+        renderListBoxView(
+          ListBoxViewNode(
+            key: childKey,
+            selectedId: propsMap['selectedId'] as String?,
+          ),
+          childCtx,
+        ),
+      ),
+    'control.searchBox'
+        when propsMap['value'] is String || propsMap['onSearch'] != null =>
+      keyedControl(
+        childKey,
+        renderSearchBoxView(
+          SearchBoxViewNode(
+            key: childKey,
+            query: (propsMap['value'] as String?) ?? '',
+          ),
+          childCtx,
+        ),
+      ),
+    'control.slider' when propsMap['value'] is num => keyedControl(
+      childKey,
+      renderSliderView(
+        SliderViewNode(
+          key: childKey,
+          value: (propsMap['value'] as num).toDouble(),
+        ),
+        childCtx,
+      ),
+    ),
+    _ => null,
+  };
+
+  if (rendered == null) return null;
+  return _LiveChildMountTracker(
+    key: ValueKey('fast-child:$root/$nextChildPath'),
+    root: root,
+    childPath: nextChildPath,
+    child: Semantics(
+      identifier: 'child:$nextChildPath',
+      container: true,
+      explicitChildNodes: true,
+      child: rendered,
+    ),
+  );
+}
+
+class _LiveChildMountTracker extends StatefulWidget {
+  const _LiveChildMountTracker({
+    super.key,
+    required this.root,
+    required this.childPath,
+    required this.child,
+  });
+
+  final String root;
+  final String childPath;
+  final Widget child;
+
+  @override
+  State<_LiveChildMountTracker> createState() => _LiveChildMountTrackerState();
+}
+
+class _LiveChildMountTrackerState extends State<_LiveChildMountTracker> {
+  @override
+  void initState() {
+    super.initState();
+    LiveChildNeurons.instance.mount(widget.root, widget.childPath);
+  }
+
+  @override
+  void didUpdateWidget(covariant _LiveChildMountTracker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.root != widget.root ||
+        oldWidget.childPath != widget.childPath) {
+      LiveChildNeurons.instance.unmount(oldWidget.root, oldWidget.childPath);
+      LiveChildNeurons.instance.mount(widget.root, widget.childPath);
+    }
+  }
+
+  @override
+  void dispose() {
+    LiveChildNeurons.instance.unmount(widget.root, widget.childPath);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _NeuronUriChip extends StatelessWidget {

@@ -36,6 +36,7 @@ public sealed class CreativeStudioComponentFacts
         => ScreenBaseline.Cases(typeof(CreativeStudioApp), os =>
         {
             os.RegisterCatalog();
+            os.Register(typeof(UiModule).Assembly);
             os.Register(typeof(CreativeStudioApp).Assembly);
         });
 
@@ -81,6 +82,7 @@ public sealed class CreativeStudioComponentFacts
 
         await using var os = TestOS.Local();
         os.RegisterCatalog();
+        os.Register(typeof(UiModule).Assembly);
         os.Register(typeof(CreativeStudioApp).Assembly);
         var installed = await os.Install<CreativeStudioApp>();
 
@@ -96,8 +98,46 @@ public sealed class CreativeStudioComponentFacts
 
             var wasmView = installed.App.Render();
             var wasmJson = JsonSerializer.Serialize(wasmView, RuntimeProtocol.OptionsFor(typeof(View)));
-            Assert.Contains("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"tone\":\"working\"", wasmJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("Bundle: Cached", wasmJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("run-default", wasmJson, StringComparison.Ordinal);
+
+            if (string.Equals(studio.Id, ArtCraftCatalog.HubId, StringComparison.Ordinal))
+            {
+                Assert.DoesNotContain("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("Photo", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("Video", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("Vector, Layout", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("3D, CAD", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("hub-search", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("studio-photocraft", wasmJson, StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Contains("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("studio-artcraft", wasmJson, StringComparison.Ordinal);
+                Assert.Contains("studio-picker", wasmJson, StringComparison.Ordinal);
+                Assert.DoesNotContain("\"key\":\"studio-vectorcraft\"", wasmJson, StringComparison.Ordinal);
+            }
         }
+
+        // Hub search filters studios cleanly and studio-picker ComboBox child switches active studio.
+        await installed.Request("switch-studio", new CreativeStudioSwitchStudio(ArtCraftCatalog.HubId));
+        await installed.Request("search", new CreativeStudioSearch("lumetri-no-match"));
+        var emptyHubJson = JsonSerializer.Serialize(installed.App.Render(), RuntimeProtocol.OptionsFor(typeof(View)));
+        Assert.Contains("No matching craft studios", emptyHubJson, StringComparison.Ordinal);
+        await installed.Request("search", new CreativeStudioSearch(string.Empty));
+
+        await installed.Request("switch-studio", new CreativeStudioSwitchStudio("photocraft"));
+        using (os.Edge.Enter(os.Edge.Person("local", "local", new BrainId("local"))))
+        {
+            await installed.Screen.Dispatch(new Command(
+                CreativeStudioView.StudioPickerKey,
+                "control.select",
+                JsonSerializer.SerializeToElement(new DigitalBrain.UI.Commands.Select("deckcraft"), JsonSerializerOptions.Web)));
+            await os.Idle();
+        }
+        Assert.Equal("deckcraft", installed.App.State.ActiveStudioId);
 
         // Switching to mcp mode renders studio-specific native controls for PhotoCraft and FilmCraft.
         await installed.Request("switch-mode", new CreativeStudioSwitchMode("mcp"));
@@ -106,6 +146,7 @@ public sealed class CreativeStudioComponentFacts
         Assert.Contains("preset-warm", photoJson, StringComparison.Ordinal);
         Assert.Contains("preset-cutout", photoJson, StringComparison.Ordinal);
         Assert.Contains("toggle-layer-0", photoJson, StringComparison.Ordinal);
+        Assert.Contains("mode-wasm-ui", photoJson, StringComparison.Ordinal);
 
         await installed.Request("toggle-layer", new CreativeStudioToggleLayer(LayerIndex: 0));
         Assert.StartsWith("[Hidden] ", installed.App.State.LayersOrTracks[0], StringComparison.Ordinal);

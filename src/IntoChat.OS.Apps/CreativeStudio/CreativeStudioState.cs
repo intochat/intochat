@@ -123,7 +123,8 @@ public sealed record CreativeStudioAppState(
     string McpEndpointUri = "neuron://local/mcp/artcraft",
     int[]? HiddenLayerIndices = null,
     string? ActivePreset = null,
-    WasmBundleStatus BundleStatus = WasmBundleStatus.Builtin)
+    WasmBundleStatus BundleStatus = WasmBundleStatus.Builtin,
+    string SearchQuery = "")
 {
     public CreativeStudioAppState() : this(
         ArtCraftCatalog.HubId,
@@ -140,7 +141,8 @@ public sealed record CreativeStudioAppState(
         "neuron://local/mcp/artcraft",
         [],
         null,
-        WasmBundleStatus.Builtin)
+        WasmBundleStatus.Builtin,
+        string.Empty)
     { }
 
     [Invariant("ActiveStudioId identifies a supported ArtCraft studio."), JsonIgnore]

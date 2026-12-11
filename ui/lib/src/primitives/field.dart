@@ -218,9 +218,9 @@ class _UiMixFieldState extends State<UiMixField> {
                 : ExcludeSemantics(
                     child: Text(
                       placeholder,
-                      style: Theme.of(context).textTheme.bodyLarge!
-                          .merge(style)
-                          .merge(hintStyle),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: hintStyle,
                     ),
                   ),
             enabledBorder: InputBorder.none,

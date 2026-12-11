@@ -99,20 +99,32 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
         return AddChild<TChild>(key, props);
     }
 
-    private NeuronRef AddChild<TChild>(string key, ControlProps? props)
+    /// <summary>Mounts a child control neuron identified by <paramref name="childContract"/> with <paramref name="props"/> during <see cref="Render"/>.</summary>
+    public NeuronRef MountControlFromExtension(Type childContract, string key, ControlProps props)
+    {
+        ArgumentNullException.ThrowIfNull(childContract);
+        ArgumentNullException.ThrowIfNull(props);
+        return AddChildByType(childContract, key, props);
+    }
+
+    private NeuronRef AddChild<TChild>(string key, ControlProps? props) => AddChildByType(typeof(TChild), key, props);
+
+    private NeuronRef AddChildByType(Type childContract, string key, ControlProps? props)
     {
         ScreenExtensions.CheckChildKey(key);
         var rendering = _rendering ?? throw new InvalidOperationException($"Child '{key}' of '{Alias}' is rendered outside Render.");
         var parent = IsAttached ? Id : new NeuronId(new BrainId("preview"), "preview", "preview");
-        var child = new NeuronId(parent.Brain, TypeOf(typeof(TChild)), ScreenExtensions.ChildAddress(parent, key));
+        var neuronType = TypeOf(childContract);
+        var child = new NeuronId(parent.Brain, neuronType, ScreenExtensions.ChildAddress(parent, key));
         if (!rendering.TryAdd(key, new ChildEntry(child, props))) { throw new InvalidOperationException($"The view of '{Alias}' names child '{key}' twice."); }
-        if (props is null) { return new NeuronRef(NeuronRef.ChildKind, child.ToString()); }
+        var controlType = neuronType.StartsWith("control.", StringComparison.Ordinal) ? neuronType : null;
+        if (props is null) { return new NeuronRef(NeuronRef.ChildKind, child.ToString(), NeuronType: controlType); }
         var wire = PooledJson.Encode(props, props.GetType());
         if (HoldsChildRef(wire))
         {
             throw new InvalidOperationException($"The props of child '{key}' of '{Alias}' hold a child; control content is data nodes only.");
         }
-        return new NeuronRef(NeuronRef.ChildKind, child.ToString(), wire);
+        return new NeuronRef(NeuronRef.ChildKind, child.ToString(), wire, controlType);
     }
 
     // True when the JSON holds a neuronRef node of refKind "child" at any depth.

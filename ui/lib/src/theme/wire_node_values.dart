@@ -591,11 +591,23 @@ WireViewTransition parseViewTransition(String raw) =>
       _ => WireViewTransition.none,
     };
 
-bool isFillingNeuronRefKind(String refKind) =>
-    switch (refKind.trim().toLowerCase()) {
-      'viewport' || 'webbrowser' || 'child' => true,
+bool isFillingNeuronRefKind(String refKind, {String? neuronType}) {
+  final kind = refKind.trim().toLowerCase();
+  if (kind == 'viewport' || kind == 'webbrowser') return true;
+  if (kind == 'child') {
+    final type = neuronType?.trim();
+    if (type == null || type.isEmpty) return true;
+    return switch (type) {
+      'control.chatThread' ||
+      'control.canvas' ||
+      'control.queryTable' ||
+      'control.kanban' ||
+      'control.codeDiff' => true,
       _ => false,
     };
+  }
+  return false;
+}
 
 bool isContainerSurfaceFillable(String surfaceKind) =>
     switch (parseSurfaceVariant(surfaceKind).kind) {
