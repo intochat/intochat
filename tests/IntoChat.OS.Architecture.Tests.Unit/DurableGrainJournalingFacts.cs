@@ -3,14 +3,46 @@ using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Modules.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Orleans;
+using Orleans.Hosting;
 using Orleans.Journaling;
 using Orleans.Journaling.Json;
+using Orleans.Serialization;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
 public sealed class DurableGrainJournalingFacts
 {
+    [Fact]
+    public void EveryOrleansGrainInterfacePassesSerializerConfigurationValidator()
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        builder.UseOrleans(silo =>
+        {
+            silo.UseLocalhostClustering();
+            silo.Services.AddSerializer(serializer =>
+            {
+                foreach (var assembly in ProductionArchitecture.Assemblies)
+                {
+                    serializer.AddAssembly(assembly);
+                }
+            });
+        });
+
+        using var host = builder.Build();
+        var validators = host.Services.GetServices<IConfigurationValidator>()
+            .Where(static v => v.GetType().Name.Contains("SerializerConfigurationValidator", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.NotEmpty(validators);
+        foreach (var validator in validators)
+        {
+            validator.ValidateConfiguration();
+        }
+    }
+
     [Fact]
     public void EveryDurableGrainStatePayloadHasRegisteredSourceGeneratedJsonTypeInfo()
     {

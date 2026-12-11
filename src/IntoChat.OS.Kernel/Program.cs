@@ -34,9 +34,16 @@ catch (Exception ex) when (ex is not OutOfMemoryException)
 {
     // Return a clean non-zero exit code instead of letting an unhandled exception hit CoreCLR's
     // PROCAbort -> glibc abort() path, which on Linux x86_64 PID 1 degrades into SIGSEGV (exit 139).
-    app?.Logger.LogCritical(ex, "IntoChat OS kernel terminated with a fatal startup error.");
     await Console.Error.WriteLineAsync($"Fatal startup error: {ex}");
     await Console.Error.FlushAsync();
+    try
+    {
+        app?.Logger.LogCritical(ex, "IntoChat OS kernel terminated with a fatal startup error.");
+    }
+    catch (Exception logEx) when (logEx is not OutOfMemoryException)
+    {
+        await Console.Error.WriteLineAsync($"Startup logger already disposed: {logEx.Message}");
+    }
     Environment.ExitCode = 1;
 }
 finally

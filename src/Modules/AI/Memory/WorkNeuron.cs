@@ -304,15 +304,15 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
 [Alias("ai.work.item-grain")]
 internal interface IWorkItemGrain : IGrainWithStringKey
 {
-    Task<WorkSnapshot?> InspectAsync(CancellationToken ct = default);
+    Task<byte[]?> InspectAsync(CancellationToken ct = default);
 }
 
 [GrainType("ai.work.item")]
 internal sealed class WorkItemGrain(IDurableStateManager stateManager) : DurableGrain, IWorkItemGrain
 {
-    private readonly IDurableValue<WorkSnapshot?> _snapshot = stateManager.GetOrAddValue<WorkSnapshot?>("snapshot");
+    private readonly IDurableValue<byte[]?> _snapshot = stateManager.GetOrAddValue<byte[]?>("snapshot");
 
-    public Task<WorkSnapshot?> InspectAsync(CancellationToken ct = default)
+    public Task<byte[]?> InspectAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(_snapshot.Value);
