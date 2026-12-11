@@ -15,13 +15,18 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// page-chaining signals, and persists <see cref="PendingSqliteImport"/> jobs so interrupted imports auto-resume
 /// from <c>WorkItemGrain</c>'s durable WAL cursor.
 /// </summary>
+internal interface IMemoryIngestionPump
+{
+    Task PumpNextPageAsync(CancellationToken ct = default);
+}
+
 [Neuron(NeuronType, State = "memory-ingestion")]
 [Reacts(typeof(IConversation), typeof(UserMessagePosted))]
 [Reacts(typeof(IPersonalMemory), typeof(AttachmentStored))]
 [Reacts(typeof(IAttachments), typeof(AttachmentStored))]
 internal sealed class MemoryIngestionNeuron(
     EdgeAuthority? edgeAuthority = null,
-    ILogger<MemoryIngestionNeuron>? logger = null) : Neuron<MemoryIngestionState>
+    ILogger<MemoryIngestionNeuron>? logger = null) : Neuron<MemoryIngestionState>, IMemoryIngestionPump
 {
     internal const string NeuronType = "ai.memory.ingestion";
     internal const string OwnerId = "ino/ino-memory-import";
@@ -156,6 +161,12 @@ internal sealed class MemoryIngestionNeuron(
         }
     }
 
+    public Task PumpNextPageAsync(CancellationToken ct = default)
+    {
+        RequireSameBrain();
+        return PumpNextActivePageAsync(ct);
+    }
+
     private void ScheduleNextPumpTurn()
     {
         if (State.ActiveImports.Length == 0)
@@ -167,8 +178,9 @@ internal sealed class MemoryIngestionNeuron(
         if (IsVirtualTestClock)
         {
             // TestOS uses a manual TestClock that does not tick wall-clock timers unless advanced;
-            // Defer schedules an independent post-turn execution on TestNeuronHost.
-            Defer(() => PumpNextActivePageAsync(CancellationToken.None));
+            // Defer dispatches a real non-interleaved turn via proxy so concurrent reaction turns stay serialized
+            // and chained Defer turns flush deterministically through TestNeuronHost.Turn.
+            Defer(() => Get<IMemoryIngestionPump>(Id).PumpNextPageAsync(CancellationToken.None));
             return;
         }
 
