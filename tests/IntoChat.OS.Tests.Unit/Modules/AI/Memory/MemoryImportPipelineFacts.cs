@@ -77,6 +77,10 @@ public sealed class MemoryImportPipelineFacts
             Assert.Equal(MemoryEntryKind.PlaudRecording, recordingGrain!.Kind);
             Assert.NotEmpty(recordingGrain.Transcript);
 
+            var secondPageRecording = await os.Brain.Get<IMemoryEntry>("plaud:rec-3").Read(Ct);
+            Assert.NotNull(secondPageRecording);
+            Assert.Equal("Second page follow-up", secondPageRecording!.Title);
+
             // Verify Qdrant vector index carries MemoryId pointers back to the IMemoryEntry grains!
             var meetingHits = await index.SearchAsync(Brain.Value, new PersonalMemorySearchRequest("budget review Marta"), Ct);
             Assert.Contains(meetingHits, static h => h.Kind == "meeting" && h.Title == "Budget review" && h.MemoryId == "cal:ev-1");
@@ -314,6 +318,7 @@ public sealed class MemoryImportPipelineFacts
                 CREATE TABLE recordings (file_id TEXT, name TEXT, start_at_ms INTEGER, primary_summary_md TEXT, polished_transcript_text TEXT, transcript_text TEXT, outline_json TEXT);
                 INSERT INTO recordings VALUES ('rec-1', 'Budget call', {start + 120_000}, '## Action Items' || char(10) || '### @Jeff' || char(10) || '- Send the Qdrant migration plan', 'Jeff: we agreed on the Qdrant migration plan' || char(10) || 'Marta: numbers look fine', 'raw', '{outlineJson}');
                 INSERT INTO recordings VALUES ('rec-2', 'Walk and talk', {start + 999_000_000}, NULL, '', 'Just thinking out loud', NULL);
+                INSERT INTO recordings VALUES ('rec-3', 'Second page follow-up', {start + 999_900_000}, NULL, '', 'Verifies multi-page TestClock pump chaining', NULL);
                 """;
             await cmd.ExecuteNonQueryAsync(Ct);
         }
