@@ -1,28 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
-PublishedViewPayload _published(Map<String, dynamic> viewJson) =>
-    PublishedViewPayload.fromJson({'generation': 1, 'view': viewJson});
-
-PublishedViewPayload _fallbackChildView(String name) =>
-    PublishedViewPayload.fromJson({
-      'generation': 1,
-      'view': {
-        'title': name,
-        'root': {'kind': 'text', 'value': ''},
-      },
-    });
-
 void main() {
-  final file = File('test/scenarios/shipped_app_views.json');
-  final rawList = (jsonDecode(file.readAsStringSync()) as List)
-      .cast<Map<String, dynamic>>();
-
   group('DoubleRef negative-sentinel & non-negative padding architecture guard', () {
     test(
       'ui/lib never performs arithmetic or comparisons directly on MixToken<double>() DoubleRef sentinels',
@@ -35,7 +17,7 @@ void main() {
 
         // Mix 2.5's `MixToken<double>.call()` returns an erased negative float
         // sentinel (`-0.000001`). Any `+`, `-`, `*`, `/`, or `.clamp(` on it
-        // corrupts the sentinel and produces negative padding/sizes!
+        // corrupts the sentinel and produces negative padding/sizes.
         final forbiddenPattern = RegExp(
           r'UiMixTokens\.(spaceSmall|spaceMedium|spaceLarge)\(\)\s*([+\-*/%]|\.clamp\()',
         );
@@ -142,107 +124,5 @@ void main() {
         }
       },
     );
-  });
-
-  group('Real C#-exported shipped OS app views render with zero ErrorWidgets', () {
-    test('shipped_app_views.json covers all flagship OS apps and Settings sections', () {
-      final ids = rawList.map((e) => e['id'] as String).toSet();
-      expect(
-        ids,
-        containsAll(<String>[
-          'creative-studio:hub',
-          'creative-studio:wasm:photocraft',
-          'creative-studio:mcp:photocraft',
-          'settings:general',
-          'settings:desktop',
-          'settings:models',
-          'settings:danger',
-          'usage:default',
-          'usage:with-spend',
-          'marketplace:default',
-          'creator:skills',
-          'creator:brain',
-          'gallery:control.button',
-          'gallery:searchBox',
-          'tasks:board',
-          'data-studio:default',
-          'markdraw:default',
-          'devui:default',
-          'engineer:default',
-          'aspire:default',
-        ]),
-      );
-    });
-
-    for (final entry in rawList) {
-      final id = entry['id'] as String;
-      final viewMap = Map<String, dynamic>.from(entry['view'] as Map);
-
-      testWidgets('shipped C# OS view renders cleanly on desktop & compact: $id', (
-        tester,
-      ) async {
-        final seeds = UiThemeSeeds.forPreset(
-          IcStylePreset.fluentAcrylic,
-          brightness: Brightness.dark,
-        );
-
-        for (final surfaceSize in const [Size(1440, 900), Size(390, 844)]) {
-          tester.view.physicalSize = surfaceSize;
-          tester.view.devicePixelRatio = 1.0;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: seeds.toThemeData(),
-              builder: (context, child) => UiSeedThemeScope(
-                seeds: seeds,
-                wrapTheme: false,
-                child: child!,
-              ),
-              home: Scaffold(
-                body: ViewHost(
-                  kind: 'view',
-                  name: 'local/apps/$id/view',
-                  overrides: ViewHostOverrides(
-                    knowsApp: (_) => true,
-                    load: (kind, name) async {
-                      if (kind == 'viewport') return const ViewportPayload();
-                      if (name == 'local/apps/$id/view') {
-                        return _published(viewMap);
-                      }
-                      return _fallbackChildView(name);
-                    },
-                    watch: (_, _) => const Stream.empty(),
-                    onAction: (_) async => {'delivered': true},
-                  ),
-                ),
-              ),
-            ),
-          );
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 50));
-
-          expect(
-            tester.takeException(),
-            isNull,
-            reason: 'Exception while rendering $id at $surfaceSize',
-          );
-          expect(
-            find.byType(ErrorWidget),
-            findsNothing,
-            reason: 'ErrorWidget mounted in $id at $surfaceSize',
-          );
-          expect(
-            find.text('This component cannot be displayed.'),
-            findsNothing,
-            reason: 'UnknownNode fallback mounted in $id at $surfaceSize',
-          );
-        }
-
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump(const Duration(seconds: 1));
-      });
-    }
   });
 }

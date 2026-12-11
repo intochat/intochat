@@ -372,30 +372,66 @@ public static partial class MarkdrawSceneEngine
             return null;
         }
 
-        var arrowMatch = ArrowLineRegex().Match(line);
-        if (arrowMatch.Success)
+        var firstSpace = line.IndexOf(' ');
+        var keyword = (firstSpace > 0 ? line[..firstSpace] : line).Trim().ToLowerInvariant();
+        if (keyword is "arrow" or "line")
         {
-            var fromId = arrowMatch.Groups["from"].Value.Trim();
-            var toId = arrowMatch.Groups["to"].Value.Trim();
-            var label = arrowMatch.Groups["label"].Success ? arrowMatch.Groups["label"].Value : string.Empty;
+            string? fromId = null;
+            string? toId = null;
+            string label;
+
+            var arrowMatch = ArrowLineRegex().Match(line);
+            if (arrowMatch.Success)
+            {
+                fromId = StripEndpointSuffix(arrowMatch.Groups["from"].Value);
+                toId = StripEndpointSuffix(arrowMatch.Groups["to"].Value);
+                label = arrowMatch.Groups["label"].Success ? arrowMatch.Groups["label"].Value : (ExtractStandaloneQuotedLabel(line) ?? string.Empty);
+            }
+            else
+            {
+                var fromToMatch = ArrowFromToRegex().Match(line);
+                if (fromToMatch.Success)
+                {
+                    fromId = StripEndpointSuffix(fromToMatch.Groups["from"].Value);
+                    toId = StripEndpointSuffix(fromToMatch.Groups["to"].Value);
+                }
+                label = ExtractStandaloneQuotedLabel(line) ?? string.Empty;
+            }
+
+            if (string.IsNullOrWhiteSpace(fromId) || string.IsNullOrWhiteSpace(toId))
+            {
+                return null;
+            }
+
             var color = MatchTokenValue(line, "color") ?? "#10b981";
-            var explicitId = MatchTokenValue(line, "id") ?? $"arrow-{SlugId(fromId)}-{SlugId(toId)}";
-            return new MarkdrawElementSummary(explicitId, "arrow", label, 0, 0, 0, 0, fromId, toId, color);
+            var explicitId = MatchTokenValue(line, "id") ?? $"{keyword}-{SlugId(fromId)}-{SlugId(toId)}";
+            return new MarkdrawElementSummary(explicitId, keyword, label, 0, 0, 0, 0, fromId, toId, color);
         }
 
-        var shapeMatch = ShapeLineRegex().Match(line);
-        if (!shapeMatch.Success)
+        if (keyword is "freedraw")
         {
-            return line.StartsWith("freedraw", StringComparison.OrdinalIgnoreCase)
-                ? new MarkdrawElementSummary(MatchTokenValue(line, "id") ?? $"freedraw-{fallbackIndex}", "freedraw", "User Freehand Stroke", 0, 0, 120, 60, Color: "#f59e0b")
-                : null;
+            var freeId = MatchTokenValue(line, "id") ?? $"freedraw-{fallbackIndex}";
+            var freeColor = MatchTokenValue(line, "color") ?? "#f59e0b";
+            return new MarkdrawElementSummary(freeId, "freedraw", "User Freehand Stroke", 0, 0, 120, 60, Color: freeColor);
         }
 
-        var kind = shapeMatch.Groups["kind"].Value.ToLowerInvariant();
-        var shapeLabel = shapeMatch.Groups["label"].Value;
-        var id = MatchTokenValue(line, "id") ?? $"{kind}-{SlugId(shapeLabel)}";
+        if (keyword is not ("rect" or "rectangle" or "ellipse" or "circle" or "diamond" or "frame" or "text" or "note"))
+        {
+            return null;
+        }
+
+        var kind = keyword switch
+        {
+            "rectangle" => "rect",
+            "circle" => "ellipse",
+            _ => keyword,
+        };
+        var id = MatchTokenValue(line, "id");
+        var shapeLabel = ExtractStandaloneQuotedLabel(line) ?? id ?? $"{kind}-{fallbackIndex}";
+        id ??= $"{kind}-{SlugId(shapeLabel)}";
         var (x, y) = ParsePair(MatchTokenValue(line, "at"), ',', 80 + fallbackIndex % 3 * 260, 110 + fallbackIndex / 3 * 140);
-        var (w, h) = ParsePair(MatchTokenValue(line, "size"), 'x', kind == "frame" ? 840 : 210, kind == "frame" ? 400 : 80);
+        var sizeRaw = MatchTokenValue(line, "size") ?? MatchBareDimensions(line);
+        var (w, h) = ParsePair(sizeRaw, 'x', kind == "frame" ? 840 : 210, kind == "frame" ? 400 : 80);
         var strokeColor = MatchTokenValue(line, "color") ?? MatchTokenValue(line, "fill") ?? "#10b981";
 
         return new MarkdrawElementSummary(id, kind, shapeLabel, x, y, w, h, Color: strokeColor);
@@ -511,14 +547,34 @@ public static partial class MarkdrawSceneEngine
         return m.Success ? m.Groups["val"].Value.Trim('"', '\'') : null;
     }
 
+    private static string StripEndpointSuffix(string raw)
+    {
+        var trimmed = raw.Trim();
+        var atIdx = trimmed.IndexOf('@');
+        return atIdx > 0 ? trimmed[..atIdx] : trimmed;
+    }
+
+    private static string? ExtractStandaloneQuotedLabel(string line)
+    {
+        var stripped = NamedQuotedTokenRegex().Replace(line, " ");
+        var match = QuotedLabelRegex().Match(stripped);
+        return match.Success ? match.Groups[1].Value.Replace("\\\"", "\"", StringComparison.Ordinal) : null;
+    }
+
+    private static string? MatchBareDimensions(string line)
+    {
+        var match = BareDimensionsRegex().Match(line);
+        return match.Success ? match.Groups["dims"].Value : null;
+    }
+
     private static (int First, int Second) ParsePair(string? raw, char separator, int defaultFirst, int defaultSecond)
     {
         if (!string.IsNullOrWhiteSpace(raw)
             && raw.Split(separator, StringSplitOptions.TrimEntries) is [var p0, var p1]
-            && int.TryParse(p0, NumberStyles.Integer, CultureInfo.InvariantCulture, out var a)
-            && int.TryParse(p1, NumberStyles.Integer, CultureInfo.InvariantCulture, out var b))
+            && double.TryParse(p0, NumberStyles.Float, CultureInfo.InvariantCulture, out var a)
+            && double.TryParse(p1, NumberStyles.Float, CultureInfo.InvariantCulture, out var b))
         {
-            return (a, b);
+            return ((int)Math.Round(a), (int)Math.Round(b));
         }
         return (defaultFirst, defaultSecond);
     }
@@ -528,6 +584,15 @@ public static partial class MarkdrawSceneEngine
 
     [GeneratedRegex(@"^arrow\s+(?<from>[^\s]+)\s*->\s*(?<to>[^\s]+)(?:\s+""(?<label>[^""]*)"")?", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex ArrowLineRegex();
+
+    [GeneratedRegex(@"\bfrom\s+(?<from>[^\s""]+).*?\bto\s+(?<to>[^\s""]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex ArrowFromToRegex();
+
+    [GeneratedRegex(@"[A-Za-z0-9_\-]+=""(?:\\.|[^""])*""", RegexOptions.Compiled)]
+    private static partial Regex NamedQuotedTokenRegex();
+
+    [GeneratedRegex(@"(?:^|\s)(?<dims>\d+(?:\.\d+)?x\d+(?:\.\d+)?)(?:\s|$)", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex BareDimensionsRegex();
 
     [GeneratedRegex(@"""([^""]+)""", RegexOptions.Compiled)]
     private static partial Regex QuotedLabelRegex();

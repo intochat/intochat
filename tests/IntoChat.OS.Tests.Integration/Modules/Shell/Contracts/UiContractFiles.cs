@@ -1,26 +1,11 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using IntoChat.OS.Tests.Support;
 
 namespace IntoChat.OS.Modules.Flutter.Tests.Integration.Contracts;
 
-// The W2 PR 0 pins read and (only through their explicit capture facts) rewrite files beside this project, found
-// through the solution by project name, never by a path literal.
 internal static class UiContractFiles
 {
-    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
     public static string Root { get; } = TestHome.RepoRoot();
-
-    public static string DirectoryOf(string project)
-    {
-        var entry = XDocument.Load(Path.Combine(Root, TestHome.SolutionFile)).Descendants("Project")
-            .Select(element => element.Attribute("Path")!.Value.Replace('\\', '/'))
-            .Single(path => Path.GetFileNameWithoutExtension(path) == project);
-        return Path.GetFullPath(Path.Combine(Root, Path.GetDirectoryName(entry)!));
-    }
 
     // Every project directory the solution lists (found through the solution, never by a path literal).
     public static IEnumerable<string> ProductionSourceDirectories()
@@ -29,8 +14,6 @@ internal static class UiContractFiles
             .Select(path => Path.GetFullPath(Path.Combine(Root, Path.GetDirectoryName(path)!)))
             .Where(Directory.Exists)
             .Distinct();
-
-    public static string TestProject => DirectoryOf("IntoChat.OS.Modules.Flutter.Tests.Integration");
 
     // The Flutter package in the repository's ui/ folder.
     public static string DartFile(string package, string file)
@@ -43,9 +26,4 @@ internal static class UiContractFiles
 
     public static string Dart(string package, string file)
         => File.ReadAllText(DartFile(package, file));
-
-    public static JsonObject Golden(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(TestProject, "Contracts", name)))!.AsObject();
-
-    public static void Write(string relative, JsonNode node)
-        => File.WriteAllText(Path.Combine(TestProject, relative), node.ToJsonString(Indented).ReplaceLineEndings("\n") + "\n");
 }

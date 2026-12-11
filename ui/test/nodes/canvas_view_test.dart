@@ -157,4 +157,28 @@ void main() {
       expect(ctx.actTarget('.'), 'arch-canvas');
     },
   );
+
+  testWidgets(
+    'MarkdrawCanvasViewWidget hydrates shapes and arrows in dark theme with matching canvas background',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: UiTheme.intochat(Brightness.dark),
+          home: Scaffold(
+            body: SizedBox(
+              width: 780,
+              height: 560,
+              child: NodeRenderer.render(_sampleCanvasNode(), _canvasContext()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final editorFinder = find.byType(MarkdrawCanvasViewWidget);
+      expect(editorFinder, findsOneWidget);
+      expect(tester.getSize(editorFinder), const Size(780, 560));
+    },
+  );
 }

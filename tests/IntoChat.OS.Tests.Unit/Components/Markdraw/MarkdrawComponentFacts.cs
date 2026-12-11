@@ -56,6 +56,44 @@ public sealed class MarkdrawComponentFacts : IAsyncDisposable
         Assert.Contains("\"refKind\":\"child\"", json, StringComparison.Ordinal);
         Assert.Contains("control.canvas", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"_ui\"", json, StringComparison.Ordinal);
+
+        var childView = await _os.Get<IScreen>(parentId).ReadChild(MarkdrawApp.CanvasChildKey);
+        Assert.NotNull(childView);
+        var initialCanvas = childView.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web) as CanvasView;
+        Assert.NotNull(initialCanvas);
+        Assert.Equal(6, initialCanvas.Elements.Count);
+        Assert.Equal(5, initialCanvas.Edges.Count);
+    }
+
+    [Fact]
+    public void CanvasNeuron_ParseMarkdrawDsl_round_trips_fenced_markdraw_serializer_output()
+    {
+        const string fencedMarkdraw = """
+            ---
+            markdraw: 1
+            background: "#0f172a"
+            grid: 20
+            name: "architecture.markdraw"
+            ---
+
+            ```markdraw
+            frame id=os-frame "DigitalBrain OS" at 40,40 880x440 color=#475569
+            rect id=ino-agent "Ino Assistant" at 80,110 220x80 text-color=#f8fafc fill=#1e1b4b color=#818cf8 rounded=12
+            diamond id=chart-view "Interactive Charts" at 560,280 230x84 fill=#3b0764 color=#c084fc
+            arrow id=e1 "patch-elements" from ino-agent@220,40 to chart-view@0,42 text-color=#f8fafc color=#10b981
+            ```
+            """;
+
+        var (elements, edges) = CanvasNeuron.ParseMarkdrawDsl(fencedMarkdraw);
+
+        Assert.Equal(3, elements.Count);
+        Assert.Contains(elements, e => e.Id == "os-frame" && e.Shape == CanvasShape.Frame && e.Label == "DigitalBrain OS");
+        Assert.Contains(elements, e => e.Id == "ino-agent" && e.Shape == CanvasShape.Rect && e.Label == "Ino Assistant" && (int)e.Width == 220);
+        Assert.Contains(elements, e => e.Id == "chart-view" && e.Shape == CanvasShape.Diamond && e.Label == "Interactive Charts");
+        var edge = Assert.Single(edges);
+        Assert.Equal("ino-agent", edge.FromNodeId);
+        Assert.Equal("chart-view", edge.ToNodeId);
+        Assert.Equal("patch-elements", edge.Label);
     }
 
     [Fact]
