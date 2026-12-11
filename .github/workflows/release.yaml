@@ -79,26 +79,32 @@ jobs:
     secrets: inherit
 
   deploy-cloud:
-    name: trigger-cloud-deploy
+    name: trigger-cloud-release
     needs: [gate, containers, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Dispatch intochat/cloud release workflow
+      - name: Publish matching intochat/cloud release (1:1 version lockstep)
         env:
           GH_TOKEN: ${{ secrets.CLOUD_DEPLOY_TOKEN || secrets.PACKAGE_TOKEN }}
+          TAG: ${{ needs.gate.outputs.tag }}
           OS_VERSION: ${{ needs.gate.outputs.version }}
-          OS_IMAGE: ${{ needs.containers.outputs.os_image }}
-          SANDBOX_IMAGE: ${{ needs.containers.outputs.sandbox_image }}
-          DEVBOX_IMAGE: ${{ needs.containers.outputs.devbox_image }}
         run: |
+          set -euo pipefail
           if [ -z "${GH_TOKEN}" ]; then
-            echo "::warning::CLOUD_DEPLOY_TOKEN is not configured; skipping automatic intochat/cloud deploy dispatch."
+            echo "::warning::CLOUD_DEPLOY_TOKEN is not configured; skipping automatic intochat/cloud release."
             exit 0
           fi
-          gh workflow run release.yml \
-            --repo intochat/cloud \
-            -f os_version="${OS_VERSION}" \
-            -f os_image="${OS_IMAGE}" \
-            -f sandbox_image="${SANDBOX_IMAGE}" \
-            -f devbox_image="${DEVBOX_IMAGE}"
+          if gh release view "${TAG}" --repo intochat/cloud >/dev/null 2>&1; then
+            echo "intochat/cloud release ${TAG} already exists; dispatching release.yml for ${TAG}..."
+            gh workflow run release.yml \
+              --repo intochat/cloud \
+              -f os_version="${OS_VERSION}"
+          else
+            echo "Creating matching intochat/cloud release ${TAG} (triggers Cloud build + deploy + release-manifest)..."
+            gh release create "${TAG}" \
+              --repo intochat/cloud \
+              --target master \
+              --title "${TAG}" \
+              --generate-notes
+          fi
