@@ -261,8 +261,16 @@ internal sealed class InoLiveKitSessionHost(
         var disconnectedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var humanJoinedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var trackTasks = new ConcurrentBag<Task>();
+        var observedHumans = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
         var callRecord = new CallRecord { Started = clock.GetTimestamp() };
         var call = new CallSession(hostBrain);
+        foreach (var existingHuman in room.RemoteParticipants.Values)
+        {
+            if (IsAgentIdentity(existingHuman.Identity)) { continue; }
+            observedHumans[existingHuman.Identity] = string.IsNullOrWhiteSpace(existingHuman.Name)
+                ? existingHuman.Identity
+                : existingHuman.Name;
+        }
         call.Seed(CountHumans(room), OwnerInRoom(room, hostBrain));
         string? lastFinalUtterance = null;
         // Whether the session has published its capabilities at least once. A person who joins after
@@ -283,6 +291,9 @@ internal sealed class InoLiveKitSessionHost(
         {
             if (!IsAgentIdentity(participant.Identity))
             {
+                observedHumans[participant.Identity] = string.IsNullOrWhiteSpace(participant.Name)
+                    ? participant.Identity
+                    : participant.Name;
                 call.Joined(participant.Identity);
                 callRecord.RecordParticipant(participant.Identity);
                 humanJoinedTcs.TrySetResult();
@@ -418,7 +429,18 @@ internal sealed class InoLiveKitSessionHost(
                     callRecord,
                     clock,
                     logger,
-                    lastUtterance: () => Volatile.Read(ref lastFinalUtterance));
+                    lastUtterance: () => Volatile.Read(ref lastFinalUtterance),
+                    onAssistantReplyFinalAsync: (replyTurnId, replyText) =>
+                        IndexLiveTurnChunkSafeAsync(
+                            hostBrain,
+                            roomId,
+                            conversationId,
+                            sessionCaller,
+                            observedHumans,
+                            replyTurnId,
+                            ICallTranscript.AssistantSpeakerId,
+                            AgentDisplayName,
+                            replyText));
             }
 
             await eventSink
@@ -468,6 +490,7 @@ internal sealed class InoLiveKitSessionHost(
                 {
                     var pId = participant.Identity;
                     var pName = string.IsNullOrWhiteSpace(participant.Name) ? participant.Identity : participant.Name;
+                    observedHumans[pId] = pName;
                     var sessionScope = sessionCaller;
                     trackTasks.Add(Task.Run(
                         async () =>
@@ -485,6 +508,7 @@ internal sealed class InoLiveKitSessionHost(
                                 {
                                     // Every human track is transcribed, whether or not the assistant is
                                     // answering: the transcript is the call's own record, not a byproduct.
+                                    var nowUtc = clock.GetUtcNow();
                                     await transcripts.WriteAsync(
                                         new TranscriptSegment(
                                             utterance.TurnId,
@@ -492,11 +516,28 @@ internal sealed class InoLiveKitSessionHost(
                                             utterance.Speaker,
                                             utterance.Text,
                                             IsFinal: utterance.IsFinal,
-                                            clock.GetUtcNow(),
+                                            nowUtc,
                                             TrackSid: remoteAudio.Sid,
                                             SenderIdentity: utterance.ParticipantId),
                                         token).ConfigureAwait(false);
-                                    if (!utterance.IsFinal || turnEngine is null)
+                                    if (!utterance.IsFinal)
+                                    {
+                                        return;
+                                    }
+
+                                    _ = IndexLiveTurnChunkSafeAsync(
+                                        hostBrain,
+                                        roomId,
+                                        conversationId,
+                                        sessionCaller,
+                                        observedHumans,
+                                        utterance.TurnId,
+                                        utterance.ParticipantId,
+                                        utterance.Speaker,
+                                        utterance.Text,
+                                        nowUtc);
+
+                                    if (turnEngine is null)
                                     {
                                         return;
                                     }
@@ -663,7 +704,8 @@ internal sealed class InoLiveKitSessionHost(
                     videoEnabled,
                     callRecord,
                     transcript,
-                    sessionCaller).ConfigureAwait(false);
+                    sessionCaller,
+                    observedHumans).ConfigureAwait(false);
             }
 
             if (realtimeSession is not null)
@@ -817,6 +859,53 @@ internal sealed class InoLiveKitSessionHost(
         return sb.ToString();
     }
 
+    private async Task IndexLiveTurnChunkSafeAsync(
+        BrainId hostBrain,
+        CallId roomId,
+        string conversationId,
+        Caller? sessionCaller,
+        IReadOnlyDictionary<string, string> observedHumans,
+        string turnId,
+        string speakerId,
+        string speakerName,
+        string text,
+        DateTimeOffset? occurredAt = null)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { return; }
+
+        try
+        {
+            using var scope = edge.Enter(sessionCaller ?? edge.Module(AIModule.ModuleName, hostBrain));
+            var hostAccount = sessionCaller?.For?.Account ?? hostBrain.Value;
+            var trust = observedHumans.Count <= 1
+                ? IntoChat.OS.Modules.AI.Memory.MemoryTrustLevel.OwnerDirect
+                : IntoChat.OS.Modules.AI.Memory.MemoryTrustLevel.SharedParticipant;
+            var isOwner = string.Equals(speakerId, hostAccount, StringComparison.Ordinal)
+                || string.Equals(speakerId, hostBrain.Value, StringComparison.Ordinal);
+            var participants = observedHumans.Values.Distinct(StringComparer.Ordinal).ToArray();
+            var memory = neuronProxies.Get<IntoChat.OS.Modules.AI.Memory.IPersonalMemory>(
+                new NeuronId(hostBrain, "ai.personal-memory", IntoChat.OS.Modules.AI.Memory.IPersonalMemory.DefaultKey));
+            await memory.RecordTurnChunk(
+                conversationId: conversationId,
+                kind: IntoChat.OS.Modules.AI.Memory.MemorySourceKind.VoiceVideoCall,
+                trust: trust,
+                title: $"Live call · {roomId.Value}",
+                chunk: new IntoChat.OS.Modules.AI.Memory.MemoryTurnChunkInput(
+                    ChunkId: $"{roomId.Value}-{turnId}",
+                    SpeakerId: speakerId,
+                    SpeakerName: speakerName,
+                    IsOwner: isOwner,
+                    Text: text.Trim(),
+                    OccurredAt: occurredAt ?? clock.GetUtcNow()),
+                participants: participants.Length > 0 ? participants : null,
+                ct: CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Live call turn memory indexing skipped for room {RoomId}.", roomId.Value);
+        }
+    }
+
     private async Task PostCallSummarySafeAsync(
         IConversation conversation,
         BrainId hostBrain,
@@ -825,7 +914,8 @@ internal sealed class InoLiveKitSessionHost(
         bool videoEnabled,
         CallRecord callRecord,
         ICallTranscript transcript,
-        Caller? sessionCaller)
+        Caller? sessionCaller,
+        IReadOnlyDictionary<string, string>? observedHumans = null)
     {
         try
         {
@@ -866,7 +956,7 @@ internal sealed class InoLiveKitSessionHost(
                 videoEnabled ? "video" : "voice",
                 endedAt - elapsed,
                 endedAt,
-                BuildRecordParticipants(room, hostBrain, hostAccount),
+                BuildRecordParticipants(room, hostBrain, hostAccount, observedHumans),
                 lines,
                 $"{label} · {Math.Max(1, (int)Math.Round(elapsed.TotalSeconds))} s",
                 hostAccount,
@@ -878,22 +968,48 @@ internal sealed class InoLiveKitSessionHost(
         }
     }
 
-    private static CallRecordParticipantDto[] BuildRecordParticipants(
+    internal static CallRecordParticipantDto[] BuildRecordParticipants(
         CallRoomSnapshot? room,
         BrainId host,
-        string hostAccount)
+        string hostAccount,
+        IReadOnlyDictionary<string, string>? observedHumans = null)
     {
-        var participants = new List<CallRecordParticipantDto>();
-        foreach (var participant in room?.Participants ?? [])
+        var merged = new Dictionary<string, CallRoomParticipant>(StringComparer.Ordinal);
+        foreach (var attendee in room?.Attendees ?? [])
         {
-            if (!participant.IsHuman) { continue; }
+            if (attendee.IsHuman && !string.IsNullOrWhiteSpace(attendee.Id))
+            {
+                merged[attendee.Id] = attendee;
+            }
+        }
+        foreach (var active in room?.Participants ?? [])
+        {
+            if (active.IsHuman && !string.IsNullOrWhiteSpace(active.Id))
+            {
+                merged[active.Id] = active;
+            }
+        }
+        if (observedHumans is not null)
+        {
+            foreach (var (id, displayName) in observedHumans)
+            {
+                if (!string.IsNullOrWhiteSpace(id) && !IsAgentIdentity(id) && !merged.ContainsKey(id))
+                {
+                    merged[id] = new CallRoomParticipant(id, string.IsNullOrWhiteSpace(displayName) ? id : displayName, IsHuman: true);
+                }
+            }
+        }
+
+        var participants = new List<CallRecordParticipantDto>(merged.Count + 1);
+        foreach (var participant in merged.Values)
+        {
             var registered = BrainId.IsValid(participant.Id);
             var role = string.Equals(participant.Id, host.Value, StringComparison.Ordinal)
                 ? CallRecordParticipantDto.RoleHost
                 : registered ? CallRecordParticipantDto.RoleParticipant : CallRecordParticipantDto.RoleGuest;
             participants.Add(new CallRecordParticipantDto(
                 registered ? participant.Id : string.Empty,
-                registered ? participant.Id : null,
+                registered ? (string.Equals(participant.Id, host.Value, StringComparison.Ordinal) ? hostAccount : participant.Id) : null,
                 participant.DisplayName,
                 role));
         }

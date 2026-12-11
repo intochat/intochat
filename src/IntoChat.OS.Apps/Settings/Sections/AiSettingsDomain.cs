@@ -309,9 +309,9 @@ public sealed class ModelsSettingsDomain(
         };
         var label = normalized switch
         {
-            SettingsControls.PresetDevDual => "Dev Dual Stack (DeepSeek V4.1 Flash + OpenAI Mini / Luna)",
-            SettingsControls.PresetOpenAiCost => "OpenAI Cost-Effective Stack",
-            SettingsControls.PresetChineseCost => "Chinese Cost-Effective Stack",
+            SettingsControls.PresetChineseCost => ModelPreset.ChineseHybridDefault.DisplayName,
+            SettingsControls.PresetDevDual => ModelPreset.DevDual.DisplayName,
+            SettingsControls.PresetOpenAiCost => ModelPreset.OpenAiCost.DisplayName,
             _ => normalized,
         };
         return (state with { Status = $"Applied AI stack preset: {label}.", Models = nextModels }, null);
@@ -331,10 +331,7 @@ public sealed class ModelsSettingsDomain(
                 }
             }
 
-            // None of the candidates is reported ready. Keep the stack's primary (first) provider
-            // rather than silently assigning the last, Foundry backup: a Foundry transcription model
-            // on an OpenAI-only brain has no endpoint, and Hear then looks present while every call
-            // fails. An unconfigured role is caught by readiness before a call.
+            // None of the candidates is reported ready. Keep the stack's primary (first) provider.
             return candidates[0];
         }
 
@@ -342,26 +339,28 @@ public sealed class ModelsSettingsDomain(
         // deployment and one probe-verified brain override; a preset must never rewrite it.
         var roles = new Dictionary<ModelRole, string>
         {
-            [ModelRole.Embed] = Pick("text-embedding-3-small", "foundry/text-embedding-3-small"),
+            [ModelRole.Embed] = Pick(KnownModels.FoundryTextEmbedding3Small.Id.Value, "text-embedding-3-small"),
         };
 
         switch (presetId)
         {
             case SettingsControls.PresetOpenAiCost:
-                roles[ModelRole.Chat] = Pick("gpt-5.4-mini", "foundry/gpt-5.4-mini");
-                roles[ModelRole.Think] = Pick("gpt-5.6-luna", "foundry/o4-mini");
-                roles[ModelRole.Fast] = Pick("gpt-5.4-nano", "foundry/gpt-4o-mini");
+                roles[ModelRole.Chat] = Pick("gpt-5.4-mini", KnownModels.FoundryGpt54Mini.Id.Value);
+                roles[ModelRole.Think] = Pick("gpt-5.6-luna", KnownModels.FoundryKimiK31Pro.Id.Value);
+                roles[ModelRole.Fast] = Pick("gpt-5.4-nano", KnownModels.FoundryGpt54Mini.Id.Value);
                 break;
             case SettingsControls.PresetChineseCost:
-                roles[ModelRole.Chat] = Pick("deepseek/deepseek-v4.1-flash", "foundry/DeepSeek-V4.1-Flash");
-                roles[ModelRole.Think] = Pick("moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3", "foundry/Kimi-K3.1-Pro");
-                roles[ModelRole.Fast] = Pick("z-ai/glm-5.3-flash", "minimax/minimax-m3.1-flash", "foundry/DeepSeek-V4.1-Flash");
+                // Zero-key Azure AI Foundry Chinese models first so every user works out of the box,
+                // with OpenRouter BYOK fallback when the brain has OpenRouter configured instead of Foundry.
+                roles[ModelRole.Chat] = Pick(KnownModels.FoundryDeepSeekV41Flash.Id.Value, "deepseek/deepseek-v4.1-flash");
+                roles[ModelRole.Think] = Pick(KnownModels.FoundryKimiK31Pro.Id.Value, "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3");
+                roles[ModelRole.Fast] = Pick(KnownModels.FoundryDeepSeekV32.Id.Value, "z-ai/glm-5.3-flash", "minimax/minimax-m3.1-flash", KnownModels.FoundryDeepSeekV41Flash.Id.Value);
                 break;
             default:
-                // Dev Dual Stack: DeepSeek V4.1 Flash for fast/cheap chat + OpenAI Luna / o4-mini for deep reasoning + Nano / 4o-mini for fast routing.
-                roles[ModelRole.Chat] = Pick("foundry/DeepSeek-V4.1-Flash", "deepseek/deepseek-v4.1-flash");
-                roles[ModelRole.Think] = Pick("gpt-5.6-luna", "foundry/o4-mini", "foundry/Kimi-K3.1-Pro");
-                roles[ModelRole.Fast] = Pick("gpt-5.4-nano", "foundry/gpt-4o-mini", "foundry/DeepSeek-V4.1-Flash");
+                // Dev Dual Stack: DeepSeek V4.1 Flash for chat + OpenAI Luna / Foundry Kimi K3.1 Pro for deep reasoning + Nano / GPT-5.4 Mini for fast routing.
+                roles[ModelRole.Chat] = Pick(KnownModels.FoundryDeepSeekV41Flash.Id.Value, "deepseek/deepseek-v4.1-flash");
+                roles[ModelRole.Think] = Pick("gpt-5.6-luna", KnownModels.FoundryKimiK31Pro.Id.Value);
+                roles[ModelRole.Fast] = Pick("gpt-5.4-nano", KnownModels.FoundryGpt54Mini.Id.Value, KnownModels.FoundryDeepSeekV32.Id.Value);
                 break;
         }
 

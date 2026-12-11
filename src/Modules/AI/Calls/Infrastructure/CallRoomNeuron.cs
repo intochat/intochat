@@ -21,6 +21,7 @@ internal sealed record CallRoomPersistedState
     public bool AgentDispatched { get; init; }
     public string? AgentDispatchError { get; init; }
     public CallRoomParticipant[] Participants { get; init; } = [];
+    public CallRoomParticipant[] Attendees { get; init; } = [];
     public CallRoomInvite[] Invites { get; init; } = [];
 }
 
@@ -83,6 +84,7 @@ internal sealed class CallRoomNeuron : Neuron<CallRoomPersistedState>, ICallRoom
             AgentDispatched = false,
             AgentDispatchError = null,
             Participants = [],
+            Attendees = [],
         };
         using var module = sameBrain ? null : OwnModule();
         await Store(next).ConfigureAwait(true);

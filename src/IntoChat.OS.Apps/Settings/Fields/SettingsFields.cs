@@ -110,7 +110,17 @@ internal static class SettingsControls
     public static string ResolveAiStackPreset(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return TryNormalizeAiStackPreset(Var(state, AiStackPresetVariable)) ?? PresetCustom;
+        var explicitPreset = TryNormalizeAiStackPreset(Var(state, AiStackPresetVariable));
+        if (explicitPreset is not null)
+        {
+            return explicitPreset;
+        }
+
+        var activeRoles = (state.Roles ?? []).Select(static row => (row.Role, row.Selected));
+        return ModelPreset.InferPresetId(
+            explicitPreset: null,
+            activeRoles,
+            isCloudTopology: state.IsCloudTopology);
     }
 
     public static string? TryNormalizeAiStackPreset(string? raw)

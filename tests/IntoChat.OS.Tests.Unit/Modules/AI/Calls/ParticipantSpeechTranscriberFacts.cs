@@ -34,7 +34,7 @@ public sealed class ParticipantSpeechTranscriberFacts
             });
 
         var speech = SpeechFrame(2_000);
-        for (var i = 0; i < 260; i++)
+        for (var i = 0; i < 420; i++)
         {
             await transcriber.ProcessFrameAsync(speech, Ct);
         }

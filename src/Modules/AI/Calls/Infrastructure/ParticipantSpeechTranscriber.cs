@@ -34,7 +34,7 @@ internal sealed class ParticipantSpeechTranscriber(
     private const int MaxSpeechBytes = 24_000 * 2 * 18; // ~18s max utterance chunk
 
     private readonly MemoryStream _buffer = new();
-    private readonly int _interimEveryBytes = Math.Max(8_000, sampleRate); // ~500ms (sampleRate * 2 bytes/sec * 0.5s)
+    private readonly int _interimEveryBytes = Math.Max(16_000, sampleRate * 2); // ~1.0s (sampleRate * 2 bytes/sec) — smooth 4-speaker live captions without 429 burst storms
     private int _silenceFrames;
     private bool _inSpeech;
     private bool _unavailableLogged;

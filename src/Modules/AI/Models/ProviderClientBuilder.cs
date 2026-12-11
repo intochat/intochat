@@ -381,13 +381,17 @@ internal sealed class ProviderClientBuilder
                     pinnedEndpoint: null,
                     brainId: BrainScope.IsValidId(brain) ? brain : null,
                     ct).ConfigureAwait(false);
+                var deploymentName = AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value);
                 var clientOptions = ProviderEndpointHttp.OpenAI(CurrentOptions(), endpoint, AudioTimeout);
+                clientOptions.AddPolicy(
+                    new AzureFoundryAudioRoutePolicy(endpoint, deploymentName, useApiKeyHeader: apiKey is not null),
+                    System.ClientModel.Primitives.PipelinePosition.BeforeTransport);
 #pragma warning disable OPENAI001 // OpenAIClient(AuthenticationPolicy, OpenAIClientOptions) for Entra ID BearerTokenPolicy.
                 var client = apiKey is not null
                     ? new OpenAIClient(new ApiKeyCredential(apiKey), clientOptions)
                     : new OpenAIClient(policy!, clientOptions);
 #pragma warning restore OPENAI001
-                return (client, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value), null);
+                return (client, deploymentName, null);
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)
             {
