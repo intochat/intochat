@@ -1,14 +1,10 @@
-// The Flutter scenario driver: runs the scenarios exported from C#
-// (`scenarios.json`, the `UiScenario` shape) on the real view host and node
-// renderer, replaying the pages the kernel showed, and journals every step in
-// the C# `StepTaken` shape. Its semantics mirror the kernel's reference driver
-// (tests/IntoChat.OS.Tests.Unit/Scenarios/KernelDriver.cs), read from what
-// Flutter draws: a target is a key path resolved through children first (the
-// child's view host), then node keys (the node's keyed widget); "." is the
+// The in-memory Flutter scenario driver: runs `UiScenario` steps directly on
+// the real `ViewHost` and `NodeRenderer` (zero static `scenarios.json` or view
+// JSON dumps on disk). A target is a key path resolved through children first
+// (the child's view host), then node keys (the node's keyed widget); "." is the
 // page root; an expect reads the text drawn under the target; an expectShown
 // holds when a widget is drawn for the target.
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,20 +29,9 @@ class ScenarioStep {
 class UiScenario {
   UiScenario(this.name, this.appId, this.steps);
 
-  factory UiScenario.fromJson(Map<String, dynamic> json) =>
-      UiScenario(json['name'] as String, json['appId'] as String, [
-        for (final step in json['steps'] as List)
-          ScenarioStep(Map<String, dynamic>.from(step as Map)),
-      ]);
-
   final String name;
   final String appId;
   final List<ScenarioStep> steps;
-
-  static List<UiScenario> readAll(String json) => [
-    for (final item in jsonDecode(json) as List)
-      UiScenario.fromJson(Map<String, dynamic>.from(item as Map)),
-  ];
 }
 
 /// A page as the kernel showed it: its top-level view and the root view of
@@ -55,37 +40,17 @@ class UiScenario {
 class PageViews {
   PageViews(this.view, this.children);
 
-  factory PageViews.fromJson(Map<String, dynamic> json) => PageViews(
-    Map<String, dynamic>.from(json['view'] as Map),
-    Map<String, dynamic>.from((json['children'] as Map?) ?? const {}),
-  );
-
   final Map<String, dynamic> view;
   final Map<String, dynamic> children;
 }
 
-/// Replays page snapshots for one scenario as `{afterIndex: PageViews}`: the
-/// page before step 0 (`afterIndex` -1) and after every act that changed it.
-/// Each act must send the wire event of the scenario's next act (kind, target,
-/// signal, args); the page then becomes the latest one recorded at or before
-/// that act.
+/// Replays in-memory page snapshots for one scenario as `{afterIndex: PageViews}`:
+/// the page before step 0 (`afterIndex` -1) and after every act that changed it.
 class ReplayHost {
   ReplayHost(this.scenario, this.recorded) {
     if (!recorded.containsKey(-1)) {
       throw StateError('${scenario.name} has no recording before step 0.');
     }
-  }
-
-  factory ReplayHost.load(UiScenario scenario, File file) {
-    final json = Map<String, dynamic>.from(
-      jsonDecode(file.readAsStringSync()) as Map,
-    );
-    return ReplayHost(scenario, {
-      for (final step in json['steps'] as List)
-        (step as Map)['afterIndex'] as int: PageViews.fromJson(
-          Map<String, dynamic>.from(step['view'] as Map),
-        ),
-    });
   }
 
   final UiScenario scenario;
@@ -365,13 +330,6 @@ class ScenarioRun {
     'verdict': verdict?.toJson(),
     'stepsTaken': steps,
   };
-
-  void writeTo(Directory directory) {
-    directory.createSync(recursive: true);
-    File('${directory.path}/$scenario.json').writeAsStringSync(
-      '${const JsonEncoder.withIndent('  ').convert(toJson())}\n',
-    );
-  }
 }
 
 /// Runs every step in order and stops at the first failing step, as the C#

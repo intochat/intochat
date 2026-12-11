@@ -80,8 +80,6 @@ internal static class Repository
 
     internal static readonly string UiLib = System.IO.Path.Combine(UiRoot, "lib");
 
-    internal static readonly string UiTestScenarios = System.IO.Path.Combine(UiRoot, "test", "scenarios");
-
     internal static string UiGenerated(string file)
         => System.IO.Path.Combine(UiLib, "src", "generated", file);
 

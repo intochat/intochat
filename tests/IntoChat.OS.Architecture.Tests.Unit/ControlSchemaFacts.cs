@@ -38,22 +38,10 @@ public sealed class ControlSchemaFacts
         Assert.Contains(typeof(ComposerNode), Reachable(Nodes));
     }
 
-    // A press is a typed signal, never a C# method name: no Flutter scenario view sends
-    // the deleted "ui.command", and the Kit no longer has the type that carried it.
+    // A press is a typed signal, never a C# method name: the Kit no longer has the UiCommand type that carried "ui.command".
     [Fact]
     public void No_view_sends_the_method_name_command()
-    {
-        var scenarios = Path.Combine(Repository.UiTestScenarios, "views");
-        var offenders = Directory.Exists(scenarios)
-            ? Directory.EnumerateFiles(scenarios, "*.json", SearchOption.AllDirectories)
-                .Where(file => File.ReadAllText(file).Contains("\"ui.command\"", StringComparison.Ordinal))
-                .Select(file => Path.GetRelativePath(Repository.Root, file))
-                .ToArray()
-            : [];
-
-        Assert.True(offenders.Length == 0, "Views still send ui.command: " + string.Join(", ", offenders));
-        Assert.Null(typeof(Kit).Assembly.GetType("IntoChat.OS.UI.UiCommand"));
-    }
+        => Assert.Null(typeof(Kit).Assembly.GetType("IntoChat.OS.UI.UiCommand"));
 
     // The UI model's types reachable from the view nodes through their public properties (element and nullable types unwrapped).
     private static HashSet<Type> Reachable(IEnumerable<Type> roots)

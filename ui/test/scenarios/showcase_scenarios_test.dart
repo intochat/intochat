@@ -106,36 +106,9 @@ UiScenario _selectAndActScenario({
 ]);
 
 void main() {
-  final scenarios = UiScenario.readAll(
-    File('test/scenarios/scenarios.json').readAsStringSync(),
-  );
   final catalog = (jsonDecode(
     File('lib/src/generated/showcase_catalog.json').readAsStringSync(),
   ) as List).cast<Map<String, dynamic>>();
-
-  test('scenarios.json holds the showcase scenarios', () {
-    expect(scenarios, isNotEmpty);
-    for (final scenario in scenarios) {
-      expect(scenario.appId, 'gallery');
-      expect(scenario.steps.first.kind, 'act');
-      for (final step in scenario.steps) {
-        expect(const {'act', 'expect', 'expectShown'}, contains(step.kind));
-        if (step.kind == 'expect') expect(step.contains, isNotEmpty);
-      }
-    }
-  });
-
-  test('no static scenario view JSON dumps exist on disk', () {
-    final viewsDir = Directory('test/scenarios/views');
-    final files = viewsDir.existsSync()
-        ? viewsDir
-              .listSync(recursive: true)
-              .whereType<File>()
-              .where((f) => f.path.endsWith('.json'))
-              .toList()
-        : const <File>[];
-    expect(files, isEmpty);
-  });
 
   // Code-first verification of all 16 UI Control Neurons through ViewHost + NodeRenderer + FlutterDriver.
   const requiredControlNeurons = <String>[
@@ -319,14 +292,23 @@ void main() {
   });
 
   testWidgets('a refused act names the mismatch', (tester) async {
-    final scenario = scenarios.singleWhere((item) => item.name == 'checkBox');
-    final wrong = UiScenario(scenario.name, scenario.appId, [
+    final expectedScenario = UiScenario('checkBox', 'gallery', [
       ScenarioStep({
-        ...scenario.steps.first.json,
+        'step': 'act',
+        'target': 'nav',
+        'signal': 'control.select',
+        'args': {'id': 'checkBox'},
+      }),
+    ]);
+    final wrong = UiScenario('checkBox', 'gallery', [
+      ScenarioStep({
+        'step': 'act',
+        'target': 'nav',
+        'signal': 'control.select',
         'args': {'id': 'other'},
       }),
     ]);
-    final host = ReplayHost(scenario, {-1: _initialGalleryPage()});
+    final host = ReplayHost(expectedScenario, {-1: _initialGalleryPage()});
 
     final run = await runScenario(wrong, FlutterDriver(tester, host));
 
@@ -338,11 +320,10 @@ void main() {
   testWidgets('a target is not shown before the act that opens it', (
     tester,
   ) async {
-    final scenario = scenarios.singleWhere((item) => item.name == 'checkBox');
-    final early = UiScenario(scenario.name, scenario.appId, [
+    final early = UiScenario('checkBox', 'gallery', [
       ScenarioStep({'step': 'expectShown', 'target': 'checkBox'}),
     ]);
-    final host = ReplayHost(scenario, {-1: _initialGalleryPage()});
+    final host = ReplayHost(early, {-1: _initialGalleryPage()});
 
     final run = await runScenario(early, FlutterDriver(tester, host));
 

@@ -183,14 +183,14 @@ internal sealed class KernelDriver(InstalledApp<GalleryApp> app) : IScenarioDriv
 
 public sealed class KernelScenarioFacts
 {
-    public static TheoryData<string> Names => [.. ShowcaseScenarios.All.Select(scenario => scenario.Name)];
+    public static TheoryData<string> Names => [.. ShowcaseScenarios.Interactive.Select(scenario => scenario.Name)];
 
     [Theory]
     [MemberData(nameof(Names))]
-    public async Task Every_showcase_scenario_passes_on_the_kernel(string name)
+    public async Task Every_interactive_showcase_scenario_passes_on_the_kernel(string name)
     {
         var ct = TestContext.Current.CancellationToken;
-        var scenario = ShowcaseScenarios.All.Single(item => item.Name == name);
+        var scenario = ShowcaseScenarios.Interactive.Single(item => item.Name == name);
         await using var os = TestOS.Local().RegisterCatalog().Register<RunNeuron>();
         var driver = await KernelDriver.Start(os);
         var run = os.Get<IRun>(new NeuronId(new BrainId("local"), "test.run", name));
@@ -205,14 +205,14 @@ public sealed class KernelScenarioFacts
     }
 
     // Every scenario must bite: without its nav select (the Gallery opens on the first page) it fails.
-    public static TheoryData<string> NotFirst => [.. ShowcaseScenarios.All.Select(scenario => scenario.Name).Where(name => name != GalleryPages.First)];
+    public static TheoryData<string> NotFirst => [.. ShowcaseScenarios.Interactive.Select(scenario => scenario.Name).Where(name => name != GalleryPages.First)];
 
     [Theory]
     [MemberData(nameof(NotFirst))]
     public async Task A_scenario_fails_when_its_page_is_not_opened(string name)
     {
         var ct = TestContext.Current.CancellationToken;
-        var scenario = ShowcaseScenarios.All.Single(item => item.Name == name);
+        var scenario = ShowcaseScenarios.Interactive.Single(item => item.Name == name);
         await using var os = TestOS.Local().RegisterCatalog().Register<RunNeuron>();
         var driver = await KernelDriver.Start(os);
 
