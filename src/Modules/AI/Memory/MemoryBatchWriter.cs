@@ -8,7 +8,7 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// </summary>
 internal static class MemoryBatchWriter
 {
-    internal const int MaxItemsPerCall = 16;
+    internal const int MaxItemsPerCall = 64;
     internal const int MaxBatchBytes = 400_000;
     private const int MaxSingleItemBytes = 350_000;
 
