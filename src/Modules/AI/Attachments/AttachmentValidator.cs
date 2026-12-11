@@ -32,12 +32,29 @@ internal static class AttachmentValidator
 
     public const string SqliteMediaType = "application/vnd.sqlite3";
 
-    public static int MaxBytesForKind(string kind, string? mediaType = null)
-        => string.Equals(kind, KindVoiceNote, StringComparison.Ordinal)
+    public readonly record struct AttachmentDescriptor(string Kind, string MediaType, long SizeBytes)
+    {
+        public bool IsSqlite => IsSqliteMediaType(MediaType);
+
+        public int MaxAllowedBytes => string.Equals(Kind, KindVoiceNote, StringComparison.Ordinal)
             ? MaxAudioAttachmentBytes
-            : IsSqliteMediaType(mediaType)
+            : IsSqlite
                 ? MaxSqliteAttachmentBytes
                 : MaxFileAttachmentBytes;
+
+        public void EnsureValidStoredSize(string attachmentId)
+        {
+            if (SizeBytes <= 0 || SizeBytes > MaxAllowedBytes)
+            {
+                throw new ArgumentException(
+                    $"Stored attachment '{attachmentId}' ({SizeBytes} bytes) exceeds the {MaxAllowedBytes} byte limit for '{MediaType}'.",
+                    "attachments");
+            }
+        }
+    }
+
+    public static int MaxBytesForKind(string kind, string mediaType)
+        => new AttachmentDescriptor(kind, mediaType, 0).MaxAllowedBytes;
 
     public static bool IsSqliteMediaType(string? rawMediaType)
         => NormalizeMediaType(rawMediaType) == SqliteMediaType;

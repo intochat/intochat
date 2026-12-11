@@ -1,4 +1,7 @@
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Storage;
@@ -10,6 +13,7 @@ using Microsoft.Extensions.Logging;
 using Orleans.BroadcastChannel;
 using Orleans.Hosting;
 using Orleans.Journaling;
+using Orleans.Journaling.Json;
 using Orleans.Storage;
 using OrleansSdk = Orleans;
 
@@ -48,6 +52,19 @@ public static class BrainStorageHosting
         return services;
     }
 
+    public static IServiceCollection AddJournalFormatResolver(
+        this IServiceCollection services,
+        IJsonTypeInfoResolver resolver)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(resolver);
+        services.Configure<JsonJournalOptions>(options => options.AddTypeInfoResolver(resolver));
+        return services;
+    }
+
+    public static IServiceCollection AddDefaultJournalFormatResolvers(this IServiceCollection services)
+        => AddJournalFormatResolver(services, BrainJournalPrimitiveJsonContext.Default);
+
     private static void ConfigureOrleansStreamsBroadcastAndJournaling(ISiloBuilder silo)
     {
         if (!silo.Services.Any(static d => d.ServiceType == typeof(OrleansPrimitivesRegistered)))
@@ -69,12 +86,15 @@ public static class BrainStorageHosting
             {
                 silo.AddVolatileJournalStorage();
             }
+
+            silo.UseJsonJournalFormat(BrainJournalPrimitiveJsonContext.Default);
         }
     }
 
     internal static IServiceCollection AddBrainStorageServices(IServiceCollection services, Assembly[] signalAssemblies)
     {
         DigitalBrain.Invocation.RuntimeProtocol.Register(BrainOutboxJsonContext.Default);
+        AddDefaultJournalFormatResolvers(services);
         var runtime = RuntimeOptions.From(services);
         services.AddOptions<BrainStoreOptions>()
             .PostConfigure<IConfiguration>((options, configuration) => options.Directory = StateHome.Resolve(configuration, runtime).State);
@@ -190,6 +210,30 @@ public static class BrainStorageHosting
 
     private sealed class OrleansPrimitivesRegistered;
 }
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(byte[]))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(byte))]
+[JsonSerializable(typeof(sbyte))]
+[JsonSerializable(typeof(short))]
+[JsonSerializable(typeof(ushort))]
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(uint))]
+[JsonSerializable(typeof(long))]
+[JsonSerializable(typeof(ulong))]
+[JsonSerializable(typeof(float))]
+[JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(decimal))]
+[JsonSerializable(typeof(Guid))]
+[JsonSerializable(typeof(DateTime))]
+[JsonSerializable(typeof(DateTimeOffset))]
+[JsonSerializable(typeof(TimeSpan))]
+[JsonSerializable(typeof(Dictionary<string, uint>))]
+[JsonSerializable(typeof(Dictionary<uint, string>))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
+internal sealed partial class BrainJournalPrimitiveJsonContext : JsonSerializerContext;
 
 public sealed class BrainStorageRegistration(params Assembly[] signalAssemblies) : IClusterStoreRegistration
 {

@@ -176,7 +176,7 @@ internal interface IMemoryArchiveSource
 
 internal sealed class CalendarArchiveSource : IMemoryArchiveSource
 {
-    public const int DefaultPageSize = 128;
+    public const int DefaultPageSize = 64;
 
     public string Id => ISqliteImporters.CalendarId;
     public string Noun => "meetings";
@@ -599,6 +599,15 @@ internal sealed class SqliteImportersNeuron(
         return new ImportRecognition(false, null, 0, tables);
     }
 
+    public Task<SqliteImportPageCompleted> ImportPage(
+        string attachmentId,
+        string fileName,
+        string importerId,
+        string conversationKey,
+        string? ownerScriptId = null,
+        CancellationToken ct = default)
+        => ExecutePageCoreAsync(attachmentId, fileName, importerId, conversationKey, ownerScriptId, publishSignal: true, ct);
+
     public async Task<int> Import(
         string attachmentId,
         string fileName,
@@ -606,6 +615,28 @@ internal sealed class SqliteImportersNeuron(
         string conversationKey,
         string? ownerScriptId = null,
         CancellationToken ct = default)
+    {
+        while (true)
+        {
+            var step = await ExecutePageCoreAsync(attachmentId, fileName, importerId, conversationKey, ownerScriptId, publishSignal: false, ct)
+                .ConfigureAwait(true);
+            if (!step.HasMore)
+            {
+                return step.Done;
+            }
+
+            await Task.Yield();
+        }
+    }
+
+    private async Task<SqliteImportPageCompleted> ExecutePageCoreAsync(
+        string attachmentId,
+        string fileName,
+        string importerId,
+        string conversationKey,
+        string? ownerScriptId,
+        bool publishSignal,
+        CancellationToken ct)
     {
         RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(attachmentId);
@@ -636,29 +667,19 @@ internal sealed class SqliteImportersNeuron(
             job = await work.Begin(scriptOwner, attachmentId, fileName, total, conversationKey, ct).ConfigureAwait(true);
             if (string.Equals(job.Phase, "completed", StringComparison.Ordinal))
             {
-                return job.Done;
+                return new SqliteImportPageCompleted(attachmentId, fileName, source.Id, conversationKey, scriptOwner, job.Done, total, HasMore: false);
             }
 
             var (after, done) = job.Phase == "running" ? (job.Cursor, job.Done) : (0L, 0);
-            if (done > 0)
-            {
-                await chat.PostReply("ino", $"Resuming **{fileName}**: {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
-            }
-            else
+            if (done == 0 && after == 0)
             {
                 await source.PrepareAsync(graph, ct).ConfigureAwait(true);
             }
 
-            var pages = 0;
-            while (true)
+            ct.ThrowIfCancellationRequested();
+            var page = await source.ReadPageAsync(reader, schema, graph, after, ct).ConfigureAwait(true);
+            if (page.SourceRowCount > 0)
             {
-                ct.ThrowIfCancellationRequested();
-                var page = await source.ReadPageAsync(reader, schema, graph, after, ct).ConfigureAwait(true);
-                if (page.SourceRowCount == 0)
-                {
-                    break;
-                }
-
                 if (page.Items.Length > 0)
                 {
                     await memory.SaveBatch(page.Items, page.Entities, page.Links, ct).ConfigureAwait(true);
@@ -666,26 +687,37 @@ internal sealed class SqliteImportersNeuron(
 
                 after = page.NextCursor;
                 done += page.SourceRowCount;
-                pages++;
                 await work.Advance(job.WorkId, done, after, ct).ConfigureAwait(true);
+            }
 
-                if (page.HasMore && pages % 3 == 0 && total > source.PageSize)
+            var hasMore = page.SourceRowCount > 0 && page.HasMore;
+            if (hasMore)
+            {
+                var completedPages = Math.Max(1, done / Math.Max(1, source.PageSize));
+                if (completedPages % 4 == 0 && total > source.PageSize)
                 {
                     await chat.PostReply("ino", $"Progress importing **{fileName}**: {done}/{total} {source.Noun}.", ct: ct).ConfigureAwait(true);
                 }
 
-                if (!page.HasMore)
+                var progressed = new SqliteImportPageCompleted(attachmentId, fileName, source.Id, conversationKey, scriptOwner, done, total, HasMore: true);
+                if (publishSignal)
                 {
-                    break;
+                    await Publish(progressed).ConfigureAwait(true);
                 }
 
-                // Yield between bounded pages so interleaved progress/read calls and signal fanout flush immediately.
-                await Task.Yield();
+                return progressed;
             }
 
             await work.Complete(job.WorkId, ct).ConfigureAwait(true);
             await chat.PostReply("ino", $"Finished importing **{fileName}**: {done} {source.Noun} are now stored in durable memory grains and indexed.", ct: ct).ConfigureAwait(true);
-            return done;
+
+            var finished = new SqliteImportPageCompleted(attachmentId, fileName, source.Id, conversationKey, scriptOwner, done, total, HasMore: false);
+            if (publishSignal)
+            {
+                await Publish(finished).ConfigureAwait(true);
+            }
+
+            return finished;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

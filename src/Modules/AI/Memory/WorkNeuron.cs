@@ -586,8 +586,31 @@ internal sealed class WorkNeuron : Neuron<WorkIndexState>, IWork
 
     private async Task RecordAndPublishAsync(WorkSnapshot snapshot, WorkEvent evt)
     {
-        WorkSnapshot[] next = [.. State.Runs.Where(r => !string.Equals(r.WorkId, snapshot.WorkId, StringComparison.Ordinal)).TakeLast(63), snapshot];
+        var next = MergeRunCatalog(State.Runs, snapshot);
         await Save(State with { Runs = next }, [Changed(snapshot), evt]).ConfigureAwait(true);
+    }
+
+    internal static WorkSnapshot[] MergeRunCatalog(WorkSnapshot[] existing, WorkSnapshot updated)
+    {
+        const int MaxActiveRuns = 4_096;
+        const int MaxTerminalRuns = 128;
+
+        var others = existing.Where(r => !string.Equals(r.WorkId, updated.WorkId, StringComparison.Ordinal));
+        var isUpdatedActive = updated.Phase is "running" or "blocked";
+
+        var active = others
+            .Where(static r => r.Phase is "running" or "blocked")
+            .TakeLast(isUpdatedActive ? MaxActiveRuns - 1 : MaxActiveRuns)
+            .ToList();
+        var terminal = others
+            .Where(static r => r.Phase is not ("running" or "blocked"))
+            .TakeLast(isUpdatedActive ? MaxTerminalRuns : MaxTerminalRuns - 1)
+            .ToList();
+
+        if (isUpdatedActive) { active.Add(updated); }
+        else { terminal.Add(updated); }
+
+        return [.. terminal, .. active];
     }
 
     internal static string IdOf(string owner, string key)

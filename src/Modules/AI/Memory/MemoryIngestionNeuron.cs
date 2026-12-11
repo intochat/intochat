@@ -10,12 +10,13 @@ namespace IntoChat.OS.Modules.AI.Memory;
 
 /// <summary>
 /// Native in-process DDD reactor (<c>ai.memory.ingestion</c>) that imports Calendar and Plaud <c>.sqlite</c> attachments
-/// directly when a user posts them in an owner-trusted conversation, or when <see cref="AttachmentStored"/> is published.
-/// Replaces the fragile out-of-process <c>ino-memory-import.cs</c> sandbox behavior hop so production imports never fail
-/// on sandbox cold-starts, missing <c>IRelateGraph</c> script grants, or 2-second conversation watchdog fallbacks.
+/// one bounded page per turn via <see cref="ISqliteImporters.ImportPage"/> and <see cref="SqliteImportPageCompleted"/>.
+/// Guarantees every Orleans grain turn finishes in ~2-5s (well under the 30s grain call timeout) while persisting
+/// <see cref="PendingSqliteImport"/> jobs so interrupted imports auto-resume from <c>WorkItemGrain</c>'s durable WAL cursor.
 /// </summary>
 [Neuron(NeuronType, State = "memory-ingestion")]
 [Reacts(typeof(IConversation), typeof(UserMessagePosted))]
+[Reacts(typeof(ISqliteImporters), typeof(SqliteImportPageCompleted))]
 internal sealed class MemoryIngestionNeuron(
     EdgeAuthority? edgeAuthority = null,
     ILogger<MemoryIngestionNeuron>? logger = null) : Neuron<MemoryIngestionState>
@@ -30,6 +31,12 @@ internal sealed class MemoryIngestionNeuron(
     {
         await base.OnActivate(cancellationToken).ConfigureAwait(true);
         await Context.Wires.EnsureBrainWide(typeof(AttachmentStored)).ConfigureAwait(true);
+
+        foreach (var active in State.ActiveImports)
+        {
+            var pending = active;
+            Defer(() => PumpPageAsync(pending));
+        }
     }
 
     [On]
@@ -50,7 +57,7 @@ internal sealed class MemoryIngestionNeuron(
                 continue;
             }
 
-            await IngestAttachmentOnceAsync(attachment.Id, attachment.FileName, conversationKey).ConfigureAwait(true);
+            await BeginIngestionAsync(attachment.Id, attachment.FileName, conversationKey, allowRetry: false).ConfigureAwait(true);
         }
     }
 
@@ -64,13 +71,28 @@ internal sealed class MemoryIngestionNeuron(
         }
 
         var conversationKey = string.IsNullOrWhiteSpace(stored.ConversationKey) ? "conversations/main" : stored.ConversationKey;
-        return IngestAttachmentAsync(stored.AttachmentId, stored.FileName, conversationKey, allowRetry: true);
+        return BeginIngestionAsync(stored.AttachmentId, stored.FileName, conversationKey, allowRetry: true);
     }
 
-    private Task IngestAttachmentOnceAsync(string attachmentId, string fileName, string conversationKey)
-        => IngestAttachmentAsync(attachmentId, fileName, conversationKey, allowRetry: false);
+    [On]
+    public async Task On(SqliteImportPageCompleted completed)
+    {
+        ArgumentNullException.ThrowIfNull(completed);
+        if (!completed.HasMore)
+        {
+            await RemoveActiveImportAsync(completed.AttachmentId).ConfigureAwait(true);
+            return;
+        }
 
-    private async Task IngestAttachmentAsync(string attachmentId, string fileName, string conversationKey, bool allowRetry)
+        await PumpPageAsync(new PendingSqliteImport(
+            completed.AttachmentId,
+            completed.FileName,
+            completed.ImporterId,
+            completed.ConversationKey,
+            completed.OwnerScriptId)).ConfigureAwait(true);
+    }
+
+    private async Task BeginIngestionAsync(string attachmentId, string fileName, string conversationKey, bool allowRetry)
     {
         if (string.IsNullOrWhiteSpace(attachmentId))
         {
@@ -88,11 +110,6 @@ internal sealed class MemoryIngestionNeuron(
             .Append(cleanId)
             .TakeLast(MaxProcessedHistory)
             .ToArray();
-        await Store(State with
-        {
-            Revision = State.Revision + 1,
-            ProcessedAttachmentIds = nextProcessed,
-        }).ConfigureAwait(true);
 
         try
         {
@@ -103,20 +120,85 @@ internal sealed class MemoryIngestionNeuron(
             await chat.PostReply("ino", match.Explain(fileName)).ConfigureAwait(true);
             if (!match.Matched)
             {
+                await Store(State with
+                {
+                    Revision = State.Revision + 1,
+                    ProcessedAttachmentIds = nextProcessed,
+                }).ConfigureAwait(true);
                 return;
             }
 
-            await importers.Import(cleanId, fileName, match.ImporterId!, conversationKey, OwnerId).ConfigureAwait(true);
+            var pending = new PendingSqliteImport(cleanId, fileName, match.ImporterId!, conversationKey, OwnerId);
+            var nextActive = State.ActiveImports
+                .Where(item => !string.Equals(item.AttachmentId, cleanId, StringComparison.Ordinal))
+                .Append(pending)
+                .ToArray();
+
+            await Store(State with
+            {
+                Revision = State.Revision + 1,
+                ProcessedAttachmentIds = nextProcessed,
+                ActiveImports = nextActive,
+            }).ConfigureAwait(true);
+
+            await PumpPageAsync(pending).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogSwallowed(ex, $"MemoryIngestionNeuron failed importing SQLite attachment '{cleanId}' ({fileName}).");
+            Logger.LogSwallowed(ex, $"MemoryIngestionNeuron failed starting SQLite import '{cleanId}' ({fileName}).");
+            await RemoveActiveImportAsync(cleanId).ConfigureAwait(true);
         }
     }
+
+    private async Task PumpPageAsync(PendingSqliteImport pending)
+    {
+        try
+        {
+            using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
+            var step = await Brain.Get<ISqliteImporters>()
+                .ImportPage(pending.AttachmentId, pending.FileName, pending.ImporterId, pending.ConversationKey, pending.OwnerScriptId)
+                .ConfigureAwait(true);
+
+            if (!step.HasMore)
+            {
+                await RemoveActiveImportAsync(pending.AttachmentId).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogSwallowed(ex, $"MemoryIngestionNeuron failed importing page for SQLite attachment '{pending.AttachmentId}' ({pending.FileName}).");
+            await RemoveActiveImportAsync(pending.AttachmentId).ConfigureAwait(true);
+        }
+    }
+
+    private async Task RemoveActiveImportAsync(string attachmentId)
+    {
+        if (!State.ActiveImports.Any(item => string.Equals(item.AttachmentId, attachmentId, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        var remaining = State.ActiveImports
+            .Where(item => !string.Equals(item.AttachmentId, attachmentId, StringComparison.Ordinal))
+            .ToArray();
+        await Store(State with
+        {
+            Revision = State.Revision + 1,
+            ActiveImports = remaining,
+        }).ConfigureAwait(true);
+    }
 }
+
+public sealed record PendingSqliteImport(
+    string AttachmentId,
+    string FileName,
+    string ImporterId,
+    string ConversationKey,
+    string OwnerScriptId);
 
 public sealed record MemoryIngestionState
 {
     public long Revision { get; init; }
     public string[] ProcessedAttachmentIds { get; init; } = [];
+    public PendingSqliteImport[] ActiveImports { get; init; } = [];
 }
