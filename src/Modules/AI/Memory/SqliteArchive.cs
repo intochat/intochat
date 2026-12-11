@@ -25,7 +25,9 @@ internal sealed record SqliteSchema(IReadOnlyDictionary<string, IReadOnlySet<str
 
     public string SelectOrNull(string table, params string[] aliases) => aliases.Where(ColumnsOf(table).Contains).ToArray() switch
     {
-        [] => "NULL", [var single] => single, var many => $"COALESCE({string.Join(", ", many)})",
+        [] => "NULL",
+        [var single] => single,
+        var many => $"COALESCE({string.Join(", ", many)})",
     };
 
     public string SelectOrEmpty(string table, params string[] aliases)

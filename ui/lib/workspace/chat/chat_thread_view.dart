@@ -174,17 +174,18 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   Future<void> _cancelActiveWork() async {
     final session = widget.session;
     final workId = _workId;
-    if (session == null || workId == null || workId.isEmpty || _cancellingWork) {
+    if (session == null ||
+        workId == null ||
+        workId.isEmpty ||
+        _cancellingWork) {
       return;
     }
     setState(() => _cancellingWork = true);
     try {
-      await session.callNeuron(
-        'ai.work',
-        'default',
-        'Cancel',
-        [workId, 'Stopped by user'],
-      );
+      await session.callNeuron('ai.work', 'default', 'Cancel', [
+        workId,
+        'Stopped by user',
+      ]);
       if (mounted) {
         setState(_resetWorkProgress);
       }
