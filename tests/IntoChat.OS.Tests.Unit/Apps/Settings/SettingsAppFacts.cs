@@ -634,6 +634,18 @@ public sealed class SettingsAppFacts
         Assert.False(dualRoles.ContainsKey(ModelRole.Hear));
         Assert.False(dualRoles.ContainsKey(ModelRole.Talk));
         Assert.False(dualRoles.ContainsKey(ModelRole.Speak));
+
+        // Zero-key Cloud users get Chinese + OpenAI Voice (Default) out of the box and never see "Custom" on Day 0.
+        var dayZeroCloudState = new ModelsBillingSettingsState { IsCloudTopology = true };
+        Assert.Equal(SettingsControls.PresetChineseCost, SettingsControls.ResolveAiStackPreset(dayZeroCloudState));
+
+        var chineseRoles = ModelsSettingsDomain.ResolvePresetRoleAssignments(SettingsControls.PresetChineseCost, new Dictionary<string, bool>());
+        Assert.Equal(KnownModels.FoundryDeepSeekV41Flash.Id.Value, chineseRoles[ModelRole.Chat]);
+        Assert.Equal(KnownModels.FoundryKimiK31Pro.Id.Value, chineseRoles[ModelRole.Think]);
+        Assert.Equal(KnownModels.FoundryDeepSeekV32.Id.Value, chineseRoles[ModelRole.Fast]);
+        Assert.Equal(KnownModels.FoundryTextEmbedding3Small.Id.Value, chineseRoles[ModelRole.Embed]);
+        ModelPreset.ChineseHybridDefault.ValidateDeploymentsCoverRoles();
+        ModelPreset.DevDual.ValidateDeploymentsCoverRoles();
     }
 
     [Fact]

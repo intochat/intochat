@@ -40,7 +40,8 @@ internal sealed class RealtimeVoiceTurnEngine(
     CallRecord callRecord,
     TimeProvider clock,
     ILogger logger,
-    Func<string?>? lastUtterance = null)
+    Func<string?>? lastUtterance = null,
+    Func<string, string, Task>? onAssistantReplyFinalAsync = null)
 {
     private readonly SessionTurnState _turnState = new();
     private int _turnCounter;
@@ -160,6 +161,10 @@ internal sealed class RealtimeVoiceTurnEngine(
                             clock.GetUtcNow(),
                             SenderIdentity: agentIdentity),
                         ct).ConfigureAwait(false);
+                    if (onAssistantReplyFinalAsync is not null && done?.Status != RealtimeResponseStatus.Cancelled)
+                    {
+                        _ = onAssistantReplyFinalAsync(replyTurnId, reply);
+                    }
 
                     if (!talk.RecordsItself
                         && !delegated

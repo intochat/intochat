@@ -99,10 +99,10 @@ internal sealed class AiSection : ISettingsSection
                 SettingsControls.AiStackPreset,
                 SettingsControls.ResolveAiStackPreset(context.App.Models),
                 [
+                    new ComboBoxOption(SettingsControls.PresetChineseCost, ModelPreset.ChineseHybridDefault.DisplayName),
+                    new ComboBoxOption(SettingsControls.PresetDevDual, ModelPreset.DevDual.DisplayName),
+                    new ComboBoxOption(SettingsControls.PresetOpenAiCost, ModelPreset.OpenAiCost.DisplayName),
                     new ComboBoxOption(SettingsControls.PresetCustom, "Custom"),
-                    new ComboBoxOption(SettingsControls.PresetDevDual, "Dev Dual Stack"),
-                    new ComboBoxOption(SettingsControls.PresetOpenAiCost, "OpenAI Cost-Effective"),
-                    new ComboBoxOption(SettingsControls.PresetChineseCost, "Chinese Cost-Effective"),
                 ],
                 Managed: SettingsRules.IsManaged(context.App.Models.Variables, SettingsControls.AiStackPreset)),
         ]);

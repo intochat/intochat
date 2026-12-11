@@ -23,6 +23,14 @@ internal static class CallRoomState
             state.IncludeIno,
             hostBrain);
         room.MarkAgentDispatched(state.AgentDispatched, state.AgentDispatchError);
+        foreach (var attendee in state.Attendees)
+        {
+            room.RecordAttendee(new Participant(
+                ParticipantId.From(attendee.Id),
+                attendee.DisplayName,
+                attendee.IsHuman ? ParticipantKind.Human : ParticipantKind.Agent));
+        }
+
         foreach (var participant in state.Participants)
         {
             room.Join(new Participant(
@@ -52,6 +60,7 @@ internal static class CallRoomState
             AgentDispatched = room.AgentDispatched,
             AgentDispatchError = room.AgentDispatchError,
             Participants = [.. room.Participants.Select(static p => new CallRoomParticipant(p.Id.Value, p.DisplayName, p.Kind == ParticipantKind.Human))],
+            Attendees = [.. room.Attendees.Select(static p => new CallRoomParticipant(p.Id.Value, p.DisplayName, p.Kind == ParticipantKind.Human))],
             Invites = [.. room.Invites.Select(static i => new CallRoomInvite(i.Code, i.ExpiresAtUtc))],
         };
     }
@@ -68,7 +77,8 @@ internal static class CallRoomState
             AgentDispatchError: state.AgentDispatchError,
             Participants: state.Participants,
             Invites: state.Invites,
-            HostBrain: hostBrain);
+            HostBrain: hostBrain,
+            Attendees: state.Attendees);
     }
 
     /// <summary>The host sees the room's invites; every other actor only ever sees the participant list.</summary>

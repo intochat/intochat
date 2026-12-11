@@ -11,8 +11,8 @@
     },
     "cloud": {
       "Chat": "foundry/DeepSeek-V4.1-Flash",
-      "Think": "foundry/o4-mini",
-      "Fast": "foundry/gpt-5.4-mini",
+      "Think": "foundry/Kimi-K3.1-Pro",
+      "Fast": "DeepSeek-V3.2",
       "Hear": "foundry/gpt-4o-mini-transcribe",
       "Speak": "foundry/gpt-4o-mini-tts",
       "Talk": "foundry/gpt-realtime",

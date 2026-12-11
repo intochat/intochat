@@ -51,6 +51,9 @@ internal sealed class CallAuthority(IFriendCheck? roster = null, TimeProvider? c
         var self = room is not null && room.Participants.Any(p =>
             string.Equals(p.Id, caller.Brain.Value, StringComparison.Ordinal)
             || (!string.IsNullOrEmpty(account) && string.Equals(p.Id, account, StringComparison.Ordinal)));
+        var pastAttendee = !self && room?.Attendees is { Length: > 0 } attendees && attendees.Any(p =>
+            string.Equals(p.Id, caller.Brain.Value, StringComparison.Ordinal)
+            || (!string.IsNullOrEmpty(account) && string.Equals(p.Id, account, StringComparison.Ordinal)));
 
         switch (act)
         {
@@ -63,11 +66,16 @@ internal sealed class CallAuthority(IFriendCheck? roster = null, TimeProvider? c
                 if (self) { return CallActor.Participant; }
                 throw Deny(room, host, act);
             case CallAct.Leave:
-                if (self) { return CallActor.Participant; }
+                if (self || pastAttendee) { return CallActor.Participant; }
                 throw Deny(room, host, act);
         }
 
         if (self && act is CallAct.Read or CallAct.Configure or CallAct.Invite or CallAct.Join)
+        {
+            return CallActor.Participant;
+        }
+
+        if (pastAttendee && act is CallAct.Read)
         {
             return CallActor.Participant;
         }

@@ -104,6 +104,7 @@ internal static class CallInviteCode
 internal sealed class CallRoom
 {
     private readonly Dictionary<ParticipantId, Participant> _participants = [];
+    private readonly Dictionary<ParticipantId, Participant> _attendees = [];
     private readonly Dictionary<string, CallInvite> _invites = new(StringComparer.Ordinal);
 
     public CallRoom(
@@ -131,6 +132,7 @@ internal sealed class CallRoom
     public string? AgentDispatchError { get; private set; }
     public CallState State { get; private set; }
     public IReadOnlyCollection<Participant> Participants => _participants.Values;
+    public IReadOnlyCollection<Participant> Attendees => _attendees.Values;
     public IReadOnlyCollection<CallInvite> Invites => _invites.Values;
 
     public int HumanCount => _participants.Values.Count(static p => p.Kind == ParticipantKind.Human);
@@ -182,10 +184,17 @@ internal sealed class CallRoom
         return true;
     }
 
+    public void RecordAttendee(Participant attendee)
+    {
+        ArgumentNullException.ThrowIfNull(attendee);
+        _attendees[attendee.Id] = attendee;
+    }
+
     public void Join(Participant participant)
     {
         ArgumentNullException.ThrowIfNull(participant);
         _participants[participant.Id] = participant;
+        _attendees[participant.Id] = participant;
         State = CallState.Active;
     }
 
