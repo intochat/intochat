@@ -7,6 +7,7 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,6 +29,8 @@ internal sealed class DevicePrefetch(
     private CancellationTokenRegistration _startedRegistration;
     private Task? _runTask;
     private bool _disposed;
+
+    public bool IsCompleted { get; private set; }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -152,6 +155,10 @@ internal sealed class DevicePrefetch(
         {
             _logger.LogSwallowed(error, $"starting device prefetch for '{machineId ?? "<unknown>"}'");
         }
+        finally
+        {
+            IsCompleted = true;
+        }
     }
 
     private static ModelId ResolveFitModel(string rawId, Hardware? hardware)
@@ -168,4 +175,12 @@ internal sealed class DevicePrefetch(
         }
         return requested;
     }
+}
+
+internal sealed class DevicePrefetchHealthCheck(DevicePrefetch prefetch) : IHealthCheck
+{
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        => Task.FromResult(prefetch.IsCompleted
+            ? HealthCheckResult.Healthy("Local device prefetch completed.")
+            : HealthCheckResult.Unhealthy("Prefetching local models..."));
 }
