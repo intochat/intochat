@@ -43,6 +43,39 @@ runs:
         distribution: temurin
         java-version: '17'
 
+    - name: Ensure unzip is available on Windows (removed in Git for Windows 2.56.1+)
+      if: inputs.flutter == 'true' && runner.os == 'Windows'
+      shell: bash
+      run: |
+        if ! command -v unzip >/dev/null 2>&1; then
+          shim_dir="${RUNNER_TEMP}/intochat-unzip-shim"
+          mkdir -p "${shim_dir}"
+          cat > "${shim_dir}/unzip" << 'EOF'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        dest="."
+        archive=""
+        while [ $# -gt 0 ]; do
+          case "$1" in
+            -q|-o|-qo|-oq) shift ;;
+            -d) dest="$2"; shift 2 ;;
+            -*) shift ;;
+            *) if [ -z "$archive" ]; then archive="$1"; fi; shift ;;
+          esac
+        done
+        mkdir -p "$dest"
+        win_archive="$(cygpath -w "$archive")"
+        win_dest="$(cygpath -w "$dest")"
+        if command -v 7z >/dev/null 2>&1; then
+          7z x -y -bd "-o${win_dest}" "${win_archive}" >/dev/null
+        else
+          /c/Windows/System32/tar.exe -xf "${win_archive}" -C "${win_dest}"
+        fi
+        EOF
+          chmod +x "${shim_dir}/unzip"
+          cygpath -w "${shim_dir}" >> "${GITHUB_PATH}"
+        fi
+
     - if: inputs.flutter == 'true'
       uses: subosito/flutter-action@v2
       with:
