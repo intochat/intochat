@@ -376,12 +376,14 @@ final class UiMixTabs extends StatefulWidget {
     required this.onChanged,
     this.icons = const [],
     this.badges = const [],
+    this.tabKeys = const [],
     this.disabled = const {},
   });
 
   final List<String> labels;
   final List<IconData?> icons;
   final List<String?> badges;
+  final List<Key?> tabKeys;
   final int index;
   final ValueChanged<int> onChanged;
   final Set<int> disabled;
@@ -494,10 +496,14 @@ class _UiMixTabsState extends State<UiMixTabs> {
                           ? widget.badges[i]?.trim()
                           : null;
 
+                      final customTabKey = i < widget.tabKeys.length
+                          ? widget.tabKeys[i]
+                          : null;
+
                       return Opacity(
                         opacity: off ? 0.45 : 1.0,
                         child: Box(
-                          key: ValueKey('ui_mix_tab_$i'),
+                          key: customTabKey ?? ValueKey('ui_mix_tab_$i'),
                           style: BoxStyler()
                               .color(
                                 active
@@ -505,9 +511,7 @@ class _UiMixTabsState extends State<UiMixTabs> {
                                     : focused
                                     ? UiMixTokens.accentTint()
                                     : hovered && !off
-                                    ? UiMixTokens.surface().withValues(
-                                        alpha: 0.45,
-                                      )
+                                    ? c.recessed.withValues(alpha: 0.6)
                                     : Colors.transparent,
                               )
                               .borderRadius(
@@ -528,12 +532,6 @@ class _UiMixTabsState extends State<UiMixTabs> {
                                         ? UiMixTokens.hairline()
                                         : Colors.transparent,
                                   ).width(focused ? 1.5 : 1.0),
-                                ),
-                              )
-                              .animate(
-                                AnimationConfig.curve(
-                                  duration: UiTokens.of(context).fast,
-                                  curve: UiTokens.of(context).ease,
                                 ),
                               ),
                           child: Row(

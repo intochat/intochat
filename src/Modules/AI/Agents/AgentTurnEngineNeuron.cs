@@ -487,7 +487,8 @@ internal sealed class AgentTurnEngineNeuron(
             foreach (var hit in epHits)
             {
                 var datePrefix = hit.OccurredAt is { } ts ? $"[{ts:yyyy-MM-dd HH:mm}] " : string.Empty;
-                var line = $"- {datePrefix}[{hit.Kind}] {hit.Title}: {hit.Snippet}".Trim();
+                var idTag = !string.IsNullOrWhiteSpace(hit.MemoryId) ? $" (memoryId={hit.MemoryId})" : string.Empty;
+                var line = $"- {datePrefix}[{hit.Kind}{idTag}] {hit.Title}: {hit.Snippet}".Trim();
                 if (!recallLines.Contains(line, StringComparer.Ordinal))
                 {
                     recallLines.Add(line);

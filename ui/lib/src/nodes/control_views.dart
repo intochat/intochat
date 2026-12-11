@@ -247,12 +247,12 @@ Widget renderListBoxView(ListBoxViewNode node, NodeContext ctx) {
                 builder: (context) {
                   final c = UiColors.of(context);
                   return Text(
-                    item.group!.toUpperCase(),
+                    item.group!,
                     style: UiType.textStyle(
-                      11,
+                      11.5,
                       weight: FontWeight.w700,
                       color: c.muted,
-                      letterSpacing: 0.6,
+                      letterSpacing: 0.3,
                     ),
                   );
                 },

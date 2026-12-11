@@ -52,13 +52,10 @@ public sealed class MemoryImportPipelineFacts
 
             using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
             var host = os.Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey);
-            foreach (var (id, file) in new[] { (InoBehaviorScripts.MemoryImportScriptId, InoBehaviorScripts.MemoryImportScript), (InoBehaviorScripts.RecordingsImportScriptId, InoBehaviorScripts.RecordingsImportScript) })
-            {
-                var source = InoBehaviorScripts.ReadSource(file);
-                var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
-                var mount = await host.Mount(id, source, sha, InoBehaviorScripts.ExperienceId, Ct);
-                Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
-            }
+            var source = InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryImportScript);
+            var sha = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
+            var mount = await host.Mount(InoBehaviorScripts.MemoryImportScriptId, source, sha, InoBehaviorScripts.ExperienceId, Ct);
+            Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
 
             var work = os.Brain.Get<IWork>();
 
@@ -68,19 +65,37 @@ public sealed class MemoryImportPipelineFacts
 
             await os.Brain.Publish(new AttachmentStored(
                 plaud.Id, plaud.FileName, plaud.MediaType, "conversations/main"), Ct);
-            await WaitForWorkAsync(work, InoBehaviorScripts.RecordingsImportScriptId, plaud.Id);
+            await WaitForWorkAsync(work, InoBehaviorScripts.MemoryImportScriptId, plaud.Id);
 
+            // Verify each imported meeting & recording lives as its own authoritative IMemoryEntry grain Blob!
+            var meetingGrain = await os.Brain.Get<IMemoryEntry>("cal:ev-1").Read(Ct);
+            Assert.NotNull(meetingGrain);
+            Assert.Equal(MemoryEntryKind.CalendarMeeting, meetingGrain!.Kind);
+            Assert.Equal("Budget review", meetingGrain.Title);
+
+            var recordingGrain = await os.Brain.Get<IMemoryEntry>("plaud:rec-1").Read(Ct);
+            Assert.NotNull(recordingGrain);
+            Assert.Equal(MemoryEntryKind.PlaudRecording, recordingGrain!.Kind);
+            Assert.NotEmpty(recordingGrain.Transcript);
+
+            // Verify Qdrant vector index carries MemoryId pointers back to the IMemoryEntry grains!
             var meetingHits = await index.SearchAsync(Brain.Value, new PersonalMemorySearchRequest("budget review Marta"), Ct);
-            Assert.Contains(meetingHits, static h => h.Kind == "calendar_meeting" && h.Title == "Budget review");
+            Assert.Contains(meetingHits, static h => h.Kind == "meeting" && h.Title == "Budget review" && h.MemoryId == "cal:ev-1");
             var transcriptHits = await index.SearchAsync(Brain.Value, new PersonalMemorySearchRequest("Qdrant migration plan"), Ct);
-            Assert.Contains(transcriptHits, static h => h.Kind == "transcript_chunk" && h.RecordingFileId == "rec-1");
+            Assert.Contains(transcriptHits, static h => h.Kind == "recording" && h.RecordingFileId == "rec-1" && h.MemoryId == "plaud:rec-1");
+
+            // Verify RelateDB graph holds entity edges + Memory pointer nodes!
             Assert.Contains(graph.Nodes, static c => c == "Meeting:eventId=ev-1");
             Assert.Contains(graph.Nodes, static c => c == "Recording:fileId=rec-1");
+            Assert.Contains(graph.Nodes, static c => c == "Memory:memoryId=cal:ev-1");
+            Assert.Contains(graph.Nodes, static c => c == "Memory:memoryId=plaud:rec-1");
             Assert.Contains(graph.Nodes, static c => c.StartsWith("Person:key=", StringComparison.Ordinal));
             Assert.Contains(graph.Nodes, static c => c.StartsWith("Topic:name=", StringComparison.Ordinal));
             Assert.Contains(graph.Nodes, static c => c.StartsWith("ActionItem:id=", StringComparison.Ordinal));
             Assert.Contains(graph.Relationships, static r => r == "Person-[ATTENDED]->Meeting");
             Assert.Contains(graph.Relationships, static r => r == "Recording-[RECORDING_OF]->Meeting");
+            Assert.Contains(graph.Relationships, static r => r == "Memory-[MEMORY_OF]->Meeting");
+            Assert.Contains(graph.Relationships, static r => r == "Memory-[MEMORY_OF]->Recording");
             Assert.Contains(graph.Relationships, static r => r == "Recording-[COVERS_TOPIC]->Topic");
             Assert.Contains(graph.Relationships, static r => r == "Recording-[PRODUCED_ACTION]->ActionItem");
             Assert.Contains(graph.Relationships, static r => r == "ActionItem-[ASSIGNED_TO]->Person");

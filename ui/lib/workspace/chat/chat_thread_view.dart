@@ -1027,10 +1027,10 @@ class _ChatThreadViewState extends State<ChatThreadView> {
             spacing: 6,
             runSpacing: 4,
             children: [
-              for (final tool in toolNames)
+              for (final (idx, tool) in toolNames.indexed)
                 UiTag(
                   tool,
-                  key: ValueKey('chat-tool-call-$tool'),
+                  key: ValueKey('chat-tool-call-$idx-$tool'),
                   icon: LucideIcons.check,
                   tone: UiNodeTone.done,
                 ),

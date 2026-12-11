@@ -164,15 +164,23 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                           // Category filter bar
                           Align(
                             alignment: Alignment.centerLeft,
-                            child: UiMixTabs(
-                              labels: _availableCategories(),
-                              index: _availableCategories()
-                                  .indexOf(_selectedCategory)
-                                  .clamp(0, _availableCategories().length - 1),
-                              onChanged: (idx) => setState(
-                                () => _selectedCategory =
-                                    _availableCategories()[idx],
-                              ),
+                            child: Builder(
+                              builder: (context) {
+                                final cats = _availableCategories();
+                                return UiMixTabs(
+                                  labels: cats,
+                                  tabKeys: [
+                                    for (final cat in cats)
+                                      ValueKey('all-apps-cat-$cat'),
+                                  ],
+                                  index: cats
+                                      .indexOf(_selectedCategory)
+                                      .clamp(0, cats.length - 1),
+                                  onChanged: (idx) => setState(
+                                    () => _selectedCategory = cats[idx],
+                                  ),
+                                );
+                              },
                             ),
                           ),
                           const SizedBox(height: 16),

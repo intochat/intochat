@@ -189,6 +189,7 @@ final class UiMixButton extends StatelessWidget {
               isPressed: pressed,
               isFocused: focused,
               isEnabled: _interactive,
+              compact: compact,
             ),
             child: fullWidth ? Center(child: content) : content,
           );

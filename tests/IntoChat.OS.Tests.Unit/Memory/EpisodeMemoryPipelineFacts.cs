@@ -91,7 +91,7 @@ public sealed class EpisodeMemoryPipelineFacts
                 new MemoryTurnChunkInput("u2", "alex", "Alex", IsOwner: false, "I prefer verbose Java XML configs. I will send the Qdrant migration checklist tomorrow.", now.AddMinutes(-12)),
             ]);
 
-        var ingest = await pipeline.RecordEpisodeAsync("brain-vadym", vadymEpisode, vadymGraph, ct);
+        var ingest = await pipeline.RecordEpisodeAsync("brain-vadym", vadymEpisode, vadymGraph, ct: ct);
 
         Assert.Equal(1, ingest.SummaryVectorsUpserted);
         Assert.True(ingest.TranscriptChunksUpserted >= 1);
@@ -112,7 +112,7 @@ public sealed class EpisodeMemoryPipelineFacts
                 vadymEpisode.Chunks[1] with { IsOwner = true },
             ],
         };
-        var alexIngest = await pipeline.RecordEpisodeAsync("brain-alex", alexEpisode, alexGraph, ct);
+        var alexIngest = await pipeline.RecordEpisodeAsync("brain-alex", alexEpisode, alexGraph, ct: ct);
         Assert.Contains("verbose Java XML", Assert.Single(alexIngest.LearnedOwnerPreferences), StringComparison.Ordinal);
 
         // Next 1:1 turn with Ino: "What did we talk about today with Alex?"

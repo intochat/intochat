@@ -31,12 +31,12 @@ public static class CreatorWorkbenchView
             : null;
 
         var triggersText = behavior.SubscribedSignals.Length > 0
-            ? $"On: {string.Join(", ", behavior.SubscribedSignals)}"
-            : "No signal triggers";
+            ? CreatorView.HumanizeSignalSubtitle(behavior.SubscribedSignals[0])
+            : "Manual trigger";
         var contractsText = behavior.ScopedContracts.Length > 0
-            ? $"Twins: {string.Join(", ", behavior.ScopedContracts)}"
-            : "Local scope";
-        var subtitle = $"{behavior.ScriptId} · {triggersText} · {contractsText}";
+            ? $"Capabilities: {string.Join(", ", behavior.ScopedContracts)}"
+            : "Local workspace scope";
+        var subtitle = $"{triggersText} · {contractsText}";
 
         var trailing = new List<Node>();
         if (matchingReport is not null)
@@ -50,7 +50,7 @@ public static class CreatorWorkbenchView
             trailing.Add(StatusWord(
                 behavior.IsValid ? StatusKind.Done : StatusKind.Error,
                 behavior.IsValid
-                    ? "AST Valid"
+                    ? "Verified"
                     : string.Create(CultureInfo.InvariantCulture, $"{behavior.ValidationErrors.Length} Error(s)")));
         }
 
@@ -63,27 +63,23 @@ public static class CreatorWorkbenchView
                 .ToNode());
         }
 
-        var sections = new List<Node>
-        {
-            HeaderBar(behavior.DisplayName, subtitle, [.. trailing]),
-        };
-
+        var banners = new List<Node>();
         if (behavior.PendingRevision is { } pending)
         {
-            sections.Add(RenderPendingSkillApprovalGate(behavior, pending));
+            banners.Add(RenderPendingSkillApprovalGate(behavior, pending));
         }
 
         if (!behavior.IsValid && behavior.ValidationErrors.Length > 0)
         {
-            sections.Add(Banner("Compilation Errors", string.Join("\n", behavior.ValidationErrors), tone: "error"));
+            banners.Add(Banner("Compilation Errors", string.Join("\n", behavior.ValidationErrors), tone: "error"));
         }
 
         if (!string.IsNullOrWhiteSpace(behavior.LastError))
         {
-            sections.Add(Banner("Runtime Error", behavior.LastError, tone: "error"));
+            banners.Add(Banner("Runtime Error", behavior.LastError, tone: "error"));
         }
 
-        sections.Add(HStack(Space.Sm)[
+        var toolbarRow = HStack(Space.Sm)[
             RenderSkillTabBar(state, behavior, parsedFeature.Scenarios.Count, controls),
             FlexSpacer(),
             state.SkillTab is "code" or "split"
@@ -95,9 +91,9 @@ public static class CreatorWorkbenchView
                     .Sends(new CreatorToggleScriptEditor(!state.ShowScriptEditor))
                     .ToNode()
                 : null
-        ]);
+        ];
 
-        sections.Add(state.SkillTab switch
+        var stage = state.SkillTab switch
         {
             "spec" => RenderFeatureSpecPane(behavior, matchingReport),
             "split" => ResponsiveSplit(
@@ -106,9 +102,23 @@ public static class CreatorWorkbenchView
                 leadingExtent: 460,
                 gap: Space.Lg),
             _ => RenderBehaviorScriptPane(state, behavior),
-        });
+        };
 
-        return VStack(Space.Sm, [.. sections]);
+        Node? bannerNode = banners.Count switch
+        {
+            0 => null,
+            1 => banners[0],
+            _ => VStack(Space.Sm, [.. banners]),
+        };
+
+        return WorkbenchPage(
+            key: "creator-skills-workbench",
+            title: behavior.DisplayName,
+            subtitle: subtitle,
+            headerActions: HStack(Space.Sm, [.. trailing]),
+            toolbar: toolbarRow,
+            banner: bannerNode,
+            stage: stage);
     }
 
     private static Node RenderPendingSkillApprovalGate(CreatorBehaviorEntry behavior, PendingSkillRevision pending)
@@ -162,9 +172,9 @@ public static class CreatorWorkbenchView
             : behavior.FeatureFileName;
         if (controls?.TabStrip(CreatorView.SkillTabsKey, new TabStripProps(
             [
-                new("code", behavior.FileName),
-                new("spec", specLabel),
-                new("split", "Split"),
+                new("code", behavior.FileName, Icon: "code"),
+                new("spec", behavior.FeatureFileName, Icon: "check-square", Badge: scenarioCount > 0 ? string.Create(CultureInfo.InvariantCulture, $"{scenarioCount}") : null),
+                new("split", "Split", Icon: "columns-2"),
             ],
             AutomationName: "Skill files",
             SelectedId: state.SkillTab)) is { } tabStrip)

@@ -164,6 +164,16 @@ internal sealed class RelateGraphNeuron(IRelateGraphs graphs, IIdentityClient? i
         return await Graph.SnapshotAsync(boundedNodes, boundedRels, timeout.Token).WaitAsync(timeout.Token);
     }
 
+    public async Task FlushCheckpointAsync(CancellationToken ct = default)
+    {
+        var caller = RequireSameBrain();
+        await RequireWriteAuthorizedAsync(caller, $"{IRelateGraph.TypeName}.{nameof(FlushCheckpointAsync)}").ConfigureAwait(true);
+        if (graphs is RelateGraphs rg)
+        {
+            await rg.FlushCheckpointAsync(Id.Brain, ct).ConfigureAwait(true);
+        }
+    }
+
     private async Task RequireWriteAuthorizedAsync(Caller caller, string operation)
     {
         if (caller.Actor is Actor.Kernel or Actor.Module)

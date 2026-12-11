@@ -3,13 +3,11 @@ using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.CreativeStudio;
-
-internal sealed record CreativeStudioChildren(
-    Func<string, ComboBoxProps, Node> ComboBox);
 
 internal sealed record CreativeStudioCategoryGroup(
     string Id,
@@ -45,7 +43,7 @@ internal static class CreativeStudioView
             ["solidcraft", "cadcraft", "pdfcraft", "wordcraft", "gridcraft"]),
     ];
 
-    public static Node Render(CreativeStudioAppState state, CreativeStudioChildren? children = null)
+    public static Node Render(CreativeStudioAppState state, ScreenControlKit? controls = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         var descriptor = ArtCraftCatalog.Get(state.ActiveStudioId);
@@ -54,27 +52,28 @@ internal static class CreativeStudioView
         if (mode == CreativeStudioModes.WasmUiMode)
         {
             return string.Equals(descriptor.Id, ArtCraftCatalog.HubId, StringComparison.OrdinalIgnoreCase)
-                ? RenderNativeHub(state)
-                : RenderFocusedWasmStudio(state, descriptor, mode, children);
+                ? RenderNativeHub(state, controls)
+                : RenderFocusedWasmStudio(state, descriptor, mode, controls);
         }
 
         return RenderMcpStudio(state, descriptor, mode);
     }
 
-    private static Node RenderNativeHub(CreativeStudioAppState state)
+    private static Node RenderNativeHub(CreativeStudioAppState state, ScreenControlKit? controls)
     {
         var query = (state.SearchQuery ?? string.Empty).Trim();
         var directorPrompt = $"@creative-director Help plan our creative workflow on {state.ActiveDocument}";
 
-        var topBar = HStack(Space.Sm)[
-            Heading("Creative Studio", level: 4),
-            SearchField("Filter 16 craft studios or extensions…")
+        Node searchNode = controls is { } uiSearch
+            ? uiSearch.SearchBox("hub-search", "Filter 16 craft studios or extensions…", value: state.SearchQuery, onSearch: Sends(new CreativeStudioSearch()))
+            : SearchField("Filter 16 craft studios or extensions…")
                 .Key("hub-search")
                 .NoLabel()
                 .Value(state.SearchQuery)
-                .SendsOnChange(new CreativeStudioSearch()),
+                .SendsOnChange(new CreativeStudioSearch());
+
+        var headerActions = HStack(Space.Sm)[
             MutedText(state.ActiveDocument).Tabular(),
-            FlexSpacer(),
             GhostButton("Agent Canvas", Icons.Sliders)
                 .Key("mode-mcp")
                 .Small()
@@ -101,10 +100,16 @@ internal static class CreativeStudioView
             }
 
             totalMatched += matchedStudios.Length;
-            sections.Add(VStack(Space.Sm)[
-                SectionHeader(group.Title, group.Subtitle),
-                Grid(4, Space.Sm, [.. matchedStudios.Select(RenderHubStudioTile)])
-            ]);
+            sections.Add(SettingsSection(
+                key: $"craft-group:{group.Id}",
+                label: group.Title,
+                description: group.Subtitle,
+                flat: true,
+                trailing: new TagPill($"{matchedStudios.Length}", "neutral"),
+                children:
+                [
+                    Grid(4, Space.Sm, [.. matchedStudios.Select(RenderHubStudioTile)]),
+                ]));
         }
 
         if (totalMatched == 0)
@@ -119,13 +124,19 @@ internal static class CreativeStudioView
                     .ToButton()));
         }
 
-        var body = VStack(Space.Lg, [.. sections]);
+        var page = WorkbenchPage(
+            key: "creative-studio-hub-page",
+            title: "Creative Studio",
+            subtitle: "16 craft applications grouped in one OS studio bundle — choose any studio to launch.",
+            headerActions: headerActions,
+            toolbar: HStack(Space.Sm)[searchNode, FlexSpacer()],
+            stage: VStack(Space.Lg, [.. sections]));
 
         return AppShell(
             "creative-studio-shell",
             sidebar: null,
-            body: body,
-            toolbar: topBar,
+            body: page,
+            toolbar: null,
             inspector: null,
             automationName: "Creative Studio Hub",
             paneToggles: false);
@@ -134,33 +145,44 @@ internal static class CreativeStudioView
     private static Node RenderHubStudioTile(ArtCraftAppDescriptor studio)
     {
         var formats = FormatExtensionsSummary(studio.SupportedExtensions);
-        return Card(studio.Title, studio.Subtitle)
-            .Style(OsMixStyles.Card())
-            .Footer(HStack(Space.Xs)[
-                MutedText(formats).Tabular(),
-                FlexSpacer(),
-                GhostButton($"Open {studio.Title}", "arrow-right")
-                    .Key($"studio-{studio.Id}")
-                    .Small()
-                    .Sends(new CreativeStudioSwitchStudio(studio.Id))
-            ]);
+        return AppTile(
+            key: $"studio-{studio.Id}",
+            appId: studio.Id,
+            title: studio.Title,
+            icon: studio.IconKey,
+            category: formats,
+            description: studio.Subtitle,
+            command: Sends(new CreativeStudioSwitchStudio(studio.Id)),
+            automationName: $"Open {studio.Title}");
     }
 
     private static Node RenderFocusedWasmStudio(
         CreativeStudioAppState state,
         ArtCraftAppDescriptor descriptor,
         string mode,
-        CreativeStudioChildren? children)
+        ScreenControlKit? controls)
     {
         var directorPrompt = $"@creative-director Review {descriptor.Title} work on {state.ActiveDocument}";
-        var pickerProps = BuildStudioComboProps(descriptor.Id);
+        var options = ArtCraftCatalog.All
+            .Select(static s => new ComboBoxOption(s.Id, s.Title, Icon: s.IconKey, Subtitle: s.Subtitle))
+            .ToArray();
+
+        Node? pickerNode = controls is { } uiSelect
+            ? uiSelect.Select(
+                StudioPickerKey,
+                string.Empty,
+                options,
+                selectedId: descriptor.Id,
+                automationName: "Active Studio",
+                onSelect: Sends(new CreativeStudioSwitchStudio()))
+            : null;
 
         var slimBar = HStack(Space.Sm)[
             GhostButton("Studios", "grid")
                 .Key("studio-artcraft")
                 .Small()
                 .Sends(new CreativeStudioSwitchStudio(ArtCraftCatalog.HubId)),
-            children?.ComboBox(StudioPickerKey, pickerProps),
+            pickerNode,
             MutedText(state.ActiveDocument).Tabular(),
             FlexSpacer(),
             state.BundleStatus == WasmBundleStatus.OnDemand
@@ -236,7 +258,7 @@ internal static class CreativeStudioView
         {
             NavItem(
                 $"switch-studio-{ArtCraftCatalog.HubId}",
-                "Creative Hub",
+                "All Studios",
                 "grid",
                 "switch-studio",
                 selected: string.Equals(descriptor.Id, ArtCraftCatalog.HubId, StringComparison.OrdinalIgnoreCase),
@@ -283,7 +305,7 @@ internal static class CreativeStudioView
             }
         }
 
-        var sidebar = VStack(Space.Xs, [.. sidebarItems]);
+        var sidebar = new Column([.. sidebarItems]) { Gap = Space.Xs, Padding = Space.Sm };
         var body = BuildMcpCanvasBody(descriptor, state, layers, history, mode);
 
         return AppShell(
@@ -323,7 +345,7 @@ internal static class CreativeStudioView
                     new CreativeStudioRunCommand(descriptor.DefaultCommandId, descriptor.DefaultParametersJson, descriptor.Id, state.ActiveDocument, mode))),
         };
 
-        return VStack(Space.Md)[
+        return new Column([
             HStack(Space.Sm)[
                 MutedText(descriptor.Subtitle),
                 FlexSpacer(),
@@ -335,33 +357,29 @@ internal static class CreativeStudioView
                 : Empty(
                     $"{descriptor.Title} Agent Canvas",
                     $"Ready on {state.ActiveDocument} -> {state.OutputDocument} ({CreativeStudioModes.FormatModeLabel(descriptor, mode)}). Run a quick action above or switch to Studio UI for interactive editing."),
-            layers.Length > 0
-                ? Table(
-                    "Layers & Timeline Tracks",
-                    ["#", "Layer / Track"],
-                    [.. layers.Select((item, idx) => (IReadOnlyList<string>)[$"{idx + 1}", item])])
-                : null,
-            history.Length > 0
-                ? Table(
-                    $"Edit History ({history.Length}/10)",
-                    ["Step", "Studio", "Operation", "Output"],
-                    [.. history.Select(h => (IReadOnlyList<string>)[h.Id, h.StudioId, h.Title, h.OutputDocument])])
-                : null
-        ];
-    }
-
-    private static ComboBoxProps BuildStudioComboProps(string activeStudioId)
-    {
-        var options = ArtCraftCatalog.All
-            .Select(static s => new ComboBoxOption(s.Id, s.Title))
-            .ToArray();
-
-        return new ComboBoxProps(
-            string.Empty,
-            options,
-            IsEnabled: true,
-            AutomationName: "Active Studio",
-            SelectedId: activeStudioId);
+            .. layers.Length > 0
+                ? new Node[]
+                {
+                    Table(
+                        "Layers & Timeline Tracks",
+                        ["#", "Layer / Track"],
+                        [.. layers.Select((item, idx) => (IReadOnlyList<string>)[$"{idx + 1}", item])]),
+                }
+                : [],
+            .. history.Length > 0
+                ? new Node[]
+                {
+                    Table(
+                        $"Edit History ({history.Length}/10)",
+                        ["Step", "Studio", "Operation", "Output"],
+                        [.. history.Select(h => (IReadOnlyList<string>)[h.Id, h.StudioId, h.Title, h.OutputDocument])]),
+                }
+                : [],
+        ])
+        {
+            Gap = Space.Md,
+            Padding = Space.Lg,
+        };
     }
 
     private static bool MatchesQuery(ArtCraftAppDescriptor studio, string categoryTitle, string query)

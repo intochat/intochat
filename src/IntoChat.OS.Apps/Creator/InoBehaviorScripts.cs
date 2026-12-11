@@ -16,12 +16,10 @@ public static class InoBehaviorScripts
     public const string RouterScriptId = "ino/ino-router";
     public const string InfraScriptId = "ino/ino-infra";
     public const string MemoryImportScriptId = "ino/ino-memory-import";
-    public const string RecordingsImportScriptId = "ino/ino-recordings-import";
 
     public const string RouterScript = "ino-router.cs";
     public const string InfraScript = "ino-infra.cs";
     public const string MemoryImportScript = "ino-memory-import.cs";
-    public const string RecordingsImportScript = "ino-recordings-import.cs";
 
     private static readonly string[] RetiredScriptIds =
     [
@@ -30,6 +28,8 @@ public static class InoBehaviorScripts
         // Calls are orchestrated in-process now: the assistant's turn-taking lives in the LiveKit
         // session host and the transcript is the ai.call-transcript neuron.
         "ino/ino-call-orchestrator",
+        // Merged into unified ino/ino-memory-import so SQLite uploads are recognized and imported once.
+        "ino/ino-recordings-import",
     ];
 
     // A mounted script wins: it is either a shipped default from a previous run or one the system
@@ -39,7 +39,6 @@ public static class InoBehaviorScripts
         RouterScript,
         InfraScript,
         MemoryImportScript,
-        RecordingsImportScript,
     ];
 
     public static IReadOnlyList<(string ScriptId, string FileName)> DefaultScripts { get; } =
@@ -47,7 +46,6 @@ public static class InoBehaviorScripts
         (RouterScriptId, RouterScript),
         (InfraScriptId, InfraScript),
         (MemoryImportScriptId, MemoryImportScript),
-        (RecordingsImportScriptId, RecordingsImportScript),
     ];
 
     public static string ReadSource(string scriptFileName)
@@ -77,14 +75,8 @@ public static class InoBehaviorScripts
                 Then signal "conversation.experience-routed" is journaled
             """,
         MemoryImportScriptId => """
-            Feature: Default Ino Calendar SQLite Import Skill
-              Scenario: Uploaded calendar SQLite database triggers recognizer and importer
-                Given a clean DigitalBrain TestOS
-                Then script is valid
-            """,
-        RecordingsImportScriptId => """
-            Feature: Default Ino Recordings SQLite Import Skill
-              Scenario: Uploaded Plaud recordings SQLite database triggers recognizer and importer
+            Feature: Default Ino Unified SQLite Memory Import Skill
+              Scenario: Uploaded Calendar or Plaud SQLite database triggers recognizer and per-memory grain importer
                 Given a clean DigitalBrain TestOS
                 Then script is valid
             """,

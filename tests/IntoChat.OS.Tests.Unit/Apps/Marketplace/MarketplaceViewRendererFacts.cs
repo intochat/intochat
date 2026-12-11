@@ -176,8 +176,9 @@ public sealed class MarketplaceViewRendererFacts
 
     private static string[] RowKeys(Node root)
         => [.. AllNodes(root)
-            .OfType<SettingRowNode>()
+            .OfType<NavItemNode>()
             .Select(r => r.Key)
+            .Concat(AllNodes(root).OfType<SettingRowNode>().Select(r => r.Key))
             .Where(static k => !string.IsNullOrEmpty(k))];
 
     private static IEnumerable<Node> AllNodes(object? value) => value switch

@@ -14,7 +14,6 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
-using DigitalBrain.UI.Commands;
 using IntoChat.CreativeStudio;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.ArtCraft;
@@ -26,10 +25,10 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.CreativeStudio.Screens;
 
 [Signal("creative-studio.open")]
-public sealed record CreativeStudioOpen(string? StudioId = null, string? Document = null, string? Mode = null) : Signal;
+public sealed record CreativeStudioOpen(string? StudioId = null, string? Document = null, string? Mode = null, string? Input = null) : Signal;
 
 [Signal("creative-studio.switch-studio")]
-public sealed record CreativeStudioSwitchStudio(string? StudioId = null, string? Document = null) : Signal;
+public sealed record CreativeStudioSwitchStudio(string? StudioId = null, string? Document = null, string? Id = null) : Signal;
 
 [Signal("creative-studio.edit")]
 public sealed record CreativeStudioEdit(string? Prompt = null, string? StudioId = null, string? Document = null, string? Mode = null) : Signal;
@@ -78,8 +77,6 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
 
     public const string AppName = "creative-studio";
 
-    private CreativeStudioChildren ChildBuilders => new(Child<IComboBoxControl, ComboBoxProps>);
-
     public static AppBundle Bundle => AppBundle.FromScreen<CreativeStudioApp>(
         AppName,
         "1.0.0",
@@ -110,11 +107,6 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        var comboType = DefaultNeuronTypeAttribute.Of(typeof(IComboBoxControl));
-        if (comboType is not null && Context.ClassOf(comboType) is not null)
-        {
-            await FollowChild<IComboBoxControl, SelectionChanged>(CreativeStudioView.StudioPickerKey);
-        }
 
         var preferredMode = await ResolvePreferredModeAsync();
         var descriptor = ArtCraftCatalog.Get(State.ActiveStudioId);
@@ -136,15 +128,30 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public async Task Open(CreativeStudioOpen request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var targetStudioId = ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
+        var requestedStudio = request.StudioId;
+        var requestedDoc = request.Document;
+        if (string.IsNullOrWhiteSpace(requestedStudio) && string.IsNullOrWhiteSpace(requestedDoc) && !string.IsNullOrWhiteSpace(request.Input))
+        {
+            var token = request.Input.Trim();
+            if (ArtCraftCatalog.TryGet(token, out var matched))
+            {
+                requestedStudio = matched.Id;
+            }
+            else
+            {
+                requestedDoc = token;
+            }
+        }
+
+        var targetStudioId = ResolveTargetStudioId(requestedStudio, requestedDoc, State.ActiveStudioId);
         var switched = !string.Equals(targetStudioId, State.ActiveStudioId, StringComparison.OrdinalIgnoreCase);
         var descriptor = ArtCraftCatalog.Get(targetStudioId);
         var mode = CreativeStudioModes.Normalize(string.IsNullOrWhiteSpace(request.Mode) ? State.ExecutionMode : request.Mode);
-        var fallbackDoc = switched && string.IsNullOrWhiteSpace(request.Document)
+        var fallbackDoc = switched && string.IsNullOrWhiteSpace(requestedDoc)
             ? descriptor.DefaultDocument
             : State.ActiveDocument;
-        var doc = string.IsNullOrWhiteSpace(request.Document) ? fallbackDoc : request.Document.Trim();
-        doc = await ResolveWorkspaceDocumentAsync(descriptor, doc, !string.IsNullOrWhiteSpace(request.Document));
+        var doc = string.IsNullOrWhiteSpace(requestedDoc) ? fallbackDoc : requestedDoc.Trim();
+        doc = await ResolveWorkspaceDocumentAsync(descriptor, doc, !string.IsNullOrWhiteSpace(requestedDoc));
 
         var webUrl = descriptor.StaticWebPath;
         var mcpUri = descriptor.McpEndpointUri;
@@ -183,7 +190,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     public Task SwitchStudio(CreativeStudioSwitchStudio request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var targetId = ResolveTargetStudioId(request.StudioId, request.Document, State.ActiveStudioId);
+        var targetId = ResolveTargetStudioId(request.StudioId ?? request.Id, request.Document, State.ActiveStudioId);
         var decision = State.SwitchStudio(targetId);
         if (decision.IsRefused)
         {
@@ -208,15 +215,6 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     {
         ArgumentNullException.ThrowIfNull(request);
         return Show(State with { SearchQuery = request.Value ?? string.Empty });
-    }
-
-    [On]
-    public Task OnStudioPicked(SelectionChanged changed)
-    {
-        ArgumentNullException.ThrowIfNull(changed);
-        return SignalChild == CreativeStudioView.StudioPickerKey && !string.IsNullOrWhiteSpace(changed.Id)
-            ? SwitchStudio(new CreativeStudioSwitchStudio(changed.Id))
-            : Task.CompletedTask;
     }
 
     [On]
@@ -320,7 +318,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
     }
 
     protected override Node Render(CreativeStudioAppState state)
-        => CreativeStudioView.Render(state, ChildBuilders);
+        => CreativeStudioView.Render(state, this.Controls());
 
     private async Task<WasmBundleStatus> ResolveBundleStatusAsync(ArtCraftAppDescriptor descriptor, CancellationToken ct = default)
     {

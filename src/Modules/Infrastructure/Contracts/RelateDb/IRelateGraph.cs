@@ -184,6 +184,9 @@ public interface IRelateGraph
         int maxNodes = 250,
         int maxRelationships = 500,
         CancellationToken ct = default);
+
+    /// <summary>Immediately flushes any dirty local SSD mmap graph state to durable Azure Blob checkpoint storage.</summary>
+    Task FlushCheckpointAsync(CancellationToken ct = default) => Task.CompletedTask;
 }
 
 /// <summary>

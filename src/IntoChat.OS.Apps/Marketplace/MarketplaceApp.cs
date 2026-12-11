@@ -15,6 +15,7 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -97,7 +98,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
         await RefreshCatalogAsync(State);
     }
 
-    protected override Node Render(MarketplaceAppState state) => MarketplaceViewRenderer.Render(state);
+    protected override Node Render(MarketplaceAppState state) => MarketplaceViewRenderer.Render(state, this.Controls());
 
     public async Task OnNavigatedTo(NavigationArrival<MarketplaceNavArgs> arrival, CancellationToken cancellationToken = default)
     {
@@ -201,7 +202,36 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
     public Task SetTab(MarketplaceSetTab request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Show(State with { Tab = NormalizeTab(request.Tab), Error = null });
+        return Show(State with { Tab = NormalizeTab(request.Tab ?? request.Id), Error = null });
+    }
+
+    [On]
+    public async Task SelectCatalogItem(MarketplaceSelectCatalogItem request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var id = request.Id?.Trim();
+        if (string.IsNullOrEmpty(id))
+        {
+            return;
+        }
+
+        if (id.StartsWith("marketplace:exp:", StringComparison.OrdinalIgnoreCase))
+        {
+            var expId = id["marketplace:exp:".Length..];
+            var next = await SelectExperienceCoreAsync(State with { Error = null, ConsentSheet = null, SelectedFile = null }, expId, openConsentSha256: null);
+            await Show(next);
+            return;
+        }
+
+        if (id.StartsWith("marketplace:app:", StringComparison.OrdinalIgnoreCase))
+        {
+            var rawApp = id["marketplace:app:".Length..];
+            var slash = rawApp.IndexOf('/', StringComparison.Ordinal);
+            var publisher = slash >= 0 ? rawApp[..slash] : string.Empty;
+            var name = slash >= 0 && slash + 1 < rawApp.Length ? rawApp[(slash + 1)..] : rawApp;
+            var next = await SelectAppCoreAsync(State with { Error = null, ConsentSheet = null }, publisher, name);
+            await Show(next);
+        }
     }
 
     [On]
@@ -229,7 +259,8 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
     public Task SelectFile(MarketplaceSelectFile request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Show(State with { SelectedFile = string.IsNullOrWhiteSpace(request.Path) ? null : request.Path.Trim() });
+        var chosen = request.Path ?? request.Id;
+        return Show(State with { SelectedFile = string.IsNullOrWhiteSpace(chosen) ? null : chosen.Trim() });
     }
 
     [On]

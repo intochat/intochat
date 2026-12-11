@@ -1445,6 +1445,30 @@
     ]
   },
   {
+    "name": "masterDetail",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "masterDetail"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "masterDetail",
+        "target": "."
+      },
+      {
+        "step": "expect",
+        "contains": "Marketplace",
+        "target": "."
+      }
+    ]
+  },
+  {
     "name": "metricTile",
     "appId": "gallery",
     "steps": [
@@ -1631,6 +1655,53 @@
       {
         "step": "expect",
         "contains": "The row node has no [Showcase] example yet.",
+        "target": "."
+      }
+    ]
+  },
+  {
+    "name": "searchBox",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "searchBox"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "searchBox",
+        "target": "."
+      },
+      {
+        "step": "expectShown",
+        "target": "searchBox"
+      }
+    ]
+  },
+  {
+    "name": "searchBoxView",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "searchBoxView"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "searchBoxView",
+        "target": "."
+      },
+      {
+        "step": "expect",
+        "contains": "The searchBoxView node has no [Showcase] example yet.",
         "target": "."
       }
     ]
@@ -2178,6 +2249,30 @@
       {
         "step": "expect",
         "contains": "The webBrowser node has no [Showcase] example yet.",
+        "target": "."
+      }
+    ]
+  },
+  {
+    "name": "workbenchPage",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "workbenchPage"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "workbenchPage",
+        "target": "."
+      },
+      {
+        "step": "expect",
+        "contains": "ino-router",
         "target": "."
       }
     ]

@@ -27,6 +27,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         MemoryTurnChunkInput chunk,
         string[]? participants = null,
         IRelateGraph? graph = null,
+        string? memoryId = null,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
@@ -42,6 +43,9 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         var speaker = string.IsNullOrWhiteSpace(chunk.SpeakerName) ? chunk.SpeakerId : chunk.SpeakerName.Trim();
         var formatted = $"[{chunk.OccurredAt:HH:mm} {speaker}]: {chunk.Text.Trim()}";
         var effectiveParticipants = NormalizeParticipants(participants, speaker);
+        var resolvedMemoryId = string.IsNullOrWhiteSpace(memoryId)
+            ? IMemoryEntry.NormalizeKey($"conv:{conversationId}")
+            : IMemoryEntry.NormalizeKey(memoryId);
 
         var chunkDoc = new VectorMemoryDocument(
             Id: DeterministicId("chunk", brainId, conversationId, chunk.ChunkId),
@@ -52,13 +56,14 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
             Participants: effectiveParticipants,
             ConversationId: conversationId,
             Speaker: speaker,
-            Trust: trustTag);
+            Trust: trustTag,
+            MemoryId: resolvedMemoryId);
 
         await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.TranscriptChunksCollection, chunkDoc, ct).ConfigureAwait(false);
 
         if (graph is not null)
         {
-            await UpsertGraphTurnMetadataAsync(brainId, conversationId, kindTag, chunkDoc.Title, chunk, effectiveParticipants, graph, ct).ConfigureAwait(false);
+            await UpsertGraphTurnMetadataAsync(brainId, resolvedMemoryId, conversationId, kindTag, chunkDoc.Title, chunk, effectiveParticipants, graph, ct).ConfigureAwait(false);
         }
     }
 
@@ -66,6 +71,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         string brainId,
         MemoryEpisodeInput episode,
         IRelateGraph? graph = null,
+        string? memoryId = null,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
@@ -80,6 +86,9 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         activity?.SetTag("memory.episode_id", episode.EpisodeId);
         activity?.SetTag("memory.kind", episode.Kind.ToString());
 
+        var resolvedMemoryId = string.IsNullOrWhiteSpace(memoryId)
+            ? IMemoryEntry.NormalizeKey($"ep:{episode.EpisodeId}")
+            : IMemoryEntry.NormalizeKey(memoryId);
         var kindTag = ToKindTag(episode.Kind);
         var trustTag = ToTrustTag(episode.Trust);
         var participants = NormalizeParticipants(
@@ -100,7 +109,8 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
                 Participants: participants,
                 ConversationId: episode.ConversationId,
                 Speaker: win.PrimarySpeaker,
-                Trust: trustTag);
+                Trust: trustTag,
+                MemoryId: resolvedMemoryId);
         }
         if (chunkDocs.Length > 0)
         {
@@ -121,12 +131,13 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
             OccurredAt: episode.EndedAt != default ? episode.EndedAt : episode.StartedAt,
             Participants: participants,
             ConversationId: episode.ConversationId,
-            Trust: trustTag);
+            Trust: trustTag,
+            MemoryId: resolvedMemoryId);
         await vectorIndex.UpsertAsync(brainId, IVectorMemoryIndex.EpisodicSummariesCollection, summaryDoc, ct).ConfigureAwait(false);
 
         if (graph is not null)
         {
-            await UpsertEpisodeGraphAsync(brainId, episode, kindTag, summaryText, participants, decisions, actions, ownerPreferences, graph, ct).ConfigureAwait(false);
+            await UpsertEpisodeGraphAsync(brainId, resolvedMemoryId, episode, kindTag, summaryText, participants, decisions, actions, ownerPreferences, graph, ct).ConfigureAwait(false);
         }
 
         return new EpisodeIngestResult(
@@ -331,6 +342,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
 
     private static async Task UpsertGraphTurnMetadataAsync(
         string brainId,
+        string memoryId,
         string conversationId,
         string kindTag,
         string title,
@@ -344,6 +356,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
             var epKey = $"{brainId}:{conversationId}";
             await graph.UpsertNodeAsync("Episode", "id", epKey, new Dictionary<string, object?>
             {
+                ["memoryId"] = memoryId,
                 ["title"] = title,
                 ["kind"] = kindTag,
                 ["conversationId"] = conversationId,
@@ -388,6 +401,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
 
     private static async Task UpsertEpisodeGraphAsync(
         string brainId,
+        string memoryId,
         MemoryEpisodeInput episode,
         string kindTag,
         string summaryText,
@@ -404,6 +418,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
             var occurredIso = (episode.EndedAt != default ? episode.EndedAt : episode.StartedAt).ToString("O");
             await graph.UpsertNodeAsync("Episode", "id", epKey, new Dictionary<string, object?>
             {
+                ["memoryId"] = memoryId,
                 ["title"] = episode.Title,
                 ["kind"] = kindTag,
                 ["conversationId"] = episode.ConversationId,

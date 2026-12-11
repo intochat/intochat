@@ -359,7 +359,15 @@ internal static class AppsMemoryDomain
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory) { return MemoryUnavailable(state); }
 
         var existing = (state.Apps.MemoryItems ?? []).FirstOrDefault(i => string.Equals(i.Id, itemId, StringComparison.Ordinal));
-        if (!await memory.Delete(itemId))
+        var deleted = await memory.Delete(itemId);
+        if (turn.OptionalNeuron<IPersonalMemory>(IPersonalMemory.DefaultKey) is { } personalMemory)
+        {
+            if (await personalMemory.ForgetEntry(itemId))
+            {
+                deleted = true;
+            }
+        }
+        if (!deleted)
         {
             var notFound = $"Memory item '{itemId}' was not found.";
             return (state with { Apps = state.Apps with { MemoryNotice = notFound, Error = null } }, new SettingsActionResult(notFound));
@@ -393,8 +401,20 @@ internal static class AppsMemoryDomain
     {
         if (turn.OptionalNeuron<IMemory>(IMemory.DefaultKey) is not { } memory) { return MemoryUnavailable(state); }
         var snapshot = await memory.Export();
-        var json = JsonSerializer.Serialize(snapshot, SettingsMemoryJson.Default.MemorySnapshot);
-        var notice = $"Exported {snapshot.Notes.Length} rule(s), {snapshot.Facts.Length} fact(s), and {snapshot.Episodes.Length} episode(s).";
+        MemoryCatalogHeader[] grainEntries = [];
+        if (turn.OptionalNeuron<IPersonalMemory>(IPersonalMemory.DefaultKey) is { } personalMemory)
+        {
+            try { grainEntries = await personalMemory.ListEntries(take: 1_000); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { turn.Log.LogWarning(ex, "Exporting per-memory grain catalog skipped."); }
+        }
+        var json = grainEntries.Length == 0
+            ? JsonSerializer.Serialize(snapshot, SettingsMemoryJson.Default.MemorySnapshot)
+            : JsonSerializer.Serialize(
+                new FullMemoryExportBundle(snapshot.Revision, snapshot.Notes, snapshot.Facts, snapshot.Episodes, snapshot.Edges, grainEntries),
+                SettingsMemoryJson.Default.FullMemoryExportBundle);
+        var notice = grainEntries.Length == 0
+            ? $"Exported {snapshot.Notes.Length} rule(s), {snapshot.Facts.Length} fact(s), and {snapshot.Episodes.Length} episode(s)."
+            : $"Exported {snapshot.Notes.Length} rule(s), {snapshot.Facts.Length} fact(s), {snapshot.Episodes.Length} episode(s), and {grainEntries.Length} memory grain(s).";
         return (
             state with { Apps = state.Apps with { MemoryExportJson = json, MemoryNotice = notice, Error = null } },
             new SettingsActionResult(notice));
@@ -415,6 +435,21 @@ internal static class AppsMemoryDomain
         foreach (var id in snapshot.Notes.Select(static n => n.Id).Concat(snapshot.Facts.Select(static f => f.Id)).Concat(snapshot.Episodes.Select(static e => e.Id)).Distinct(StringComparer.Ordinal))
         {
             if (await memory.Delete(id)) { removed++; }
+        }
+        if (turn.OptionalNeuron<IPersonalMemory>(IPersonalMemory.DefaultKey) is { } personalMemory)
+        {
+            try
+            {
+                var catalog = await personalMemory.ListEntries(take: 1_000);
+                foreach (var entry in catalog)
+                {
+                    if (await personalMemory.ForgetEntry(entry.MemoryId)) { removed++; }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                turn.Log.LogWarning(ex, "Clearing per-memory grain catalog skipped.");
+            }
         }
 
         var nextApps = await LoadMemoryAsync(turn, state.Apps with
@@ -499,16 +534,41 @@ internal static class AppsMemoryDomain
             {
                 try
                 {
-                    var personalHits = await personalMemory.Search(new PersonalMemorySearchRequest(
-                        Query: basis.MemoryQuery.Trim(),
-                        Limit: 24));
                     var seenIds = allItems.Select(static i => i.Id).ToHashSet(StringComparer.Ordinal);
+                    var queryText = basis.MemoryQuery.Trim();
+                    if (queryText.Length == 0)
+                    {
+                        var catalogHeaders = await personalMemory.ListEntries(take: 64);
+                        foreach (var header in catalogHeaders)
+                        {
+                            if (!seenIds.Add(header.MemoryId)) { continue; }
+                            var kindLabel = header.Kind.ToString().ToLowerInvariant();
+                            scopes.Add($"personal:{kindLabel}");
+                            allItems.Add(new MemoryEntryView(
+                                header.MemoryId,
+                                "episode",
+                                $"personal:{kindLabel}",
+                                header.Trust == MemoryTrustLevel.OwnerDirect || header.Trust == MemoryTrustLevel.OwnerRule
+                                    ? MemoryTrust.Owner.ToString()
+                                    : MemoryTrust.Agent.ToString(),
+                                header.Title,
+                                header.Summary,
+                                header.Importance,
+                                header.OccurredAt,
+                                kindLabel));
+                        }
+                    }
+
+                    var personalHits = await personalMemory.Search(new PersonalMemorySearchRequest(
+                        Query: queryText,
+                        Limit: 24));
                     foreach (var hit in personalHits)
                     {
-                        if (!seenIds.Add(hit.Id)) { continue; }
+                        var effectiveId = !string.IsNullOrWhiteSpace(hit.MemoryId) ? hit.MemoryId! : hit.Id;
+                        if (!seenIds.Add(effectiveId)) { continue; }
                         scopes.Add($"personal:{hit.Kind}");
                         allItems.Add(new MemoryEntryView(
-                            hit.Id,
+                            effectiveId,
                             "episode",
                             $"personal:{hit.Kind}",
                             MemoryTrust.Agent.ToString(),

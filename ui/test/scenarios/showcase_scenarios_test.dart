@@ -137,7 +137,7 @@ void main() {
     expect(files, isEmpty);
   });
 
-  // Code-first verification of all 15 UI Control Neurons through ViewHost + NodeRenderer + FlutterDriver.
+  // Code-first verification of all 16 UI Control Neurons through ViewHost + NodeRenderer + FlutterDriver.
   const requiredControlNeurons = <String>[
     'control.button',
     'chatThread',
@@ -149,6 +149,7 @@ void main() {
     'listBox',
     'liveChart',
     'queryTable',
+    'searchBox',
     'slider',
     'stepper',
     'tabStrip',
@@ -156,7 +157,7 @@ void main() {
     'tree',
   ];
 
-  test('showcase catalog covers all 15 server-side UI Control Neurons', () {
+  test('showcase catalog covers all 16 server-side UI Control Neurons', () {
     final neuronKinds = {
       for (final entry in catalog)
         if (entry['isNeuron'] == true) entry['kind'] as String,

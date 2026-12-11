@@ -52,8 +52,7 @@ DateTime? _dateTimeOrNull(Object? value) =>
     value is String ? DateTime.tryParse(value) : null;
 
 DateTime _dateTime(Object? value) =>
-    _dateTimeOrNull(value) ??
-    DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    _dateTimeOrNull(value) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
 
 String? _dateTimeJson(DateTime? value) {
   if (value == null) {
@@ -61,9 +60,8 @@ String? _dateTimeJson(DateTime? value) {
   }
   final utc = value.toUtc();
   String two(int n) => n.toString().padLeft(2, '0');
-  final fraction =
-      '${(utc.millisecond * 1000 + utc.microsecond).toString().padLeft(6, '0')}0'
-          .replaceFirst(RegExp(r'0+$'), '');
+  final fraction = '${(utc.millisecond * 1000 + utc.microsecond).toString().padLeft(6, '0')}0'
+      .replaceFirst(RegExp(r'0+$'), '');
   return '${utc.year.toString().padLeft(4, '0')}-${two(utc.month)}-${two(utc.day)}'
       'T${two(utc.hour)}:${two(utc.minute)}:${two(utc.second)}'
       '${fraction.isEmpty ? '' : '.$fraction'}+00:00';
@@ -89,30 +87,11 @@ enum BrainKind { personal, circle }
 
 enum CostKind { model, script, http, storage, operation, externalProvider }
 
-enum ExternalCallOutcomeKind {
-  succeeded,
-  httpFailed,
-  transportFailed,
-  cancelledBeforeDispatch,
-  cancelledAfterDispatch,
-  uncertain,
-}
+enum ExternalCallOutcomeKind { succeeded, httpFailed, transportFailed, cancelledBeforeDispatch, cancelledAfterDispatch, uncertain }
 
-enum ExternalCallState {
-  reserved,
-  dispatchStarted,
-  outcomeKnown,
-  settled,
-  cancelledBeforeDispatch,
-  uncertain,
-}
+enum ExternalCallState { reserved, dispatchStarted, outcomeKnown, settled, cancelledBeforeDispatch, uncertain }
 
-enum ExternalChargePolicy {
-  unspecified,
-  everyDispatchedAttempt,
-  successfulResponse,
-  informational,
-}
+enum ExternalChargePolicy { unspecified, everyDispatchedAttempt, successfulResponse, informational }
 
 enum FocusTone {
   info('Info'),
@@ -157,16 +136,7 @@ enum PricingStatus { unknown, unpriced, known }
 enum TraceDetailStatus { complete, incomplete, expired, detailUnavailable }
 
 final class Approval {
-  const Approval({
-    required this.planId,
-    required this.kind,
-    required this.subject,
-    required this.title,
-    required this.detail,
-    required this.requested,
-    required this.expires,
-    required this.traceId,
-  });
+  const Approval({required this.planId, required this.kind, required this.subject, required this.title, required this.detail, required this.requested, required this.expires, required this.traceId});
 
   final String planId;
   final ApprovalKind kind;
@@ -211,33 +181,14 @@ final class BrainEntry {
     kind: _enum(BrainKind.values, json['kind']),
   );
 
-  Map<String, Object?> toJson() => {'id': id, 'kind': kind.index};
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'kind': kind.index,
+  };
 }
 
 final class ComputeCost {
-  const ComputeCost({
-    required this.traceId,
-    required this.costId,
-    required this.kind,
-    required this.item,
-    this.quantity = 0,
-    required this.unit,
-    this.micros = 0,
-    this.synapse,
-    this.app,
-    this.neuron,
-    required this.at,
-    this.listPriceMicros,
-    this.estimatedListPriceMicros,
-    this.pricingStatus,
-    this.tariffVersion,
-    this.fundingKind,
-    this.outcome,
-    this.invocationId,
-    this.attemptState,
-    this.providerRequestId,
-    this.chargePolicy,
-  });
+  const ComputeCost({required this.traceId, required this.costId, required this.kind, required this.item, this.quantity = 0, required this.unit, this.micros = 0, this.synapse, this.app, this.neuron, required this.at, this.listPriceMicros, this.estimatedListPriceMicros, this.pricingStatus, this.tariffVersion, this.fundingKind, this.outcome, this.invocationId, this.attemptState, this.providerRequestId, this.chargePolicy});
 
   final String traceId;
   final String costId;
@@ -282,10 +233,7 @@ final class ComputeCost {
     invocationId: _stringOrNull(json['invocationId']),
     attemptState: _enumOrNull(ExternalCallState.values, json['attemptState']),
     providerRequestId: _stringOrNull(json['providerRequestId']),
-    chargePolicy: _enumOrNull(
-      ExternalChargePolicy.values,
-      json['chargePolicy'],
-    ),
+    chargePolicy: _enumOrNull(ExternalChargePolicy.values, json['chargePolicy']),
   );
 
   Map<String, Object?> toJson() => {
@@ -314,17 +262,7 @@ final class ComputeCost {
 }
 
 final class ComputeTracePage {
-  const ComputeTracePage({
-    this.rows = const [],
-    this.chargedMicros = 0,
-    this.knownListPriceMicros = 0,
-    this.unpricedCount = 0,
-    this.pendingCount = 0,
-    this.unknownCount = 0,
-    this.snapshotWatermark = 0,
-    this.continuationToken,
-    this.status = TraceDetailStatus.detailUnavailable,
-  });
+  const ComputeTracePage({this.rows = const [], this.chargedMicros = 0, this.knownListPriceMicros = 0, this.unpricedCount = 0, this.pendingCount = 0, this.unknownCount = 0, this.snapshotWatermark = 0, this.continuationToken, this.status = TraceDetailStatus.detailUnavailable});
 
   final List<ComputeCost> rows;
   final int chargedMicros;
@@ -336,23 +274,17 @@ final class ComputeTracePage {
   final String? continuationToken;
   final TraceDetailStatus status;
 
-  factory ComputeTracePage.fromJson(Map<String, dynamic> json) =>
-      ComputeTracePage(
-        rows: [
-          for (final item in _list(json['rows']))
-            ComputeCost.fromJson(_map(item)),
-        ],
-        chargedMicros: _int(json['chargedMicros']),
-        knownListPriceMicros: _int(json['knownListPriceMicros']),
-        unpricedCount: _int(json['unpricedCount']),
-        pendingCount: _int(json['pendingCount']),
-        unknownCount: _int(json['unknownCount']),
-        snapshotWatermark: _int(json['snapshotWatermark']),
-        continuationToken: _stringOrNull(json['continuationToken']),
-        status:
-            _enumOrNull(TraceDetailStatus.values, json['status']) ??
-            TraceDetailStatus.detailUnavailable,
-      );
+  factory ComputeTracePage.fromJson(Map<String, dynamic> json) => ComputeTracePage(
+    rows: [for (final item in _list(json['rows'])) ComputeCost.fromJson(_map(item))],
+    chargedMicros: _int(json['chargedMicros']),
+    knownListPriceMicros: _int(json['knownListPriceMicros']),
+    unpricedCount: _int(json['unpricedCount']),
+    pendingCount: _int(json['pendingCount']),
+    unknownCount: _int(json['unknownCount']),
+    snapshotWatermark: _int(json['snapshotWatermark']),
+    continuationToken: _stringOrNull(json['continuationToken']),
+    status: _enumOrNull(TraceDetailStatus.values, json['status']) ?? TraceDetailStatus.detailUnavailable,
+  );
 
   Map<String, Object?> toJson() => {
     'rows': [for (final item in rows) item.toJson()],
@@ -368,20 +300,7 @@ final class ComputeTracePage {
 }
 
 final class DesktopAppTile {
-  const DesktopAppTile({
-    required this.id,
-    required this.title,
-    this.icon,
-    this.category,
-    this.dock,
-    this.launch = AppLaunch.windowed,
-    this.kind = 'compiled',
-    this.description,
-    this.publisher,
-    this.version,
-    this.updateAvailable = false,
-    this.capabilityCount = 0,
-  });
+  const DesktopAppTile({required this.id, required this.title, this.icon, this.category, this.dock, this.launch = AppLaunch.windowed, this.kind = 'compiled', this.description, this.publisher, this.version, this.updateAvailable = false, this.capabilityCount = 0});
 
   final String id;
   final String title;
@@ -428,17 +347,7 @@ final class DesktopAppTile {
 }
 
 final class DesktopShellProjection {
-  const DesktopShellProjection({
-    this.windows = const [],
-    this.focusedViewId,
-    this.pins = const [],
-    this.tiles = const [],
-    this.openWidgets = const [],
-    this.stylePreset = 'warm-paper',
-    this.barLayout = 'floating-glass',
-    this.layoutMode = 'smart-desktop',
-    this.isNarrow = false,
-  });
+  const DesktopShellProjection({this.windows = const [], this.focusedViewId, this.pins = const [], this.tiles = const [], this.openWidgets = const [], this.stylePreset = 'warm-paper', this.barLayout = 'floating-glass', this.layoutMode = 'smart-desktop', this.isNarrow = false});
 
   final List<DesktopWindowProjection> windows;
   final String? focusedViewId;
@@ -450,26 +359,17 @@ final class DesktopShellProjection {
   final String layoutMode;
   final bool isNarrow;
 
-  factory DesktopShellProjection.fromJson(Map<String, dynamic> json) =>
-      DesktopShellProjection(
-        windows: [
-          for (final item in _list(json['windows']))
-            DesktopWindowProjection.fromJson(_map(item)),
-        ],
-        focusedViewId: _stringOrNull(json['focusedViewId']),
-        pins: [for (final item in _list(json['pins'])) _string(item)],
-        tiles: [
-          for (final item in _list(json['tiles']))
-            DesktopAppTile.fromJson(_map(item)),
-        ],
-        openWidgets: [
-          for (final item in _list(json['openWidgets'])) _string(item),
-        ],
-        stylePreset: _stringOrNull(json['stylePreset']) ?? 'warm-paper',
-        barLayout: _stringOrNull(json['barLayout']) ?? 'floating-glass',
-        layoutMode: _string(json['layoutMode'], 'smart-desktop'),
-        isNarrow: _bool(json['isNarrow']),
-      );
+  factory DesktopShellProjection.fromJson(Map<String, dynamic> json) => DesktopShellProjection(
+    windows: [for (final item in _list(json['windows'])) DesktopWindowProjection.fromJson(_map(item))],
+    focusedViewId: _stringOrNull(json['focusedViewId']),
+    pins: [for (final item in _list(json['pins'])) _string(item)],
+    tiles: [for (final item in _list(json['tiles'])) DesktopAppTile.fromJson(_map(item))],
+    openWidgets: [for (final item in _list(json['openWidgets'])) _string(item)],
+    stylePreset: _stringOrNull(json['stylePreset']) ?? 'warm-paper',
+    barLayout: _stringOrNull(json['barLayout']) ?? 'floating-glass',
+    layoutMode: _string(json['layoutMode'], 'smart-desktop'),
+    isNarrow: _bool(json['isNarrow']),
+  );
 
   Map<String, Object?> toJson() => {
     'windows': [for (final item in windows) item.toJson()],
@@ -485,25 +385,19 @@ final class DesktopShellProjection {
 }
 
 final class DesktopTabProjection {
-  const DesktopTabProjection({
-    required this.id,
-    required this.appId,
-    required this.title,
-    this.selected = false,
-  });
+  const DesktopTabProjection({required this.id, required this.appId, required this.title, this.selected = false});
 
   final String id;
   final String appId;
   final String title;
   final bool selected;
 
-  factory DesktopTabProjection.fromJson(Map<String, dynamic> json) =>
-      DesktopTabProjection(
-        id: _string(json['id']),
-        appId: _string(json['appId']),
-        title: _string(json['title']),
-        selected: _bool(json['selected']),
-      );
+  factory DesktopTabProjection.fromJson(Map<String, dynamic> json) => DesktopTabProjection(
+    id: _string(json['id']),
+    appId: _string(json['appId']),
+    title: _string(json['title']),
+    selected: _bool(json['selected']),
+  );
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -514,16 +408,7 @@ final class DesktopTabProjection {
 }
 
 final class DesktopWindowProjection {
-  const DesktopWindowProjection({
-    required this.id,
-    required this.appId,
-    required this.title,
-    required this.viewportUri,
-    this.tabs = const [],
-    required this.activeTabId,
-    this.isPinned = false,
-    this.isFavourite = false,
-  });
+  const DesktopWindowProjection({required this.id, required this.appId, required this.title, required this.viewportUri, this.tabs = const [], required this.activeTabId, this.isPinned = false, this.isFavourite = false});
 
   final String id;
   final String appId;
@@ -534,20 +419,16 @@ final class DesktopWindowProjection {
   final bool isPinned;
   final bool isFavourite;
 
-  factory DesktopWindowProjection.fromJson(Map<String, dynamic> json) =>
-      DesktopWindowProjection(
-        id: _string(json['id']),
-        appId: _string(json['appId']),
-        title: _string(json['title']),
-        viewportUri: _string(json['viewportUri']),
-        tabs: [
-          for (final item in _list(json['tabs']))
-            DesktopTabProjection.fromJson(_map(item)),
-        ],
-        activeTabId: _string(json['activeTabId']),
-        isPinned: _bool(json['isPinned']),
-        isFavourite: _bool(json['isFavourite']),
-      );
+  factory DesktopWindowProjection.fromJson(Map<String, dynamic> json) => DesktopWindowProjection(
+    id: _string(json['id']),
+    appId: _string(json['appId']),
+    title: _string(json['title']),
+    viewportUri: _string(json['viewportUri']),
+    tabs: [for (final item in _list(json['tabs'])) DesktopTabProjection.fromJson(_map(item))],
+    activeTabId: _string(json['activeTabId']),
+    isPinned: _bool(json['isPinned']),
+    isFavourite: _bool(json['isFavourite']),
+  );
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -562,12 +443,7 @@ final class DesktopWindowProjection {
 }
 
 final class Focus {
-  const Focus({
-    required this.target,
-    required this.tone,
-    required this.reason,
-    this.action,
-  });
+  const Focus({required this.target, required this.tone, required this.reason, this.action});
 
   final String target;
   final FocusTone tone;
@@ -578,9 +454,7 @@ final class Focus {
     target: _string(json['target']),
     tone: FocusTone.fromWire(_string(json['tone'])),
     reason: _string(json['reason']),
-    action: json['action'] is Map
-        ? FocusAction.fromJson(_map(json['action']))
-        : null,
+    action: json['action'] is Map ? FocusAction.fromJson(_map(json['action'])) : null,
   );
 
   Map<String, Object?> toJson() => {
@@ -602,23 +476,14 @@ final class FocusAction {
     argument: _string(json['argument']),
   );
 
-  Map<String, Object?> toJson() => {'kind': kind, 'argument': argument};
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'argument': argument,
+  };
 }
 
 final class OsNotificationItem {
-  const OsNotificationItem({
-    required this.id,
-    required this.brainId,
-    this.sourceApp = 'os',
-    required this.title,
-    required this.body,
-    this.priority = OsNotificationPriority.normal,
-    this.category,
-    this.actionUrl,
-    this.read = false,
-    required this.createdUtc,
-    this.readUtc,
-  });
+  const OsNotificationItem({required this.id, required this.brainId, this.sourceApp = 'os', required this.title, required this.body, this.priority = OsNotificationPriority.normal, this.category, this.actionUrl, this.read = false, required this.createdUtc, this.readUtc});
 
   final String id;
   final String brainId;
@@ -632,23 +497,19 @@ final class OsNotificationItem {
   final DateTime createdUtc;
   final DateTime? readUtc;
 
-  factory OsNotificationItem.fromJson(Map<String, dynamic> json) =>
-      OsNotificationItem(
-        id: _string(json['id']),
-        brainId: _string(json['brainId']),
-        sourceApp: _stringOrNull(json['sourceApp']) ?? 'os',
-        title: _string(json['title']),
-        body: _string(json['body']),
-        priority:
-            _enumOrNull(OsNotificationPriority.values, json['priority']) ??
-            OsNotificationPriority.normal,
-        category: _stringOrNull(json['category']),
-        actionUrl: _stringOrNull(json['actionUrl']),
-        read: _bool(json['read']),
-        createdUtc:
-            _dateTimeOrNull(json['createdUtc']) ?? DateTime.now().toUtc(),
-        readUtc: _dateTimeOrNull(json['readUtc']),
-      );
+  factory OsNotificationItem.fromJson(Map<String, dynamic> json) => OsNotificationItem(
+    id: _string(json['id']),
+    brainId: _string(json['brainId']),
+    sourceApp: _stringOrNull(json['sourceApp']) ?? 'os',
+    title: _string(json['title']),
+    body: _string(json['body']),
+    priority: _enumOrNull(OsNotificationPriority.values, json['priority']) ?? OsNotificationPriority.normal,
+    category: _stringOrNull(json['category']),
+    actionUrl: _stringOrNull(json['actionUrl']),
+    read: _bool(json['read']),
+    createdUtc: _dateTimeOrNull(json['createdUtc']) ?? DateTime.now().toUtc(),
+    readUtc: _dateTimeOrNull(json['readUtc']),
+  );
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -666,17 +527,7 @@ final class OsNotificationItem {
 }
 
 final class Presence {
-  const Presence({
-    required this.state,
-    this.flowId,
-    this.step,
-    this.flowType,
-    this.neuronKind,
-    this.traceId,
-    this.focus,
-    this.reason,
-    this.revision = 0,
-  });
+  const Presence({required this.state, this.flowId, this.step, this.flowType, this.neuronKind, this.traceId, this.focus, this.reason, this.revision = 0});
 
   final PresenceState state;
   final String? flowId;
@@ -712,3 +563,4 @@ final class Presence {
     'revision': revision,
   };
 }
+

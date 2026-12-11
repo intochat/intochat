@@ -162,14 +162,7 @@ final class UnknownNode extends Node {
 }
 
 final class ActivityNode {
-  const ActivityNode({
-    required this.id,
-    required this.title,
-    required this.status,
-    required this.detail,
-    required this.icon,
-    required this.category,
-  });
+  const ActivityNode({required this.id, required this.title, required this.status, required this.detail, required this.icon, required this.category});
 
   final String id;
   final String title;
@@ -189,21 +182,7 @@ final class ActivityNode {
 }
 
 final class AppShellNode extends Node {
-  const AppShellNode({
-    required this.key,
-    required this.sidebar,
-    required this.body,
-    required this.toolbar,
-    required this.inspector,
-    required this.transition,
-    required this.edgeToEdge,
-    required this.windowStatus,
-    required this.windowStatusLabel,
-    required this.externalUrl,
-    required this.sidebarResizable,
-    required this.paneToggles,
-    required this.automationName,
-  });
+  const AppShellNode({required this.key, required this.sidebar, required this.body, required this.toolbar, required this.inspector, required this.transition, required this.edgeToEdge, required this.windowStatus, required this.windowStatusLabel, required this.externalUrl, required this.sidebarResizable, required this.paneToggles, required this.automationName});
 
   @override
   String get kind => 'appShell';
@@ -224,16 +203,10 @@ final class AppShellNode extends Node {
 
   factory AppShellNode.fromJson(Map<String, dynamic> json) => AppShellNode(
     key: _string(json['key']),
-    sidebar: json['sidebar'] is Map
-        ? Node.fromJson(_map(json['sidebar']))
-        : null,
+    sidebar: json['sidebar'] is Map ? Node.fromJson(_map(json['sidebar'])) : null,
     body: Node.fromJson(_map(json['body'])),
-    toolbar: json['toolbar'] is Map
-        ? Node.fromJson(_map(json['toolbar']))
-        : null,
-    inspector: json['inspector'] is Map
-        ? Node.fromJson(_map(json['inspector']))
-        : null,
+    toolbar: json['toolbar'] is Map ? Node.fromJson(_map(json['toolbar'])) : null,
+    inspector: json['inspector'] is Map ? Node.fromJson(_map(json['inspector'])) : null,
     transition: _string(json['transition']),
     edgeToEdge: _bool(json['edgeToEdge']),
     windowStatus: _string(json['windowStatus']),
@@ -246,19 +219,7 @@ final class AppShellNode extends Node {
 }
 
 final class AppTileNode extends Node {
-  const AppTileNode({
-    required this.key,
-    required this.appId,
-    required this.title,
-    required this.icon,
-    required this.category,
-    required this.launch,
-    required this.dock,
-    required this.appKind,
-    required this.description,
-    required this.command,
-    required this.automationName,
-  });
+  const AppTileNode({required this.key, required this.appId, required this.title, required this.icon, required this.category, required this.launch, required this.dock, required this.appKind, required this.description, required this.command, required this.automationName});
 
   @override
   String get kind => 'appTile';
@@ -285,9 +246,7 @@ final class AppTileNode extends Node {
     dock: _intOrNull(json['dock']),
     appKind: _string(json['appKind'], 'compiled'),
     description: _stringOrNull(json['description']),
-    command: json['command'] is Map
-        ? Command.fromJson(_map(json['command']))
-        : null,
+    command: json['command'] is Map ? Command.fromJson(_map(json['command'])) : null,
     automationName: _string(json['automationName']),
   );
 }
@@ -305,21 +264,7 @@ final class AppView {
 }
 
 final class ApprovalCardNode extends Node {
-  const ApprovalCardNode({
-    required this.key,
-    required this.id,
-    required this.title,
-    required this.summary,
-    required this.rows,
-    required this.valueLabel,
-    required this.systemName,
-    required this.status,
-    required this.resolve,
-    required this.sourceNeuronUri,
-    required this.icon,
-    required this.capabilityLabel,
-    required this.automationName,
-  });
+  const ApprovalCardNode({required this.key, required this.id, required this.title, required this.summary, required this.rows, required this.valueLabel, required this.systemName, required this.status, required this.resolve, required this.sourceNeuronUri, required this.icon, required this.capabilityLabel, required this.automationName});
 
   @override
   String get kind => 'approvalCard';
@@ -338,37 +283,25 @@ final class ApprovalCardNode extends Node {
   final String? capabilityLabel;
   final String automationName;
 
-  factory ApprovalCardNode.fromJson(Map<String, dynamic> json) =>
-      ApprovalCardNode(
-        key: _string(json['key']),
-        id: _string(json['id']),
-        title: _string(json['title']),
-        summary: _string(json['summary']),
-        rows: [
-          for (final item in _list(json['rows']))
-            ApprovalRowNode.fromJson(_map(item)),
-        ],
-        valueLabel: _string(json['valueLabel'], 'Value'),
-        systemName: _string(json['systemName'], 'DigitalBrain'),
-        status: _string(json['status'], 'pending'),
-        resolve: json['resolve'] is Map
-            ? Resolve.fromJson(_map(json['resolve']))
-            : null,
-        sourceNeuronUri: _stringOrNull(json['sourceNeuronUri']),
-        icon: _stringOrNull(json['icon']),
-        capabilityLabel: _stringOrNull(json['capabilityLabel']),
-        automationName: _string(json['automationName']),
-      );
+  factory ApprovalCardNode.fromJson(Map<String, dynamic> json) => ApprovalCardNode(
+    key: _string(json['key']),
+    id: _string(json['id']),
+    title: _string(json['title']),
+    summary: _string(json['summary']),
+    rows: [for (final item in _list(json['rows'])) ApprovalRowNode.fromJson(_map(item))],
+    valueLabel: _string(json['valueLabel'], 'Value'),
+    systemName: _string(json['systemName'], 'DigitalBrain'),
+    status: _string(json['status'], 'pending'),
+    resolve: json['resolve'] is Map ? Resolve.fromJson(_map(json['resolve'])) : null,
+    sourceNeuronUri: _stringOrNull(json['sourceNeuronUri']),
+    icon: _stringOrNull(json['icon']),
+    capabilityLabel: _stringOrNull(json['capabilityLabel']),
+    automationName: _string(json['automationName']),
+  );
 }
 
 final class ApprovalRowNode {
-  const ApprovalRowNode({
-    required this.label,
-    required this.oldValue,
-    required this.newValue,
-    required this.amount,
-    required this.warn,
-  });
+  const ApprovalRowNode({required this.label, required this.oldValue, required this.newValue, required this.amount, required this.warn});
 
   final String label;
   final String oldValue;
@@ -376,27 +309,17 @@ final class ApprovalRowNode {
   final String? amount;
   final bool warn;
 
-  factory ApprovalRowNode.fromJson(Map<String, dynamic> json) =>
-      ApprovalRowNode(
-        label: _string(json['label']),
-        oldValue: _string(json['oldValue']),
-        newValue: _string(json['newValue']),
-        amount: _stringOrNull(json['amount']),
-        warn: _bool(json['warn']),
-      );
+  factory ApprovalRowNode.fromJson(Map<String, dynamic> json) => ApprovalRowNode(
+    label: _string(json['label']),
+    oldValue: _string(json['oldValue']),
+    newValue: _string(json['newValue']),
+    amount: _stringOrNull(json['amount']),
+    warn: _bool(json['warn']),
+  );
 }
 
 final class AttachmentNode {
-  const AttachmentNode({
-    required this.id,
-    required this.kind,
-    required this.fileName,
-    required this.mediaType,
-    required this.sizeBytes,
-    required this.url,
-    required this.durationMs,
-    required this.transcript,
-  });
+  const AttachmentNode({required this.id, required this.kind, required this.fileName, required this.mediaType, required this.sizeBytes, required this.url, required this.durationMs, required this.transcript});
 
   final String id;
   final String kind;
@@ -420,12 +343,7 @@ final class AttachmentNode {
 }
 
 final class BadgeNode extends Node {
-  const BadgeNode({
-    required this.label,
-    required this.tone,
-    required this.icon,
-    required this.word,
-  });
+  const BadgeNode({required this.label, required this.tone, required this.icon, required this.word});
 
   @override
   String get kind => 'badge';
@@ -444,18 +362,7 @@ final class BadgeNode extends Node {
 }
 
 final class BrainGraphNode {
-  const BrainGraphNode({
-    required this.id,
-    required this.label,
-    required this.uri,
-    required this.kind,
-    required this.x,
-    required this.y,
-    required this.z,
-    required this.status,
-    required this.subtitle,
-    required this.select,
-  });
+  const BrainGraphNode({required this.id, required this.label, required this.uri, required this.kind, required this.x, required this.y, required this.z, required this.status, required this.subtitle, required this.select});
 
   final String id;
   final String label;
@@ -478,44 +385,28 @@ final class BrainGraphNode {
     z: _double(json['z']),
     status: _string(json['status'], 'idle'),
     subtitle: _stringOrNull(json['subtitle']),
-    select: json['select'] is Map
-        ? ButtonNode.fromJson(_map(json['select']))
-        : null,
+    select: json['select'] is Map ? ButtonNode.fromJson(_map(json['select'])) : null,
   );
 }
 
 final class BrainGraphSynapse {
-  const BrainGraphSynapse({
-    required this.fromId,
-    required this.toId,
-    required this.signalLabel,
-    required this.active,
-  });
+  const BrainGraphSynapse({required this.fromId, required this.toId, required this.signalLabel, required this.active});
 
   final String fromId;
   final String toId;
   final String? signalLabel;
   final bool active;
 
-  factory BrainGraphSynapse.fromJson(Map<String, dynamic> json) =>
-      BrainGraphSynapse(
-        fromId: _string(json['fromId']),
-        toId: _string(json['toId']),
-        signalLabel: _stringOrNull(json['signalLabel']),
-        active: _bool(json['active']),
-      );
+  factory BrainGraphSynapse.fromJson(Map<String, dynamic> json) => BrainGraphSynapse(
+    fromId: _string(json['fromId']),
+    toId: _string(json['toId']),
+    signalLabel: _stringOrNull(json['signalLabel']),
+    active: _bool(json['active']),
+  );
 }
 
 final class BrainSceneNode extends Node {
-  const BrainSceneNode({
-    required this.nodes,
-    required this.synapses,
-    required this.selectedId,
-    required this.pauseRotation,
-    required this.zoomTargetId,
-    required this.targetZoom,
-    required this.select,
-  });
+  const BrainSceneNode({required this.nodes, required this.synapses, required this.selectedId, required this.pauseRotation, required this.zoomTargetId, required this.targetZoom, required this.select});
 
   @override
   String get kind => 'brainScene';
@@ -529,39 +420,18 @@ final class BrainSceneNode extends Node {
   final Command? select;
 
   factory BrainSceneNode.fromJson(Map<String, dynamic> json) => BrainSceneNode(
-    nodes: [
-      for (final item in _list(json['nodes']))
-        BrainGraphNode.fromJson(_map(item)),
-    ],
-    synapses: [
-      for (final item in _list(json['synapses']))
-        BrainGraphSynapse.fromJson(_map(item)),
-    ],
+    nodes: [for (final item in _list(json['nodes'])) BrainGraphNode.fromJson(_map(item))],
+    synapses: [for (final item in _list(json['synapses'])) BrainGraphSynapse.fromJson(_map(item))],
     selectedId: _stringOrNull(json['selectedId']),
     pauseRotation: _bool(json['pauseRotation']),
     zoomTargetId: _stringOrNull(json['zoomTargetId']),
     targetZoom: _double(json['targetZoom']),
-    select: json['select'] is Map
-        ? Command.fromJson(_map(json['select']))
-        : null,
+    select: json['select'] is Map ? Command.fromJson(_map(json['select'])) : null,
   );
 }
 
 final class ButtonNode extends Node {
-  const ButtonNode({
-    required this.key,
-    required this.label,
-    required this.command,
-    required this.intent,
-    required this.enabled,
-    required this.tone,
-    required this.tooltip,
-    required this.visible,
-    required this.automationName,
-    required this.style,
-    required this.icon,
-    required this.small,
-  });
+  const ButtonNode({required this.key, required this.label, required this.command, required this.intent, required this.enabled, required this.tone, required this.tooltip, required this.visible, required this.automationName, required this.style, required this.icon, required this.small});
 
   @override
   String get kind => 'button';
@@ -582,12 +452,8 @@ final class ButtonNode extends Node {
   factory ButtonNode.fromJson(Map<String, dynamic> json) => ButtonNode(
     key: _string(json['key']),
     label: _string(json['label']),
-    command: json['command'] is Map
-        ? Command.fromJson(_map(json['command']))
-        : null,
-    intent: json['intent'] is Map
-        ? IntentNode.fromJson(_map(json['intent']))
-        : null,
+    command: json['command'] is Map ? Command.fromJson(_map(json['command'])) : null,
+    intent: json['intent'] is Map ? IntentNode.fromJson(_map(json['intent'])) : null,
     enabled: _bool(json['enabled'], true),
     tone: _string(json['tone'], 'neutral'),
     tooltip: _stringOrNull(json['tooltip']),
@@ -600,16 +466,7 @@ final class ButtonNode extends Node {
 }
 
 final class ButtonProps {
-  const ButtonProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.label,
-    required this.tone,
-    required this.icon,
-    required this.compact,
-    required this.tooltip,
-    required this.onClick,
-  });
+  const ButtonProps({required this.isEnabled, required this.automationName, required this.label, required this.tone, required this.icon, required this.compact, required this.tooltip, required this.onClick});
 
   final bool isEnabled;
   final String? automationName;
@@ -628,9 +485,7 @@ final class ButtonProps {
     icon: _stringOrNull(json['icon']),
     compact: _bool(json['compact']),
     tooltip: _stringOrNull(json['tooltip']),
-    onClick: json['onClick'] is Map
-        ? Command.fromJson(_map(json['onClick']))
-        : null,
+    onClick: json['onClick'] is Map ? Command.fromJson(_map(json['onClick'])) : null,
   );
 }
 
@@ -650,13 +505,7 @@ final class ButtonViewNode extends Node {
 }
 
 final class CanvasEdge {
-  const CanvasEdge({
-    required this.id,
-    required this.fromNodeId,
-    required this.toNodeId,
-    required this.label,
-    required this.directed,
-  });
+  const CanvasEdge({required this.id, required this.fromNodeId, required this.toNodeId, required this.label, required this.directed});
 
   final String id;
   final String fromNodeId;
@@ -674,16 +523,7 @@ final class CanvasEdge {
 }
 
 final class CanvasElement {
-  const CanvasElement({
-    required this.id,
-    required this.shape,
-    required this.label,
-    required this.x,
-    required this.y,
-    required this.width,
-    required this.height,
-    required this.color,
-  });
+  const CanvasElement({required this.id, required this.shape, required this.label, required this.x, required this.y, required this.width, required this.height, required this.color});
 
   final String id;
   final CanvasShape shape;
@@ -707,14 +547,7 @@ final class CanvasElement {
 }
 
 final class CanvasProps {
-  const CanvasProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.title,
-    required this.document,
-    required this.showGrid,
-    required this.selectedElementId,
-  });
+  const CanvasProps({required this.isEnabled, required this.automationName, required this.title, required this.document, required this.showGrid, required this.selectedElementId});
 
   final bool isEnabled;
   final String? automationName;
@@ -734,14 +567,7 @@ final class CanvasProps {
 }
 
 final class CanvasViewNode extends Node {
-  const CanvasViewNode({
-    required this.key,
-    required this.revision,
-    required this.elements,
-    required this.edges,
-    required this.selectedElementId,
-    required this.error,
-  });
+  const CanvasViewNode({required this.key, required this.revision, required this.elements, required this.edges, required this.selectedElementId, required this.error});
 
   @override
   String get kind => 'canvasView';
@@ -756,27 +582,15 @@ final class CanvasViewNode extends Node {
   factory CanvasViewNode.fromJson(Map<String, dynamic> json) => CanvasViewNode(
     key: _string(json['key']),
     revision: _int(json['revision']),
-    elements: [
-      for (final item in _list(json['elements']))
-        CanvasElement.fromJson(_map(item)),
-    ],
-    edges: [
-      for (final item in _list(json['edges'])) CanvasEdge.fromJson(_map(item)),
-    ],
+    elements: [for (final item in _list(json['elements'])) CanvasElement.fromJson(_map(item))],
+    edges: [for (final item in _list(json['edges'])) CanvasEdge.fromJson(_map(item))],
     selectedElementId: _stringOrNull(json['selectedElementId']),
     error: _stringOrNull(json['error']),
   );
 }
 
 final class CardNode extends Node {
-  const CardNode({
-    required this.title,
-    required this.body,
-    required this.children,
-    required this.header,
-    required this.footer,
-    required this.style,
-  });
+  const CardNode({required this.title, required this.body, required this.children, required this.header, required this.footer, required this.style});
 
   @override
   String get kind => 'card';
@@ -791,9 +605,7 @@ final class CardNode extends Node {
   factory CardNode.fromJson(Map<String, dynamic> json) => CardNode(
     title: _string(json['title']),
     body: _string(json['body']),
-    children: [
-      for (final item in _list(json['children'])) Node.fromJson(_map(item)),
-    ],
+    children: [for (final item in _list(json['children'])) Node.fromJson(_map(item))],
     header: json['header'] is Map ? Node.fromJson(_map(json['header'])) : null,
     footer: json['footer'] is Map ? Node.fromJson(_map(json['footer'])) : null,
     style: json['style'],
@@ -801,18 +613,7 @@ final class CardNode extends Node {
 }
 
 final class ChartNode extends Node {
-  const ChartNode({
-    required this.chartKind,
-    required this.title,
-    required this.points,
-    required this.comparePoints,
-    required this.seriesName,
-    required this.compareName,
-    required this.sourceNeuronUri,
-    required this.from,
-    required this.prefix,
-    required this.select,
-  });
+  const ChartNode({required this.chartKind, required this.title, required this.points, required this.comparePoints, required this.seriesName, required this.compareName, required this.sourceNeuronUri, required this.from, required this.prefix, required this.select});
 
   @override
   String get kind => 'chart';
@@ -831,21 +632,14 @@ final class ChartNode extends Node {
   factory ChartNode.fromJson(Map<String, dynamic> json) => ChartNode(
     chartKind: _string(json['chartKind']),
     title: _string(json['title']),
-    points: [
-      for (final item in _list(json['points']))
-        ChartPointNode.fromJson(_map(item)),
-    ],
-    comparePoints: json['comparePoints'] == null
-        ? null
-        : [for (final item in _list(json['comparePoints'])) _double(item)],
+    points: [for (final item in _list(json['points'])) ChartPointNode.fromJson(_map(item))],
+    comparePoints: json['comparePoints'] == null ? null : [for (final item in _list(json['comparePoints'])) _double(item)],
     seriesName: _string(json['seriesName']),
     compareName: _string(json['compareName']),
     sourceNeuronUri: _stringOrNull(json['sourceNeuronUri']),
     from: _string(json['from'], 'DigitalBrain'),
     prefix: _string(json['prefix']),
-    select: json['select'] is Map
-        ? Command.fromJson(_map(json['select']))
-        : null,
+    select: json['select'] is Map ? Command.fromJson(_map(json['select'])) : null,
   );
 }
 
@@ -862,13 +656,7 @@ final class ChartPointNode {
 }
 
 final class ChatThreadError {
-  const ChatThreadError({
-    required this.what,
-    required this.detail,
-    required this.actionLabel,
-    required this.open,
-    required this.retry,
-  });
+  const ChatThreadError({required this.what, required this.detail, required this.actionLabel, required this.open, required this.retry});
 
   final String what;
   final String? detail;
@@ -876,40 +664,17 @@ final class ChatThreadError {
   final String? open;
   final bool retry;
 
-  factory ChatThreadError.fromJson(Map<String, dynamic> json) =>
-      ChatThreadError(
-        what: _string(json['what']),
-        detail: _stringOrNull(json['detail']),
-        actionLabel: _stringOrNull(json['actionLabel']),
-        open: _stringOrNull(json['open']),
-        retry: _bool(json['retry']),
-      );
+  factory ChatThreadError.fromJson(Map<String, dynamic> json) => ChatThreadError(
+    what: _string(json['what']),
+    detail: _stringOrNull(json['detail']),
+    actionLabel: _stringOrNull(json['actionLabel']),
+    open: _stringOrNull(json['open']),
+    retry: _bool(json['retry']),
+  );
 }
 
 final class ChatThreadProps {
-  const ChatThreadProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.placeholder,
-    required this.canSend,
-    required this.activeModelLabel,
-    required this.activeProviderIcon,
-    required this.dictation,
-    required this.status,
-    required this.working,
-    required this.emptyText,
-    required this.error,
-    required this.models,
-    required this.activeModelId,
-    required this.conversation,
-    required this.readAloud,
-    required this.talkConversation,
-    required this.activeContextLabel,
-    required this.waiting,
-    required this.title,
-    required this.presence,
-    required this.avatarKind,
-  });
+  const ChatThreadProps({required this.isEnabled, required this.automationName, required this.placeholder, required this.canSend, required this.activeModelLabel, required this.activeProviderIcon, required this.dictation, required this.status, required this.working, required this.emptyText, required this.error, required this.models, required this.activeModelId, required this.conversation, required this.readAloud, required this.talkConversation, required this.activeContextLabel, required this.waiting, required this.title, required this.presence, required this.avatarKind});
 
   final bool isEnabled;
   final String? automationName;
@@ -933,52 +698,33 @@ final class ChatThreadProps {
   final String? presence;
   final String? avatarKind;
 
-  factory ChatThreadProps.fromJson(Map<String, dynamic> json) =>
-      ChatThreadProps(
-        isEnabled: _bool(json['isEnabled'], true),
-        automationName: _stringOrNull(json['automationName']),
-        placeholder: _string(json['placeholder'], 'Message'),
-        canSend: _bool(json['canSend'], true),
-        activeModelLabel: _stringOrNull(json['activeModelLabel']),
-        activeProviderIcon: _stringOrNull(json['activeProviderIcon']),
-        dictation: _bool(json['dictation']),
-        status: _string(json['status'], 'ready'),
-        working: _bool(json['working']),
-        emptyText: _stringOrNull(json['emptyText']),
-        error: json['error'] is Map
-            ? ChatThreadError.fromJson(_map(json['error']))
-            : null,
-        models: json['models'] == null
-            ? null
-            : [
-                for (final item in _list(json['models']))
-                  ModelChoice.fromJson(_map(item)),
-              ],
-        activeModelId: _stringOrNull(json['activeModelId']),
-        conversation: _stringOrNull(json['conversation']),
-        readAloud: _bool(json['readAloud']),
-        talkConversation: _stringOrNull(json['talkConversation']),
-        activeContextLabel: _stringOrNull(json['activeContextLabel']),
-        waiting: json['waiting'] is Map
-            ? Node.fromJson(_map(json['waiting']))
-            : null,
-        title: _stringOrNull(json['title']),
-        presence: _stringOrNull(json['presence']),
-        avatarKind: _stringOrNull(json['avatarKind']),
-      );
+  factory ChatThreadProps.fromJson(Map<String, dynamic> json) => ChatThreadProps(
+    isEnabled: _bool(json['isEnabled'], true),
+    automationName: _stringOrNull(json['automationName']),
+    placeholder: _string(json['placeholder'], 'Message'),
+    canSend: _bool(json['canSend'], true),
+    activeModelLabel: _stringOrNull(json['activeModelLabel']),
+    activeProviderIcon: _stringOrNull(json['activeProviderIcon']),
+    dictation: _bool(json['dictation']),
+    status: _string(json['status'], 'ready'),
+    working: _bool(json['working']),
+    emptyText: _stringOrNull(json['emptyText']),
+    error: json['error'] is Map ? ChatThreadError.fromJson(_map(json['error'])) : null,
+    models: json['models'] == null ? null : [for (final item in _list(json['models'])) ModelChoice.fromJson(_map(item))],
+    activeModelId: _stringOrNull(json['activeModelId']),
+    conversation: _stringOrNull(json['conversation']),
+    readAloud: _bool(json['readAloud']),
+    talkConversation: _stringOrNull(json['talkConversation']),
+    activeContextLabel: _stringOrNull(json['activeContextLabel']),
+    waiting: json['waiting'] is Map ? Node.fromJson(_map(json['waiting'])) : null,
+    title: _stringOrNull(json['title']),
+    presence: _stringOrNull(json['presence']),
+    avatarKind: _stringOrNull(json['avatarKind']),
+  );
 }
 
 final class ChatThreadViewNode extends Node {
-  const ChatThreadViewNode({
-    required this.key,
-    required this.messages,
-    required this.composer,
-    required this.stop,
-    required this.retry,
-    required this.props,
-    required this.selectModel,
-    required this.pinModel,
-  });
+  const ChatThreadViewNode({required this.key, required this.messages, required this.composer, required this.stop, required this.retry, required this.props, required this.selectModel, required this.pinModel});
 
   @override
   String get kind => 'chatThreadView';
@@ -992,40 +738,20 @@ final class ChatThreadViewNode extends Node {
   final ModelSelectNode? selectModel;
   final ModelSelectNode? pinModel;
 
-  factory ChatThreadViewNode.fromJson(Map<String, dynamic> json) =>
-      ChatThreadViewNode(
-        key: _string(json['key']),
-        messages: [
-          for (final item in _list(json['messages']))
-            MessageNode.fromJson(_map(item)),
-        ],
-        composer: ComposerNode.fromJson(_map(json['composer'])),
-        stop: json['stop'] is Map
-            ? ButtonNode.fromJson(_map(json['stop']))
-            : null,
-        retry: json['retry'] is Map
-            ? ButtonNode.fromJson(_map(json['retry']))
-            : null,
-        props: json['props'] is Map
-            ? ChatThreadProps.fromJson(_map(json['props']))
-            : null,
-        selectModel: json['selectModel'] is Map
-            ? ModelSelectNode.fromJson(_map(json['selectModel']))
-            : null,
-        pinModel: json['pinModel'] is Map
-            ? ModelSelectNode.fromJson(_map(json['pinModel']))
-            : null,
-      );
+  factory ChatThreadViewNode.fromJson(Map<String, dynamic> json) => ChatThreadViewNode(
+    key: _string(json['key']),
+    messages: [for (final item in _list(json['messages'])) MessageNode.fromJson(_map(item))],
+    composer: ComposerNode.fromJson(_map(json['composer'])),
+    stop: json['stop'] is Map ? ButtonNode.fromJson(_map(json['stop'])) : null,
+    retry: json['retry'] is Map ? ButtonNode.fromJson(_map(json['retry'])) : null,
+    props: json['props'] is Map ? ChatThreadProps.fromJson(_map(json['props'])) : null,
+    selectModel: json['selectModel'] is Map ? ModelSelectNode.fromJson(_map(json['selectModel'])) : null,
+    pinModel: json['pinModel'] is Map ? ModelSelectNode.fromJson(_map(json['pinModel'])) : null,
+  );
 }
 
 final class CheckBoxProps {
-  const CheckBoxProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.label,
-    required this.isOn,
-    required this.onChange,
-  });
+  const CheckBoxProps({required this.isEnabled, required this.automationName, required this.label, required this.isOn, required this.onChange});
 
   final bool isEnabled;
   final String? automationName;
@@ -1038,9 +764,7 @@ final class CheckBoxProps {
     automationName: _stringOrNull(json['automationName']),
     label: _string(json['label']),
     isOn: _boolOrNull(json['isOn']),
-    onChange: json['onChange'] is Map
-        ? Command.fromJson(_map(json['onChange']))
-        : null,
+    onChange: json['onChange'] is Map ? Command.fromJson(_map(json['onChange'])) : null,
   );
 }
 
@@ -1053,17 +777,14 @@ final class CheckBoxViewNode extends Node {
   final String key;
   final bool isOn;
 
-  factory CheckBoxViewNode.fromJson(Map<String, dynamic> json) =>
-      CheckBoxViewNode(key: _string(json['key']), isOn: _bool(json['isOn']));
+  factory CheckBoxViewNode.fromJson(Map<String, dynamic> json) => CheckBoxViewNode(
+    key: _string(json['key']),
+    isOn: _bool(json['isOn']),
+  );
 }
 
 final class ChoiceCardNode extends Node {
-  const ChoiceCardNode({
-    required this.id,
-    required this.question,
-    required this.options,
-    required this.pickedIndex,
-  });
+  const ChoiceCardNode({required this.id, required this.question, required this.options, required this.pickedIndex});
 
   @override
   String get kind => 'choiceCard';
@@ -1076,45 +797,29 @@ final class ChoiceCardNode extends Node {
   factory ChoiceCardNode.fromJson(Map<String, dynamic> json) => ChoiceCardNode(
     id: _string(json['id']),
     question: _string(json['question']),
-    options: [
-      for (final item in _list(json['options']))
-        ChoiceOptionNode.fromJson(_map(item)),
-    ],
+    options: [for (final item in _list(json['options'])) ChoiceOptionNode.fromJson(_map(item))],
     pickedIndex: _intOrNull(json['pickedIndex']),
   );
 }
 
 final class ChoiceOptionNode {
-  const ChoiceOptionNode({
-    required this.title,
-    required this.detail,
-    required this.pick,
-    required this.icon,
-  });
+  const ChoiceOptionNode({required this.title, required this.detail, required this.pick, required this.icon});
 
   final String title;
   final String? detail;
   final ButtonNode? pick;
   final String? icon;
 
-  factory ChoiceOptionNode.fromJson(Map<String, dynamic> json) =>
-      ChoiceOptionNode(
-        title: _string(json['title']),
-        detail: _stringOrNull(json['detail']),
-        pick: json['pick'] is Map
-            ? ButtonNode.fromJson(_map(json['pick']))
-            : null,
-        icon: _stringOrNull(json['icon']),
-      );
+  factory ChoiceOptionNode.fromJson(Map<String, dynamic> json) => ChoiceOptionNode(
+    title: _string(json['title']),
+    detail: _stringOrNull(json['detail']),
+    pick: json['pick'] is Map ? ButtonNode.fromJson(_map(json['pick'])) : null,
+    icon: _stringOrNull(json['icon']),
+  );
 }
 
 final class CodeDiffProps {
-  const CodeDiffProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.title,
-    required this.splitMode,
-  });
+  const CodeDiffProps({required this.isEnabled, required this.automationName, required this.title, required this.splitMode});
 
   final bool isEnabled;
   final String? automationName;
@@ -1130,14 +835,7 @@ final class CodeDiffProps {
 }
 
 final class CodeDiffViewNode extends Node {
-  const CodeDiffViewNode({
-    required this.key,
-    required this.files,
-    required this.reviewRound,
-    required this.maxRounds,
-    required this.verdict,
-    required this.comments,
-  });
+  const CodeDiffViewNode({required this.key, required this.files, required this.reviewRound, required this.maxRounds, required this.verdict, required this.comments});
 
   @override
   String get kind => 'codeDiffView';
@@ -1149,21 +847,14 @@ final class CodeDiffViewNode extends Node {
   final DiffVerdict verdict;
   final List<DiffCommentEntry> comments;
 
-  factory CodeDiffViewNode.fromJson(Map<String, dynamic> json) =>
-      CodeDiffViewNode(
-        key: _string(json['key']),
-        files: [
-          for (final item in _list(json['files']))
-            DiffFileEntry.fromJson(_map(item)),
-        ],
-        reviewRound: _int(json['reviewRound']),
-        maxRounds: _int(json['maxRounds']),
-        verdict: _enum(DiffVerdict.values, json['verdict']),
-        comments: [
-          for (final item in _list(json['comments']))
-            DiffCommentEntry.fromJson(_map(item)),
-        ],
-      );
+  factory CodeDiffViewNode.fromJson(Map<String, dynamic> json) => CodeDiffViewNode(
+    key: _string(json['key']),
+    files: [for (final item in _list(json['files'])) DiffFileEntry.fromJson(_map(item))],
+    reviewRound: _int(json['reviewRound']),
+    maxRounds: _int(json['maxRounds']),
+    verdict: _enum(DiffVerdict.values, json['verdict']),
+    comments: [for (final item in _list(json['comments'])) DiffCommentEntry.fromJson(_map(item))],
+  );
 }
 
 final class CollectionNode extends Node {
@@ -1175,19 +866,12 @@ final class CollectionNode extends Node {
   final List<Entry> entries;
 
   factory CollectionNode.fromJson(Map<String, dynamic> json) => CollectionNode(
-    entries: [
-      for (final item in _list(json['entries'])) Entry.fromJson(_map(item)),
-    ],
+    entries: [for (final item in _list(json['entries'])) Entry.fromJson(_map(item))],
   );
 }
 
 final class ColumnNode extends Node {
-  const ColumnNode({
-    required this.children,
-    required this.gap,
-    required this.padding,
-    required this.extents,
-  });
+  const ColumnNode({required this.children, required this.gap, required this.padding, required this.extents});
 
   @override
   String get kind => 'column';
@@ -1198,24 +882,15 @@ final class ColumnNode extends Node {
   final List<double>? extents;
 
   factory ColumnNode.fromJson(Map<String, dynamic> json) => ColumnNode(
-    children: [
-      for (final item in _list(json['children'])) Node.fromJson(_map(item)),
-    ],
+    children: [for (final item in _list(json['children'])) Node.fromJson(_map(item))],
     gap: _double(json['gap']),
     padding: _double(json['padding']),
-    extents: json['extents'] == null
-        ? null
-        : [for (final item in _list(json['extents'])) _double(item)],
+    extents: json['extents'] == null ? null : [for (final item in _list(json['extents'])) _double(item)],
   );
 }
 
 final class ComboBoxOption {
-  const ComboBoxOption({
-    required this.id,
-    required this.label,
-    required this.icon,
-    required this.subtitle,
-  });
+  const ComboBoxOption({required this.id, required this.label, required this.icon, required this.subtitle});
 
   final String id;
   final String label;
@@ -1231,14 +906,7 @@ final class ComboBoxOption {
 }
 
 final class ComboBoxProps {
-  const ComboBoxProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.header,
-    required this.options,
-    required this.selectedId,
-    required this.onSelect,
-  });
+  const ComboBoxProps({required this.isEnabled, required this.automationName, required this.header, required this.options, required this.selectedId, required this.onSelect});
 
   final bool isEnabled;
   final String? automationName;
@@ -1251,14 +919,9 @@ final class ComboBoxProps {
     isEnabled: _bool(json['isEnabled'], true),
     automationName: _stringOrNull(json['automationName']),
     header: _string(json['header']),
-    options: [
-      for (final item in _list(json['options']))
-        ComboBoxOption.fromJson(_map(item)),
-    ],
+    options: [for (final item in _list(json['options'])) ComboBoxOption.fromJson(_map(item))],
     selectedId: _stringOrNull(json['selectedId']),
-    onSelect: json['onSelect'] is Map
-        ? Command.fromJson(_map(json['onSelect']))
-        : null,
+    onSelect: json['onSelect'] is Map ? Command.fromJson(_map(json['onSelect'])) : null,
   );
 }
 
@@ -1271,20 +934,14 @@ final class ComboBoxViewNode extends Node {
   final String key;
   final String? selectedId;
 
-  factory ComboBoxViewNode.fromJson(Map<String, dynamic> json) =>
-      ComboBoxViewNode(
-        key: _string(json['key']),
-        selectedId: _stringOrNull(json['selectedId']),
-      );
+  factory ComboBoxViewNode.fromJson(Map<String, dynamic> json) => ComboBoxViewNode(
+    key: _string(json['key']),
+    selectedId: _stringOrNull(json['selectedId']),
+  );
 }
 
 final class Command {
-  const Command({
-    required this.target,
-    required this.signal,
-    required this.args,
-    required this.props,
-  });
+  const Command({required this.target, required this.signal, required this.args, required this.props});
 
   final String target;
   final String signal;
@@ -1300,17 +957,7 @@ final class Command {
 }
 
 final class ComposerNode {
-  const ComposerNode({
-    required this.key,
-    required this.onSubmit,
-    required this.placeholder,
-    required this.enabled,
-    required this.activeModelLabel,
-    required this.activeProviderIcon,
-    required this.dictation,
-    required this.activeContextLabel,
-    required this.onClearContext,
-  });
+  const ComposerNode({required this.key, required this.onSubmit, required this.placeholder, required this.enabled, required this.activeModelLabel, required this.activeProviderIcon, required this.dictation, required this.activeContextLabel, required this.onClearContext});
 
   final String key;
   final Command onSubmit;
@@ -1331,24 +978,12 @@ final class ComposerNode {
     activeProviderIcon: _stringOrNull(json['activeProviderIcon']),
     dictation: _bool(json['dictation']),
     activeContextLabel: _stringOrNull(json['activeContextLabel']),
-    onClearContext: json['onClearContext'] is Map
-        ? Command.fromJson(_map(json['onClearContext']))
-        : null,
+    onClearContext: json['onClearContext'] is Map ? Command.fromJson(_map(json['onClearContext'])) : null,
   );
 }
 
 final class ConversationNode extends Node {
-  const ConversationNode({
-    required this.key,
-    required this.messages,
-    required this.composer,
-    required this.waiting,
-    required this.status,
-    required this.error,
-    required this.stop,
-    required this.empty,
-    required this.automationName,
-  });
+  const ConversationNode({required this.key, required this.messages, required this.composer, required this.waiting, required this.status, required this.error, required this.stop, required this.empty, required this.automationName});
 
   @override
   String get kind => 'conversation';
@@ -1363,40 +998,21 @@ final class ConversationNode extends Node {
   final EmptyStateNode? empty;
   final String automationName;
 
-  factory ConversationNode.fromJson(Map<String, dynamic> json) =>
-      ConversationNode(
-        key: _string(json['key']),
-        messages: [
-          for (final item in _list(json['messages']))
-            MessageNode.fromJson(_map(item)),
-        ],
-        composer: ComposerNode.fromJson(_map(json['composer'])),
-        waiting: json['waiting'] is Map
-            ? Node.fromJson(_map(json['waiting']))
-            : null,
-        status: _string(json['status'], 'ready'),
-        error: json['error'] is Map
-            ? ErrorLineNode.fromJson(_map(json['error']))
-            : null,
-        stop: json['stop'] is Map
-            ? ButtonNode.fromJson(_map(json['stop']))
-            : null,
-        empty: json['empty'] is Map
-            ? EmptyStateNode.fromJson(_map(json['empty']))
-            : null,
-        automationName: _string(json['automationName']),
-      );
+  factory ConversationNode.fromJson(Map<String, dynamic> json) => ConversationNode(
+    key: _string(json['key']),
+    messages: [for (final item in _list(json['messages'])) MessageNode.fromJson(_map(item))],
+    composer: ComposerNode.fromJson(_map(json['composer'])),
+    waiting: json['waiting'] is Map ? Node.fromJson(_map(json['waiting'])) : null,
+    status: _string(json['status'], 'ready'),
+    error: json['error'] is Map ? ErrorLineNode.fromJson(_map(json['error'])) : null,
+    stop: json['stop'] is Map ? ButtonNode.fromJson(_map(json['stop'])) : null,
+    empty: json['empty'] is Map ? EmptyStateNode.fromJson(_map(json['empty'])) : null,
+    automationName: _string(json['automationName']),
+  );
 }
 
 final class DataTableNode extends Node {
-  const DataTableNode({
-    required this.title,
-    required this.columns,
-    required this.rows,
-    required this.sourceNeuronUri,
-    required this.from,
-    required this.select,
-  });
+  const DataTableNode({required this.title, required this.columns, required this.rows, required this.sourceNeuronUri, required this.from, required this.select});
 
   @override
   String get kind => 'dataTable';
@@ -1411,29 +1027,15 @@ final class DataTableNode extends Node {
   factory DataTableNode.fromJson(Map<String, dynamic> json) => DataTableNode(
     title: _string(json['title']),
     columns: [for (final item in _list(json['columns'])) _string(item)],
-    rows: [
-      for (final item in _list(json['rows']))
-        [for (final item1 in _list(item)) _string(item1)],
-    ],
+    rows: [for (final item in _list(json['rows'])) [for (final item1 in _list(item)) _string(item1)]],
     sourceNeuronUri: _stringOrNull(json['sourceNeuronUri']),
     from: _string(json['from'], 'DigitalBrain'),
-    select: json['select'] is Map
-        ? Command.fromJson(_map(json['select']))
-        : null,
+    select: json['select'] is Map ? Command.fromJson(_map(json['select'])) : null,
   );
 }
 
 final class DiffCardNode extends Node {
-  const DiffCardNode({
-    required this.id,
-    required this.repo,
-    required this.targetBranch,
-    required this.headSha,
-    required this.filesChanged,
-    required this.additions,
-    required this.deletions,
-    required this.files,
-  });
+  const DiffCardNode({required this.id, required this.repo, required this.targetBranch, required this.headSha, required this.filesChanged, required this.additions, required this.deletions, required this.files});
 
   @override
   String get kind => 'diffCard';
@@ -1455,21 +1057,12 @@ final class DiffCardNode extends Node {
     filesChanged: _int(json['filesChanged']),
     additions: _int(json['additions']),
     deletions: _int(json['deletions']),
-    files: [
-      for (final item in _list(json['files']))
-        DiffFileNode.fromJson(_map(item)),
-    ],
+    files: [for (final item in _list(json['files'])) DiffFileNode.fromJson(_map(item))],
   );
 }
 
 final class DiffCommentEntry {
-  const DiffCommentEntry({
-    required this.id,
-    required this.filePath,
-    required this.lineNumber,
-    required this.author,
-    required this.body,
-  });
+  const DiffCommentEntry({required this.id, required this.filePath, required this.lineNumber, required this.author, required this.body});
 
   final String id;
   final String filePath;
@@ -1477,47 +1070,33 @@ final class DiffCommentEntry {
   final String author;
   final String body;
 
-  factory DiffCommentEntry.fromJson(Map<String, dynamic> json) =>
-      DiffCommentEntry(
-        id: _string(json['id']),
-        filePath: _string(json['filePath']),
-        lineNumber: _int(json['lineNumber']),
-        author: _string(json['author']),
-        body: _string(json['body']),
-      );
+  factory DiffCommentEntry.fromJson(Map<String, dynamic> json) => DiffCommentEntry(
+    id: _string(json['id']),
+    filePath: _string(json['filePath']),
+    lineNumber: _int(json['lineNumber']),
+    author: _string(json['author']),
+    body: _string(json['body']),
+  );
 }
 
 final class DiffDiagnosticEntry {
-  const DiffDiagnosticEntry({
-    required this.code,
-    required this.message,
-    required this.lineNumber,
-    required this.severity,
-  });
+  const DiffDiagnosticEntry({required this.code, required this.message, required this.lineNumber, required this.severity});
 
   final String code;
   final String message;
   final int lineNumber;
   final DiffDiagnosticSeverity severity;
 
-  factory DiffDiagnosticEntry.fromJson(Map<String, dynamic> json) =>
-      DiffDiagnosticEntry(
-        code: _string(json['code']),
-        message: _string(json['message']),
-        lineNumber: _int(json['lineNumber']),
-        severity: _enum(DiffDiagnosticSeverity.values, json['severity']),
-      );
+  factory DiffDiagnosticEntry.fromJson(Map<String, dynamic> json) => DiffDiagnosticEntry(
+    code: _string(json['code']),
+    message: _string(json['message']),
+    lineNumber: _int(json['lineNumber']),
+    severity: _enum(DiffDiagnosticSeverity.values, json['severity']),
+  );
 }
 
 final class DiffFileEntry {
-  const DiffFileEntry({
-    required this.path,
-    required this.changeKind,
-    required this.additions,
-    required this.deletions,
-    required this.hunks,
-    required this.diagnostics,
-  });
+  const DiffFileEntry({required this.path, required this.changeKind, required this.additions, required this.deletions, required this.hunks, required this.diagnostics});
 
   final String path;
   final DiffFileChangeKind changeKind;
@@ -1531,27 +1110,13 @@ final class DiffFileEntry {
     changeKind: _enum(DiffFileChangeKind.values, json['changeKind']),
     additions: _int(json['additions']),
     deletions: _int(json['deletions']),
-    hunks: [
-      for (final item in _list(json['hunks']))
-        DiffHunkEntry.fromJson(_map(item)),
-    ],
-    diagnostics: json['diagnostics'] == null
-        ? null
-        : [
-            for (final item in _list(json['diagnostics']))
-              DiffDiagnosticEntry.fromJson(_map(item)),
-          ],
+    hunks: [for (final item in _list(json['hunks'])) DiffHunkEntry.fromJson(_map(item))],
+    diagnostics: json['diagnostics'] == null ? null : [for (final item in _list(json['diagnostics'])) DiffDiagnosticEntry.fromJson(_map(item))],
   );
 }
 
 final class DiffFileNode {
-  const DiffFileNode({
-    required this.path,
-    required this.changeKind,
-    required this.additions,
-    required this.deletions,
-    required this.hunks,
-  });
+  const DiffFileNode({required this.path, required this.changeKind, required this.additions, required this.deletions, required this.hunks});
 
   final String path;
   final String changeKind;
@@ -1564,10 +1129,7 @@ final class DiffFileNode {
     changeKind: _string(json['changeKind']),
     additions: _int(json['additions']),
     deletions: _int(json['deletions']),
-    hunks: [
-      for (final item in _list(json['hunks']))
-        DiffHunkNode.fromJson(_map(item)),
-    ],
+    hunks: [for (final item in _list(json['hunks'])) DiffHunkNode.fromJson(_map(item))],
   );
 }
 
@@ -1579,10 +1141,7 @@ final class DiffHunkEntry {
 
   factory DiffHunkEntry.fromJson(Map<String, dynamic> json) => DiffHunkEntry(
     header: _string(json['header']),
-    lines: [
-      for (final item in _list(json['lines']))
-        DiffLineEntry.fromJson(_map(item)),
-    ],
+    lines: [for (final item in _list(json['lines'])) DiffLineEntry.fromJson(_map(item))],
   );
 }
 
@@ -1599,12 +1158,7 @@ final class DiffHunkNode {
 }
 
 final class DiffLineEntry {
-  const DiffLineEntry({
-    required this.kind,
-    required this.text,
-    required this.oldLine,
-    required this.newLine,
-  });
+  const DiffLineEntry({required this.kind, required this.text, required this.oldLine, required this.newLine});
 
   final DiffLineKind kind;
   final String text;
@@ -1627,22 +1181,13 @@ final class DividerNode extends Node {
 
   final String? label;
 
-  factory DividerNode.fromJson(Map<String, dynamic> json) =>
-      DividerNode(label: _stringOrNull(json['label']));
+  factory DividerNode.fromJson(Map<String, dynamic> json) => DividerNode(
+    label: _stringOrNull(json['label']),
+  );
 }
 
 final class DraftCardNode extends Node {
-  const DraftCardNode({
-    required this.id,
-    required this.channel,
-    required this.to,
-    required this.body,
-    required this.from,
-    required this.subject,
-    required this.status,
-    required this.send,
-    required this.discard,
-  });
+  const DraftCardNode({required this.id, required this.channel, required this.to, required this.body, required this.from, required this.subject, required this.status, required this.send, required this.discard});
 
   @override
   String get kind => 'draftCard';
@@ -1666,18 +1211,12 @@ final class DraftCardNode extends Node {
     subject: _stringOrNull(json['subject']),
     status: _string(json['status'], 'pending'),
     send: json['send'] is Map ? ButtonNode.fromJson(_map(json['send'])) : null,
-    discard: json['discard'] is Map
-        ? ButtonNode.fromJson(_map(json['discard']))
-        : null,
+    discard: json['discard'] is Map ? ButtonNode.fromJson(_map(json['discard'])) : null,
   );
 }
 
 final class EmptyStateNode extends Node {
-  const EmptyStateNode({
-    required this.title,
-    required this.body,
-    required this.suggestions,
-  });
+  const EmptyStateNode({required this.title, required this.body, required this.suggestions});
 
   @override
   String get kind => 'emptyState';
@@ -1689,22 +1228,12 @@ final class EmptyStateNode extends Node {
   factory EmptyStateNode.fromJson(Map<String, dynamic> json) => EmptyStateNode(
     title: _string(json['title']),
     body: _stringOrNull(json['body']),
-    suggestions: json['suggestions'] == null
-        ? null
-        : [
-            for (final item in _list(json['suggestions']))
-              ButtonNode.fromJson(_map(item)),
-          ],
+    suggestions: json['suggestions'] == null ? null : [for (final item in _list(json['suggestions'])) ButtonNode.fromJson(_map(item))],
   );
 }
 
 final class Entry {
-  const Entry({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-  });
+  const Entry({required this.id, required this.title, required this.subtitle, required this.trailing});
 
   final String id;
   final String title;
@@ -1720,11 +1249,7 @@ final class Entry {
 }
 
 final class ErrorLineNode extends Node {
-  const ErrorLineNode({
-    required this.what,
-    required this.detail,
-    required this.action,
-  });
+  const ErrorLineNode({required this.what, required this.detail, required this.action});
 
   @override
   String get kind => 'errorLine';
@@ -1736,19 +1261,12 @@ final class ErrorLineNode extends Node {
   factory ErrorLineNode.fromJson(Map<String, dynamic> json) => ErrorLineNode(
     what: _string(json['what']),
     detail: _stringOrNull(json['detail']),
-    action: json['action'] is Map
-        ? ButtonNode.fromJson(_map(json['action']))
-        : null,
+    action: json['action'] is Map ? ButtonNode.fromJson(_map(json['action'])) : null,
   );
 }
 
 final class ExpanderProps {
-  const ExpanderProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.header,
-    required this.children,
-  });
+  const ExpanderProps({required this.isEnabled, required this.automationName, required this.header, required this.children});
 
   final bool isEnabled;
   final String? automationName;
@@ -1759,9 +1277,7 @@ final class ExpanderProps {
     isEnabled: _bool(json['isEnabled'], true),
     automationName: _stringOrNull(json['automationName']),
     header: _string(json['header']),
-    children: [
-      for (final item in _list(json['children'])) Node.fromJson(_map(item)),
-    ],
+    children: [for (final item in _list(json['children'])) Node.fromJson(_map(item))],
   );
 }
 
@@ -1774,22 +1290,14 @@ final class ExpanderViewNode extends Node {
   final String key;
   final bool isExpanded;
 
-  factory ExpanderViewNode.fromJson(Map<String, dynamic> json) =>
-      ExpanderViewNode(
-        key: _string(json['key']),
-        isExpanded: _bool(json['isExpanded']),
-      );
+  factory ExpanderViewNode.fromJson(Map<String, dynamic> json) => ExpanderViewNode(
+    key: _string(json['key']),
+    isExpanded: _bool(json['isExpanded']),
+  );
 }
 
 final class FieldNode extends Node {
-  const FieldNode({
-    required this.key,
-    required this.name,
-    required this.fieldKind,
-    required this.placeholder,
-    required this.onSubmit,
-    required this.automationName,
-  });
+  const FieldNode({required this.key, required this.name, required this.fieldKind, required this.placeholder, required this.onSubmit, required this.automationName});
 
   @override
   String get kind => 'field';
@@ -1806,23 +1314,13 @@ final class FieldNode extends Node {
     name: _string(json['name']),
     fieldKind: _enum(FieldKind.values, json['fieldKind']),
     placeholder: _stringOrNull(json['placeholder']),
-    onSubmit: json['onSubmit'] is Map
-        ? Command.fromJson(_map(json['onSubmit']))
-        : null,
+    onSubmit: json['onSubmit'] is Map ? Command.fromJson(_map(json['onSubmit'])) : null,
     automationName: _string(json['automationName']),
   );
 }
 
 final class FormInput {
-  const FormInput({
-    required this.key,
-    required this.label,
-    required this.kind,
-    required this.value,
-    required this.placeholder,
-    required this.maxLength,
-    required this.isReadOnly,
-  });
+  const FormInput({required this.key, required this.label, required this.kind, required this.value, required this.placeholder, required this.maxLength, required this.isReadOnly});
 
   final String key;
   final String label;
@@ -1844,13 +1342,7 @@ final class FormInput {
 }
 
 final class FormProps {
-  const FormProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.fields,
-    required this.submitLabel,
-    required this.onSubmit,
-  });
+  const FormProps({required this.isEnabled, required this.automationName, required this.fields, required this.submitLabel, required this.onSubmit});
 
   final bool isEnabled;
   final String? automationName;
@@ -1861,13 +1353,9 @@ final class FormProps {
   factory FormProps.fromJson(Map<String, dynamic> json) => FormProps(
     isEnabled: _bool(json['isEnabled'], true),
     automationName: _stringOrNull(json['automationName']),
-    fields: [
-      for (final item in _list(json['fields'])) FormInput.fromJson(_map(item)),
-    ],
+    fields: [for (final item in _list(json['fields'])) FormInput.fromJson(_map(item))],
     submitLabel: _string(json['submitLabel'], 'Submit'),
-    onSubmit: json['onSubmit'] is Map
-        ? Command.fromJson(_map(json['onSubmit']))
-        : null,
+    onSubmit: json['onSubmit'] is Map ? Command.fromJson(_map(json['onSubmit'])) : null,
   );
 }
 
@@ -1877,8 +1365,10 @@ final class FormValue {
   final String key;
   final String value;
 
-  factory FormValue.fromJson(Map<String, dynamic> json) =>
-      FormValue(key: _string(json['key']), value: _string(json['value']));
+  factory FormValue.fromJson(Map<String, dynamic> json) => FormValue(
+    key: _string(json['key']),
+    value: _string(json['value']),
+  );
 }
 
 final class FormViewNode extends Node {
@@ -1892,18 +1382,12 @@ final class FormViewNode extends Node {
 
   factory FormViewNode.fromJson(Map<String, dynamic> json) => FormViewNode(
     key: _string(json['key']),
-    values: [
-      for (final item in _list(json['values'])) FormValue.fromJson(_map(item)),
-    ],
+    values: [for (final item in _list(json['values'])) FormValue.fromJson(_map(item))],
   );
 }
 
 final class GridNode extends Node {
-  const GridNode({
-    required this.columns,
-    required this.children,
-    required this.gap,
-  });
+  const GridNode({required this.columns, required this.children, required this.gap});
 
   @override
   String get kind => 'grid';
@@ -1914,19 +1398,13 @@ final class GridNode extends Node {
 
   factory GridNode.fromJson(Map<String, dynamic> json) => GridNode(
     columns: _int(json['columns']),
-    children: [
-      for (final item in _list(json['children'])) Node.fromJson(_map(item)),
-    ],
+    children: [for (final item in _list(json['children'])) Node.fromJson(_map(item))],
     gap: _double(json['gap'], 12.0),
   );
 }
 
 final class HeadingNode extends Node {
-  const HeadingNode({
-    required this.value,
-    required this.level,
-    required this.subtitle,
-  });
+  const HeadingNode({required this.value, required this.level, required this.subtitle});
 
   @override
   String get kind => 'heading';
@@ -1943,17 +1421,7 @@ final class HeadingNode extends Node {
 }
 
 final class IconButtonNode extends Node {
-  const IconButtonNode({
-    required this.key,
-    required this.icon,
-    required this.tooltip,
-    required this.command,
-    required this.intent,
-    required this.enabled,
-    required this.visible,
-    required this.automationName,
-    required this.style,
-  });
+  const IconButtonNode({required this.key, required this.icon, required this.tooltip, required this.command, required this.intent, required this.enabled, required this.visible, required this.automationName, required this.style});
 
   @override
   String get kind => 'iconButton';
@@ -1972,12 +1440,8 @@ final class IconButtonNode extends Node {
     key: _string(json['key']),
     icon: _string(json['icon']),
     tooltip: _string(json['tooltip']),
-    command: json['command'] is Map
-        ? Command.fromJson(_map(json['command']))
-        : null,
-    intent: json['intent'] is Map
-        ? IntentNode.fromJson(_map(json['intent']))
-        : null,
+    command: json['command'] is Map ? Command.fromJson(_map(json['command'])) : null,
+    intent: json['intent'] is Map ? IntentNode.fromJson(_map(json['intent'])) : null,
     enabled: _bool(json['enabled'], true),
     visible: _bool(json['visible'], true),
     automationName: _string(json['automationName']),
@@ -1986,12 +1450,7 @@ final class IconButtonNode extends Node {
 }
 
 final class ImageNode extends Node {
-  const ImageNode({
-    required this.url,
-    required this.caption,
-    required this.height,
-    required this.fit,
-  });
+  const ImageNode({required this.url, required this.caption, required this.height, required this.fit});
 
   @override
   String get kind => 'image';
@@ -2010,15 +1469,7 @@ final class ImageNode extends Node {
 }
 
 final class InfoBarNode extends Node {
-  const InfoBarNode({
-    required this.title,
-    required this.message,
-    required this.tone,
-    required this.action,
-    required this.close,
-    required this.key,
-    required this.automationName,
-  });
+  const InfoBarNode({required this.title, required this.message, required this.tone, required this.action, required this.close, required this.key, required this.automationName});
 
   @override
   String get kind => 'infoBar';
@@ -2035,9 +1486,7 @@ final class InfoBarNode extends Node {
     title: _string(json['title']),
     message: _string(json['message']),
     tone: _string(json['tone'], 'neutral'),
-    action: json['action'] is Map
-        ? ButtonNode.fromJson(_map(json['action']))
-        : null,
+    action: json['action'] is Map ? ButtonNode.fromJson(_map(json['action'])) : null,
     close: json['close'] is Map ? Command.fromJson(_map(json['close'])) : null,
     key: _string(json['key']),
     automationName: _string(json['automationName']),
@@ -2060,15 +1509,7 @@ final class IntentNode extends Node {
 }
 
 final class JobCardNode extends Node {
-  const JobCardNode({
-    required this.title,
-    required this.steps,
-    required this.progress,
-    required this.status,
-    required this.resultText,
-    required this.cancel,
-    required this.openArtifact,
-  });
+  const JobCardNode({required this.title, required this.steps, required this.progress, required this.status, required this.resultText, required this.cancel, required this.openArtifact});
 
   @override
   String get kind => 'jobCard';
@@ -2083,27 +1524,17 @@ final class JobCardNode extends Node {
 
   factory JobCardNode.fromJson(Map<String, dynamic> json) => JobCardNode(
     title: _string(json['title']),
-    steps: [
-      for (final item in _list(json['steps'])) JobStepNode.fromJson(_map(item)),
-    ],
+    steps: [for (final item in _list(json['steps'])) JobStepNode.fromJson(_map(item))],
     progress: _double(json['progress']),
     status: _string(json['status'], 'running'),
     resultText: _stringOrNull(json['resultText']),
-    cancel: json['cancel'] is Map
-        ? ButtonNode.fromJson(_map(json['cancel']))
-        : null,
-    openArtifact: json['openArtifact'] is Map
-        ? ButtonNode.fromJson(_map(json['openArtifact']))
-        : null,
+    cancel: json['cancel'] is Map ? ButtonNode.fromJson(_map(json['cancel'])) : null,
+    openArtifact: json['openArtifact'] is Map ? ButtonNode.fromJson(_map(json['openArtifact'])) : null,
   );
 }
 
 final class JobStepNode {
-  const JobStepNode({
-    required this.label,
-    required this.status,
-    required this.detail,
-  });
+  const JobStepNode({required this.label, required this.status, required this.detail});
 
   final String label;
   final String status;
@@ -2125,19 +1556,14 @@ final class JsonTreeNode extends Node {
   final String title;
   final String json;
 
-  factory JsonTreeNode.fromJson(Map<String, dynamic> json) =>
-      JsonTreeNode(title: _string(json['title']), json: _string(json['json']));
+  factory JsonTreeNode.fromJson(Map<String, dynamic> json) => JsonTreeNode(
+    title: _string(json['title']),
+    json: _string(json['json']),
+  );
 }
 
 final class KanbanCardItem {
-  const KanbanCardItem({
-    required this.id,
-    required this.columnId,
-    required this.title,
-    required this.subtitle,
-    required this.tag,
-    required this.assignee,
-  });
+  const KanbanCardItem({required this.id, required this.columnId, required this.title, required this.subtitle, required this.tag, required this.assignee});
 
   final String id;
   final String columnId;
@@ -2157,36 +1583,23 @@ final class KanbanCardItem {
 }
 
 final class KanbanColumnItem {
-  const KanbanColumnItem({
-    required this.id,
-    required this.title,
-    required this.icon,
-    required this.wipLimit,
-  });
+  const KanbanColumnItem({required this.id, required this.title, required this.icon, required this.wipLimit});
 
   final String id;
   final String title;
   final String? icon;
   final int? wipLimit;
 
-  factory KanbanColumnItem.fromJson(Map<String, dynamic> json) =>
-      KanbanColumnItem(
-        id: _string(json['id']),
-        title: _string(json['title']),
-        icon: _stringOrNull(json['icon']),
-        wipLimit: _intOrNull(json['wipLimit']),
-      );
+  factory KanbanColumnItem.fromJson(Map<String, dynamic> json) => KanbanColumnItem(
+    id: _string(json['id']),
+    title: _string(json['title']),
+    icon: _stringOrNull(json['icon']),
+    wipLimit: _intOrNull(json['wipLimit']),
+  );
 }
 
 final class KanbanProps {
-  const KanbanProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.title,
-    required this.columns,
-    required this.cards,
-    required this.selectedCardId,
-  });
+  const KanbanProps({required this.isEnabled, required this.automationName, required this.title, required this.columns, required this.cards, required this.selectedCardId});
 
   final bool isEnabled;
   final String? automationName;
@@ -2199,14 +1612,8 @@ final class KanbanProps {
     isEnabled: _bool(json['isEnabled'], true),
     automationName: _stringOrNull(json['automationName']),
     title: _string(json['title']),
-    columns: [
-      for (final item in _list(json['columns']))
-        KanbanColumnItem.fromJson(_map(item)),
-    ],
-    cards: [
-      for (final item in _list(json['cards']))
-        KanbanCardItem.fromJson(_map(item)),
-    ],
+    columns: [for (final item in _list(json['columns'])) KanbanColumnItem.fromJson(_map(item))],
+    cards: [for (final item in _list(json['cards'])) KanbanCardItem.fromJson(_map(item))],
     selectedCardId: _stringOrNull(json['selectedCardId']),
   );
 }
@@ -2227,15 +1634,7 @@ final class KanbanViewNode extends Node {
 }
 
 final class ListBoxItem {
-  const ListBoxItem({
-    required this.id,
-    required this.title,
-    required this.subtitle,
-    required this.group,
-    required this.icon,
-    required this.badge,
-    required this.badgeTone,
-  });
+  const ListBoxItem({required this.id, required this.title, required this.subtitle, required this.group, required this.icon, required this.badge, required this.badgeTone});
 
   final String id;
   final String title;
@@ -2257,15 +1656,7 @@ final class ListBoxItem {
 }
 
 final class ListBoxProps {
-  const ListBoxProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.items,
-    required this.selectionMode,
-    required this.selectedId,
-    required this.onSelect,
-    required this.showAppIcons,
-  });
+  const ListBoxProps({required this.isEnabled, required this.automationName, required this.items, required this.selectionMode, required this.selectedId, required this.onSelect, required this.showAppIcons});
 
   final bool isEnabled;
   final String? automationName;
@@ -2278,14 +1669,10 @@ final class ListBoxProps {
   factory ListBoxProps.fromJson(Map<String, dynamic> json) => ListBoxProps(
     isEnabled: _bool(json['isEnabled'], true),
     automationName: _stringOrNull(json['automationName']),
-    items: [
-      for (final item in _list(json['items'])) ListBoxItem.fromJson(_map(item)),
-    ],
+    items: [for (final item in _list(json['items'])) ListBoxItem.fromJson(_map(item))],
     selectionMode: _enum(ListSelectionMode.values, json['selectionMode']),
     selectedId: _stringOrNull(json['selectedId']),
-    onSelect: json['onSelect'] is Map
-        ? Command.fromJson(_map(json['onSelect']))
-        : null,
+    onSelect: json['onSelect'] is Map ? Command.fromJson(_map(json['onSelect'])) : null,
     showAppIcons: _bool(json['showAppIcons']),
   );
 }
@@ -2299,20 +1686,14 @@ final class ListBoxViewNode extends Node {
   final String key;
   final String? selectedId;
 
-  factory ListBoxViewNode.fromJson(Map<String, dynamic> json) =>
-      ListBoxViewNode(
-        key: _string(json['key']),
-        selectedId: _stringOrNull(json['selectedId']),
-      );
+  factory ListBoxViewNode.fromJson(Map<String, dynamic> json) => ListBoxViewNode(
+    key: _string(json['key']),
+    selectedId: _stringOrNull(json['selectedId']),
+  );
 }
 
 final class LiveChartProps {
-  const LiveChartProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.title,
-    required this.kind,
-  });
+  const LiveChartProps({required this.isEnabled, required this.automationName, required this.title, required this.kind});
 
   final bool isEnabled;
   final String? automationName;
@@ -2328,11 +1709,7 @@ final class LiveChartProps {
 }
 
 final class LiveChartViewNode extends Node {
-  const LiveChartViewNode({
-    required this.key,
-    required this.version,
-    required this.points,
-  });
+  const LiveChartViewNode({required this.key, required this.version, required this.points});
 
   @override
   String get kind => 'liveChartView';
@@ -2341,15 +1718,11 @@ final class LiveChartViewNode extends Node {
   final int version;
   final List<ChartPointNode> points;
 
-  factory LiveChartViewNode.fromJson(Map<String, dynamic> json) =>
-      LiveChartViewNode(
-        key: _string(json['key']),
-        version: _int(json['version']),
-        points: [
-          for (final item in _list(json['points']))
-            ChartPointNode.fromJson(_map(item)),
-        ],
-      );
+  factory LiveChartViewNode.fromJson(Map<String, dynamic> json) => LiveChartViewNode(
+    key: _string(json['key']),
+    version: _int(json['version']),
+    points: [for (final item in _list(json['points'])) ChartPointNode.fromJson(_map(item))],
+  );
 }
 
 final class MarkdownNode extends Node {
@@ -2360,22 +1733,13 @@ final class MarkdownNode extends Node {
 
   final String value;
 
-  factory MarkdownNode.fromJson(Map<String, dynamic> json) =>
-      MarkdownNode(value: _string(json['value']));
+  factory MarkdownNode.fromJson(Map<String, dynamic> json) => MarkdownNode(
+    value: _string(json['value']),
+  );
 }
 
 final class MasterDetailNode extends Node {
-  const MasterDetailNode({
-    required this.key,
-    required this.title,
-    required this.master,
-    required this.detail,
-    required this.subtitle,
-    required this.headerActions,
-    required this.banner,
-    required this.masterWidth,
-    required this.automationName,
-  });
+  const MasterDetailNode({required this.key, required this.title, required this.master, required this.detail, required this.subtitle, required this.headerActions, required this.banner, required this.masterWidth, required this.automationName});
 
   @override
   String get kind => 'masterDetail';
@@ -2390,40 +1754,21 @@ final class MasterDetailNode extends Node {
   final double masterWidth;
   final String automationName;
 
-  factory MasterDetailNode.fromJson(Map<String, dynamic> json) =>
-      MasterDetailNode(
-        key: _string(json['key']),
-        title: _string(json['title']),
-        master: Node.fromJson(_map(json['master'])),
-        detail: Node.fromJson(_map(json['detail'])),
-        subtitle: _stringOrNull(json['subtitle']),
-        headerActions: json['headerActions'] is Map
-            ? Node.fromJson(_map(json['headerActions']))
-            : null,
-        banner: json['banner'] is Map
-            ? Node.fromJson(_map(json['banner']))
-            : null,
-        masterWidth: _double(json['masterWidth'], 340.0),
-        automationName: _string(json['automationName']),
-      );
+  factory MasterDetailNode.fromJson(Map<String, dynamic> json) => MasterDetailNode(
+    key: _string(json['key']),
+    title: _string(json['title']),
+    master: Node.fromJson(_map(json['master'])),
+    detail: Node.fromJson(_map(json['detail'])),
+    subtitle: _stringOrNull(json['subtitle']),
+    headerActions: json['headerActions'] is Map ? Node.fromJson(_map(json['headerActions'])) : null,
+    banner: json['banner'] is Map ? Node.fromJson(_map(json['banner'])) : null,
+    masterWidth: _double(json['masterWidth'], 340.0),
+    automationName: _string(json['automationName']),
+  );
 }
 
 final class MessageNode {
-  const MessageNode({
-    required this.id,
-    required this.role,
-    required this.text,
-    required this.cards,
-    required this.activities,
-    required this.status,
-    required this.model,
-    required this.retry,
-    required this.modelLabel,
-    required this.providerIcon,
-    required this.error,
-    required this.sender,
-    required this.attachments,
-  });
+  const MessageNode({required this.id, required this.role, required this.text, required this.cards, required this.activities, required this.status, required this.model, required this.retry, required this.modelLabel, required this.providerIcon, required this.error, required this.sender, required this.attachments});
 
   final String id;
   final String role;
@@ -2443,51 +1788,21 @@ final class MessageNode {
     id: _string(json['id']),
     role: _string(json['role']),
     text: _string(json['text']),
-    cards: json['cards'] == null
-        ? null
-        : [for (final item in _list(json['cards'])) Node.fromJson(_map(item))],
-    activities: json['activities'] == null
-        ? null
-        : [
-            for (final item in _list(json['activities']))
-              ActivityNode.fromJson(_map(item)),
-          ],
+    cards: json['cards'] == null ? null : [for (final item in _list(json['cards'])) Node.fromJson(_map(item))],
+    activities: json['activities'] == null ? null : [for (final item in _list(json['activities'])) ActivityNode.fromJson(_map(item))],
     status: _string(json['status'], 'completed'),
     model: _stringOrNull(json['model']),
-    retry: json['retry'] is Map
-        ? ButtonNode.fromJson(_map(json['retry']))
-        : null,
+    retry: json['retry'] is Map ? ButtonNode.fromJson(_map(json['retry'])) : null,
     modelLabel: _stringOrNull(json['modelLabel']),
     providerIcon: _stringOrNull(json['providerIcon']),
-    error: json['error'] is Map
-        ? ErrorLineNode.fromJson(_map(json['error']))
-        : null,
-    sender: json['sender'] is Map
-        ? SenderIdentity.fromJson(_map(json['sender']))
-        : null,
-    attachments: json['attachments'] == null
-        ? null
-        : [
-            for (final item in _list(json['attachments']))
-              AttachmentNode.fromJson(_map(item)),
-          ],
+    error: json['error'] is Map ? ErrorLineNode.fromJson(_map(json['error'])) : null,
+    sender: json['sender'] is Map ? SenderIdentity.fromJson(_map(json['sender'])) : null,
+    attachments: json['attachments'] == null ? null : [for (final item in _list(json['attachments'])) AttachmentNode.fromJson(_map(item))],
   );
 }
 
 final class MetricTileNode extends Node {
-  const MetricTileNode({
-    required this.id,
-    required this.appId,
-    required this.title,
-    required this.value,
-    required this.delta,
-    required this.deltaTone,
-    required this.statusLabel,
-    required this.statusTone,
-    required this.sparkline,
-    required this.threshold,
-    required this.actions,
-  });
+  const MetricTileNode({required this.id, required this.appId, required this.title, required this.value, required this.delta, required this.deltaTone, required this.statusLabel, required this.statusTone, required this.sparkline, required this.threshold, required this.actions});
 
   @override
   String get kind => 'metricTile';
@@ -2513,30 +1828,14 @@ final class MetricTileNode extends Node {
     deltaTone: _string(json['deltaTone'], 'neutral'),
     statusLabel: _stringOrNull(json['statusLabel']),
     statusTone: _string(json['statusTone'], 'neutral'),
-    sparkline: json['sparkline'] == null
-        ? null
-        : [for (final item in _list(json['sparkline'])) _double(item)],
+    sparkline: json['sparkline'] == null ? null : [for (final item in _list(json['sparkline'])) _double(item)],
     threshold: _doubleOrNull(json['threshold']),
-    actions: json['actions'] == null
-        ? null
-        : [
-            for (final item in _list(json['actions']))
-              ButtonNode.fromJson(_map(item)),
-          ],
+    actions: json['actions'] == null ? null : [for (final item in _list(json['actions'])) ButtonNode.fromJson(_map(item))],
   );
 }
 
 final class ModelChoice {
-  const ModelChoice({
-    required this.id,
-    required this.label,
-    required this.section,
-    required this.icon,
-    required this.abilities,
-    required this.available,
-    required this.note,
-    required this.progress,
-  });
+  const ModelChoice({required this.id, required this.label, required this.section, required this.icon, required this.abilities, required this.available, required this.note, required this.progress});
 
   final String id;
   final String label;
@@ -2552,9 +1851,7 @@ final class ModelChoice {
     label: _string(json['label']),
     section: _string(json['section']),
     icon: _stringOrNull(json['icon']),
-    abilities: json['abilities'] == null
-        ? null
-        : [for (final item in _list(json['abilities'])) _string(item)],
+    abilities: json['abilities'] == null ? null : [for (final item in _list(json['abilities'])) _string(item)],
     available: _bool(json['available'], true),
     note: _stringOrNull(json['note']),
     progress: _doubleOrNull(json['progress']),
@@ -2567,25 +1864,14 @@ final class ModelSelectNode {
   final String key;
   final Command onSubmit;
 
-  factory ModelSelectNode.fromJson(Map<String, dynamic> json) =>
-      ModelSelectNode(
-        key: _string(json['key']),
-        onSubmit: Command.fromJson(_map(json['onSubmit'])),
-      );
+  factory ModelSelectNode.fromJson(Map<String, dynamic> json) => ModelSelectNode(
+    key: _string(json['key']),
+    onSubmit: Command.fromJson(_map(json['onSubmit'])),
+  );
 }
 
 final class NavItemNode extends Node {
-  const NavItemNode({
-    required this.key,
-    required this.label,
-    required this.icon,
-    required this.action,
-    required this.selected,
-    required this.badge,
-    required this.command,
-    required this.subtitle,
-    required this.automationName,
-  });
+  const NavItemNode({required this.key, required this.label, required this.icon, required this.action, required this.selected, required this.badge, required this.command, required this.subtitle, required this.automationName});
 
   @override
   String get kind => 'navItem';
@@ -2607,21 +1893,14 @@ final class NavItemNode extends Node {
     action: _string(json['action']),
     selected: _bool(json['selected']),
     badge: _stringOrNull(json['badge']),
-    command: json['command'] is Map
-        ? Command.fromJson(_map(json['command']))
-        : null,
+    command: json['command'] is Map ? Command.fromJson(_map(json['command'])) : null,
     subtitle: _stringOrNull(json['subtitle']),
     automationName: _string(json['automationName']),
   );
 }
 
 final class NeuronRefNode extends Node {
-  const NeuronRefNode({
-    required this.refKind,
-    required this.neuronUri,
-    required this.props,
-    required this.neuronType,
-  });
+  const NeuronRefNode({required this.refKind, required this.neuronUri, required this.props, required this.neuronType});
 
   @override
   String get kind => 'neuronRef';
@@ -2640,14 +1919,7 @@ final class NeuronRefNode extends Node {
 }
 
 final class ProgressNode extends Node {
-  const ProgressNode({
-    required this.label,
-    required this.value,
-    required this.detail,
-    required this.isIndeterminate,
-    required this.showError,
-    required this.ring,
-  });
+  const ProgressNode({required this.label, required this.value, required this.detail, required this.isIndeterminate, required this.showError, required this.ring});
 
   @override
   String get kind => 'progress';
@@ -2675,20 +1947,14 @@ final class QueryTableColumn {
   final String id;
   final String title;
 
-  factory QueryTableColumn.fromJson(Map<String, dynamic> json) =>
-      QueryTableColumn(id: _string(json['id']), title: _string(json['title']));
+  factory QueryTableColumn.fromJson(Map<String, dynamic> json) => QueryTableColumn(
+    id: _string(json['id']),
+    title: _string(json['title']),
+  );
 }
 
 final class QueryTableProps {
-  const QueryTableProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.title,
-    required this.columns,
-    required this.sourceAddress,
-    required this.rows,
-    required this.selectedRowId,
-  });
+  const QueryTableProps({required this.isEnabled, required this.automationName, required this.title, required this.columns, required this.sourceAddress, required this.rows, required this.selectedRowId});
 
   final bool isEnabled;
   final String? automationName;
@@ -2698,24 +1964,15 @@ final class QueryTableProps {
   final List<QueryTableRow>? rows;
   final String? selectedRowId;
 
-  factory QueryTableProps.fromJson(Map<String, dynamic> json) =>
-      QueryTableProps(
-        isEnabled: _bool(json['isEnabled'], true),
-        automationName: _stringOrNull(json['automationName']),
-        title: _string(json['title']),
-        columns: [
-          for (final item in _list(json['columns']))
-            QueryTableColumn.fromJson(_map(item)),
-        ],
-        sourceAddress: _stringOrNull(json['sourceAddress']),
-        rows: json['rows'] == null
-            ? null
-            : [
-                for (final item in _list(json['rows']))
-                  QueryTableRow.fromJson(_map(item)),
-              ],
-        selectedRowId: _stringOrNull(json['selectedRowId']),
-      );
+  factory QueryTableProps.fromJson(Map<String, dynamic> json) => QueryTableProps(
+    isEnabled: _bool(json['isEnabled'], true),
+    automationName: _stringOrNull(json['automationName']),
+    title: _string(json['title']),
+    columns: [for (final item in _list(json['columns'])) QueryTableColumn.fromJson(_map(item))],
+    sourceAddress: _stringOrNull(json['sourceAddress']),
+    rows: json['rows'] == null ? null : [for (final item in _list(json['rows'])) QueryTableRow.fromJson(_map(item))],
+    selectedRowId: _stringOrNull(json['selectedRowId']),
+  );
 }
 
 final class QueryTableRow {
@@ -2731,20 +1988,7 @@ final class QueryTableRow {
 }
 
 final class QueryTableViewNode extends Node {
-  const QueryTableViewNode({
-    required this.key,
-    required this.filter,
-    required this.sortBy,
-    required this.descending,
-    required this.page,
-    required this.pageSize,
-    required this.total,
-    required this.loaded,
-    required this.columnIds,
-    required this.rows,
-    required this.error,
-    required this.selectedRowId,
-  });
+  const QueryTableViewNode({required this.key, required this.filter, required this.sortBy, required this.descending, required this.page, required this.pageSize, required this.total, required this.loaded, required this.columnIds, required this.rows, required this.error, required this.selectedRowId});
 
   @override
   String get kind => 'queryTableView';
@@ -2762,35 +2006,24 @@ final class QueryTableViewNode extends Node {
   final String? error;
   final String? selectedRowId;
 
-  factory QueryTableViewNode.fromJson(Map<String, dynamic> json) =>
-      QueryTableViewNode(
-        key: _string(json['key']),
-        filter: _string(json['filter']),
-        sortBy: _stringOrNull(json['sortBy']),
-        descending: _bool(json['descending']),
-        page: _int(json['page']),
-        pageSize: _int(json['pageSize']),
-        total: _int(json['total']),
-        loaded: _bool(json['loaded']),
-        columnIds: [for (final item in _list(json['columnIds'])) _string(item)],
-        rows: [
-          for (final item in _list(json['rows']))
-            [for (final item1 in _list(item)) _string(item1)],
-        ],
-        error: _stringOrNull(json['error']),
-        selectedRowId: _stringOrNull(json['selectedRowId']),
-      );
+  factory QueryTableViewNode.fromJson(Map<String, dynamic> json) => QueryTableViewNode(
+    key: _string(json['key']),
+    filter: _string(json['filter']),
+    sortBy: _stringOrNull(json['sortBy']),
+    descending: _bool(json['descending']),
+    page: _int(json['page']),
+    pageSize: _int(json['pageSize']),
+    total: _int(json['total']),
+    loaded: _bool(json['loaded']),
+    columnIds: [for (final item in _list(json['columnIds'])) _string(item)],
+    rows: [for (final item in _list(json['rows'])) [for (final item1 in _list(item)) _string(item1)]],
+    error: _stringOrNull(json['error']),
+    selectedRowId: _stringOrNull(json['selectedRowId']),
+  );
 }
 
 final class RecordCardNode extends Node {
-  const RecordCardNode({
-    required this.objectLabel,
-    required this.name,
-    required this.fields,
-    required this.subtitle,
-    required this.linkLabel,
-    required this.open,
-  });
+  const RecordCardNode({required this.objectLabel, required this.name, required this.fields, required this.subtitle, required this.linkLabel, required this.open});
 
   @override
   String get kind => 'recordCard';
@@ -2805,10 +2038,7 @@ final class RecordCardNode extends Node {
   factory RecordCardNode.fromJson(Map<String, dynamic> json) => RecordCardNode(
     objectLabel: _string(json['objectLabel']),
     name: _string(json['name']),
-    fields: [
-      for (final item in _list(json['fields']))
-        RecordFieldNode.fromJson(_map(item)),
-    ],
+    fields: [for (final item in _list(json['fields'])) RecordFieldNode.fromJson(_map(item))],
     subtitle: _stringOrNull(json['subtitle']),
     linkLabel: _string(json['linkLabel'], 'Open Neuron'),
     open: json['open'] is Map ? ButtonNode.fromJson(_map(json['open'])) : null,
@@ -2816,22 +2046,17 @@ final class RecordCardNode extends Node {
 }
 
 final class RecordFieldNode {
-  const RecordFieldNode({
-    required this.label,
-    required this.value,
-    required this.warn,
-  });
+  const RecordFieldNode({required this.label, required this.value, required this.warn});
 
   final String label;
   final String value;
   final bool warn;
 
-  factory RecordFieldNode.fromJson(Map<String, dynamic> json) =>
-      RecordFieldNode(
-        label: _string(json['label']),
-        value: _string(json['value']),
-        warn: _bool(json['warn']),
-      );
+  factory RecordFieldNode.fromJson(Map<String, dynamic> json) => RecordFieldNode(
+    label: _string(json['label']),
+    value: _string(json['value']),
+    warn: _bool(json['warn']),
+  );
 }
 
 final class Resolve {
@@ -2839,17 +2064,13 @@ final class Resolve {
 
   final String planId;
 
-  factory Resolve.fromJson(Map<String, dynamic> json) =>
-      Resolve(planId: _string(json['planId']));
+  factory Resolve.fromJson(Map<String, dynamic> json) => Resolve(
+    planId: _string(json['planId']),
+  );
 }
 
 final class RowNode extends Node {
-  const RowNode({
-    required this.children,
-    required this.gap,
-    required this.padding,
-    required this.extents,
-  });
+  const RowNode({required this.children, required this.gap, required this.padding, required this.extents});
 
   @override
   String get kind => 'row';
@@ -2860,25 +2081,15 @@ final class RowNode extends Node {
   final List<double>? extents;
 
   factory RowNode.fromJson(Map<String, dynamic> json) => RowNode(
-    children: [
-      for (final item in _list(json['children'])) Node.fromJson(_map(item)),
-    ],
+    children: [for (final item in _list(json['children'])) Node.fromJson(_map(item))],
     gap: _double(json['gap']),
     padding: _double(json['padding']),
-    extents: json['extents'] == null
-        ? null
-        : [for (final item in _list(json['extents'])) _double(item)],
+    extents: json['extents'] == null ? null : [for (final item in _list(json['extents'])) _double(item)],
   );
 }
 
 final class SearchBoxProps {
-  const SearchBoxProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.placeholder,
-    required this.value,
-    required this.onSearch,
-  });
+  const SearchBoxProps({required this.isEnabled, required this.automationName, required this.placeholder, required this.value, required this.onSearch});
 
   final bool isEnabled;
   final String? automationName;
@@ -2891,9 +2102,7 @@ final class SearchBoxProps {
     automationName: _stringOrNull(json['automationName']),
     placeholder: _string(json['placeholder'], 'Search…'),
     value: _stringOrNull(json['value']),
-    onSearch: json['onSearch'] is Map
-        ? Command.fromJson(_map(json['onSearch']))
-        : null,
+    onSearch: json['onSearch'] is Map ? Command.fromJson(_map(json['onSearch'])) : null,
   );
 }
 
@@ -2906,22 +2115,14 @@ final class SearchBoxViewNode extends Node {
   final String key;
   final String query;
 
-  factory SearchBoxViewNode.fromJson(Map<String, dynamic> json) =>
-      SearchBoxViewNode(
-        key: _string(json['key']),
-        query: _string(json['query']),
-      );
+  factory SearchBoxViewNode.fromJson(Map<String, dynamic> json) => SearchBoxViewNode(
+    key: _string(json['key']),
+    query: _string(json['query']),
+  );
 }
 
 final class SecretCardNode extends Node {
-  const SecretCardNode({
-    required this.name,
-    required this.why,
-    required this.savedIn,
-    required this.status,
-    required this.enter,
-    required this.skip,
-  });
+  const SecretCardNode({required this.name, required this.why, required this.savedIn, required this.status, required this.enter, required this.skip});
 
   @override
   String get kind => 'secretCard';
@@ -2938,20 +2139,13 @@ final class SecretCardNode extends Node {
     why: _string(json['why']),
     savedIn: _string(json['savedIn'], 'Variables and secrets'),
     status: _string(json['status'], 'pending'),
-    enter: json['enter'] is Map
-        ? ButtonNode.fromJson(_map(json['enter']))
-        : null,
+    enter: json['enter'] is Map ? ButtonNode.fromJson(_map(json['enter'])) : null,
     skip: json['skip'] is Map ? ButtonNode.fromJson(_map(json['skip'])) : null,
   );
 }
 
 final class SenderIdentity {
-  const SenderIdentity({
-    required this.accountId,
-    required this.displayName,
-    required this.kind,
-    required this.roomScoped,
-  });
+  const SenderIdentity({required this.accountId, required this.displayName, required this.kind, required this.roomScoped});
 
   final String accountId;
   final String displayName;
@@ -2967,16 +2161,7 @@ final class SenderIdentity {
 }
 
 final class SettingRowNode extends Node {
-  const SettingRowNode({
-    required this.key,
-    required this.label,
-    required this.help,
-    required this.control,
-    required this.below,
-    required this.icon,
-    required this.tag,
-    required this.automationName,
-  });
+  const SettingRowNode({required this.key, required this.label, required this.help, required this.control, required this.below, required this.icon, required this.tag, required this.automationName});
 
   @override
   String get kind => 'settingRow';
@@ -2994,9 +2179,7 @@ final class SettingRowNode extends Node {
     key: _string(json['key']),
     label: _string(json['label']),
     help: _stringOrNull(json['help']),
-    control: json['control'] is Map
-        ? Node.fromJson(_map(json['control']))
-        : null,
+    control: json['control'] is Map ? Node.fromJson(_map(json['control'])) : null,
     below: json['below'] is Map ? Node.fromJson(_map(json['below'])) : null,
     icon: _stringOrNull(json['icon']),
     tag: _stringOrNull(json['tag']),
@@ -3005,18 +2188,7 @@ final class SettingRowNode extends Node {
 }
 
 final class SettingsPageNode extends Node {
-  const SettingsPageNode({
-    required this.key,
-    required this.title,
-    required this.sections,
-    required this.line,
-    required this.backLabel,
-    required this.back,
-    required this.meta,
-    required this.trailing,
-    required this.danger,
-    required this.automationName,
-  });
+  const SettingsPageNode({required this.key, required this.title, required this.sections, required this.line, required this.backLabel, required this.back, required this.meta, required this.trailing, required this.danger, required this.automationName});
 
   @override
   String get kind => 'settingsPage';
@@ -3032,35 +2204,22 @@ final class SettingsPageNode extends Node {
   final bool danger;
   final String automationName;
 
-  factory SettingsPageNode.fromJson(Map<String, dynamic> json) =>
-      SettingsPageNode(
-        key: _string(json['key']),
-        title: _string(json['title']),
-        sections: [
-          for (final item in _list(json['sections'])) Node.fromJson(_map(item)),
-        ],
-        line: _stringOrNull(json['line']),
-        backLabel: _stringOrNull(json['backLabel']),
-        back: json['back'] is Map ? Command.fromJson(_map(json['back'])) : null,
-        meta: json['meta'] is Map ? Node.fromJson(_map(json['meta'])) : null,
-        trailing: json['trailing'] is Map
-            ? Node.fromJson(_map(json['trailing']))
-            : null,
-        danger: _bool(json['danger']),
-        automationName: _string(json['automationName']),
-      );
+  factory SettingsPageNode.fromJson(Map<String, dynamic> json) => SettingsPageNode(
+    key: _string(json['key']),
+    title: _string(json['title']),
+    sections: [for (final item in _list(json['sections'])) Node.fromJson(_map(item))],
+    line: _stringOrNull(json['line']),
+    backLabel: _stringOrNull(json['backLabel']),
+    back: json['back'] is Map ? Command.fromJson(_map(json['back'])) : null,
+    meta: json['meta'] is Map ? Node.fromJson(_map(json['meta'])) : null,
+    trailing: json['trailing'] is Map ? Node.fromJson(_map(json['trailing'])) : null,
+    danger: _bool(json['danger']),
+    automationName: _string(json['automationName']),
+  );
 }
 
 final class SettingsSectionNode extends Node {
-  const SettingsSectionNode({
-    required this.key,
-    required this.label,
-    required this.children,
-    required this.trailing,
-    required this.description,
-    required this.flat,
-    required this.automationName,
-  });
+  const SettingsSectionNode({required this.key, required this.label, required this.children, required this.trailing, required this.description, required this.flat, required this.automationName});
 
   @override
   String get kind => 'settingsSection';
@@ -3073,33 +2232,19 @@ final class SettingsSectionNode extends Node {
   final bool flat;
   final String automationName;
 
-  factory SettingsSectionNode.fromJson(Map<String, dynamic> json) =>
-      SettingsSectionNode(
-        key: _string(json['key']),
-        label: _string(json['label']),
-        children: [
-          for (final item in _list(json['children'])) Node.fromJson(_map(item)),
-        ],
-        trailing: json['trailing'] is Map
-            ? Node.fromJson(_map(json['trailing']))
-            : null,
-        description: _stringOrNull(json['description']),
-        flat: _bool(json['flat']),
-        automationName: _string(json['automationName']),
-      );
+  factory SettingsSectionNode.fromJson(Map<String, dynamic> json) => SettingsSectionNode(
+    key: _string(json['key']),
+    label: _string(json['label']),
+    children: [for (final item in _list(json['children'])) Node.fromJson(_map(item))],
+    trailing: json['trailing'] is Map ? Node.fromJson(_map(json['trailing'])) : null,
+    description: _stringOrNull(json['description']),
+    flat: _bool(json['flat']),
+    automationName: _string(json['automationName']),
+  );
 }
 
 final class SliderProps {
-  const SliderProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.label,
-    required this.min,
-    required this.max,
-    required this.step,
-    required this.unit,
-    required this.value,
-  });
+  const SliderProps({required this.isEnabled, required this.automationName, required this.label, required this.min, required this.max, required this.step, required this.unit, required this.value});
 
   final bool isEnabled;
   final String? automationName;
@@ -3145,20 +2290,13 @@ final class SpacerNode extends Node {
 
   final double size;
 
-  factory SpacerNode.fromJson(Map<String, dynamic> json) =>
-      SpacerNode(size: _double(json['size'], 12.0));
+  factory SpacerNode.fromJson(Map<String, dynamic> json) => SpacerNode(
+    size: _double(json['size'], 12.0),
+  );
 }
 
 final class SplitPaneNode extends Node {
-  const SplitPaneNode({
-    required this.leading,
-    required this.trailing,
-    required this.leadingExtent,
-    required this.gap,
-    required this.trailingDrawer,
-    required this.collapseBreakpoint,
-    required this.trailingFraction,
-  });
+  const SplitPaneNode({required this.leading, required this.trailing, required this.leadingExtent, required this.gap, required this.trailingDrawer, required this.collapseBreakpoint, required this.trailingFraction});
 
   @override
   String get kind => 'splitPane';
@@ -3183,15 +2321,7 @@ final class SplitPaneNode extends Node {
 }
 
 final class StatCardNode extends Node {
-  const StatCardNode({
-    required this.key,
-    required this.label,
-    required this.value,
-    required this.delta,
-    required this.tone,
-    required this.icon,
-    required this.automationName,
-  });
+  const StatCardNode({required this.key, required this.label, required this.value, required this.delta, required this.tone, required this.icon, required this.automationName});
 
   @override
   String get kind => 'statCard';
@@ -3216,12 +2346,7 @@ final class StatCardNode extends Node {
 }
 
 final class StepperItem {
-  const StepperItem({
-    required this.id,
-    required this.label,
-    required this.status,
-    required this.description,
-  });
+  const StepperItem({required this.id, required this.label, required this.status, required this.description});
 
   final String id;
   final String label;
@@ -3237,13 +2362,7 @@ final class StepperItem {
 }
 
 final class StepperProps {
-  const StepperProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.steps,
-    required this.title,
-    required this.activeStepId,
-  });
+  const StepperProps({required this.isEnabled, required this.automationName, required this.steps, required this.title, required this.activeStepId});
 
   final bool isEnabled;
   final String? automationName;
@@ -3254,9 +2373,7 @@ final class StepperProps {
   factory StepperProps.fromJson(Map<String, dynamic> json) => StepperProps(
     isEnabled: _bool(json['isEnabled'], true),
     automationName: _stringOrNull(json['automationName']),
-    steps: [
-      for (final item in _list(json['steps'])) StepperItem.fromJson(_map(item)),
-    ],
+    steps: [for (final item in _list(json['steps'])) StepperItem.fromJson(_map(item))],
     title: _stringOrNull(json['title']),
     activeStepId: _stringOrNull(json['activeStepId']),
   );
@@ -3271,22 +2388,14 @@ final class StepperViewNode extends Node {
   final String key;
   final String? activeStepId;
 
-  factory StepperViewNode.fromJson(Map<String, dynamic> json) =>
-      StepperViewNode(
-        key: _string(json['key']),
-        activeStepId: _stringOrNull(json['activeStepId']),
-      );
+  factory StepperViewNode.fromJson(Map<String, dynamic> json) => StepperViewNode(
+    key: _string(json['key']),
+    activeStepId: _stringOrNull(json['activeStepId']),
+  );
 }
 
 final class SurfaceNode extends Node {
-  const SurfaceNode({
-    required this.children,
-    required this.surfaceKind,
-    required this.title,
-    required this.subtitle,
-    required this.padding,
-    required this.style,
-  });
+  const SurfaceNode({required this.children, required this.surfaceKind, required this.title, required this.subtitle, required this.padding, required this.style});
 
   @override
   String get kind => 'surface';
@@ -3299,9 +2408,7 @@ final class SurfaceNode extends Node {
   final Object? style;
 
   factory SurfaceNode.fromJson(Map<String, dynamic> json) => SurfaceNode(
-    children: [
-      for (final item in _list(json['children'])) Node.fromJson(_map(item)),
-    ],
+    children: [for (final item in _list(json['children'])) Node.fromJson(_map(item))],
     surfaceKind: _string(json['surfaceKind'], 'acrylic'),
     title: _stringOrNull(json['title']),
     subtitle: _stringOrNull(json['subtitle']),
@@ -3311,12 +2418,7 @@ final class SurfaceNode extends Node {
 }
 
 final class TabStripItem {
-  const TabStripItem({
-    required this.id,
-    required this.label,
-    required this.icon,
-    required this.badge,
-  });
+  const TabStripItem({required this.id, required this.label, required this.icon, required this.badge});
 
   final String id;
   final String label;
@@ -3332,13 +2434,7 @@ final class TabStripItem {
 }
 
 final class TabStripProps {
-  const TabStripProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.items,
-    required this.selectedId,
-    required this.onSelect,
-  });
+  const TabStripProps({required this.isEnabled, required this.automationName, required this.items, required this.selectedId, required this.onSelect});
 
   final bool isEnabled;
   final String? automationName;
@@ -3349,14 +2445,9 @@ final class TabStripProps {
   factory TabStripProps.fromJson(Map<String, dynamic> json) => TabStripProps(
     isEnabled: _bool(json['isEnabled'], true),
     automationName: _stringOrNull(json['automationName']),
-    items: [
-      for (final item in _list(json['items']))
-        TabStripItem.fromJson(_map(item)),
-    ],
+    items: [for (final item in _list(json['items'])) TabStripItem.fromJson(_map(item))],
     selectedId: _stringOrNull(json['selectedId']),
-    onSelect: json['onSelect'] is Map
-        ? Command.fromJson(_map(json['onSelect']))
-        : null,
+    onSelect: json['onSelect'] is Map ? Command.fromJson(_map(json['onSelect'])) : null,
   );
 }
 
@@ -3369,19 +2460,14 @@ final class TabStripViewNode extends Node {
   final String key;
   final String? selectedId;
 
-  factory TabStripViewNode.fromJson(Map<String, dynamic> json) =>
-      TabStripViewNode(
-        key: _string(json['key']),
-        selectedId: _stringOrNull(json['selectedId']),
-      );
+  factory TabStripViewNode.fromJson(Map<String, dynamic> json) => TabStripViewNode(
+    key: _string(json['key']),
+    selectedId: _stringOrNull(json['selectedId']),
+  );
 }
 
 final class TagPillNode extends Node {
-  const TagPillNode({
-    required this.label,
-    required this.tone,
-    required this.icon,
-  });
+  const TagPillNode({required this.label, required this.tone, required this.icon});
 
   @override
   String get kind => 'tagPill';
@@ -3398,13 +2484,7 @@ final class TagPillNode extends Node {
 }
 
 final class TextNode extends Node {
-  const TextNode({
-    required this.value,
-    required this.tone,
-    required this.tabular,
-    required this.mono,
-    required this.size,
-  });
+  const TextNode({required this.value, required this.tone, required this.tabular, required this.mono, required this.size});
 
   @override
   String get kind => 'text';
@@ -3425,18 +2505,7 @@ final class TextNode extends Node {
 }
 
 final class ThreadRowNode extends Node {
-  const ThreadRowNode({
-    required this.key,
-    required this.title,
-    required this.icon,
-    required this.command,
-    required this.preview,
-    required this.active,
-    required this.unread,
-    required this.working,
-    required this.pinned,
-    required this.automationName,
-  });
+  const ThreadRowNode({required this.key, required this.title, required this.icon, required this.command, required this.preview, required this.active, required this.unread, required this.working, required this.pinned, required this.automationName});
 
   @override
   String get kind => 'threadRow';
@@ -3456,9 +2525,7 @@ final class ThreadRowNode extends Node {
     key: _string(json['key']),
     title: _string(json['title']),
     icon: _string(json['icon']),
-    command: json['command'] is Map
-        ? Command.fromJson(_map(json['command']))
-        : null,
+    command: json['command'] is Map ? Command.fromJson(_map(json['command'])) : null,
     preview: _stringOrNull(json['preview']),
     active: _bool(json['active']),
     unread: _int(json['unread']),
@@ -3476,20 +2543,13 @@ final class ToastNode extends Node {
 
   final String message;
 
-  factory ToastNode.fromJson(Map<String, dynamic> json) =>
-      ToastNode(message: _string(json['message']));
+  factory ToastNode.fromJson(Map<String, dynamic> json) => ToastNode(
+    message: _string(json['message']),
+  );
 }
 
 final class ToggleSwitchProps {
-  const ToggleSwitchProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.label,
-    required this.onContent,
-    required this.offContent,
-    required this.isOn,
-    required this.onChange,
-  });
+  const ToggleSwitchProps({required this.isEnabled, required this.automationName, required this.label, required this.onContent, required this.offContent, required this.isOn, required this.onChange});
 
   final bool isEnabled;
   final String? automationName;
@@ -3499,18 +2559,15 @@ final class ToggleSwitchProps {
   final bool? isOn;
   final Command? onChange;
 
-  factory ToggleSwitchProps.fromJson(Map<String, dynamic> json) =>
-      ToggleSwitchProps(
-        isEnabled: _bool(json['isEnabled'], true),
-        automationName: _stringOrNull(json['automationName']),
-        label: _string(json['label']),
-        onContent: _stringOrNull(json['onContent']),
-        offContent: _stringOrNull(json['offContent']),
-        isOn: _boolOrNull(json['isOn']),
-        onChange: json['onChange'] is Map
-            ? Command.fromJson(_map(json['onChange']))
-            : null,
-      );
+  factory ToggleSwitchProps.fromJson(Map<String, dynamic> json) => ToggleSwitchProps(
+    isEnabled: _bool(json['isEnabled'], true),
+    automationName: _stringOrNull(json['automationName']),
+    label: _string(json['label']),
+    onContent: _stringOrNull(json['onContent']),
+    offContent: _stringOrNull(json['offContent']),
+    isOn: _boolOrNull(json['isOn']),
+    onChange: json['onChange'] is Map ? Command.fromJson(_map(json['onChange'])) : null,
+  );
 }
 
 final class ToggleSwitchViewNode extends Node {
@@ -3522,21 +2579,14 @@ final class ToggleSwitchViewNode extends Node {
   final String key;
   final bool isOn;
 
-  factory ToggleSwitchViewNode.fromJson(Map<String, dynamic> json) =>
-      ToggleSwitchViewNode(
-        key: _string(json['key']),
-        isOn: _bool(json['isOn']),
-      );
+  factory ToggleSwitchViewNode.fromJson(Map<String, dynamic> json) => ToggleSwitchViewNode(
+    key: _string(json['key']),
+    isOn: _bool(json['isOn']),
+  );
 }
 
 final class TreeItem {
-  const TreeItem({
-    required this.id,
-    required this.label,
-    required this.parentId,
-    required this.icon,
-    required this.isFolder,
-  });
+  const TreeItem({required this.id, required this.label, required this.parentId, required this.icon, required this.isFolder});
 
   final String id;
   final String label;
@@ -3554,13 +2604,7 @@ final class TreeItem {
 }
 
 final class TreeProps {
-  const TreeProps({
-    required this.isEnabled,
-    required this.automationName,
-    required this.nodes,
-    required this.selectedId,
-    required this.expandedIds,
-  });
+  const TreeProps({required this.isEnabled, required this.automationName, required this.nodes, required this.selectedId, required this.expandedIds});
 
   final bool isEnabled;
   final String? automationName;
@@ -3571,22 +2615,14 @@ final class TreeProps {
   factory TreeProps.fromJson(Map<String, dynamic> json) => TreeProps(
     isEnabled: _bool(json['isEnabled'], true),
     automationName: _stringOrNull(json['automationName']),
-    nodes: [
-      for (final item in _list(json['nodes'])) TreeItem.fromJson(_map(item)),
-    ],
+    nodes: [for (final item in _list(json['nodes'])) TreeItem.fromJson(_map(item))],
     selectedId: _stringOrNull(json['selectedId']),
-    expandedIds: json['expandedIds'] == null
-        ? null
-        : [for (final item in _list(json['expandedIds'])) _string(item)],
+    expandedIds: json['expandedIds'] == null ? null : [for (final item in _list(json['expandedIds'])) _string(item)],
   );
 }
 
 final class TreeViewNode extends Node {
-  const TreeViewNode({
-    required this.key,
-    required this.selectedId,
-    required this.expandedIds,
-  });
+  const TreeViewNode({required this.key, required this.selectedId, required this.expandedIds});
 
   @override
   String get kind => 'treeView';
@@ -3603,16 +2639,7 @@ final class TreeViewNode extends Node {
 }
 
 final class WebBrowserNode extends Node {
-  const WebBrowserNode({
-    required this.key,
-    required this.url,
-    required this.title,
-    required this.height,
-    required this.executionMode,
-    required this.chrome,
-    required this.embedBlocked,
-    required this.automationName,
-  });
+  const WebBrowserNode({required this.key, required this.url, required this.title, required this.height, required this.executionMode, required this.chrome, required this.embedBlocked, required this.automationName});
 
   @override
   String get kind => 'webBrowser';
@@ -3639,17 +2666,7 @@ final class WebBrowserNode extends Node {
 }
 
 final class WorkbenchPageNode extends Node {
-  const WorkbenchPageNode({
-    required this.key,
-    required this.title,
-    required this.stage,
-    required this.subtitle,
-    required this.headerActions,
-    required this.toolbar,
-    required this.banner,
-    required this.padStage,
-    required this.automationName,
-  });
+  const WorkbenchPageNode({required this.key, required this.title, required this.stage, required this.subtitle, required this.headerActions, required this.toolbar, required this.banner, required this.padStage, required this.automationName});
 
   @override
   String get kind => 'workbenchPage';
@@ -3664,24 +2681,17 @@ final class WorkbenchPageNode extends Node {
   final bool padStage;
   final String automationName;
 
-  factory WorkbenchPageNode.fromJson(Map<String, dynamic> json) =>
-      WorkbenchPageNode(
-        key: _string(json['key']),
-        title: _string(json['title']),
-        stage: Node.fromJson(_map(json['stage'])),
-        subtitle: _stringOrNull(json['subtitle']),
-        headerActions: json['headerActions'] is Map
-            ? Node.fromJson(_map(json['headerActions']))
-            : null,
-        toolbar: json['toolbar'] is Map
-            ? Node.fromJson(_map(json['toolbar']))
-            : null,
-        banner: json['banner'] is Map
-            ? Node.fromJson(_map(json['banner']))
-            : null,
-        padStage: _bool(json['padStage'], true),
-        automationName: _string(json['automationName']),
-      );
+  factory WorkbenchPageNode.fromJson(Map<String, dynamic> json) => WorkbenchPageNode(
+    key: _string(json['key']),
+    title: _string(json['title']),
+    stage: Node.fromJson(_map(json['stage'])),
+    subtitle: _stringOrNull(json['subtitle']),
+    headerActions: json['headerActions'] is Map ? Node.fromJson(_map(json['headerActions'])) : null,
+    toolbar: json['toolbar'] is Map ? Node.fromJson(_map(json['toolbar'])) : null,
+    banner: json['banner'] is Map ? Node.fromJson(_map(json['banner'])) : null,
+    padStage: _bool(json['padStage'], true),
+    automationName: _string(json['automationName']),
+  );
 }
 
 /// The chart kinds a live chart draws (`ChartRefusals.Kinds`).

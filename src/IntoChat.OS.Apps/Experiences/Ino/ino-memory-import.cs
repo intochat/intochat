@@ -15,6 +15,5 @@ await foreach (var ev in Brain.On<AttachmentStored>(ct: ct))
         await Brain.Get<IConversation>(a.ConversationKey).PostReply("ino", match.Explain(a.FileName), ct: ct);
         continue;
     }
-    if (match.ImporterId != ISqliteImporters.CalendarId) { continue; }
     await importers.Import(a.AttachmentId, a.FileName, match.ImporterId!, a.ConversationKey, Script, ct);
 }

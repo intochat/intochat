@@ -98,6 +98,7 @@ public static class AppAgentContractPolicy
         typeof(IFiles).FullName!,
         typeof(IFocus).FullName!,
         "IntoChat.OS.Modules.AI.Memory.IMemory",
+        "IntoChat.OS.Modules.AI.Memory.IMemoryEntry",
         "IntoChat.OS.Modules.AI.Memory.IPersonalMemory",
         "IntoChat.OS.Modules.AI.Memory.IWorkingMemory",
         "IntoChat.OS.Modules.AI.Memory.ISessionJournal",

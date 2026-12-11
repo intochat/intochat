@@ -34,7 +34,8 @@ public static class CreatorView
     public sealed record Children(
         Func<string, TabStripProps, Node> TabStrip,
         Func<string, SliderProps, Node> Slider,
-        Func<string, QueryTableProps, Node> Table);
+        Func<string, QueryTableProps, Node> Table,
+        Func<string, SearchBoxProps, Node>? SearchBox = null);
 
     public static View Render(
         CreatorWorkspaceState state,
@@ -72,7 +73,7 @@ public static class CreatorView
             && timelineHops.Count == 0;
 
         var toolbar = TopToolbar(state, timelineHops, children, isSkillsStudio);
-        var left = LeftPane(state, topology, approvals, synapses, deployedUnits, isSkillsStudio);
+        var left = LeftPane(state, topology, approvals, synapses, deployedUnits, isSkillsStudio, children);
         var center = CenterPane(state, topology, inspection, timelineHops, children, isSkillsStudio);
         var right = isSkillsStudio && approvals.Length == 0
             ? null
@@ -259,11 +260,24 @@ public static class CreatorView
         Approval[] approvals,
         CreatorSynapseDefinition[]? synapses = null,
         DeployedSource[]? deployedUnits = null,
-        bool isSkillsStudio = false)
+        bool isSkillsStudio = false,
+        Children? controls = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(topology);
         ArgumentNullException.ThrowIfNull(approvals);
+
+        Node searchNode = controls?.SearchBox is { } searchBox
+            ? searchBox("creator-skill-search", new SearchBoxProps(
+                Placeholder: "Filter skills…",
+                Value: state.SkillSearchQuery,
+                AutomationName: "Filter skills",
+                OnSearch: Sends(new CreatorSearchSkills())))
+            : SearchField("Filter skills…")
+                .Key("creator:skill-search")
+                .NoLabel()
+                .Value(state.SkillSearchQuery)
+                .SendsOnChange(Sends(new CreatorSearchSkills()));
 
         var children = new List<Node>
         {
@@ -275,11 +289,7 @@ public static class CreatorView
                     .Small()
                     .Sends(new CreatorNewBehavior())
             ],
-            SearchField("Filter skills…")
-                .Key("creator:skill-search")
-                .NoLabel()
-                .Value(state.SkillSearchQuery)
-                .SendsOnChange(Sends(new CreatorSearchSkills())),
+            searchNode,
         };
 
         // Reactive Skills (ISkill + IBehaviorHost), grouped cleanly by Needs Approval, Active Skills, and Built-in (@ino).
@@ -345,7 +355,7 @@ public static class CreatorView
                 children.Add(StatusWord(StatusKind.NeedsYou, string.Create(CultureInfo.InvariantCulture, $"{approvals.Length} Approval(s)")));
             }
 
-            return VStack(Space.Sm, [.. children]);
+            return new Column([.. children]) { Gap = Space.Sm, Padding = Space.Sm };
         }
 
         // Brain / State Graph inspection mode: surface Held Cursors, Graph & Controls, Units, and non-duplicate Synapses.
@@ -490,7 +500,7 @@ public static class CreatorView
             ]);
         }
 
-        return VStack(Space.Sm, [.. children]);
+        return new Column([.. children]) { Gap = Space.Sm, Padding = Space.Sm };
     }
 
     private static Node RenderSkillNavItem(CreatorWorkspaceState state, CreatorBehaviorEntry b, bool isSkillsStudio)
@@ -515,7 +525,7 @@ public static class CreatorView
             ? b.ScriptId["ino/".Length..]
             : b.DisplayName;
         var subtitle = b.SubscribedSignals.Length > 0
-            ? $"On: {b.SubscribedSignals[0]}"
+            ? HumanizeSignalSubtitle(b.SubscribedSignals[0])
             : b.ScriptId;
 
         return NavItem(
@@ -527,6 +537,19 @@ public static class CreatorView
             badge: badge,
             command: Sends(new CreatorSelectBehavior(b.ScriptId)),
             subtitle: subtitle);
+    }
+
+    internal static string HumanizeSignalSubtitle(string signalAlias)
+    {
+        if (string.IsNullOrWhiteSpace(signalAlias))
+        {
+            return "Manual trigger";
+        }
+
+        var dot = signalAlias.LastIndexOf('.');
+        var tail = dot >= 0 && dot + 1 < signalAlias.Length ? signalAlias[(dot + 1)..] : signalAlias;
+        var words = tail.Replace('-', ' ').Replace('_', ' ');
+        return $"When {words}";
     }
 
     private static bool IsInternalOrMountedScriptNode(string label, HashSet<string> mountedScriptIds)

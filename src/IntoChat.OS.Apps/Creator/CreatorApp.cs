@@ -165,7 +165,8 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
             new CreatorView.Children(
                 Child<ITabStripControl, TabStripProps>,
                 Child<ISliderControl, SliderProps>,
-                Child<IQueryTableControl, QueryTableProps>));
+                Child<IQueryTableControl, QueryTableProps>,
+                Child<ISearchBoxControl, SearchBoxProps>));
 
     public async Task OnNavigatedTo(NavigationArrival<StudioNavArgs> arrival, CancellationToken cancellationToken = default)
     {

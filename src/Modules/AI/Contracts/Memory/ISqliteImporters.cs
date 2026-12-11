@@ -16,7 +16,7 @@ public sealed record ImportRecognition(
 }
 
 /// <summary>
-/// Typed SQLite memory importer registry backing thin C# orchestration skills (<c>ino-memory-import.cs</c>, <c>ino-recordings-import.cs</c>).
+/// Typed SQLite memory importer registry backing the unified C# orchestration skill (<c>ino-memory-import.cs</c>).
 /// </summary>
 [NeuronAlias("ai.sqlite-importers"), DefaultNeuronType("ai.sqlite-importers"), DefaultNeuronKey(DefaultKey)]
 public interface ISqliteImporters

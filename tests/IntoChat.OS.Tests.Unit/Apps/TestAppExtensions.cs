@@ -104,7 +104,8 @@ public static class TestOsAppExtensions
         os.Register<IntoChat.OS.Modules.UI.Controls.ToggleSwitchNeuron>().Register<IntoChat.OS.Modules.UI.Controls.ComboBoxNeuron>().Register<IntoChat.OS.Modules.UI.Controls.FormNeuron>()
             .Register<IntoChat.OS.Modules.UI.Controls.ChatThreadNeuron>().Register<IntoChat.OS.Modules.UI.Controls.TabStripNeuron>()
             .Register<IntoChat.OS.Modules.UI.Controls.SliderNeuron>().Register<IntoChat.OS.Modules.UI.Controls.QueryTableNeuron>()
-            .Register<IntoChat.OS.Modules.UI.Controls.CheckBoxNeuron>();
+            .Register<IntoChat.OS.Modules.UI.Controls.CheckBoxNeuron>().Register<IntoChat.OS.Modules.UI.Controls.ButtonNeuron>()
+            .Register<IntoChat.OS.Modules.UI.Controls.ListBoxNeuron>().Register<IntoChat.OS.Modules.UI.Controls.SearchBoxNeuron>();
         var alias = PlainNeuronContracts.TypeOf(typeof(TApp))
             ?? typeof(TApp).GetCustomAttribute<NeuronAttribute>()?.Type
             ?? typeof(TApp).Name;

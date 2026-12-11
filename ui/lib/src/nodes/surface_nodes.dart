@@ -730,22 +730,25 @@ class _AppTileCardState extends State<_AppTileCard> {
             curve: tokens.ease,
             padding: EdgeInsets.symmetric(
               horizontal: tokens.p12,
-              vertical: tokens.p8,
+              vertical: tokens.p10,
             ),
             decoration: BoxDecoration(
-              color: _hover && interactive ? c.menuHover : c.surface,
-              borderRadius: BorderRadius.circular(tokens.button),
+              color: _hover && interactive ? c.accentTint : c.surface,
+              borderRadius: BorderRadius.circular(tokens.card),
               border: Border.all(
-                color: _focused ? c.focus : c.hairline,
+                color: _focused
+                    ? c.focus
+                    : _hover && interactive
+                    ? c.accent.withValues(alpha: 0.45)
+                    : c.hairline,
                 width: _focused ? 2 : 1,
               ),
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                IcAppIcon(appId: node.appId, icon: iconData, size: 32),
+                IcAppIcon(appId: node.appId, icon: iconData, size: 38),
                 SizedBox(width: tokens.p10),
-                Flexible(
+                Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -755,19 +758,35 @@ class _AppTileCardState extends State<_AppTileCard> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: UiType.textStyle(
-                          13,
+                          13.5,
                           weight: FontWeight.w600,
                           color: c.strong,
                         ),
                       ),
-                      if (node.category case final category?
-                          when category.isNotEmpty)
+                      if (node.description case final desc?
+                          when desc.trim().isNotEmpty) ...[
+                        const SizedBox(height: 1),
                         Text(
-                          category,
+                          desc.trim(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: UiType.textStyle(12, color: c.muted),
+                          style: UiType.textStyle(11.5, color: c.muted),
                         ),
+                      ],
+                      if (node.category case final category?
+                          when category.trim().isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          category.trim(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: UiType.tabularStyle(
+                            11,
+                            weight: FontWeight.w500,
+                            color: _hover && interactive ? c.accent : c.subtle,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

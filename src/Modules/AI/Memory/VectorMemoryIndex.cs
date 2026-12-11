@@ -28,6 +28,9 @@ internal interface IVectorMemoryIndex
     }
 
     Task<PersonalMemoryHit[]> SearchAsync(string brainId, PersonalMemorySearchRequest request, CancellationToken ct = default);
+
+    Task DeleteByMemoryIdAsync(string brainId, string memoryId, CancellationToken ct = default)
+        => Task.CompletedTask;
 }
 
 internal sealed record VectorMemoryDocument(
@@ -44,7 +47,8 @@ internal sealed record VectorMemoryDocument(
     string? Language = null,
     string? ConversationId = null,
     string? Speaker = null,
-    string? Trust = null);
+    string? Trust = null,
+    string? MemoryId = null);
 
 internal sealed record PersistedVectorRecord(
     string BrainId,
@@ -254,7 +258,8 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
                 RecordingFileId: doc.RecordingFileId,
                 MeetingEventRef: doc.MeetingEventRef,
                 Participants: doc.Participants,
-                Language: doc.Language));
+                Language: doc.Language,
+                MemoryId: doc.MemoryId ?? doc.Id));
         }
 
         activity?.SetTag("memory.hits_count", Math.Min(scored.Count, limit));
@@ -263,6 +268,48 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             .ThenByDescending(static h => h.OccurredAt ?? DateTimeOffset.MinValue)
             .Take(limit)
             .ToArray();
+    }
+
+    public Task DeleteByMemoryIdAsync(string brainId, string memoryId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
+        if (string.IsNullOrWhiteSpace(memoryId)) { return Task.CompletedTask; }
+        EnsureLoaded(brainId);
+        var target = memoryId.Trim();
+        var removed = false;
+        foreach (var (key, doc) in _docs)
+        {
+            if (string.Equals(key.BrainId, brainId, StringComparison.Ordinal)
+                && (string.Equals(doc.MemoryId, target, StringComparison.Ordinal)
+                    || string.Equals(doc.Id, target, StringComparison.Ordinal)))
+            {
+                if (_docs.TryRemove(key, out _)) { removed = true; }
+            }
+        }
+        if (removed)
+        {
+            RewriteBrainRecords(brainId);
+        }
+        return Task.CompletedTask;
+    }
+
+    private void RewriteBrainRecords(string brainId)
+    {
+        if (string.IsNullOrWhiteSpace(_rootDirectory)) { return; }
+        var path = BrainFilePath(brainId);
+        var block = new StringBuilder();
+        foreach (var ((b, col, _), doc) in _docs)
+        {
+            if (string.Equals(b, brainId, StringComparison.Ordinal))
+            {
+                block.Append(JsonSerializer.Serialize(new PersistedVectorRecord(b, col, doc), JsonOptions)).Append(Environment.NewLine);
+            }
+        }
+        lock (_ioLock)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, block.ToString(), Encoding.UTF8);
+        }
     }
 
     internal IReadOnlyList<(string Collection, VectorMemoryDocument Document)> ReadBrainDocuments(string brainId)
@@ -626,6 +673,31 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
     }
 
+    public async Task DeleteByMemoryIdAsync(string brainId, string memoryId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
+        if (string.IsNullOrWhiteSpace(memoryId)) { return; }
+        var cleanId = memoryId.Trim();
+        await _fallback.DeleteByMemoryIdAsync(brainId, cleanId, ct).ConfigureAwait(false);
+        if (!IsRemoteConfigured || _qdrant is null) { return; }
+
+        try
+        {
+            var filter = new QdrantFilter(BrainId: brainId, MemoryId: cleanId);
+            foreach (var collection in Collections)
+            {
+                foreach (var dim in new[] { 1536, 768, HybridMemoryEmbedder.LocalDimension })
+                {
+                    await _qdrant.DeleteAsync(ResolveRemoteCollectionName(collection, dim), filter, ct).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Qdrant delete failed for brain '{BrainId}' memory '{MemoryId}'.", brainId, cleanId);
+        }
+    }
+
     private static PersonalMemoryHit? TryProjectPayloadHit(
         string logicalCollection,
         Guid pointId,
@@ -669,7 +741,8 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             RecordingFileId: GetPayload(payload, "recordingFileId"),
             MeetingEventRef: GetPayload(payload, "meetingEventRef"),
             Participants: participants,
-            Language: GetPayload(payload, "language"));
+            Language: GetPayload(payload, "language"),
+            MemoryId: GetPayload(payload, "memoryId") ?? GetPayload(payload, "docId") ?? pointId.ToString("D"));
     }
 
     private async Task TryScheduleSemanticBackfillAsync(string brainId, int targetVectorSize)
@@ -726,6 +799,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             ["brainId"] = brainId,
             ["source"] = collection,
             ["docId"] = doc.Id,
+            ["memoryId"] = string.IsNullOrWhiteSpace(doc.MemoryId) ? doc.Id : doc.MemoryId!,
             ["kind"] = doc.Kind,
             ["title"] = doc.Title,
             ["text"] = doc.Text,

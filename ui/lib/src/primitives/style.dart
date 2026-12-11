@@ -450,6 +450,7 @@ abstract final class UiStyleMapper {
     bool isPressed = false,
     bool isFocused = false,
     bool isEnabled = true,
+    bool compact = false,
   }) {
     final colors = UiColors.of(context);
 
@@ -484,8 +485,14 @@ abstract final class UiStyleMapper {
       effectiveBg = baseBg;
     }
 
-    final px = resolved.paddingX ?? UiMixTokens.spaceMedium();
-    final py = resolved.paddingY ?? UiMixTokens.spaceSmall();
+    final px =
+        resolved.paddingX ??
+        (compact
+            ? UiMixTokens.spaceSmall() + 2
+            : UiMixTokens.spaceMedium() - 2);
+    final py =
+        resolved.paddingY ??
+        (compact ? UiMixTokens.spaceSmall() - 3 : UiMixTokens.spaceSmall());
     final borderRadius = resolved.radius != null
         ? BorderRadiusGeometryMix.circular(resolved.radius!)
         : BorderRadiusGeometryMix.all(UiMixTokens.controlRadius());

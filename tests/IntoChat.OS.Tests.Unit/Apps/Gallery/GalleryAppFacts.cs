@@ -295,7 +295,7 @@ public sealed class GalleryAppFacts
         => os.Register<ButtonNeuron>().Register<CheckBoxNeuron>().Register<ExpanderNeuron>().Register<TabStripNeuron>().Register<ListBoxNeuron>()
             .Register<LiveChartNeuron>().Register<QueryTableNeuron>().Register<SampleTableSource>()
             .Register<KanbanNeuron>().Register<StepperNeuron>().Register<TreeNeuron>().Register<SliderNeuron>()
-            .Register<CanvasNeuron>().Register<DiffNeuron>();
+            .Register<CanvasNeuron>().Register<DiffNeuron>().Register<SearchBoxNeuron>();
 
     private static IEnumerable<JsonElement> Commands(JsonElement json) => json.ValueKind switch
     {
