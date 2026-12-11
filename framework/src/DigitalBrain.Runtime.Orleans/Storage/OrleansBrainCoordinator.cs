@@ -209,13 +209,24 @@ internal sealed record PersistedHeldBatch(
     long FirstPosition,
     long AtUnixMs);
 
+internal sealed record PersistedNeuronRecord(
+    string Name,
+    byte[] Bytes,
+    long Version,
+    string? StateType);
+
+internal sealed record PersistedOwnerRecords(
+    string Owner,
+    PersistedNeuronRecord[] Records);
+
 internal sealed record PersistedBrainOutbox(
     long Sequence,
     long Position,
     PersistedPublisherMark[] Marks,
     PersistedTrimmedRange[] Trimmed,
     PersistedHeldBatch[] Held,
-    string[] SubscriptionOwners);
+    string[] SubscriptionOwners,
+    PersistedOwnerRecords[]? Records = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(StoredNeuronRecord))]
@@ -503,19 +514,25 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                 decided = _domain.Decide(ownerGrainId, state, side, publisher, signals, atUnixMs);
             }
 
+            var outboxDirty = signals.Length > 0;
+
             string? nextStateETag = currentState?.ETag;
-            if (state is not null)
+            if (state is not null && store is not LocalMemoryGrainStorage)
+            {
+                // Non-ephemeral brain records are committed atomically inside the single AEAD-sealed brain outbox blob;
+                // ephemeral brains still mirror into LocalMemoryGrainStorage so zero-disk residency assertions see per-grain keys.
+            }
+            else if (state is not null)
             {
                 nextStateETag = await PersistRecordToStoreAsync(store, key, ownerGrainId, state, decided.Sequence, currentState!).ConfigureAwait(false);
             }
 
             string? nextSideETag = currentSide?.ETag;
-            if (side is not null)
+            if (side is not null && store is LocalMemoryGrainStorage)
             {
                 nextSideETag = await PersistRecordToStoreAsync(store, key, ownerGrainId, side, decided.Sequence, currentSide!).ConfigureAwait(false);
             }
 
-            var outboxDirty = signals.Length > 0;
             lock (_domainLock)
             {
                 _domain.Apply(decided);
@@ -545,7 +562,7 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                 }
             }
 
-            // Persist durable outbox whenever signals, sequence watermark, or subscription directory changed.
+            // Single atomic IGrainStorage commit for the entire brain turn (state + cursor + signals + marks).
             await PersistOutboxLockedAsync(store, key).ConfigureAwait(false);
         }
         finally
@@ -704,18 +721,42 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
             var loadedRecords = new Dictionary<string, Dictionary<string, JournalRecord>>(StringComparer.Ordinal);
             if (persisted is not null)
             {
+                if (persisted.Records is { Length: > 0 } embeddedRecords)
+                {
+                    foreach (var ownerGroup in embeddedRecords)
+                    {
+                        if (string.IsNullOrWhiteSpace(ownerGroup.Owner) || ownerGroup.Records is not { Length: > 0 }) { continue; }
+                        var ownerDict = new Dictionary<string, JournalRecord>(StringComparer.Ordinal);
+                        loadedRecords[ownerGroup.Owner] = ownerDict;
+                        foreach (var rec in ownerGroup.Records)
+                        {
+                            ownerDict[rec.Name] = new JournalRecord(rec.Bytes, rec.Version, rec.StateType);
+                            _recordCache[CacheKey(ownerGroup.Owner, rec.Name)] = new CachedRecord(true, rec.Bytes, rec.Version, rec.StateType, null);
+                            if (rec.Name == DigitalBrain.Kernel.Subscriptions.RecordName)
+                            {
+                                _subscriptionOwners.Add(ownerGroup.Owner);
+                                TryFoldSubscriptions(ownerGroup.Owner, rec.Bytes, StateChange.Write);
+                            }
+                        }
+                    }
+                }
+
                 foreach (var owner in persisted.SubscriptionOwners ?? [])
                 {
-                    if (string.IsNullOrWhiteSpace(owner)) { continue; }
+                    if (string.IsNullOrWhiteSpace(owner) || _recordCache.ContainsKey(CacheKey(owner, DigitalBrain.Kernel.Subscriptions.RecordName)))
+                    {
+                        continue;
+                    }
                     var cached = await ReadRecordFromStoreAsync(store, key, owner, DigitalBrain.Kernel.Subscriptions.RecordName).ConfigureAwait(false);
                     _recordCache[CacheKey(owner, DigitalBrain.Kernel.Subscriptions.RecordName)] = cached;
                     if (cached.Exists)
                     {
                         _subscriptionOwners.Add(owner);
-                        loadedRecords[owner] = new Dictionary<string, JournalRecord>(StringComparer.Ordinal)
+                        if (!loadedRecords.TryGetValue(owner, out var ownerDict))
                         {
-                            [DigitalBrain.Kernel.Subscriptions.RecordName] = new(cached.Bytes, cached.Version, cached.StateType),
-                        };
+                            loadedRecords[owner] = ownerDict = new Dictionary<string, JournalRecord>(StringComparer.Ordinal);
+                        }
+                        ownerDict[DigitalBrain.Kernel.Subscriptions.RecordName] = new(cached.Bytes, cached.Version, cached.StateType);
                         TryFoldSubscriptions(owner, cached.Bytes, StateChange.Write);
                     }
                 }
@@ -936,13 +977,21 @@ internal sealed class OrleansBrainJournal : IBrainJournal, IJournalView, IDispos
                     e.AtUnixMs))
                 .ToArray();
 
+            var records = _domain.SnapshotRecords()
+                .Where(static kv => kv.Value.Count > 0)
+                .Select(static kv => new PersistedOwnerRecords(
+                    kv.Key,
+                    [.. kv.Value.Select(static r => new PersistedNeuronRecord(r.Key, r.Value.Bytes.ToArray(), r.Value.Version, r.Value.Type))]))
+                .ToArray();
+
             snapshot = new PersistedBrainOutbox(
                 _domain.Sequence,
                 _domain.Position,
                 marks,
                 trimmed,
                 held,
-                [.. _subscriptionOwners]);
+                [.. _subscriptionOwners],
+                records);
         }
 
         var json = JsonSerializer.SerializeToUtf8Bytes(snapshot, BrainOutboxJsonContext.Default.PersistedBrainOutbox);
