@@ -1,5 +1,6 @@
 using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
@@ -33,7 +34,8 @@ internal sealed class LocalTalk(
     ITextToSpeechClient speak,
     IVoiceActivityDetector vad,
     LocalTalkOptions? options = null,
-    LocalTalkToolRouter? toolRouter = null) : IRealtimeClient
+    LocalTalkToolRouter? toolRouter = null,
+    ILogger<LocalTalkSession>? logger = null) : IRealtimeClient
 {
     public static readonly RealtimeServerMessageType Interrupted = new("interrupted");
     public static readonly RealtimeServerMessageType ToolEvent = new("tool");
@@ -46,7 +48,7 @@ internal sealed class LocalTalk(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var activity = vad.Open(LocalTalkSession.InputSampleRate);
-        IRealtimeClientSession session = new LocalTalkSession(hear, chat, speak, activity, _options, sessionOptions, toolRouter);
+        IRealtimeClientSession session = new LocalTalkSession(hear, chat, speak, activity, _options, sessionOptions, toolRouter, logger);
         return Task.FromResult(session);
     }
 

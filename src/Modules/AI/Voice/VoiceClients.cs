@@ -18,6 +18,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
@@ -29,7 +30,7 @@ internal readonly record struct ProbeResult(bool Ok, string? Error);
 /// falls back across ordered candidates (<c>Person Override -&gt; Deployment Role -&gt; Active ModelPreset -&gt; Ready Catalog Cards</c>),
 /// and caches positive verdicts for 10 min and negative verdicts (e.g. HTTP 404 DeploymentNotFound) for 60 s.
 /// </summary>
-internal sealed class VoiceClients : IVoiceClients
+internal sealed partial class VoiceClients : IVoiceClients
 {
     internal const string TelemetrySource = "IntoChat.OS.Modules.AI.voice";
     private static readonly TimeSpan PositiveCacheTtl = TimeSpan.FromMinutes(10);
@@ -40,7 +41,8 @@ internal sealed class VoiceClients : IVoiceClients
     private readonly IConfiguration _configuration;
     private readonly IVoiceActivityDetector? _vad;
     private readonly Func<string, ConversationId, Func<TalkTool, CancellationToken, Task>?, CancellationToken, Task<IChatClient?>> _chatFactory;
-    private readonly ILoggerFactory? _loggerFactory;
+    private readonly ILoggerFactory _loggerFactory;
+    private readonly ILogger _logger;
     private readonly LocalRuntimeInventory _inventory;
     private readonly ProviderClientBuilder _clientBuilder;
     private readonly TimeProvider _clock;
@@ -57,7 +59,7 @@ internal sealed class VoiceClients : IVoiceClients
         IVoiceActivityDetector? vad = null,
         ILoggerFactory? loggerFactory = null,
         TimeProvider? clock = null)
-        : this(neurons, runtimes, credentials, configuration, vad, publicEndpoints, DefaultChatFactory(neurons, services), loggerFactory, foundryFactory: null, clock: clock)
+        : this(neurons, runtimes, credentials, configuration, vad, publicEndpoints, DefaultChatFactory(neurons, services, loggerFactory), loggerFactory, foundryFactory: null, clock: clock)
     {
     }
 
@@ -113,24 +115,23 @@ internal sealed class VoiceClients : IVoiceClients
         _configuration = configuration;
         _vad = vad;
         _chatFactory = chatFactory ?? (static (_, _, _, _) => Task.FromResult<IChatClient?>(null));
-        _loggerFactory = loggerFactory;
+        _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
+        _logger = _loggerFactory.CreateLogger<VoiceClients>();
         _clock = clock ?? TimeProvider.System;
         _hearProbe = hearProbe ?? ProbeSpeechToTextAsync;
 
-        _inventory = new LocalRuntimeInventory(runtimes);
+        _inventory = new LocalRuntimeInventory(runtimes, logger: _loggerFactory.CreateLogger<LocalRuntimeInventory>());
         _clientBuilder = new ProviderClientBuilder(
             credentials,
             configuration,
             _inventory,
             publicEndpoints,
-            loggerFactory,
+            _loggerFactory,
             foundryFactory,
             realtimeResolve);
     }
 
     private string? Topology => _configuration[IntoChatOSNames.TopologyKey];
-
-    private ILogger Logger => _loggerFactory?.CreateLogger<VoiceClients>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<VoiceClients>.Instance;
 
     public Task<Voice<ISpeechToTextClient>> Hear(string brain, CancellationToken ct)
         => ResolveVoiceWithProbeAsync(
@@ -304,7 +305,7 @@ internal sealed class VoiceClients : IVoiceClients
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogWarning(ex, "Primary catalog Pick for {Role} did not yield a model; evaluating ordered fallbacks.", role);
+            _logger.LogWarning(ex, "Primary catalog Pick for {Role} did not yield a model; evaluating ordered fallbacks.", role);
         }
 
         // 2. Effective role map (both cloud & device candidates for the active topology)
@@ -318,7 +319,7 @@ internal sealed class VoiceClients : IVoiceClients
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogWarning(ex, "RoleMaps enumeration for {Role} skipped.", role);
+            _logger.LogWarning(ex, "RoleMaps enumeration for {Role} skipped.", role);
         }
 
         // 3. Shared ModelPreset fallback (AzureFoundryDefault on Cloud/Foundry, LocalSelfHosted on Local)
@@ -363,7 +364,7 @@ internal sealed class VoiceClients : IVoiceClients
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogWarning(ex, "VoiceCapabilities Hear probe failed for brain {BrainId} model {ModelId}.", brain, card.Id.Value);
+            _logger.LogWarning(ex, "VoiceCapabilities Hear probe failed for brain {BrainId} model {ModelId}.", brain, card.Id.Value);
             return new ProbeResult(false, ex.Message);
         }
     }
@@ -383,17 +384,19 @@ internal sealed class VoiceClients : IVoiceClients
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Logger.LogSwallowed(error, $"describing missing {role} role model");
+            LogDescribeMissingRoleFailed(_logger, error, role);
             return null;
         }
     }
 
     internal static Func<string, ConversationId, Func<TalkTool, CancellationToken, Task>?, CancellationToken, Task<IChatClient?>> DefaultChatFactory(
         INeuronProxies neurons,
-        IServiceProvider services)
+        IServiceProvider services,
+        ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(neurons);
         ArgumentNullException.ThrowIfNull(services);
+        var chatLogger = loggerFactory?.CreateLogger<ConversationChatClient>();
         return async (brain, conversation, onToolEvent, ct) =>
         {
             var brains = services.GetService<IIntoChatOSBrains>();
@@ -401,7 +404,7 @@ internal sealed class VoiceClients : IVoiceClients
             {
                 var conv = neurons.Get<IConversation>(new NeuronId(new BrainId(brain), IConversation.Type, IConversation.KeyOf(conversation)));
                 var watch = brains.Open(brain);
-                return new ConversationChatClient(conv, watch, onToolEvent);
+                return new ConversationChatClient(conv, watch, onToolEvent, chatLogger);
             }
 
             var catalog = services.GetService<ModelCatalog>();
@@ -423,4 +426,7 @@ internal sealed class VoiceClients : IVoiceClients
     }
 
     private sealed record CachedVerdict(bool Ok, string? Error, DateTimeOffset ExpiresAt);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: describing missing {Role} role model")]
+    private static partial void LogDescribeMissingRoleFailed(ILogger logger, Exception error, ModelRole role);
 }

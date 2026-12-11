@@ -7,6 +7,8 @@ using System.Threading.Channels;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
@@ -26,12 +28,14 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
     private readonly string _apiKey;
     private readonly Uri _endpoint;
     private readonly Func<Uri, IReadOnlyDictionary<string, string>, CancellationToken, Task<WebSocket>> _socketFactory;
+    private readonly ILogger _logger;
 
     public GeminiLiveRealtimeClient(
         string modelId,
         string apiKey,
         Func<Uri, IReadOnlyDictionary<string, string>, CancellationToken, Task<WebSocket>>? socketFactory = null,
-        Uri? endpoint = null)
+        Uri? endpoint = null,
+        ILogger<GeminiLiveRealtimeSession>? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
         ArgumentException.ThrowIfNullOrWhiteSpace(apiKey);
@@ -40,6 +44,7 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
         _apiKey = apiKey.Trim();
         _endpoint = endpoint ?? DefaultEndpoint;
         _socketFactory = socketFactory ?? DefaultConnectAsync;
+        _logger = (ILogger?)logger ?? NullLogger<GeminiLiveRealtimeSession>.Instance;
     }
 
     public async Task<IRealtimeClientSession> CreateSessionAsync(
@@ -54,7 +59,7 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
         var socket = await _socketFactory(_endpoint, headers, cancellationToken).ConfigureAwait(false);
         try
         {
-            var session = new GeminiLiveRealtimeSession(socket, _modelId, sessionOptions);
+            var session = new GeminiLiveRealtimeSession(socket, _modelId, sessionOptions, _logger);
             await session.SendSetupAsync(cancellationToken).ConfigureAwait(false);
             return session;
         }
@@ -120,14 +125,20 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
     private readonly ConcurrentDictionary<string, string> _callNames = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _sessionCts = new();
     private readonly Task _receiveTask;
+    private readonly ILogger _logger;
     private int _disposed;
     private long _turnCounter;
 
-    internal GeminiLiveRealtimeSession(WebSocket socket, string modelId, RealtimeSessionOptions? options)
+    internal GeminiLiveRealtimeSession(
+        WebSocket socket,
+        string modelId,
+        RealtimeSessionOptions? options,
+        ILogger? logger = null)
     {
         _socket = socket;
         _modelId = modelId;
         _options = options;
+        _logger = logger ?? NullLogger<GeminiLiveRealtimeSession>.Instance;
         _receiveTask = Task.Run(ReceiveLoopAsync);
     }
 
@@ -198,7 +209,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
                 }
                 catch (Exception error) when (error is WebSocketException or ObjectDisposedException or OperationCanceledException)
                 {
-                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
+                    _logger.LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
                 }
                 _output.Writer.TryWrite(new RealtimeServerMessage { Type = LocalTalk.Interrupted });
                 return;
@@ -239,7 +250,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
         }
         catch (Exception error) when (error is WebSocketException or OperationCanceledException or ObjectDisposedException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "closing Gemini Live WebSocket");
+            _logger.LogSwallowed(error, "closing Gemini Live WebSocket");
         }
 
         try
@@ -317,7 +328,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "receiving Gemini Live server frame");
+            _logger.LogSwallowed(error, "receiving Gemini Live server frame");
             _output.Writer.TryWrite(new ErrorRealtimeServerMessage
             {
                 Type = RealtimeServerMessageType.Error,

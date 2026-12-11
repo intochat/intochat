@@ -1,32 +1,27 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
-using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Connections.Integrations;
+using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI;
 
-internal sealed class AiProviderCredentialsOptions
-{
-    public Dictionary<string, (string? ApiKey, string? Endpoint)> Providers { get; } = new(StringComparer.OrdinalIgnoreCase);
-
-    public (string? ApiKey, string? Endpoint) Get(string integrationId)
-        => Providers.TryGetValue(integrationId, out var entry) ? entry : (null, null);
-}
-
 /// <summary>
-/// Resolves cloud AI provider credentials by checking the brain's Vault first and falling back to
-/// host-configured <see cref="AiProviderCredentialsOptions"/> / <see cref="IConfiguration"/>.
+/// Resolves cloud AI provider credentials by checking the brain's Vault first (<see cref="IBrainProviderKeys"/>)
+/// and falling back to deployment integration handles (<see cref="IModuleIntegrations{TModule}"/>).
 /// </summary>
 internal sealed class LayeredCredentialResolver(
-    IConfiguration? configuration = null,
+    IModuleIntegrations<AIModule>? integrations = null,
     IBrainProviderKeys? brainKeys = null,
     EdgeAuthority? edge = null,
-    IOptionsMonitor<AiProviderCredentialsOptions>? hostDefaults = null) : ICredentialResolver
+    ILogger<LayeredCredentialResolver>? logger = null) : ICredentialResolver
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LayeredCredentialResolver>.Instance;
+
     public async ValueTask<ResolvedCredentials> ResolveAsync(BrainId? brainId, AiProvider provider, CancellationToken ct = default)
     {
         if (!AiIntegrations.KeyedProviders.Contains(provider))
@@ -37,7 +32,7 @@ internal sealed class LayeredCredentialResolver(
         var integrationId = AiIntegrations.IdOf(provider);
         string? apiKey = null;
 
-        if (brainId is { } brain && brainKeys is not null && BrainScope.IsValidId(brain.Value))
+        if (brainId is { } brain && !brain.IsSystem && brainKeys is not null && BrainScope.IsValidId(brain.Value))
         {
             using var own = edge?.Enter(edge.Module(AIModule.ModuleName, brain));
             try
@@ -50,13 +45,39 @@ internal sealed class LayeredCredentialResolver(
             }
             catch (ArgumentException)
             {
-                // Brain or integration key not present in Vault; fall back to configuration.
+                // Brain or integration key not present in Vault; fall back to deployment integration.
             }
         }
 
-        var (defaultKey, defaultEndpoint) = hostDefaults?.CurrentValue.Get(integrationId) ?? (null, null);
-        apiKey ??= defaultKey ?? configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.ApiKeyField)];
-        var endpoint = defaultEndpoint ?? configuration?[IntegrationSchema.Key(integrationId, AiIntegrations.EndpointField)];
+        string? endpoint = null;
+        if (integrations is not null)
+        {
+            try
+            {
+                using var own = edge?.Enter(edge.Module(AIModule.ModuleName, BrainId.Kernel));
+                var handle = integrations.Get(integrationId);
+                var snapshot = await handle.ReadAsync(ct).ConfigureAwait(false);
+                if (snapshot.Settings.TryGetValue(AiIntegrations.EndpointField, out var configuredEndpoint)
+                    && !string.IsNullOrWhiteSpace(configuredEndpoint))
+                {
+                    endpoint = configuredEndpoint;
+                }
+
+                if (apiKey is null && snapshot.Status == IntegrationStatus.Ready)
+                {
+                    var released = await handle.ReleaseAsync(ct).ConfigureAwait(false);
+                    if (released.Values.TryGetValue(AiIntegrations.ApiKeyField, out var releasedKey)
+                        && !string.IsNullOrWhiteSpace(releasedKey))
+                    {
+                        apiKey = releasedKey;
+                    }
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                _logger.LogSwallowed(error, "resolving deployment AI integration credentials");
+            }
+        }
 
         return new ResolvedCredentials(
             string.IsNullOrWhiteSpace(apiKey) ? null : apiKey,

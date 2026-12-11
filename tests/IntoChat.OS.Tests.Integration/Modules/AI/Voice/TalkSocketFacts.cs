@@ -22,6 +22,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MeaiDelegatingChatClient = Microsoft.Extensions.AI.DelegatingChatClient;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration.Voice;
 
@@ -595,7 +596,7 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
     }
 
     // Records the tool names a turn offers the model.
-    private sealed class OfferedToolsRecorder(IChatClient inner, List<string> offered) : DelegatingChatClient(inner)
+    private sealed class OfferedToolsRecorder(IChatClient inner, List<string> offered) : MeaiDelegatingChatClient(inner)
     {
         public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {

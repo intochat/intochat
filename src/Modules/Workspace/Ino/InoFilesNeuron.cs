@@ -15,7 +15,6 @@ namespace IntoChat.OS.Modules.Apps;
 internal sealed class InoFilesNeuron(
     ILogger<InoFilesNeuron> logger,
     ICapabilityBroker? broker = null,
-    IServiceProvider? services = null,
     IOperations? operations = null)
     : DigitalBrain.Neurons.Neuron<InoFilesState>, IFiles
 {

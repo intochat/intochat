@@ -139,7 +139,7 @@ internal sealed class RelateGraphService : IRelateGraphStore
             sw.Stop();
             activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
             // Only the exception type is logged: the engine's message can quote the statement, so it goes back to the caller alone.
-            Logger.LogDebug("RelateDB bounded query failed with {ExceptionType}.", ex.GetType().Name);
+            _logger.LogDebug("RelateDB bounded query failed with {ExceptionType}.", ex.GetType().Name);
             return RelateQueryResult.Failed(ex is RelateException ? ex.Message : "The statement failed.", sw.Elapsed.TotalMilliseconds);
         }
     }

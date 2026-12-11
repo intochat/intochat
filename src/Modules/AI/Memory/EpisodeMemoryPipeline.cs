@@ -239,7 +239,7 @@ internal sealed partial class EpisodeMemoryPipeline(
         return query.Trim() + " call conversation summary discussed";
     }
 
-    private static async Task<(string[] Preferences, string[] GraphFacts)> QueryGraphContextAsync(
+    private async Task<(string[] Preferences, string[] GraphFacts)> QueryGraphContextAsync(
         string? query,
         IRelateGraph graph,
         CancellationToken ct)

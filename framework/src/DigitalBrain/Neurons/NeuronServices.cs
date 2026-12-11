@@ -50,7 +50,9 @@ public sealed class NeuronServices(IServiceProvider host, NeuronId neuron, IEnum
                 return logger;
             }
 
-            return Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(serviceType.GetGenericArguments()[0]));
+            return typeof(NullLogger<>).MakeGenericType(serviceType.GetGenericArguments()[0])
+                .GetField(nameof(NullLogger<object>.Instance))!
+                .GetValue(null);
         }
 
         return null;

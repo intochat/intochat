@@ -4,6 +4,8 @@ using System.Threading.Channels;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
@@ -19,6 +21,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
     private readonly LocalTalkOptions _options;
     private readonly LocalTalkToolRouter? _toolRouter;
     private readonly Func<TalkTool, CancellationToken, Task>? _toolHandler;
+    private readonly ILogger _logger;
 
     private readonly Lock _vadLock = new();
     private readonly object _outputLock = new();
@@ -48,7 +51,8 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
         IVoiceActivity vad,
         LocalTalkOptions options,
         RealtimeSessionOptions? sessionOptions,
-        LocalTalkToolRouter? toolRouter = null)
+        LocalTalkToolRouter? toolRouter = null,
+        ILogger<LocalTalkSession>? logger = null)
     {
         _hear = hear;
         _chat = chat;
@@ -56,6 +60,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
         _vad = vad;
         _options = options;
         _toolRouter = toolRouter;
+        _logger = (ILogger?)logger ?? NullLogger<LocalTalkSession>.Instance;
 
         _voice = sessionOptions?.Voice ?? options.Voice;
         _instructions = sessionOptions?.Instructions ?? options.Instructions;
@@ -243,7 +248,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
         }
         catch (ObjectDisposedException error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalTalkSession>.Instance.LogSwallowed(error, "cancelling already-disposed LocalTalk turn token");
+            _logger.LogSwallowed(error, "cancelling already-disposed LocalTalk turn token");
         }
         finally
         {
@@ -310,7 +315,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
                 }
                 catch (Exception error)
                 {
-                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalTalkSession>.Instance.LogSwallowed(error, "transcribing audio segment in LocalTalk");
+                    _logger.LogSwallowed(error, "transcribing audio segment in LocalTalk");
                     WriteTurnMessage(turnId, new ErrorRealtimeServerMessage
                     {
                         Type = RealtimeServerMessageType.Error,
@@ -428,7 +433,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
             catch (Exception error)
             {
                 sentences.Writer.TryComplete();
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalTalkSession>.Instance.LogSwallowed(error, "generating or speaking reply in LocalTalk");
+                _logger.LogSwallowed(error, "generating or speaking reply in LocalTalk");
                 WriteTurnMessage(turnId, new ErrorRealtimeServerMessage
                 {
                     Type = RealtimeServerMessageType.Error,

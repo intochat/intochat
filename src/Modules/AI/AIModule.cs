@@ -36,6 +36,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Orleans.Hosting;
+using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Host.Kernel;
@@ -100,16 +101,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(AiInferenceJson.Default);
         DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalFormatResolver(services, WorkJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
-        services.Configure<AiProviderCredentialsOptions>(opts =>
-        {
-            foreach (var provider in AiIntegrations.KeyedProviders)
-            {
-                var id = AiIntegrations.IdOf(provider);
-                opts.Providers[id] = (
-                    configuration[IntegrationSchema.Key(id, AiIntegrations.ApiKeyField)],
-                    configuration[IntegrationSchema.Key(id, AiIntegrations.EndpointField)]);
-            }
-        });
         services.TryAddSingleton<ICredentialResolver, LayeredCredentialResolver>();
         services.TryAddSingleton<IAiCredentials, RegistrationCredentials>();
         services.TryAddSingleton<BrainKeyAvailability>();
@@ -172,12 +163,17 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 http.RequestAborted).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         });
-        endpoints.MapPost("/ai/speech", async http =>
+        endpoints.MapPost("/ai/speech", async (
+            HttpContext http,
+            IVoiceClients clients,
+            ILogger<TalkEvent> logger,
+            CancellationToken ct) =>
         {
             var result = await SpeechEndpoint.HandleAsync(
                 http,
-                http.RequestServices.GetRequiredService<IVoiceClients>(),
-                http.RequestAborted).ConfigureAwait(false);
+                clients,
+                ct,
+                logger).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         });
         endpoints.MapPost("/ai/attachments", async (
@@ -226,12 +222,19 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 http.RequestAborted).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         });
-        endpoints.Map("/ai/talk", http => TalkEndpoint.Run(
+        endpoints.Map("/ai/talk", (
+            HttpContext http,
+            INeuronProxies brain,
+            IVoiceClients voice,
+            IIntoChatOSBrains brains,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) => TalkEndpoint.Run(
             http,
-            http.RequestServices.GetRequiredService<INeuronProxies>(),
-            http.RequestServices.GetRequiredService<IVoiceClients>(),
-            http.RequestServices.GetRequiredService<IntoChat.OS.Host.Brains.IIntoChatOSBrains>(),
-            http.RequestAborted))
+            brain,
+            voice,
+            brains,
+            ct,
+            loggerFactory))
             .AllowAnonymous()
             .WithMetadata(IntoChat.OS.Host.Http.OptionalSessionMetadata.Instance);
     }

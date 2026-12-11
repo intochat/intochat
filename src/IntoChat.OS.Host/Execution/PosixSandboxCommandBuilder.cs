@@ -285,11 +285,11 @@ public sealed class PosixConfinedProcessRunner : IConfinedProcessRunner
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 timedOut = true;
-                KillEntireProcessTree(process);
+                KillEntireProcessTree(process, _logger);
             }
             catch (OperationCanceledException)
             {
-                KillEntireProcessTree(process);
+                KillEntireProcessTree(process, _logger);
                 throw;
             }
 

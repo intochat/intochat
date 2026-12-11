@@ -36,7 +36,7 @@ public sealed class NullLoggerAnalyzerFacts
             }
             public sealed class NullLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
             {
-                public static NullLogger<T> Instance { get; } = new();
+                public static readonly NullLogger<T> Instance = new();
                 public void Log(string message) { }
                 public System.IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
             }

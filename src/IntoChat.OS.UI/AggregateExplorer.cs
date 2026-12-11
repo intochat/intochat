@@ -219,8 +219,10 @@ public static class AggregateExplorer<TState> where TState : class, new()
         }
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Microsoft.Extensions.Logging.ILogger<>))
         {
-            return Activator.CreateInstance(typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>)
-                .MakeGenericType(type.GetGenericArguments()[0]));
+            return typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>)
+                .MakeGenericType(type.GetGenericArguments()[0])
+                .GetField("Instance")!
+                .GetValue(null);
         }
         if (parameter.HasDefaultValue)
         {

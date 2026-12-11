@@ -52,10 +52,10 @@ internal static class AzureNeurons
 {
     public static AzureNeuron Create(IAzureArm arm, string subscription)
     {
-        var services = new DependencyInjection.ServiceCollection()
+        var services = new ServiceCollection()
             .AddSingleton(arm)
             .BuildServiceProvider();
-        var neuron = DependencyInjection.ActivatorUtilities.CreateInstance<AzureNeuron>(services);
+        var neuron = ActivatorUtilities.CreateInstance<AzureNeuron>(services);
         neuron.SubscriptionOverride = subscription;
         DigitalBrain.Neurons.NeuronAttachment.Attach(neuron, new DigitalBrain.Testing.FakeNeuronContext(
             new DigitalBrain.NeuronId(new DigitalBrain.BrainId("facts"), "azure", "connection/azure/" + subscription)));

@@ -428,7 +428,7 @@ internal sealed partial class ConnectedComputeRouter(
         }
         catch (Exception error) when (IsDisconnectOrUnavailable(error, ct))
         {
-            LogProbeUnavailable(_logger, error, candidate.MachineId, availabilityBudget.TotalMilliseconds, brainId.Value);
+            LogProbeUnavailable(_logger, error, candidate.MachineId, (long)Math.Round(availabilityBudget.TotalMilliseconds), brainId.Value);
             return false;
         }
     }
@@ -502,8 +502,8 @@ internal sealed partial class ConnectedComputeRouter(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: connected client '{MachineId}' failed during {LaneName} dispatch for brain '{BrainId}'; falling back")]
     private static partial void LogDispatchFailed(ILogger logger, Exception error, string machineId, string laneName, string brainId);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: connected client '{MachineId}' unavailable or timed out ({BudgetMs:F0} ms budget) for brain '{BrainId}'")]
-    private static partial void LogProbeUnavailable(ILogger logger, Exception error, string machineId, double budgetMs, string brainId);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: connected client '{MachineId}' unavailable or timed out ({BudgetMs} ms budget) for brain '{BrainId}'")]
+    private static partial void LogProbeUnavailable(ILogger logger, Exception error, string machineId, long budgetMs, string brainId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: refreshing connected compute nodes from relay for brain '{BrainId}'")]
     private static partial void LogRelayRefreshFailed(ILogger logger, Exception error, string brainId);

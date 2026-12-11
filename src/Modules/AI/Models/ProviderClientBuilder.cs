@@ -224,7 +224,7 @@ internal sealed class ProviderClientBuilder
                 return new TalkVoice(null, card.Id, RecordsItself: false, InputRate: GeminiLiveRealtimeClient.InputSampleRate, googleError);
             }
 
-            IRealtimeClient googleWrapped = new GeminiLiveRealtimeClient(card.Id.Value, googleKey)
+            IRealtimeClient googleWrapped = new GeminiLiveRealtimeClient(card.Id.Value, googleKey, logger: _loggerFactory.CreateLogger<GeminiLiveRealtimeSession>())
                 .AsBuilder()
                 .UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource)
                 .Build();
@@ -256,7 +256,7 @@ internal sealed class ProviderClientBuilder
         ITextToSpeechClient speak,
         IVoiceActivityDetector vad,
         LocalTalkToolRouter? toolRouter = null)
-        => new LocalTalk(hear, chat, speak, vad, toolRouter: toolRouter)
+        => new LocalTalk(hear, chat, speak, vad, toolRouter: toolRouter, logger: _loggerFactory.CreateLogger<LocalTalkSession>())
             .AsBuilder()
             .UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource)
             .Build();

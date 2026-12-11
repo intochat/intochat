@@ -170,8 +170,13 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        // NullLogger.Instance or NullLogger<T>.Instance
+        // NullLogger.Instance (property) or NullLogger<T>.Instance (static readonly field)
         if (operation is IPropertyReferenceOperation prop && prop.Property.Name == "Instance" && IsNullLoggerType(prop.Property.ContainingType))
+        {
+            return true;
+        }
+
+        if (operation is IFieldReferenceOperation field && field.Field.Name == "Instance" && IsNullLoggerType(field.Field.ContainingType))
         {
             return true;
         }
@@ -183,11 +188,19 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
         }
 
         // NullLoggerFactory.Instance.CreateLogger(...)
-        if (operation is IInvocationOperation { TargetMethod.Name: "CreateLogger", Instance: { } factoryInstance }
-            && UnwrapConversion(factoryInstance) is IPropertyReferenceOperation { Property.Name: "Instance" } factoryProp
-            && Rules.FullName(factoryProp.Property.ContainingType?.OriginalDefinition) == NullLoggerFactoryMetadataName)
+        if (operation is IInvocationOperation { TargetMethod.Name: "CreateLogger", Instance: { } factoryInstance })
         {
-            return true;
+            var unwrapped = UnwrapConversion(factoryInstance);
+            var factoryType = unwrapped switch
+            {
+                IPropertyReferenceOperation { Property.Name: "Instance" } p => p.Property.ContainingType,
+                IFieldReferenceOperation { Field.Name: "Instance" } f => f.Field.ContainingType,
+                _ => null,
+            };
+            if (Rules.FullName(factoryType?.OriginalDefinition) == NullLoggerFactoryMetadataName)
+            {
+                return true;
+            }
         }
 
         return false;
@@ -210,7 +223,13 @@ public sealed class NullLoggerAnalyzer : DiagnosticAnalyzer
 
     private static void Report(OperationAnalysisContext context, Location location)
     {
-        var owner = context.ContainingSymbol?.ContainingType?.Name ?? context.ContainingSymbol?.Name ?? "unknown";
+        var containingType = context.ContainingSymbol?.ContainingType;
+        if (IsNullLoggerType(containingType) || Rules.FullName(containingType?.OriginalDefinition) == NullLoggerFactoryMetadataName)
+        {
+            return;
+        }
+
+        var owner = containingType?.Name ?? context.ContainingSymbol?.Name ?? "unknown";
         context.ReportDiagnostic(Diagnostic.Create(Rules.DirectNullLogger, location, owner));
     }
 }

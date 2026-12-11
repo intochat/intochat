@@ -609,7 +609,7 @@ internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
                         var pts = await _qdrant.ScrollAsync(remoteName, Math.Clamp(limit * 4, 16, 128), ct, filter).ConfigureAwait(false);
                         foreach (var pt in pts)
                         {
-                            if (TryProjectPayloadHit(collection, pt.Id, pt.Payload, score: 1.0, request) is { } hit)
+                            if (TryProjectPayloadHit(collection, pt.Id, pt.Payload, score: 1.0, request, _logger) is { } hit)
                             {
                                 scrolled.Add(hit);
                             }
