@@ -7,6 +7,8 @@ using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 
@@ -17,8 +19,10 @@ namespace IntoChat.OS.Modules.Devices.Link;
 internal sealed class RelayDeviceChatRoute(
     ICloudBrainRelayClient relay,
     MachineId thisMachine,
-    TimeProvider clock) : IDeviceChatRoute
+    TimeProvider clock,
+    ILogger<RelayDeviceChatRoute>? logger = null) : IDeviceChatRoute
 {
+    private readonly ILogger<RelayDeviceChatRoute> _logger = logger ?? NullLogger<RelayDeviceChatRoute>.Instance;
     // The model catalog asks on every listing; the relay's answer is kept this long per brain.
     internal static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(15);
 
@@ -73,7 +77,7 @@ internal sealed class RelayDeviceChatRoute(
             || (error is OperationCanceledException && !ct.IsCancellationRequested))
         {
             // Revoked, refused (another brain), unreachable, malformed or too slow: no device is offered.
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<RelayDeviceChatRoute>.Instance.LogSwallowed(error, $"listing the relay's devices for brain '{owner.Value}'");
+            _logger.LogSwallowed(error, $"listing the relay's devices for brain '{owner.Value}'");
             devices = [];
         }
         _cache[owner.Value] = (now, devices);

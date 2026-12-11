@@ -16,6 +16,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
@@ -208,7 +209,8 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             services.AddSingleton<ILocalRuntime>(static sp => new OllamaRuntime(
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient("devices.ollama"),
                 sp.GetRequiredService<IOptionsMonitor<DevicesOptions>>(),
-                sp.GetRequiredService<TimeProvider>()));
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<ILogger<OllamaRuntime>>()));
         }
 
         if (initial.FoundryLocal.Enabled)
@@ -217,7 +219,8 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             services.TryAddSingleton<FoundryLocalHost>();
             services.AddSingleton<ILocalRuntime>(static sp => new FoundryLocalRuntime(
                 sp.GetRequiredService<FoundryLocalHost>(),
-                sp.GetRequiredService<IHardwareProbe>()));
+                sp.GetRequiredService<IHardwareProbe>(),
+                sp.GetRequiredService<ILogger<FoundryLocalRuntime>>()));
         }
 
         if (initial.SherpaOnnx.Enabled)

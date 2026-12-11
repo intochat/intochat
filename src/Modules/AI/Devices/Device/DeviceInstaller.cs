@@ -4,13 +4,16 @@ using DigitalBrain.Access;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Devices;
 
 // Per-process install runner: executes strictly one model download at a time across all brains on this machine,
 // deduplicating concurrent requests for the same model and reporting progress back through IDeviceInstallReports.
-internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedService, IDisposable
+internal sealed class DeviceInstaller(EdgeAuthority? edge = null, ILogger<DeviceInstaller>? logger = null) : IHostedService, IDisposable
 {
+    private readonly ILogger<DeviceInstaller> _logger = logger ?? NullLogger<DeviceInstaller>.Instance;
     private sealed record Target(NeuronId DeviceId, IDeviceInstallReports Reports);
 
     private sealed class Job(ModelId model, ILocalRuntime runtime, Target initialTarget, CancellationToken shutdownToken)
@@ -239,7 +242,7 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
         }
         catch (Exception error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DeviceInstaller>.Instance.LogSwallowed(error, "device installer worker loop terminated unexpectedly");
+            _logger.LogSwallowed(error, "device installer worker loop terminated unexpectedly");
         }
     }
 
@@ -281,20 +284,22 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
         InstallProgress? terminal = null;
         try
         {
-            await foreach (var progress in job.Runtime.Install(job.Model, job.Cts.Token).ConfigureAwait(false))
+            var progressReporter = new Progress<InstallProgress>(progress =>
             {
-                if (job.CancelledByShutdown || _shutdown.IsCancellationRequested)
+                if (job.CancelledByShutdown || _shutdown.IsCancellationRequested || terminal is not null)
                 {
                     return;
                 }
 
-                await BroadcastAsync(job, progress).ConfigureAwait(false);
                 if (progress.State is InstallState.Ready or InstallState.Failed or InstallState.Cancelled)
                 {
                     terminal = progress;
-                    break;
                 }
-            }
+
+                _ = BroadcastAsync(job, progress);
+            });
+
+            await job.Runtime.InstallAsync(job.Model, progressReporter, job.Cts.Token).ConfigureAwait(false);
 
             if (terminal is null && !job.CancelledByShutdown && !_shutdown.IsCancellationRequested)
             {
@@ -319,7 +324,7 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
         {
             if (!job.CancelledByShutdown && !_shutdown.IsCancellationRequested)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DeviceInstaller>.Instance.LogSwallowed(error, $"installing model '{job.Model.Value}' on runtime '{job.Runtime.Id.Value}'");
+                _logger.LogSwallowed(error, $"installing model '{job.Model.Value}' on runtime '{job.Runtime.Id.Value}'");
                 await BroadcastAsync(
                     job,
                     new InstallProgress(job.Model, InstallState.Failed, job.LastProgress?.Percent ?? 0, job.LastProgress?.Bytes ?? 0, job.LastProgress?.TotalBytes ?? 0, error.Message))
@@ -371,7 +376,7 @@ internal sealed class DeviceInstaller(EdgeAuthority? edge = null) : IHostedServi
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DeviceInstaller>.Instance.LogSwallowed(error, $"reporting install progress for '{progress.Model.Value}' to '{target.DeviceId}'");
+                _logger.LogSwallowed(error, $"reporting install progress for '{progress.Model.Value}' to '{target.DeviceId}'");
             }
         }
     }

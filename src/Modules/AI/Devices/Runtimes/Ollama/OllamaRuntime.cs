@@ -4,6 +4,8 @@ using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.Ollama;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OllamaSharp;
 using OllamaSharp.Models;
@@ -22,19 +24,22 @@ public sealed class OllamaRuntime : ILocalRuntime
     private readonly HttpClient _http;
     private readonly IOptionsMonitor<DevicesOptions> _options;
     private readonly TimeProvider _clock;
+    private readonly ILogger<OllamaRuntime> _logger;
     private readonly SemaphoreSlim _probeGate = new(1, 1);
     private readonly SemaphoreSlim _installedGate = new(1, 1);
     private CachedProbe? _cachedProbe;
     private CachedInstalled? _cachedInstalled;
 
-    internal OllamaRuntime(HttpClient http, IOptionsMonitor<DevicesOptions> options, TimeProvider clock)
+    internal OllamaRuntime(
+        HttpClient http,
+        IOptionsMonitor<DevicesOptions> options,
+        TimeProvider clock,
+        ILogger<OllamaRuntime>? logger = null)
     {
-        ArgumentNullException.ThrowIfNull(http);
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentNullException.ThrowIfNull(clock);
-        _http = http;
-        _options = options;
-        _clock = clock;
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        _options = options ?? throw new ArgumentNullException(nameof(options));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        _logger = logger ?? NullLogger<OllamaRuntime>.Instance;
     }
 
     public RuntimeId Id => RuntimeId.Ollama;
@@ -112,7 +117,7 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OllamaRuntime>.Instance.LogSwallowed(error, $"probing Ollama at {endpoint}");
+            _logger.LogSwallowed(error, $"probing Ollama at {endpoint}");
             return new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: endpoint);
         }
         finally
@@ -203,7 +208,7 @@ public sealed class OllamaRuntime : ILocalRuntime
             }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OllamaRuntime>.Instance.LogSwallowed(error, $"listing Ollama models from {endpoint}");
+                _logger.LogSwallowed(error, $"listing Ollama models from {endpoint}");
                 return [];
             }
 
@@ -266,7 +271,7 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OllamaRuntime>.Instance.LogSwallowed(error, $"reading loaded Ollama models from {endpoint}");
+            _logger.LogSwallowed(error, $"reading loaded Ollama models from {endpoint}");
             return [];
         }
         finally
@@ -496,7 +501,7 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OllamaRuntime>.Instance.LogSwallowed(error, $"reading Ollama model details for '{modelName}'");
+            _logger.LogSwallowed(error, $"reading Ollama model details for '{modelName}'");
             return null;
         }
     }
