@@ -16,7 +16,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -188,10 +187,7 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
         services.AddHostedService(static sp => sp.GetRequiredService<DeviceInstaller>());
         services.TryAddSingleton<DeviceWorker>();
         services.AddHostedService(static sp => sp.GetRequiredService<DeviceWorker>());
-        services.TryAddSingleton<DevicePrefetch>();
-        services.AddHostedService(static sp => sp.GetRequiredService<DevicePrefetch>());
-        services.AddHealthChecks()
-            .AddCheck<DevicePrefetchHealthCheck>("device-prefetch", tags: ["ready"]);
+        services.AddHostedService<DevicePrefetch>();
         services.AddHttpClient("devices.ollama", static client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient("devices.openai-compat");
         services.AddHttpClient(SherpaOnnxRuntime.HttpClientName, static client => client.Timeout = Timeout.InfiniteTimeSpan);
