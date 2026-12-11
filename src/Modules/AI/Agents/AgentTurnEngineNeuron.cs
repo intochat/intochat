@@ -229,14 +229,17 @@ internal sealed class AgentTurnEngineNeuron(
                 {
                     // The conversation neuron resolved this author from the kernel-stamped entry (a Said by a person, or
                     // the caller it admitted), and the router carried it here: the turn acts for an observed person.
+                    // Always resolve the brain's verified BrainOwnerStamp first because ExternalSignIn / OAuth principals
+                    // have PrincipalId ("ext-<hash>") != AccountId ("account-ext-<hash>"), whereas OriginPersonAccount
+                    // carries only AccountId.
                     var stampedAuthor = string.IsNullOrWhiteSpace(request.OriginPersonAccount)
                         ? null
                         : request.OriginPersonAccount.Trim();
                     IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwnerStamp? ownerStamp = null;
                     Exception? ownerStampFailure = null;
-                    if (stampedAuthor is null)
+                    var identityClient = scopedServices!.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
+                    if (identityClient is not null)
                     {
-                        var identityClient = scopedServices!.GetService<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>();
                         try
                         {
                             ownerStamp = await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners
@@ -248,13 +251,24 @@ internal sealed class AgentTurnEngineNeuron(
                         }
                     }
 
-                    if (stampedAuthor is not null)
-                    {
-                        capturedCaller = edge.Person(stampedAuthor, stampedAuthor, Id.Brain);
-                    }
-                    else if (ownerStamp is not null)
+                    if (ownerStamp is not null
+                        && (stampedAuthor is null
+                            || string.Equals(stampedAuthor, ownerStamp.AccountId, StringComparison.Ordinal)
+                            || string.Equals(stampedAuthor, ownerStamp.PrincipalId, StringComparison.Ordinal)
+                            || string.Equals(stampedAuthor, Id.Brain.Value, StringComparison.Ordinal)))
                     {
                         capturedCaller = ownerStamp.ToPersonCaller(edge);
+                    }
+                    else if (stampedAuthor is not null && identityClient is not null)
+                    {
+                        var account = await identityClient.ReadAccount(stampedAuthor).ConfigureAwait(true);
+                        var principal = !string.IsNullOrWhiteSpace(account?.OwnerPrincipalId) ? account.OwnerPrincipalId : stampedAuthor;
+                        var accountId = !string.IsNullOrWhiteSpace(account?.AccountId) ? account.AccountId : stampedAuthor;
+                        capturedCaller = edge.Person(principal, accountId, Id.Brain);
+                    }
+                    else if (stampedAuthor is not null)
+                    {
+                        capturedCaller = edge.Person(stampedAuthor, stampedAuthor, Id.Brain);
                     }
                     else
                     {

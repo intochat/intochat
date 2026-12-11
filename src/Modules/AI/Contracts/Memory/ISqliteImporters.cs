@@ -1,4 +1,3 @@
-using DigitalBrain;
 using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.AI.Memory;
@@ -15,8 +14,19 @@ public sealed record ImportRecognition(
         : $"I don't recognise **{file}** (found tables: {(Tables.Length == 0 ? "(none)" : string.Join(", ", Tables))}). Send Calendar's or Plaud's `.sqlite` export.";
 }
 
+public sealed record SqliteImportStepResult(
+    string AttachmentId,
+    string FileName,
+    string ImporterId,
+    string ConversationKey,
+    string OwnerScriptId,
+    int Done,
+    int Total,
+    bool HasMore,
+    bool Cancelled = false);
+
 /// <summary>
-/// Typed SQLite memory importer registry backing the unified C# orchestration skill (<c>ino-memory-import.cs</c>).
+/// Typed SQLite memory importer registry backing native <c>MemoryIngestionNeuron</c> bounded page-per-turn pumping.
 /// </summary>
 [NeuronAlias("ai.sqlite-importers"), DefaultNeuronType("ai.sqlite-importers"), DefaultNeuronKey(DefaultKey)]
 public interface ISqliteImporters
@@ -27,6 +37,14 @@ public interface ISqliteImporters
 
     [ReadOnlyCall]
     Task<ImportRecognition> Recognize(string attachmentId, string? expectedImporterId = null, CancellationToken ct = default);
+
+    Task<SqliteImportStepResult> ImportPage(
+        string attachmentId,
+        string fileName,
+        string importerId,
+        string conversationKey,
+        string? ownerScriptId = null,
+        CancellationToken ct = default);
 
     Task<int> Import(
         string attachmentId,

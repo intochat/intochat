@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+using Azure.Storage.Blobs.Specialized;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Log;
 using IntoChat.OS;
@@ -113,6 +114,11 @@ public static class CookieProtectionStorage
                     stream.Position = 0;
                     blob.Upload(stream, new BlobUploadOptions { Conditions = conditions });
                     return;
+                }
+                catch (RequestFailedException failure) when (failure.Status == 404 && failure.ErrorCode == BlobErrorCode.ContainerNotFound)
+                {
+                    blob.GetParentBlobContainerClient().CreateIfNotExists();
+                    continue;
                 }
                 catch (RequestFailedException failure) when (failure.Status is 409 or 412) { continue; } // another silo appended first: re-read and retry
             }

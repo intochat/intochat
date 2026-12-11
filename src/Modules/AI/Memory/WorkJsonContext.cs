@@ -4,6 +4,9 @@ using System.Text.Json.Serialization;
 namespace IntoChat.OS.Modules.AI.Memory;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(byte[]))]
+[JsonSerializable(typeof(WorkMetadata))]
 [JsonSerializable(typeof(WorkIndexState))]
 [JsonSerializable(typeof(WorkSnapshot))]
 [JsonSerializable(typeof(WorkSnapshot[]))]
@@ -29,4 +32,5 @@ namespace IntoChat.OS.Modules.AI.Memory;
 [JsonSerializable(typeof(WorkEvent.ArtifactProduced), TypeInfoPropertyName = "WorkEventArtifactProduced")]
 [JsonSerializable(typeof(WorkEvent.Finished), TypeInfoPropertyName = "WorkEventFinished")]
 [JsonSerializable(typeof(ImportRecognition))]
+[JsonSerializable(typeof(SqliteImportStepResult))]
 internal sealed partial class WorkJsonContext : JsonSerializerContext;

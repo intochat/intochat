@@ -49,8 +49,10 @@ internal sealed class ScreenTargetResolver(
         }
 
         var screenType = AppAliases.ScreenAlias(normalized);
-        if ((_hosted.Length > 0 && IsCompiledHostApp(screenType))
-            || IsHostedScreenNeuron(screenType))
+        var isCompiledScreen = _hostedNeurons.Length > 0
+            ? IsHostedScreenNeuron(screenType)
+            : (_hosted.Length > 0 && IsCompiledHostApp(screenType));
+        if (isCompiledScreen)
         {
             return new ScreenTarget(new NeuronId(brainId, screenType, "default"), IScreenTargetResolver.CompiledScreenKind);
         }

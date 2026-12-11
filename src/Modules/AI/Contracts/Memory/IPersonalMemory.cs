@@ -73,6 +73,20 @@ public interface IPersonalMemory
     /// <summary>Builds time-aware pre-turn personal memory context (learned preferences + RelateDB graph context + Qdrant hybrid recall).</summary>
     [ReadOnlyCall, Interleaves]
     Task<PersonalTurnContext> BuildTurnContext(string query, int limit = 8, CancellationToken ct = default);
+
+    [Description("Schedule background import of an uploaded Calendar or Plaud .sqlite attachment by attachmentId into durable memory grains, vector indexes, and the RelateDB graph.")]
+    Task<string> QueueArchiveImport(
+        string attachmentId,
+        string? fileName = null,
+        string? conversationKey = null,
+        CancellationToken ct = default);
+
+    [Description("List active and completed background memory import jobs and their live progress (done/total/phase).")]
+    [ReadOnlyCall, Interleaves]
+    Task<WorkSnapshot[]> ListImports(CancellationToken ct = default);
+
+    [Description("Cancel a running or blocked background memory import job by its workId or attachmentId.")]
+    Task<WorkSnapshot?> CancelImport(string workIdOrAttachmentId, string? reason = null, CancellationToken ct = default);
 }
 
 public sealed record MemoryBatchItem(string MemoryId, MemoryEntryWrite Entry);

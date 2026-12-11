@@ -206,7 +206,9 @@ internal sealed class ScreenDirectoryNeuron(
             }
         }
 
-        if (viewObject is null && resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } resolvedScreenId })
+        if (viewObject is null
+            && resolved is { Kind: ScreenResolutionKind.Screen, ScreenId: { } resolvedScreenId }
+            && (!UseDirectContextGet || Implements<IScreen>(resolvedScreenId)))
         {
             try
             {
@@ -255,16 +257,19 @@ internal sealed class ScreenDirectoryNeuron(
 
         if (viewObject is null && viewJson is null)
         {
-            // Try runtime unit IViewReader at {brainId}/{normalizedApp}/default
+            // Try runtime unit IViewReader at {brainId}/{normalizedApp}/default when hosted
             try
             {
                 var unitNeuronId = new NeuronId(new BrainId(brainId), normalizedApp, "default");
-                var unitView = await ResolveNeuron<IViewReader>(unitNeuronId).Read(normalizedApp);
-                if (unitView is not null)
+                if (!UseDirectContextGet || Implements<IViewReader>(unitNeuronId))
                 {
-                    generation = unitView.Generation;
-                    viewJson = ChildKeys.Hide(unitView.View);
-                    resolvedKind = "unit";
+                    var unitView = await ResolveNeuron<IViewReader>(unitNeuronId).Read(normalizedApp);
+                    if (unitView is not null)
+                    {
+                        generation = unitView.Generation;
+                        viewJson = ChildKeys.Hide(unitView.View);
+                        resolvedKind = "unit";
+                    }
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

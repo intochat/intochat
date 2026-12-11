@@ -1,4 +1,5 @@
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.SystemOne;
@@ -14,7 +15,8 @@ namespace IntoChat.OS.Modules.AI;
 internal sealed class SystemOneNeuron(
     HttpSystemOne? client = null,
     IModelInference? inference = null,
-    IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null) : DigitalBrain.Neurons.Neuron, ISystemOne
+    IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null,
+    EdgeAuthority? edgeAuthority = null) : DigitalBrain.Neurons.Neuron, ISystemOne
 {
     private const int MaxSummaryChars = 2000;
     private const double LearnConfidenceThreshold = 0.6;
@@ -78,6 +80,7 @@ internal sealed class SystemOneNeuron(
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default)
     {
+        RequireSameBrain();
         ArgumentNullException.ThrowIfNull(request);
 
         var answers = new Dictionary<string, SystemOneAnswer>(StringComparer.Ordinal);
@@ -115,6 +118,7 @@ internal sealed class SystemOneNeuron(
         // 2. Escalate only abstained questions (hosted TypeSafe if ready, else local System 2 LLM).
         if (abstained.Count > 0)
         {
+            using var moduleScope = edgeAuthority?.Enter(edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
             var escalatedRequest = request with { Questions = abstained };
             var escalated = client is not null && await client.IsReadyAsync(ct).ConfigureAwait(true)
                 ? await client.Ask(escalatedRequest, ct).ConfigureAwait(true)

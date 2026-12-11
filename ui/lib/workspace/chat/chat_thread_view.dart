@@ -75,8 +75,13 @@ class _ChatThreadViewState extends State<ChatThreadView> {
   bool _composerFocused = false;
   bool _uploadingAttachment = false;
   StreamSubscription<Map<String, dynamic>>? _workProgressSub;
+  bool _workActive = false;
   double? _workProgress;
+  String? _workId;
   String? _workTitle;
+  int _workDone = 0;
+  int _workTotal = 0;
+  bool _cancellingWork = false;
   String? _copiedEntryId;
   String? _lastThreadId;
   int _lastEntryCount = 0;
@@ -121,15 +126,127 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     }
   }
 
+  void _resetWorkProgress() {
+    _workActive = false;
+    _workId = null;
+    _workProgress = null;
+    _workTitle = null;
+    _workDone = 0;
+    _workTotal = 0;
+    _cancellingWork = false;
+  }
+
+  bool _matchesActiveThread(String convKey, String? activeId) {
+    if (activeId == null || convKey.isEmpty) return false;
+    return convKey == activeId || convKey == 'conversations/$activeId';
+  }
+
+  void _applyWorkSnapshot(Map<String, dynamic> event) {
+    final phase = event['phase'] as String? ?? '';
+    final workId = event['workId'] as String?;
+    final done = (event['done'] as num?)?.toInt() ?? 0;
+    final total = (event['total'] as num?)?.toInt() ?? 0;
+    final title = event['title'] as String?;
+    final blockedPrompt = event['blockedPrompt'] as String?;
+    if (phase == 'running') {
+      _workActive = true;
+      _workId = workId;
+      _workDone = done;
+      _workTotal = total;
+      _workProgress = (total > 0 && done > 0)
+          ? (done / total).clamp(0.0, 1.0)
+          : null;
+      _workTitle = title;
+    } else if (phase == 'blocked') {
+      _workActive = true;
+      _workId = workId;
+      _workDone = done;
+      _workTotal = total;
+      _workProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
+      _workTitle = blockedPrompt != null && blockedPrompt.isNotEmpty
+          ? 'Blocked: $blockedPrompt'
+          : (title != null ? 'Blocked: $title' : 'Blocked');
+    } else {
+      _resetWorkProgress();
+    }
+  }
+
+  Future<void> _cancelActiveWork() async {
+    final session = widget.session;
+    final workId = _workId;
+    if (session == null ||
+        workId == null ||
+        workId.isEmpty ||
+        _cancellingWork) {
+      return;
+    }
+    setState(() => _cancellingWork = true);
+    try {
+      await session.callNeuron('ai.work', 'default', 'Cancel', [
+        workId,
+        'Stopped by user',
+      ]);
+      if (mounted) {
+        setState(_resetWorkProgress);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _cancellingWork = false);
+      }
+    }
+  }
+
+  Future<void> _hydrateActiveWork() async {
+    final session = widget.session;
+    final expectedThreadId = widget.controller.activeThreadId;
+    if (session == null || expectedThreadId == null) {
+      if (mounted && _workActive) {
+        setState(_resetWorkProgress);
+      }
+      return;
+    }
+    try {
+      final res = await session.callNeuron(
+        'ai.work',
+        'default',
+        'List',
+        const [],
+      );
+      if (!mounted || widget.controller.activeThreadId != expectedThreadId) {
+        return;
+      }
+      final runs = res?['value'];
+      if (runs is List) {
+        for (var i = runs.length - 1; i >= 0; i--) {
+          final item = runs[i];
+          if (item is! Map) continue;
+          final map = Map<String, dynamic>.from(item);
+          final convKey = map['conversationKey'] as String? ?? '';
+          final phase = map['phase'] as String? ?? '';
+          if (_matchesActiveThread(convKey, expectedThreadId) &&
+              (phase == 'running' || phase == 'blocked')) {
+            setState(() => _applyWorkSnapshot(map));
+            return;
+          }
+        }
+      }
+      if (_workActive) {
+        setState(_resetWorkProgress);
+      }
+    } catch (_) {
+      // Live watchSignal continues delivering progress even if initial list probe fails.
+    }
+  }
+
   void _subscribeWorkProgress() {
     unawaited(_workProgressSub?.cancel());
     _workProgressSub = null;
     final session = widget.session;
     if (session == null) {
-      _workProgress = null;
-      _workTitle = null;
+      _resetWorkProgress();
       return;
     }
+    unawaited(_hydrateActiveWork());
     _workProgressSub = session
         .watchSignal('ai.work', 'default', 'work.changed')
         .listen((event) {
@@ -138,29 +255,10 @@ class _ChatThreadViewState extends State<ChatThreadView> {
           final convKey = event['conversationKey'] as String? ?? '';
           if (activeId != null &&
               convKey.isNotEmpty &&
-              convKey != activeId &&
-              convKey != 'conversations/$activeId') {
+              !_matchesActiveThread(convKey, activeId)) {
             return;
           }
-          final phase = event['phase'] as String? ?? '';
-          final done = (event['done'] as num?)?.toInt() ?? 0;
-          final total = (event['total'] as num?)?.toInt() ?? 0;
-          final title = event['title'] as String?;
-          final blockedPrompt = event['blockedPrompt'] as String?;
-          setState(() {
-            if (phase == 'running' && total > 0) {
-              _workProgress = (done / total).clamp(0.0, 1.0);
-              _workTitle = title;
-            } else if (phase == 'blocked') {
-              _workProgress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
-              _workTitle = blockedPrompt != null && blockedPrompt.isNotEmpty
-                  ? 'Blocked: $blockedPrompt'
-                  : (title != null ? 'Blocked: $title' : 'Blocked');
-            } else {
-              _workProgress = null;
-              _workTitle = null;
-            }
-          });
+          setState(() => _applyWorkSnapshot(event));
         });
   }
 
@@ -193,8 +291,11 @@ class _ChatThreadViewState extends State<ChatThreadView> {
     _lastStreamingLength = nextStreaming;
     _lastRunBusy = nextBusy;
 
-    if (threadSwitched && nextEntries > 0) {
-      _scrollToBottom(animated: false, force: true);
+    if (threadSwitched) {
+      unawaited(_hydrateActiveWork());
+      if (nextEntries > 0) {
+        _scrollToBottom(animated: false, force: true);
+      }
     } else if (entriesGrew || busyStarted) {
       _scrollToBottom(animated: true);
     } else if (streamingGrew) {
@@ -1099,7 +1200,7 @@ class _ChatThreadViewState extends State<ChatThreadView> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (_workProgress != null) ...[
+                if (_workActive) ...[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
                     child: Row(
@@ -1112,9 +1213,26 @@ class _ChatThreadViewState extends State<ChatThreadView> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${_workTitle ?? 'Importing'} · ${(_workProgress! * 100).round()}%',
+                          _cancellingWork
+                              ? 'Stopping ${_workTitle ?? 'import'}…'
+                              : (_workTotal > 0
+                                    ? '${_workTitle ?? 'Importing'} · $_workDone/$_workTotal (${((_workDone / _workTotal).clamp(0.0, 1.0) * 100).round()}%)'
+                                    : '${_workTitle ?? 'Importing'}…'),
                           style: UiType.textStyle(11.5, color: c.textMuted),
                         ),
+                        if (_workId != null && _workId!.isNotEmpty) ...[
+                          const SizedBox(width: 4),
+                          UiMixIconButton(
+                            key: const ValueKey('chat-work-cancel'),
+                            icon: LucideIcons.x,
+                            tooltip: 'Stop import',
+                            size: 22,
+                            iconSize: 13,
+                            onPressed: _cancellingWork
+                                ? null
+                                : () => unawaited(_cancelActiveWork()),
+                          ),
+                        ],
                       ],
                     ),
                   ),

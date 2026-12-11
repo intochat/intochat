@@ -49,6 +49,21 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
     /// <summary>The host grain type this class implements.</summary>
     protected abstract string GrainTypeName { get; }
 
+    internal virtual INeuronStore CreateNeuronStore(
+        NeuronId id,
+        NeuronRegistration registration,
+        IBrainJournal journal,
+        ISignalNudge nudge,
+        Func<Stamp> stamp)
+        => new KernelNeuronStore(new KernelState(
+            id,
+            registration.StateName,
+            registration.Policy == HostPolicy.Stateless,
+            journal,
+            nudge,
+            stamp,
+            ((IHostTicks)this).Deactivate));
+
     /// <inheritdoc />
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
@@ -69,6 +84,7 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
                 this,
                 Defer,
                 _callers,
+                CreateNeuronStore,
                 cancellationToken).ConfigureAwait(true);
 
             _neuron = activated.Neuron;

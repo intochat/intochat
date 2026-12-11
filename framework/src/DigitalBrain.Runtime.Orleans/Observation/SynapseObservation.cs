@@ -31,7 +31,7 @@ public static class SynapseObservation
     /// <summary>The neuron id a host grain id names, or null when <paramref name="grainId"/> is not a neuron host.</summary>
     internal static string? SubscriberOf(string grainId)
     {
-        foreach (var type in new[] { NeuronTypeRegistry.AffineGrainType, NeuronTypeRegistry.ReentrantGrainType, NeuronTypeRegistry.StatelessGrainType })
+        foreach (var type in new[] { NeuronTypeRegistry.AffineGrainType, NeuronTypeRegistry.ReentrantGrainType, NeuronTypeRegistry.StatelessGrainType, NeuronTypeRegistry.DurableGrainType })
         {
             var prefix = type + "/";
             if (grainId.StartsWith(prefix, StringComparison.Ordinal) && grainId.Length > prefix.Length) { return grainId[prefix.Length..]; }

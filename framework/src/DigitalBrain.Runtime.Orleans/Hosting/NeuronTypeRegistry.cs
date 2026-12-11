@@ -21,6 +21,9 @@ internal enum HostPolicy
 
     /// <summary><c>neuron.host.stateless</c>: a <see cref="StatelessNeuronAttribute"/> class; many activations.</summary>
     Stateless,
+
+    /// <summary><c>neuron.host.durable</c>: a <see cref="DurableNeuronAttribute"/> class hosted on <c>Orleans.Journaling</c> (<c>IDurableStateManager</c>).</summary>
+    Durable,
 }
 
 /// <summary>One hosted plain neuron class as the registry sees it.</summary>
@@ -48,6 +51,7 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     internal const string AffineGrainType = "neuron.host";
     internal const string ReentrantGrainType = "neuron.host.reentrant";
     internal const string StatelessGrainType = "neuron.host.stateless";
+    internal const string DurableGrainType = "neuron.host.durable";
 
     /// <summary>The state name when the class sets none.</summary>
     internal const string DefaultStateName = "state";
@@ -141,6 +145,7 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
         if (neuronClass.IsDefined(typeof(StatelessNeuronAttribute), inherit: false)) { return HostPolicy.Stateless; }
+        if (neuronClass.IsDefined(typeof(DurableNeuronAttribute), inherit: true)) { return HostPolicy.Durable; }
         return neuronClass.IsDefined(typeof(ReentrantAttribute), inherit: true) ? HostPolicy.Reentrant : HostPolicy.Affine;
     }
 
@@ -149,6 +154,7 @@ internal sealed class NeuronTypeRegistry : DigitalBrain.Components.IHostedNeuron
     {
         HostPolicy.Reentrant => ReentrantGrainType,
         HostPolicy.Stateless => StatelessGrainType,
+        HostPolicy.Durable => DurableGrainType,
         _ => AffineGrainType,
     };
 

@@ -18,7 +18,47 @@ public sealed record WorkSnapshot(
     DateTimeOffset StartedAt,
     DateTimeOffset? FinishedAt,
     WorkPhaseState? State = null,
-    string? BlockedPrompt = null);
+    string? BlockedPrompt = null)
+{
+    /// <summary>
+    /// Resolves the strongly typed <see cref="WorkPhaseState"/> discriminated union, synthesizing it cleanly
+    /// if deserialized from a flat legacy wire payload without <see cref="State"/>.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WorkPhaseState TypedPhase => State ?? Phase switch
+    {
+        "running" => new WorkPhaseState.RunningPhase(Title, Done, Total, Cursor),
+        "blocked" => new WorkPhaseState.BlockedPhase(new WorkBlockReason.UserInputBlock(BlockedPrompt ?? Title, []), StartedAt, Done, Total, Cursor),
+        "completed" => new WorkPhaseState.CompletedPhase(Title, FinishedAt ?? StartedAt),
+        "failed" => new WorkPhaseState.FailedPhase(Error ?? "Work failed.", Retryable: true, Cursor, FinishedAt ?? StartedAt),
+        "cancelled" => new WorkPhaseState.CancelledPhase(Error ?? "user", FinishedAt ?? StartedAt),
+        _ => new WorkPhaseState.QueuedPhase(StartedAt),
+    };
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsActive => TypedPhase.IsActive;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsTerminal => TypedPhase.IsTerminal;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsCompleted => TypedPhase.IsCompleted;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsCancelled => TypedPhase.IsCancelled;
+
+    public WorkChanged ToChanged() => new(
+        WorkId,
+        Owner,
+        Key,
+        Title,
+        ConversationKey,
+        Phase,
+        Done,
+        Total,
+        Error,
+        BlockedPrompt);
+}
 
 /// <summary>Published whenever a work item begins, advances, blocks, unblocks, completes, or fails.</summary>
 [Signal("work.changed")]
@@ -62,6 +102,8 @@ public interface IWork
     Task Complete(string workId, CancellationToken ct = default);
 
     Task Fail(string workId, string error, CancellationToken ct = default);
+
+    Task<WorkSnapshot> Cancel(string workId, string? reason = null, CancellationToken ct = default);
 
     [ReadOnlyCall, Interleaves]
     Task<WorkSnapshot?> Inspect(string workId, CancellationToken ct = default);

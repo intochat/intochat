@@ -2,6 +2,7 @@
   "runtime": {
     "grainTypes": [
       "neuron.host",
+      "neuron.host.durable",
       "neuron.host.reentrant",
       "neuron.host.stateless",
       "runtime.storage-write-grants"

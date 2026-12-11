@@ -35,11 +35,8 @@ internal sealed class SharedThreadAttachments(
             var meta = await store.TryReadMetadataAsync(thread.Brain, item.Id, CancellationToken.None)
                 ?? throw new UnauthorizedAccessException($"Attachment '{item.Id}' is not accessible from this brain.");
 
-            var maxForKind = AttachmentValidator.MaxBytesForKind(meta.Kind);
-            if (meta.SizeBytes <= 0 || meta.SizeBytes > maxForKind)
-            {
-                throw new ArgumentException($"Stored attachment '{meta.Id}' exceeds the {maxForKind} byte limit.", nameof(attachments));
-            }
+            var descriptor = new AttachmentValidator.AttachmentDescriptor(meta.Kind, meta.MediaType, meta.SizeBytes);
+            descriptor.EnsureValidStoredSize(meta.Id);
 
             totalStoredBytes += meta.SizeBytes;
             if (totalStoredBytes > AttachmentValidator.MaxTotalTurnAttachmentBytes)
