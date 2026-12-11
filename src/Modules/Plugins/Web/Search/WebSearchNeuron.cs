@@ -4,19 +4,23 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Web.Search;
 
 [Neuron("web.search"), StatelessNeuron]
-internal sealed class WebSearchNeuron(
+internal sealed partial class WebSearchNeuron(
     IHttpClientFactory? clients = null,
     IOptions<WebModuleOptions>? options = null,
     IBrainProviderKeys? brainKeys = null,
     IModuleIntegrations<WebModule>? integrations = null,
     IEnumerable<ISearchAdapter>? adapters = null,
-    IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null) : Neuron, IWebSearch
+    IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null,
+    ILogger<WebSearchNeuron>? logger = null) : Neuron, IWebSearch
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WebSearchNeuron>.Instance;
     private IUserSettings UserSettings => Brain.Get<IUserSettings>(IUserSettings.DefaultKey);
     internal const string ProviderVariable = "web.search.provider";
     internal const string SearxngUrlVariable = "web.search.searxng-url";
@@ -110,7 +114,7 @@ internal sealed class WebSearchNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WebSearchNeuron>.Instance.LogSwallowed(error, "reading user settings variables for web search; falling back to module options");
+            _logger.LogSwallowed(error, "reading user settings variables for web search; falling back to module options");
         }
 
         return (provider, searxngUrl);
@@ -130,7 +134,7 @@ internal sealed class WebSearchNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WebSearchNeuron>.Instance.LogSwallowed(error, $"releasing brain key for web search integration '{integrationId}'");
+                LogBrainKeyReleaseFailed(_logger, error, integrationId);
             }
         }
 
@@ -151,10 +155,16 @@ internal sealed class WebSearchNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WebSearchNeuron>.Instance.LogSwallowed(error, $"releasing deployment key for web search integration '{integrationId}'");
+                LogDeploymentKeyReleaseFailed(_logger, error, integrationId);
             }
         }
 
         return null;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing brain key for web search integration '{IntegrationId}'")]
+    private static partial void LogBrainKeyReleaseFailed(ILogger logger, Exception error, string integrationId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: releasing deployment key for web search integration '{IntegrationId}'")]
+    private static partial void LogDeploymentKeyReleaseFailed(ILogger logger, Exception error, string integrationId);
 }

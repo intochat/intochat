@@ -63,6 +63,11 @@ internal static class Rules
         "'{0}' leaves the neuron's turn with ConfigureAwait(false); await on the turn (a bare await or ConfigureAwait(true))",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor DirectNullLogger = new(
+        "DB0030", "Direct NullLogger usage drops production telemetry",
+        "'{0}' logs directly to NullLogger or hardcodes a NullLogger member; inject ILogger<T> via DI (use 'logger ?? NullLogger<T>.Instance' only as an optional fallback)",
+        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static readonly DiagnosticDescriptor ShareableContract = new(
         "DB0031", "Cross-brain contract interface requires [Shareable]",
         "Contract interface or member '{0}' violates [Shareable] contract rules",

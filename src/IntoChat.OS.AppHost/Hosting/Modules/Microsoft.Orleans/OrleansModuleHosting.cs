@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;
@@ -84,7 +85,7 @@ public sealed class OrleansModuleHosting : IIntoChatOSModuleHosting
     // to fall back to https://devstoreaccount1.table.core.windows.net (returning 403 AuthenticationFailed from live Azure!).
     // Compose all three emulator endpoints (Blob, Queue, Table) when storage.IsEmulator is true.
     internal static ReferenceExpression EmulatorAccountConnectionString(
-        global::Aspire.Hosting.Azure.AzureStorageResource storage,
+        AzureStorageResource storage,
         IResourceWithConnectionString fallbackBlobAccount)
     {
         if (!storage.IsEmulator)

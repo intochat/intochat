@@ -10,6 +10,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.AI.Models;
@@ -23,20 +24,33 @@ public sealed class ModelCatalog
     private readonly IOptionsMonitor<AIOptions> _options;
     private readonly LocalRuntimeInventory _inventory;
     private readonly ProviderClientBuilder _clientBuilder;
+    private readonly ILogger _logger;
+    private readonly ILoggerFactory _loggerFactory;
 
-    public ModelCatalog(IServiceProvider services, IOptionsMonitor<AIOptions> options)
-        : this(services, options, localRuntimes: null)
+    public ModelCatalog(
+        IServiceProvider services,
+        IOptionsMonitor<AIOptions> options,
+        ILogger<ModelCatalog>? logger = null,
+        ILoggerFactory? loggerFactory = null)
+        : this(services, options, localRuntimes: null, logger: logger, loggerFactory: loggerFactory)
     {
     }
 
-    internal ModelCatalog(IServiceProvider services, IOptionsMonitor<AIOptions> options, IEnumerable<ILocalRuntime>? localRuntimes)
+    internal ModelCatalog(
+        IServiceProvider services,
+        IOptionsMonitor<AIOptions> options,
+        IEnumerable<ILocalRuntime>? localRuntimes,
+        ILogger<ModelCatalog>? logger = null,
+        ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(options);
         _services = services;
         _options = options;
-        _inventory = new LocalRuntimeInventory(services, localRuntimes);
-        _clientBuilder = new ProviderClientBuilder(services, options, _inventory);
+        _logger = (ILogger?)logger ?? NullLogger<ModelCatalog>.Instance;
+        _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
+        _inventory = new LocalRuntimeInventory(services, localRuntimes, _loggerFactory.CreateLogger<LocalRuntimeInventory>());
+        _clientBuilder = new ProviderClientBuilder(services, options, _inventory, loggerFactory: _loggerFactory);
     }
 
     internal const string NoKeyReason = ModelDecisionPolicy.NoKeyReason;
@@ -180,7 +194,7 @@ public sealed class ModelCatalog
         var local = await _inventory.ProbeAsync(ct).ConfigureAwait(false);
         var readiness = await _clientBuilder.ReadReadinessAsync(configuration, credentials, ct).ConfigureAwait(false);
 
-        return ModelDecisionPolicy.DecideFrontier(role, requiresTools, configuration, local, readiness);
+        return ModelDecisionPolicy.DecideFrontier(role, requiresTools, configuration, local, readiness, _logger);
     }
 
     public Task<IChatClient> CreateClient(ResolvedModel resolved, CancellationToken ct, bool invokesTools = false)
@@ -318,8 +332,12 @@ public sealed class ModelCatalog
         Action<FunctionInvokingChatClient>? configureFunctionInvocation = null,
         int? ollamaContextWindowTokens = null,
         bool rejectDowngradedThink = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ILogger<ModelCatalog>? logger = null,
+        ILoggerFactory? loggerFactory = null)
     {
+        var log = (ILogger?)logger ?? NullLogger<ModelCatalog>.Instance;
+        var resolvedLoggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         if (services?.GetService<ModelCatalog>() is { } catalog)
         {
             try
@@ -340,8 +358,7 @@ public sealed class ModelCatalog
                 && services.GetService<IModelInference>() is not null and not InferenceService
                 && ex is ArgumentException or InvalidOperationException or NotSupportedException or ProviderUnavailableException)
             {
-                services.GetService<ILoggerFactory>()?.CreateLogger<ModelCatalog>()
-                    ?.LogWarning(ex, "ModelCatalog resolution failed for role '{Role}'; falling back to registered IModelInference seam.", role);
+                log.LogWarning(ex, "ModelCatalog resolution failed for role '{Role}'; falling back to registered IModelInference seam.", role);
             }
         }
 
@@ -374,7 +391,7 @@ public sealed class ModelCatalog
                         if (invokesTools || configureFunctionInvocation is not null)
                         {
                             client = new ChatClientBuilder(client)
-                                .UseFunctionInvocation(services.GetService<ILoggerFactory>(), configureFunctionInvocation)
+                                .UseFunctionInvocation(resolvedLoggerFactory, configureFunctionInvocation)
                                 .Build();
                         }
 
@@ -383,8 +400,7 @@ public sealed class ModelCatalog
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested && ex is ArgumentException or InvalidOperationException or NotSupportedException or ProviderUnavailableException)
                 {
-                    services.GetService<ILoggerFactory>()?.CreateLogger<ModelCatalog>()
-                        ?.LogWarning(ex, "Configured IModelInference candidate '{Model}' could not resolve.", candidate?.Model ?? "default");
+                    log.LogWarning(ex, "Configured IModelInference candidate '{Model}' could not resolve.", candidate?.Model ?? "default");
                 }
             }
         }
@@ -433,7 +449,7 @@ public sealed class ModelCatalog
         if (invokesTools || configureFunctionInvocation is not null)
         {
             client = new ChatClientBuilder(client)
-                .UseFunctionInvocation(_services.GetService<ILoggerFactory>(), configureFunctionInvocation)
+                .UseFunctionInvocation(_loggerFactory, configureFunctionInvocation)
                 .Build();
         }
 
@@ -505,12 +521,11 @@ public sealed class ModelCatalog
 
         if (decision.FallbackFromDeviceModelId is { Length: > 0 } deviceModelId)
         {
-            _services.GetService<ILoggerFactory>()?.CreateLogger<ModelCatalog>()
-                ?.LogInformation(
-                    "device-fallback: device model '{DeviceModel}' fell back to cloud model '{FallbackModel}' (reason: {Reason}).",
-                    deviceModelId,
-                    resolved.Model,
-                    decision.FallbackReason);
+            _logger.LogInformation(
+                "device-fallback: device model '{DeviceModel}' fell back to cloud model '{FallbackModel}' (reason: {Reason}).",
+                deviceModelId,
+                resolved.Model,
+                decision.FallbackReason);
         }
 
         return resolved;
@@ -541,8 +556,7 @@ public sealed class ModelCatalog
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _services.GetService<ILoggerFactory>()?.CreateLogger<ModelCatalog>()
-                    ?.LogDebug(error, "User settings for brain '{BrainId}' are unavailable; skipping person role override.", brainId);
+                _logger.LogDebug(error, "User settings for brain '{BrainId}' are unavailable; skipping person role override.", brainId);
             }
         }
 

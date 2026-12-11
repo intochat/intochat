@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using IntoChat.Sdk;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 
@@ -14,7 +15,7 @@ internal sealed class FolderChangeDebouncer
     private readonly TimeProvider _clock;
     private readonly TimeSpan _debounce;
     private readonly Func<string, FileChanged, CancellationToken, Task> _publish;
-    private readonly ILogger? _logger;
+    private readonly ILogger _logger;
 
     public FolderChangeDebouncer(
         TimeProvider clock,
@@ -25,7 +26,7 @@ internal sealed class FolderChangeDebouncer
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
         _debounce = debounce;
         _publish = publish ?? throw new ArgumentNullException(nameof(publish));
-        _logger = logger;
+        _logger = logger ?? NullLogger<FolderChangeDebouncer>.Instance;
     }
 
     public void Record(string brainId, string slot, string fullPath, string relativePath, string kind)
@@ -72,7 +73,7 @@ internal sealed class FolderChangeDebouncer
             catch (Exception error) when (error is not OperationCanceledException)
 #pragma warning restore CA1031
             {
-                _logger?.LogWarning(error, "Failed to publish FileChanged for brain '{BrainId}', slot '{Slot}', path '{Path}'.", item.BrainId, item.Slot, item.RelativePath);
+                _logger.LogWarning(error, "Failed to publish FileChanged for brain '{BrainId}', slot '{Slot}', path '{Path}'.", item.BrainId, item.Slot, item.RelativePath);
             }
         }
     }
@@ -93,12 +94,12 @@ internal sealed class FolderChangeDebouncer
         }
         catch (IOException error)
         {
-            _logger?.LogDebug(error, "Could not read file size for '{Path}'.", item.FullPath);
+            _logger.LogDebug(error, "Could not read file size for '{Path}'.", item.FullPath);
             return 0L;
         }
         catch (UnauthorizedAccessException error)
         {
-            _logger?.LogDebug(error, "Could not access file size for '{Path}'.", item.FullPath);
+            _logger.LogDebug(error, "Could not access file size for '{Path}'.", item.FullPath);
             return 0L;
         }
     }

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using DigitalBrain.Testing;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace DigitalBrain.Tests.Unit.Operations;
@@ -50,7 +51,7 @@ public sealed class OperationPayloadFacts
     public async Task CompletingDropsTheKeptPayload()
     {
         var context = new FakeNeuronContext(new NeuronId(new BrainId("b1"), "runtime.operation", "op-1"));
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
         await neuron.Begin(State(Content, Hash) with { Phase = OperationPhase.Running });
 

@@ -4,6 +4,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Tests.Unit.Neurons;
 using DigitalBrain.Units;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Tests.Unit.Synapses;
 
@@ -15,7 +16,7 @@ public sealed class StateReaderFacts
     public async Task ReadReturnsTheStateRecordAsJson()
     {
         var context = new RecordingContext(Id);
-        var neuron = new UnitNeuron<Ledger>(new SynapseCatalogSource(SynapseCatalog.Scan([typeof(Ledger), typeof(Books)])));
+        var neuron = new UnitNeuron<Ledger>(new SynapseCatalogSource(SynapseCatalog.Scan([typeof(Ledger), typeof(Books)])), NullLoggerFactory.Instance);
         NeuronAttachment.Attach(neuron, context);
         await neuron.Receive(new Charging(5m), TestContext.Current.CancellationToken);
         IStateReader reader = neuron;

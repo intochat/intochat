@@ -110,7 +110,8 @@ internal static class AttachmentEndpoints
         IVoiceClients voiceClients,
         IAudioConverter? audioConverter,
         ISecretRedactor? redactor,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger<FileAttachmentStore>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(store);
@@ -170,7 +171,7 @@ internal static class AttachmentEndpoints
                 bytes,
                 voiceClients,
                 audioConverter,
-                http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger<FileAttachmentStore>(),
+                logger,
                 ct).ConfigureAwait(false);
 
             if (!string.IsNullOrWhiteSpace(rawTranscript))
@@ -435,6 +436,7 @@ internal static class AttachmentEndpoints
         ILogger? logger,
         CancellationToken ct)
     {
+        var log = logger ?? NullLogger.Instance;
         string? tempInput = null;
         string? tempWav = null;
         try
@@ -481,7 +483,7 @@ internal static class AttachmentEndpoints
         catch (Exception error) when (error is not OperationCanceledException)
         {
             // Persist the voice clip cleanly with Transcript = null on transient STT/conversion failures.
-            (logger ?? NullLogger<FileAttachmentStore>.Instance).LogSwallowed(error, "auto-transcribing uploaded voice-note clip");
+            log.LogSwallowed(error, "auto-transcribing uploaded voice-note clip");
             return null;
         }
         finally

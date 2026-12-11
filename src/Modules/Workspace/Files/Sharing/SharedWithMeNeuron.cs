@@ -2,6 +2,7 @@ using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -15,7 +16,7 @@ internal sealed class SharedWithMeRecord
 // to their own brain, so their requests go through here to the owner's door. A pointer is a convenience: when the door
 // refuses, the pointer goes.
 [Neuron(SharedWithMeDefaults.TypeName)]
-internal sealed class SharedWithMeNeuron(IServiceProvider services) : Neuron<SharedWithMeRecord>, ISharedWithMe
+internal sealed class SharedWithMeNeuron(IServiceProvider services, ILogger<SharedWithMeNeuron> logger) : Neuron<SharedWithMeRecord>, ISharedWithMe
 {
     private IBrainOwners Owners => services.GetRequiredService<IBrainOwners>();
 
@@ -42,7 +43,7 @@ internal sealed class SharedWithMeNeuron(IServiceProvider services) : Neuron<Sha
                 var shares = await Door(friend.Brain.Value).SharedWithCaller();
                 pointers.AddRange(shares.Select(share => new SharedPointer(friend.Brain.Value, friend.Account.Value, share.Id, share.Path, share.IsFolder, share.Role)));
             }
-            catch (UnauthorizedAccessException refused) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SharedWithMeNeuron>.Instance.LogSwallowed(refused, "a friend's door shares nothing with this brain"); }
+            catch (UnauthorizedAccessException refused) { logger.LogSwallowed(refused, "a friend's door shares nothing with this brain"); }
             catch (Exception error) when (error is TimeoutException or IOException)
             {
                 pointers.AddRange(State.Pointers.Where(pointer => pointer.OwnerBrain == friend.Brain.Value));
@@ -88,7 +89,7 @@ internal sealed class SharedWithMeNeuron(IServiceProvider services) : Neuron<Sha
     // The owner of this brain, as a person.
     private async Task Person()
     {
-        var (_, brain) = await PersonActs.Require(Context.Caller, Owners, GetLogger());
+        var (_, brain) = await PersonActs.Require(Context.Caller, Owners, logger);
         if (brain != Id.Brain) { throw PersonActs.Refused(); }
     }
 

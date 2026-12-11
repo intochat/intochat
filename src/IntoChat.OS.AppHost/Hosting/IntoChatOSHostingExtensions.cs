@@ -2,6 +2,7 @@ using System.Reflection;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Azure;
+using Aspire.Hosting.Dotnet;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS;
@@ -148,7 +149,7 @@ public static class IntoChatOSHostingExtensions
         { builder.Resource.Annotations.Remove(gateway); }
         // Development clustering advertises localhost. Local executables must bind that address
         // too, rather than Orleans selecting a VPN/container adapter address.
-        if (brain.Clustering is null && builder.Resource is ProjectResource or ExecutableResource or global::Aspire.Hosting.Dotnet.DotnetProjectResource)
+        if (brain.Clustering is null && builder.Resource is ProjectResource or ExecutableResource or DotnetProjectResource)
         {
             builder.WithEnvironment("Orleans__Endpoints__AdvertisedIPAddress", "127.0.0.1");
             // Orleans system-target addresses carry the real port; a TCP proxy port cannot

@@ -447,7 +447,7 @@ internal sealed class SdkFoundryLocalApi(ILogger<SdkFoundryLocalApi> logger) : I
         private static async Task<string> RunAudioSessionAsync(IModel model, string audioFilePath, CancellationToken ct)
         {
             using var session = new AudioSession(model);
-            using var request = new global::Microsoft.AI.Foundry.Local.Request();
+            using var request = new Microsoft.AI.Foundry.Local.Request();
             request.AddItem(new AudioItem(audioFilePath));
             using var response = await session.ProcessRequestAsync(request, ct).ConfigureAwait(false);
             return response

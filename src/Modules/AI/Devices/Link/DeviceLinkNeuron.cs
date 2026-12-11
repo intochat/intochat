@@ -11,6 +11,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Devices.Link;
@@ -40,6 +41,8 @@ internal sealed class DeviceLinkNeuron(
     CloudClient cloud,
     ILogger<DeviceLinkNeuron>? logger = null) : Neuron<DeviceLinkRecord>, IDeviceLink
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DeviceLinkNeuron>.Instance;
+
     public async Task<LinkStatus> Join(Uri server, Code code)
     {
         ArgumentNullException.ThrowIfNull(server);
@@ -141,7 +144,7 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (DeviceLinkRevokedException error)
         {
-            logger?.LogInformation(error, "Device link was revoked by the cloud.");
+            _logger.LogInformation(error, "Device link was revoked by the cloud.");
             await credentials.Revoke();
             var revoked = WithState(LinkState.Revoked, State.LastContactedAt);
             await Store(revoked);
@@ -150,7 +153,7 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (HttpRequestException error)
         {
-            logger?.LogWarning(error, "Device link status check failed; marking offline.");
+            _logger.LogWarning(error, "Device link status check failed; marking offline.");
             var offline = WithState(LinkState.Offline, State.LastContactedAt);
             await Store(offline);
             await MarkComputeOfflineBestEffortAsync().ConfigureAwait(true);
@@ -158,7 +161,7 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (TaskCanceledException error)
         {
-            logger?.LogWarning(error, "Device link status check timed out; marking offline.");
+            _logger.LogWarning(error, "Device link status check timed out; marking offline.");
             var offline = WithState(LinkState.Offline, State.LastContactedAt);
             await Store(offline);
             await MarkComputeOfflineBestEffortAsync().ConfigureAwait(true);
@@ -245,7 +248,7 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (DeviceLinkRevokedException error)
         {
-            logger?.LogInformation(error, "Device link was revoked while updating compute capabilities.");
+            _logger.LogInformation(error, "Device link was revoked while updating compute capabilities.");
             await credentials.Revoke();
             var revoked = new DeviceLinkRecord
             {
@@ -266,11 +269,11 @@ internal sealed class DeviceLinkNeuron(
         }
         catch (HttpRequestException error)
         {
-            logger?.LogWarning(error, "Could not push capability update to cloud; local consent persisted and will reconcile on next heartbeat.");
+            _logger.LogWarning(error, "Could not push capability update to cloud; local consent persisted and will reconcile on next heartbeat.");
         }
         catch (TaskCanceledException error)
         {
-            logger?.LogWarning(error, "Timed out pushing capability update to cloud; local consent persisted and will reconcile on next heartbeat.");
+            _logger.LogWarning(error, "Timed out pushing capability update to cloud; local consent persisted and will reconcile on next heartbeat.");
         }
 
         await SyncLocalComputeRouterAsync(next, thumbprint, now).ConfigureAwait(true);
@@ -289,15 +292,15 @@ internal sealed class DeviceLinkNeuron(
             }
             catch (DeviceLinkRevokedException error)
             {
-                logger?.LogInformation(error, "Device link was already revoked when leaving.");
+                _logger.LogInformation(error, "Device link was already revoked when leaving.");
             }
             catch (HttpRequestException error)
             {
-                logger?.LogWarning(error, "Could not reach cloud while leaving; clearing local credentials.");
+                _logger.LogWarning(error, "Could not reach cloud while leaving; clearing local credentials.");
             }
             catch (TaskCanceledException error)
             {
-                logger?.LogWarning(error, "Timed out notifying cloud while leaving; clearing local credentials.");
+                _logger.LogWarning(error, "Timed out notifying cloud while leaving; clearing local credentials.");
             }
         }
 

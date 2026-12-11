@@ -6,6 +6,8 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Link;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Devices;
 
@@ -16,7 +18,8 @@ internal sealed class DeviceNeuron(
     IEnumerable<ILocalRuntime> runtimes,
     DeviceInstaller installer,
     EdgeAuthority? edge = null,
-    DeviceWorker? worker = null) : Neuron<DeviceState>, IDevice, IDeviceInstallReports
+    DeviceWorker? worker = null,
+    ILogger<DeviceNeuron>? logger = null) : Neuron<DeviceState>, IDevice, IDeviceInstallReports
 {
     private const int MaxRecent = 20;
 
@@ -24,6 +27,7 @@ internal sealed class DeviceNeuron(
     private IModelCatalog ModelCatalog => Brain.Get<IModelCatalog>("main");
 
     private readonly ILocalRuntime[] _runtimes = LocalRuntimeSurvey.Order(runtimes);
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DeviceNeuron>.Instance;
 
     private string KeyMachineId => Id.Key.StartsWith("devices/", StringComparison.Ordinal)
         ? Id.Key["devices/".Length..]
@@ -347,7 +351,7 @@ internal sealed class DeviceNeuron(
         // 1. Check installed models across all runtimes first.
         foreach (var runtime in _runtimes)
         {
-            var installed = await LocalRuntimeSurvey.InstalledAsync(runtime, ct).ConfigureAwait(true);
+            var installed = await LocalRuntimeSurvey.InstalledAsync(runtime, ct, _logger).ConfigureAwait(true);
             var hit = installed.FirstOrDefault(c => string.Equals(c.Id.Value, model.Value, StringComparison.OrdinalIgnoreCase));
             if (hit is not null)
             {
@@ -378,7 +382,7 @@ internal sealed class DeviceNeuron(
         // 3. Fallback to dynamic catalog survey for attached/custom runtimes (e.g. Ollama, LM Studio).
         foreach (var runtime in _runtimes)
         {
-            var catalog = await LocalRuntimeSurvey.CatalogAsync(runtime, ct).ConfigureAwait(true);
+            var catalog = await LocalRuntimeSurvey.CatalogAsync(runtime, ct, _logger).ConfigureAwait(true);
             var catalogHit = catalog.FirstOrDefault(c => string.Equals(c.Id.Value, model.Value, StringComparison.OrdinalIgnoreCase));
             if (catalogHit is not null)
             {
@@ -415,13 +419,13 @@ internal sealed class DeviceNeuron(
     private static bool IsActiveState(InstallState state)
         => state is InstallState.Queued or InstallState.Downloading or InstallState.Verifying;
 
-    private static async Task<(ILocalRuntime Runtime, RuntimeStatus Probe, ModelCard[] Installed, HashSet<ModelId> Loaded, ModelCard[] Catalog)> ReadRuntimeAsync(ILocalRuntime runtime)
+    private async Task<(ILocalRuntime Runtime, RuntimeStatus Probe, ModelCard[] Installed, HashSet<ModelId> Loaded, ModelCard[] Catalog)> ReadRuntimeAsync(ILocalRuntime runtime)
     {
         var ct = CancellationToken.None;
-        var probe = await LocalRuntimeSurvey.ProbeAsync(runtime, ct).ConfigureAwait(true);
-        var installed = await LocalRuntimeSurvey.InstalledAsync(runtime, ct).ConfigureAwait(true);
-        var loaded = await LocalRuntimeSurvey.LoadedAsync(runtime, ct).ConfigureAwait(true);
-        var catalog = await LocalRuntimeSurvey.CatalogAsync(runtime, ct).ConfigureAwait(true);
+        var probe = await LocalRuntimeSurvey.ProbeAsync(runtime, ct, _logger).ConfigureAwait(true);
+        var installed = await LocalRuntimeSurvey.InstalledAsync(runtime, ct, _logger).ConfigureAwait(true);
+        var loaded = await LocalRuntimeSurvey.LoadedAsync(runtime, ct, _logger).ConfigureAwait(true);
+        var catalog = await LocalRuntimeSurvey.CatalogAsync(runtime, ct, _logger).ConfigureAwait(true);
         return (runtime, probe, installed, loaded, catalog);
     }
 }

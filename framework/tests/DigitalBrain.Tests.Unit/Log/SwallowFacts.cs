@@ -44,11 +44,6 @@ public sealed class SwallowFacts
         public object? GetService(Type serviceType) => throw new NotSupportedException("No services wired.");
     }
 
-    private sealed class LoggerTestNeuron : Neuron
-    {
-        public ILogger ReadLogger(string? category = null) => GetLogger(category);
-    }
-
     [Fact]
     public void LogSwallowed_emits_at_warning_level_with_exception_and_context()
     {
@@ -103,49 +98,29 @@ public sealed class SwallowFacts
     }
 
     [Fact]
-    public void Neuron_GetLogger_returns_host_factory_logger_when_available()
+    public void NeuronServices_resolves_generic_logger_from_host_factory_when_available()
     {
         var recording = new RecordingLogger();
         var factory = new RecordingLoggerFactory(recording);
-        var context = new RecordingContext(new(new BrainId("b"), "test", "k"))
-        {
-            RecordedServices = new LoggerServiceProvider(factory),
-        };
-        var neuron = new LoggerTestNeuron();
-        neuron.Attach(context);
+        var services = new NeuronServices(new LoggerServiceProvider(factory), new(new BrainId("b"), "test", "k"), []);
 
-        var logger = neuron.ReadLogger("Custom.Category");
+        var logger = services.GetService(typeof(ILogger<SwallowFacts>)) as ILogger<SwallowFacts>;
+
+        Assert.NotNull(logger);
         logger.LogSwallowed(new InvalidOperationException("err"), "custom failure");
 
-        Assert.Equal("Custom.Category", factory.LastCategory);
-        Assert.Same(recording, logger);
+        Assert.Equal(typeof(SwallowFacts).FullName, factory.LastCategory);
         Assert.Single(recording.Entries);
     }
 
     [Fact]
-    public void Neuron_GetLogger_falls_back_to_trace_logger_when_host_unavailable_or_null_factory()
+    public void NeuronServices_falls_back_to_null_logger_when_host_has_no_factory()
     {
-        var detached = new LoggerTestNeuron();
-        var detachedLogger = detached.ReadLogger();
-        Assert.NotNull(detachedLogger);
-        detachedLogger.LogSwallowed(new InvalidOperationException("err"), "detached swallow");
+        var withoutFactory = new NeuronServices(new LoggerServiceProvider(null), new(new BrainId("b"), "test", "k"), []);
+        var logger = withoutFactory.GetService(typeof(ILogger<SwallowFacts>)) as ILogger<SwallowFacts>;
+        Assert.Same(NullLogger<SwallowFacts>.Instance, logger);
 
-        var nullContext = new RecordingContext(new(new BrainId("b"), "test", "k"))
-        {
-            RecordedServices = new LoggerServiceProvider(NullLoggerFactory.Instance),
-        };
-        var withNullFactory = new LoggerTestNeuron();
-        withNullFactory.Attach(nullContext);
-        var safeLogger = withNullFactory.ReadLogger();
-        safeLogger.LogSwallowed(new InvalidOperationException("err"), "null factory fallback");
-
-        var throwingContext = new RecordingContext(new(new BrainId("b"), "test", "k"))
-        {
-            RecordedServices = new ThrowingServiceProvider(),
-        };
-        var withThrowing = new LoggerTestNeuron();
-        withThrowing.Attach(throwingContext);
-        var fallbackLogger = withThrowing.ReadLogger();
-        fallbackLogger.LogSwallowed(new InvalidOperationException("err"), "throwing services fallback");
+        var throwing = new NeuronServices(new ThrowingServiceProvider(), new(new BrainId("b"), "test", "k"), []);
+        Assert.Throws<NotSupportedException>(() => throwing.GetService(typeof(ILogger<SwallowFacts>)));
     }
 }

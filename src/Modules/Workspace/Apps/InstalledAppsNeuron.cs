@@ -5,6 +5,8 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.UI;
 using IntoChat.OS.Runtime;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -16,10 +18,11 @@ namespace IntoChat.OS.Modules.Apps;
 /// </summary>
 [Neuron("apps.installed")]
 internal sealed class InstalledAppsNeuron(
+    ILogger<InstalledAppsNeuron> logger,
     FeatureCatalog? catalog = null,
     INeuronProxies? proxies = null,
     IBrainObserver? observer = null,
-    global::Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : DigitalBrain.Neurons.Neuron, IInstalledApps
+    IConfiguration? configuration = null) : DigitalBrain.Neurons.Neuron, IInstalledApps
 {
     private readonly AppVisibilityPolicy visibility = new(configuration);
 
@@ -144,7 +147,7 @@ internal sealed class InstalledAppsNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledAppsNeuron>.Instance.LogSwallowed(error, "Runtime IApp enumeration is optional when running standalone.");
+                logger.LogSwallowed(error, "Runtime IApp enumeration is optional when running standalone.");
             }
         }
 

@@ -333,7 +333,7 @@ public static class ShellHostingExtensions
             var vmCheck = resourceName + "-vm";
             appHost.Services.AddHealthChecks().Add(new HealthCheckRegistration(
                 vmCheck,
-                _ => new FlutterVmHealthCheck(ddsPort),
+                sp => new FlutterVmHealthCheck(ddsPort, sp.GetService<ILogger<FlutterVmHealthCheck>>()),
                 failureStatus: null,
                 tags: null));
             host.WithHealthCheck(vmCheck);
@@ -358,7 +358,7 @@ public static class ShellHostingExtensions
                         }
                         catch (Exception ex)
                         {
-                            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogWarning(ex, "Flutter hot reload command failed.");
+                            context.Logger.LogWarning(ex, "Flutter hot reload command failed.");
                             return CommandResults.Failure(ex.Message);
                         }
                     },
@@ -501,10 +501,10 @@ public static class ShellHostingExtensions
                 + "under the repository root, or pass FlutterHostOptions.WorkingDirectory.");
         }
 
-        private sealed class FlutterVmHealthCheck(int ddsPort) : IHealthCheck
+        private sealed class FlutterVmHealthCheck(int ddsPort, ILogger<FlutterVmHealthCheck>? logger = null) : IHealthCheck
         {
             public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
-                => await FlutterVmService.IsReadyAsync(ddsPort, cancellationToken).ConfigureAwait(false)
+                => await FlutterVmService.IsReadyAsync(ddsPort, cancellationToken, logger).ConfigureAwait(false)
                     ? HealthCheckResult.Healthy()
                     : HealthCheckResult.Unhealthy("Waiting for the Flutter desktop window and Dart VM service.");
         }

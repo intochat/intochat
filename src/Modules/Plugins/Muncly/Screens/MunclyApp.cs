@@ -25,6 +25,7 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Muncly.Screens;
@@ -36,14 +37,11 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
     public const string AppName = "muncly";
     public const string ConnectFormKey = "muncly-connect";
 
-    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MunclyApp>.Instance;
-
     private IConfiguration? Configuration { get; }
     private ISecretVaultPort? SecretVaultPort { get; }
     private IConnectionSecretBinder? ConnectionSecretBinder { get; }
-    private ILogger<MunclyApp>? InjectedLogger { get; }
+    private readonly ILogger _logger;
     private IEgress? Egress { get; }
-    private ILogger Log => InjectedLogger ?? ConsoleLog;
 
     public MunclyApp() : this(null, null, null, null, null) { }
 
@@ -58,7 +56,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
         Egress = egress;
         Configuration = configuration;
         SecretVaultPort = secretVaultPort;
-        InjectedLogger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<MunclyApp>.Instance;
         ConnectionSecretBinder = connectionSecretBinder;
     }
 
@@ -83,7 +81,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
     {
         await base.OnActivate(cancellationToken);
         await FollowChild<IMunclyFormControl, Submitted>(ConnectFormKey);
-        Log.LogDebug("Activated MunclyApp screen.");
+        _logger.LogDebug("Activated MunclyApp screen.");
         var hydrated = await CheckEmbedAsync(await HydrateFromConnectionAsync(State, cancellationToken), cancellationToken);
         if (hydrated != State)
         {
@@ -277,7 +275,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
                     }
                     catch (Exception readError) when (readError is not OperationCanceledException)
                     {
-                        Log.LogDebug(readError, "IMcpToolConnection.ReadState after Muncly binder BindAsync failed.");
+                        _logger.LogDebug(readError, "IMcpToolConnection.ReadState after Muncly binder BindAsync failed.");
                     }
                 }
                 else if (!string.IsNullOrWhiteSpace(tokenRef))
@@ -296,7 +294,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
                     }
                     catch (Exception probeError) when (probeError is not OperationCanceledException)
                     {
-                        Log.LogDebug(probeError, "IConnection.Probe after Muncly Connect failed.");
+                        _logger.LogDebug(probeError, "IConnection.Probe after Muncly Connect failed.");
                     }
 
                     connStatus = connView.Status;
@@ -307,7 +305,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
                     }
                     catch (Exception readError) when (readError is not OperationCanceledException)
                     {
-                        Log.LogDebug(readError, "IMcpToolConnection.ReadState after Muncly Connect failed.");
+                        _logger.LogDebug(readError, "IMcpToolConnection.ReadState after Muncly Connect failed.");
                     }
                 }
                 else
@@ -342,7 +340,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogDebug(error, "Connecting Muncly MCP connection neuron failed; keeping endpoint state.");
+                _logger.LogDebug(error, "Connecting Muncly MCP connection neuron failed; keeping endpoint state.");
                 connStatus = ConnectionStatus.Failing;
                 detail = error.Message;
             }
@@ -392,7 +390,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogDebug(error, "IMcpToolConnection.ReadState is optional when hydrating MunclyApp.");
+                _logger.LogDebug(error, "IMcpToolConnection.ReadState is optional when hydrating MunclyApp.");
             }
         }
 
@@ -435,7 +433,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogDebug(error, "ISecretVaultPort.Resolve failed for Muncly Bearer token.");
+            _logger.LogDebug(error, "ISecretVaultPort.Resolve failed for Muncly Bearer token.");
             return null;
         }
     }
@@ -458,8 +456,8 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
             return state;
         }
 
-        var blocked = await EmbedPolicy.CheckAsync(Egress.Client(EmbedPolicy.HttpClientName), state.BaseUrl, Log, ct);
-        Log.LogDebug("Muncly CRM at {Url} {Verdict} framing.", state.BaseUrl, blocked ? "refuses" : "allows");
+        var blocked = await EmbedPolicy.CheckAsync(Egress.Client(EmbedPolicy.HttpClientName), state.BaseUrl, _logger, ct);
+        _logger.LogDebug("Muncly CRM at {Url} {Verdict} framing.", state.BaseUrl, blocked ? "refuses" : "allows");
         return state with { EmbedBlocked = blocked, EmbedCheckedFor = state.BaseUrl };
     }
 
@@ -473,7 +471,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
 
     private NeuronId? TryConnectionId()
     {
-        var brain = ResolveBrainId(error => Log.LogDebug(error, "Muncly brain id is unavailable during detached preview."));
+        var brain = ResolveBrainId(error => _logger.LogDebug(error, "Muncly brain id is unavailable during detached preview."));
         return brain is { Value.Length: > 0 } b
             ? IMcpToolConnection.NeuronIdOf(b, MunclyOptions.DefaultMcpServerName)
             : null;

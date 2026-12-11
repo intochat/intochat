@@ -2,6 +2,7 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 
@@ -13,7 +14,7 @@ internal static class RunsPage
 {
     internal static void Map(IEndpointRouteBuilder app)
     {
-        app.MapGet("/runs.json", async (string? id, int? limit, IServiceProvider services) =>
+        app.MapGet("/runs.json", async (string? id, int? limit, IServiceProvider services, [FromServices] ILoggerFactory loggerFactory) =>
         {
             var brain = ((services.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient)?.Current ?? throw new UnauthorizedAccessException("The request carries no caller.")).Brain.Value;
             BehaviorScriptManifest[] mounted;
@@ -23,7 +24,7 @@ internal static class RunsPage
             }
             catch (Exception ex)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogDebug(ex, "IBehaviorHost unavailable on /runs.json.");
+                loggerFactory.CreateLogger(typeof(RunsPage)).LogDebug(ex, "IBehaviorHost unavailable on /runs.json.");
                 mounted = [];
             }
 

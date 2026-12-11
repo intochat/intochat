@@ -6,6 +6,7 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans.Runtime;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit.Operations;
@@ -60,12 +61,12 @@ public sealed class OperationRecoveryFacts
             .AddSingleton<IOperationDriverLifetime>(new SiloDriverLifetime(siloDetails, membership))
             .BuildServiceProvider();
         var context = new FakeNeuronContext(new(new("owner"), "runtime.operation", "pending"), services);
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
         await neuron.Begin(new("pending", "owner", "files", "primitive", "{}", null, null, OperationPhase.Running,
             false, 0, null, context.Time.GetUtcNow(), context.Time.GetUtcNow(), DriverLifetime: Driver.ToParsableString()));
         // Ordinary entity eviction on another live silo must not affect the driver.
-        var replacement = new OperationNeuron();
+        var replacement = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(replacement, context);
         await NeuronAttachment.Activate(replacement, TestContext.Current.CancellationToken);
         Assert.Equal(OperationPhase.Running, (await replacement.Get())!.Phase);
@@ -98,7 +99,7 @@ public sealed class OperationRecoveryFacts
         using var services = new ServiceCollection().AddSingleton<IClusterMembershipService>(membership)
             .AddSingleton<IOperationDriverLifetime>(lifetime).BuildServiceProvider();
         var context = new FakeNeuronContext(new(new("owner"), "runtime.operation", "process"), services);
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
         await context.MemoryState.Save(new OperationState("process", "owner", "files", "primitive", "{}", null, null, OperationPhase.Running,
             false, 0, null, context.Time.GetUtcNow(), context.Time.GetUtcNow(), Driver.ToParsableString(), "exact-process"), []);
@@ -122,7 +123,7 @@ public sealed class OperationRecoveryFacts
     {
         using var services = new ServiceCollection().AddSingleton<IOperationDriverLifetime>(new Lifetime(true)).BuildServiceProvider();
         var context = new FakeNeuronContext(new(new("owner"), "runtime.operation", "local"), services);
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
         await neuron.Begin(new("local", "owner", "files", "primitive", "{}", null, null, OperationPhase.Running,
             false, 0, null, context.Time.GetUtcNow(), context.Time.GetUtcNow(), Driver.ToParsableString(), "exact-process"));
@@ -137,7 +138,7 @@ public sealed class OperationRecoveryFacts
         using var services = new ServiceCollection().AddSingleton<IOperationDriverLifetime>(lifetime)
             .AddSingleton<IClusterMembershipService>(new Membership { CurrentSnapshot = Snapshot((Other, SiloStatus.Active)) }).BuildServiceProvider();
         var context = new FakeNeuronContext(new(new("owner"), "runtime.operation", "old"), services);
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
         await neuron.Begin(new("old", "owner", "files", "primitive", "{}", null, null, OperationPhase.Running,
             false, 0, null, context.Time.GetUtcNow(), context.Time.GetUtcNow(), Driver.ToParsableString()));
@@ -161,7 +162,7 @@ public sealed class OperationRecoveryFacts
         var context = new FakeNeuronContext(new(new("owner"), "runtime.operation", "legacy"), services);
         await context.MemoryState.Save(new OperationState("legacy", "owner", "files", "primitive", "{}", null, null,
             OperationPhase.Running, false, 0, null, context.Time.GetUtcNow(), context.Time.GetUtcNow()), []);
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
         await NeuronAttachment.Activate(neuron, TestContext.Current.CancellationToken);
         await neuron.Reconcile();

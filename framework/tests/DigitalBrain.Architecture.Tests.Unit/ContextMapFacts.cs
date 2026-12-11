@@ -75,12 +75,12 @@ public sealed class ContextMapFacts
         "DigitalBrain.Screen`1 -> DigitalBrain.Units.PublishedView",
         "DigitalBrain.StoredState`1 -> DigitalBrain.Units.PublishedView",
         "DigitalBrain.Units.InstallsNeuron -> DigitalBrain.Confirmation.ConfirmationResolved",
-        "DigitalBrain.Units.InstallsNeuron+<Install>d__4 -> DigitalBrain.Confirmation.ConfirmationPlan",
-        "DigitalBrain.Units.InstallsNeuron+<Install>d__4 -> DigitalBrain.Confirmation.ConfirmationResult",
-        "DigitalBrain.Units.InstallsNeuron+<Install>d__4 -> DigitalBrain.Confirmation.IConfirmationRequests",
-        "DigitalBrain.Units.InstallsNeuron+<OnResolved>d__7 -> DigitalBrain.Confirmation.ConfirmationResolved",
-        "DigitalBrain.Units.InstallsNeuron+<OnResolved>d__7 -> DigitalBrain.Confirmation.ConfirmationResult",
-        "DigitalBrain.Units.InstallsNeuron+<OnResolved>d__7 -> DigitalBrain.Confirmation.IConfirmationRequests",
+        "DigitalBrain.Units.InstallsNeuron+<Install>d__5 -> DigitalBrain.Confirmation.ConfirmationPlan",
+        "DigitalBrain.Units.InstallsNeuron+<Install>d__5 -> DigitalBrain.Confirmation.ConfirmationResult",
+        "DigitalBrain.Units.InstallsNeuron+<Install>d__5 -> DigitalBrain.Confirmation.IConfirmationRequests",
+        "DigitalBrain.Units.InstallsNeuron+<OnResolved>d__8 -> DigitalBrain.Confirmation.ConfirmationResolved",
+        "DigitalBrain.Units.InstallsNeuron+<OnResolved>d__8 -> DigitalBrain.Confirmation.ConfirmationResult",
+        "DigitalBrain.Units.InstallsNeuron+<OnResolved>d__8 -> DigitalBrain.Confirmation.IConfirmationRequests",
     };
 
     // Compiler-embedded and source-generated top-level types (e.g. the JSON source contexts) are not ours;

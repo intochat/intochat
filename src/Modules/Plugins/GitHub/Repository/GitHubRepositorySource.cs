@@ -10,6 +10,8 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Infrastructure.Contracts.Http;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -25,14 +27,20 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
     private readonly GitHubInstallationTokens _tokens;
     private readonly IEgress _egress;
     private readonly TimeProvider _time;
+    private readonly ILogger _logger;
 
-    public GitHubRepositorySource(GitHubInstallationTokens tokens, IEgress egress, TimeProvider? time = null)
+    public GitHubRepositorySource(
+        GitHubInstallationTokens tokens,
+        IEgress egress,
+        TimeProvider? time = null,
+        ILogger<GitHubRepositorySource>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(tokens);
         ArgumentNullException.ThrowIfNull(egress);
         _tokens = tokens;
         _egress = egress;
         _time = time ?? TimeProvider.System;
+        _logger = (ILogger?)logger ?? NullLogger<GitHubRepositorySource>.Instance;
     }
 
     private HttpClient Client() => _egress.Client(HttpClientName);
@@ -236,7 +244,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
             }
             catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubRepositorySource>.Instance.LogSwallowed(error, "reading GitHub pull request merge commit checks");
+                _logger.LogSwallowed(error, "reading GitHub pull request merge commit checks");
                 complete = false;
             }
         }
@@ -754,7 +762,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource
         }
         catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException or JsonException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubRepositorySource>.Instance.LogSwallowed(error, operation);
+            _logger.LogSwallowed(error, operation);
             return [];
         }
     }

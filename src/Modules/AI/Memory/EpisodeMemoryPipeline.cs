@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using IntoChat.OS.Modules.RelateDb;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -14,9 +16,12 @@ namespace IntoChat.OS.Modules.AI.Memory;
 /// Enforces strict trust boundaries so non-owner participant speech is recorded as attributed episodic
 /// facts and NEVER mutates <see cref="MemoryTrustLevel.OwnerDirect"/> preferences.
 /// </summary>
-internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorIndex)
+internal sealed partial class EpisodeMemoryPipeline(
+    IVectorMemoryIndex vectorIndex,
+    ILogger<EpisodeMemoryPipeline>? logger = null)
 {
     private const int MaxChunkChars = 1_800;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<EpisodeMemoryPipeline>.Instance;
 
     public async Task RecordInstantTurnChunkAsync(
         string brainId,
@@ -334,13 +339,13 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"EpisodeMemoryPipeline RelateDB context query skipped: {ex.Message}");
+            LogRelateContextQuerySkipped(_logger, ex);
         }
 
         return ([.. prefs], [.. facts.Take(6)]);
     }
 
-    private static async Task UpsertGraphTurnMetadataAsync(
+    private async Task UpsertGraphTurnMetadataAsync(
         string brainId,
         string memoryId,
         string conversationId,
@@ -406,11 +411,11 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"EpisodeMemoryPipeline turn graph upsert skipped: {ex.Message}");
+            LogTurnGraphUpsertSkipped(_logger, ex);
         }
     }
 
-    private static async Task UpsertEpisodeGraphAsync(
+    private async Task UpsertEpisodeGraphAsync(
         string brainId,
         string memoryId,
         MemoryEpisodeInput episode,
@@ -495,7 +500,7 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"EpisodeMemoryPipeline episode graph upsert skipped: {ex.Message}");
+            LogEpisodeGraphUpsertSkipped(_logger, ex);
         }
     }
 
@@ -667,4 +672,13 @@ internal sealed partial class EpisodeMemoryPipeline(IVectorMemoryIndex vectorInd
 
     [GeneratedRegex(@"\b(?:i will|i'll|todo:|action item:|need to send|follow up|я отправлю|я сделаю|нужно сделать)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ActionCueRegex();
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "EpisodeMemoryPipeline RelateDB context query skipped")]
+    private static partial void LogRelateContextQuerySkipped(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "EpisodeMemoryPipeline turn graph upsert skipped")]
+    private static partial void LogTurnGraphUpsertSkipped(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "EpisodeMemoryPipeline episode graph upsert skipped")]
+    private static partial void LogEpisodeGraphUpsertSkipped(ILogger logger, Exception error);
 }

@@ -1,4 +1,4 @@
-using global::Azure;
+using Azure;
 
 namespace IntoChat.OS.Modules.Microsoft.Azure;
 

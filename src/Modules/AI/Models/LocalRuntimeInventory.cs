@@ -4,8 +4,10 @@ using DigitalBrain.Brains;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
@@ -46,11 +48,12 @@ internal sealed record LocalRuntimeSnapshot(
 /// Probes registered <see cref="ILocalRuntime"/> instances and <see cref="IDeviceChatRoute"/> into
 /// an immutable <see cref="LocalRuntimeSnapshot"/> and resolves local runtime ownership for models.
 /// </summary>
-internal sealed class LocalRuntimeInventory
+internal sealed partial class LocalRuntimeInventory
 {
     private readonly IServiceProvider? _services;
     private readonly IEnumerable<ILocalRuntime>? _localRuntimes;
     private readonly IDeviceChatRoute? _deviceRoute;
+    private readonly ILogger _logger;
 
     internal static readonly AiProvider[] CloudChatProviders =
     [
@@ -62,18 +65,26 @@ internal sealed class LocalRuntimeInventory
         AiProvider.AzureFoundry,
     ];
 
-    internal LocalRuntimeInventory(IServiceProvider services, IEnumerable<ILocalRuntime>? localRuntimes = null)
+    internal LocalRuntimeInventory(
+        IServiceProvider services,
+        IEnumerable<ILocalRuntime>? localRuntimes = null,
+        ILogger<LocalRuntimeInventory>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         _services = services;
         _localRuntimes = localRuntimes;
+        _logger = (ILogger?)logger ?? NullLogger<LocalRuntimeInventory>.Instance;
     }
 
-    internal LocalRuntimeInventory(IEnumerable<ILocalRuntime> localRuntimes, IDeviceChatRoute? deviceRoute = null)
+    internal LocalRuntimeInventory(
+        IEnumerable<ILocalRuntime> localRuntimes,
+        IDeviceChatRoute? deviceRoute = null,
+        ILogger<LocalRuntimeInventory>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(localRuntimes);
         _localRuntimes = localRuntimes;
         _deviceRoute = deviceRoute;
+        _logger = (ILogger?)logger ?? NullLogger<LocalRuntimeInventory>.Instance;
     }
 
     internal static bool IsCloudChatProvider(AiProvider provider)
@@ -99,7 +110,7 @@ internal sealed class LocalRuntimeInventory
 
     private bool IsCloudOnlyTopology => string.Equals(
         IntoChat.OS.Host.Configuration.IntoChatOSNames.CanonicalTopology(
-            _services?.GetService<global::Microsoft.Extensions.Configuration.IConfiguration>()?[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]),
+            _services?.GetService<IConfiguration>()?[IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey]),
         IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyCloud,
         StringComparison.Ordinal);
 
@@ -122,7 +133,7 @@ internal sealed class LocalRuntimeInventory
         var installedById = ImmutableDictionary.CreateBuilder<string, InstalledLocalModel>(StringComparer.OrdinalIgnoreCase);
         var providerProbes = ImmutableDictionary.CreateBuilder<AiProvider, ProviderProbeState>();
 
-        foreach (var (runtime, probe, installed) in await LocalRuntimeSurvey.ReadAsync(ActiveRuntimes(), ct).ConfigureAwait(false))
+        foreach (var (runtime, probe, installed) in await LocalRuntimeSurvey.ReadAsync(ActiveRuntimes(), ct, _logger).ConfigureAwait(false))
         {
             var runtimeProvider = ProviderOf(runtime.Id);
 
@@ -205,7 +216,7 @@ internal sealed class LocalRuntimeInventory
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalRuntimeInventory>.Instance.LogSwallowed(error, $"listing routed device models for brain '{owner.Value}'");
+            LogRouteModelsFailed(_logger, error, owner.Value);
             return [];
         }
     }
@@ -225,7 +236,7 @@ internal sealed class LocalRuntimeInventory
 
         foreach (var candidate in matching)
         {
-            var installed = await LocalRuntimeSurvey.InstalledAsync(candidate, ct).ConfigureAwait(false);
+            var installed = await LocalRuntimeSurvey.InstalledAsync(candidate, ct, _logger).ConfigureAwait(false);
             if (installed.Any(c => string.Equals(c.Id.Value, modelId, StringComparison.OrdinalIgnoreCase)))
             {
                 return candidate;
@@ -239,7 +250,7 @@ internal sealed class LocalRuntimeInventory
     {
         foreach (var runtime in ActiveRuntimes())
         {
-            foreach (var installed in await LocalRuntimeSurvey.InstalledAsync(runtime, ct).ConfigureAwait(false))
+            foreach (var installed in await LocalRuntimeSurvey.InstalledAsync(runtime, ct, _logger).ConfigureAwait(false))
             {
                 if (string.Equals(installed.Id.Value, id.Value, StringComparison.OrdinalIgnoreCase)
                     || KnownModels.Find(installed.Id.Value)?.Id == id)
@@ -276,4 +287,7 @@ internal sealed class LocalRuntimeInventory
         var client = await route.Chat(new BrainId(brainId), deviceRef, ct).ConfigureAwait(false);
         return client is not null ? (client, null) : (null, "offline");
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: listing routed device models for brain '{BrainId}'")]
+    private static partial void LogRouteModelsFailed(ILogger logger, Exception error, string brainId);
 }

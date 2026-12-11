@@ -8,6 +8,7 @@ using DigitalBrain.Runtime.Orleans.Capabilities;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Kernel;
 
@@ -24,6 +25,7 @@ public sealed class NeuronTypeSearch(
     private const int MaxTake = 100;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<string, float[]> _vectors = new(StringComparer.Ordinal);
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<NeuronTypeSearch>.Instance;
 
     public static NeuronTypeSearch Create(IServiceProvider services) => new(
         services.GetRequiredService<IBrainObserver>(), services.GetServices<IRuntimeCapabilitySource>(), Embeddings(services),
@@ -40,7 +42,7 @@ public sealed class NeuronTypeSearch(
         {
             try { entries.AddRange(await source.Read(brain, ct).ConfigureAwait(false)); }
             catch (Exception error) when (error is not OperationCanceledException)
-            { logger?.LogWarning(error, "Capability source {Source} failed for brain {Brain}", source.GetType().Name, brain); }
+            { _logger.LogWarning(error, "Capability source {Source} failed for brain {Brain}", source.GetType().Name, brain); }
         }
         return entries;
     }
@@ -72,7 +74,7 @@ public sealed class NeuronTypeSearch(
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<NeuronTypeSearch>.Instance).LogWarning(
+            _logger.LogWarning(
                 error,
                 "Embedding search failed; falling back to lexical search.");
             return ByWords(entries, query, take);

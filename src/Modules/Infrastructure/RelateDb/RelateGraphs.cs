@@ -2,12 +2,16 @@ using System.Collections.Concurrent;
 using Azure.Storage.Blobs;
 using DigitalBrain;
 using IntoChat.OS.Modules.LocalDisk;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.RelateDb;
 
 // One embedded store per brain, opened on fast local SSD ({temp}/intochat-relate/{brain}/relate.rl on cloud/container runs,
 // or {home}/brains/{brain}/relate.rl locally) and hydrated/checkpointed to Azure Blob Storage / Azurite with ETag optimistic concurrency.
-internal sealed class RelateGraphs(BrainWorkspaceRoots? roots, BlobContainerClient? checkpointContainer = null) : IRelateGraphs, IDisposable
+internal sealed class RelateGraphs(
+    BrainWorkspaceRoots? roots,
+    BlobContainerClient? checkpointContainer = null,
+    ILogger<RelateGraphService>? logger = null) : IRelateGraphs, IDisposable
 {
     internal const string CheckpointContainerName = "relate-graphs";
 
@@ -22,7 +26,7 @@ internal sealed class RelateGraphs(BrainWorkspaceRoots? roots, BlobContainerClie
                 localPath = Path.Combine(Path.GetTempPath(), "intochat-relate", b.Value, "relate.rl");
             }
             var blob = checkpointContainer?.GetBlobClient($"{b.Value}/relate.rl");
-            return new RelateGraphService(localPath, blob, checkpointContainer);
+            return new RelateGraphService(localPath, blob, checkpointContainer, logger);
         })).Value;
 
     public async Task FlushCheckpointAsync(BrainId brain, CancellationToken ct = default)

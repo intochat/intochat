@@ -3,18 +3,17 @@ using System.Collections.Immutable;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Runtime.Orleans.Signalling;
 
 /// <summary>The silo singleton behind <see cref="IBrainListeners"/>: typed handlers per brain, dispatched by the listener neuron.</summary>
-internal sealed partial class BrainListeners(IServiceProvider services) : IBrainListeners
+internal sealed partial class BrainListeners(IServiceProvider services, ILogger<BrainListeners> logger) : IBrainListeners
 {
     /// <summary>The neuron type of listener neurons.</summary>
     internal const string NeuronType = "runtime.listener";
 
     private readonly ConcurrentDictionary<string, ImmutableArray<Handler>> _handlers = new(StringComparer.Ordinal);
-    private readonly ILogger _log = services.GetService<ILoggerFactory>()?.CreateLogger<BrainListeners>() ?? NullLogger<BrainListeners>.Instance;
+    private readonly ILogger _log = logger ?? throw new ArgumentNullException(nameof(logger));
     private long _failures;
 
     /// <summary>Handlers that threw.</summary>

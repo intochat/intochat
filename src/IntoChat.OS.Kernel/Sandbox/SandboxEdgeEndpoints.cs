@@ -56,6 +56,7 @@ internal static class SandboxEdgeEndpoints
             SandboxInvokeRequest request,
             [FromServices] AppTokenService tokens,
             [FromServices] IServiceProvider services,
+            [FromServices] ILoggerFactory loggers,
             CancellationToken ct) =>
         {
             if (!TryAuthenticate(httpContext.Request, tokens, out var identity))
@@ -65,7 +66,8 @@ internal static class SandboxEdgeEndpoints
 
             if (AcceptsNdjson(httpContext.Request))
             {
-                var streamed = await TryStreamInvokeEdgeAsync(httpContext, identity, request, services, ct).ConfigureAwait(false);
+                var logger = loggers.CreateLogger("IntoChat.OS.Sandbox.Invoke");
+                var streamed = await TryStreamInvokeEdgeAsync(httpContext, identity, request, services, logger, ct).ConfigureAwait(false);
                 if (streamed is not null)
                 {
                     return streamed;
@@ -330,6 +332,7 @@ internal static class SandboxEdgeEndpoints
         VerifiedAppToken identity,
         SandboxInvokeRequest request,
         IServiceProvider services,
+        ILogger logger,
         CancellationToken ct)
     {
         try
@@ -385,7 +388,7 @@ internal static class SandboxEdgeEndpoints
                 return Results.Empty;
             }
 
-            await StreamNdjsonAsync(httpContext, rawStream, ResolveStreamItemType(arranged.Method.ReturnType), ct).ConfigureAwait(false);
+            await StreamNdjsonAsync(httpContext, rawStream, ResolveStreamItemType(arranged.Method.ReturnType), logger, ct).ConfigureAwait(false);
             return Results.Empty;
         }
         catch (Exception error) when (error is UnauthorizedAccessException or DigitalBrain.Capabilities.Storage.Confinement.ConfinementDenied)
@@ -467,7 +470,7 @@ internal static class SandboxEdgeEndpoints
         return returnType.GetInterfaces().Any(static i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IAsyncEnumerable<>));
     }
 
-    private static async Task StreamNdjsonAsync(HttpContext httpContext, object rawStream, Type? declaredItemType, CancellationToken ct)
+    private static async Task StreamNdjsonAsync(HttpContext httpContext, object rawStream, Type? declaredItemType, ILogger logger, CancellationToken ct)
     {
         var headersSent = false;
         try
@@ -497,8 +500,7 @@ internal static class SandboxEdgeEndpoints
         }
         catch (Exception error) when (headersSent && error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
-                .LogSwallowed(error, "Sandbox NDJSON stream faulted after response headers were sent.");
+            logger.LogSwallowed(error, "Sandbox NDJSON stream faulted after response headers were sent.");
             var errJson = JsonSerializer.Serialize(new EdgeStreamError(error.Message), SandboxEdgeJsonContext.Default.EdgeStreamError);
             await httpContext.Response.WriteAsync(errJson + "\n", ct).ConfigureAwait(false);
             await httpContext.Response.Body.FlushAsync(ct).ConfigureAwait(false);

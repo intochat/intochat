@@ -30,7 +30,7 @@ namespace IntoChat.OS.Modules.Apps;
 internal sealed class AppNeuron(
     TimeProvider clock, IOptions<AppsOptions> options,
     IEnumerable<IAppStorageHook> storageHooks,
-    ILogger<AppNeuron>? logger = null,
+    ILogger<AppNeuron> logger,
     IMarketplace? marketplace = null,
     IHostedAppTypes? hostedAppTypes = null,
     IServiceProvider? services = null)
@@ -121,15 +121,14 @@ internal sealed class AppNeuron(
             // A shipped app the host loads (ino, desktop, creator...) is not rebuilt by the Creator: its program is the host's compiled
             // type, so the pre-0.18 leftovers are stripped and the record stays usable.
             var hosted = hostedAppTypes ?? services?.GetService<IHostedAppTypes>();
-            var log = logger ?? services?.GetService<ILogger<AppNeuron>>();
             if (hosted is not null && hosted.IsHostLoaded(Name()))
             {
-                log?.LogInformation(
+                logger.LogInformation(
                     "App {App} carried pre-0.18 leftovers ({Markers}); stripped, the host-loaded program stands.", Key, string.Join(", ", markers));
                 await Persist(next);
                 return false;
             }
-            log?.LogWarning(
+            logger.LogWarning(
                 "App {App} is a pre-0.18 record ({Markers}); it is refused and must be rebuilt.", Key, string.Join(", ", markers));
             // The refusal is durable: the program files and settings are stripped (nothing deploys or retries) and Refused names why, so
             // the activity line below is written once, not once per activation. A rebuild (Import or CompleteBuild) clears Refused.
@@ -141,7 +140,7 @@ internal sealed class AppNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogError(error, "Could not check app {App} for a pre-0.18 record.", Key);
+            logger.LogError(error, "Could not check app {App} for a pre-0.18 record.", Key);
             return false;
         }
     }
@@ -170,7 +169,7 @@ internal sealed class AppNeuron(
         }
         catch (InvalidOperationException error)
         {
-            (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogWarning(
+            logger.LogWarning(
                 error, "Could not import the legacy connections of app {App} into IInstalls.", Key);
         }
     }
@@ -459,7 +458,7 @@ internal sealed class AppNeuron(
             }
             catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException)
             {
-                (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogDebug(
+                logger.LogDebug(
                     error, "Connection catalog unavailable while validating slot bindings for app {App}.", Key);
             }
             return catalogConnections;

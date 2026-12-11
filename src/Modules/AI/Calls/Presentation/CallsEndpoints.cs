@@ -45,7 +45,7 @@ internal static class CallsEndpoints
 {
     public static void MapCallsEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapPost("/ai/calls/join", async (HttpContext http, JoinCallHandler handler, INeuronProxies brains, CancellationToken ct) =>
+        endpoints.MapPost("/ai/calls/join", async (HttpContext http, JoinCallHandler handler, INeuronProxies brains, ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
             if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
 
@@ -84,9 +84,9 @@ internal static class CallsEndpoints
 
             var resolvedModel = req.ModelId;
             var resolvedVoice = req.Voice;
+            var logger = loggerFactory.CreateLogger(nameof(CallsEndpoints));
             if (string.IsNullOrWhiteSpace(resolvedModel) || string.IsNullOrWhiteSpace(resolvedVoice))
             {
-                var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger(nameof(CallsEndpoints));
                 var (userModel, userVoice) = await TryReadBrainVoicePreferencesAsync(brains, caller.Brain, logger, ct).ConfigureAwait(false);
                 resolvedModel ??= userModel;
                 resolvedVoice ??= userVoice;
@@ -107,7 +107,7 @@ internal static class CallsEndpoints
 
                 var roomStatus = await handler.GetRoomStatusAsync(CallId.From(canonicalRoomId), ct, hostBrain: callHost).ConfigureAwait(false);
                 var isVideo = roomStatus?.VideoEnabled ?? false;
-                await TryNotifyConversationCallActivityAsync(brains, conversationHost, canonicalConvId, canonicalRoomId, active: true, videoEnabled: isVideo, http.RequestServices, callHost: callHost.Value).ConfigureAwait(false);
+                await TryNotifyConversationCallActivityAsync(brains, conversationHost, canonicalConvId, canonicalRoomId, active: true, videoEnabled: isVideo, http.RequestServices, logger, callHost: callHost.Value).ConfigureAwait(false);
                 return Results.Ok(ticket);
             }
             catch (UnauthorizedAccessException ex)
@@ -184,7 +184,7 @@ internal static class CallsEndpoints
             }
         });
 
-        endpoints.MapPost("/ai/calls/leave", async (HttpContext http, JoinCallHandler handler, INeuronProxies brains, CancellationToken ct) =>
+        endpoints.MapPost("/ai/calls/leave", async (HttpContext http, JoinCallHandler handler, INeuronProxies brains, ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
             if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
 
@@ -210,7 +210,7 @@ internal static class CallsEndpoints
                 var conversationId = !string.IsNullOrWhiteSpace(req.ConversationId) ? req.ConversationId.Trim() : status?.ConversationId;
                 if (status is { HumanCount: 0 } && !string.IsNullOrWhiteSpace(conversationId))
                 {
-                    _ = TryNotifyConversationCallActivityAsync(brains, conversationHost, conversationId, cleanRoomId, active: false, videoEnabled: false, http.RequestServices, callHost: callHost.Value);
+                    _ = TryNotifyConversationCallActivityAsync(brains, conversationHost, conversationId, cleanRoomId, active: false, videoEnabled: false, http.RequestServices, loggerFactory.CreateLogger(nameof(CallsEndpoints)), callHost: callHost.Value);
                 }
                 return Results.NoContent();
             }
@@ -227,7 +227,7 @@ internal static class CallsEndpoints
             return Results.Ok(readiness);
         });
 
-        endpoints.MapPost("/ai/calls/start", async (HttpContext http, StartCallHandler handler, INeuronProxies brains, CancellationToken ct) =>
+        endpoints.MapPost("/ai/calls/start", async (HttpContext http, StartCallHandler handler, INeuronProxies brains, ILoggerFactory loggerFactory, CancellationToken ct) =>
         {
             if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
 
@@ -272,6 +272,7 @@ internal static class CallsEndpoints
                         active: true,
                         videoEnabled: req.VideoEnabled,
                         http.RequestServices,
+                        loggerFactory.CreateLogger(nameof(CallsEndpoints)),
                         callHost: caller.Brain.Value).ConfigureAwait(false);
                 }
                 return Results.Ok(plan);
@@ -474,6 +475,7 @@ internal static class CallsEndpoints
         bool active,
         bool videoEnabled,
         IServiceProvider services,
+        ILogger logger,
         string? callHost = null)
     {
         try
@@ -507,16 +509,14 @@ internal static class CallsEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            services.GetService<ILoggerFactory>()
-                ?.CreateLogger(nameof(CallsEndpoints))
-                .LogDebug(ex, "Optional shared call activity fanout skipped for room '{RoomId}'.", roomId);
+            logger.LogDebug(ex, "Optional shared call activity fanout skipped for room '{RoomId}'.", roomId);
         }
     }
 
     private static async Task<(string? ModelId, string? Voice)> TryReadBrainVoicePreferencesAsync(
         INeuronProxies brains,
         BrainId brainId,
-        ILogger? logger,
+        ILogger logger,
         CancellationToken ct)
     {
         _ = ct;
@@ -530,7 +530,7 @@ internal static class CallsEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger?.LogDebug(ex, "Could not read voice preferences for brain {BrainId}.", brainId.Value);
+            logger.LogDebug(ex, "Could not read voice preferences for brain {BrainId}.", brainId.Value);
             return (null, null);
         }
     }

@@ -5,6 +5,8 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.AI.SystemOne.Signals;
 using IntoChat.OS.Modules.AI.Venn;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI;
 
@@ -16,11 +18,13 @@ internal sealed class SystemOneNeuron(
     HttpSystemOne? client = null,
     IModelInference? inference = null,
     IntoChat.OS.Host.Conversations.ConversationDefaults? defaults = null,
-    EdgeAuthority? edgeAuthority = null) : DigitalBrain.Neurons.Neuron, ISystemOne
+    EdgeAuthority? edgeAuthority = null,
+    ILogger<SystemOneNeuron>? logger = null) : DigitalBrain.Neurons.Neuron, ISystemOne
 {
     private const int MaxSummaryChars = 2000;
     private const double LearnConfidenceThreshold = 0.6;
     internal const string VennModelName = "venn-local";
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SystemOneNeuron>.Instance;
 
     private IVennSystemOne Venn => Brain.Get<IVennSystemOne>(IVennSystemOne.DefaultKey(Id.Brain));
 
@@ -122,7 +126,7 @@ internal sealed class SystemOneNeuron(
             var escalatedRequest = request with { Questions = abstained };
             var escalated = client is not null && await client.IsReadyAsync(ct).ConfigureAwait(true)
                 ? await client.Ask(escalatedRequest, ct).ConfigureAwait(true)
-                : await LocalSystemOneEscalator.TryAskAsync(inference, Id.Brain.Value, escalatedRequest, ct).ConfigureAwait(true);
+                : await LocalSystemOneEscalator.TryAskAsync(inference, Id.Brain.Value, escalatedRequest, ct, _logger).ConfigureAwait(true);
 
             if (escalated is not null)
             {

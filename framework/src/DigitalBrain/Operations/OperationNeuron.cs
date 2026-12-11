@@ -3,6 +3,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
+using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Operations;
 
@@ -11,10 +12,11 @@ namespace DigitalBrain.Operations;
 /// Keyed by operation id under brain/runtime.operation/id.
 /// </summary>
 [Neuron("runtime.operation")]
-public sealed class OperationNeuron : Neuron<OperationState>, IOperationNeuron, IDisposable
+public sealed class OperationNeuron(ILogger<OperationNeuron> logger, IOperationDriverLifetime? driverLifetime = null) : Neuron<OperationState>, IOperationNeuron, IDisposable
 {
     public const string NeuronType = "runtime.operation";
 
+    private readonly ILogger<OperationNeuron> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly SemaphoreSlim _settleGate = new(1, 1);
     private CancellationTokenSource? _runningCts;
 
@@ -33,11 +35,11 @@ public sealed class OperationNeuron : Neuron<OperationState>, IOperationNeuron, 
     {
         if (State.Phase != OperationPhase.Done)
         {
-            var driverLifetime = Seat.Services.GetService(typeof(IOperationDriverLifetime)) as IOperationDriverLifetime;
+            var lifetime = driverLifetime ?? Seat.Services.GetService(typeof(IOperationDriverLifetime)) as IOperationDriverLifetime;
             bool? ended = null;
             if (State.DriverLifetime is { } token)
             {
-                ended = driverLifetime?.HasEnded(token);
+                ended = lifetime?.HasEnded(token);
             }
             if (ended is null && State.Driver is { } driver)
             {
@@ -138,7 +140,7 @@ public sealed class OperationNeuron : Neuron<OperationState>, IOperationNeuron, 
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            GetLogger().LogSwallowed(error, "Unsubscribing settled operation from confirmation requests failed.");
+            _logger.LogSwallowed(error, "Unsubscribing settled operation from confirmation requests failed.");
         }
 #pragma warning restore CA1031
 

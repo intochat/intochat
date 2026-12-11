@@ -9,6 +9,7 @@ using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Capabilities.Identity.Model;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Durable local directory for accounts, principals, brains, memberships, and grants.</summary>
 [NeuronAlias(IDirectory.Type), DefaultNeuronType(IDirectory.Type), Shareable]
@@ -250,8 +251,9 @@ public sealed record DirectoryState
 
 /// <summary>Neuron implementing <see cref="IDirectory"/>, delegating domain logic to pure aggregates.</summary>
 [Neuron(IDirectory.Type)]
-public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChangeObserver? observer = null) : Neuron<DirectoryState>, IDirectory
+public sealed class DirectoryNeuron(ILogger<DirectoryNeuron> logger, TimeProvider? clock = null, IDirectoryChangeObserver? observer = null) : Neuron<DirectoryState>, IDirectory
 {
+    private readonly ILogger<DirectoryNeuron> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly IDirectoryChangeObserver? _observer = observer;
     private string? _lastChangedBrainId;
@@ -741,7 +743,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
     // caller's own brain only, so a directory call about another brain is never an owner-present one.
     private bool Owns(BrainDirectory brain, Caller caller)
         => AuthorityShadow.Compare("identity.directory.owned-by", brain.OwnedBy(caller),
-            string.Equals(caller.Brain.Value, brain.BrainId, StringComparison.Ordinal) && !caller.RemoteVerified && caller.Conversation is null && caller.IsOwnerPresent, caller, GetLogger());
+            string.Equals(caller.Brain.Value, brain.BrainId, StringComparison.Ordinal) && !caller.RemoteVerified && caller.Conversation is null && caller.IsOwnerPresent, caller, _logger);
 
     private Caller Stamped() => Context.Caller ?? throw new UnauthorizedAccessException("The directory acts only on a stamped caller.");
 }

@@ -27,6 +27,7 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 
 namespace IntoChat.OS.Apps.Creator;
@@ -73,7 +74,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     public const int MaxHops = 2000;
     public const string AppName = ShippedApps.Creator;
 
-    private readonly ILogger<CreatorApp>? _logger;
+    private readonly ILogger _logger;
     private readonly TimeProvider? _time;
     private readonly IIdentityClient? _identity;
     private readonly IGrainFactory? _grains;
@@ -86,7 +87,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     [ActivatorUtilitiesConstructor]
     public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null, IIdentityClient? identity = null, IGrainFactory? grains = null)
     {
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<CreatorApp>.Instance;
         _time = time;
         _identity = identity;
         _grains = grains;
@@ -956,7 +957,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     private DateTimeOffset NowUtc() => CurrentUtcNow(_time);
 
     private string TryBrainIdValue()
-        => ResolveBrainId(error => _logger?.LogDebug(error, "Creator brain id is unavailable outside neuron activation."))?.Value
+        => ResolveBrainId(error => _logger.LogDebug(error, "Creator brain id is unavailable outside neuron activation."))?.Value
             ?? string.Empty;
 
     private bool IsNonPersonCaller()
@@ -978,15 +979,7 @@ public sealed class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INaviga
     }
 
     private void LogSwallowed(Exception error, string message)
-    {
-        if (_logger is not null)
-        {
-            _logger.LogSwallowed(error, message);
-            return;
-        }
-
-        System.Diagnostics.Trace.TraceWarning($"{message}: {error.Message}");
-    }
+        => _logger.LogSwallowed(error, message);
 
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

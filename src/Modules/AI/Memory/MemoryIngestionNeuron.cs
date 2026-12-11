@@ -5,6 +5,7 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -24,7 +25,7 @@ internal interface IMemoryIngestionPump
 [Reacts(typeof(IConversation), typeof(UserMessagePosted))]
 [Reacts(typeof(IPersonalMemory), typeof(AttachmentStored))]
 [Reacts(typeof(IAttachments), typeof(AttachmentStored))]
-internal sealed class MemoryIngestionNeuron(
+internal sealed partial class MemoryIngestionNeuron(
     EdgeAuthority? edgeAuthority = null,
     ILogger<MemoryIngestionNeuron>? logger = null) : Neuron<MemoryIngestionState>, IMemoryIngestionPump
 {
@@ -33,7 +34,7 @@ internal sealed class MemoryIngestionNeuron(
     private const string PumpTimerName = "pump";
     private const int MaxProcessedHistory = 256;
 
-    private ILogger Logger => (ILogger?)logger ?? GetLogger();
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<MemoryIngestionNeuron>.Instance;
 
     private bool IsVirtualTestClock => Context.Time.GetType().Name is "TestClock" or "ManualTime";
 
@@ -156,7 +157,7 @@ internal sealed class MemoryIngestionNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogSwallowed(ex, $"MemoryIngestionNeuron failed starting SQLite import '{cleanId}' ({fileName}).");
+            LogStartImportFailed(_logger, ex, cleanId, fileName);
             await RemoveActiveImportAsync(cleanId).ConfigureAwait(true);
         }
     }
@@ -225,7 +226,7 @@ internal sealed class MemoryIngestionNeuron(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogSwallowed(ex, $"MemoryIngestionNeuron failed importing page for SQLite attachment '{pending.AttachmentId}' ({pending.FileName}).");
+            LogImportPageFailed(_logger, ex, pending.AttachmentId, pending.FileName);
             await RemoveActiveImportAsync(pending.AttachmentId).ConfigureAwait(true);
         }
 
@@ -255,6 +256,12 @@ internal sealed class MemoryIngestionNeuron(
             ActiveImports = remaining,
         }).ConfigureAwait(true);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "MemoryIngestionNeuron failed starting SQLite import '{AttachmentId}' ({FileName}).")]
+    private static partial void LogStartImportFailed(ILogger logger, Exception error, string attachmentId, string fileName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "MemoryIngestionNeuron failed importing page for SQLite attachment '{AttachmentId}' ({FileName}).")]
+    private static partial void LogImportPageFailed(ILogger logger, Exception error, string attachmentId, string fileName);
 }
 
 public sealed record PendingSqliteImport(

@@ -1,6 +1,7 @@
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.AI;
@@ -17,13 +18,17 @@ internal sealed class LegacyDefaultsAlias(IConfiguration? configuration = null, 
         ("Image", ModelRole.Image),
     ];
 
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LegacyDefaultsAlias>.Instance;
+
     public void PostConfigure(string? name, AIOptions options)
-        => Apply(options, configuration, logger);
+        => Apply(options, configuration, _logger);
 
     internal static void Apply(AIOptions options, IConfiguration? configuration, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (configuration is null) { return; }
+
+        var log = logger ?? NullLogger.Instance;
 
         var section = configuration.GetSection(AIKeys.LegacyDefault);
         if (!section.Exists()) { return; }
@@ -37,7 +42,7 @@ internal sealed class LegacyDefaultsAlias(IConfiguration? configuration = null, 
             var card = KnownModels.Find(raw);
             if (card is null)
             {
-                logger?.LogDebug("Ignoring unknown legacy default {Key} = '{Value}'.", key, raw);
+                log.LogDebug("Ignoring unknown legacy default {Key} = '{Value}'.", key, raw);
                 continue;
             }
 

@@ -5,6 +5,7 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Units;
 
@@ -46,16 +47,19 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
     where TState : class, new()
 {
     private readonly ISynapseCatalogSource _catalog;
+    private readonly ILogger _logger;
     private readonly string _stateAlias;
     private UnitMachine<TState>? _machine;
     private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
     private SynapseCatalog? _boundTo;
     private UnitFunctions<TState>? _functions;
 
-    public UnitNeuron(ISynapseCatalogSource catalog)
+    public UnitNeuron(ISynapseCatalogSource catalog, ILoggerFactory loggerFactory)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(loggerFactory);
         _catalog = catalog;
+        _logger = loggerFactory.CreateLogger("DigitalBrain.Synapses");
         var current = catalog.Of(typeof(TState));
         _stateAlias = current.States.FirstOrDefault(s => s.Value == typeof(TState)).Key
             ?? throw new ArgumentException($"{typeof(TState).FullName} is not a [State] record of the catalog.", nameof(catalog));
@@ -115,14 +119,14 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
                 await Run(view, UnitCall.None, step.State, null, result =>
                 {
                     (step, var outcome) = Machine.Viewed(step, result);
-                    if (outcome == ViewOutcome.DeclaresBy) { UnitLog.ViewDeclaresBy(GetLogger("DigitalBrain.Synapses"), view.Name); }
-                    else if (outcome == ViewOutcome.NotAView && _warned.Add(view.Name)) { UnitLog.ViewNotStored(GetLogger("DigitalBrain.Synapses"), view.Name, result?.GetType().FullName ?? "null"); }
+                    if (outcome == ViewOutcome.DeclaresBy) { UnitLog.ViewDeclaresBy(_logger, view.Name); }
+                    else if (outcome == ViewOutcome.NotAView && _warned.Add(view.Name)) { UnitLog.ViewNotStored(_logger, view.Name, result?.GetType().FullName ?? "null"); }
                     return Task.FromResult(outcome == ViewOutcome.DeclaresBy ? "refused" : "viewed");
                 }, CancellationToken.None).ConfigureAwait(true);
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                GetLogger("DigitalBrain.Synapses").LogSwallowed(error, "Rendering initial synapse view failed.");
+                _logger.LogSwallowed(error, "Rendering initial synapse view failed.");
             }
 #pragma warning restore CA1031
         }
@@ -277,8 +281,8 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
                     await Run(view, UnitCall.None, step.State, null, result =>
                     {
                         (step, var outcome) = Machine.Viewed(step, result);
-                        if (outcome == ViewOutcome.DeclaresBy) { UnitLog.ViewDeclaresBy(GetLogger("DigitalBrain.Synapses"), view.Name); }
-                        else if (outcome == ViewOutcome.NotAView && _warned.Add(view.Name)) { UnitLog.ViewNotStored(GetLogger("DigitalBrain.Synapses"), view.Name, result?.GetType().FullName ?? "null"); }
+                        if (outcome == ViewOutcome.DeclaresBy) { UnitLog.ViewDeclaresBy(_logger, view.Name); }
+                        else if (outcome == ViewOutcome.NotAView && _warned.Add(view.Name)) { UnitLog.ViewNotStored(_logger, view.Name, result?.GetType().FullName ?? "null"); }
                         return Task.FromResult(outcome == ViewOutcome.DeclaresBy ? "refused" : "viewed");
                     }, CancellationToken.None).ConfigureAwait(true);
                 }
@@ -322,7 +326,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
                 try { await Publish(new SynapseFailed(Functions.Alias, function.Name, arriving, causeAddress, error.GetType().Name, message)).ConfigureAwait(true); }
                 catch (Exception publishError) when (publishError is not OutOfMemoryException)
                 {
-                    GetLogger("DigitalBrain.Synapses").LogSwallowed(publishError, "Publishing SynapseFailed signal failed.");
+                    _logger.LogSwallowed(publishError, "Publishing SynapseFailed signal failed.");
                 }
 #pragma warning restore CA1031
             }

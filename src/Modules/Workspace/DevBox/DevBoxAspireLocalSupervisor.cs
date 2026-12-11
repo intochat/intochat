@@ -49,7 +49,7 @@ internal sealed class DevBoxAspireLocalSupervisor(
         await otlp.StartAsync(ct).ConfigureAwait(false);
 
         var runCts = new CancellationTokenSource();
-        var session = new LocalSession(sessionKey, normalizedRoot, appHostPath, otlp, runCts, clock);
+        var session = new LocalSession(sessionKey, normalizedRoot, appHostPath, otlp, runCts, clock, logger);
         _sessions[sessionKey] = session;
 
         var workDir = Path.GetDirectoryName(appHostPath) ?? normalizedRoot;
@@ -226,7 +226,8 @@ internal sealed class DevBoxAspireLocalSupervisor(
         string appHostPath,
         LocalOtlpReceiver otlp,
         CancellationTokenSource runCts,
-        TimeProvider clock) : IAsyncDisposable
+        TimeProvider clock,
+        ILogger logger) : IAsyncDisposable
     {
         private readonly Lock _gate = new();
         private readonly List<DevBoxAspireLogLine> _logs = [];
@@ -333,7 +334,7 @@ internal sealed class DevBoxAspireLocalSupervisor(
             return [.. list];
         }
 
-        private static IEnumerable<string> DiscoverDeclaredProjectNames(string appHostCsprojPath)
+        private IEnumerable<string> DiscoverDeclaredProjectNames(string appHostCsprojPath)
         {
             var names = new List<string>();
             try
@@ -372,7 +373,7 @@ internal sealed class DevBoxAspireLocalSupervisor(
             }
             catch (IOException ex)
             {
-                System.Diagnostics.Trace.TraceWarning(ex.Message);
+                logger.LogWarning(ex, "Could not discover declared AppHost projects from '{AppHostCsprojPath}'.", appHostCsprojPath);
             }
 
             return names;

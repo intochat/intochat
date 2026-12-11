@@ -1,5 +1,7 @@
 using System.Globalization;
 using IntoChat.OS.Modules.RelateDb;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -9,9 +11,10 @@ internal readonly record struct CalendarEventRow(
 
 internal readonly record struct CalendarAttendeeRow(string? EventId, string? Email, string? DisplayName, bool IsOrganizer);
 
-internal sealed class CalendarArchiveSource : IMemoryArchiveSource
+internal sealed partial class CalendarArchiveSource(ILogger<CalendarArchiveSource>? logger = null) : IMemoryArchiveSource
 {
     public const int DefaultPageSize = 64;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<CalendarArchiveSource>.Instance;
 
     public string Id => ISqliteImporters.CalendarId;
     public string Noun => "meetings";
@@ -30,7 +33,7 @@ internal sealed class CalendarArchiveSource : IMemoryArchiveSource
     {
         if (graph is null) { return; }
         try { await graph.Mutate("MATCH (m:Meeting) WHERE m.seriesKey IS NOT NULL AND NOT (m)--() DETACH DELETE m", ct: ct).ConfigureAwait(true); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { System.Diagnostics.Trace.TraceWarning($"CalendarArchiveSource cleanup skipped: {ex.Message}"); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { LogCleanupSkipped(_logger, ex); }
     }
 
     public async Task<MemoryArchivePage> ReadPageAsync(SqliteArchive sql, SqliteSchema schema, IRelateGraph? graph, long afterCursor, CancellationToken ct)
@@ -103,4 +106,7 @@ internal sealed class CalendarArchiveSource : IMemoryArchiveSource
     }
 
     private static string StatusFilter(SqliteSchema schema) => schema.ColumnsOf("events").Contains("status") ? "AND COALESCE(status, 'confirmed') != 'cancelled'" : "";
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "CalendarArchiveSource cleanup skipped")]
+    private static partial void LogCleanupSkipped(ILogger logger, Exception error);
 }

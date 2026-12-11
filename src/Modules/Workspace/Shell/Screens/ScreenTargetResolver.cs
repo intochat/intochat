@@ -8,6 +8,7 @@ using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Views;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 using HostUnitAlias = IntoChat.OS.Host.Primitives.UnitAlias;
 
@@ -21,8 +22,7 @@ internal sealed class ScreenTargetResolver(
 {
     private readonly IHostedAppTypes[] _hosted = hosted?.ToArray() ?? [];
     private readonly IHostedNeuronTypes[] _hostedNeurons = hostedNeurons?.ToArray() ?? [];
-
-    private ILogger Log => logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTargetResolver>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ScreenTargetResolver>.Instance;
 
     public async Task<ScreenTarget?> ResolveAsync(BrainId brainId, string appName, CancellationToken ct = default)
     {
@@ -69,7 +69,7 @@ internal sealed class ScreenTargetResolver(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogSwallowed(ex, $"Could not read runtime app '{appRef.Name}' while resolving screen target.");
+                _logger.LogSwallowed(ex, $"Could not read runtime app '{appRef.Name}' while resolving screen target.");
             }
 
             // A sandboxed app publishes its view to a view neuron; that neuron takes the app's commands.
@@ -113,7 +113,7 @@ internal sealed class ScreenTargetResolver(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Log.LogSwallowed(ex, $"Could not read the {what} while resolving screen target.");
+            _logger.LogSwallowed(ex, $"Could not read the {what} while resolving screen target.");
             return false;
         }
     }

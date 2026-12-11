@@ -1,9 +1,11 @@
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.ArtCraft;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps;
 
-public static class ArtCraftEngineRunner
+public static partial class ArtCraftEngineRunner
 {
     private static readonly (string[] Terms, string CmdId, string Title, string DefaultJson, string Suffix, string[] Layers)[] PhotoCommands =
     [
@@ -160,11 +162,13 @@ public static class ArtCraftEngineRunner
         string executionMode,
         IArtCraftStudio? studio,
         Action<Exception, string>? onRecoverableError = null,
-        BrainWorkspaceFiles? vfs = null)
+        BrainWorkspaceFiles? vfs = null,
+        ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         var descriptor = ArtCraftCatalog.Get(app);
         var mode = NormalizeMode(executionMode);
-        var (command, clarification) = await ResolveCommandAsync(descriptor, instructionOrCommand, explicitParamsJson, currentDocument, vfs, onRecoverableError).ConfigureAwait(true);
+        var (command, clarification) = await ResolveCommandAsync(descriptor, instructionOrCommand, explicitParamsJson, currentDocument, vfs, onRecoverableError, log).ConfigureAwait(true);
         if (clarification is not null)
         {
             return new ArtCraftEngineResult(
@@ -173,7 +177,7 @@ public static class ArtCraftEngineRunner
                 IsValidCommand: false, OutputNeuronUri: null);
         }
 
-        return await RunViaStudioAsync(descriptor, mode, command, studio, onRecoverableError, vfs).ConfigureAwait(true);
+        return await RunViaStudioAsync(descriptor, mode, command, studio, onRecoverableError, vfs, log).ConfigureAwait(true);
     }
 
     private readonly record struct StudioCommand(
@@ -185,12 +189,13 @@ public static class ArtCraftEngineRunner
         string? explicitParamsJson,
         string? currentDocument,
         BrainWorkspaceFiles? vfs,
-        Action<Exception, string>? onRecoverableError)
+        Action<Exception, string>? onRecoverableError,
+        ILogger log)
     {
         if (descriptor.Id is ShippedApps.PhotoCraft or ShippedApps.FilmCraft)
         {
             var isVideo = descriptor.Id == ShippedApps.FilmCraft;
-            var current = await ResolveInputDocumentFromVfsAsync(instructionOrCommand, currentDocument, vfs, isVideo, onRecoverableError).ConfigureAwait(true);
+            var current = await ResolveInputDocumentFromVfsAsync(instructionOrCommand, currentDocument, vfs, isVideo, onRecoverableError, log).ConfigureAwait(true);
             var recognized = isVideo
                 ? TryResolveFilmCraftCommand(instructionOrCommand, explicitParamsJson, current, out var resolved)
                 : TryResolvePhotoCraftCommand(instructionOrCommand, explicitParamsJson, current, out resolved);
@@ -204,12 +209,12 @@ public static class ArtCraftEngineRunner
 
             var isNewGradient = resolved.CommandId == "layer.newFillLayer.gradient";
             var inputDoc = vfs is not null && !isNewGradient
-                ? await TryResolveExactVfsPathAsync(resolved.InputDoc, vfs, $"{descriptor.Title} input file", onRecoverableError).ConfigureAwait(true)
+                ? await TryResolveExactVfsPathAsync(resolved.InputDoc, vfs, $"{descriptor.Title} input file", onRecoverableError, log).ConfigureAwait(true)
                 : resolved.InputDoc;
             return (new(resolved.CommandId, resolved.Title, resolved.ParamsJson, inputDoc, resolved.OutputDoc, resolved.Tracks, inputLabel), null);
         }
 
-        var studioInput = await ResolveStudioInputDocumentAsync(descriptor, instructionOrCommand, currentDocument, vfs, onRecoverableError).ConfigureAwait(true);
+        var studioInput = await ResolveStudioInputDocumentAsync(descriptor, instructionOrCommand, currentDocument, vfs, onRecoverableError, log).ConfigureAwait(true);
         if (string.IsNullOrWhiteSpace(instructionOrCommand))
         {
             return (new("clarification.required", "Clarification Required", "{}", studioInput, string.Empty, [], "Input"),
@@ -236,7 +241,8 @@ public static class ArtCraftEngineRunner
         StudioCommand command,
         IArtCraftStudio? studio,
         Action<Exception, string>? onRecoverableError,
-        BrainWorkspaceFiles? vfs)
+        BrainWorkspaceFiles? vfs,
+        ILogger log)
     {
         var (cmdId, title, paramsJson, inputDoc, outputDoc, layersOrTracks, inputLabel) = command;
         if (studio is null)
@@ -255,14 +261,14 @@ public static class ArtCraftEngineRunner
                 || error.Message.Contains("not connected", StringComparison.OrdinalIgnoreCase)
                 || error.Message.Contains("No neuron class", StringComparison.OrdinalIgnoreCase)))
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"{descriptor.Title} studio session is not available.");
+            LogStudioUnavailable(log, error, descriptor.Title);
             onRecoverableError?.Invoke(error, $"{descriptor.Title} studio session is not available.");
             return Failure(descriptor, mode, command,
                 $"{descriptor.Title} MCP server '{descriptor.Id}-mcp' is not connected. Connect {descriptor.Title} in Settings to run '{cmdId}'.");
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"{descriptor.Title} MCP execution failed.");
+            LogMcpExecutionFailed(log, error, descriptor.Title);
             onRecoverableError?.Invoke(error, $"{descriptor.Title} MCP execution failed.");
             return Failure(descriptor, mode, command, $"{descriptor.Title} execution failed: {error.Message}");
         }
@@ -276,7 +282,7 @@ public static class ArtCraftEngineRunner
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not verify {descriptor.Title} output artifact in the workspace.");
+                LogOutputVerifyFailed(log, error, descriptor.Title);
                 onRecoverableError?.Invoke(error, $"Could not verify {descriptor.Title} output artifact in the workspace.");
             }
         }
@@ -297,7 +303,8 @@ public static class ArtCraftEngineRunner
         string? instructionOrCommand,
         string? currentDocument,
         BrainWorkspaceFiles? vfs,
-        Action<Exception, string>? onRecoverableError)
+        Action<Exception, string>? onRecoverableError,
+        ILogger log)
     {
         var extracted = string.IsNullOrWhiteSpace(instructionOrCommand) ? null : ExtractFileName(instructionOrCommand);
         var inputDoc = EnsureWorkPath(extracted ?? (string.IsNullOrWhiteSpace(currentDocument) ? descriptor.DefaultDocument : currentDocument.Trim()));
@@ -317,7 +324,7 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not resolve {descriptor.Title} input file in the workspace.");
+            LogInputResolveFailed(log, error, descriptor.Title);
             onRecoverableError?.Invoke(error, $"Could not resolve {descriptor.Title} input file in the workspace.");
         }
 
@@ -325,7 +332,7 @@ public static class ArtCraftEngineRunner
     }
 
     private static async Task<string> TryResolveExactVfsPathAsync(
-        string inputDoc, BrainWorkspaceFiles vfs, string label, Action<Exception, string>? onRecoverableError)
+        string inputDoc, BrainWorkspaceFiles vfs, string label, Action<Exception, string>? onRecoverableError, ILogger log)
     {
         try
         {
@@ -333,7 +340,7 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not resolve {label} in the workspace.");
+            LogExactPathResolveFailed(log, error, label);
             onRecoverableError?.Invoke(error, $"Could not resolve {label} in the workspace.");
         }
 
@@ -345,7 +352,8 @@ public static class ArtCraftEngineRunner
         string? currentDocument,
         BrainWorkspaceFiles? vfs,
         bool isVideo,
-        Action<Exception, string>? onRecoverableError)
+        Action<Exception, string>? onRecoverableError,
+        ILogger log)
     {
         if (vfs is null) { return currentDocument; }
 
@@ -372,12 +380,27 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Could not inspect the workspace for studio input resolution.");
+            log.LogSwallowed(error, "Could not inspect the workspace for studio input resolution.");
             onRecoverableError?.Invoke(error, "Could not inspect the workspace for studio input resolution.");
         }
 
         return currentDocument;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Title} studio session is not available.")]
+    private static partial void LogStudioUnavailable(ILogger logger, Exception error, string title);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Title} MCP execution failed.")]
+    private static partial void LogMcpExecutionFailed(ILogger logger, Exception error, string title);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not verify {Title} output artifact in the workspace.")]
+    private static partial void LogOutputVerifyFailed(ILogger logger, Exception error, string title);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not resolve {Title} input file in the workspace.")]
+    private static partial void LogInputResolveFailed(ILogger logger, Exception error, string title);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not resolve {Label} in the workspace.")]
+    private static partial void LogExactPathResolveFailed(ILogger logger, Exception error, string label);
 
     public static string? ExtractFileName(string text)
     {

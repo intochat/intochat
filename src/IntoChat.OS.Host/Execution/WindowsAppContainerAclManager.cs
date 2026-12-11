@@ -1,10 +1,10 @@
 // os-only: Instance-scoped AppContainer/LPAC NTFS directory ACL grant cache and deterministic revocation.
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Execution;
 
@@ -17,11 +17,11 @@ internal sealed class WindowsAppContainerAclManager
 {
     // Instance-scoped cache (never static) to skip redundant ReadAndExecute grants.
     private readonly ConcurrentDictionary<string, byte> _aclCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ILogger? _logger;
+    private readonly ILogger _logger;
 
     public WindowsAppContainerAclManager(ILogger? logger)
     {
-        _logger = logger;
+        _logger = logger ?? NullLogger<WindowsAppContainerAclManager>.Instance;
     }
 
     internal int CachedGrantCount => _aclCache.Count;
@@ -122,14 +122,7 @@ internal sealed class WindowsAppContainerAclManager
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SystemException)
         {
-            if (_logger is not null)
-            {
-                _logger.LogDebug(ex, "Could not revoke temporary AppContainer ACL on {Folder}.", folder);
-            }
-            else
-            {
-                Trace.TraceWarning("Could not revoke temporary AppContainer ACL on '{0}': {1}", folder, ex.Message);
-            }
+            _logger.LogDebug(ex, "Could not revoke temporary AppContainer ACL on {Folder}.", folder);
         }
     }
 

@@ -7,6 +7,7 @@ using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.RelateDb;
 
@@ -17,22 +18,27 @@ namespace IntoChat.OS.Modules.RelateDb;
 internal sealed class RelateGraphService : IRelateGraphStore
 {
     private const int MaxStatementTagLength = 2048;
-    private static readonly ILogger Logger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<RelateGraphService>.Instance;
 
     private readonly object _gate = new();
     private readonly string? _storePath;
     private readonly BlobClient? _checkpointBlob;
     private readonly BlobContainerClient? _checkpointContainer;
+    private readonly ILogger _logger;
     private RelateDatabase? _database;
     private Azure.ETag? _checkpointEtag;
     private volatile bool _dirty;
     private bool _disposed;
 
-    public RelateGraphService(string? storePath = null, BlobClient? checkpointBlob = null, BlobContainerClient? checkpointContainer = null)
+    public RelateGraphService(
+        string? storePath = null,
+        BlobClient? checkpointBlob = null,
+        BlobContainerClient? checkpointContainer = null,
+        ILogger<RelateGraphService>? logger = null)
     {
         _storePath = storePath;
         _checkpointBlob = checkpointBlob;
         _checkpointContainer = checkpointContainer;
+        _logger = (ILogger?)logger ?? NullLogger<RelateGraphService>.Instance;
         var uri = string.IsNullOrWhiteSpace(storePath) ? RelateDatabase.InMemory : storePath;
         try
         {
@@ -371,7 +377,7 @@ internal sealed class RelateGraphService : IRelateGraphStore
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             sw.Stop();
-            Logger.LogSwallowed(ex, "RelateDB snapshot query failed.");
+            _logger.LogSwallowed(ex, "RelateDB snapshot query failed.");
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             activity?.SetTag("db.relatedb.elapsed_ms", sw.Elapsed.TotalMilliseconds);
             return new RelateGraphSnapshot([], [], new Dictionary<string, int>(StringComparer.Ordinal), false, ex.Message);
@@ -449,7 +455,7 @@ internal sealed class RelateGraphService : IRelateGraphStore
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             sw.Stop();
-            Logger.LogSwallowed(ex, "RelateDB Cypher query failed.");
+            _logger.LogSwallowed(ex, "RelateDB Cypher query failed.");
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             activity?.SetTag("db.relatedb.elapsed_ms", sw.Elapsed.TotalMilliseconds);
             return RelateQueryResult.Failed(ex.Message, sw.Elapsed.TotalMilliseconds);
@@ -606,7 +612,7 @@ internal sealed class RelateGraphService : IRelateGraphStore
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Logger.LogSwallowed(ex, "RelateDB Blob checkpoint hydration skipped.");
+            _logger.LogSwallowed(ex, "RelateDB Blob checkpoint hydration skipped.");
         }
     }
 
@@ -662,18 +668,18 @@ internal sealed class RelateGraphService : IRelateGraphStore
             }
             catch (Exception inner) when (inner is not OperationCanceledException)
             {
-                Logger.LogSwallowed(inner, "Refreshing RelateDB checkpoint ETag failed.");
+                _logger.LogSwallowed(inner, "Refreshing RelateDB checkpoint ETag failed.");
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _dirty = true;
-            Logger.LogSwallowed(ex, "RelateDB Blob checkpoint upload failed.");
+            _logger.LogSwallowed(ex, "RelateDB Blob checkpoint upload failed.");
         }
         finally
         {
             try { if (File.Exists(snapshotTemp)) { File.Delete(snapshotTemp); } }
-            catch (Exception cleanupEx) { Logger.LogSwallowed(cleanupEx, "Cleaning RelateDB checkpoint temp file."); }
+            catch (Exception cleanupEx) { _logger.LogSwallowed(cleanupEx, "Cleaning RelateDB checkpoint temp file."); }
         }
     }
 

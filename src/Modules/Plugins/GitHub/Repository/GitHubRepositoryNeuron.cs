@@ -15,6 +15,7 @@ using IntoChat.OS.Modules.Integrations;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -41,7 +42,9 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         IGitHubRepositorySource source,
         IGitHubUserAccess access,
         IGitHubInstallationVerifier verifier,
-        GitHubAppRegistration registration)
+        GitHubAppRegistration registration,
+        ILogger<GitHubRepositoryNeuron>? logger = null)
+        : base((ILogger?)logger ?? NullLogger<GitHubRepositoryNeuron>.Instance)
     {
         _source = source;
         _access = access;
@@ -195,7 +198,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
 
         if (IsDirectAuth)
         {
-            await McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Brain.Get<IConnection>, GetLogger()).ConfigureAwait(true);
+            await McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Brain.Get<IConnection>, Logger).ConfigureAwait(true);
         }
 
         await RefreshHookAsync(force: true).ConfigureAwait(true);
@@ -203,7 +206,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
 
     protected override Task OnCredentialRotatedAsync()
         => IsDirectAuth
-            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Brain.Get<IConnection>, GetLogger())
+            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Brain.Get<IConnection>, Logger)
             : Task.CompletedTask;
 
     protected override async Task OnDisconnectedAsync()
@@ -234,7 +237,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         }
 
         await McpBinding.ReleaseAsync(Id.Brain, Key.Connection, Brain.Get<IConnectionCatalog>,
-            Brain.Get<IConnection>, RebindAsync, GetLogger()).ConfigureAwait(true);
+            Brain.Get<IConnection>, RebindAsync, Logger).ConfigureAwait(true);
 
         await RemoveHookAsync().ConfigureAwait(true);
     }
@@ -399,7 +402,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
     {
         RequireModule("rebinds the GitHub MCP tools to");
         return Snapshot.Status == ConnectionStatus.Connected && IsDirectAuth
-            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Brain.Get<IConnection>, GetLogger())
+            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Brain.Get<IConnection>, Logger)
             : Task.FromResult(false);
     }
 
@@ -570,7 +573,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogWarning(error, "GitHub catch-up reconcile failed for {ConnectionKey}.", FullKey);
+            Logger.LogWarning(error, "GitHub catch-up reconcile failed for {ConnectionKey}.", FullKey);
         }
     }
 
@@ -869,7 +872,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         }
         catch (HttpRequestException error)
         {
-            GetLogger().LogWarning(error, "The cloud did not mint a bot token for {ConnectionKey}; writing as the signed-in user.", FullKey);
+            Logger.LogWarning(error, "The cloud did not mint a bot token for {ConnectionKey}; writing as the signed-in user.", FullKey);
             return await ExecuteWithAuthAsync(action, ct).ConfigureAwait(true);
         }
 
@@ -932,7 +935,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
             }
             catch (HttpRequestException error)
             {
-                GetLogger().LogWarning(error, "IntoChat Cloud did not register the hook of {ConnectionKey}; trying a repository webhook.", FullKey);
+                Logger.LogWarning(error, "IntoChat Cloud did not register the hook of {ConnectionKey}; trying a repository webhook.", FullKey);
             }
 
             if (registered is not null)
@@ -950,7 +953,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
             CancellationToken.None).ConfigureAwait(true);
         if (hookId is null)
         {
-            GetLogger().LogWarning("GitHub refused a webhook for {ConnectionKey}: live updates need permission to manage the repository's webhooks.", FullKey);
+            Logger.LogWarning("GitHub refused a webhook for {ConnectionKey}: live updates need permission to manage the repository's webhooks.", FullKey);
         }
 
         await SaveQuietly(Snapshot with { RepositoryHookId = hookId, BrokerInstallationId = null, HookUrl = hookId is null ? null : url.AbsoluteUri }).ConfigureAwait(true);
@@ -972,7 +975,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         }
         catch (Exception error) when (error is HttpRequestException or GitHubUnavailableException or GitHubAccessDeniedException)
         {
-            GetLogger().LogWarning(error, "Asking for missed deliveries of {ConnectionKey} failed; the reconcile still runs.", FullKey);
+            Logger.LogWarning(error, "Asking for missed deliveries of {ConnectionKey} failed; the reconcile still runs.", FullKey);
         }
 
         await ReconcileOnceAsync(CancellationToken.None).ConfigureAwait(true);
@@ -1013,7 +1016,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogWarning(error, "Removing the hook of {ConnectionKey} failed; GitHub drops deliveries the hooks route no longer knows.", FullKey);
+            Logger.LogWarning(error, "Removing the hook of {ConnectionKey} failed; GitHub drops deliveries the hooks route no longer knows.", FullKey);
         }
 
         await ForgetHookAsync().ConfigureAwait(true);

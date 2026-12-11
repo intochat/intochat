@@ -6,6 +6,7 @@ using DigitalBrain.Runtime.Synapses;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.Units;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigitalBrain.Testing.Tests.Unit.Synapses;
 
@@ -100,7 +101,7 @@ public sealed class AlcCollectibleUnloadFacts
         var neuronType = typeof(UnitNeuron<>).MakeGenericType(stateType);
         var catalogSource = new SynapseCatalogSource(SynapseCatalog.Scan(), loader);
 
-        var neuron = (Neuron)Activator.CreateInstance(neuronType, catalogSource)!;
+        var neuron = (Neuron)Activator.CreateInstance(neuronType, catalogSource, NullLoggerFactory.Instance)!;
 
         var neuronId = new NeuronId(new BrainId("alice"), "alc.week", "default");
         var context = new FakeNeuronContext(neuronId);

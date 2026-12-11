@@ -6,6 +6,7 @@ using DigitalBrain.Components;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Identity.Contracts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -24,7 +25,7 @@ internal sealed record FileShareSave(string Path, string Account, DateTimeOffset
 // visitor call, and drops a person's shares when the roster states that they were removed. It reads and writes the
 // workspace by exact path, as the brain's files module.
 [Neuron(FileSharesDefaults.TypeName)]
-internal sealed class FileSharesNeuron(IServiceProvider services) : Neuron<FileSharesRecord>, IFileShares
+internal sealed class FileSharesNeuron(IServiceProvider services, ILogger<FileSharesNeuron> logger) : Neuron<FileSharesRecord>, IFileShares
 {
     private const int KeptSaves = 500;
 
@@ -61,7 +62,7 @@ internal sealed class FileSharesNeuron(IServiceProvider services) : Neuron<FileS
             catch (UnauthorizedAccessException error)
             {
                 // Persisted share belongs to an ex-friend; leave without an offer.
-                GetLogger().LogSwallowed(error, "file share offer refused");
+                logger.LogSwallowed(error, "file share offer refused");
             }
         }
     }
@@ -144,7 +145,7 @@ internal sealed class FileSharesNeuron(IServiceProvider services) : Neuron<FileS
 
     public async Task<WorkspaceShare[]> SharedWithCaller()
     {
-        var (account, _) = await FriendRelay.Require(Context.Caller, SharedWithMeDefaults.TypeName, Owners, GetLogger());
+        var (account, _) = await FriendRelay.Require(Context.Caller, SharedWithMeDefaults.TypeName, Owners, logger);
         if (!await Friends.IsFriend(new AccountId(account))) { throw PersonActs.Refused(); }
         return [.. State.Shares.Where(share => share.Account == account)];
     }
@@ -198,7 +199,7 @@ internal sealed class FileSharesNeuron(IServiceProvider services) : Neuron<FileS
     // The brain's owner, as a person, in this brain.
     private async Task<string> Owner()
     {
-        var (account, brain) = await PersonActs.Require(Context.Caller, Owners, GetLogger());
+        var (account, brain) = await PersonActs.Require(Context.Caller, Owners, logger);
         return brain == Id.Brain ? account : throw PersonActs.Refused();
     }
 
@@ -206,7 +207,7 @@ internal sealed class FileSharesNeuron(IServiceProvider services) : Neuron<FileS
     // friend at this moment: a share for a removed friend is refused whether or not the door has heard of the removal.
     private async Task<(WorkspaceShare Share, string Account)> Admit(string shareId)
     {
-        var (account, _) = await FriendRelay.Require(Context.Caller, SharedWithMeDefaults.TypeName, Owners, GetLogger());
+        var (account, _) = await FriendRelay.Require(Context.Caller, SharedWithMeDefaults.TypeName, Owners, logger);
         var share = State.Shares.FirstOrDefault(candidate => candidate.Id == shareId && candidate.Account == account);
         if (share is null) { throw PersonActs.Refused(); }
         return await Friends.IsFriend(new AccountId(account)) ? (share, account) : throw PersonActs.Refused();

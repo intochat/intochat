@@ -9,6 +9,8 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
@@ -43,7 +45,7 @@ internal sealed record VoiceRoleSelection(
 /// Pure, synchronous, deterministic model decision policy shared across Chat, Embeddings, Hear, Speak, and Talk.
 /// Precedence: turn override -> person role override -> deployment RoleMap -> stock defaults -> first available card -> fallback.
 /// </summary>
-internal static class ModelDecisionPolicy
+internal static partial class ModelDecisionPolicy
 {
     internal const string NoKeyReason = "Add a key in API keys";
     internal const string NotInstalledReason = "Not installed";
@@ -589,11 +591,14 @@ internal static class ModelDecisionPolicy
         bool requiresTools,
         AIOptions configuration,
         LocalRuntimeSnapshot local,
-        ProviderReadiness readiness)
+        ProviderReadiness readiness,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(local);
         ArgumentNullException.ThrowIfNull(readiness);
+
+        var log = logger ?? NullLogger.Instance;
 
         var reasoning = Clean(configuration.Reasoning);
         var maxTokens = configuration.MaxOutputTokens;
@@ -637,7 +642,7 @@ internal static class ModelDecisionPolicy
             catch (ArgumentException error)
             {
                 // The card cannot honour this deployment's tuning (e.g. reasoning with tools); try the next one.
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ModelCatalog>.Instance.LogSwallowed(error, $"resolving frontier candidate '{card.Id.Value}'");
+                LogFrontierCandidateFailed(log, error, card.Id.Value);
             }
         }
 
@@ -1134,4 +1139,7 @@ internal static class ModelDecisionPolicy
         "xhigh" or "extrahigh" or "extra-high" => "xhigh",
         _ => throw new ArgumentException("Reasoning must be none, low, medium, high or xhigh.", nameof(value)),
     };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: resolving frontier candidate '{ModelId}'")]
+    private static partial void LogFrontierCandidateFailed(ILogger logger, Exception error, string modelId);
 }

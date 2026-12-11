@@ -17,6 +17,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.DevUI;
@@ -461,13 +462,13 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
 {
     public const string AppName = "devui";
 
-    private ILogger<DevUiApp>? InjectedLogger { get; }
+    private readonly ILogger _logger;
 
     public DevUiApp() : this(null) { }
 
     [ActivatorUtilitiesConstructor]
     public DevUiApp(ILogger<DevUiApp>? logger = null)
-        => InjectedLogger = logger;
+        => _logger = (ILogger?)logger ?? NullLogger<DevUiApp>.Instance;
 
     public static AppBundle Bundle => AppBundle.FromScreen<DevUiApp>(
         AppName,
@@ -490,7 +491,7 @@ public sealed class DevUiApp : EmbeddedWebApp<DevUiAppState>, INavigatedTo<Brows
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        InjectedLogger?.LogDebug("Activated DevUiApp operator console.");
+        _logger.LogDebug("Activated DevUiApp operator console.");
     }
 
     public Task OnNavigatedTo(NavigationArrival<BrowserNavArgs> arrival, CancellationToken cancellationToken = default)

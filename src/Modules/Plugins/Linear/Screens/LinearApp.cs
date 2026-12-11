@@ -24,6 +24,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Modules.Linear.Screens;
@@ -59,12 +60,17 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
     // fallback when the cloud does not broker it.
     public const string SignInRoute = "/connections/login/" + LinearModule.ManifestName;
 
+    private readonly ILogger _logger;
     private IConnectionSecretBinder? Binder { get; }
 
-    public LinearApp() : this(null) { }
+    public LinearApp() : this(null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public LinearApp(IConnectionSecretBinder? binder = null) => Binder = binder;
+    public LinearApp(IConnectionSecretBinder? binder = null, ILogger<LinearApp>? logger = null)
+    {
+        Binder = binder;
+        _logger = (ILogger?)logger ?? NullLogger<LinearApp>.Instance;
+    }
 
     public static AppBundle Bundle => AppBundle.FromScreen<LinearApp>(
         AppName,
@@ -106,7 +112,7 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
         try { url = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain)).BeginSignIn(); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogWarning(error, "The cloud could not start the Linear sign-in; using this kernel's own sign-in.");
+            _logger.LogWarning(error, "The cloud could not start the Linear sign-in; using this kernel's own sign-in.");
         }
 
         await Show(State with
@@ -134,7 +140,7 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogWarning(error, "Linear sync failed.");
+            _logger.LogWarning(error, "Linear sync failed.");
             await Show(basis with { Notice = "Linear could not be reached. Try again shortly." });
         }
     }
@@ -162,7 +168,7 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogWarning(error, "Connecting Linear with an API key failed.");
+            _logger.LogWarning(error, "Connecting Linear with an API key failed.");
             await Show(State with { Notice = "Linear refused the key. Check it and try again." });
         }
     }
@@ -304,7 +310,7 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogDebug(error, "Reading the Linear connection for its app failed.");
+            _logger.LogDebug(error, "Reading the Linear connection for its app failed.");
             return basis;
         }
     }

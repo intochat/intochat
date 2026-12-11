@@ -16,6 +16,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using IntoChat.OS.Modules.Infrastructure.Secrets.Contracts;
 using IntoChat.OS.Modules.Web;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -27,7 +28,7 @@ public sealed class ModelsSettingsDomain(
     ISecretVaultPort? secretVaultPort = null,
     IEnumerable<ICredentialVault>? credentialVaults = null,
     IOptions<WebModuleOptions>? webOptions = null,
-    global::Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
+    IConfiguration? configuration = null)
 {
     private readonly ICredentialVault[] _externalVaults = credentialVaults?.ToArray() ?? [];
 

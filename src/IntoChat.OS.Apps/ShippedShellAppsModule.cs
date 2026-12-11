@@ -5,6 +5,8 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Apps;
 
@@ -35,12 +37,14 @@ public sealed class ShippedShellAppsModule : Module
             EgressPolicy.Public);
     }
 
-    private sealed class ShippedInoBehaviorSeeder : IDefaultBehaviorSeeder
+    private sealed class ShippedInoBehaviorSeeder(ILogger<ShippedInoBehaviorSeeder>? logger = null) : IDefaultBehaviorSeeder
     {
+        private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ShippedInoBehaviorSeeder>.Instance;
+
         public Task EnsureMountedAsync(
             IBehaviorHost host,
             CancellationToken ct = default,
             Func<string, IntoChat.OS.Modules.Behaviors.ISkill?>? skillResolver = null)
-            => InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, ct, skillResolver);
+            => InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, ct, skillResolver, _logger);
     }
 }

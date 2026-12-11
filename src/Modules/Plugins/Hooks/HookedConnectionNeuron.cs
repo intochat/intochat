@@ -3,6 +3,7 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Hooks;
 
@@ -13,11 +14,13 @@ internal readonly record struct HookFields(string? Id, string? Url, string[] Pro
 // A connection that owns one webhook hook: it keeps the hook registered under the kernel's public URL, catches up once after
 // a start, a reconnect or a new hook, and checks every signed delivery against its own sealed secret. A connector supplies how
 // to register the hook with its service, how to catch up, and how to parse and apply a delivery.
-internal abstract class HookedConnectionNeuron<TState> : ConnectionNeuron<TState>
+internal abstract class HookedConnectionNeuron<TState>(ILogger? logger = null) : ConnectionNeuron<TState>
     where TState : ConnectionState, new()
 {
     internal const string HookSecretName = "hook";
     internal const int MaxProcessedDeliveries = 512;
+
+    protected ILogger Logger { get; } = logger ?? NullLogger.Instance;
 
     // The connector's hook-owner lists.
     protected abstract HookOwners Owners { get; }
@@ -69,7 +72,7 @@ internal abstract class HookedConnectionNeuron<TState> : ConnectionNeuron<TState
         {
             if (!await RefreshFailedAsync(error).ConfigureAwait(true))
             {
-                GetLogger().LogWarning(error, "Refreshing the hook of {ConnectionKey} failed; the next start or URL change tries again.", FullKey);
+                Logger.LogWarning(error, "Refreshing the hook of {ConnectionKey} failed; the next start or URL change tries again.", FullKey);
             }
         }
     }

@@ -17,6 +17,7 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Aspire.Screens;
@@ -54,13 +55,9 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
 {
     public const string AppName = "aspire";
 
-    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireApp>.Instance;
+    private readonly ILogger _logger;
 
     private IConfiguration? Configuration { get; }
-
-    private ILogger<AspireApp>? InjectedLogger { get; }
-
-    private ILogger Log => InjectedLogger ?? ConsoleLog;
 
     public AspireApp() : this(null, null) { }
 
@@ -68,7 +65,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     public AspireApp(IConfiguration? configuration = null, ILogger<AspireApp>? logger = null)
     {
         Configuration = configuration;
-        InjectedLogger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<AspireApp>.Instance;
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<AspireApp>(
@@ -94,7 +91,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        Log.LogDebug("Activated AspireApp screen ({Alias}).", SafeScreenLabel());
+        _logger.LogDebug("Activated AspireApp screen ({Alias}).", SafeScreenLabel());
         var hydrated = HydrateEndpointFromConfiguration(State);
         if (hydrated != State)
         {
@@ -196,7 +193,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
         {
-            Log.LogInformation("Aspire dashboard external URL requested: {DashboardUrl}", uri.AbsoluteUri);
+            _logger.LogInformation("Aspire dashboard external URL requested: {DashboardUrl}", uri.AbsoluteUri);
         }
         return Task.CompletedTask;
     }
@@ -322,7 +319,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
         }
         catch (InvalidOperationException ex)
         {
-            Log.LogDebug(ex, "AspireApp neuron ID unavailable during standalone activation.");
+            _logger.LogDebug(ex, "AspireApp neuron ID unavailable during standalone activation.");
             return "app.aspire";
         }
     }

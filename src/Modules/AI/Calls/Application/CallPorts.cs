@@ -3,6 +3,7 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
 
@@ -148,6 +149,8 @@ internal sealed class JoinCallHandler(
     IConfiguration? configuration = null,
     ILogger<JoinCallHandler>? logger = null)
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<JoinCallHandler>.Instance;
+
     public async Task<RoomJoinToken> HandleAsync(
         CallId callId,
         string conversationId,
@@ -220,7 +223,7 @@ internal sealed class JoinCallHandler(
         var token = await transport.ConnectAsync(callId, human, ct).ConfigureAwait(false);
         if (archiveSync is not null && !isHostJoin)
         {
-            await TrySyncArchiveAsync(archiveSync, logger, callerBrain, callerBrain.Value, resolvedHost, ct).ConfigureAwait(false);
+            await TrySyncArchiveAsync(archiveSync, _logger, callerBrain, callerBrain.Value, resolvedHost, ct).ConfigureAwait(false);
         }
 
         return token with
@@ -398,7 +401,7 @@ internal sealed class JoinCallHandler(
         {
             await TrySyncArchiveAsync(
                 archiveSync,
-                logger,
+                _logger,
                 new BrainId(guest.Value),
                 guest.Value,
                 hostBrain,
@@ -418,7 +421,7 @@ internal sealed class JoinCallHandler(
 
     private static async Task TrySyncArchiveAsync(
         CallArchiveSync archiveSync,
-        ILogger<JoinCallHandler>? logger,
+        ILogger logger,
         BrainId me,
         string account,
         BrainId host,
@@ -430,7 +433,7 @@ internal sealed class JoinCallHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger?.LogDebug(ex, "Call archive sync on join failed for brain {BrainId}.", me.Value);
+            logger.LogDebug(ex, "Call archive sync on join failed for brain {BrainId}.", me.Value);
         }
     }
 

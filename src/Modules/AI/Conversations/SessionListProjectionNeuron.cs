@@ -2,6 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
@@ -16,7 +17,7 @@ internal sealed class SessionListProjectionNeuron(ILogger<SessionListProjectionN
 {
     internal const string NeuronType = "conversation.session-list";
 
-    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionListProjectionNeuron>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SessionListProjectionNeuron>.Instance;
 
     [On]
     public async Task On(ConversationChanged changed)
@@ -34,7 +35,7 @@ internal sealed class SessionListProjectionNeuron(ILogger<SessionListProjectionN
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Logger.LogDebug(error, "Thread directory could not be touched for conversation {ConversationId}.", changed.Id);
+            _logger.LogDebug(error, "Thread directory could not be touched for conversation {ConversationId}.", changed.Id);
         }
     }
 }

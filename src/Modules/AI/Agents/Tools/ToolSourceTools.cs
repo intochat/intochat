@@ -12,10 +12,11 @@ using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Surface;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;
 
-internal static class ToolSourceTools
+internal static partial class ToolSourceTools
 {
     public const string ToolSourceContract = "IntoChat.OS.Modules.Tools.IToolSource";
     private const int MaxToolNameLength = 64;
@@ -26,17 +27,20 @@ internal static class ToolSourceTools
         IReadOnlyList<Type> contracts,
         EdgeAuthority? edge,
         string conversation,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(surface);
         ArgumentNullException.ThrowIfNull(contracts);
+        var log = logger ?? NullLogger.Instance;
         return For(
             surface.List,
             surface.Call,
             contracts,
             edge,
             conversation,
-            ct);
+            ct,
+            log);
     }
 
     /// <summary>
@@ -48,7 +52,8 @@ internal static class ToolSourceTools
         IReadOnlyList<string> sourceKeys,
         EdgeAuthority? edge,
         string conversation,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(surface);
         ArgumentNullException.ThrowIfNull(sourceKeys);
@@ -58,6 +63,7 @@ internal static class ToolSourceTools
             return [];
         }
 
+        var log = logger ?? NullLogger.Instance;
         var hostedContracts = await surface.Contracts(ct).ConfigureAwait(false);
         var toolSourceTypes = new List<Type>();
         var byConnectorAlias = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -70,7 +76,7 @@ internal static class ToolSourceTools
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, $"resolving hosted contract {name}");
+                LogResolveContractFailed(log, error, name);
                 continue;
             }
 
@@ -109,11 +115,7 @@ internal static class ToolSourceTools
             var key = rawKey.Trim();
             if (!IsSameBrainSource(key, ownerBrain))
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogWarning(
-                    "Denied cross-brain tool source '{SourceKey}' for conversation '{Conversation}' (owner brain '{OwnerBrain}').",
-                    key,
-                    conversation,
-                    ownerBrain);
+                LogDeniedCrossBrainToolSource(log, key, conversation, ownerBrain);
                 continue;
             }
 
@@ -125,7 +127,7 @@ internal static class ToolSourceTools
             }
 
             // Non-connection IToolSource keys (e.g., custom test sources): resolve exact key from hosted tool sources.
-            fallbackKeyToContract ??= await IndexToolSourceKeysAsync(surface, toolSourceTypes, ct).ConfigureAwait(false);
+            fallbackKeyToContract ??= await IndexToolSourceKeysAsync(surface, toolSourceTypes, ct, log).ConfigureAwait(false);
             if (fallbackKeyToContract.TryGetValue(key, out var matchedContract))
             {
                 resolvedSources.Add((matchedContract, key));
@@ -141,7 +143,7 @@ internal static class ToolSourceTools
             return [];
         }
 
-        return await ForKeys(surface.Call, resolvedSources, edge, conversation, ct).ConfigureAwait(false);
+        return await ForKeys(surface.Call, resolvedSources, edge, conversation, ct, log).ConfigureAwait(false);
     }
 
     internal static async Task<IReadOnlyList<AIFunction>> ForKeys(
@@ -149,11 +151,13 @@ internal static class ToolSourceTools
         IReadOnlyList<(string ContractName, string Key)> sources,
         EdgeAuthority? edge,
         string conversation,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(sources);
 
+        var log = logger ?? NullLogger.Instance;
         var ownerBrain = ResolveOwnerBrain(edge, conversation);
         var tools = new List<AIFunction>();
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
@@ -169,11 +173,7 @@ internal static class ToolSourceTools
             var key = rawKey.Trim();
             if (!IsSameBrainSource(key, ownerBrain))
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogWarning(
-                    "Denied cross-brain tool source '{SourceKey}' for conversation '{Conversation}' (owner brain '{OwnerBrain}').",
-                    key,
-                    conversation,
-                    ownerBrain);
+                LogDeniedCrossBrainToolSource(log, key, conversation, ownerBrain);
                 continue;
             }
 
@@ -182,7 +182,7 @@ internal static class ToolSourceTools
                 continue;
             }
 
-            await AppendToolsFromSourceAsync(call, contractName, key, edge, conversation, seenNames, tools, ct).ConfigureAwait(false);
+            await AppendToolsFromSourceAsync(call, contractName, key, edge, conversation, seenNames, tools, ct, log).ConfigureAwait(false);
         }
 
         return tools;
@@ -223,12 +223,14 @@ internal static class ToolSourceTools
         IReadOnlyList<Type> contracts,
         EdgeAuthority? edge,
         string conversation,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(call);
         ArgumentNullException.ThrowIfNull(contracts);
 
+        var log = logger ?? NullLogger.Instance;
         var tools = new List<AIFunction>();
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
 
@@ -246,13 +248,13 @@ internal static class ToolSourceTools
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, $"listing tool source instances for {contract.FullName}");
+                LogListToolSourceInstancesFailed(log, error, contract.FullName);
                 continue;
             }
 
             foreach (var instance in instances)
             {
-                await AppendToolsFromSourceAsync(call, contract.FullName, instance.Key, edge, conversation, seenNames, tools, ct).ConfigureAwait(false);
+                await AppendToolsFromSourceAsync(call, contract.FullName, instance.Key, edge, conversation, seenNames, tools, ct, log).ConfigureAwait(false);
             }
         }
 
@@ -262,7 +264,8 @@ internal static class ToolSourceTools
     private static async Task<Dictionary<string, string>> IndexToolSourceKeysAsync(
         NeuronSurface surface,
         List<Type> toolSourceTypes,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger log)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var type in toolSourceTypes)
@@ -278,7 +281,7 @@ internal static class ToolSourceTools
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, $"indexing tool source keys for {type.FullName}");
+                LogIndexToolSourceKeysFailed(log, error, type.FullName);
             }
         }
         return map;
@@ -292,7 +295,8 @@ internal static class ToolSourceTools
         string conversation,
         HashSet<string> seenNames,
         List<AIFunction> tools,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger log)
     {
         JsonElement? rawSet;
         try
@@ -301,7 +305,7 @@ internal static class ToolSourceTools
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, $"reading tools from source {sourceKey}");
+            LogReadToolsFromSourceFailed(log, error, sourceKey);
             return;
         }
 
@@ -339,7 +343,7 @@ internal static class ToolSourceTools
                 rawName,
                 toolName,
                 description,
-                ParseSchema(schemaJson),
+                ParseSchema(schemaJson, log),
                 edge,
                 conversation,
                 call));
@@ -434,7 +438,7 @@ internal static class ToolSourceTools
         return trimmed.Length <= MaxDescriptionLength ? trimmed : trimmed[..MaxDescriptionLength];
     }
 
-    private static JsonElement ParseSchema(string? schemaJson)
+    private static JsonElement ParseSchema(string? schemaJson, ILogger log)
     {
         if (!string.IsNullOrWhiteSpace(schemaJson))
         {
@@ -448,13 +452,31 @@ internal static class ToolSourceTools
             }
             catch (JsonException error)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolSourceFunction>.Instance.LogSwallowed(error, "parsing tool source input schema; falling back to empty object schema");
+                LogParseToolSourceSchemaFailed(log, error);
             }
         }
 
         using var fallback = JsonDocument.Parse("""{"type":"object","properties":{}}""");
         return fallback.RootElement.Clone();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: resolving hosted contract {ContractName}")]
+    private static partial void LogResolveContractFailed(ILogger logger, Exception error, string contractName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Denied cross-brain tool source '{SourceKey}' for conversation '{Conversation}' (owner brain '{OwnerBrain}').")]
+    private static partial void LogDeniedCrossBrainToolSource(ILogger logger, string sourceKey, string conversation, string ownerBrain);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: listing tool source instances for {ContractName}")]
+    private static partial void LogListToolSourceInstancesFailed(ILogger logger, Exception error, string contractName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: indexing tool source keys for {TypeName}")]
+    private static partial void LogIndexToolSourceKeysFailed(ILogger logger, Exception error, string typeName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: reading tools from source {SourceKey}")]
+    private static partial void LogReadToolsFromSourceFailed(ILogger logger, Exception error, string sourceKey);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: parsing tool source input schema; falling back to empty object schema")]
+    private static partial void LogParseToolSourceSchemaFailed(ILogger logger, Exception error);
 
     private static bool TryGetProperty(JsonElement obj, string camel, string pascal, out JsonElement value)
         => obj.TryGetProperty(camel, out value) || obj.TryGetProperty(pascal, out value);

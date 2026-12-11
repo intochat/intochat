@@ -20,12 +20,12 @@ namespace IntoChat.OS.Modules.Apps.Debugger;
 [Neuron("creator.reads"), StatelessNeuron]
 internal sealed class DebuggerReadsNeuron(
     ISignalHistory history,
+    ILogger<DebuggerReadsNeuron> logger,
     ISynapseCatalogSource? catalogSource = null,
     ICompiledApps? compiledApps = null,
     UnitResolver? unitResolver = null,
     IHeldSynapses? heldSynapses = null,
     IRelateGraphs? relateGraphs = null,
-    ILogger<DebuggerReadsNeuron>? logger = null,
     IBrainObserver? observer = null) : Neuron, IDebuggerReads
 {
     private readonly ISignalHistory _history = history ?? throw new ArgumentNullException(nameof(history));
@@ -34,7 +34,7 @@ internal sealed class DebuggerReadsNeuron(
     private readonly UnitResolver? _unitResolver = unitResolver;
     private readonly IHeldSynapses? _heldSynapses = heldSynapses;
     private readonly IRelateGraphs? _relateGraphs = relateGraphs;
-    private readonly ILogger _logger = (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DebuggerReadsNeuron>.Instance;
+    private readonly ILogger _logger = logger;
     private readonly IBrainObserver? _observer = observer;
 
     public async Task<string?> State(string alias)
@@ -65,7 +65,7 @@ internal sealed class DebuggerReadsNeuron(
             if (page.Signals.Count == 0) { break; }
             foreach (var signal in page.Signals)
             {
-                var entry = TraceReaderNeuron.Entry(signal);
+                var entry = TraceReaderNeuron.Entry(signal, _logger);
                 if (entry.Signal != alias || publisher is { } from && entry.Publisher != from) { continue; }
                 kept.Enqueue(entry);
                 if (kept.Count > take) { kept.Dequeue(); }
@@ -99,7 +99,7 @@ internal sealed class DebuggerReadsNeuron(
             if (page.Signals.Count == 0) { break; }
             foreach (var signal in page.Signals)
             {
-                if (signal.Publisher == publisher) { entries.Add(TraceReaderNeuron.Entry(signal)); }
+                if (signal.Publisher == publisher) { entries.Add(TraceReaderNeuron.Entry(signal, _logger)); }
             }
             since = page.Signals[^1].Sequence;
         }

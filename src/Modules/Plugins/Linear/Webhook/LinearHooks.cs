@@ -6,14 +6,16 @@ using IntoChat.OS.Modules.Hooks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Linear.Webhook;
 
 // POST /hooks/linear/{hook}: the opaque hook names one workspace connection, which checks Linear-Signature against its own
 // secret. Linear deliveries always come straight from Linear; nothing forwards them.
-internal sealed class LinearHookReceiver(IServiceProvider plain) : IWebhookReceiver
+internal sealed class LinearHookReceiver(IServiceProvider plain, ILogger<LinearHookReceiver>? logger = null) : IWebhookReceiver
 {
     internal static readonly ActivitySource Source = new("IntoChat.OS.Modules.Linear");
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearHookReceiver>.Instance;
 
     public string Connector => LinearModule.ManifestName;
 
@@ -38,8 +40,7 @@ internal sealed class LinearHookReceiver(IServiceProvider plain) : IWebhookRecei
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (plain.GetService<ILoggerFactory>()?.CreateLogger<LinearHookReceiver>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LinearHookReceiver>.Instance)
-                .LogSwallowed(error, "delivering a Linear webhook to its connection");
+            _logger.LogSwallowed(error, "delivering a Linear webhook to its connection");
             activity?.SetStatus(ActivityStatusCode.Error);
             return WebhookOutcome.Unavailable;
         }

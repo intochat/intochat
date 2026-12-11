@@ -5,6 +5,8 @@ using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -15,9 +17,10 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// widget tree and runtime errors, and hot reload while coding.
 /// </summary>
 [McpServerToolType]
-internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller)
+internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller, ILogger<FlutterTools>? logger = null)
 {
     private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<FlutterTools>.Instance;
 
     private const string WidgetTreeName = "flutter_widget_tree";
     private const string RuntimeErrorsName = "flutter_runtime_errors";
@@ -42,7 +45,7 @@ internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller)
         {
             var tree = await Flutter(WidgetTreeName).WidgetTree(summaryOnly, cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(tree, Json);
-        });
+        }, _logger);
 
     [McpServerTool(Name = RuntimeErrorsName), Description("Read runtime errors reported by the running Flutter app.")]
     public Task<CallToolResult> RuntimeErrors(CancellationToken cancellationToken = default)
@@ -50,7 +53,7 @@ internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller)
         {
             var errors = await Flutter(RuntimeErrorsName).RuntimeErrors(cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(errors, Json);
-        });
+        }, _logger);
 
     [McpServerTool(Name = HotReloadName), Description("Hot reload the running Flutter app so the next widget-tree read sees the edit.")]
     public Task<CallToolResult> HotReload(CancellationToken cancellationToken = default)
@@ -58,5 +61,5 @@ internal sealed class FlutterTools(INeuronProxies brain, McpCaller caller)
         {
             var result = await Flutter(HotReloadName).HotReload(cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(result, Json);
-        });
+        }, _logger);
 }

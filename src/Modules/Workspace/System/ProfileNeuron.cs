@@ -2,13 +2,14 @@ using DigitalBrain.Components;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps;
 
 [DigitalBrain.Neurons.Neuron("os.profile")]
 public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans.IGrainFactory? grains = null) : DigitalBrain.Neurons.Neuron<ProfileState>, IProfile
 {
-    private ILogger Log => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ProfileNeuron>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ProfileNeuron>.Instance;
     public Task<ProfileState> Read() => Task.FromResult(State);
 
     public Task<ProfileState> SetBio(string handle, string bio, string[] pinnedApps)
@@ -69,7 +70,7 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            Log.LogDebug(error, "Skipping optional public profile sync for handle '{Handle}'.", normalized);
+            _logger.LogDebug(error, "Skipping optional public profile sync for handle '{Handle}'.", normalized);
         }
     }
 

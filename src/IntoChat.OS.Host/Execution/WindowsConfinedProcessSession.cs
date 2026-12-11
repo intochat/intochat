@@ -1,8 +1,8 @@
 // os-only: Live Windows confined process session with deterministic Paper 19 teardown ordering.
-using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32.SafeHandles;
 using Native = IntoChat.OS.Host.Execution.WindowsConfinementNative;
 
@@ -14,7 +14,7 @@ internal sealed class WindowsConfinedProcessSession : ConfinedProcessSession
     private readonly SafeProcessHandle _processHandle;
     private readonly WindowsJobObjectHost _jobHost;
     private readonly WindowsAppContainerAclManager _aclManager;
-    private readonly ILogger? _logger;
+    private readonly ILogger _logger;
     private readonly IReadOnlyList<(string Folder, SecurityIdentifier Sid)> _grantedWorkDirs;
     private int _disposed;
 
@@ -35,7 +35,7 @@ internal sealed class WindowsConfinedProcessSession : ConfinedProcessSession
         _processHandle = processHandle;
         _jobHost = jobHost;
         _aclManager = aclManager;
-        _logger = logger;
+        _logger = logger ?? NullLogger<WindowsConfinedProcessSession>.Instance;
         EffectiveMode = effectiveMode;
         TempDirectory = tempDirectory;
         StandardInput = standardInput;
@@ -148,14 +148,7 @@ internal sealed class WindowsConfinedProcessSession : ConfinedProcessSession
         }
         catch (Exception ex) when (ex is ObjectDisposedException or IOException)
         {
-            if (_logger is not null)
-            {
-                _logger.LogDebug(ex, "Ignoring {StreamName} dispose failure during confined session teardown.", streamName);
-            }
-            else
-            {
-                Trace.TraceWarning("Ignoring {0} dispose failure during confined session teardown: {1}", streamName, ex.Message);
-            }
+            _logger.LogDebug(ex, "Ignoring {StreamName} dispose failure during confined session teardown.", streamName);
         }
     }
 

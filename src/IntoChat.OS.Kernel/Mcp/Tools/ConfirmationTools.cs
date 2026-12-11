@@ -5,6 +5,8 @@ using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -17,12 +19,13 @@ namespace IntoChat.OS.Kernel.Mcp.Tools;
 /// </summary>
 [McpServerToolType]
 [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicMethods)]
-internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
+internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller, ILogger<ConfirmationTools>? logger = null)
 {
     internal const string ListName = "confirmations_list";
     internal const string DecideName = "confirmations_decide";
 
     private static readonly JsonSerializerOptions Json = KernelMcpJsonContext.Default.Options;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ConfirmationTools>.Instance;
 
     [McpServerTool(Name = ListName), Description("List pending confirmations in the authenticated owner brain's confirmation inbox.")]
     public Task<CallToolResult> List(CancellationToken cancellationToken = default)
@@ -32,7 +35,7 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
             var inbox = brain.Get<IConfirmationInbox>(IConfirmationRequests.Of(stamped.Brain));
             var snapshot = await inbox.Read().WaitAsync(cancellationToken).ConfigureAwait(false);
             return McpToolResults.Json(snapshot, Json);
-        });
+        }, _logger);
 
     [McpServerTool(Name = DecideName), Description("Approve, deny, or select an option on a pending confirmation plan as the authenticated owner person.")]
     public Task<CallToolResult> Decide(
@@ -60,7 +63,7 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
 
             var decision = new ConfirmationDecisionResult(Delivered: true, PlanId: planId, Approved: optionIndex is null ? approve : null, OptionIndex: optionIndex);
             return McpToolResults.Json(decision, Json);
-        });
+        }, _logger);
 
     private Caller RequireOwnerPerson(string tool)
     {

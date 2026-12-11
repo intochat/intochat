@@ -4,11 +4,13 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.RelateDb;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
 [Neuron("ai.sqlite-importers")]
-internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
+internal sealed partial class SqliteImportersNeuron : Neuron, ISqliteImporters
 {
     static SqliteImportersNeuron() => DigitalBrain.Invocation.RuntimeProtocol.Register(WorkJsonContext.Default);
 
@@ -16,12 +18,30 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
     private readonly ISqliteArchiveFactory _archives;
     private readonly IMemoryArchiveSource[] _sources;
     private readonly EdgeAuthority? _edgeAuthority;
+    private readonly ILogger _logger;
 
-    public SqliteImportersNeuron(FileAttachmentStore? files = null, EdgeAuthority? edgeAuthority = null)
-        : this(files, edgeAuthority, null, null) { }
+    public SqliteImportersNeuron(
+        FileAttachmentStore? files = null,
+        EdgeAuthority? edgeAuthority = null,
+        ILogger<SqliteImportersNeuron>? logger = null,
+        ILoggerFactory? loggerFactory = null)
+        : this(files, edgeAuthority, null, null, logger, loggerFactory) { }
 
-    internal SqliteImportersNeuron(FileAttachmentStore? files, EdgeAuthority? edgeAuthority, ISqliteArchiveFactory? archiveFactory, IEnumerable<IMemoryArchiveSource>? archiveSources)
-        => (_edgeAuthority, _archives, _sources) = (edgeAuthority, archiveFactory ?? new SqliteArchiveFactory(files), archiveSources is { } s && s.Any() ? [.. s] : DefaultSources);
+    internal SqliteImportersNeuron(
+        FileAttachmentStore? files,
+        EdgeAuthority? edgeAuthority,
+        ISqliteArchiveFactory? archiveFactory,
+        IEnumerable<IMemoryArchiveSource>? archiveSources,
+        ILogger<SqliteImportersNeuron>? logger = null,
+        ILoggerFactory? loggerFactory = null)
+    {
+        _edgeAuthority = edgeAuthority;
+        _archives = archiveFactory ?? new SqliteArchiveFactory(files);
+        _sources = archiveSources is { } s && s.Any()
+            ? [.. s]
+            : [new CalendarArchiveSource(loggerFactory?.CreateLogger<CalendarArchiveSource>()), new PlaudArchiveSource()];
+        _logger = (ILogger?)logger ?? NullLogger<SqliteImportersNeuron>.Instance;
+    }
 
     private IDisposable? EnterModuleScope() => _edgeAuthority?.Enter(_edgeAuthority.Module(AIModule.ModuleName, Id.Brain));
 
@@ -101,7 +121,7 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
                 try { await graph.FlushCheckpointAsync(ct).ConfigureAwait(true); }
                 catch (Exception flushEx) when (flushEx is not OperationCanceledException)
                 {
-                    GetLogger().LogSwallowed(flushEx, $"RelateDB final checkpoint skipped for {fileName}");
+                    LogCheckpointSkipped(_logger, flushEx, fileName);
                 }
             }
 
@@ -112,7 +132,7 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            GetLogger().LogSwallowed(ex, $"SqliteImportersNeuron ({source.Id}) failed for {fileName}");
+            LogImporterFailed(_logger, ex, source.Id, fileName);
             if (job is not null) { await work.Fail(job.WorkId, ex.Message, ct).ConfigureAwait(true); }
             await chat.PostReply("ino", $"Import of **{fileName}** stopped: {ex.Message}", ct: ct).ConfigureAwait(true);
             throw;
@@ -177,7 +197,7 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
                 try { await graph.FlushCheckpointAsync(ct).ConfigureAwait(true); }
                 catch (Exception flushEx) when (flushEx is not OperationCanceledException)
                 {
-                    GetLogger().LogSwallowed(flushEx, $"RelateDB final checkpoint skipped for {fileName}");
+                    LogCheckpointSkipped(_logger, flushEx, fileName);
                 }
             }
 
@@ -187,10 +207,16 @@ internal sealed class SqliteImportersNeuron : Neuron, ISqliteImporters
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            GetLogger().LogSwallowed(ex, $"SqliteImportersNeuron ({source.Id}) failed for {fileName}");
+            LogImporterFailed(_logger, ex, source.Id, fileName);
             if (job is not null) { await work.Fail(job.WorkId, ex.Message, ct).ConfigureAwait(true); }
             await chat.PostReply("ino", $"Import of **{fileName}** stopped: {ex.Message}", ct: ct).ConfigureAwait(true);
             throw;
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "RelateDB final checkpoint skipped for {FileName}")]
+    private static partial void LogCheckpointSkipped(ILogger logger, Exception error, string fileName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SqliteImportersNeuron ({SourceId}) failed for {FileName}")]
+    private static partial void LogImporterFailed(ILogger logger, Exception error, string sourceId, string fileName);
 }

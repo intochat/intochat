@@ -5,11 +5,17 @@ using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
-internal sealed class InferenceService(ModelCatalog catalog, IBrainResidencyRegistry? residencyRegistry = null) : IModelInference
+internal sealed class InferenceService(
+    ModelCatalog catalog,
+    IBrainResidencyRegistry? residencyRegistry = null,
+    ILogger<InferenceService>? logger = null) : IModelInference
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<InferenceService>.Instance;
     bool IModelInference.HasProfile(string name) => HasProfile(name);
 
     Task<ModelDescriptor> IModelInference.Describe(ModelSelection? selection, ModelId? model, CancellationToken cancellationToken, string? brainId)
@@ -50,7 +56,7 @@ internal sealed class InferenceService(ModelCatalog catalog, IBrainResidencyRegi
             }
             catch (InvalidOperationException error)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InferenceService>.Instance.LogSwallowed(error, "ephemeral fast-model fallback");
+                _logger.LogSwallowed(error, "ephemeral fast-model fallback");
             }
         }
 

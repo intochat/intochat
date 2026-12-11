@@ -3,18 +3,27 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security;
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32;
 
 namespace IntoChat.OS.Host.Devices;
 
 // Probes this machine's RAM, VRAM, and accelerators once per process without WMI (AOT-safe).
-public sealed class HardwareProbe : IHardwareProbe
+public sealed partial class HardwareProbe : IHardwareProbe
 {
     private const long GiB = 1024L * NvidiaSmi.MiB;
     private const string DisplayAdapterClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
-    private readonly Lazy<Hardware> _cached = new(ProbeOnce, LazyThreadSafetyMode.ExecutionAndPublication);
+    private readonly ILogger _logger;
+    private readonly Lazy<Hardware> _cached;
     private int _npuDetected;
+
+    public HardwareProbe(ILogger<HardwareProbe>? logger = null)
+    {
+        _logger = (ILogger?)logger ?? NullLogger<HardwareProbe>.Instance;
+        _cached = new(() => ProbeOnce(_logger), LazyThreadSafetyMode.ExecutionAndPublication);
+    }
 
     public Hardware Read()
     {
@@ -28,7 +37,7 @@ public sealed class HardwareProbe : IHardwareProbe
 
     public void ReportNpu() => Interlocked.Exchange(ref _npuDetected, 1);
 
-    private static Hardware ProbeOnce()
+    private static Hardware ProbeOnce(ILogger logger)
     {
         var ramBytes = Math.Max(0L, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
         var accelerators = new List<Accelerator> { Accelerator.Cpu };
@@ -36,7 +45,7 @@ public sealed class HardwareProbe : IHardwareProbe
 
         if (OperatingSystem.IsWindows())
         {
-            vramBytes = ProbeWindowsVram();
+            vramBytes = ProbeWindowsVram(logger);
             if (HasWindowsCuda())
             {
                 accelerators.Add(Accelerator.Cuda);
@@ -53,7 +62,7 @@ public sealed class HardwareProbe : IHardwareProbe
         }
         else if (OperatingSystem.IsLinux())
         {
-            var nvidiaBytes = NvidiaSmi.Query(TimeSpan.FromMilliseconds(1_500)).Sum(static gpu => gpu.MemoryBytes);
+            var nvidiaBytes = NvidiaSmi.Query(TimeSpan.FromMilliseconds(1_500), logger).Sum(static gpu => gpu.MemoryBytes);
             if (nvidiaBytes > 0)
             {
                 vramBytes = nvidiaBytes;
@@ -61,7 +70,7 @@ public sealed class HardwareProbe : IHardwareProbe
             }
             else
             {
-                vramBytes = ProbeLinuxDrmVram();
+                vramBytes = ProbeLinuxDrmVram(logger);
             }
         }
 
@@ -69,7 +78,7 @@ public sealed class HardwareProbe : IHardwareProbe
     }
 
     [SupportedOSPlatform("windows")]
-    private static long ProbeWindowsVram()
+    private static long ProbeWindowsVram(ILogger logger)
     {
         try
         {
@@ -107,14 +116,14 @@ public sealed class HardwareProbe : IHardwareProbe
                 }
                 catch (Exception error) when (error is SecurityException or UnauthorizedAccessException or IOException)
                 {
-                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HardwareProbe>.Instance.LogSwallowed(error, $"reading display adapter registry key {subKeyName}");
+                    LogAdapterRegistryKeyFailed(logger, error, subKeyName);
                 }
             }
             return maxVram;
         }
         catch (Exception error) when (error is SecurityException or UnauthorizedAccessException or IOException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HardwareProbe>.Instance.LogSwallowed(error, "reading Windows display adapter class registry key");
+            logger.LogSwallowed(error, "reading Windows display adapter class registry key");
             return 0;
         }
     }
@@ -129,7 +138,7 @@ public sealed class HardwareProbe : IHardwareProbe
         return true;
     }
 
-    private static long ProbeLinuxDrmVram()
+    private static long ProbeLinuxDrmVram(ILogger logger)
     {
         const string drmRoot = "/sys/class/drm";
         if (!Directory.Exists(drmRoot))
@@ -155,8 +164,11 @@ public sealed class HardwareProbe : IHardwareProbe
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HardwareProbe>.Instance.LogSwallowed(error, "reading Linux DRM VRAM sysfs files");
+            logger.LogSwallowed(error, "reading Linux DRM VRAM sysfs files");
         }
         return maxVram;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure reading display adapter registry key {SubKeyName}")]
+    private static partial void LogAdapterRegistryKeyFailed(ILogger logger, Exception error, string subKeyName);
 }

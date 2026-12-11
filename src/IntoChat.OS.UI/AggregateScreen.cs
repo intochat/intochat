@@ -371,6 +371,11 @@ public abstract class AggregateScreenBase<TState> : Screen<TState> where TState 
     /// <summary>Returns the current <see cref="BrainId"/>, or <c>null</c> when running outside an active grain turn.</summary>
     protected BrainId? ResolveBrainId(Action<Exception>? onError = null)
     {
+        if (!IsAttached)
+        {
+            return null;
+        }
+
         try
         {
             return Id.Brain;
@@ -388,6 +393,11 @@ public abstract class AggregateScreenBase<TState> : Screen<TState> where TState 
         if (overrideTime is not null)
         {
             return overrideTime.GetUtcNow();
+        }
+
+        if (!IsAttached)
+        {
+            return TimeProvider.System.GetUtcNow();
         }
 
         try

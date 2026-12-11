@@ -191,7 +191,7 @@ internal sealed class AndroidDeviceProvisioner(ILogger<AndroidDeviceProvisioner>
     {
         try
         {
-            var result = await HostProcess.RunAsync(new HostProcessRequest(adbPath, args) { Timeout = timeout }, cancellationToken).ConfigureAwait(false);
+            var result = await HostProcess.RunAsync(new HostProcessRequest(adbPath, args) { Timeout = timeout }, cancellationToken, logger).ConfigureAwait(false);
             return (result.ExitCode, result.Output, result.Error);
         }
         catch (Exception ex)

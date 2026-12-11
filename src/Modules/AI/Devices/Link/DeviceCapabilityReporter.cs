@@ -259,7 +259,7 @@ internal sealed class DeviceCapabilityReporter
     private async Task<Dictionary<string, (ILocalRuntime Runtime, ModelCard Card)>> CollectReadyModelsAsync(CancellationToken ct)
     {
         var ready = new Dictionary<string, (ILocalRuntime Runtime, ModelCard Card)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (runtime, _, installed) in await LocalRuntimeSurvey.ReadAsync(_runtimes, ct).ConfigureAwait(false))
+        foreach (var (runtime, _, installed) in await LocalRuntimeSurvey.ReadAsync(_runtimes, ct, _logger).ConfigureAwait(false))
         {
             foreach (var card in installed.Where(static card => card.Can.HasFlag(Abilities.Text)))
             {

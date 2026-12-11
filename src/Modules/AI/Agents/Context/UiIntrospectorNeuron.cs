@@ -10,6 +10,8 @@ using DigitalBrain.State;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Flutter.Screens;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Agents.Context;
 
@@ -26,8 +28,10 @@ internal sealed record UiIntrospectorState
 // Reads screens only through the brain's screen directory, which draws each child in place under its child key path; a brain without
 // one shows no screens.
 [Neuron(IUiIntrospector.NeuronType, State = "ui-introspector")]
-internal sealed class UiIntrospectorNeuron : Neuron<UiIntrospectorState>, IUiIntrospector
+internal sealed class UiIntrospectorNeuron(ILogger<UiIntrospectorNeuron>? logger = null)
+    : Neuron<UiIntrospectorState>, IUiIntrospector
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<UiIntrospectorNeuron>.Instance;
     private const int MaxStoredStateGraphs = 32;
     private const int MaxOpenScreens = 8;
     private const int MaxViewJsonChars = 4_000;
@@ -49,7 +53,7 @@ internal sealed class UiIntrospectorNeuron : Neuron<UiIntrospectorState>, IUiInt
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogSwallowed(error, "reading a screen through the screen directory");
+            _logger.LogSwallowed(error, "reading a screen through the screen directory");
             return null;
         }
     }
@@ -68,7 +72,7 @@ internal sealed class UiIntrospectorNeuron : Neuron<UiIntrospectorState>, IUiInt
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogSwallowed(error, "listing screens through the screen directory");
+            _logger.LogSwallowed(error, "listing screens through the screen directory");
             return [];
         }
 
@@ -244,10 +248,11 @@ internal sealed class UiIntrospectorNeuron : Neuron<UiIntrospectorState>, IUiInt
         var screenStateType = FindAggregateScreenStateType(targetType);
         if (screenStateType is not null)
         {
-            if (targetType.GetConstructor(Type.EmptyTypes) is not null)
+            if (!targetType.IsAbstract)
             {
-                var screenInstance = Activator.CreateInstance(targetType)!;
                 var explorerType = typeof(AggregateExplorer<>).MakeGenericType(screenStateType);
+                var createDetached = explorerType.GetMethod(nameof(AggregateExplorer<object>.CreateDetachedScreen), [typeof(Type)])!;
+                var screenInstance = createDetached.Invoke(null, [targetType])!;
                 var exploreScreen = explorerType
                     .GetMethods(BindingFlags.Public | BindingFlags.Static)
                     .Single(m => m.Name == nameof(AggregateExplorer<object>.ExploreScreen) && !m.IsGenericMethodDefinition);

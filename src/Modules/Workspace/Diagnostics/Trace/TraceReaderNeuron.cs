@@ -6,19 +6,21 @@ using DigitalBrain.Log;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Signals;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps.Trace;
 
 // Forwards to the brain's signal history. Payloads are shown as journaled, with inline tokens, PATs, URL credentials, and passwords redacted.
 [Neuron("trace.reader"), StatelessNeuron]
-internal sealed partial class TraceReaderNeuron(ISignalHistory history) : Neuron, ITraceReader
+internal sealed partial class TraceReaderNeuron(ISignalHistory history, ILogger<TraceReaderNeuron> logger) : Neuron, ITraceReader
 {
     public const int PayloadLimit = 2000;
 
     public async Task<TracePage> ReadTrace(string traceId, long since, int limit)
     {
         var page = await history.ReadTrace(traceId, since, limit, CancellationToken.None);
-        return new TracePage([.. page.Signals.Select(Entry)]);
+        return new TracePage([.. page.Signals.Select(signal => Entry(signal, logger))]);
     }
 
     // Cuts at PayloadLimit UTF-16 units without splitting a surrogate pair.
@@ -38,15 +40,16 @@ internal sealed partial class TraceReaderNeuron(ISignalHistory history) : Neuron
         return ConnectionSecretPattern().Replace(step2, "$1$2[REDACTED]");
     }
 
-    public static TraceEntry Entry(JournaledSignal journaled)
+    public static TraceEntry Entry(JournaledSignal journaled, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(journaled);
+        var log = logger ?? NullLogger<TraceReaderNeuron>.Instance;
         var type = journaled.Signal.GetType();
         string payload;
         try { payload = JsonSerializer.Serialize(journaled.Signal, type, JsonSerializerOptions.Web); }
         catch (Exception error) when (error is NotSupportedException or InvalidOperationException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TraceReaderNeuron>.Instance.LogSwallowed(error, "serializing trace signal payload");
+            log.LogSwallowed(error, "serializing trace signal payload");
             payload = type.Name;
         }
         payload = Trim(Redact(payload));

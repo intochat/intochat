@@ -33,7 +33,7 @@ internal static class PostAudience
 // A person's posts, in their own brain. The kernel admits a person of another brain who holds an offer on this neuron;
 // the neuron then shows each post only to a person its audience admits who is the author's friend at that moment.
 [Neuron(PostsNeuron.PostsType)]
-internal sealed class PostsNeuron(IServiceProvider? services = null) : Neuron<PostsState>, IPosts
+internal sealed partial class PostsNeuron(ILogger<PostsNeuron> logger, IServiceProvider? services = null) : Neuron<PostsState>, IPosts
 {
     public const string PostsType = "social.posts";
 
@@ -56,7 +56,7 @@ internal sealed class PostsNeuron(IServiceProvider? services = null) : Neuron<Po
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostsNeuron>.Instance.LogSwallowed(error, "the post store could not subscribe to its roster on activation");
+            logger.LogSwallowed(error, "the post store could not subscribe to its roster on activation");
         }
     }
 
@@ -214,7 +214,7 @@ internal sealed class PostsNeuron(IServiceProvider? services = null) : Neuron<Po
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostsNeuron>.Instance.LogSwallowed(error, "the profile's posts could not be copied into the post store; the copy is made on a later call");
+                logger.LogSwallowed(error, "the profile's posts could not be copied into the post store; the copy is made on a later call");
                 return;
             }
 
@@ -224,9 +224,7 @@ internal sealed class PostsNeuron(IServiceProvider? services = null) : Neuron<Po
             await Store(new PostsState([.. State.Posts, .. copied], State.NextSequence + copied.Length, ProfileImported: true)).ConfigureAwait(true);
             if (kept.Length > 0)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostsNeuron>.Instance.LogInformation(
-                    "Copied {Copied} of {Kept} profile posts of {Brain} into its post store; a post with no id, or with an id the store already held, is not copied.",
-                    copied.Length, kept.Length, Id.Brain.Value);
+                LogProfilePostsCopied(logger, copied.Length, kept.Length, Id.Brain.Value);
             }
         }
     }
@@ -287,7 +285,7 @@ internal sealed class PostsNeuron(IServiceProvider? services = null) : Neuron<Po
         try { await Context.Offers.Offer(Id, account, Role.Editor, ct).ConfigureAwait(true); }
         catch (UnauthorizedAccessException refused)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PostsNeuron>.Instance.LogSwallowed(refused, "the offers registry refused an offer on the post store");
+            logger.LogSwallowed(refused, "the offers registry refused an offer on the post store");
         }
     }
 
@@ -308,6 +306,9 @@ internal sealed class PostsNeuron(IServiceProvider? services = null) : Neuron<Po
     private static Audience? Frozen(Audience? audience) => audience is Audience.Only only
         ? new Audience.Only([.. (only.Accounts ?? []).Where(static a => !string.IsNullOrWhiteSpace(a.Value)).Select(static a => new AccountId(a.Value.Trim())).Distinct()])
         : audience;
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Copied {Copied} of {Kept} profile posts of {Brain} into its post store; a post with no id, or with an id the store already held, is not copied.")]
+    private static partial void LogProfilePostsCopied(ILogger logger, int copied, int kept, string brain);
 
     private static AppDefinitionShare? SanitizeSharedApp(AppDefinitionShare? share)
     {

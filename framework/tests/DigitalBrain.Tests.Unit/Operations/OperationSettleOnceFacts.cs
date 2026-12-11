@@ -3,6 +3,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Operations;
 using DigitalBrain.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace DigitalBrain.Tests.Unit.Operations;
@@ -54,7 +55,7 @@ public sealed class OperationSettleOnceFacts
         var context = new FakeNeuronContext(new NeuronId(brain, "runtime.operation", "op-1"), services);
         var requests = new ApprovedRequests();
         context.Proxies.Register<IConfirmationRequests>(IConfirmationRequests.Of(brain), requests);
-        var neuron = new OperationNeuron();
+        var neuron = new OperationNeuron(NullLogger<OperationNeuron>.Instance);
         NeuronAttachment.Attach(neuron, context);
         context.Proxies.Register<IOperationNeuron>(context.Id, neuron);
         await neuron.Begin(new OperationState("op-1", "b1", "origin", nameof(CountedPlan), "{}", null, null, OperationPhase.AwaitingApproval,

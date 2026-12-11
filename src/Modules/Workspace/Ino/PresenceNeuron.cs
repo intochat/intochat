@@ -22,7 +22,7 @@ namespace IntoChat.OS.Modules.Apps;
 [DigitalBrain.Neurons.Neuron("ino.presence")]
 internal sealed class PresenceNeuron(
     ISignalHistory history,
-    ILogger<PresenceNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<Presence>, IPresence
+    ILogger<PresenceNeuron> logger) : DigitalBrain.Neurons.Neuron<Presence>, IPresence
 {
     private static readonly TimeSpan ListeningWindow = TimeSpan.FromSeconds(2);
 
@@ -272,7 +272,7 @@ internal sealed class PresenceNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
         {
-            PresenceLog.Unread(Logger(), error, "trace");
+            PresenceLog.Unread(logger, error, "trace");
             return null;
         }
     }
@@ -283,10 +283,8 @@ internal sealed class PresenceNeuron(
     private async Task Quietly(Func<Task> read, string what)
     {
         try { await read(); }
-        catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException) { PresenceLog.Unread(Logger(), error, what); }
+        catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException) { PresenceLog.Unread(logger, error, what); }
     }
-
-    private ILogger Logger() => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PresenceNeuron>.Instance;
 }
 
 internal static partial class PresenceLog

@@ -1,8 +1,9 @@
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -85,9 +86,11 @@ public static class InoBehaviorScripts
     public static async Task EnsureDefaultBehaviorsMountedAsync(
         IBehaviorHost host,
         CancellationToken ct = default,
-        Func<string, ISkill?>? skillResolver = null)
+        Func<string, ISkill?>? skillResolver = null,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(host);
+        var log = logger ?? NullLogger.Instance;
         var mounted = await host.ListMounted(ct);
         var mountedById = mounted
             .ToDictionary(static m => m.ScriptId, StringComparer.Ordinal);
@@ -137,7 +140,7 @@ public static class InoBehaviorScripts
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
                 {
-                    Trace.TraceWarning($"Optional ISkill sync skipped for default behavior '{scriptId}': {error.Message}");
+                    log.LogWarning(error, "Optional ISkill sync skipped for default behavior '{ScriptId}'.", scriptId);
                 }
             }
         }

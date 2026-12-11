@@ -15,6 +15,8 @@ using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.Tools;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -25,6 +27,14 @@ namespace IntoChat.OS.Apps.Creator;
 /// </summary>
 public sealed class CreatorSkillVerifier : ISkillVerifier
 {
+    private readonly ILogger _logger;
+
+    public CreatorSkillVerifier() : this(null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public CreatorSkillVerifier(ILogger<CreatorSkillVerifier>? logger = null)
+        => _logger = (ILogger?)logger ?? NullLogger<CreatorSkillVerifier>.Instance;
+
     public async Task<SkillVerificationReport> VerifyAsync(
         string skillId,
         string csharpSource,
@@ -51,7 +61,8 @@ public sealed class CreatorSkillVerifier : ISkillVerifier
             featureText ?? string.Empty,
             source,
             caps,
-            ct).ConfigureAwait(false);
+            ct,
+            _logger).ConfigureAwait(false);
 
         return new SkillVerificationReport(
             SkillId: report.ScriptId,
@@ -87,8 +98,10 @@ internal static class CreatorTwinScenarioBindings
     internal static void RegisterDomainTwinSteps(
         InMemoryFeatureRunner runner,
         string scriptId,
-        string csharpSource)
+        string csharpSource,
+        ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         runner.ConfigureTestOS(options =>
         {
             var baseServices = options.Services;
@@ -103,13 +116,13 @@ internal static class CreatorTwinScenarioBindings
                 var title = args[1];
                 var relPath = args[2].Trim();
                 var fileCode = ctx.Items.TryGetValue("__last_docstring__", out var ds) && ds is string s ? s : string.Empty;
-                await SeedScenarioPullRequestWithCodeAsync(ctx, scriptId, csharpSource, prKey, title, relPath, fileCode, token).ConfigureAwait(false);
+                await SeedScenarioPullRequestWithCodeAsync(ctx, scriptId, csharpSource, prKey, title, relPath, fileCode, log, token).ConfigureAwait(false);
             });
 
         runner.RegisterGiven(
             @"GitHub pull request ""(.*)"" exists titled ""(.*)"" with file ""(.*)"" containing ""(.*)""",
             (ctx, args, token) =>
-                SeedScenarioPullRequestWithCodeAsync(ctx, scriptId, csharpSource, args[0].Trim(), args[1], args[2].Trim(), args[3], token));
+                SeedScenarioPullRequestWithCodeAsync(ctx, scriptId, csharpSource, args[0].Trim(), args[1], args[2].Trim(), args[3], log, token));
 
         runner.RegisterWhen(
             @"GitHub pull request ""(.*)"" is opened with event ""(.*)""",
@@ -214,6 +227,7 @@ internal static class CreatorTwinScenarioBindings
         string title,
         string relPath,
         string code,
+        ILogger logger,
         CancellationToken ct)
     {
         EnsureTwinNeuronsRegistered(ctx);
@@ -227,7 +241,7 @@ internal static class CreatorTwinScenarioBindings
 
         var tempDir = Path.Combine(Path.GetTempPath(), "intochat-skill-verify-" + Guid.NewGuid().ToString("N")[..10]);
         Directory.CreateDirectory(tempDir);
-        ctx.TrackDisposable(new TempDirectoryCleaner(tempDir));
+        ctx.TrackDisposable(new TempDirectoryCleaner(tempDir, logger));
 
         var fullFilePath = Path.Combine(tempDir, relPath.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(fullFilePath)!);
@@ -328,7 +342,7 @@ internal static class CreatorTwinScenarioBindings
                 : inner?.GetService(serviceType);
     }
 
-    private sealed class TempDirectoryCleaner(string path) : IDisposable
+    private sealed class TempDirectoryCleaner(string path, ILogger logger) : IDisposable
     {
         public void Dispose()
         {
@@ -341,11 +355,11 @@ internal static class CreatorTwinScenarioBindings
             }
             catch (IOException error)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreatorSkillVerifier>.Instance.LogSwallowed(error, "cleaning temporary Roslyn verification directory");
+                logger.LogSwallowed(error, "cleaning temporary Roslyn verification directory");
             }
             catch (UnauthorizedAccessException error)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreatorSkillVerifier>.Instance.LogSwallowed(error, "cleaning temporary Roslyn verification directory");
+                logger.LogSwallowed(error, "cleaning temporary Roslyn verification directory");
             }
         }
     }

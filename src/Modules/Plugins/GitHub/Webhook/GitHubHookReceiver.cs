@@ -10,6 +10,7 @@ using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 
@@ -18,9 +19,13 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 // this brain, the hook URL's origin and this exact body; a forward reaches every connection of the brain on the payload's
 // repository. The reserved hook "app" is a registered App's own webhook, signed with the App's secret and routed by
 // installation and repository, as before.
-internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, IServiceProvider plain) : IWebhookReceiver
+internal sealed class GitHubHookReceiver(
+    GitHubAppRegistration registration,
+    IServiceProvider plain,
+    ILogger<GitHubHookReceiver>? logger = null) : IWebhookReceiver
 {
     public const string AppHook = "app";
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<GitHubHookReceiver>.Instance;
 
     public string Connector => GitHubModule.ManifestName;
 
@@ -38,7 +43,7 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
         {
-            Log().LogSwallowed(error, "parsing a GitHub webhook payload");
+            _logger.LogSwallowed(error, "parsing a GitHub webhook payload");
             return WebhookOutcome.BadRequest;
         }
     }
@@ -113,7 +118,7 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log().LogSwallowed(error, "delivering a GitHub webhook to its connection");
+                _logger.LogSwallowed(error, "delivering a GitHub webhook to its connection");
                 GitHubTelemetry.Failed(activity, error);
                 results.Add(WebhookOutcome.Unavailable);
             }
@@ -181,7 +186,7 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log().LogSwallowed(error, "delivering a GitHub App webhook event");
+                _logger.LogSwallowed(error, "delivering a GitHub App webhook event");
                 GitHubTelemetry.Failed(activity, error);
                 results.Add(WebhookOutcome.Unavailable);
             }
@@ -234,6 +239,4 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
 
     private IGitHubInbound Inbound(NeuronId connection)
         => HookOwners.Neuron<IGitHubInbound>(plain, connection) ?? throw new InvalidOperationException("This host reaches no neurons.");
-
-    private ILogger Log() => plain.GetService<ILoggerFactory>()?.CreateLogger<GitHubHookReceiver>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubHookReceiver>.Instance;
 }

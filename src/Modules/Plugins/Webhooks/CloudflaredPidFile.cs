@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Host.Webhooks;
 
@@ -21,8 +23,9 @@ public static class CloudflaredPidFile
     }
 
     // False when the record could not be removed; the next start still checks id and start time before it kills anything.
-    public static bool Clear(string file)
+    public static bool Clear(string file, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         try
         {
             File.Delete(file);
@@ -30,16 +33,16 @@ public static class CloudflaredPidFile
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "removing the cloudflared pid record");
+            log.LogSwallowed(error, "removing the cloudflared pid record");
             return false;
         }
     }
 
     // Kills the recorded process when it still runs with the recorded start time; answers whether it did. The record is cleared.
-    public static bool KillStale(string file)
+    public static bool KillStale(string file, ILogger? logger = null)
     {
         if (Read(file) is not { } record) { return false; }
-        Clear(file);
+        Clear(file, logger);
         Process process;
         try { process = Process.GetProcessById(record.ProcessId); }
         catch (ArgumentException) { return false; }

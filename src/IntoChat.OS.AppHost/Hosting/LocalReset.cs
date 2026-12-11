@@ -1,3 +1,4 @@
+using Aspire.Hosting;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Hosting;
 
@@ -49,7 +50,7 @@ public sealed class LocalReset(
     public const string CSharpCacheVolume = "intochat-os-csharp-cache";
 
     // `reset` on the AppHost command line: clears this checkout's local run state and exits before any resource is added.
-    public static Task<int> RunFromAppHostAsync(global::Aspire.Hosting.IDistributedApplicationBuilder builder, string[] flags)
+    public static Task<int> RunFromAppHostAsync(IDistributedApplicationBuilder builder, string[] flags)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var userSecretsId = System.Reflection.Assembly.GetEntryAssembly()?

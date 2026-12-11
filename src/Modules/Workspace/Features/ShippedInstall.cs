@@ -1,17 +1,19 @@
-using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps;
 
 // Installs the boot set: every app in the shipped catalog, plus any ShippedApps root the catalog does not
 // carry. A present app is left as it is.
-public static class ShippedInstall
+public static partial class ShippedInstall
 {
     public static async Task Missing(FeatureCatalog catalog, FeatureLoader loader, string brainId, Func<string, Task<AppSnapshot>> read,
-        Action<Exception, string>? failed, CancellationToken ct)
+        Action<Exception, string>? failed, CancellationToken ct, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(loader);
         ArgumentNullException.ThrowIfNull(read);
+        var log = logger ?? NullLogger.Instance;
         foreach (var (publisher, name) in await catalog.BootSet())
         {
             ct.ThrowIfCancellationRequested();
@@ -24,9 +26,12 @@ public static class ShippedInstall
             }
             catch (Exception error) when (error is not OperationCanceledException && !ct.IsCancellationRequested)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"installing shipped app '{publisher}/{name}'");
+                LogInstallFailed(log, error, publisher, name);
                 failed?.Invoke(error, $"{publisher}/{name}");
             }
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed installing shipped app '{Publisher}/{Name}'.")]
+    private static partial void LogInstallFailed(ILogger logger, Exception error, string publisher, string name);
 }

@@ -89,7 +89,7 @@ public sealed partial class CloudflaredTunnel(
 
         // A cloudflared a hard-killed kernel left behind still tunnels to a port that is no longer the hooks listener's: it goes first.
         var pidFile = CloudflaredPidFile.In(binary.Folder);
-        if (CloudflaredPidFile.KillStale(pidFile)) { logger.LogWarning("Killed a cloudflared left running by an earlier kernel."); }
+        if (CloudflaredPidFile.KillStale(pidFile, logger)) { logger.LogWarning("Killed a cloudflared left running by an earlier kernel."); }
 
         var failures = 0;
         while (!stoppingToken.IsCancellationRequested)
@@ -136,7 +136,7 @@ public sealed partial class CloudflaredTunnel(
             finally
             {
                 tunnelSwitch.Changed -= Turned;
-                CloudflaredPidFile.Clear(pidFile);
+                CloudflaredPidFile.Clear(pidFile, logger);
             }
 
             if (mode == TunnelMode.Quick) { ingress.Publish(null); }

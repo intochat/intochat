@@ -1,8 +1,9 @@
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using IntoChat.OS.Contracts.Infra;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace IntoChat.OS.Kernel.Infra;
@@ -62,10 +63,12 @@ public sealed class LocalSqliteInfraProvider(IConfiguration configuration) : IIn
     }
 }
 
-public sealed class DockerInfraProvider : IInfraProvider
+public sealed class DockerInfraProvider(ILogger<DockerInfraProvider>? logger = null) : IInfraProvider
 {
     private const string ContainerName = "intochat-postgres";
     private const string DefaultUser = "postgres";
+
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DockerInfraProvider>.Instance;
 
     public DatabaseEngine Engine => DatabaseEngine.Postgres;
 
@@ -129,11 +132,11 @@ public sealed class DockerInfraProvider : IInfraProvider
             ConnectionString: $"Host=127.0.0.1;Port=5432;Database={dbName};Username={DefaultUser}");
     }
 
-    private static async Task<(int ExitCode, string Output)> RunDockerAsync(string[] args, CancellationToken ct)
+    private async Task<(int ExitCode, string Output)> RunDockerAsync(string[] args, CancellationToken ct)
     {
         try
         {
-            var result = await HostProcess.RunAsync(new HostProcessRequest("docker", args), ct).ConfigureAwait(false);
+            var result = await HostProcess.RunAsync(new HostProcessRequest("docker", args), ct, _logger).ConfigureAwait(false);
             var combined = string.IsNullOrWhiteSpace(result.Error)
                 ? result.Output
                 : $"{result.Output}\n{result.Error}".Trim();
@@ -141,15 +144,20 @@ public sealed class DockerInfraProvider : IInfraProvider
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Trace.TraceWarning($"Docker infrastructure probe failed: {ex.Message}");
+            _logger.LogWarning(ex, "Docker infrastructure probe failed.");
             return (-1, ex.Message);
         }
     }
 }
 
-public sealed class AspireInfraProvider(IConfiguration configuration, DockerInfraProvider dockerFallback) : IInfraProvider
+public sealed class AspireInfraProvider(
+    IConfiguration configuration,
+    DockerInfraProvider dockerFallback,
+    ILogger<AspireInfraProvider>? logger = null) : IInfraProvider
 {
     private static readonly Regex SafeDatabaseName = new("^[a-z0-9_]+$", RegexOptions.CultureInvariant);
+
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<AspireInfraProvider>.Instance;
 
     public DatabaseEngine Engine => DatabaseEngine.Postgres;
 
@@ -174,8 +182,8 @@ public sealed class AspireInfraProvider(IConfiguration configuration, DockerInfr
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            // The driver can include connection details in its message, so only the type is traced.
-            Trace.TraceWarning($"Aspire Postgres probe failed: {error.GetType().Name}");
+            // The driver can include connection details in its message, so only the type is logged.
+            _logger.LogWarning("Aspire Postgres probe failed: {ExceptionType}", error.GetType().Name);
             return false;
         }
     }
@@ -233,8 +241,8 @@ public sealed class AspireInfraProvider(IConfiguration configuration, DockerInfr
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            // The driver can include connection details in its message, so only the type is traced.
-            Trace.TraceWarning($"Aspire Postgres create failed: {error.GetType().Name}");
+            // The driver can include connection details in its message, so only the type is logged.
+            _logger.LogWarning("Aspire Postgres create failed: {ExceptionType}", error.GetType().Name);
             return new DatabaseResult(
                 Succeeded: false,
                 Engine: DatabaseEngine.Postgres,

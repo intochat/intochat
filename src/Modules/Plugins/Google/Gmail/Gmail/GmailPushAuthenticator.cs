@@ -2,6 +2,8 @@ using System.IdentityModel.Tokens.Jwt;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Log;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
@@ -9,8 +11,11 @@ using Microsoft.IdentityModel.Tokens;
 namespace IntoChat.OS.Modules.Google.Gmail;
 
 internal interface IGmailPushAuthenticator { Task<bool> AuthenticateAsync(HttpRequest request, CancellationToken cancellationToken); }
-internal sealed class GmailPushAuthenticator(IModuleIntegrations<GmailModule> integrations) : IGmailPushAuthenticator
+internal sealed class GmailPushAuthenticator(
+    IModuleIntegrations<GmailModule> integrations,
+    ILogger<GmailPushAuthenticator>? logger = null) : IGmailPushAuthenticator
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<GmailPushAuthenticator>.Instance;
     // Issuer metadata is authentication control-plane work: there is no trusted selected brain before verification.
     // Share the issuer cache and bound its dedicated HTTPS transport instead of borrowing a route's payer authority.
     private static readonly HttpClient MetadataClient = new(new SocketsHttpHandler { AllowAutoRedirect = false })
@@ -32,7 +37,7 @@ internal sealed class GmailPushAuthenticator(IModuleIntegrations<GmailModule> in
         }
         catch (Exception error) when (error is SecurityTokenException or ArgumentException or InvalidOperationException or HttpRequestException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GmailPushAuthenticator>.Instance.LogSwallowed(error, "authenticating Gmail PubSub push JWT");
+            _logger.LogSwallowed(error, "authenticating Gmail PubSub push JWT");
             return false;
         }
         catch (TimeoutException) { return false; }

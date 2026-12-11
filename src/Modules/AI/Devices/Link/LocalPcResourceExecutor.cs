@@ -8,6 +8,7 @@ using DigitalBrain.Log;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 
@@ -29,6 +30,7 @@ internal sealed class LocalPcResourceExecutor(
     private const string ApprovalProofPrefix = "person-approved-v2:";
 
     private readonly ConcurrentDictionary<string, byte> _spentApprovalPlanIds = new(StringComparer.Ordinal);
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LocalPcResourceExecutor>.Instance;
 
     public async Task<string[]> GetConsentedFolderLabelsAsync(CancellationToken ct = default)
     {
@@ -38,7 +40,7 @@ internal sealed class LocalPcResourceExecutor(
         }
 
         var roots = await rootProvider.GetConsentedRootsAsync(IntoChatOSNames.DefaultOwnerBrainId, ct).ConfigureAwait(false);
-        return BuildRootMap(roots).Keys.OrderBy(static k => k, StringComparer.OrdinalIgnoreCase).ToArray();
+        return BuildRootMap(roots, _logger).Keys.OrderBy(static k => k, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public async Task<PcResourceResponse> ExecuteAsync(PcResourceRequest request, CancellationToken ct = default)
@@ -87,7 +89,7 @@ internal sealed class LocalPcResourceExecutor(
 
         // Always resolve local PC consented roots under the local owner brain (remote request.BrainId may be a cloud brain id).
         var roots = await rootProvider.GetConsentedRootsAsync(IntoChatOSNames.DefaultOwnerBrainId, ct).ConfigureAwait(false);
-        var rootMap = BuildRootMap(roots);
+        var rootMap = BuildRootMap(roots, _logger);
         if (rootMap.Count == 0)
         {
             return Deny("No user-consented folders are available on this PC.");
@@ -179,7 +181,7 @@ internal sealed class LocalPcResourceExecutor(
         var roots = rootProvider is null
             ? []
             : await rootProvider.GetConsentedRootsAsync(IntoChatOSNames.DefaultOwnerBrainId, ct).ConfigureAwait(false);
-        var rootMap = BuildRootMap(roots);
+        var rootMap = BuildRootMap(roots, _logger);
         if (rootMap.Count == 0)
         {
             return Deny("No user-consented working directory roots exist on this PC.");
@@ -438,8 +440,9 @@ internal sealed class LocalPcResourceExecutor(
         return resolved;
     }
 
-    internal static Dictionary<string, string> BuildRootMap(string[]? roots)
+    internal static Dictionary<string, string> BuildRootMap(string[]? roots, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (roots is not { Length: > 0 })
         {
@@ -460,7 +463,7 @@ internal sealed class LocalPcResourceExecutor(
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalPcResourceExecutor>.Instance.LogSwallowed(ex, "skipping malformed consented root path");
+                log.LogSwallowed(ex, "skipping malformed consented root path");
                 continue;
             }
 

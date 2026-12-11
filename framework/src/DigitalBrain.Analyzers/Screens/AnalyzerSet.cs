@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using DigitalBrain.Analyzers.Contracts;
+using DigitalBrain.Analyzers.Log;
 using DigitalBrain.Analyzers.Neurons;
 using DigitalBrain.Analyzers.Reactions;
 using DigitalBrain.Analyzers.Synapses;
@@ -13,7 +14,7 @@ namespace DigitalBrain.Analyzers.Screens;
 /// </summary>
 public static class AnalyzerSet
 {
-    /// <summary>All analyzers: DB0001, DB0003, DB0013, DB0022, DB0025, DB0027, DB0028, DB0031-DB0034, DB0040, DB0050 (13 analyzers, one rule each).</summary>
+    /// <summary>All analyzers: DB0001, DB0003, DB0013, DB0022, DB0025, DB0027, DB0028, DB0030-DB0034, DB0040, DB0050 (14 analyzers, one rule each).</summary>
     public static ImmutableArray<DiagnosticAnalyzer> All { get; } = ImmutableArray.Create<DiagnosticAnalyzer>(
         new ModuleShapeAnalyzer(),
         new OrleansAttributeAnalyzer(),
@@ -22,6 +23,7 @@ public static class AnalyzerSet
         new UntypedJsonAnalyzer(),
         new SpecCommentAnalyzer(),
         new SuppressionAnalyzer(),
+        new NullLoggerAnalyzer(),
         new ShareableContractAnalyzer(),
         new ReentrancyJustificationAnalyzer(),
         new CallCycleAnalyzer(),

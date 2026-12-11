@@ -7,13 +7,17 @@ using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 
 internal sealed class WindowsConsentedFolderRootProvider(
     IServiceProvider services,
-    MachineId thisMachine) : IConsentedFolderRootProvider
+    MachineId thisMachine,
+    ILogger<WindowsConsentedFolderRootProvider>? logger = null) : IConsentedFolderRootProvider
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<WindowsConsentedFolderRootProvider>.Instance;
     public async Task<string[]> GetConsentedRootsAsync(string brainId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -32,7 +36,7 @@ internal sealed class WindowsConsentedFolderRootProvider(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WindowsConsentedFolderRootProvider>.Instance.LogSwallowed(error, "reading consented Windows folder roots");
+            _logger.LogSwallowed(error, "reading consented Windows folder roots");
             return [];
         }
     }

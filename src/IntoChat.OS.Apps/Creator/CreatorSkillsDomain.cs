@@ -2,6 +2,7 @@ using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
+using DigitalBrain.Log;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Social;
@@ -29,7 +30,7 @@ internal static class CreatorSkillsDomain
         Func<string?> CallerAccount,
         Func<string> BrainIdValue,
         Func<DateTimeOffset> NowUtc,
-        ILogger? Log);
+        ILogger Log);
 
     public static async Task<CreatorWorkspaceState> SelectBehaviorAsync(
         Context ctx,
@@ -152,7 +153,7 @@ internal static class CreatorSkillsDomain
         var csharpSource = request.CSharpSource ?? target?.CSharpSource ?? string.Empty;
 
         var capabilities = await InspectCapabilitiesSafeAsync(ctx, scriptId, csharpSource);
-        var report = await CreatorBehaviorVerifier.RunAsync(scriptId, featureText, csharpSource, capabilities);
+        var report = await CreatorBehaviorVerifier.RunAsync(scriptId, featureText, csharpSource, capabilities, logger: ctx.Log);
 
         var nextState = state;
         if (target is not null)
@@ -844,14 +845,6 @@ internal static class CreatorSkillsDomain
     private static string ShortSha(string sha)
         => string.IsNullOrEmpty(sha) ? "none" : (sha.Length <= 8 ? sha : sha[..8]);
 
-    private static void LogSwallowed(ILogger? log, Exception error, string message)
-    {
-        if (log is not null)
-        {
-            DigitalBrain.Log.Swallow.LogSwallowed(log, error, message);
-            return;
-        }
-
-        System.Diagnostics.Trace.TraceWarning($"{message}: {error.Message}");
-    }
+    private static void LogSwallowed(ILogger log, Exception error, string message)
+        => log.LogSwallowed(error, message);
 }

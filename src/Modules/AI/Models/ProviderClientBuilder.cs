@@ -9,8 +9,10 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenAI;
+using OpenAI.Realtime;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
@@ -27,7 +29,7 @@ internal sealed class ProviderClientBuilder
     private readonly IAiCredentials? _credentials;
     private readonly IConfiguration? _configuration;
     private readonly ProviderPublicEndpoints? _publicEndpoints;
-    private readonly ILoggerFactory? _loggerFactory;
+    private readonly ILoggerFactory _loggerFactory;
     private readonly AzureFoundryProviderFactory _foundryFactory;
     private readonly LocalRuntimeInventory _inventory;
     // How a realtime endpoint's host is resolved before the SDK dials it; DNS unless a fact supplies one.
@@ -37,7 +39,8 @@ internal sealed class ProviderClientBuilder
         IServiceProvider services,
         IOptionsMonitor<AIOptions> options,
         LocalRuntimeInventory inventory,
-        AzureFoundryProviderFactory? foundryFactory = null)
+        AzureFoundryProviderFactory? foundryFactory = null,
+        ILoggerFactory? loggerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(options);
@@ -46,6 +49,7 @@ internal sealed class ProviderClientBuilder
         _services = services;
         _options = options;
         _inventory = inventory;
+        _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _foundryFactory = foundryFactory ?? (AzureFoundryProviderFactory)AIClients.Factory(AiProvider.AzureFoundry);
     }
 
@@ -66,16 +70,13 @@ internal sealed class ProviderClientBuilder
         _configuration = configuration;
         _inventory = inventory;
         _publicEndpoints = publicEndpoints;
-        _loggerFactory = loggerFactory;
+        _loggerFactory = loggerFactory ?? NullLoggerFactory.Instance;
         _foundryFactory = foundryFactory ?? (AzureFoundryProviderFactory)AIClients.Factory(AiProvider.AzureFoundry);
         _realtimeResolve = realtimeResolve;
     }
 
     private IAiCredentials DeploymentCredentials
         => _credentials ?? _services!.GetRequiredService<IAiCredentials>();
-
-    private ILoggerFactory? LoggerFactory
-        => _loggerFactory ?? _services?.GetService<ILoggerFactory>();
 
     private ProviderPublicEndpoints? PublicEndpoints
         => _publicEndpoints ?? _services?.GetService<ProviderPublicEndpoints>();
@@ -175,7 +176,8 @@ internal sealed class ProviderClientBuilder
             resolved.Provider.ToString(),
             resolved.Model,
             rejectUnsupportedTools: invokesTools,
-            useFunctionInvocation: invokesTools);
+            useFunctionInvocation: invokesTools,
+            loggerFactory: _loggerFactory);
     }
 
     internal Task<Voice<ISpeechToTextClient>> CreateSpeechToTextClientAsync(
@@ -191,7 +193,7 @@ internal sealed class ProviderClientBuilder
             fromRuntime: static (runtime, id) => runtime.Hear(id),
             fromCloud: static (client, deployment) => new DeploymentNormalizingSpeechToTextClient(client.GetAudioClient(deployment).AsISpeechToTextClient()),
             fromGoogle: static (modelId, apiKey) => new GeminiSpeechToTextClient(modelId, apiKey),
-            wrapTelemetry: raw => raw.AsBuilder().UseOpenTelemetry(LoggerFactory, sourceName: VoiceClients.TelemetrySource).Build(),
+            wrapTelemetry: raw => raw.AsBuilder().UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource).Build(),
             ct);
 
     internal Task<Voice<ITextToSpeechClient>> CreateTextToSpeechClientAsync(
@@ -207,7 +209,7 @@ internal sealed class ProviderClientBuilder
             fromRuntime: static (runtime, id) => runtime.Speak(id),
             fromCloud: static (client, deployment) => new DeploymentNormalizingTextToSpeechClient(client.GetAudioClient(deployment).AsITextToSpeechClient()),
             fromGoogle: static (modelId, apiKey) => new GeminiTextToSpeechClient(modelId, apiKey),
-            wrapTelemetry: raw => raw.AsBuilder().UseOpenTelemetry(LoggerFactory, sourceName: VoiceClients.TelemetrySource).Build(),
+            wrapTelemetry: raw => raw.AsBuilder().UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource).Build(),
             ct);
 
     internal async Task<TalkVoice> CreateRealtimeClientAsync(string brain, ModelCard card, CancellationToken ct)
@@ -224,7 +226,7 @@ internal sealed class ProviderClientBuilder
 
             IRealtimeClient googleWrapped = new GeminiLiveRealtimeClient(card.Id.Value, googleKey)
                 .AsBuilder()
-                .UseOpenTelemetry(LoggerFactory, sourceName: VoiceClients.TelemetrySource)
+                .UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource)
                 .Build();
             return new TalkVoice(googleWrapped, card.Id, RecordsItself: false, InputRate: GeminiLiveRealtimeClient.InputSampleRate, Unavailable: null);
         }
@@ -243,7 +245,7 @@ internal sealed class ProviderClientBuilder
 
         IRealtimeClient wrapped = realtime
             .AsBuilder()
-            .UseOpenTelemetry(LoggerFactory, sourceName: VoiceClients.TelemetrySource)
+            .UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource)
             .Build();
         return new TalkVoice(wrapped, card.Id, RecordsItself: false, InputRate: 24_000, Unavailable: null);
     }
@@ -256,7 +258,7 @@ internal sealed class ProviderClientBuilder
         LocalTalkToolRouter? toolRouter = null)
         => new LocalTalk(hear, chat, speak, vad, toolRouter: toolRouter)
             .AsBuilder()
-            .UseOpenTelemetry(LoggerFactory, sourceName: VoiceClients.TelemetrySource)
+            .UseOpenTelemetry(_loggerFactory, sourceName: VoiceClients.TelemetrySource)
             .Build();
 
     private async Task<Voice<T>> CreateAudioVoiceClientAsync<T>(
@@ -435,14 +437,14 @@ internal sealed class ProviderClientBuilder
                     pinnedEndpoint: null,
                     brainId: BrainScope.IsValidId(brain) ? brain : null,
                     ct).ConfigureAwait(false);
-                var realtimeOptions = new global::OpenAI.Realtime.RealtimeClientOptions
+                var realtimeOptions = new RealtimeClientOptions
                 {
                     Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(await ProviderEndpointHttp.RequireRealtime(endpoint, CurrentOptions(), _realtimeResolve, ct).ConfigureAwait(false)),
                 };
                 // OpenAI.Realtime.RealtimeSessionClient dials ClientWebSocket directly using ApiKeyCredential ("Authorization: Bearer <token>")
                 // rather than running ClientPipeline AuthenticationPolicy middlewares, so materialize a fresh Entra bearer token per session.
                 var bearerOrKey = apiKey ?? await _foundryFactory.AcquireRealtimeBearerTokenAsync(ct).ConfigureAwait(false);
-                var rawClient = new global::OpenAI.Realtime.RealtimeClient(new ApiKeyCredential(bearerOrKey), realtimeOptions);
+                var rawClient = new RealtimeClient(new ApiKeyCredential(bearerOrKey), realtimeOptions);
                 return (new OpenAIRealtimeClient(rawClient, AzureFoundryProviderFactory.DeploymentNameOf(card.Id.Value)), null);
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)
@@ -471,11 +473,11 @@ internal sealed class ProviderClientBuilder
                 return (null, $"{card.Name} cannot use the OpenAI endpoint for the {ModelRole.Talk} role: {error.Message}");
             }
 
-            var realtimeOptions = new global::OpenAI.Realtime.RealtimeClientOptions
+            var realtimeOptions = new RealtimeClientOptions
             {
                 Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(customUri),
             };
-            var rawClient = new global::OpenAI.Realtime.RealtimeClient(new ApiKeyCredential(openAiKey), realtimeOptions);
+            var rawClient = new RealtimeClient(new ApiKeyCredential(openAiKey), realtimeOptions);
             return (new OpenAIRealtimeClient(rawClient, card.Id.Value), null);
         }
 

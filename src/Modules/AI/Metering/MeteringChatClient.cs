@@ -3,6 +3,7 @@ using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Log;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Metering;
 
@@ -15,6 +16,7 @@ internal sealed class MeteringChatClient(
     IChatClient innerClient, ICostMeter meter, Funding funding, string model, ILogger? logger = null)
     : DelegatingChatClient(innerClient)
 {
+    private readonly ILogger _logger = logger ?? NullLogger<MeteringChatClient>.Instance;
     public override async Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -74,7 +76,7 @@ internal sealed class MeteringChatClient(
         catch (Exception exception)
         {
             // Metering is an observer: a ledger fault must never fail the model call.
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MeteringChatClient>.Instance).LogSwallowed(exception, "model call metering failed");
+            _logger.LogSwallowed(exception, "model call metering failed");
         }
     }
 

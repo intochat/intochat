@@ -27,7 +27,9 @@ internal sealed record ChatWorkspaceState
 /// </summary>
 [Neuron(ChatWorkspaceDefaults.TypeName, State = "chat-workspace")]
 [OwnerSurface]
-internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
+internal sealed class ChatWorkspaceNeuron(
+    ILogger<ChatWorkspaceNeuron> logger,
+    IServiceProvider? services = null)
     : Neuron<ChatWorkspaceState>, IChatWorkspace
 {
     private readonly Dictionary<string, Dictionary<string, DateTimeOffset>> _typing = new(StringComparer.Ordinal);
@@ -107,7 +109,7 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogDebug(error, "Default Ino C# behavior mounting skipped during ChatWorkspaceNeuron activation.");
+            logger.LogDebug(error, "Default Ino C# behavior mounting skipped during ChatWorkspaceNeuron activation.");
         }
     }
 
@@ -132,18 +134,18 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
     [ReadOnlyCall, Interleaves]
     public Task<ChatShelfDto> GetShelf(bool includeArchived = false, CancellationToken ct = default) => SameBrain(() =>
         ChatWorkspaceQueryService.GetShelfAsync(Id.Brain, State.ActiveThreadId, includeArchived, Context.Time.GetUtcNow(),
-            ListThreadsAsync, ListFriendsAsync, CountPendingFriendRequestsAsync, ReadUserSettingsAsync, ReadModelCatalogAsync, GetLogger(), ct));
+            ListThreadsAsync, ListFriendsAsync, CountPendingFriendRequestsAsync, ReadUserSettingsAsync, ReadModelCatalogAsync, logger, ct));
 
     [ReadOnlyCall, Interleaves]
     public Task<ChatThreadPageDto> GetThread(string threadId, long sinceRevision = 0, CancellationToken ct = default) => SameBrain(() =>
         ChatWorkspaceQueryService.GetThreadAsync(Id.Brain, threadId, sinceRevision, Context.Time.GetUtcNow(),
-            GetThreadEntryAsync, ReadConversationAsync, GetTypingMap, GetLogger(), ct,
+            GetThreadEntryAsync, ReadConversationAsync, GetTypingMap, logger, ct,
             viewerAccount: ViewerAccount, listFriendsAsync: ListFriendsAsync, readProfileAsync: ReadProfileAsync, viewerPrincipal: ViewerPrincipal));
 
     [ReadOnlyCall, Interleaves]
     public Task<ChatPresenceMemberDto[]> GetPresence(string threadId, CancellationToken ct = default) => SameBrain(() =>
         ChatWorkspaceQueryService.GetPresenceAsync(Id.Brain, threadId, Context.Time.GetUtcNow(),
-            GetThreadEntryAsync, convId => ReadConversationAsync(convId, null), GetTypingMap, GetLogger(), ct,
+            GetThreadEntryAsync, convId => ReadConversationAsync(convId, null), GetTypingMap, logger, ct,
             viewerAccount: ViewerAccount, listFriendsAsync: ListFriendsAsync));
 
     // ── Commands ────────────────────────────────────────────────────────────
@@ -241,7 +243,7 @@ internal sealed class ChatWorkspaceNeuron(IServiceProvider? services = null)
         SetActiveThreadAsync: SetActiveThreadAsync,
         EmitShelfChangedAsync: EmitShelfChangedAsync,
         RecordTyping: RecordTyping,
-        Logger: GetLogger());
+        Logger: logger);
 
     private async Task SetActiveThreadAsync(string threadId)
     {

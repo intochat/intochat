@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Sqlite;
 
@@ -13,8 +15,9 @@ internal interface ISqliteProvider
     Task<SqliteConnectionInfo> PingAsync(string databasePath, bool allowWrite, CancellationToken ct);
 }
 
-internal sealed class SqliteProvider : ISqliteProvider
+internal sealed class SqliteProvider(ILogger<SqliteProvider>? logger = null) : ISqliteProvider
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<SqliteProvider>.Instance;
     public async Task<SqliteQueryResult> QueryAsync(
         string databasePath,
         string sql,
@@ -208,7 +211,7 @@ internal sealed class SqliteProvider : ISqliteProvider
                 }
                 catch (SqliteException ex)
                 {
-                    Trace.TraceWarning($"Ignoring row count failure on SQLite table '{name}': {ex.Message}");
+                    _logger.LogWarning(ex, "Ignoring row count failure on SQLite table '{Table}': {Message}", name, ex.Message);
                 }
             }
 
@@ -238,7 +241,7 @@ internal sealed class SqliteProvider : ISqliteProvider
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Trace.TraceWarning($"SQLite ping failed for '{dbName}': {ex.Message}");
+            _logger.LogWarning(ex, "SQLite ping failed for '{Database}': {Message}", dbName, ex.Message);
             return new SqliteConnectionInfo(false, dbName, null, !allowWrite, null, false);
         }
     }

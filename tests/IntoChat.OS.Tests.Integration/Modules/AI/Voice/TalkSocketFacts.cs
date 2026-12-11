@@ -16,8 +16,9 @@ using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Mcp;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using global::Microsoft.AspNetCore.Http;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -594,7 +595,7 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
     }
 
     // Records the tool names a turn offers the model.
-    private sealed class OfferedToolsRecorder(IChatClient inner, List<string> offered) : global::Microsoft.Extensions.AI.DelegatingChatClient(inner)
+    private sealed class OfferedToolsRecorder(IChatClient inner, List<string> offered) : DelegatingChatClient(inner)
     {
         public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
@@ -612,9 +613,9 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
     // A Muncly CRM MCP endpoint with one read-only tool, list_records, answering four open leads.
     private sealed class FakeMunclyMcp : IAsyncDisposable
     {
-        private readonly global::Microsoft.AspNetCore.Builder.WebApplication _app;
+        private readonly WebApplication _app;
 
-        private FakeMunclyMcp(global::Microsoft.AspNetCore.Builder.WebApplication app) => _app = app;
+        private FakeMunclyMcp(WebApplication app) => _app = app;
 
         public List<string> Calls { get; } = [];
 
@@ -622,10 +623,10 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
 
         public static async Task<FakeMunclyMcp> StartAsync(CancellationToken ct)
         {
-            var app = global::Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder().Build();
+            var app = WebApplication.CreateBuilder().Build();
             app.Urls.Add("http://127.0.0.1:0");
             var server = new FakeMunclyMcp(app);
-            global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapPost(app, "/api/mcp", async context =>
+            app.MapPost("/api/mcp", async context =>
             {
                 using var request = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
                 var root = request.RootElement;

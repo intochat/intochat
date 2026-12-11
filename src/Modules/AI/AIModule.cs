@@ -69,6 +69,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddLogging();
         var homeRoot = configuration[IntoChatOSNames.HomeKey];
         var vectorRoot = string.Equals(homeRoot, ":memory:", StringComparison.OrdinalIgnoreCase)
             ? null
@@ -78,16 +79,19 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IMemoryEmbedder>(sp => new HybridMemoryEmbedder(
             sp.GetServices<IntoChat.OS.Modules.Devices.ILocalRuntime>(),
             sp,
-            sp.GetService<ILoggerFactory>()?.CreateLogger<HybridMemoryEmbedder>()));
+            sp.GetRequiredService<ILogger<HybridMemoryEmbedder>>()));
         services.TryAddSingleton<LocalHybridVectorMemoryIndex>(sp =>
-            new LocalHybridVectorMemoryIndex(vectorRoot, sp.GetRequiredService<IMemoryEmbedder>()));
+            new LocalHybridVectorMemoryIndex(
+                vectorRoot,
+                sp.GetRequiredService<IMemoryEmbedder>(),
+                sp.GetRequiredService<ILogger<LocalHybridVectorMemoryIndex>>()));
         services.TryAddSingleton<IVectorMemoryIndex>(sp =>
             new QdrantHybridVectorMemoryIndex(
                 sp.GetRequiredService<LocalHybridVectorMemoryIndex>(),
                 sp.GetRequiredService<IMemoryEmbedder>(),
                 sp.GetService<IQdrant>(),
                 sp.GetService<IConfiguration>() ?? configuration,
-                sp.GetService<ILoggerFactory>()?.CreateLogger<QdrantHybridVectorMemoryIndex>()));
+                sp.GetRequiredService<ILogger<QdrantHybridVectorMemoryIndex>>()));
 
         var options = AIOptionsRuntime.Read(configuration);
 
@@ -176,15 +180,23 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
                 http.RequestAborted).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         });
-        endpoints.MapPost("/ai/attachments", async http =>
+        endpoints.MapPost("/ai/attachments", async (
+            HttpContext http,
+            FileAttachmentStore store,
+            IVoiceClients voiceClients,
+            IAudioConverter? audioConverter,
+            DigitalBrain.Capabilities.Secrets.ISecretRedactor? redactor,
+            ILogger<FileAttachmentStore> logger,
+            CancellationToken ct) =>
         {
             var result = await AttachmentEndpoints.UploadAsync(
                 http,
-                http.RequestServices.GetRequiredService<FileAttachmentStore>(),
-                http.RequestServices.GetRequiredService<IVoiceClients>(),
-                http.RequestServices.GetService<IAudioConverter>(),
-                http.RequestServices.GetService<DigitalBrain.Capabilities.Secrets.ISecretRedactor>(),
-                http.RequestAborted).ConfigureAwait(false);
+                store,
+                voiceClients,
+                audioConverter,
+                redactor,
+                ct,
+                logger).ConfigureAwait(false);
             await result.ExecuteAsync(http).ConfigureAwait(false);
         }).WithMetadata(new RequestSizeLimitAttribute(AttachmentEndpoints.MaxUploadRequestBytes));
         AttachmentEndpoints.MapChunkedUpload(endpoints);

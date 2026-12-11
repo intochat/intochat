@@ -13,6 +13,7 @@ using DigitalBrain.Scripting;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Idn = DigitalBrain.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Apps.Scripts;
@@ -62,7 +63,8 @@ internal sealed class BehaviorHostNeuron(
     IHeldSynapses? held = null,
     ISandboxRuntimeBridge? sandboxBridge = null,
     IBehaviorSandboxExecutor? sandboxExecutor = null,
-    ISimulatedScriptRunner? simulatedRunner = null)
+    ISimulatedScriptRunner? simulatedRunner = null,
+    ILogger<BehaviorHostNeuron>? logger = null)
     : Neuron<BehaviorHostState>, IBehaviorHost
 {
     private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(5);
@@ -71,6 +73,7 @@ internal sealed class BehaviorHostNeuron(
 
     private readonly AppPackageCompiler _compiler = compiler ?? AppPackageCompiler.Shared;
     private readonly IHeldSynapses? _held = held;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<BehaviorHostNeuron>.Instance;
     private readonly ConcurrentDictionary<string, MountedBehaviorInstance> _mounted = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _mountGate = new(1, 1);
 
@@ -78,8 +81,6 @@ internal sealed class BehaviorHostNeuron(
     {
         RuntimeProtocol.Register(BehaviorHostJsonContext.Default);
     }
-
-    private ILogger Log => global::Microsoft.Extensions.Logging.Abstractions.NullLogger<BehaviorHostNeuron>.Instance;
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
@@ -102,7 +103,7 @@ internal sealed class BehaviorHostNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogWarning(error, "Failed to restore mounted behavior script '{ScriptId}' on activation.", record.ScriptId);
+                _logger.LogWarning(error, "Failed to restore mounted behavior script '{ScriptId}' on activation.", record.ScriptId);
             }
         }
     }
@@ -125,7 +126,7 @@ internal sealed class BehaviorHostNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogWarning(error, "Failed to flush behavior host state during deactivation.");
+                _logger.LogWarning(error, "Failed to flush behavior host state during deactivation.");
             }
         }
     }
@@ -327,7 +328,7 @@ internal sealed class BehaviorHostNeuron(
         var compilation = _compiler.CompileBehaviorScript(record.ScriptId, record.CSharpSource);
         if (!compilation.Succeeded)
         {
-            Log.LogWarning(
+            _logger.LogWarning(
                 "Persisted behavior script '{ScriptId}' failed validation on restore: {Errors}",
                 record.ScriptId,
                 string.Join("; ", compilation.Errors));
@@ -460,7 +461,7 @@ internal sealed class BehaviorHostNeuron(
                     instance.LastError = error.Message;
                     instance.Status = BehaviorMountStatus.Faulted;
                     readyTcs.TrySetResult();
-                    Log.LogWarning(error, "Mounted behavior script '{ScriptId}' faulted on brain '{Brain}'.", instance.ScriptId, Id.Brain.Value);
+                    _logger.LogWarning(error, "Mounted behavior script '{ScriptId}' faulted on brain '{Brain}'.", instance.ScriptId, Id.Brain.Value);
                 });
         }
         instance.SetScriptHandle(scriptHandle);
@@ -569,14 +570,14 @@ internal sealed class BehaviorHostNeuron(
         {
             instance.LastError = error.Message;
             instance.Status = BehaviorMountStatus.Faulted;
-            Log.LogWarning(error, "Remote behavior pump '{ScriptId}' faulted on brain '{Brain}'.", instance.ScriptId, Id.Brain.Value);
+            _logger.LogWarning(error, "Remote behavior pump '{ScriptId}' faulted on brain '{Brain}'.", instance.ScriptId, Id.Brain.Value);
         }
     }
 
     private async Task DrainAndUnloadAsync(MountedBehaviorInstance instance, bool releaseCursors, CancellationToken ct)
     {
         instance.Status = BehaviorMountStatus.Draining;
-        await instance.CancelAndDrainAsync(DrainTimeout, Log).ConfigureAwait(true);
+        await instance.CancelAndDrainAsync(DrainTimeout, _logger).ConfigureAwait(true);
 
         if (instance.IsRemote && instance.RemoteExecutor is not null)
         {
@@ -586,7 +587,7 @@ internal sealed class BehaviorHostNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogWarning(error, "Remote sandbox unload failed for '{ScriptId}'.", instance.ScriptId);
+                _logger.LogWarning(error, "Remote sandbox unload failed for '{ScriptId}'.", instance.ScriptId);
             }
         }
 
@@ -756,7 +757,7 @@ internal sealed class BehaviorHostNeuron(
         }
         catch (UnauthorizedAccessException ex)
         {
-            Log.LogDebug(ex, "Skipping grant provisioning for behavior '{ScriptId}' in brain '{Brain}'.", scriptId, brainId);
+            _logger.LogDebug(ex, "Skipping grant provisioning for behavior '{ScriptId}' in brain '{Brain}'.", scriptId, brainId);
         }
         finally
         {
@@ -805,7 +806,7 @@ internal sealed class BehaviorHostNeuron(
         }
         catch (UnauthorizedAccessException ex)
         {
-            Log.LogDebug(ex, "Skipping grant revocation for behavior '{ScriptId}' in brain '{Brain}'.", scriptId, brainId);
+            _logger.LogDebug(ex, "Skipping grant revocation for behavior '{ScriptId}' in brain '{Brain}'.", scriptId, brainId);
         }
         finally
         {

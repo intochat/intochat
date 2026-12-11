@@ -5,6 +5,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
 
@@ -30,10 +32,12 @@ internal sealed class QdrantStore : IQdrant
     private readonly string? _endpoint;
     private readonly string? _apiKey;
     private readonly HttpClient? _http;
+    private readonly ILogger _logger;
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, QdrantPoint>> _inMemory = new(StringComparer.Ordinal);
 
-    public QdrantStore(IConfiguration? configuration = null, HttpClient? httpClient = null)
+    public QdrantStore(IConfiguration? configuration = null, HttpClient? httpClient = null, ILogger<QdrantStore>? logger = null)
     {
+        _logger = (ILogger?)logger ?? NullLogger<QdrantStore>.Instance;
         _endpoint = ResolveEndpoint(configuration);
         _apiKey = ResolveApiKey(configuration);
         if (!string.IsNullOrWhiteSpace(_endpoint))
@@ -110,12 +114,12 @@ internal sealed class QdrantStore : IQdrant
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceWarning($"Qdrant '{_endpoint}' health check unreachable: {ex.Message}");
+            _logger.LogWarning(ex, "Qdrant '{Endpoint}' health check unreachable: {Message}", _endpoint, ex.Message);
             return (false, $"Qdrant '{_endpoint}' unreachable: {ex.Message}");
         }
     }
 
-    private static async Task<int?> TryReadCollectionVectorSizeAsync(HttpResponseMessage response, CancellationToken ct)
+    private async Task<int?> TryReadCollectionVectorSizeAsync(HttpResponseMessage response, CancellationToken ct)
     {
         try
         {
@@ -136,7 +140,7 @@ internal sealed class QdrantStore : IQdrant
         }
         catch (JsonException ex)
         {
-            System.Diagnostics.Trace.TraceInformation($"Ignoring non-JSON Qdrant collection schema payload: {ex.Message}");
+            _logger.LogDebug(ex, "Ignoring non-JSON Qdrant collection schema payload: {Message}", ex.Message);
         }
 
         return null;
@@ -152,7 +156,7 @@ internal sealed class QdrantStore : IQdrant
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceInformation($"Qdrant index ensure skipped for '{fieldName}': {ex.Message}");
+            _logger.LogDebug(ex, "Qdrant index ensure skipped for '{FieldName}': {Message}", fieldName, ex.Message);
         }
     }
 

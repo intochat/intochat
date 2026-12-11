@@ -3,6 +3,9 @@ using System.Text;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -24,7 +27,7 @@ internal interface IMemoryEmbedder
 internal sealed class HybridMemoryEmbedder(
     IEnumerable<ILocalRuntime>? runtimes = null,
     IServiceProvider? services = null,
-    global::Microsoft.Extensions.Logging.ILogger<HybridMemoryEmbedder>? logger = null) : IMemoryEmbedder
+    ILogger<HybridMemoryEmbedder>? logger = null) : IMemoryEmbedder
 {
     public const int LocalDimension = 384;
     private const int CloudBatchSize = 96;
@@ -32,6 +35,7 @@ internal sealed class HybridMemoryEmbedder(
     private static readonly TimeSpan LocalBatchTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan CloudEmbedTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan CloudBatchTimeout = TimeSpan.FromSeconds(30);
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<HybridMemoryEmbedder>.Instance;
 
     /// <summary>
     /// Embeds many texts with one provider call per 96 texts. With a configured embedding provider a failed batch throws
@@ -86,7 +90,7 @@ internal sealed class HybridMemoryEmbedder(
         return result;
     }
 
-    private async Task<global::Microsoft.Extensions.AI.IEmbeddingGenerator<string, global::Microsoft.Extensions.AI.Embedding<float>>?> TryCreateRuntimeGeneratorAsync(CancellationToken ct)
+    private async Task<IEmbeddingGenerator<string, Embedding<float>>?> TryCreateRuntimeGeneratorAsync(CancellationToken ct)
     {
         var ollama = runtimes?.FirstOrDefault(static r => r.Id == RuntimeId.Ollama);
         if (ollama is null)
@@ -115,14 +119,13 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance)
-                .LogSwallowed(error, "probing local Ollama runtime for batch embedding");
+            _logger.LogSwallowed(error, "probing local Ollama runtime for batch embedding");
             return null;
         }
     }
 
     private async Task<float[][]?> TryGenerateLocalBatchAsync(
-        global::Microsoft.Extensions.AI.IEmbeddingGenerator<string, global::Microsoft.Extensions.AI.Embedding<float>> generator,
+        IEmbeddingGenerator<string, Embedding<float>> generator,
         string[] batch,
         CancellationToken ct)
     {
@@ -144,13 +147,12 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance)
-                .LogSwallowed(error, "batch-embedding memory texts through local Ollama runtime");
+            _logger.LogSwallowed(error, "batch-embedding memory texts through local Ollama runtime");
             return null;
         }
     }
 
-    private async Task<global::Microsoft.Extensions.AI.IEmbeddingGenerator<string, global::Microsoft.Extensions.AI.Embedding<float>>?> TryCreateGeneratorAsync(ModelCatalog catalog, CancellationToken ct)
+    private async Task<IEmbeddingGenerator<string, Embedding<float>>?> TryCreateGeneratorAsync(ModelCatalog catalog, CancellationToken ct)
     {
         try
         {
@@ -158,8 +160,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance)
-                .LogSwallowed(error, "creating ModelRole.Embed generator for batch embedding");
+            _logger.LogSwallowed(error, "creating ModelRole.Embed generator for batch embedding");
             return null;
         }
     }
@@ -210,8 +211,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance)
-                .LogSwallowed(error, "embedding memory text through configured ModelRole.Embed provider");
+            _logger.LogSwallowed(error, "embedding memory text through configured ModelRole.Embed provider");
             return null;
         }
     }
@@ -266,7 +266,7 @@ internal sealed class HybridMemoryEmbedder(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance.LogSwallowed(error, "embedding memory text through local Ollama runtime");
+            _logger.LogSwallowed(error, "embedding memory text through local Ollama runtime");
             return null;
         }
     }

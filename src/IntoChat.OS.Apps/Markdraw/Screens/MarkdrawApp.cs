@@ -24,6 +24,9 @@ using IntoChat.Markdraw.Contracts;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Markdraw.Screens;
@@ -73,8 +76,15 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     public const string CanvasChildKey = "markdraw-canvas";
 
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+    private readonly ILogger _logger;
     private bool _syncingCanvasChild;
     private int _lastSyncedCanvasRevision;
+
+    public MarkdrawApp() : this(null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public MarkdrawApp(ILogger<MarkdrawApp>? logger = null)
+        => _logger = (ILogger?)logger ?? NullLogger<MarkdrawApp>.Instance;
 
     // The brain's workspace files: a saved scene and an export are written there, and an existing document is opened from it.
     private IWorkspaceFiles? WorkspaceFiles
@@ -200,7 +210,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     {
         ArgumentNullException.ThrowIfNull(request);
         var doc = ResolveTargetDoc(request.Document);
-        var rawContent = request.Content is null ? State.Content : UnescapeIncomingScene(request.Content);
+        var rawContent = request.Content is null ? State.Content : UnescapeIncomingScene(request.Content, _logger);
         var elements = MarkdrawSceneEngine.ParseSceneElements(rawContent);
         if (request.Content is not null && Decision.Check("sync-scene", MarkdrawAppState.NonEmptyDiagramSceneRule(rawContent, elements)) is { } rejected)
         {
@@ -281,7 +291,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     {
         ArgumentNullException.ThrowIfNull(request);
         var doc = ResolveTargetDoc(request.Document);
-        var content = request.Content is null ? State.Content : UnescapeIncomingScene(request.Content);
+        var content = request.Content is null ? State.Content : UnescapeIncomingScene(request.Content, _logger);
         var elements = MarkdrawSceneEngine.ParseSceneElements(content);
         if (request.Content is not null && Decision.Check("save", MarkdrawAppState.NonEmptyDiagramSceneRule(content, elements)) is { } rejected)
         {
@@ -482,7 +492,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "Selecting canvas child element skipped.");
+            _logger.LogSwallowed(error, "Selecting canvas child element skipped.");
         }
     }
 
@@ -525,6 +535,11 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 
     private async Task<CanvasView?> TryReadCanvasViewAsync()
     {
+        if (!IsAttached)
+        {
+            return null;
+        }
+
         try
         {
             if (Context.ClassOf("control.canvas") is null)
@@ -544,23 +559,15 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "Reading live control.canvas snapshot skipped.");
+            _logger.LogSwallowed(error, "Reading live control.canvas snapshot skipped.");
             return null;
         }
     }
 
     private async Task SyncCanvasChildAsync(MarkdrawAppState state)
     {
-        try
+        if (!IsAttached || Context.ClassOf("control.canvas") is null)
         {
-            if (Context.ClassOf("control.canvas") is null)
-            {
-                return;
-            }
-        }
-        catch (InvalidOperationException error)
-        {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "Unattached neuron has no runtime context in isolated tests.");
             return;
         }
 
@@ -614,12 +621,12 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
             ? DefaultPipelineScene
             : DefaultArchitectureScene;
 
-    private static string UnescapeIncomingScene(string content)
+    private static string UnescapeIncomingScene(string content, ILogger logger)
     {
         if (content.StartsWith('"') && content.EndsWith('"') && content.Length >= 2)
         {
             try { return System.Text.RegularExpressions.Regex.Unescape(content[1..^1]); }
-            catch (Exception ex) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(ex, "Failed to unescape incoming scene string; returning raw content."); }
+            catch (Exception ex) { logger.LogSwallowed(ex, "Failed to unescape incoming scene string; returning raw content."); }
         }
         return content;
     }
@@ -648,7 +655,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         try { return await files.Read(path) is { } bytes ? System.Text.Encoding.UTF8.GetString(bytes) : null; }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "reading a drawing from the workspace");
+            _logger.LogSwallowed(error, "reading a drawing from the workspace");
             return null;
         }
     }
@@ -664,7 +671,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "writing a drawing to the workspace");
+            _logger.LogSwallowed(error, "writing a drawing to the workspace");
             return error.Message;
         }
     }

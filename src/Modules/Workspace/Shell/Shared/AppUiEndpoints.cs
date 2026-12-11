@@ -27,6 +27,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 using HostSafeRelativePath = IntoChat.OS.Host.Primitives.SafeRelativePath;
 
@@ -34,17 +35,12 @@ namespace IntoChat.OS.Modules.Flutter;
 
 internal static class AppUiEndpoints
 {
-    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
-
     // Retained for test callers serializing view payloads with the same depth limit as ShellUiJsonContext.
     internal static readonly JsonSerializerOptions ViewJson = new(JsonSerializerDefaults.Web) { MaxDepth = 128 };
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        var logger = (endpoints.ServiceProvider.GetService(typeof(ILoggerFactory)) as ILoggerFactory)
-            ?.CreateLogger(typeof(AppUiEndpoints).FullName!)
-            ?? ConsoleLog;
         var apps = BrainRouteGroups.Brain(endpoints, "/apps").AddEndpointFilter(ModuleRouteGuard.Guard);
         apps.MapPost("/connect", async ([FromServices] IEnumerable<IUiRootProvider> providers, CancellationToken ct) =>
         {
@@ -53,20 +49,20 @@ internal static class AppUiEndpoints
                 new ConnectResponse(provider is null ? null : await provider.Connect(ct), provider?.ActivationApp, provider?.ShellMode),
                 ShellUiJsonContext.Default.ConnectResponse);
         });
-        apps.MapGet("/node", (HttpContext http, string kind, string name, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
-            => ReadNode(kind, name, brain, BrainScope.CurrentId(), ct, logger, hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
-        apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
-            => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+        apps.MapGet("/node", (HttpContext http, string kind, string name, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => ReadNode(kind, name, brain, BrainScope.CurrentId(), ct, loggerFactory.CreateLogger(typeof(AppUiEndpoints)), hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+        apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
         var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
-        brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain, CancellationToken ct)
-            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)))
+        brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), loggerFactory.CreateLogger(typeof(AppUiEndpoints))))
             .WithMetadata(IntoChat.OS.Modules.Identity.Contracts.Accounts.GuestSurface.Door.Instance);
         brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
             => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
             => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
-        brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
-            => Act(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+        brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, [FromServices] ILoggerFactory loggerFactory, CancellationToken ct)
+            => Act(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), loggerFactory.CreateLogger(typeof(AppUiEndpoints)), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
     }
 
     internal static async Task<IResult> ReadComputeSummary(
@@ -95,7 +91,8 @@ internal static class AppUiEndpoints
         INeuronProxies brain,
         string scope,
         CancellationToken ct,
-        DigitalBrain.Access.Caller? caller)
+        DigitalBrain.Access.Caller? caller,
+        ILogger? logger = null)
     {
         if (caller?.For?.Principal is not { Length: > 0 })
         {
@@ -106,6 +103,7 @@ internal static class AppUiEndpoints
             throw new UnauthorizedAccessException("The desktop projection belongs to another brain.");
         }
 
+        var log = logger ?? NullLogger.Instance;
         var brainId = new BrainId(scope);
         AppTile[] tiles = [];
         try
@@ -114,7 +112,7 @@ internal static class AppUiEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            ConsoleLog.LogDebug(ex, "Optional IInstalledApps unavailable when projecting shell.");
+            log.LogDebug(ex, "Optional IInstalledApps unavailable when projecting shell.");
         }
 
         IntoChat.OS.Modules.Flutter.Workspace.WorkspaceState? ws = null;
@@ -124,7 +122,7 @@ internal static class AppUiEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            ConsoleLog.LogDebug(ex, "Optional IWorkspace unavailable when projecting shell.");
+            log.LogDebug(ex, "Optional IWorkspace unavailable when projecting shell.");
         }
 
         var stylePreset = "warm-paper";
@@ -137,7 +135,7 @@ internal static class AppUiEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            ConsoleLog.LogDebug(ex, "Optional IUserSettings unavailable when projecting shell.");
+            log.LogDebug(ex, "Optional IUserSettings unavailable when projecting shell.");
         }
 
         var tilesById = new Dictionary<string, AppTile>(StringComparer.OrdinalIgnoreCase);
@@ -328,7 +326,7 @@ internal static class AppUiEndpoints
         }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            (logger ?? ConsoleLog).LogWarning(
+            (logger ?? NullLogger.Instance).LogWarning(
                 error,
                 "Act {Signal} on {Target} of {Neuron} failed.",
                 SanitizeLogValue(input.Signal),
@@ -406,7 +404,7 @@ internal static class AppUiEndpoints
         }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            (logger ?? ConsoleLog).LogWarning(error, "Reading child {Path} of {Neuron} failed.", path, neuron);
+            (logger ?? NullLogger.Instance).LogWarning(error, "Reading child {Path} of {Neuron} failed.", path, neuron);
             return ErrorJson(StatusCodes.Status422UnprocessableEntity, error.Message, "HandlerFailed");
         }
     }
@@ -417,7 +415,7 @@ internal static class AppUiEndpoints
     // GET /apps/node: one app UI node of the caller's brain, by kind.
     internal static async Task<IResult> ReadNode(string kind, string name, INeuronProxies brain, string scope, CancellationToken ct, ILogger? logger = null, IHostedAppTypes? hosted = null, DigitalBrain.Access.Caller? caller = null, IScreenTargetResolver? resolver = null, IHostedNeuronTypes? hostedNeurons = null, EdgeAuthority? edge = null)
     {
-        var log = logger ?? ConsoleLog;
+        var log = logger ?? NullLogger.Instance;
         if (kind == UIVocabulary.ConfirmationType)
         {
             if (name != IConfirmationInbox.Key(scope)) { throw new UnauthorizedAccessException(); }

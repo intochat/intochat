@@ -34,6 +34,7 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Apps.Settings;
@@ -57,7 +58,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     private WorkspaceSettingsDomain Workspace { get; }
     private AppsSettingsDomain Apps { get; }
     private DangerDomain Danger { get; } = new();
-    private ILogger<SettingsApp>? InjectedLogger { get; }
+    private readonly ILogger _logger;
 
     public SettingsApp() : this(preferenceStore: null) { }
 
@@ -90,7 +91,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         Models = new ModelsSettingsDomain(machineId, providerKeyStatus, secretVaultPort, credentialVaults, webOptions, configuration);
         Workspace = new WorkspaceSettingsDomain();
         Apps = new AppsSettingsDomain();
-        InjectedLogger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<SettingsApp>.Instance;
     }
 
     public static IReadOnlyList<SettingsSearchEntry> SearchIndex { get; } =
@@ -147,9 +148,8 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     public new Rejected? LastRejection => State.LastRejection ?? base.LastRejection;
     public View Render() => PreviewView(State);
 
-    private ILogger Log => (ILogger?)InjectedLogger ?? GetLogger();
     private SettingsHost Sections { get; } = SettingsHost.Default;
-    private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable in SettingsApp.")), Log);
+    private SettingsTurn Turn => new(Context, Brain, ResolveBrainId(err => _logger.LogDebug(err, "Brain id unavailable in SettingsApp.")), _logger);
     private SettingsChildren ChildBuilders => new(
         Child<IToggleSwitchControl, ToggleSwitchProps>,
         Child<IComboBoxControl, ComboBoxProps>,
@@ -177,7 +177,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.VoicePersona);
         await FollowChild<IFormControl, Submitted>(SettingsControls.ApiKeys);
         foreach (var provider in ProviderCredentialCatalog.All) { await FollowChild<IFormControl, Submitted>(SettingsControls.ProviderKeyFormKey(provider.Id)); }
-        if (Models.MachineId is { Value.Length: > 0 } machine) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{machine.Value}", Log); }
+        if (Models.MachineId is { Value.Length: > 0 } machine) { await FollowOptionalAsync<IDevice, InstallChanged>($"devices/{machine.Value}", _logger); }
 
         foreach (var key in SettingsControls.NotificationToggleKeys) { await FollowChild<IToggleSwitchControl, Toggled>(key); }
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.MemoryScope);
@@ -430,7 +430,7 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
                 if (Decision.Check("confirm-delete", SettingsRules.SheetResetConfirmationRule(Val("confirmation"))) is { } refusedReset) { await RejectAsync(refusedReset.Rejection); return; }
                 var afterStop = State;
                 try { (afterStop, _) = await Danger.StopInoAsync(Turn, State, new SettingsStopIno(CancelFlows: true, Confirmed: true)); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Security posture stop optional during brain reset confirmation."); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogDebug(ex, "Security posture stop optional during brain reset confirmation."); }
                 await UpdateAsync(afterStop with { Sheet = null, Status = "Brain reset confirmed." });
                 return;
             case "conflict":

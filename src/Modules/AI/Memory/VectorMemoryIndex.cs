@@ -5,6 +5,7 @@ using System.Text.Json;
 using IntoChat.OS.Modules.Infrastructure.Qdrant;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -61,7 +62,7 @@ internal sealed record PersistedVectorRecord(
 /// When <paramref name="rootDirectory"/> is provided, documents are persisted as JSONL under
 /// <c>{rootDirectory}/{brainId}/vectors.jsonl</c> and reloaded automatically across restarts.
 /// </summary>
-internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
+internal sealed partial class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 {
     internal const double DenseWeight = 0.65;
     internal const double LexicalWeight = 0.35;
@@ -118,19 +119,24 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly string? _rootDirectory;
     private readonly IMemoryEmbedder? _embedder;
+    private readonly ILogger _logger;
     private readonly ConcurrentDictionary<(string BrainId, string Collection, string Id), VectorMemoryDocument> _docs = new();
     private readonly ConcurrentDictionary<string, bool> _loadedBrains = new(StringComparer.Ordinal);
     private readonly object _ioLock = new();
 
-    public LocalHybridVectorMemoryIndex(string? rootDirectory = null)
-        : this(rootDirectory, embedder: null)
+    public LocalHybridVectorMemoryIndex(string? rootDirectory = null, ILogger<LocalHybridVectorMemoryIndex>? logger = null)
+        : this(rootDirectory, embedder: null, logger: logger)
     {
     }
 
-    internal LocalHybridVectorMemoryIndex(string? rootDirectory, IMemoryEmbedder? embedder)
+    internal LocalHybridVectorMemoryIndex(
+        string? rootDirectory,
+        IMemoryEmbedder? embedder,
+        ILogger<LocalHybridVectorMemoryIndex>? logger = null)
     {
         _rootDirectory = rootDirectory;
         _embedder = embedder;
+        _logger = (ILogger?)logger ?? NullLogger<LocalHybridVectorMemoryIndex>.Instance;
     }
 
     public async Task UpsertAsync(string brainId, string collection, VectorMemoryDocument document, CancellationToken ct = default)
@@ -355,7 +361,7 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
                 }
                 catch (JsonException ex)
                 {
-                    System.Diagnostics.Trace.TraceInformation($"Skipped malformed vector JSONL line for brain '{brainId}': {ex.Message}");
+                    LogSkippedMalformedVectorLine(_logger, ex, brainId);
                 }
             }
         }
@@ -425,6 +431,9 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         return matched == 0 ? 0.0 : (double)matched / queryTokens.Count;
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Skipped malformed vector JSONL line for brain '{BrainId}'")]
+    private static partial void LogSkippedMalformedVectorLine(ILogger logger, Exception error, string brainId);
 }
 
 /// <summary>
@@ -432,7 +441,7 @@ internal sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
 /// mirrors durable local storage in <see cref="LocalHybridVectorMemoryIndex"/>, upserts/searches Qdrant
 /// when a remote endpoint is configured, and degrades gracefully to the local hybrid index on outage.
 /// </summary>
-internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
+internal sealed partial class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
 {
     private static readonly string[] Collections =
     [
@@ -444,7 +453,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
     private readonly IMemoryEmbedder _embedder;
     private readonly IQdrant? _qdrant;
     private readonly IConfiguration? _configuration;
-    private readonly ILogger<QdrantHybridVectorMemoryIndex>? _logger;
+    private readonly ILogger _logger;
     private readonly bool? _remoteOverride;
     private readonly ConcurrentDictionary<string, byte> _ensuredCollections = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string BrainId, int VectorSize), byte> _backfilledBrains = new();
@@ -463,7 +472,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         _embedder = embedder;
         _qdrant = qdrant;
         _configuration = configuration;
-        _logger = logger;
+        _logger = (ILogger?)logger ?? NullLogger<QdrantHybridVectorMemoryIndex>.Instance;
         _remoteOverride = isRemoteConfigured;
     }
 
@@ -521,7 +530,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogWarning(ex, "Qdrant upsert failed for brain '{BrainId}' collection '{Collection}'; falling back to local vector index.", brainId, collection);
+            _logger.LogWarning(ex, "Qdrant upsert failed for brain '{BrainId}' collection '{Collection}'; falling back to local vector index.", brainId, collection);
             await _fallback.UpsertAsync(brainId, collection, enriched, ct).ConfigureAwait(false);
         }
     }
@@ -562,7 +571,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogWarning(ex, "Qdrant batch upsert failed for brain '{BrainId}' collection '{Collection}'; falling back to local vector index.", brainId, collection);
+            _logger.LogWarning(ex, "Qdrant batch upsert failed for brain '{BrainId}' collection '{Collection}'; falling back to local vector index.", brainId, collection);
             await _fallback.UpsertBatchAsync(brain, collection, enriched, ct).ConfigureAwait(false);
         }
     }
@@ -640,7 +649,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
                     var text = GetPayload(hit.Payload, "text") ?? string.Empty;
                     var lexical = LocalHybridVectorMemoryIndex.ScoreLexical(queryTokens, title, text);
                     var dense = Math.Clamp(hit.Score, 0.0, 1.0);
-                    if (TryProjectPayloadHit(collection, hit.Id, hit.Payload, dense, request) is { } projected)
+                    if (TryProjectPayloadHit(collection, hit.Id, hit.Payload, dense, request, _logger) is { } projected)
                     {
                         candidates.Add((projected, dense, lexical));
                     }
@@ -668,7 +677,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogWarning(ex, "Qdrant search failed for brain '{BrainId}'; falling back to local hybrid vector index.", brainId);
+            _logger.LogWarning(ex, "Qdrant search failed for brain '{BrainId}'; falling back to local hybrid vector index.", brainId);
             return await _fallback.SearchAsync(brainId, request, ct).ConfigureAwait(false);
         }
     }
@@ -694,7 +703,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogWarning(ex, "Qdrant delete failed for brain '{BrainId}' memory '{MemoryId}'.", brainId, cleanId);
+            _logger.LogWarning(ex, "Qdrant delete failed for brain '{BrainId}' memory '{MemoryId}'.", brainId, cleanId);
         }
     }
 
@@ -703,7 +712,8 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         Guid pointId,
         IReadOnlyDictionary<string, string> payload,
         double score,
-        PersonalMemorySearchRequest request)
+        PersonalMemorySearchRequest request,
+        ILogger logger)
     {
         var kind = GetPayload(payload, "kind") ?? string.Empty;
         if (!string.IsNullOrWhiteSpace(request.Kind)
@@ -719,7 +729,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             return null;
         }
 
-        var participants = ParseParticipants(GetPayload(payload, "participants"));
+        var participants = ParseParticipants(GetPayload(payload, "participants"), logger);
         if (!string.IsNullOrWhiteSpace(request.Person)
             && (participants is null || !participants.Any(p => p.Contains(request.Person, StringComparison.OrdinalIgnoreCase))))
         {
@@ -777,7 +787,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
         }
         catch (Exception ex)
         {
-            _logger?.LogDebug(ex, "Background semantic vector backfill skipped for brain '{BrainId}'.", brainId);
+            _logger.LogDebug(ex, "Background semantic vector backfill skipped for brain '{BrainId}'.", brainId);
         }
     }
 
@@ -823,7 +833,7 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
     private static string? GetPayload(IReadOnlyDictionary<string, string> payload, string key)
         => payload.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
 
-    private static string[]? ParseParticipants(string? raw)
+    private static string[]? ParseParticipants(string? raw, ILogger logger)
     {
         if (string.IsNullOrWhiteSpace(raw)) { return null; }
         if (raw.StartsWith('['))
@@ -835,13 +845,16 @@ internal sealed class QdrantHybridVectorMemoryIndex : IVectorMemoryIndex
             }
             catch (JsonException ex)
             {
-                System.Diagnostics.Trace.TraceInformation($"Falling back to comma-split participants payload: {ex.Message}");
+                LogParticipantsFallback(logger, ex);
             }
         }
 
         var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return parts.Length > 0 ? parts : null;
     }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Falling back to comma-split participants payload")]
+    private static partial void LogParticipantsFallback(ILogger logger, Exception error);
 
     private static bool HasConfiguredEndpoint(IConfiguration? configuration)
     {

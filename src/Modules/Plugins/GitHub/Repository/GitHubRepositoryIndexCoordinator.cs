@@ -1,3 +1,5 @@
+using Orleans;
+
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
 // The system-brain index entries of GitHub installations (installationId) and direct-auth repositories (-repositoryId), changed
@@ -88,7 +90,7 @@ internal static class GitHubRepositoryIndexCoordinator
     private static IGitHubRepositoryIndex? ResolveIndex(IServiceProvider? services, long installationOrNegRepoId)
     {
         if (services?.GetService(typeof(Func<long, IGitHubRepositoryIndex>)) is Func<long, IGitHubRepositoryIndex> resolver
-            && services.GetService(typeof(global::Orleans.IGrainFactory)) is null)
+            && services.GetService(typeof(IGrainFactory)) is null)
         {
             return resolver(installationOrNegRepoId);
         }

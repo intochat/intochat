@@ -10,6 +10,8 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Agents.Tools;
 
@@ -49,7 +51,8 @@ internal sealed class OperationTool : AIFunction
         string? componentTitle,
         EdgeAuthority? edge,
         INeuronProxies proxies,
-        string conversation)
+        string conversation,
+        ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(proxies);
@@ -62,7 +65,7 @@ internal sealed class OperationTool : AIFunction
         _description = string.IsNullOrWhiteSpace(operation.Description)
             ? $"Run {operation.Name} on {componentTitle ?? componentId.Value}."
             : operation.Description.Trim();
-        _jsonSchema = ParseSchema(operation.ParametersJson);
+        _jsonSchema = ParseSchema(operation.ParametersJson, logger);
     }
 
     public ComponentId ComponentId => _componentId;
@@ -323,8 +326,9 @@ internal sealed class OperationTool : AIFunction
         return sb.ToString();
     }
 
-    private static JsonElement ParseSchema(string? parametersJson)
+    private static JsonElement ParseSchema(string? parametersJson, ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         if (!string.IsNullOrWhiteSpace(parametersJson))
         {
             try
@@ -337,7 +341,7 @@ internal sealed class OperationTool : AIFunction
             }
             catch (JsonException error)
             {
-                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OperationTool>.Instance.LogSwallowed(error, "operation tool parameter schema is not JSON");
+                log.LogSwallowed(error, "operation tool parameter schema is not JSON");
             }
         }
 

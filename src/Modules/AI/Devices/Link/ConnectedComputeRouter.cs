@@ -4,6 +4,7 @@ using DigitalBrain;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Devices.Link;
@@ -121,7 +122,7 @@ internal sealed class RelayConnectedComputeTransport(
 /// Plane 1 code-orchestration sandbox execution to an owner's consented connected client advertising
 /// <see cref="IntoChat.OS.Modules.Apps.IWorkspaceSandbox.CapabilityId"/> with fast (&lt;500 ms) unavailability/disconnect detection and transparent fallback.
 /// </summary>
-internal sealed class ConnectedComputeRouter(
+internal sealed partial class ConnectedComputeRouter(
     ICloudBrainRelayClient? relay = null,
     MachineId? thisMachine = null,
     IOptionsMonitor<DevicesOptions>? options = null,
@@ -132,6 +133,7 @@ internal sealed class ConnectedComputeRouter(
     internal static readonly TimeSpan RelayCacheFor = TimeSpan.FromSeconds(5);
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<ConnectedComputeRouter>.Instance;
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, TrackedComputeNode>> _nodesByBrain = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _relayRefreshedAt = new(StringComparer.Ordinal);
 
@@ -378,9 +380,7 @@ internal sealed class ConnectedComputeRouter(
             }
             catch (Exception error) when (IsDisconnectOrUnavailable(error, ct))
             {
-                (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConnectedComputeRouter>.Instance).LogSwallowed(
-                    error,
-                    $"connected client '{candidate.MachineId}' failed during {lane.Name} dispatch for brain '{brainId.Value}'; falling back");
+                LogDispatchFailed(_logger, error, candidate.MachineId, lane.Name, brainId.Value);
                 await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
             }
         }
@@ -428,9 +428,7 @@ internal sealed class ConnectedComputeRouter(
         }
         catch (Exception error) when (IsDisconnectOrUnavailable(error, ct))
         {
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConnectedComputeRouter>.Instance).LogSwallowed(
-                error,
-                $"connected client '{candidate.MachineId}' unavailable or timed out ({availabilityBudget.TotalMilliseconds:F0} ms budget) for brain '{brainId.Value}'");
+            LogProbeUnavailable(_logger, error, candidate.MachineId, availabilityBudget.TotalMilliseconds, brainId.Value);
             return false;
         }
     }
@@ -497,11 +495,18 @@ internal sealed class ConnectedComputeRouter(
         {
             _relayRefreshedAt[brainId.Value] = now;
             _relaySnapshots[brainId.Value] = null;
-            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConnectedComputeRouter>.Instance).LogSwallowed(
-                error,
-                $"refreshing connected compute nodes from relay for brain '{brainId.Value}'");
+            LogRelayRefreshFailed(_logger, error, brainId.Value);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: connected client '{MachineId}' failed during {LaneName} dispatch for brain '{BrainId}'; falling back")]
+    private static partial void LogDispatchFailed(ILogger logger, Exception error, string machineId, string laneName, string brainId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: connected client '{MachineId}' unavailable or timed out ({BudgetMs:F0} ms budget) for brain '{BrainId}'")]
+    private static partial void LogProbeUnavailable(ILogger logger, Exception error, string machineId, double budgetMs, string brainId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Swallowed failure: refreshing connected compute nodes from relay for brain '{BrainId}'")]
+    private static partial void LogRelayRefreshFailed(ILogger logger, Exception error, string brainId);
 
     // Freshest heartbeat first, so failover tries the node most likely to still be reachable.
     private static IEnumerable<ConnectedComputeNode> EligibleFor<TRequest, TResponse>(

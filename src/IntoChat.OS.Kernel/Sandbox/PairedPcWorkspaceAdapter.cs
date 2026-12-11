@@ -1,6 +1,7 @@
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
@@ -11,7 +12,7 @@ internal sealed class PairedPcWorkspaceAdapter(
     IConnectedComputeRouter? router = null,
     ILogger<PairedPcWorkspaceAdapter>? logger = null) : IWorkspaceSandbox
 {
-    private readonly ILogger _logger = (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PairedPcWorkspaceAdapter>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<PairedPcWorkspaceAdapter>.Instance;
 
     public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.PairedPc;
 

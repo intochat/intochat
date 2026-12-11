@@ -8,6 +8,7 @@ using DigitalBrain.State;
 using IntoChat.OS.Modules.Postgres.Tables.Signals;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Postgres.Tables;
 
@@ -39,6 +40,7 @@ internal sealed class TableNeuron(ITableStore provider, ITablePlacements placeme
     : DigitalBrain.Neurons.Neuron<TableState>, ITable, ITableLifetime, ITableDescriptor
 {
     public const string GrainType = "postgres.table";
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<TableNeuron>.Instance;
 
     // The os key "{brain}/{key}" a table is named by in its index and its physical name.
     private string FullKey => $"{Id.Brain.Value}/{Id.Key}";
@@ -118,7 +120,7 @@ internal sealed class TableNeuron(ITableStore provider, ITablePlacements placeme
         // A revoked or deleted connection holds the user's own database: nothing here can reach it,
         // and an uninstall must still retire the app's other tables.
         catch (Exception error) when (Pinned.Kind == TablePlacementKind.Connection && error is ServiceUnavailableException or UnauthorizedAccessException)
-        { (logger ?? GetLogger()).LogSwallowed(error, "dropping a table on an unreachable connection while uninstalling"); }
+        { _logger.LogSwallowed(error, "dropping a table on an unreachable connection while uninstalling"); }
         await Save(new(), new TableRetired(table));
     }
 

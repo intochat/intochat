@@ -2,6 +2,7 @@ using DigitalBrain;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Conversations;
 
@@ -10,6 +11,7 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 /// </summary>
 internal sealed class DirectConversationTurnRouter(ILogger<DirectConversationTurnRouter>? logger = null) : IConversationTurnRouter
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<DirectConversationTurnRouter>.Instance;
     public void DispatchTurn(
         IBrain brain,
         string conversationKey,
@@ -52,7 +54,7 @@ internal sealed class DirectConversationTurnRouter(ILogger<DirectConversationTur
                 ModelId: signal.ModelId,
                 OriginPersonAccount: signal.AuthorAccount));
         _ = dispatch.ContinueWith(
-            t => logger?.LogWarning(t.Exception?.GetBaseException(), "DirectConversationTurnRouter dispatch failed for {ConversationKey}.", conversationKey),
+            t => _logger.LogWarning(t.Exception?.GetBaseException(), "DirectConversationTurnRouter dispatch failed for {ConversationKey}.", conversationKey),
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);

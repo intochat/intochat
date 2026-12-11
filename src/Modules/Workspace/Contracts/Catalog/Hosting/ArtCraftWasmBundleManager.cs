@@ -3,6 +3,7 @@ using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -23,7 +24,6 @@ public static class ArtCraftWasmBundleManager
 {
     public const string EgressClientName = "creative-studio.wasm";
 
-    private static readonly ILogger Log = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     private static readonly SemaphoreSlim InstallGate = new(1, 1);
     private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromMinutes(3) };
 
@@ -73,24 +73,28 @@ public static class ArtCraftWasmBundleManager
         string studioId,
         string? cacheRoot = null,
         IEgress? egress = null,
-        CancellationToken ct = default)
-        => EnsureInstalledCoreAsync(ArtCraftCatalog.Get(studioId), cacheRoot, httpClient: null, egress, ct);
+        CancellationToken ct = default,
+        ILogger? logger = null)
+        => EnsureInstalledCoreAsync(ArtCraftCatalog.Get(studioId), cacheRoot, httpClient: null, egress, ct, logger);
 
     public static Task<BundleInstallResult> EnsureInstalledAsync(
         ArtCraftAppDescriptor descriptor,
         string? cacheRoot = null,
         HttpClient? httpClient = null,
-        CancellationToken ct = default)
-        => EnsureInstalledCoreAsync(descriptor, cacheRoot, httpClient, egress: null, ct);
+        CancellationToken ct = default,
+        ILogger? logger = null)
+        => EnsureInstalledCoreAsync(descriptor, cacheRoot, httpClient, egress: null, ct, logger);
 
     private static async Task<BundleInstallResult> EnsureInstalledCoreAsync(
         ArtCraftAppDescriptor descriptor,
         string? cacheRoot,
         HttpClient? httpClient,
         IEgress? egress,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
+        var log = logger ?? NullLogger.Instance;
 
         var targetDir = GetBundleDirectory(descriptor, cacheRoot);
         if (File.Exists(Path.Combine(targetDir, "index.html")))
@@ -142,7 +146,7 @@ public static class ArtCraftWasmBundleManager
                 ArtCraftBundleLayout.WritePrecompressed(resolvedRoot);
                 foreach (var missing in ArtCraftBundleLayout.UnresolvedImports(resolvedRoot))
                 {
-                    Log.LogWarning("{Title} {Version} imports a module its bundle does not hold: {Import}.", descriptor.Title, descriptor.WebReleaseVersion, missing);
+                    log.LogWarning("{Title} {Version} imports a module its bundle does not hold: {Import}.", descriptor.Title, descriptor.WebReleaseVersion, missing);
                 }
 
                 Directory.Move(resolvedRoot, targetDir);
@@ -150,13 +154,13 @@ public static class ArtCraftWasmBundleManager
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogWarning(ex, "Failed to install {Title} WASM bundle from {Url}.", descriptor.Title, descriptor.WebReleaseZipUrl);
+                log.LogWarning(ex, "Failed to install {Title} WASM bundle from {Url}.", descriptor.Title, descriptor.WebReleaseZipUrl);
                 return new BundleInstallResult(false, null, $"Failed to install {descriptor.Title} WASM bundle: {ex.Message}");
             }
             finally
             {
-                TryDeleteFile(zipPath);
-                TryDeleteDirectory(stagingDir);
+                TryDeleteFile(zipPath, log);
+                TryDeleteDirectory(stagingDir, log);
             }
         }
         finally
@@ -279,7 +283,7 @@ public static class ArtCraftWasmBundleManager
         return null;
     }
 
-    private static void TryDeleteFile(string path)
+    private static void TryDeleteFile(string path, ILogger log)
     {
         try
         {
@@ -287,15 +291,15 @@ public static class ArtCraftWasmBundleManager
         }
         catch (IOException ex)
         {
-            Log.LogDebug(ex, "Could not clean up temporary ArtCraft zip file {Path}.", path);
+            log.LogDebug(ex, "Could not clean up temporary ArtCraft zip file {Path}.", path);
         }
         catch (UnauthorizedAccessException ex)
         {
-            Log.LogDebug(ex, "Could not clean up temporary ArtCraft zip file {Path}.", path);
+            log.LogDebug(ex, "Could not clean up temporary ArtCraft zip file {Path}.", path);
         }
     }
 
-    private static void TryDeleteDirectory(string path)
+    private static void TryDeleteDirectory(string path, ILogger log)
     {
         try
         {
@@ -303,11 +307,11 @@ public static class ArtCraftWasmBundleManager
         }
         catch (IOException ex)
         {
-            Log.LogDebug(ex, "Could not clean up temporary ArtCraft staging directory {Path}.", path);
+            log.LogDebug(ex, "Could not clean up temporary ArtCraft staging directory {Path}.", path);
         }
         catch (UnauthorizedAccessException ex)
         {
-            Log.LogDebug(ex, "Could not clean up temporary ArtCraft staging directory {Path}.", path);
+            log.LogDebug(ex, "Could not clean up temporary ArtCraft staging directory {Path}.", path);
         }
     }
 }

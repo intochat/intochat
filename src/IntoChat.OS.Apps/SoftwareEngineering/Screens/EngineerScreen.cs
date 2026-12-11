@@ -31,6 +31,7 @@ using IntoChat.OS.UI;
 using IntoChat.SoftwareEngineering.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.SoftwareEngineering;
@@ -176,7 +177,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         new("progress", "Progress"),
     ];
 
-    private readonly ILogger<EngineerScreen>? _logger;
+    private readonly ILogger _logger;
 
     static EngineerScreen()
     {
@@ -187,9 +188,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
 
     [ActivatorUtilitiesConstructor]
     public EngineerScreen(ILogger<EngineerScreen>? logger = null)
-    {
-        _logger = logger;
-    }
+        => _logger = (ILogger?)logger ?? NullLogger<EngineerScreen>.Instance;
 
     public static AppBundle Bundle => AppBundle.FromScreen<EngineerScreen>(
         AppName,
@@ -213,12 +212,9 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
     {
         await base.OnActivate(cancellationToken);
         await FollowChild<ITabStripControl, SelectionChanged>(ModeTabsKey);
-        if (_logger is not null)
-        {
-            await FollowOptionalAsync<IWork, WorkChanged>(IWork.DefaultKey, _logger);
-            await FollowOptionalAsync<ILinearTeam, LinearIssueCreated>(SweExperienceDefaults.DefaultLinearTeam, _logger);
-            await FollowOptionalAsync<ILinearTeam, LinearIssueTransitioned>(SweExperienceDefaults.DefaultLinearTeam, _logger);
-        }
+        await FollowOptionalAsync<IWork, WorkChanged>(IWork.DefaultKey, _logger);
+        await FollowOptionalAsync<ILinearTeam, LinearIssueCreated>(SweExperienceDefaults.DefaultLinearTeam, _logger);
+        await FollowOptionalAsync<ILinearTeam, LinearIssueTransitioned>(SweExperienceDefaults.DefaultLinearTeam, _logger);
 
         await RefreshFromTwinsAsync(State, cancellationToken);
     }
@@ -501,7 +497,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
             }
             catch (InvalidOperationException error)
             {
-                _logger?.LogDebug(error, "Linear team twin '{Team}' not populated in standalone host.", SweExperienceDefaults.DefaultLinearTeam);
+                _logger.LogDebug(error, "Linear team twin '{Team}' not populated in standalone host.", SweExperienceDefaults.DefaultLinearTeam);
             }
         }
 
@@ -529,7 +525,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
             }
             catch (InvalidOperationException error)
             {
-                _logger?.LogDebug(error, "IWork twin unavailable in standalone host.");
+                _logger.LogDebug(error, "IWork twin unavailable in standalone host.");
             }
         }
 
@@ -551,7 +547,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
             }
             catch (InvalidOperationException error)
             {
-                _logger?.LogDebug(error, "WorkspaceFiles twin unavailable in standalone host.");
+                _logger.LogDebug(error, "WorkspaceFiles twin unavailable in standalone host.");
             }
         }
 
@@ -567,7 +563,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         }
         catch (InvalidOperationException error)
         {
-            _logger?.LogDebug(error, "Optional twin {Contract} ({Key}) unavailable.", typeof(T).Name, key);
+            _logger.LogDebug(error, "Optional twin {Contract} ({Key}) unavailable.", typeof(T).Name, key);
             return null;
         }
     }
@@ -581,7 +577,7 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
         }
         catch (InvalidOperationException error)
         {
-            _logger?.LogDebug(error, "Skipping caller check in detached ScreenBaseline preview.");
+            _logger.LogDebug(error, "Skipping caller check in detached ScreenBaseline preview.");
         }
 
         if (caller is { Actor: not Actor.Person })

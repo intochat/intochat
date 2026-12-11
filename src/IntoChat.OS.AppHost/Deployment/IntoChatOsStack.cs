@@ -731,7 +731,7 @@ public static class IntoChatOsStack
         IntoChatOsStackOptions options,
         Output<string> vaultUri,
         IReadOnlyDictionary<string, string?> normalizedSecrets,
-        IReadOnlyDictionary<string, global::Pulumi.AzureNative.KeyVault.Secret> writtenSecrets)
+        IReadOnlyDictionary<string, Secret> writtenSecrets)
     {
         var refs = new List<ContainerSecretReference>();
         var registry = IntoChatOsIntegrations.CreateRegistry();
@@ -779,7 +779,7 @@ public static class IntoChatOsStack
     private static List<ContainerSecretReference> BuildSandboxSecretReferences(
         Output<string> vaultUri,
         IReadOnlyDictionary<string, string?> normalizedSecrets,
-        IReadOnlyDictionary<string, global::Pulumi.AzureNative.KeyVault.Secret> writtenSecrets,
+        IReadOnlyDictionary<string, Secret> writtenSecrets,
         IReadOnlySet<string>? existingVaultSecrets)
     {
         var refs = new List<ContainerSecretReference>();
@@ -798,7 +798,7 @@ public static class IntoChatOsStack
     private static List<ContainerSecretReference> BuildDevBoxSecretReferences(
         Output<string> vaultUri,
         IReadOnlyDictionary<string, string?> normalizedSecrets,
-        IReadOnlyDictionary<string, global::Pulumi.AzureNative.KeyVault.Secret> writtenSecrets,
+        IReadOnlyDictionary<string, Secret> writtenSecrets,
         IReadOnlySet<string>? existingVaultSecrets)
     {
         var refs = new List<ContainerSecretReference>();
@@ -817,7 +817,7 @@ public static class IntoChatOsStack
     private static bool HasVaultSecret(
         string secretName,
         IReadOnlyDictionary<string, string?> normalizedSecrets,
-        IReadOnlyDictionary<string, global::Pulumi.AzureNative.KeyVault.Secret> writtenSecrets,
+        IReadOnlyDictionary<string, Secret> writtenSecrets,
         IReadOnlySet<string>? existingVaultSecrets)
         => writtenSecrets.ContainsKey(secretName)
             || normalizedSecrets.ContainsKey(secretName)

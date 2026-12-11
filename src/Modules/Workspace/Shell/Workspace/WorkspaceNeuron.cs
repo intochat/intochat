@@ -11,12 +11,13 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Workspace.Signals;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Configuration;
 
 namespace IntoChat.OS.Modules.Flutter.Workspace;
 
 [Neuron("ui.workspace", State = "workspace")]
-internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
+internal sealed partial class WorkspaceNeuron(ILogger<WorkspaceNeuron> logger, INeuronProxies? proxies = null)
     : UiNeuron<WorkspaceStorage>, IWorkspace
 {
     // The brain's one workspace, keyed {brain}/main (R4-19); its signals and paths name the brain.
@@ -253,7 +254,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                System.Diagnostics.Trace.TraceInformation($"CreativeStudio switch-studio skipped for '{studio.Id}': {ex.Message}");
+                logger.LogDebug(ex, "CreativeStudio switch-studio skipped for '{StudioId}'.", studio.Id);
             }
         }
         return await Show(normalized, NewOpId("open"), Snapshot.Revision);

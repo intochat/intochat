@@ -4,6 +4,8 @@ using System.Text;
 using DigitalBrain.Capabilities.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 
@@ -12,11 +14,13 @@ namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
 /// actually authenticate against <c>LiveKit:InternalUrl</c> / <c>LiveKit:ServerUrl</c> via Twirp
 /// <c>RoomService/ListRooms</c>, catching project/key mismatches or invalid tokens on <c>/health</c> instead of mid-call.
 /// </summary>
-internal sealed class LiveKitHealthCheck(
+internal sealed partial class LiveKitHealthCheck(
     IConfiguration configuration,
     IEgress egress,
-    TimeProvider clock) : IHealthCheck
+    TimeProvider clock,
+    ILogger<LiveKitHealthCheck>? logger = null) : IHealthCheck
 {
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LiveKitHealthCheck>.Instance;
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
         var rawServerUrl = configuration[$"{LiveKitOptions.SectionName}:ServerUrl"];
@@ -85,8 +89,11 @@ internal sealed class LiveKitHealthCheck(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            System.Diagnostics.Trace.TraceWarning($"LiveKit '{httpBase}' health check unreachable: {ex.Message}");
+            LogHealthCheckUnreachable(_logger, ex, httpBase);
             return HealthCheckResult.Degraded($"LiveKit '{httpBase}' unreachable: {ex.Message}");
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "LiveKit '{HttpBase}' health check unreachable")]
+    private static partial void LogHealthCheckUnreachable(ILogger logger, Exception error, string httpBase);
 }

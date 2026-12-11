@@ -7,6 +7,7 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.Linear;
 
@@ -21,7 +22,7 @@ internal sealed class LinearSettingsRecord
 // Linear MCP tools on connection/mcp/linear with a switch each, Ino's access, and what Ino tells the person about Linear
 // (the ino.notices.linear variable Ino's notice follower reads).
 [Neuron(TypeName)]
-internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSettings
+internal sealed class LinearSettings(ILogger<LinearSettings>? logger = null) : Neuron<LinearSettingsRecord>, IAppSettings
 {
     public const string TypeName = IAppSettings.TypePrefix + LinearModule.ManifestName;
     public const string NoticePolicyVariable = "ino.notices.linear";
@@ -32,7 +33,7 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
     public const string NotifyAllRow = "notify-all";
     public const string ConnectionsLink = "os://window/settings?section=connections";
 
-    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LinearSettings>.Instance;
+    private readonly ILogger _logger = (ILogger?)logger ?? NullLogger<LinearSettings>.Instance;
 
     private NeuronId McpId => IMcpToolConnection.NeuronIdOf(Id.Brain, LinearModule.ManifestName);
 
@@ -169,7 +170,7 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
         }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            ConsoleLog.LogSwallowed(error, "Reading the Linear connection for its settings page.");
+            _logger.LogSwallowed(error, "Reading the Linear connection for its settings page.");
             return null;
         }
     }
@@ -204,7 +205,7 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
         try { return await Brain.Get<IMcpToolConnection>(McpId).ReadState(ct); }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
-            ConsoleLog.LogSwallowed(error, "Reading the Linear MCP connection for its settings page.");
+            _logger.LogSwallowed(error, "Reading the Linear MCP connection for its settings page.");
             return null;
         }
     }
@@ -219,7 +220,7 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            ConsoleLog.LogSwallowed(error, "Reading the Linear notice policy.");
+            _logger.LogSwallowed(error, "Reading the Linear notice policy.");
             return "important";
         }
     }
@@ -232,7 +233,7 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            ConsoleLog.LogSwallowed(error, "Writing the Linear notice policy.");
+            _logger.LogSwallowed(error, "Writing the Linear notice policy.");
         }
     }
 

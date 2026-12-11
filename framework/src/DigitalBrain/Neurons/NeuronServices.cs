@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace DigitalBrain.Neurons;
 
 /// <summary>One kernel service bound to the neuron it is injected into: that neuron's brain, and that neuron as origin or requester.</summary>
@@ -26,6 +29,30 @@ public sealed class NeuronServices(IServiceProvider host, NeuronId neuron, IEnum
             }
         }
 
-        return host.GetService(serviceType);
+        var resolved = host.GetService(serviceType);
+        if (resolved is not null)
+        {
+            return resolved;
+        }
+
+        if (serviceType == typeof(ILoggerFactory))
+        {
+            return NullLoggerFactory.Instance;
+        }
+
+        if (serviceType.IsGenericType && serviceType.GetGenericTypeDefinition() == typeof(ILogger<>))
+        {
+            var factory = host.GetService(typeof(ILoggerFactory)) as ILoggerFactory;
+            if (factory is not null)
+            {
+                var logger = Activator.CreateInstance(typeof(Logger<>).MakeGenericType(serviceType.GetGenericArguments()[0]), factory)!;
+                lock (_bound) { _bound[serviceType] = logger; }
+                return logger;
+            }
+
+            return Activator.CreateInstance(typeof(NullLogger<>).MakeGenericType(serviceType.GetGenericArguments()[0]));
+        }
+
+        return null;
     }
 }

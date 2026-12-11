@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IntoChat.OS.Modules.AI.SystemOne;
 
@@ -25,12 +27,15 @@ internal static class LocalSystemOneEscalator
         IModelInference? inference,
         string brainId,
         SystemOneRequest request,
-        CancellationToken ct)
+        CancellationToken ct,
+        ILogger? logger = null)
     {
         if (inference is null || request.Questions.Count == 0)
         {
             return null;
         }
+
+        var log = logger ?? NullLogger.Instance;
 
         ModelDescriptor descriptor;
         try
@@ -59,7 +64,7 @@ internal static class LocalSystemOneEscalator
         }
         catch (InvalidDataException error)
         {
-            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "malformed System One escalation output");
+            log.LogSwallowed(error, "malformed System One escalation output");
             reply = new Dictionary<string, JsonElement>();
         }
 

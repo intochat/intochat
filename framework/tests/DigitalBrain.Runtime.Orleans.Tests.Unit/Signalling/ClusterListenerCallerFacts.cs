@@ -4,6 +4,7 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Signalling;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DigitalBrain.Runtime.Orleans.Tests.Unit.Signalling;
 
@@ -14,6 +15,7 @@ public sealed class ClusterListenerCallerFacts
     public async Task A_listener_sees_the_caller_stamped_when_the_signal_was_offered()
     {
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddSingleton(new JournalPayloads(new SignalTypeMap([])));
         services.AddSingleton<ClusterListeners>();
         await using var provider = services.BuildServiceProvider();
