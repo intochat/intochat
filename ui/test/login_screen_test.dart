@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:intochat_os_flutter_shell/auth/login_screen.dart';
 import 'package:flutter/material.dart';
@@ -241,21 +241,12 @@ void main() {
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
-          home: LoginScreen(
-            emailMode: true,
-            onSubmit: (_, _) async => null,
-          ),
+          home: LoginScreen(emailMode: true, onSubmit: (_, _) async => null),
         ),
       );
       expect(find.text('Create account'), findsNothing);
-      expect(
-        find.byKey(const Key('login-invite-only-notice')),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('vlad@intochat.io'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('login-invite-only-notice')), findsOneWidget);
+      expect(find.textContaining('vlad@intochat.io'), findsOneWidget);
     },
   );
 }

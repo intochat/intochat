@@ -445,7 +445,7 @@ final class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
-                    ] else ...[
+                    ] else if (widget.emailMode) ...[
                       const SizedBox(height: 24),
                       Text(
                         'Cloud access is invite-only. Contact vlad@intochat.io to request an account, or run IntoChat locally.',
