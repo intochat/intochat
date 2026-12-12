@@ -65,14 +65,31 @@ final class UiAcrylicSurface extends StatelessWidget {
     final border = borderColor ?? (c.isGlass ? c.specularBorder : c.hairline);
 
     final box = Container(
-      padding: padding,
       decoration: BoxDecoration(
         color: fill,
         borderRadius: effectiveRadius,
         border: Border.all(color: border),
         boxShadow: shadows,
       ),
-      child: child,
+      child: ClipRRect(
+        borderRadius: effectiveRadius,
+        child: Container(
+          padding: padding,
+          decoration: specularTop
+              ? BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: c.isDark
+                          ? const Color(0x14FFFFFF)
+                          : const Color(0xB3FFFFFF),
+                      width: 1.0,
+                    ),
+                  ),
+                )
+              : null,
+          child: child,
+        ),
+      ),
     );
 
     if (sigma <= 0) return box;
@@ -155,7 +172,8 @@ final class UiMixSurface extends StatelessWidget {
         radius: effectiveRadius,
         color: bg,
         borderColor: effectiveBorder,
-        shadows: styleShadows ?? UiShadows.sm(colors),
+        shadows: styleShadows ?? UiShadows.xs(colors),
+        specularTop: variant != UiMixSurfaceVariant.recessed,
         padding:
             padding ??
             EdgeInsets.symmetric(
@@ -172,7 +190,7 @@ final class UiMixSurface extends StatelessWidget {
               ? UiStyleMapper.resolveToneBackground(colors, style!.tone)
               : switch (variant) {
                   UiMixSurfaceVariant.card => surfaceColor,
-                  UiMixSurfaceVariant.elevated => surfaceColor,
+                  UiMixSurfaceVariant.elevated => colors.surfaceElevated,
                   UiMixSurfaceVariant.recessed => recessedColor,
                 });
       final effectiveRadius = math.max(
@@ -201,18 +219,50 @@ final class UiMixSurface extends StatelessWidget {
       if (variant == UiMixSurfaceVariant.elevated) {
         boxStyle = boxStyle.shadow(
           BoxShadowMix(
-            color: effectiveBorder.withValues(alpha: 0.35),
+            color: colors.isDark
+                ? const Color(0x59000000)
+                : const Color(0x1417140F),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         );
+      } else if (variant == UiMixSurfaceVariant.card) {
+        boxStyle = boxStyle.shadow(
+          BoxShadowMix(
+            color: colors.isDark
+                ? const Color(0x33000000)
+                : const Color(0x0D17140F),
+            blurRadius: 3,
+            offset: const Offset(0, 1),
+          ),
+        );
       }
+
+      final innerChild = padding != null
+          ? Padding(padding: padding!, child: child)
+          : child;
 
       surface = Box(
         style: boxStyle,
-        child: padding != null
-            ? Padding(padding: padding!, child: child)
-            : child,
+        child: variant == UiMixSurfaceVariant.recessed
+            ? innerChild
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(effectiveRadius),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.06],
+                    colors: [
+                      colors.isDark
+                          ? const Color(0x0FFFFFFF)
+                          : const Color(0x99FFFFFF),
+                      const Color(0x00FFFFFF),
+                    ],
+                  ),
+                ),
+                child: innerChild,
+              ),
       );
     }
 

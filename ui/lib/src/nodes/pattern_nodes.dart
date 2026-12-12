@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../design/patterns/patterns.dart';
 import '../theme/ui_colors.dart';
+import '../theme/ui_shadows.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import 'action_nodes.dart';
@@ -135,11 +136,28 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
                 color: c.surfaceCard,
                 borderRadius: BorderRadius.circular(UiRadius.card),
                 border: Border.all(color: c.borderHairline),
+                boxShadow: UiShadows.xs(c),
               ),
-              child: Column(
-                crossAxisAlignment: crossAxis,
-                mainAxisSize: MainAxisSize.min,
-                children: rows,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(UiRadius.card),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.08],
+                    colors: [
+                      c.isDark
+                          ? const Color(0x0FFFFFFF)
+                          : const Color(0x99FFFFFF),
+                      const Color(0x00FFFFFF),
+                    ],
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: crossAxis,
+                  mainAxisSize: MainAxisSize.min,
+                  children: rows,
+                ),
               ),
             ),
           if (node.description case final d? when d.trim().isNotEmpty)

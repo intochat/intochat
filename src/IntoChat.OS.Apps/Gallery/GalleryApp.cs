@@ -220,23 +220,32 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         var ui = this.Controls();
         var page = GalleryPages.Find(state.Page) ?? GalleryPages.All[0];
         var query = state.SearchQuery.Trim();
+
+        // Hide internal low-level *View wire records from the human sidebar (they remain addressable via GalleryPages.All / GalleryOpen),
+        // unless the current page explicitly navigated to one.
+        var browsablePages = GalleryPages.All
+            .Where(p => !GalleryDocCatalog.IsInternalControlWireView(p.Id) || p.Id == page.Id)
+            .ToArray();
+
         var visiblePages = string.IsNullOrEmpty(query)
-            ? GalleryPages.All
-            : GalleryPages.All
-                .Where(p => p.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
+            ? browsablePages
+            : browsablePages
+                .Where(p => GalleryDocCatalog.DisplayTitleOf(p).Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || p.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || p.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || p.Group.Contains(query, StringComparison.OrdinalIgnoreCase)
+                    || GalleryDocCatalog.NavGroupOf(p).Contains(query, StringComparison.OrdinalIgnoreCase)
                     || p.Id == page.Id)
                 .ToArray();
-        if (visiblePages.Count == 0)
+        if (visiblePages.Length == 0)
         {
-            visiblePages = GalleryPages.All;
+            visiblePages = browsablePages;
         }
 
         var sidebar = VStack(Space.Sm)[
             ui.SearchBox(
                 "nav-filter",
-                "Filter controls & templates…",
+                "Filter controls & patterns…",
                 value: state.SearchQuery,
                 automationName: "Filter gallery pages",
                 onSearch: Sends(new GalleryFilter())),
@@ -246,7 +255,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
                     [
                         .. visiblePages.Select(item => new ListBoxItem(
                             item.Id,
-                            item.Title,
+                            GalleryDocCatalog.DisplayTitleOf(item),
                             Group: item.Group,
                             Icon: GalleryDocCatalog.IconOf(item))),
                     ],
@@ -254,37 +263,55 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
                     SelectedId: page.Id))
         ];
 
+        var figCraftAction = GhostButton("Open in FigCraft", "pen-tool")
+            .Key("open-figcraft-kit")
+            .Small()
+            .Tooltip("Open /work/design/intochat-ui-kit.figcraft (synced with E:\\intochat\\design\\intochat-ui-kit.figcraft)")
+            .WithIntent(IntentKind.OpenWindow, "os://window/open?app=figcraft&input=%2Fwork%2Fdesign%2Fintochat-ui-kit.figcraft")
+            .ToNode();
+
+        var categoryBadge = new TagPill(
+            GalleryDocCatalog.NavGroupOf(page),
+            page.Group == GalleryPages.ControlNeuron ? "accent" : "neutral",
+            GalleryDocCatalog.IconOf(page));
+
+        var previewStage = Card("", "", [.. Page(page, state)]).ToNode();
+
         var snippet = GalleryDocCatalog.CSharpSnippetOf(page);
+        var signalCard = Card("", "", [.. EventLog(state)]).ToNode();
+
         var sections = new List<Node>
         {
             SettingsSection(
                 $"preview:{page.Id}",
-                page.Group == GalleryPages.ControlNeuron ? "Interactive Control Neuron" : "Live Preview",
-                [.. Page(page, state)],
-                trailing: new TagPill(page.Group, page.Group == GalleryPages.ControlNeuron ? "accent" : "neutral")),
+                page.Group == GalleryPages.ControlNeuron ? "INTERACTIVE CONTROL NEURON" : "LIVE PREVIEW STAGE",
+                [previewStage],
+                trailing: categoryBadge,
+                flat: true),
+            SettingsSection(
+                $"sdk:{page.Id}",
+                "C# INTOCHAT.OS.UI.KIT SDK",
+                [GalleryDocCatalog.RenderCodeCard(snippet)],
+                flat: true),
+            SettingsSection(
+                "event-log",
+                "Published Neuron Signals",
+                [signalCard],
+                trailing: state.Log.Length > 0
+                    ? ui.Button("clear-log", "Clear", icon: "trash-2", tone: "ghost", compact: true, onClick: Sends(new GalleryClearLog()))
+                    : new TagPill("0 events", "neutral"),
+                flat: true),
         };
 
-        if (snippet is not null)
-        {
-            sections.Add(SettingsSection(
-                $"sdk:{page.Id}",
-                "C# Usage",
-                [GalleryDocCatalog.RenderCodeCard(snippet)],
-                flat: true));
-        }
-
-        sections.Add(SettingsSection(
-            "event-log",
-            "Published Neuron Signals",
-            [.. EventLog(state)],
-            trailing: state.Log.Length > 0
-                ? ui.Button("clear-log", "Clear", icon: "trash-2", tone: "ghost", compact: true, onClick: Sends(new GalleryClearLog()))
-                : new TagPill("0 events", "neutral")));
+        var pageTitle = page.Group == GalleryPages.DataNode
+            ? $"{GalleryDocCatalog.DisplayTitleOf(page)} ({page.Id})"
+            : GalleryDocCatalog.DisplayTitleOf(page);
 
         var body = SettingsPage(
             key: $"gallery-page:{page.Id}",
-            title: page.Title,
+            title: pageTitle,
             line: GalleryDocCatalog.SubtitleOf(page),
+            trailing: figCraftAction,
             sections: sections);
 
         return AppShell(
@@ -298,8 +325,22 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     {
         if (page.Group == GalleryPages.DataNode)
         {
+            if (GalleryDocCatalog.IsInternalControlWireView(page.Id))
+            {
+                var hostControl = page.Id.EndsWith("ControlView", StringComparison.Ordinal)
+                    ? "control." + page.Id[..^"ControlView".Length]
+                    : page.Id[..^"View".Length];
+                return
+                [
+                    Banner(
+                        $"Internal Wire View (`{page.Id}`)",
+                        $"Rendered automatically by its stateful `{hostControl}` ControlNeuron slot; inspect `{hostControl}` under Controls for live interaction.",
+                        "neutral"),
+                ];
+            }
+
             var examples = GalleryPages.Examples(page.Id);
-            return examples.Count > 0 ? examples : [new Text($"The {page.Id} node has no [Showcase] example yet.")];
+            return examples.Count > 0 ? examples : GalleryDocCatalog.FallbackPreviewOf(page.Id);
         }
         return page.Id switch
         {
@@ -403,7 +444,11 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
 
     private static IEnumerable<Node> EventLog(GalleryState state)
         => state.Log.Length == 0
-            ? [new Text("No signals yet: use a control.")]
-            : state.Log.Reverse().Select(entry => (Node)new Text(string.Create(CultureInfo.InvariantCulture,
-                $"{entry.At:HH:mm:ss} {entry.Control} {entry.Signal} {entry.ArgsJson}")));
+            ? [MutedText("No signals published yet — interact with the control above to inspect live Neuron telemetry.").ToNode()]
+            : state.Log.Reverse().Select(entry => HStack(Space.Sm)[
+                new Badge(entry.At.ToString("HH:mm:ss", CultureInfo.InvariantCulture)),
+                new Badge(entry.Control, "accent"),
+                Text(entry.Signal),
+                MutedText(entry.ArgsJson)
+            ].ToNode());
 }

@@ -9,7 +9,9 @@ import '../generated/node_commands.dart';
 import '../primitives/button.dart';
 import '../primitives/field.dart';
 import '../primitives/icon_button.dart';
+import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
+import '../theme/ui_tokens.dart';
 import '../theme/wire_node_values.dart';
 import 'feedback_nodes.dart';
 import 'node_common.dart';
@@ -218,49 +220,64 @@ Widget _draw(
       : (shown.total + node.pageSize - 1) ~/ node.pageSize;
   final error = node.error;
 
-  Widget buildRow(ShownTableRow row) {
+  Widget buildRow(BuildContext context, ShownTableRow row, int index) {
+    final c = UiColors.of(context);
+    final isSelected = row.id != null && row.id == selectedId;
+    final zebra = index.isOdd ? c.surfaceSunk.withValues(alpha: 0.35) : Colors.transparent;
+    final rowContent = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
+      child: Row(
+        children: [
+          for (var i = 0; i < row.cells.length; i++)
+            Expanded(
+              child: Text(
+                row.cells[i],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: UiType.textStyle(
+                  13,
+                  weight: i == 0 || isSelected ? FontWeight.w500 : FontWeight.w400,
+                  color: i == 0 || isSelected ? c.textStrong : c.textBody,
+                  tnum: true,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
     if (row.id case final id?) {
       return Semantics(
         key: ValueKey('${node.key}/row/$id'),
         button: true,
-        selected: id == selectedId,
+        selected: isSelected,
         child: Material(
-          color: id == selectedId
-              ? Theme.of(context).colorScheme.secondaryContainer
-              : Colors.transparent,
+          color: isSelected ? c.accentTint : zebra,
           child: InkWell(
+            hoverColor: c.hoverOverlay,
+            splashColor: Colors.transparent,
+            highlightColor: c.selectedOverlay,
             onTap: live
                 ? () => actQueryTableSelectRow(ctx, '.', rowId: id)
                 : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-              child: Row(
-                children: [
-                  for (final cell in row.cells)
-                    Expanded(
-                      child: Text(
-                        cell,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: c.borderHairline, width: 0.75),
+                ),
               ),
+              child: rowContent,
             ),
           ),
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      child: Row(
-        children: [
-          for (final cell in row.cells)
-            Expanded(
-              child: Text(cell, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-        ],
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: zebra,
+        border: Border(top: BorderSide(color: c.borderHairline, width: 0.75)),
       ),
+      child: rowContent,
     );
   }
 
@@ -271,79 +288,143 @@ Widget _draw(
     enabled: props.isEnabled,
     child: LayoutBuilder(
       builder: (context, constraints) {
+        final c = UiColors.of(context);
         final boundedHeight =
             constraints.hasBoundedHeight && constraints.maxHeight.isFinite;
         final Widget rowsWidget;
         if (!shown.loaded) {
           rowsWidget = Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text('Not loaded', key: ValueKey('${node.key}/notLoaded')),
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              'Not loaded',
+              key: ValueKey('${node.key}/notLoaded'),
+              style: UiType.textStyle(13, color: c.textMuted),
+            ),
           );
         } else if (shown.rows.isEmpty) {
-          rowsWidget = const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Center(child: Text('No rows')),
+          rowsWidget = Padding(
+            padding: const EdgeInsets.all(20),
+            child: Center(
+              child: Text(
+                'No rows',
+                style: UiType.textStyle(13, color: c.textMuted),
+              ),
+            ),
           );
         } else if (boundedHeight) {
           rowsWidget = ListView.builder(
             key: ValueKey('${node.key}/rows'),
             itemCount: shown.rows.length,
-            itemBuilder: (context, index) => buildRow(shown.rows[index]),
+            itemBuilder: (context, index) =>
+                buildRow(context, shown.rows[index], index),
           );
         } else {
           rowsWidget = Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [for (final row in shown.rows) buildRow(row)],
+            children: [
+              for (var i = 0; i < shown.rows.length; i++)
+                buildRow(context, shown.rows[i], i),
+            ],
           );
         }
+
+        final tableCard = DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(UiRadius.card),
+            border: Border.all(color: c.borderHairline),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(UiRadius.card),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: boundedHeight ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                if (shown.columnIds.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    color: c.surfaceSunk,
+                    child: Row(
+                      children: [
+                        for (final id in shown.columnIds)
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: UiMixButton.preset(
+                                key: ValueKey('${node.key}/sort/$id'),
+                                label:
+                                    '${titles[id] ?? id}'
+                                    '${node.sortBy == id ? (node.descending ? ' ↓' : ' ↑') : ''}',
+                                style: UiMixButtonStyle.ghost,
+                                compact: true,
+                                onPressed: live
+                                    ? () => actQueryTableSort(
+                                        ctx,
+                                        '.',
+                                        column: id,
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (boundedHeight) Expanded(child: rowsWidget) else rowsWidget,
+              ],
+            ),
+          ),
+        );
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: boundedHeight ? MainAxisSize.max : MainAxisSize.min,
+          spacing: 10,
           children: [
-            if (props.title.isNotEmpty)
-              Text(
-                props.title,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            UiMixField(
-              label: '',
-              controller: filterCtrl,
-              fieldKey: ValueKey('${node.key}/filter'),
-              placeholder: 'Filter',
-              leadingIcon: 'search',
-              clearable: true,
-              enabled: live,
-              onSubmitted: (text) => actQueryTableFilter(ctx, '.', text: text),
+            Row(
+              children: [
+                if (props.title.isNotEmpty) ...[
+                  Expanded(
+                    child: Text(
+                      props.title,
+                      style: UiType.displayStyle(
+                        15,
+                        weight: FontWeight.w700,
+                        color: c.textStrong,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  flex: props.title.isNotEmpty ? 1 : 2,
+                  child: UiMixField(
+                    label: '',
+                    controller: filterCtrl,
+                    fieldKey: ValueKey('${node.key}/filter'),
+                    placeholder: 'Filter rows…',
+                    leadingIcon: 'search',
+                    clearable: true,
+                    enabled: live,
+                    onSubmitted: (text) =>
+                        actQueryTableFilter(ctx, '.', text: text),
+                  ),
+                ),
+              ],
             ),
             if (error != null)
               ErrorLineView(
                 node: ErrorLineNode(what: error, detail: null, action: null),
                 ctx: ctx,
               )
-            else ...[
-              if (shown.columnIds.isNotEmpty)
-                Row(
-                  children: [
-                    for (final id in shown.columnIds)
-                      Expanded(
-                        child: UiMixButton.preset(
-                          key: ValueKey('${node.key}/sort/$id'),
-                          label:
-                              '${titles[id] ?? id}'
-                              '${node.sortBy == id ? (node.descending ? ' ↓' : ' ↑') : ''}',
-                          style: UiMixButtonStyle.ghost,
-                          compact: true,
-                          onPressed: live
-                              ? () => actQueryTableSort(ctx, '.', column: id)
-                              : null,
-                        ),
-                      ),
-                  ],
-                ),
-              if (boundedHeight) Expanded(child: rowsWidget) else rowsWidget,
-            ],
+            else if (boundedHeight)
+              Expanded(child: tableCard)
+            else
+              tableCard,
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -356,10 +437,14 @@ Widget _draw(
                       : null,
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(
                     '${node.page} / $pages',
-                    style: UiType.textStyle(13, tnum: true),
+                    style: UiType.textStyle(
+                      12.5,
+                      color: c.textMuted,
+                      tnum: true,
+                    ),
                   ),
                 ),
                 UiMixIconButton(

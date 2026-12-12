@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:mix/mix.dart';
 import 'package:naked_ui/naked_ui.dart';
 
@@ -8,6 +9,7 @@ import '../theme/ui_icon.dart';
 import '../theme/ui_shadows.dart';
 import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
+import 'field.dart';
 import 'layout_primitives.dart';
 import 'style.dart';
 import 'ui_control_surface.dart';
@@ -746,15 +748,14 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                 children: [
                   if (searchable)
                     Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: TextField(
+                      padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+                      child: UiMixField(
+                        label: '',
                         controller: _search,
                         focusNode: _searchFocus,
-                        decoration: const InputDecoration(
-                          labelText: 'Search options',
-                          prefixIcon: Icon(Icons.search),
-                          isDense: true,
-                        ),
+                        placeholder: 'Search options…',
+                        leadingIcon: 'search',
+                        clearable: true,
                         onChanged: (v) =>
                             setState(() => _query = v.trim().toLowerCase()),
                         onSubmitted: (_) {
@@ -817,12 +818,12 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
                                       children: [
                                         if (widget.value != null) ...[
                                           SizedBox(
-                                            width: 20,
+                                            width: 18,
                                             child: optionState.isSelected
                                                 ? Icon(
-                                                    Icons.check,
-                                                    size: 18,
-                                                    color: c.strong,
+                                                    LucideIcons.check,
+                                                    size: 15,
+                                                    color: c.accent,
                                                   )
                                                 : null,
                                           ),
@@ -887,12 +888,12 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
     final shadows = UiShadows.lg(uiKitShadowBase(context));
     return BoxStyler()
         .width(width)
-        .color(UiMixTokens.surface())
-        .padding(EdgeInsetsGeometryMix.all(4))
+        .color(c.surfaceElevated)
+        .padding(EdgeInsetsGeometryMix.all(5))
         .borderRadius(BorderRadiusGeometryMix.circular(tokens.fieldRadius))
         .border(
           BoxBorderMix.all(
-            BorderSideMix.color(UiMixTokens.hairline()).width(1.0),
+            BorderSideMix.color(c.borderInput).width(1.0),
           ),
         )
         .shadows([
@@ -970,7 +971,7 @@ class _UiMixSelectState<T> extends State<UiMixSelect<T>> {
             ),
           ),
           const SizedBox(width: 8),
-          Icon(Icons.keyboard_arrow_down, size: 18, color: c.muted),
+          Icon(LucideIcons.chevronDown, size: 15, color: c.muted),
         ],
       ),
     );
